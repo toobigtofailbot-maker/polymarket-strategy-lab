@@ -56,7 +56,7 @@ ROLE_TERMINAL = {"ROLE_COMPLETED_CONSUMED": "COMPLETED_CONSUMED", "ROLE_REFUSED"
 SKIP_REASONS = frozenset({"NOT_REQUESTED", "W09_PENDING", "W10_PENDING", "CASE_NOT_VERIFIED", "B3_NOT_SUPPLIED",
                           "A5_NATIVE_NOT_ADMITTED"} | {"PREREQUISITE_NOT_CONSUMED:" + r for r in ROLES[:5]})
 QUARANTINE_REASON = "INTERRUPTED_IN_FLIGHT"
-NETWORK_QUARANTINE_REASON = "NETWORK_ATTEMPT_BLOCKED"  # a case verify that tried a socket: kept distinct
+NETWORK_QUARANTINE_REASON = "NETWORK_ATTEMPT_BLOCKED"  # a case verify or role that met a blocked socket
 _CASE_KEYS = {"slot", "case_id", "attempt_id"}
 _ROLE_KEYS = {"slot", "role", "task_id", "attempt_id"}
 PAYLOAD_KEYS = {
@@ -456,7 +456,7 @@ def _check_terminal(kind: str, payload: dict, task_or_case: dict, results: dict)
     if kind == "CASE_VERIFY_QUARANTINED":
         _require(payload["reason"] in (QUARANTINE_REASON, NETWORK_QUARANTINE_REASON), "JOURNAL_PAYLOAD_INVALID")
     elif kind == "ROLE_QUARANTINED":
-        _require(payload["reason"] == QUARANTINE_REASON, "JOURNAL_PAYLOAD_INVALID")
+        _require(payload["reason"] in (QUARANTINE_REASON, NETWORK_QUARANTINE_REASON), "JOURNAL_PAYLOAD_INVALID")
     elif kind == "CASE_VERIFIED":
         _require(type(payload["lineage_sha256"]) is str and HEX_RE.fullmatch(payload["lineage_sha256"]) is not None,
                  "JOURNAL_PAYLOAD_INVALID")

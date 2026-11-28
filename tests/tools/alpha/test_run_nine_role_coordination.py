@@ -29,6 +29,7 @@ from tools.alpha import run_hermes_delegated_specialists as W01
 from tools.alpha import run_nine_role_coordination as CLI
 from tools.alpha import run_relation_wallet_spine as B2
 from tools.alpha import run_source_forecast_spine as B1A
+from tools.alpha import run_source_grounding as SGCLI
 
 PIN = os.environ.get("POLYMARKET_HERMES_PIN_ROOT")
 HISTORICAL = os.environ.get("POLYMARKET_B4_HISTORICAL_ROOT")  # optional: base-built B2/B3 trees (R008 witness)
@@ -183,6 +184,28 @@ def _spy_verify(monkeypatch, check=None) -> list:
             return _real(root)
         monkeypatch.setattr(module, "verify", wrapped)
     return calls
+
+
+def _raise(error):
+    raise error
+
+
+def _nested_leak(seen: list, then=None):
+    """A native-verify seam that nests the real SGCLI.no_network (as B2/B3.verify do), attempts a socket inside it,
+    swallows the block and then ``then()``: no packet is ever sent, the inner guard records and denies."""
+    def check(_root):
+        with SGCLI.no_network() as inner:
+            try:
+                socket.create_connection(("192.0.2.1", 443))
+            except Exception as error:  # noqa: BLE001 - the denial itself, swallowed as a careless native might
+                seen.append((type(error).__name__, str(error), len(inner)))
+        if then:
+            then()
+    return check
+
+
+def _net_events(scratch: Path) -> list:
+    return [(e["event"]["type"], e["event"]["payload"].get("role"), e["event"]["payload"].get("reason")) for e in _events(scratch)]
 
 
 # ------------------------------------------------------------------ R001
@@ -537,6 +560,52 @@ def test_b4_resume_quarantine_and_progress(tmp_path, monkeypatch):
     _spy_verify(monkeypatch, swallowed)
     assert _resume(scratch) == {"status": "STOPPED", "reason_code": "NETWORK_ATTEMPT_BLOCKED"}
     assert not (scratch / "receipt.json").exists() and not (scratch / CLI.LOCK).exists()
+    # F3(e): a validation-only native re-read on resume (recomputing completed A1/A2 for dependants) that meets a
+    # blocked attempt inside a nested native guard stops before any further event: only the in-flight quarantine
+    # of the earlier clean interruption is written, never a normal terminal, never a receipt
+    monkeypatch.undo()
+    monkeypatch.setitem(NR.CONSUMERS, "A3", interrupt_a3)
+    a3_calls.clear()
+    manifest, root, scratch = _campaign(tmp_path / "revalidate", [(ev["base"] / "inputs" / "b2-admitted", "B2",
+                                                                   ev["b2-admitted"], "FULL_SHARED_CASE")])
+    with pytest.raises(_Interrupt):
+        CLI.run(manifest, root, scratch)
+    monkeypatch.undo()
+    before = _net_events(scratch)
+    seen = []
+    _spy_verify(monkeypatch, _nested_leak(seen))
+    assert _resume(scratch) == {"status": "STOPPED", "reason_code": "NETWORK_ATTEMPT_BLOCKED"}
+    assert seen and _net_events(scratch) == before + [("ROLE_QUARANTINED", "A3", NR.QUARANTINE_REASON)]
+    assert not (scratch / "receipt.json").exists() and not (scratch / CLI.LOCK).exists()
+    monkeypatch.undo()
+    # F3(f): an eligible pinned role consumer that meets a blocked attempt (swallowed then returned, or raised as a
+    # closed refusal) is quarantined NETWORK_ATTEMPT_BLOCKED with no normal terminal; a clean resume skips its
+    # dependants and completes the next case
+    real_a5 = NR.CONSUMERS["A5"]
+    for name, finish in (("returned", lambda view, deps: real_a5(view, deps)),
+                         ("refused", lambda view, deps: (_ for _ in ()).throw(NR.RoleRefusal("A5_LINEAGE_MISMATCH")))):
+        leaks = []
+
+        def leaky_a5(view, deps, _finish=finish, _leaks=leaks):
+            if not _leaks:
+                _nested_leak(_leaks)(None)
+                return _finish(view, deps)
+            return real_a5(view, deps)
+        monkeypatch.setitem(NR.CONSUMERS, "A5", leaky_a5)
+        manifest, root, scratch = _campaign(tmp_path / ("role-" + name), [
+            (ev["base"] / "inputs" / "b2-refused", "B2", ev["b2-refused"], "FULL_SHARED_CASE"),
+            (ev["base"] / "inputs" / "b3", "B3", ev["b3"], "FULL_SHARED_CASE")])
+        assert _run(manifest, root, scratch) == {"status": "STOPPED", "reason_code": "NETWORK_ATTEMPT_BLOCKED"}, name
+        assert _net_events(scratch)[-2:] == [("ROLE_STARTED", "A5", None), ("ROLE_QUARANTINED", "A5", "NETWORK_ATTEMPT_BLOCKED")]
+        assert not (scratch / "receipt.json").exists() and len(leaks) == 1, name
+        monkeypatch.undo()
+        assert _resume(scratch)["status"] == "RESUMED_COMPLETE", name
+        receipt = _receipt(scratch)
+        one, two = _rows(receipt, 0), _rows(receipt, 1)
+        assert one["A5"] == ("QUARANTINED", "NETWORK_ATTEMPT_BLOCKED") and one["A6"] == ("COMPLETED_CONSUMED", "REFUSED")
+        assert one["A7"] == ("SKIPPED", "B3_NOT_SUPPLIED") and two["A7"] == ("COMPLETED_CONSUMED", "PARTIAL"), name
+        assert receipt["core"]["totals"]["quarantined"] == 1 and _verify(scratch)["status"] == "VERIFIED", name
+        assert [t[1] for t in _net_events(scratch) if t[0] == "ROLE_STARTED"].count("A5") == 2, name  # one per case
 
 
 # ------------------------------------------------------------------ R007
@@ -722,6 +791,53 @@ def test_b4_scratch_bounds_authority(tmp_path, monkeypatch, capsys):
     monkeypatch.undo()
     assert _resume(s)["status"] == "RESUMED_COMPLETE" and _events(s)[:2] == events  # never retried
     assert _receipt(s)["core"]["cases"][0]["verify"]["reason"] == "NETWORK_ATTEMPT_BLOCKED" and _verify(s)["status"] == "VERIFIED"
+    # F3: a blocked attempt inside a NESTED native guard (whose own list B4's outer guard never sees) still
+    # quarantines the case: closed native refusal, swallowed-then-ordinary refusal, and a generic native failure
+    guards = (SGCLI.no_network, socket.create_connection, socket.socket.connect, socket.getaddrinfo)
+    for name, then in (("closed", lambda: RW._require(False, "NETWORK_ATTEMPT_BLOCKED")),
+                       ("ordinary", None),  # the real native verifier then refuses the layout-valid tree as usual
+                       ("generic", lambda: (_ for _ in ()).throw(RuntimeError("native failure")))):
+        seen = []
+        _spy_verify(monkeypatch, _nested_leak(seen, then))
+        m, r, s = _campaign(tmp_path / ("nested-" + name), [(None, "B2", FAKE_B2, "SOURCE_REVIEW"),
+                                                           (None, "B2", FAKE_B2[:-1] + "b", "SOURCE_REVIEW")])
+        assert _run(m, r, s) == {"status": "STOPPED", "reason_code": "NETWORK_ATTEMPT_BLOCKED"}, name
+        assert seen == [("GroundingStop", "NETWORK_ATTEMPT_BLOCKED", 1)], name  # denied inside, never connected
+        assert _net_events(s) == [("CASE_VERIFY_STARTED", None, None),
+                                  ("CASE_VERIFY_QUARANTINED", None, "NETWORK_ATTEMPT_BLOCKED")], name
+        assert not (s / "receipt.json").exists() and not (s / CLI.LOCK).exists(), name
+        assert (SGCLI.no_network, socket.create_connection, socket.socket.connect, socket.getaddrinfo) == guards, name
+        monkeypatch.undo()
+        assert _resume(s)["status"] == "RESUMED_COMPLETE", name  # a fresh clean invocation; case-01 never retried
+        cases = _receipt(s)["core"]["cases"]
+        assert (cases[0]["verify"]["status"], cases[0]["verify"]["reason"]) == ("QUARANTINED", "NETWORK_ATTEMPT_BLOCKED")
+        assert cases[1]["verify"]["status"] == "REFUSED" and _verify(s)["status"] == "VERIFIED", name
+        assert [t[0] for t in _net_events(s)].count("CASE_VERIFY_STARTED") == 2, name
+    # a native verify that enters its own guard and makes no attempt is never quarantined (no false positive)
+    def quiet(_root):
+        with SGCLI.no_network() as inner:
+            assert inner == []
+    _spy_verify(monkeypatch, quiet)
+    m, r, s = _campaign(tmp_path / "nested-quiet", [(None, "B2", FAKE_B2, "SOURCE_REVIEW")])
+    assert _run(m, r, s)["status"] == "RUN_COMPLETE" and _receipt(s)["core"]["cases"][0]["verify"]["status"] == "REFUSED"
+    assert (SGCLI.no_network, socket.create_connection, socket.socket.connect, socket.getaddrinfo) == guards
+    monkeypatch.undo()
+    # F1: the frozen copy changed during the native call is never sealed; a caller file changed during the run
+    # stops before any receipt is written (the refused case is structural-only, so only the byte binding sees it)
+    def frozen_drift(root):
+        if root.parent.name == "inputs" and root.name == "case-01":
+            (root / "receipt.json").write_bytes(b'{"mutated":true}')
+    _spy_verify(monkeypatch, frozen_drift)
+    m, r, s = _campaign(tmp_path / "drift", [(None, "B2", FAKE_B2, "SOURCE_REVIEW")])
+    assert _run(m, r, s) == {"status": "STOPPED", "reason_code": "SCRATCH_CHANGED_BEFORE_SEAL"}
+    assert not (s / "receipt.json").exists() and not (s / CLI.LOCK).exists()
+    monkeypatch.undo()
+    for name, target in (("caller-case", lambda r, m: r / "case-01" / "receipt.json"), ("caller-manifest", lambda r, m: m)):
+        m, r, s = _campaign(tmp_path / name, [(None, "B2", FAKE_B2, "SOURCE_REVIEW")])
+        _spy_verify(monkeypatch, lambda _root, _p=target(r, m): _p.write_bytes(_p.read_bytes() + b" "))
+        assert _run(m, r, s) == {"status": "STOPPED", "reason_code": "INPUT_CHANGED_DURING_RUN"}, name
+        assert not (s / "receipt.json").exists(), name
+        monkeypatch.undo()
     monkeypatch.setattr(CLI, "MAX_EVENT_BYTES", 64)
     m, r, s = _campaign(tmp_path / "event", [(None, "B2", FAKE_B2, "SOURCE_REVIEW")])
     assert _run(m, r, s)["reason_code"] == "JOURNAL_EVENT_TOO_LARGE" and not list((s / "journal").iterdir())
@@ -819,6 +935,72 @@ def test_b4_seal_exact_cold_verify(tmp_path, monkeypatch):
                          ("noreceipt", lambda t: (t / "receipt.json").unlink())):
         assert tampered(name, damage) == {"status": "STOPPED", "reason_code": "SCRATCH_LAYOUT_INVALID"}, name
     assert _tree(scratch) == sealed and _resume(scratch)["status"] == "SEALED_VERIFIED" and _tree(scratch) == sealed
+    # F2: every byte verify relies on is bound to its final bounded snapshot. A change after the receipt was read,
+    # or after _load bound plan/journal/inputs, is TAMPER_DETECTED even when the substitute is valid JSON
+    real_load = CLI._load
+
+    def after_load(name, change):
+        target = (tmp_path / ("late-" + name)).resolve()
+        shutil.copytree(scratch, target)
+        hashed = []
+        real_sha = B2._sha
+        monkeypatch.setattr(B2, "_sha", lambda path: (hashed.append(Path(path).name), real_sha(path))[1])
+        monkeypatch.setattr(CLI, "_load", lambda sc: (lambda out: (change(sc), out)[1])(real_load(sc)))
+        try:
+            return _verify(target), hashed
+        finally:
+            monkeypatch.undo()
+
+    def twin(t):
+        (t / "inputs" / "case-01" / "inputs" / "late.json").write_bytes(b"{}")
+        os.link(t / "inputs" / "case-01" / "inputs" / "late.json", t / "inputs" / "case-01" / "inputs" / "late-twin.json")
+    late = {"receipt": lambda t: (t / "receipt.json").write_bytes(b'{"mutated":true}'),
+            "receipt-valid": lambda t: (t / "receipt.json").write_bytes(
+                json.dumps(dict(_receipt(t), receipt_id=NR.PREFIX["receipt"] + "1" * 64), sort_keys=True, indent=1).encode()),
+            "member": lambda t: (t / "inputs" / "case-01" / "receipt.json").write_bytes(b'{"mutated":true}'),
+            "manifest": lambda t: (t / "inputs" / "manifest.json").write_bytes(
+                (t / "inputs" / "manifest.json").read_bytes() + b" "),
+            "plan": lambda t: (t / "plan.json").write_bytes((t / "plan.json").read_bytes() + b" "),
+            "event": lambda t: (t / "journal" / "000002.json").write_bytes(b'{"x":1}'),
+            "extra": lambda t: (t / "notes.txt").write_text("x"),
+            "lock": lambda t: (t / CLI.LOCK).write_bytes(b"{}"),
+            "hardlink": twin,
+            # a re-read that hits an unreadable entry raises a plain OSError: still the closed change finding
+            "unreadable": lambda t: monkeypatch.setattr(CLI, "_layout", lambda *a, **k: _raise(PermissionError("x")))}
+    for name, change in late.items():
+        out, hashed = after_load(name, change)
+        assert out == {"status": "TAMPER_DETECTED", "failures": ["SCRATCH_CHANGED_DURING_VERIFY"], "receipt_id": None,
+                       "network_attempts": 0}, name
+        assert "late.json" not in hashed and "late-twin.json" not in hashed, name  # unsafe member refused before any hash
+    control = (tmp_path / "late-control").resolve()
+    shutil.copytree(scratch, control)
+    before = _tree(control)
+    first, second = _verify(control), _verify(control)
+    assert first == second and first["status"] == "VERIFIED" and _tree(control) == before  # read-only, identical
+    # F1: a frozen member, plan or journal byte changed after the legal in-memory events but before the seal
+    # (the seal's own recompute is the last native seam) stops with no receipt; the unchanged control seals 9/18
+    real_recompute = CLI.recompute
+    for name, change in (("member", late["member"]), ("manifest", late["manifest"]), ("plan", late["plan"]),
+                         ("event", lambda t: (t / "journal" / "000003.json").write_bytes(b'{"x":1}')),
+                         ("unreadable", late["unreadable"])):
+        m, r, s = _campaign(tmp_path / ("preseal-" + name), [(None, "B2", FAKE_B2, "FULL_SHARED_CASE"),
+                                                            (None, "B2", FAKE_B2[:-1] + "b", "RELATION_REVIEW")])
+        monkeypatch.setattr(CLI, "recompute", lambda sc, *a, _c=change: (lambda out: (_c(sc), out)[1])(real_recompute(sc, *a)))
+        assert _run(m, r, s) == {"status": "STOPPED", "reason_code": "SCRATCH_CHANGED_BEFORE_SEAL"}, name
+        assert not (s / "receipt.json").exists() and not (s / CLI.LOCK).exists(), name
+        monkeypatch.undo()
+    assert receipt["core"]["totals"]["planned_slots"] == 18 and receipt["core"]["totals"]["cases"] == 2
+    # F1 on resume: a seal-interrupted run whose frozen member changes before the resumed seal never seals
+    m, r, s = _campaign(tmp_path / "resume-drift", [(None, "B2", FAKE_B2, "SOURCE_REVIEW")])
+    monkeypatch.setattr(CLI, "_seal", lambda *a: (_ for _ in ()).throw(_Interrupt()))
+    with pytest.raises(_Interrupt):
+        CLI.run(m, r, s)
+    monkeypatch.undo()
+    events = _events(s)
+    monkeypatch.setattr(CLI, "recompute", lambda sc, *a: (lambda out: (late["member"](sc), out)[1])(real_recompute(sc, *a)))
+    assert _resume(s) == {"status": "STOPPED", "reason_code": "SCRATCH_CHANGED_BEFORE_SEAL"}
+    assert not (s / "receipt.json").exists() and _events(s) == events
+    monkeypatch.undo()
     _need_pin()
     ev = pinned_evidence()
     # a native receipt edited and rehashed by a forger: B4 never accepts it on a matching hash; the native verifier refuses
@@ -841,3 +1023,20 @@ def test_b4_seal_exact_cold_verify(tmp_path, monkeypatch):
         native_status="ADMITTED")))["failures"] == FORGED
     assert tampered("native", receipt_edit(lambda v: v["core"]["cases"][0]["tasks"][5].update(native_status="REFUSED")))[
         "failures"] == FORGED
+    # F1/F2 on a natively VERIFIED case (the cached successful native-view path): an unchanged pinned seal verifies
+    # identically and read-only; a frozen member changed after load, or before the seal, refuses closed
+    before = _tree(scratch3)
+    assert _verify(scratch3) == _verify(scratch3) and _verify(scratch3)["status"] == "VERIFIED" and _tree(scratch3) == before
+    member = lambda t: (t / "inputs" / "case-01" / "inputs" / "case.json").write_bytes(b'{"mutated":true}')  # noqa: E731
+    target = (tmp_path / "pinned-late").resolve()
+    shutil.copytree(scratch3, target)
+    monkeypatch.setattr(CLI, "_load", lambda sc: (lambda o: (member(sc), o)[1])(real_load(sc)))
+    # a verified case is recomputed natively, so the native verifier refuses the changed member as well
+    assert _verify(target)["failures"] == ["RECOMPUTE_REFUSED:NATIVE_VERIFY_REFUSED", "SCRATCH_CHANGED_DURING_VERIFY"]
+    monkeypatch.undo()
+    manifest, root, scratch4 = _campaign(tmp_path / "pinned-preseal", [(ev["base"] / "inputs" / "b3", "B3", ev["b3"],
+                                                                        "FULL_SHARED_CASE")])
+    monkeypatch.setattr(CLI, "recompute", lambda sc, *a: (lambda o: (member(sc), o)[1])(real_recompute(sc, *a)))
+    assert _run(manifest, root, scratch4) == {"status": "STOPPED", "reason_code": "SCRATCH_CHANGED_BEFORE_SEAL"}
+    assert not (scratch4 / "receipt.json").exists()
+    monkeypatch.undo()

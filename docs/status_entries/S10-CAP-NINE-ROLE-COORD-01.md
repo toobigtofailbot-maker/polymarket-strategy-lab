@@ -40,7 +40,7 @@ on it.
 Contract: `docs/nine_role_coordination_contract.md`.
 
 - `nine_role_coordination.py` (pure): closed manifest; write-once plan with domain-tagged identities; fixed nine-slot routing over five routes; one typed consumer per eligible role A1-A7 reading native fields by exact key; atomic A3/A4 W01 pair; journal state machine with strict replay; quarantine; receipt core with totals, handoffs, capability rows, authority and false claims.
-- `run_nine_role_coordination.py`: `run` / `resume` / `verify`. Exact layout and lstat caps before any hash; native B3 Parquet footer bounds before any hash; byte-identical frozen copies; one unmodified native top-level `verify` per case; exclusive fsynced journal files written only when legal; one never-stolen writer lock; socket block gating the seal; read-only cold verify with a whole-scratch witness.
+- `run_nine_role_coordination.py`: `run` / `resume` / `verify`. Exact layout and lstat caps before any hash; native B3 Parquet footer bounds before any hash; byte-identical frozen copies; one unmodified native top-level `verify` per case; exclusive fsynced journal files written only when legal; one never-stolen writer lock; one sticky blocked-attempt signal across the native nested socket guards; the on-disk scratch and caller inputs bound to the in-memory plan/events before the seal; read-only cold verify whose witness is exactly the bytes it used as evidence.
 - No native module changed or imports B4; B2 and B3 code identities equal their merged-base values.
 
 ## Historical native lineage (built at merged base 5666a33 in an isolated worktree, exact pin 345cd2b)
@@ -80,11 +80,33 @@ verified.
 - Interrupt after `ROLE_STARTED(A3)` on the pinned two-case campaign: resume records A3 `QUARANTINED` (`INTERRUPTED_IN_FLIGHT`), skips A4-A6 `PREREQUISITE_NOT_CONSUMED:A3`, completes case-02 (A1-A7 consumed, A7 PARTIAL) and seals; one logical attempt per subject.
 - Terminal journal with an interrupted seal: resume seals with no new event. A sealed scratch resumes as `SEALED_VERIFIED` without writing.
 - Stale lock, torn, empty, gapped or alien journal files and a changed plan refuse with closed codes and no write.
-- A socket attempt during a case verify is journaled as `CASE_VERIFY_QUARANTINED` / `NETWORK_ATTEMPT_BLOCKED` and the run stops unsealed; resume never retries it and seals with that reason visible. The seal's own native re-verify is gated too.
+- A socket attempt during a case verify, including one denied inside a native verifier's own nested guard and then swallowed, normalized to an ordinary refusal or a generic failure, is journaled as `CASE_VERIFY_QUARANTINED` / `NETWORK_ATTEMPT_BLOCKED` and the run stops unsealed. A clean resume never retries it, proceeds to the next case and seals with that reason visible.
+- The same during a pinned role consumer (A5, swallowed-and-returned or raised refusal) is `ROLE_QUARANTINED` / `NETWORK_ATTEMPT_BLOCKED` with no normal terminal. A clean resume skips its dependant (A7) and completes the next case.
+- A blocked attempt during a validation-only native re-read on resume stops with no event beyond the earlier interruption's quarantine and no receipt. The seal's own native re-verify is gated too.
+- A frozen member, manifest, plan or journal byte changed during or after the native calls, before the seal, stops `SCRATCH_CHANGED_BEFORE_SEAL` with no receipt (run and resume, refused and pinned verified cases). A caller manifest or case changed during `run` stops `INPUT_CHANGED_DURING_RUN` before any receipt.
 
 ## Independent implementation review
 
-One combined independent reviewer (RUNTIME matrix) returned PASS_WITH_NOTES on an intermediate tree. After fp-check, the true positives were fixed in this PR: the distinct network quarantine, an explicit R008 historical skip, the literal R007 campaign, the D004 code, the manifest-bytes and exact-receipt-bytes binding, and the specific recompute refusal code. The remaining notes are documented in the contract: empty directories, an A3 delivered alone after an A4 interruption, lock edge cases and the CRLF code identity. A seal-gate finding was a false positive from a deliberate mid-experiment snapshot. The current gate has a regression that fails without it.
+One combined independent reviewer (RUNTIME matrix) returned PASS_WITH_NOTES on an intermediate tree with 11 findings. After fp-check:
+- 6 were true positives, fixed in this PR: the distinct network quarantine, an explicit R008 historical skip, the literal R007 campaign, the D004 code, the manifest-bytes and exact-receipt-bytes binding, and the specific recompute refusal code.
+- 4 are documented in the contract: empty directories, an A3 delivered alone after an A4 interruption, lock edge cases and the CRLF code identity.
+- 1 (a dropped seal gate) was a false positive from a deliberate mid-experiment snapshot. The current gate has a regression that fails without it.
+
+Separately, a flaky event-id failure the reviewer observed was my own live mutant (not a defect), and the short-write loop fix came from ponytail-audit, not the reviewer.
+
+## Side26 correction (same PR)
+
+Side26 reviewed head `f858e54` as CORRECT_MATERIAL_DEFECT with three findings, each reproduced here at `f858e54` and fixed:
+- F1: frozen input drift during the native calls could be sealed `RUN_COMPLETE`. Now the scratch and caller inputs are bound before the seal.
+- F2: cold verify could return `VERIFIED` for receipt or frozen bytes substituted after they were read. Now the witness is the bytes actually used, re-read under the same bounds.
+- F3: a blocked socket inside a native verifier's nested guard was lost to the outer guard and journaled as an ordinary refusal. Now one sticky signal spans the nested guards for case, role and validation-only steps.
+
+A fresh review of the correction found one more fail-closed gap: a re-read that met a changed tree with a plain
+`OSError`/`TypeError` stopped as `INTERNAL_REFUSAL` instead of the closed change code. Those three re-reads now map it
+to `SCRATCH_CHANGED_DURING_VERIFY` / `SCRATCH_CHANGED_BEFORE_SEAL` / `INPUT_CHANGED_DURING_RUN`, and a redundant
+post-seal caller re-check (which could report STOPPED next to a valid receipt) was removed.
+
+The regressions live in the existing R006, R009 and R010 nodes. They fail at `f858e54` and pass at the corrected head. The correction changes only B4 files; native modules, the frozen prompt/spec and the R008 historical identities are unchanged. The B4 code identity changes with the corrected source, so earlier B4 receipts do not cold-verify at the corrected head and are history only.
 
 ## Requirement-to-evidence traceability
 

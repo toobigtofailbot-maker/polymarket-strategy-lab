@@ -103,11 +103,25 @@ refuse. The evidence root holds exactly `case-01[/case-02]`; each case holds exa
 `inputs/`, `parity/`, `receipt.json`; B3: `inputs/`, `receipt.json`). Order on `run`: paths -> write-once scratch
 -> exact layout -> lstat walk and caps (native B3 walk per case: 20,000 files / 3 GiB; aggregate 40,000 files /
 6 GiB) -> B3 replay Parquet footer bounds -> only then byte hashes. Links, junctions, hardlinks, sidecars and secret
-directories refuse (`INPUT_TREE_UNSAFE`) before any hash or native verifier. Every socket entry point is blocked. A
-socket attempt during a case verify is recorded durably as `CASE_VERIFY_QUARANTINED` with its own reason
-`NETWORK_ATTEMPT_BLOCKED` (never retried, never an ordinary refusal or a clean-interruption record) and the run stops
-unsealed; any attempt before the seal, including the seal's own native re-verify on resume, stops without a receipt.
-Caller files are re-inventoried after the run and must be unchanged. The inventory covers regular files: an empty
+directories refuse (`INPUT_TREE_UNSAFE`) before any hash or native verifier.
+
+Network: every socket entry point is blocked by the existing native guard (`run_source_grounding.no_network`). The
+native verifiers nest that guard, and each nested scope keeps its own attempt list, so B4 holds one operation-level
+sticky signal: for the duration of `run`/`resume`/`verify` it records every nested guard's list and restores the
+original guard in `finally`. A blocked attempt seen by any guard, or a native closed `NETWORK_ATTEMPT_BLOCKED`
+refusal, during a case verify is recorded durably as `CASE_VERIFY_QUARANTINED` with reason `NETWORK_ATTEMPT_BLOCKED`
+and the run stops unsealed. During a role consumer it is recorded as `ROLE_QUARANTINED` with the same reason, checked
+before any role terminal, and the run stops. Neither is ever retried, an ordinary refusal or a clean-interruption
+record. A validation-only native re-read or projection recompute on resume, the seal's own recompute and cold
+`verify` stop with no further event and no receipt. A later clean invocation continues past the recorded quarantine;
+the journal keeps it, so B4 never claims there was no earlier attempt.
+
+Byte binding before the seal: after the last native call (the seal's recompute), the operator re-reads the scratch
+with the same bounded rules (exact layout, lstat caps, Parquet footer bounds, then hashes) and requires the frozen
+manifest and inventory, `plan.json` and every journal byte to equal the in-memory plan and events the core was built
+from (`SCRATCH_CHANGED_BEFORE_SEAL`). On `run` the caller manifest bytes and source inventory must also still equal the
+captured values before the receipt is written (`INPUT_CHANGED_DURING_RUN`). Either stop writes no receipt, and a
+re-read that meets a changed tree with a plain read or parse error maps to the same closed code. A genuinely unchanged refused case still seals with its full 9-slot denominator. The inventory covers regular files: an empty
 directory carries no evidence bytes, and each case interior beyond its top level is the native verifier's to judge.
 
 Scratch layout: `inputs/{case-NN/, manifest.json}`, `plan.json`, `journal/NNNNNN.json`, then `receipt.json` after
@@ -146,14 +160,20 @@ the deferrals.
 The plan binds the exact frozen manifest bytes (their SHA-256) as well as their parse, and the receipt file must be its
 exact serialization (`sort_keys`, indent 1, UTF-8).
 
-`verify` is read-only: exact layout, bounded strict reads, exact plan and journal, then a whole-scratch digest; full
+`verify` is read-only: exact layout, bounded strict reads, exact plan and journal; the witness is exactly the bytes
+used as evidence (the receipt bytes it parsed plus `_load`'s plan, journal and frozen-inventory commitment); full
 recompute through the same native verifiers and consumers; exact canonical core bytes (no bool/int/float or
-null/absent conflation); the id from the recomputed core; the whole-scratch digest again. Any difference is
+null/absent conflation); the id from the recomputed core; then the same bounded re-read (layout, caps and footer bounds
+before any rehash, no lock) must reproduce that witness exactly. Any difference is
 `TAMPER_DETECTED` with closed failures (`CORE_MISMATCH`, `RECEIPT_ID_MISMATCH`, `RECEIPT_SHAPE_INVALID`,
 `RECEIPT_SCHEMA_INVALID`, `RECEIPT_BYTES_NONCANONICAL`, `RECOMPUTE_REFUSED:<code>`, `SCRATCH_CHANGED_DURING_VERIFY`).
 A missing, unreadable or non-JSON receipt, a wrong layout or a present lock is `STOPPED` instead (`RECEIPT_UNREADABLE`,
 `SCRATCH_LAYOUT_INVALID`, `ACTIVE_WRITER_PRESENT`). A rehashed forgery of a
 native receipt is refused by the native verifier itself, never accepted on a matching hash.
+
+Scope of the byte binding: it compares bounded observations at fixed points (freeze, before the seal, the start and
+end of `verify`). It is not an atomic OS snapshot and does not detect a writer that changes bytes and restores them
+exactly between two observations. It is a bounded input-identity contract, not a filesystem security boundary.
 
 ## Capability rows (static historical concept references, not adoption)
 

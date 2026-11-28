@@ -49,6 +49,8 @@ MAX_TOTAL_BYTES = 6 << 30  # per case: B3's 3 GiB / 20000 files (its own _walk)
 MAX_TOTAL_FILES = 40000
 OK_STATUSES = ("RUN_COMPLETE", "RESUMED_COMPLETE", "SEALED_VERIFIED", "VERIFIED")
 STOPS = (NR.CoordinationStop,) + B3.STOPS
+# a re-read that meets a changed tree may raise a plain error as well; it is the same closed change finding
+CHANGED = STOPS + (KeyError, TypeError, AttributeError, OSError, ValueError)
 LOCK = "active.lock"
 EVENT_RE = re.compile(r"[0-9]{6}\.json")
 CASE_TOP = {"B2": {"inputs": True, "parity": True, "receipt.json": False}, "B3": {"inputs": True, "receipt.json": False}}
@@ -149,6 +151,27 @@ def _load(scratch: Path) -> tuple[dict, list, dict]:
     return plan_doc, events, hashes
 
 
+@contextmanager
+def _guarded():
+    """One sticky blocked-attempt signal for the whole B4 operation: the outer native guard plus every guard the
+    native verifiers nest inside it (each keeps its own list and restores the outer deny on exit, so the outer
+    list alone loses inner attempts). Scoped to this operation; the original guard is restored in finally."""
+    lists, original = [], SGCLI.no_network
+
+    @contextmanager
+    def nested():
+        with original() as inner:
+            lists.append(inner)
+            yield inner
+    with original() as outer:
+        lists.append(outer)
+        SGCLI.no_network = nested
+        try:
+            yield lambda: any(lists)
+        finally:
+            SGCLI.no_network = original
+
+
 # ------------------------------------------------------------------ R005 durable single writer + journal
 
 
@@ -234,7 +257,7 @@ def _deps(plan_case: dict, role: str, projections: dict) -> dict:
     return {p: projections[(plan_case["slot"], p)] for p in NR.PREREQUISITES[role]}
 
 
-def _drive(scratch: Path, plan_doc: dict, events: list, attempts: list) -> dict:
+def _drive(scratch: Path, plan_doc: dict, events: list, blocked, unchanged=None) -> dict:
     """Fixed bounded loop to the end of the plan; at most one logical attempt per case verify and per role."""
     state = NR.replay(plan_doc, events)
     if state["in_flight"] is not None:
@@ -244,6 +267,7 @@ def _drive(scratch: Path, plan_doc: dict, events: list, attempts: list) -> dict:
     def view_for(case: dict) -> dict:  # validation-only cold re-read on resume; never a logical attempt
         if case["slot"] not in views:
             view = native_view(scratch, case)
+            NR._require(not blocked(), "NETWORK_ATTEMPT_BLOCKED")  # validation-only: stop, never journal on
             NR._require(NR.sha_json(_lineage(view)) == state["cases"][plan_case_index[case["slot"]]]["lineage_sha256"],
                         "CASE_REVERIFY_MISMATCH")
             views[case["slot"]] = view
@@ -262,7 +286,8 @@ def _drive(scratch: Path, plan_doc: dict, events: list, attempts: list) -> dict:
                 outcome = ("CASE_VERIFY_REFUSED", dict(ids, reason=_code(stop)))
             except Exception:  # noqa: BLE001 - closed failure, never retried
                 outcome = ("CASE_VERIFY_FAILED", dict(ids, reason="NATIVE_VERIFY_EXCEPTION"))
-            if attempts:  # durable and distinct, never an ordinary terminal or a clean-interruption quarantine
+            if blocked() or (outcome and outcome[1]["reason"] == NR.NETWORK_QUARANTINE_REASON):
+                # durable and distinct, never an ordinary terminal or a clean-interruption quarantine
                 _append(scratch, plan_doc, events, "CASE_VERIFY_QUARANTINED", dict(ids, reason=NR.NETWORK_QUARANTINE_REASON))
                 raise NR.CoordinationStop("NETWORK_ATTEMPT_BLOCKED")  # stops unsealed; never retried
             if outcome:
@@ -279,6 +304,7 @@ def _drive(scratch: Path, plan_doc: dict, events: list, attempts: list) -> dict:
                         out = NR.consume(role, view_for(case), _deps(case, role, projections))
                     except NR.RoleRefusal:
                         raise NR.CoordinationStop("CONSUMER_RECOMPUTE_REFUSED") from None
+                    NR._require(not blocked(), "NETWORK_ATTEMPT_BLOCKED")
                     NR._require(NR.consumer_record(task, out, done["record"]["dependencies"]) == done["record"],
                                 "CONSUMER_RECOMPUTE_MISMATCH")
                     projections[(case["slot"], role)] = out["projection"]
@@ -291,18 +317,24 @@ def _drive(scratch: Path, plan_doc: dict, events: list, attempts: list) -> dict:
             view = view_for(case)  # a re-read failure stops the campaign; it is never recorded as a role outcome
             ids["attempt_id"] = task["attempt_id"]
             state = _append(scratch, plan_doc, events, "ROLE_STARTED", ids)
+            out = outcome = None
             try:
                 out = NR.consume(role, view, _deps(case, role, projections))
             except NR.RoleRefusal as refusal:
-                state = _append(scratch, plan_doc, events, "ROLE_REFUSED", dict(ids, reason=_code(refusal)))
+                outcome = ("ROLE_REFUSED", dict(ids, reason=_code(refusal)))
             except Exception:  # noqa: BLE001 - closed failure, never retried
-                state = _append(scratch, plan_doc, events, "ROLE_FAILED", dict(ids, reason="CONSUMER_EXCEPTION"))
+                outcome = ("ROLE_FAILED", dict(ids, reason="CONSUMER_EXCEPTION"))
+            if blocked():  # checked before any terminal: a role that met a blocked attempt is never completed
+                _append(scratch, plan_doc, events, "ROLE_QUARANTINED", dict(ids, reason=NR.NETWORK_QUARANTINE_REASON))
+                raise NR.CoordinationStop("NETWORK_ATTEMPT_BLOCKED")
+            if outcome:
+                state = _append(scratch, plan_doc, events, *outcome)
             else:
                 deps_ids = [case_state["tasks"][p]["record"]["consumer_id"] for p in task["prerequisites"]]
                 record = NR.consumer_record(task, out, deps_ids)
                 state = _append(scratch, plan_doc, events, "ROLE_COMPLETED_CONSUMED", dict(ids, **record))
                 projections[(case["slot"], role)] = out["projection"]
-    return _seal(scratch, plan_doc, events, views, attempts)
+    return _seal(scratch, plan_doc, events, views, blocked, unchanged)
 
 
 def _code(error: Exception) -> str:
@@ -346,9 +378,26 @@ def _receipt_bytes(receipt: dict) -> bytes:
     return json.dumps(receipt, sort_keys=True, indent=1, ensure_ascii=False).encode("utf-8")
 
 
-def _seal(scratch: Path, plan_doc: dict, events: list, views: dict, attempts: list) -> dict:
+def _frozen(scratch: Path, *, sealed: bool, lock: bool) -> tuple:
+    """Bounded byte commitment of the whole scratch: exact layout, lstat caps and footer bounds come first (via
+    _layout/_load), then the frozen manifest + inventory, plan and journal bytes (and the receipt when sealed)."""
+    _layout(scratch, sealed=sealed, lock=lock)
+    plan_doc, events, hashes = _load(scratch)
+    receipt = _read(scratch / "receipt.json", MAX_RECEIPT_BYTES, "RECEIPT_UNREADABLE") if sealed else None
+    return SG.canonical_bytes(plan_doc), [SG.canonical_bytes(e) for e in events], hashes, receipt
+
+
+def _seal(scratch: Path, plan_doc: dict, events: list, views: dict, blocked, unchanged=None) -> dict:
     core = recompute(scratch, plan_doc, events, views)  # may re-enter native verifiers (resume)
-    NR._require(not attempts, "NETWORK_ATTEMPT_BLOCKED")  # a blocked socket attempt never reaches a seal
+    NR._require(not blocked(), "NETWORK_ATTEMPT_BLOCKED")  # a blocked socket attempt never reaches a seal
+    try:  # after the last native call: the bytes on disk are exactly the plan and events the core was built from
+        now = _frozen(scratch, sealed=False, lock=True)
+    except CHANGED:
+        raise NR.CoordinationStop("SCRATCH_CHANGED_BEFORE_SEAL") from None
+    NR._require(now[:2] == (SG.canonical_bytes(plan_doc), [SG.canonical_bytes(e) for e in events]),
+                "SCRATCH_CHANGED_BEFORE_SEAL")
+    if unchanged:
+        unchanged()  # ordinary run: the caller manifest and source trees are still the captured bytes
     receipt = NR.finalize(core)
     data = _receipt_bytes(receipt)
     NR._require(len(data) <= MAX_RECEIPT_BYTES, "RECEIPT_TOO_LARGE")
@@ -358,7 +407,7 @@ def _seal(scratch: Path, plan_doc: dict, events: list, views: dict, attempts: li
 
 def run(manifest_path, evidence_root, scratch_dir) -> dict:
     scratch = B3._scratch(scratch_dir)
-    with SGCLI.no_network() as attempts:
+    with _guarded() as blocked:
         manifest_file = REL._caller_path(str(manifest_path), directory=False, scratch=scratch)
         root = REL._caller_path(str(evidence_root), directory=True, scratch=scratch)
         NR._require(manifest_file is not None and root is not None, "INPUT_PATH_UNUSABLE")
@@ -385,9 +434,16 @@ def run(manifest_path, evidence_root, scratch_dir) -> dict:
             plan_doc = NR.build_plan(manifest, _bound(before, raw))
             _write_new(scratch / "plan.json", SG.canonical_bytes(plan_doc))
             (scratch / "journal").mkdir()
-            result = _drive(scratch, plan_doc, [], attempts)
-        NR._require(_inventory(root, manifest) == (before, hashes), "INPUT_CHANGED_DURING_RUN")  # caller files untouched
-    NR._require(not attempts, "NETWORK_ATTEMPT_BLOCKED")
+
+            def unchanged():
+                try:
+                    same = _read(manifest_file, MAX_MANIFEST_BYTES, "MANIFEST_UNREADABLE") == raw
+                    same = same and _inventory(root, manifest) == (before, hashes)
+                except CHANGED:
+                    same = False
+                NR._require(same, "INPUT_CHANGED_DURING_RUN")  # caller files untouched, checked before the seal
+            result = _drive(scratch, plan_doc, [], blocked, unchanged)
+    NR._require(not blocked(), "NETWORK_ATTEMPT_BLOCKED")
     return dict(result, status="RUN_COMPLETE")
 
 
@@ -399,16 +455,12 @@ def resume(scratch_dir) -> dict:
         return dict(checked, status="SEALED_VERIFIED") if checked["status"] == "VERIFIED" else checked
     NR._require(not (scratch / LOCK).exists() and not (scratch / LOCK).is_symlink(), "WRITER_LOCK_PRESENT")
     _layout(scratch, sealed=False, lock=False)
-    with SGCLI.no_network() as attempts:
+    with _guarded() as blocked:
         with _writer(scratch):
             plan_doc, events, _ = _load(scratch)
-            result = _drive(scratch, plan_doc, events, attempts)
-    NR._require(not attempts, "NETWORK_ATTEMPT_BLOCKED")
+            result = _drive(scratch, plan_doc, events, blocked)
+    NR._require(not blocked(), "NETWORK_ATTEMPT_BLOCKED")
     return dict(result, status="RESUMED_COMPLETE")
-
-
-def _digest_tree(scratch: Path) -> dict:
-    return {p.relative_to(scratch).as_posix(): B2._sha(p) for p in sorted(scratch.rglob("*")) if p.is_file()}
 
 
 def verify(scratch_dir) -> dict:
@@ -418,14 +470,15 @@ def verify(scratch_dir) -> dict:
     NR._require(scratch.is_dir(), "SCRATCH_INVALID")
     NR._require(not (scratch / LOCK).exists() and not (scratch / LOCK).is_symlink(), "ACTIVE_WRITER_PRESENT")
     failures = []
-    with SGCLI.no_network() as attempts:
+    with _guarded() as blocked:
         _layout(scratch, sealed=True, lock=False)  # exact sealed layout before any read, hash or native verifier
         raw = _read(scratch / "receipt.json", MAX_RECEIPT_BYTES, "RECEIPT_UNREADABLE")
         receipt = SGCLI._strict_json(raw, "RECEIPT_UNREADABLE")
         before = None
         try:
-            plan_doc, events, _ = _load(scratch)  # bounds and the exact plan/journal before the whole-tree witness
-            before = _digest_tree(scratch)
+            plan_doc, events, hashes = _load(scratch)  # bounds and the exact plan/journal before the witness
+            # the witness is exactly the bytes used as evidence: _load's commitment plus the receipt bytes parsed
+            before = (SG.canonical_bytes(plan_doc), [SG.canonical_bytes(e) for e in events], hashes, raw)
             core = recompute(scratch, plan_doc, events, {})
             if not isinstance(receipt, dict) or set(receipt) != {"schema_id", "receipt_id", "core"}:
                 failures.append("RECEIPT_SHAPE_INVALID")
@@ -444,9 +497,14 @@ def verify(scratch_dir) -> dict:
             failures.append("RECOMPUTE_REFUSED:" + _code(stop))
         except (KeyError, TypeError, AttributeError, OSError, ValueError):
             failures.append("RECEIPT_FIELDS_INVALID")
-        if before is not None and _digest_tree(scratch) != before:
-            failures.append("SCRATCH_CHANGED_DURING_VERIFY")
-    NR._require(not attempts, "NETWORK_ATTEMPT_BLOCKED")
+        if before is not None:
+            try:  # the same bounded layout/caps/footer rules before the final rehash; any change is a refusal
+                same = _frozen(scratch, sealed=True, lock=False) == before
+            except CHANGED:
+                same = False
+            if not same:
+                failures.append("SCRATCH_CHANGED_DURING_VERIFY")
+    NR._require(not blocked(), "NETWORK_ATTEMPT_BLOCKED")
     return {"status": "VERIFIED" if not failures else "TAMPER_DETECTED", "failures": failures,
             "receipt_id": receipt.get("receipt_id") if isinstance(receipt, dict) and not failures else None,
             "network_attempts": 0}
