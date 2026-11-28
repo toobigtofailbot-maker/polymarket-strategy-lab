@@ -1,5 +1,16 @@
 # Deferred Items Log
 
+## S10-CAP-LEARNING-ROUTING-01 deferred items
+
+| ID | Issue | Status | Priority | Required closure | Evidence/containment |
+|---|---|---|---|---|---|
+| S10-CAP-LEARNING-ROUTING-01-D001 | Hosted CI has no pinned Hermes checkout (inherits S10-CAP-NINE-ROLE-COORD-01-D001). The positive B5-A chain needs a real sealed B4 v1 FULL_SHARED_CASE campaign over a real B2 case whose B1-A spine needs the exact pin, so the pinned parts of the ten operator nodes skip in CI. The two pure nodes (R006, R011) never skip. The unpinned path, overlap, strict-JSON, secret, link, routing, expected-review, lock and resume negatives and the caught nested-socket stop run everywhere, against layout-valid trees that the real native B4 verifier refuses | OPEN_EVIDENCE_LIMITATION | P2 | Accept the local exact-pin run recorded in the PR body, or a reviewed CI pin-provisioning WP | Without a verified native B4 receipt the operator stops `B4_VERIFY_REFUSED` before any intent; never a false pass |
+| S10-CAP-LEARNING-ROUTING-01-D002 | Learning quality is unverified: one synthetic selected case (n=1, SANITIZED_SYNTHETIC later label, caller-asserted known time, no settlement-origin witness). The native proposal is `FORECAST_ABSTENTION` + `INSUFFICIENT_SAMPLE`, paired intersection 0 | RECORDED_LIMITATION | P1 | A separately authorized real-outcome / larger-cohort learning package | All claims false; candidate is diagnostic attention only (`REPEAT_USE_OF_SEALED_NATIVE_EVIDENCE_IN_A_DIFFERENT_FINITE_TASK`, new independent samples 0); no automatic change or promotion |
+| S10-CAP-LEARNING-ROUTING-01-D003 | W10 / A9 bot improvement has no consumer (B4 D003 A9 half stays open). B5-A delivers the A8 W09 return only | OPEN | P2 | Separately gated B5-B (W10) package | The A9 slot remains the native `W10_PENDING` skip; B5-A authorizes nothing |
+| S10-CAP-LEARNING-ROUTING-01-D004 | The B1-B methods receipt is a separate sealed fixture, not the B4 one-target forecast (`SEPARATE_FIXTURE_NOT_BOUND`); R3-06 upstream stays not executed / BLOCKED | RECORDED_LIMITATION | P2 | A separately authorized methods-binding or upstream-execution package | Exact MATCH parity counts are cold-verified only; a fake invocation claim or an identical bound forecast id refuses |
+| S10-CAP-LEARNING-ROUTING-01-D005 | Hard-kill recovery inherits S10-CAP-NINE-ROLE-COORD-01-D004: a stale `active.lock` after process death or a torn receipt is refused (`WRITER_LOCK_PRESENT`, `TAMPER_DETECTED`) but never repaired; a quarantined scratch is never resumed into a run | OPEN | P2 | The separately gated W11/W12 recovery package | Locks are never stolen; quarantine is durable; a new attempt needs a new empty scratch |
+| S10-CAP-LEARNING-ROUTING-01-D006 | Local static scanners are absent on this host (codeql, semgrep, trailmark; no SARIF produced), no cross-provider second-opinion is authorized, and hypothesis is not installed (no dependency added) | RECORDED_TOOLING_LIMITATION | P3 | Restore project-local security tooling under its own WP if wanted | Manual security review plus hosted gitleaks gate; deterministic enumeration negatives replace property-based generators |
+
 ## S10-CAP-NINE-ROLE-COORD-01 deferred items
 
 | ID | Issue | Status | Priority | Required closure | Evidence/containment |
