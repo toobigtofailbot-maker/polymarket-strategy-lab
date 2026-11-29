@@ -268,6 +268,60 @@ print("IMPORT_NO_IO_PASS")
     assert result.returncode == 0 and "IMPORT_NO_IO_PASS" in result.stdout, result.stderr
 
 
+# S10-CAP-BOT-IMPROVEMENT-01 (F01-B): the exactly three reviewed purely additive literal blocks of
+# tests/test_architecture_boundaries.py (frozen from reviewed head 55e55df, never derived from HEAD).
+BOT_IMPROVEMENT_ARCH_BLOCKS = (
+    (
+        '    # S10-CAP-BOT-IMPROVEMENT-01 (RUNTIME, risk 3) approves exactly the stdlib-only read-only\n'
+        '    # agent improvement projection loader: one operator-pinned file re-read and checked by\n'
+        '    # digest and closed schema per request. It imports no native runner or verifier and has no\n'
+        '    # write, network, credential, scheduler, paper, execution or live authority. It is not a\n'
+        '    # src/operator_cockpit* wildcard approval.\n'
+        '    "src/operator_cockpit_agent_ops.py",\n'
+    ),
+    (
+        '    S10-CAP-BOT-IMPROVEMENT-01 permits src/operator_cockpit_agent_ops.py for the stdlib-only\n'
+        '    digest-pinned read-only A9 operations projection loader only (no native runner, write,\n'
+        '    network, credential, scheduler, paper, execution or live authority).\n'
+    ),
+    (
+        '\n'
+        '\n'
+        'def test_agent_improvement_loader_is_exact_stdlib_read_only_module() -> None:\n'
+        '    """S10-CAP-BOT-IMPROVEMENT-01: one exact module, standard library only; the cockpit imports\n'
+        '    it and nothing mutable, native or tool-side (R012)."""\n'
+        '    import ast\n'
+        '\n'
+        '    scope = "src/operator_cockpit_agent_ops.py"\n'
+        '    assert APPROVED_SRC_SCOPES.count(scope) == 1\n'
+        '    assert not any(s in {"src/operator_cockpit", "src/operator_cockpit*"} for s in APPROVED_SRC_SCOPES)\n'
+        '    source = (ROOT / scope).read_text(encoding="utf-8")\n'
+        '    modules = {\n'
+        '        node.module if isinstance(node, ast.ImportFrom) else alias.name\n'
+        '        for node in ast.walk(ast.parse(source))\n'
+        '        if isinstance(node, (ast.Import, ast.ImportFrom))\n'
+        '        for alias in node.names\n'
+        '    }\n'
+        '    assert modules == {"__future__", "hashlib", "json", "os", "pathlib", "re", "stat", "typing"}\n'
+        '    code = source.split(\'"""\', 2)[2]\n'
+        '    for forbidden in ("tools.", "data_layer", "run_", "socket", "subprocess", "environ", "getenv",\n'
+        '                      "write", "unlink", "no_network", "qualification", "af1"):\n'
+        '        assert forbidden not in code, forbidden\n'
+        '    cockpit = (ROOT / "src" / "operator_cockpit.py").read_text(encoding="utf-8")\n'
+        '    assert "from src import operator_cockpit_agent_ops as agent_ops" in cockpit\n'
+        '    assert "tools." not in cockpit and "bot_improvement" not in cockpit\n'
+    ),
+)
+
+
+def strip_bot_improvement_arch_blocks(text):
+    """Remove each approved block exactly once; a missing, altered or duplicated block fails."""
+    for block in BOT_IMPROVEMENT_ARCH_BLOCKS:
+        assert text.count(block) == 1
+        text = text.replace(block, "", 1)
+    return text
+
+
 def test_architecture_exact_approval_preserves_all_original_guards(tmp_path):
     guard = runpy.run_path(str(ROOT / "tests/test_architecture_boundaries.py"))
     scopes = guard["APPROVED_SRC_SCOPES"]
@@ -303,6 +357,15 @@ def test_architecture_exact_approval_preserves_all_original_guards(tmp_path):
     pilot = ('    # S10-ALPHA-AUTO-PILOT-01: exact default-off attended pilot family only.\n'
              '    "src/live_pilot",\n')
     assert modified.count(pilot) == 1
+    # S10-CAP-BOT-IMPROVEMENT-01 (F01-B): its three reviewed literal blocks, each exactly once; then the frozen
+    # comparison is unchanged. Duplicate, altered and extra bytes still fail.
+    first = BOT_IMPROVEMENT_ARCH_BLOCKS[0]
+    for bad in (modified + first, modified.replace(first, first.replace("agent_ops", "agent_opz"), 1)):
+        with pytest.raises(AssertionError):
+            strip_bot_improvement_arch_blocks(bad)
+    extra = strip_bot_improvement_arch_blocks(modified + "# unrelated\n")
+    assert extra.replace(addition, "", 1).replace(bridge, "", 1).replace(pilot, "", 1) != source
+    modified = strip_bot_improvement_arch_blocks(modified)
     assert modified.replace(addition, "", 1).replace(bridge, "", 1).replace(pilot, "", 1) == source
 
 

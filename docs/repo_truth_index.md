@@ -2404,7 +2404,7 @@ Approved exact-ten-path RUNTIME/Risk3 wire-compatibility repair on merged PR265 
 
 ## S10-CAP-BOT-IMPROVEMENT-01
 
-- **Package.** Exact 18-path RUNTIME/Risk3 offline B5-B/W10 + B6/W11 package on merged PR #288 (merge 689031553437337729fcc6ebcc3299a3d3d3e9be). The frozen prompt and spec are in docs/wp_specs/S10-CAP-BOT-IMPROVEMENT-01/. The implementation PR is pending Side27 independent review and Karl's merge decision.
+- **Package.** Exact 24-path (revision 2, Side27 F01 XL amendment; revision 1 had 18) RUNTIME/Risk3 offline B5-B/W10 + B6/W11 package on merged PR #288 (merge 689031553437337729fcc6ebcc3299a3d3d3e9be). The frozen prompt and spec are in docs/wp_specs/S10-CAP-BOT-IMPROVEMENT-01/. The implementation PR is pending Side27 independent review and Karl's merge decision.
 - **Source.** src/data_layer/analytical_research/bot_improvement.py: pure A9 handoff/A8 return binding, closed fact derivatives, localization, six-lane triage, proposal/intake/fixture verdict, evaluation plan, recovery records, capability reconciliation, receipt core and operations projection. src/operator_cockpit_agent_ops.py: stdlib-only pinned projection loader and validator.
 - **Tool.** tools/alpha/run_bot_improvement.py (`run`, `resume`, `verify`, `intake`, `inspect`, `recover`, `export`).
 - **Cockpit.** Opt-in `GET /api/ops/agent-improvement` in src/operator_cockpit.py, registered only with both `--agent-improvement-projection` and `--agent-improvement-projection-sha256`; one read-only panel in the existing `/ops` view.

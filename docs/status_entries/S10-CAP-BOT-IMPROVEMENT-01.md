@@ -1,7 +1,8 @@
 # S10-CAP-BOT-IMPROVEMENT-01
 
 B5-B/W10 (A9 governed engineering improvement) plus B6/W11 (operations read-side and recovery), bundled. An
-offline zero-authority diagnostic and read-side package of exactly 18 paths. Branch
+offline zero-authority diagnostic and read-side package of exactly 24 paths (revision 2, Side27 F01 XL amendment;
+revision 1 was 18 paths, L). Branch
 `claude/s10-cap-bot-improvement-01` was cut from clean synchronized main `6890315` (merge of PR #288, head
 `29e3ee8`). PR #268 is open, separately owned and untouched; nothing is stacked on it.
 
@@ -45,6 +46,27 @@ Contract: `docs/bot_improvement_operations_contract.md`.
   Nothing else is configurable from the browser. The default route set (31) is unchanged.
 - Frontend: typed query, read-only panel in the existing `/ops` view, two Storybook stories (verified, unavailable).
 - No native module changed or imports A9. The native code identities equal their merged-base values (R010).
+
+## F01 amendment (revision 2, 24 paths)
+
+Karl explicitly authorized Side27's F01 XL amendment on 2026-11-29 after the full local suite and the
+full-history gitleaks scan showed that the original 18 paths could not pass existing historical gates. Six paths
+were added; the 14 requirements, evidence nodes, authority flags, W12 and Karl-only merge are unchanged.
+
+- **F01-A:** `.gitleaksignore` gains exactly the four scanner-provided fingerprints of frozen revision-1 prose
+  (commit `c42728c`, prompt line 106, spec lines 377/381/615, rule `generic-api-key`). Each was manually
+  classified as a refusal-category word list, not a credential. Entries go from 21 to 25, and
+  `EXPECTED_FINGERPRINT_COUNT` changes only from 21 to 25. Config, rules and existing entries are unchanged.
+- **F01-B:** the two historical architecture byte comparisons (AUTO-01, AUTO-02) require each of the three
+  reviewed literal additive blocks of `tests/test_architecture_boundaries.py` exactly once, remove only those
+  literals, and keep their exact old-base equality. Duplicate, altered and extra bytes still fail.
+- **F01-C:** the cockpit command and stream tests append exactly the two trailing config fields and change the
+  story count from 36 to 38. Old field order, defaults and stream/mock constraints are retained.
+- **F01-D:** the prompt and spec are re-frozen as revision 2 (XL, 24 required == allowed == actual).
+- **Classification:** D (scope compatibility: underestimated historical test pins), H (scanner prose
+  classification), C (evidence on old heads no longer applies), F (the loader regex used a word that the
+  official-client boundary bans in `src/`; fixed in `55e55df`). Dedicated guard simplification is DEFERRED until
+  after W12 (D009).
 
 ## Actual engineering evidence (R002)
 
@@ -130,7 +152,8 @@ Summary of dispositions:
 
 - **INVOKED:**
   - `ponytail` (LITE, first);
-  - `doc-coauthoring`, `wp-readiness-preflight` (native gate IMPLEMENTATION_READY 18/14/14);
+  - `doc-coauthoring`, `wp-readiness-preflight` (native gate IMPLEMENTATION_READY 18/14/14 at revision 1,
+    24/14/14 at revision 2);
   - `wp-minimum-test-plan` (added the missing-field, null, empty, case-variant and future-value negatives);
   - `runtime-authority-boundary-review` (BOUNDARY_INTACT);
   - `ui-data-truth-check` (PASS);

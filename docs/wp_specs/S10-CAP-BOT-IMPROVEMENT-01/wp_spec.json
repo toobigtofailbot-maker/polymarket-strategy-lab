@@ -6,7 +6,7 @@
     "title": "B5-B/W10 + B6/W11 — A9 governed engineering improvement and operational read-side/recovery",
     "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
     "package_class": "A9_IMPROVEMENT_OPERATIONS_READSIDE",
-    "package_size_class": "L",
+    "package_size_class": "XL",
     "risk_level": 3,
     "base_branch": "main",
     "suggested_branch": "claude/s10-cap-bot-improvement-01",
@@ -17,8 +17,8 @@
     },
     "objective": "Complete the bounded offline A9 engineering proposal and ADOPT LOOP intake, connect verified A1–A9 evidence and native recovery to the existing read-only Control Center, preserve all prior evidence and permissions, and prepare one candidate for independent W12 full-system acceptance. No autonomous code or economic action.",
     "capital_at_risk_usd": 0,
-    "xl_explicit_authorization": false,
-    "xl_authorization_basis": null
+    "xl_explicit_authorization": true,
+    "xl_authorization_basis": "Karl explicitly authorized on 2026-11-29 the narrow same-WP XL amendment Side27 F01 (SIDE27_PR289_W10_W11_FOLLOWUP_01_XL24) of S10-CAP-BOT-IMPROVEMENT-01 to exactly 24 changed paths on existing draft PR #289: the original 18 plus .gitleaksignore (append exactly four individually verified historical frozen-prose fingerprints), tests/test_gitleaks_secret_scan_gate.py (EXPECTED_FINGERPRINT_COUNT 21 -> 25 only) and four historical-compatibility test edits (two exact architecture byte comparisons, two cockpit config/story assertions). Reason: underestimated historical test pins and scanner prose false positives found by the full local suite and full-history gitleaks. All 14 requirements, zero capital/orders, authority flags, W12 and Karl-only merge unchanged; no new PR, no history rewrite, no other expansion."
   },
   "scope": {
     "required_changed_files": [
@@ -39,7 +39,13 @@
       "docs/repo_truth_index.md",
       "docs/status_entries/S10-CAP-BOT-IMPROVEMENT-01.md",
       "docs/wp_specs/S10-CAP-BOT-IMPROVEMENT-01/wp_prompt.txt",
-      "docs/wp_specs/S10-CAP-BOT-IMPROVEMENT-01/wp_spec.json"
+      "docs/wp_specs/S10-CAP-BOT-IMPROVEMENT-01/wp_spec.json",
+      ".gitleaksignore",
+      "tests/test_gitleaks_secret_scan_gate.py",
+      "tests/research_runtime/test_autonomous_opportunity_cycle.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_autonomous_feedback.py",
+      "tests/test_operator_cockpit_commands.py",
+      "tests/test_operator_cockpit_stream.py"
     ],
     "allowed_changed_files": [
       "src/data_layer/analytical_research/bot_improvement.py",
@@ -59,7 +65,13 @@
       "docs/repo_truth_index.md",
       "docs/status_entries/S10-CAP-BOT-IMPROVEMENT-01.md",
       "docs/wp_specs/S10-CAP-BOT-IMPROVEMENT-01/wp_prompt.txt",
-      "docs/wp_specs/S10-CAP-BOT-IMPROVEMENT-01/wp_spec.json"
+      "docs/wp_specs/S10-CAP-BOT-IMPROVEMENT-01/wp_spec.json",
+      ".gitleaksignore",
+      "tests/test_gitleaks_secret_scan_gate.py",
+      "tests/research_runtime/test_autonomous_opportunity_cycle.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_autonomous_feedback.py",
+      "tests/test_operator_cockpit_commands.py",
+      "tests/test_operator_cockpit_stream.py"
     ],
     "forbidden_prefixes": [
       ".github/",
@@ -88,10 +100,16 @@
       "src/data_layer/analytical_research/oracle3/",
       "docs/roadmaps/"
     ],
-    "max_changed_files": 18,
+    "max_changed_files": 24,
     "exact_scope_required": true,
-    "historical_compatibility_edits": [],
-    "rollback_surface": "Revert exact 18 paths; unchanged native B1–B5-A and historical identities, default cockpit and all runtime/authority unchanged; external local scratch remains immutable.",
+    "historical_compatibility_edits": [
+      "tests/test_gitleaks_secret_scan_gate.py",
+      "tests/research_runtime/test_autonomous_opportunity_cycle.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_autonomous_feedback.py",
+      "tests/test_operator_cockpit_commands.py",
+      "tests/test_operator_cockpit_stream.py"
+    ],
+    "rollback_surface": "Revert exact 24 paths (revision 2 F01); unchanged native B1–B5-A and historical identities, default cockpit and all runtime/authority unchanged; external local scratch remains immutable.",
     "mode_boundaries": [
       {
         "boundary": "workflow_governance",
@@ -400,11 +418,11 @@
         "path": "requirements.r014",
         "source": "DERIVED",
         "type": "object",
-        "required_rule": "R014: One sealed zero-authority diagnostic/read-side chain, 18 exact paths and 14 evidence nodes. Actual positive and unconditional negative nodes, full local final head and hosted exact-head required gates, truthful 55-skill ledger and per-ID 36-row integration delta, actual proposal intake ID plus recovery and cockpit proof. No economic value, provider, operational/full-system acceptance or Alpha permission claim. W12 independent frozen full-system acceptance after Karl-only merge; report missing witnesses and owner disposition as blockers, not successful completion.",
+        "required_rule": "R014: One sealed zero-authority diagnostic/read-side chain, 24 exact paths and 14 evidence nodes. Actual positive and unconditional negative nodes, full local final head and hosted exact-head required gates, truthful 55-skill ledger and per-ID 36-row integration delta, actual proposal intake ID plus recovery and cockpit proof. No economic value, provider, operational/full-system acceptance or Alpha permission claim. W12 independent frozen full-system acceptance after Karl-only merge; report missing witnesses and owner disposition as blockers, not successful completion.",
         "mutable": false,
         "identity_role": "NONE",
         "exclusion_reason": null,
-        "validation_rule": "R014: One sealed zero-authority diagnostic/read-side chain, 18 exact paths and 14 evidence nodes. Actual positive and unconditional negative nodes, full local final head and hosted exact-head required gates, truthful 55-skill ledger and per-ID 36-row integration delta, actual proposal intake ID plus recovery and cockpit proof. No economic value, provider, operational/full-system acceptance or Alpha permission claim. W12 independent frozen full-system acceptance after Karl-only merge; report missing witnesses and owner disposition as blockers, not successful completion.",
+        "validation_rule": "R014: One sealed zero-authority diagnostic/read-side chain, 24 exact paths and 14 evidence nodes. Actual positive and unconditional negative nodes, full local final head and hosted exact-head required gates, truthful 55-skill ledger and per-ID 36-row integration delta, actual proposal intake ID plus recovery and cockpit proof. No economic value, provider, operational/full-system acceptance or Alpha permission claim. W12 independent frozen full-system acceptance after Karl-only merge; report missing witnesses and owner disposition as blockers, not successful completion.",
         "failure_category": "SEMANTIC_CONTRADICTION",
         "safe_output": "Sealed closed offline evidence, pending review, no-change, refusal or quarantine; zero authority and no false proof.",
         "derivation_rule_id": null
@@ -435,7 +453,7 @@
       {
         "from_state": "AUTHORIZED",
         "to_state": "IMPLEMENTED_LOCAL",
-        "condition": "Implement exactly 18 paths and R001-R014; native and local/frontend plus hosted/posted evidence; ready for independent Side27 review only.",
+        "condition": "Implement exactly 24 paths (revision 2 F01; revision 1 had 18) and R001-R014; native and local/frontend plus hosted/posted evidence; ready for independent Side27 review only.",
         "failure_category": "SEMANTIC_CONTRADICTION"
       }
     ]
@@ -626,7 +644,7 @@
         "source": "pytest",
         "test": "test_no_authority_or_completion_promotion",
         "command": "python -B -m pytest -q -p no:cacheprovider tests/data_layer/analytical_research/test_bot_improvement.py::test_no_authority_or_completion_promotion",
-        "expected_result": "R014: One sealed zero-authority diagnostic/read-side chain, 18 exact paths and 14 evidence nodes. Actual positive and unconditional negative nodes, full local final head and hosted exact-head required gates, truthful 55-skill ledger and per-ID 36-row integration delta, actual proposal intake ID plus recovery and cockpit proof. No economic value, provider, operational/full-system acceptance or Alpha permission claim. W12 independent frozen full-system acceptance after Karl-only merge; report missing witnesses and owner disposition as blockers, not successful completion."
+        "expected_result": "R014: One sealed zero-authority diagnostic/read-side chain, 24 exact paths and 14 evidence nodes. Actual positive and unconditional negative nodes, full local final head and hosted exact-head required gates, truthful 55-skill ledger and per-ID 36-row integration delta, actual proposal intake ID plus recovery and cockpit proof. No economic value, provider, operational/full-system acceptance or Alpha permission claim. W12 independent frozen full-system acceptance after Karl-only merge; report missing witnesses and owner disposition as blockers, not successful completion."
       }
     ]
   },

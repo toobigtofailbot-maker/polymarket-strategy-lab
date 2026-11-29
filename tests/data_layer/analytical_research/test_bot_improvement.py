@@ -310,10 +310,13 @@ def test_no_authority_or_completion_promotion():
     imported = {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names} | {
         n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module}
     assert imported <= {"__future__", "collections", "hashlib", "json", "re", "src"}
-    # exact scope and evidence plan: 18 paths, 14 named nodes that exist, no status promotion anywhere
+    # exact scope and evidence plan: 24 paths (revision 2 F01 XL; revision 1 had 18), 14 named nodes that exist,
+    # no status promotion anywhere
     spec = json.loads((REPO_ROOT / "docs" / "wp_specs" / BI.WP_ID / "wp_spec.json").read_text(encoding="utf-8"))
     paths = spec["scope"]["required_changed_files"]
-    assert len(paths) == 18 == len(set(paths)) and paths == spec["scope"]["allowed_changed_files"]
+    assert len(paths) == 24 == len(set(paths)) and paths == spec["scope"]["allowed_changed_files"]
+    assert spec["identity"]["package_size_class"] == "XL" and spec["identity"]["xl_explicit_authorization"] is True
+    assert spec["scope"]["max_changed_files"] == 24 and set(spec["scope"]["historical_compatibility_edits"]) <= set(paths)
     items = spec["evidence_plan"]["items"]
     assert [i["requirement_id"] for i in items] == ["R%03d" % n for n in range(1, 15)]
     for i in items:

@@ -22,6 +22,8 @@ from tests.paper_trading.conftest import generous_limits, paper_book
 from tests.paper_trading.test_models import _research_binding, _research_intent
 from tests.research_runtime.hermes_controlled_runtime.test_tool_free_stage_b import RECORDED_REPORT, mutated
 from tests.research_runtime.test_autonomous_opportunity_cycle import BASE_SHA, MODEL, closed, produce, world
+from tests.research_runtime.test_autonomous_opportunity_cycle import BOT_IMPROVEMENT_ARCH_BLOCKS
+from tests.research_runtime.test_autonomous_opportunity_cycle import strip_bot_improvement_arch_blocks
 
 ROOT = Path(__file__).resolve().parents[3]
 CUTOFF = "2026-10-01T06:00:00Z"  # strictly after the fixture's INITIAL_ASSESSMENT cutoff
@@ -446,6 +448,15 @@ def test_auto02_historical_hermes_guards_exact_allowlist_and_sibling_negative():
     pilot = ('    # S10-ALPHA-AUTO-PILOT-01: exact default-off attended pilot family only.\n'
              '    "src/live_pilot",\n')
     assert current.count(pilot) == 1
+    # S10-CAP-BOT-IMPROVEMENT-01 (F01-B): its three reviewed literal blocks, each exactly once; then the
+    # frozen comparison is unchanged. Duplicate, altered and extra bytes still fail.
+    last = BOT_IMPROVEMENT_ARCH_BLOCKS[-1]
+    for bad in (current + last, current.replace(last, last.replace("stdlib", "stdlab"), 1)):
+        with pytest.raises(AssertionError):
+            strip_bot_improvement_arch_blocks(bad)
+    extra = strip_bot_improvement_arch_blocks(current + "# unrelated\n")
+    assert extra.replace(bridge, "", 1).replace(pilot, "", 1) != base
+    current = strip_bot_improvement_arch_blocks(current)
     assert current.count(bridge) == 1 and current.replace(bridge, "", 1).replace(pilot, "", 1) == base
     scopes = runpy.run_path(str(ROOT / "tests/test_architecture_boundaries.py"))["APPROVED_SRC_SCOPES"]
     assert "src/research_runtime/hermes_controlled_runtime" in scopes
