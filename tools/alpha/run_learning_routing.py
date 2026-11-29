@@ -59,6 +59,7 @@ B4_TOP = {"inputs": True, "plan.json": False, "journal": True, "receipt.json": F
 METHODS_TOP = {"inputs": True, "receipt.json": False}
 LEARN_TOP = {"inputs": True, "receipt.json": False}
 LEARN_INPUTS = {"forecast": True, "outcomes.json": False}  # B5-A never supplies the optional Alpha registry
+DIR = "DIR"  # a directory's witness value (never a sha256 hex); stripped before the sealed inventory
 
 
 def code_identity() -> str:
@@ -123,8 +124,29 @@ def _witnessed(witness: dict, scratch: Path, path: Path, code: str):
     return SGCLI._strict_json(raw, code)
 
 
+def _dirs(root: Path, scratch: Path) -> dict:
+    """Every directory below root (each lstat-checked by the B3 walk that precedes this call), under the same file cap:
+    the layout commitment a file-only witness cannot carry, since an empty directory has no file to hash."""
+    out = {}
+    for dirpath, dirnames, _ in os.walk(root, followlinks=False):
+        out.update({(Path(dirpath) / name).relative_to(scratch).as_posix() + "/": DIR for name in dirnames})
+        LR._require(len(out) <= B3.MAX_TOTAL_FILES, "INPUT_TOO_LARGE")
+    return out
+
+
+def _files(witness: dict) -> dict:
+    return {rel: sha for rel, sha in witness.items() if sha != DIR}
+
+
 def _snapshot(root: Path, scratch: Path) -> dict:
-    return _under(root, _hash_tree(root)[0], scratch)
+    """The tree's file hashes and its exact directory set (root included), scratch-relative."""
+    files = _under(root, _hash_tree(root)[0], scratch)
+    return {**files, root.relative_to(scratch).as_posix() + "/": DIR, **_dirs(root, scratch)}
+
+
+def _full(scratch: Path) -> dict:
+    """The whole bounded scratch: file hashes (receipt and lock excluded) and every directory."""
+    return {**_seal_inventory(scratch), **_dirs(scratch, scratch)}
 
 
 def _same(fn, expected, code: str) -> None:
@@ -190,8 +212,8 @@ def _frozen(scratch: Path) -> dict:
     _strict(raw["outcomes.json"], "OUTCOMES_JSON_INVALID")
     witness = dict(trees, **{"inputs/" + name: hashlib.sha256(data).hexdigest() for name, data in raw.items()})
     summary = {"routing_sha256": witness["inputs/routing.json"], "outcomes_sha256": witness["inputs/outcomes.json"],
-               "expected_review_ids": expected, "b4_tree_sha256": LR.sha_json(_sub(trees, inputs / "b4", scratch)),
-               "methods_tree_sha256": LR.sha_json(_sub(trees, inputs / "methods", scratch))}
+               "expected_review_ids": expected, "b4_tree_sha256": LR.sha_json(_files(_sub(trees, inputs / "b4", scratch))),
+               "methods_tree_sha256": LR.sha_json(_files(_sub(trees, inputs / "methods", scratch)))}
     return {"routing": routing, "expected": expected, "summary": summary, "scratch": scratch, "trees": trees,
             "witness": witness, "paths": _paths(scratch, routing["selection"]["case_slot"])}
 
@@ -261,15 +283,17 @@ def _learned(frozen: dict) -> tuple[dict, dict]:
     scratch, learn = frozen["scratch"], frozen["paths"]["learn"]
     B4._entries(learn, LEARN_TOP, {}, "LEARNING_LAYOUT_INVALID")
     B4._entries(learn / "inputs", LEARN_INPUTS, {}, "LEARNING_LAYOUT_INVALID")
-    inventory = _hash_tree(learn)[0]
-    forecast = _sub(frozen["witness"], frozen["paths"]["forecast"], scratch)
+    learned = _snapshot(learn, scratch)
+    inventory = _files(_sub(learned, learn, scratch))
+    forecast = _files(_sub(frozen["witness"], frozen["paths"]["forecast"], scratch))
     consumed = {"outcomes.json": frozen["witness"]["inputs/outcomes.json"],
                 **{"forecast/" + rel: sha for rel, sha in forecast.items()}}
     LR._require({rel: sha for rel, sha in inventory.items() if rel != "receipt.json"}
                 == {"inputs/" + rel: sha for rel, sha in consumed.items()}, "LEARNING_INPUT_MISMATCH")
     receipt = verified_learning(learn, inventory)
     LR._require(_shape(lambda: receipt["core"]["inputs"]["file_sha256"]) == consumed, "LEARNING_INPUT_MISMATCH")
-    return receipt, _under(learn, inventory, scratch)
+    _same(lambda: _snapshot(learn, scratch), learned, "EVIDENCE_CHANGED_AFTER_CAPTURE")  # directories too
+    return receipt, learned
 
 
 def _intent(frozen: dict) -> dict:
@@ -299,9 +323,11 @@ def _route(frozen: dict, selected: dict, binding: dict, learning: dict, *, execu
     _next_layout(paths, has_candidate and not execute)
     case = _sub(frozen["witness"], paths["case"], scratch)  # the witnessed frozen case, never a fresh reread
     b2_id = selected["b2_receipt_id"]
-    summary, hashes = B4._inventory(paths["evidence"], json.loads(LR.manifest_bytes(LR.ROUTE_OF[1], b2_id)))
-    LR._require(hashes["case-01"] == case, "NEXT_EVIDENCE_MISMATCH")  # every native plan binds exactly that copy
-    witness = _under(paths["evidence"] / "case-01", case, scratch)
+    manifest = json.loads(LR.manifest_bytes(LR.ROUTE_OF[1], b2_id))
+    B4._cases_layout(paths["evidence"], manifest)  # the native closed case layout, champion-only included
+    summary, hashes = B4._inventory(paths["evidence"], manifest)
+    LR._require(hashes["case-01"] == _files(case), "NEXT_EVIDENCE_MISMATCH")  # every native plan binds exactly that copy
+    witness = _under(paths["evidence"] / "case-01", case, scratch)  # files and the frozen case's directory set
     decisions = []
     for decision in routed["decisions"]:
         raw = LR.manifest_bytes(decision["route"], b2_id)
@@ -332,7 +358,7 @@ def _route(frozen: dict, selected: dict, binding: dict, learning: dict, *, execu
 
 
 def _now(frozen: dict, *, sealed: bool, candidate: bool) -> dict:
-    """Exact layouts again, then the whole bounded scratch inventory (receipt and lock excluded)."""
+    """Exact layouts again, then the whole bounded scratch: file hashes (receipt and lock excluded) and directories."""
     scratch, paths = frozen["scratch"], frozen["paths"]
     top = SEALED_TOP if sealed else {k: v for k, v in SEALED_TOP.items() if k != RECEIPT}
     B4._entries(scratch, top, {} if sealed else {LOCK: False}, "SCRATCH_LAYOUT_INVALID")
@@ -340,13 +366,14 @@ def _now(frozen: dict, *, sealed: bool, candidate: bool) -> dict:
     B4._entries(paths["learn"], LEARN_TOP, {}, "LEARNING_LAYOUT_INVALID")
     B4._entries(paths["learn"] / "inputs", LEARN_INPUTS, {}, "LEARNING_LAYOUT_INVALID")
     _next_layout(paths, candidate)
-    return _seal_inventory(scratch)
+    return _full(scratch)
 
 
 def _witness(frozen: dict, intent: dict, learned: dict, routed_witness: dict) -> dict:
-    """Exactly the bytes consumed: frozen inputs, the intent, the verified LEARN tree and the next evidence."""
+    """Exactly what was consumed: frozen inputs, the intent, the verified LEARN tree and the next evidence, each with
+    its directory set, plus the fixed skeleton directories the exact layouts require."""
     return {**frozen["witness"], INTENT: hashlib.sha256(SG.canonical_bytes(intent)).hexdigest(), **learned,
-            **routed_witness}
+            **routed_witness, **dict.fromkeys(("inputs/", "next/", "next/evidence/"), DIR)}
 
 
 def _core(scratch: Path, frozen: dict, intent: dict, selected: dict, binding: dict, learning: dict, methods: dict,
@@ -354,7 +381,7 @@ def _core(scratch: Path, frozen: dict, intent: dict, selected: dict, binding: di
     return _shape(lambda: LR.build_core(
         code_identity=code_identity(), inputs=frozen["summary"], intent_id=intent["intent_id"], selected=selected,
         binding=binding, learning=learning, methods=methods, routing=frozen["routing"], expected=frozen["expected"],
-        routed=routed, decisions=decisions, sealed_inventory=sealed_inventory))
+        routed=routed, decisions=decisions, sealed_inventory=_files(sealed_inventory)))
 
 
 def _quarantine(scratch: Path, intent_id: str, reason: str) -> None:
@@ -487,8 +514,8 @@ def verify(scratch_dir) -> dict:
         B4._entries(scratch, SEALED_TOP, {}, "SCRATCH_LAYOUT_INVALID")
         raw = B4._read(scratch / RECEIPT, MAX_RECEIPT_BYTES, "RECEIPT_UNREADABLE")
         receipt = SGCLI._strict_json(raw, "RECEIPT_UNREADABLE")
-        before = _seal_inventory(scratch)
-        final = lambda: _seal_inventory(scratch)  # noqa: E731 - until the layouts are known
+        before = _full(scratch)
+        final = lambda: _full(scratch)  # noqa: E731 - until the layouts are known
         try:
             frozen = _frozen(scratch)
             intent = _intent(frozen)

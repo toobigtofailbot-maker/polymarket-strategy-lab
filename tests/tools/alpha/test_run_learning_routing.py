@@ -302,8 +302,7 @@ def _after(monkeypatch, module, name, mutate, when=lambda *a: True, caller=None)
 def _no_join(frozen: dict):
     """The pre-correction LEARN use (no cross-boundary join), only to forge a self-consistent outer receipt."""
     learn = frozen["paths"]["learn"]
-    inventory = CLI._hash_tree(learn)[0]
-    return CLI.verified_learning(learn, inventory), CLI._under(learn, inventory, frozen["scratch"])
+    return CLI.verified_learning(learn, CLI._hash_tree(learn)[0]), CLI._snapshot(learn, frozen["scratch"])
 
 
 def _reseal(scratch: Path) -> None:
@@ -971,6 +970,7 @@ def test_b5a_strict_safety_and_canonical(tmp_path, methods_run, monkeypatch, cap
     # F2: every verified receipt is the byte captured before the call, and the seal is exactly the consumed witness
     routing, expected = routing_doc(ev, pos["learn"])
     scr = lambda frozen: frozen["scratch"]  # noqa: E731
+    caller_b4 = _tree(ev["b4"])
     for label, (module, name, mutate, when, code, post, b4_runs, caller) in {
             "b4-handoff": (B4, "verify", lambda p: _rewrite(Path(p) / "receipt.json"), lambda p: Path(p).name == "b4",
                            "EVIDENCE_CHANGED_AFTER_CAPTURE", False, 0, "_verified"),
@@ -991,7 +991,14 @@ def test_b5a_strict_safety_and_canonical(tmp_path, methods_run, monkeypatch, cap
             "next-evidence": (CLI, "_witness", lambda f, *a: _rewrite(scr(f) / "next" / "evidence" / "case-01" / "receipt.json"),
                               lambda *a: True, "SCRATCH_CHANGED_BEFORE_SEAL", True, 1, None),
             "next-extra": (CLI, "_witness", lambda f, *a: (scr(f) / "next" / "evidence" / "notes").mkdir(),
-                           lambda *a: True, "SCRATCH_CHANGED_BEFORE_SEAL", True, 1, None)}.items():
+                           lambda *a: True, "SCRATCH_CHANGED_BEFORE_SEAL", True, 1, None),
+            # Side27 follow-up 02: a directory-only change at a closed native layout (no file to hash)
+            "candidate-root-dir": (B4, "verify", lambda p: (Path(p) / "side27_empty").mkdir(),
+                                   lambda p: Path(p).name == "candidate_b4", "EVIDENCE_CHANGED_AFTER_CAPTURE", True, 1,
+                                   "_route"),
+            "prior-journal-dir": (LCLI, "run",
+                                  lambda fc, out, sc: (Path(sc).parent / "inputs" / "b4" / "journal" / "side27_empty").mkdir(),
+                                  lambda *a: True, "SCRATCH_CHANGED_BEFORE_SEAL", True, 1, None)}.items():
         runs = []
         with monkeypatch.context() as m:
             done = _after(m, module, name, mutate, when, caller)
@@ -1004,8 +1011,51 @@ def test_b5a_strict_safety_and_canonical(tmp_path, methods_run, monkeypatch, cap
             assert _jread(scratch / "quarantine.json")["reason"] == code, label
             kept = _tree(scratch)
             assert _resume(scratch)["status"] == "QUARANTINED" and _tree(scratch) == kept, label
+            # the caller tree and the selected frozen case are still exactly the captured bytes
+            assert _tree(scratch / "inputs" / "b4" / "inputs" / "case-01") == _tree(ev["b4"] / "inputs" / "case-01"), label
         else:  # before the intent: nothing durable, LEARN never started
             assert not (scratch / "intent.json").exists() and not (scratch / "learn").exists(), label
+    assert _tree(ev["b4"]) == caller_b4
+    # follow-up 02, champion-only: the copied case keeps the native closed case layout (no candidate ever runs)
+    champion, champion_expected = routing_doc(ev, pos["learn"], versions=1)
+    for label, (module, name, mutate, when, code) in {
+            "after-copy": (CLI, "_copy", lambda s, t: (Path(t) / "side27_empty").mkdir(), lambda s, t: Path(t).name == "case-01",
+                           "CASE_LAYOUT_INVALID"),
+            "before-seal": (CLI, "_witness", lambda f, *a: (scr(f) / "next" / "evidence" / "case-01" / "side27_empty").mkdir(),
+                            lambda *a: True, "SCRATCH_CHANGED_BEFORE_SEAL")}.items():
+        runs = []
+        with monkeypatch.context() as m:
+            done = _after(m, module, name, mutate, when)
+            real_b4 = B4.run
+            m.setattr(B4, "run", lambda *a, **k: (runs.append(1), real_b4(*a, **k))[1])
+            result, scratch = b5(tmp_path / ("fu2-champion-" + label), ev, mscratch, champion, champion_expected)
+        assert done == [1] and result == {"status": "STOPPED", "reason_code": code}, (label, result)
+        assert not (scratch / "receipt.json").exists() and runs == [], label
+        assert _jread(scratch / "quarantine.json")["reason"] == code and _resume(scratch)["status"] == "QUARANTINED", label
+    result, sealed = b5(tmp_path / "fu2-champion", ev, mscratch, champion, champion_expected)
+    assert result["status"] == "RUN_COMPLETE" and _verify(sealed)["status"] == "VERIFIED"
+    # sealed trees whose files are byte-identical but whose closed layout gained one empty directory
+    for label, source, rel, failures in (
+            ("champion-case", sealed, "next/evidence/case-01/side27_empty", ["RECOMPUTE_REFUSED:CASE_LAYOUT_INVALID"]),
+            ("candidate-root", pos["scratch"], "next/candidate_b4/side27_empty",
+             ["RECOMPUTE_REFUSED:SCRATCH_LAYOUT_INVALID"])):
+        t = (tmp_path / ("fu2-sealed-" + label)).resolve()
+        shutil.copytree(source, t)
+        (t / rel).mkdir()
+        assert _tree(t) == _tree(source)  # the file witness alone cannot see it
+        assert _verify(t) == {"status": "TAMPER_DETECTED", "failures": failures, "receipt_id": None,
+                              "network_attempts": 0}, label
+        assert _tree(t) == _tree(source) and (t / rel).is_dir(), label
+    # ... and a directory added during cold verify, right after the candidate's own native verify, is refused
+    t = (tmp_path / "fu2-during-verify").resolve()
+    shutil.copytree(pos["scratch"], t)
+    with monkeypatch.context() as m:
+        done = _after(m, B4, "verify", lambda p: (Path(p) / "side27_empty").mkdir(),
+                      lambda p: Path(p).name == "candidate_b4", "_route")
+        result = _verify(t)
+    assert done == [1] and result["failures"] == ["RECOMPUTE_REFUSED:EVIDENCE_CHANGED_AFTER_CAPTURE",
+                                                  "SCRATCH_CHANGED_DURING_VERIFY"], result
+    assert _tree(t) == pos["tree"]  # verify wrote nothing
     # a transient substitution seen only by the read itself (the disk is unchanged by any later recheck) refuses too:
     # the consumed bytes are bound to the witness, not merely re-sampled afterwards
     real_read, seen = B4._read, []

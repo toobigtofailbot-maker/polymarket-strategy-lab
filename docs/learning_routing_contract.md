@@ -51,7 +51,9 @@ strategy, paper, execution, live, scheduler, provider, model, Hermes dispatch, c
    canonical review digests. The layout is checked with lstat caps before hashing.
 2. A byte-identical frozen copy is made under `inputs/`, then compared again with the caller trees.
 3. The frozen layouts are checked again by lstat (`inputs/`, `inputs/b4`, `inputs/methods`; `INPUT_LAYOUT_INVALID`)
-   and every frozen byte becomes one scratch-relative witness. The unmodified native verifiers run on the frozen
+   and every frozen byte becomes one scratch-relative witness. The witness also commits the exact directory set
+   of each captured tree, because an empty directory has no file to hash. It stays in memory and never enters the
+   sealed inventory. The unmodified native verifiers run on the frozen
    copies: B4 `verify`, then the nested B2 / spine / W01 lineage, FE `verify` on the nested B1-A forecast, and FMI
    `verify` on the methods scratch. Each receipt then read must be exactly the byte witnessed before the call and
    carry the id the verifier returned (`EVIDENCE_CHANGED_AFTER_CAPTURE`, `B4_RECEIPT_ID_MISMATCH`,
@@ -78,17 +80,21 @@ strategy, paper, execution, live, scheduler, provider, model, Hermes dispatch, c
    exact, the case is `SCORABLE`, and the proposal carries `INSUFFICIENT_SAMPLE` without
    `RESOLUTION_EVIDENCE_MISSING` / `SOURCE_RULE_REVIEW`. A rollback is planned only after an approved candidate.
 7. Every decision gets the native B4 plan id, campaign id and task ids from `NR.build_plan` over the same verified
-   B2 tree and the exact manifest bytes. The copied next evidence must hash to the witnessed frozen case
-   (`NEXT_EVIDENCE_MISMATCH`). Only the candidate executes: exactly one native B4 `run`, then native `verify` on
+   B2 tree and the exact manifest bytes. The copied next evidence first passes the native B4 closed case layout
+   (`CASE_LAYOUT_INVALID`, including champion-only runs that never call B4 `run`). It then must hash to the
+   witnessed frozen case (`NEXT_EVIDENCE_MISMATCH`). Only the candidate executes: exactly one native B4 `run`, then native `verify` on
    a snapshot taken before the call, the receipt read bound to that snapshot, and the run, verify and receipt ids
    equal, then `check_candidate`. A1-A4 must be consumed and A5-A7 `NOT_REQUESTED`. The champion and the
    rollback are `PLANNED_ONLY`. An identical native plan for the champion and the rollback is legitimate, and
    their logical decision ids stay distinct.
 8. The caller inputs are checked unchanged. The exact layouts are checked again, and the whole bounded scratch
    inventory must equal the consumed witness (frozen inputs, intent, verified LEARN tree, next evidence, manifest
-   and verified candidate tree; `SCRATCH_CHANGED_BEFORE_SEAL`). Changed bytes are never adopted by hashing them
-   anew. Then one write-once `b5areceipt:sha256:` receipt is written over the canonical core, which includes that
-   witness as the sealed inventory. The receipt id is never part of the core.
+   and verified candidate tree; `SCRATCH_CHANGED_BEFORE_SEAL`). The comparison covers both file bytes and every
+   directory. A directory-only change at a closed native layout therefore refuses: the prior B4 journal, the
+   candidate B4 root, or the copied case. The same holds after a native verifier accepted the tree
+   (`EVIDENCE_CHANGED_AFTER_CAPTURE`). Changed bytes are never adopted by hashing them anew. Then one write-once
+   `b5areceipt:sha256:` receipt is written over the canonical core, which includes that witness's file hashes as
+   the sealed inventory. The receipt id is never part of the core.
 
 Any failure after the intent writes one closed `quarantine.json` (`NETWORK_ATTEMPT_BLOCKED`, the stop code,
 `NATIVE_EXCEPTION` or `INTERRUPTED_IN_FLIGHT`) and nothing is retried. One sticky blocked-attempt signal covers
@@ -103,7 +109,9 @@ run.
 - `verify` is read-only. It reruns the native cold verifiers and the pure recompute over the frozen inputs and the
   sealed native outputs, and it never re-executes the logical run. It repeats the same capture, join and witness
   checks against what it actually consumed. The on-disk inventory must equal that witness
-  (`RECOMPUTE_REFUSED:SEALED_INVENTORY_MISMATCH`), and the final layout and inventory recheck uses the same rules.
+  (`RECOMPUTE_REFUSED:SEALED_INVENTORY_MISMATCH`), and the final layout and inventory recheck uses the same rules,
+  directories included. A sealed tree whose closed native layout gained a member is refused by the native layout
+  check, even when every file is byte-identical. A directory added while verify runs is also refused.
   Failures: `CORE_MISMATCH`, `RECEIPT_ID_MISMATCH`, `RECEIPT_BYTES_NONCANONICAL`, `RECOMPUTE_REFUSED:<code>`,
   `SCRATCH_CHANGED_DURING_VERIFY`. The scratch is never mutated, even on failure. These are bounded
   integrity checks of a single writer. They give no protection against a privileged OS adversary and add no lock,

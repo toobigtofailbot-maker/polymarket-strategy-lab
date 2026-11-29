@@ -65,6 +65,29 @@ No historical FE/LEARN semantics, native producer, fixture helper outside the tw
 dependency changed. The original R001-R012 nodes, the strict `False -> 0` seam test and all legacy byte and
 identity comparisons are kept. The exact commands and counts are in the PR body.
 
+## Side27 follow-up 02 correction (same PR, same 11 paths)
+
+Side27 accepted F1, F3 and the file-byte and receipt-identity part of F2. One residual F2 layout-commitment gap
+remained. The witness was built from the native B3 walk, which returns regular files only, so an unexpected empty
+directory had no representation. Reproduced on the reviewed head `66affb0`, with the real pinned chain and real
+call-through:
+
+- An empty directory added at the candidate B4 root right after its native `verify` sealed `RUN_COMPLETE`.
+- An empty directory added in the prior B4 `journal/` inside the native LEARN run sealed `RUN_COMPLETE`.
+- In both cases the run's own cold verify then refused with `RECOMPUTE_REFUSED:SCRATCH_LAYOUT_INVALID`.
+- A champion-only run whose copied `next/evidence/case-01` gained an empty directory sealed and cold-verified
+  `VERIFIED`, because native `_cases_layout` was never applied.
+- A sealed champion tree with that member, and a directory added at the candidate root while cold verify ran,
+  both returned `VERIFIED`.
+
+| Correction | Regression (R009) |
+|---|---|
+| The in-memory witness also commits the exact directory set of every captured tree (frozen B4 and methods copies, LEARN, copied case, candidate) plus the fixed skeleton. The final seal comparison and cold verify's before/after comparison cover files and directories. The sealed inventory keeps file hashes only, so the receipt schema and serialization are unchanged | Candidate root directory after native verify: `EVIDENCE_CHANGED_AFTER_CAPTURE`, quarantined, 1 B4 run. Prior journal directory during LEARN: `SCRATCH_CHANGED_BEFORE_SEAL`, 1 B4 run. Directory during cold verify: `EVIDENCE_CHANGED_AFTER_CAPTURE` + `SCRATCH_CHANGED_DURING_VERIFY`, nothing written |
+| The copied next case passes native `B4._cases_layout` before inventory and planning, for champion-only runs too | Champion after copy: `CASE_LAYOUT_INVALID`, 0 B4 runs. Champion before seal: `SCRATCH_CHANGED_BEFORE_SEAL`. Sealed champion with byte-identical files plus one empty case directory: `RECOMPUTE_REFUSED:CASE_LAYOUT_INVALID` |
+
+The native layout checks, caps and lstat safety are reused unchanged. There is no new receipt schema, store, lock
+or replay, and no native run is added.
+
 ## Local pinned run (exact pin 345cd2b, Windows host)
 
 A fresh test-only pre-outcome world was used: outcome null and scoring cutoff `2026-07-01T00:00:00Z`. It ran
