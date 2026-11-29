@@ -2386,9 +2386,18 @@ Approved exact-ten-path RUNTIME/Risk3 wire-compatibility repair on merged PR265 
 
 ## S10-CAP-NINE-ROLE-COORD-01
 
-- **Package.** Exact 11-path RUNTIME/Risk3 offline coordination package on merged PR #286 (merge 5666a3347f6f56215e290f2cbea90926ce9e4877). The frozen prompt and spec are in docs/wp_specs/S10-CAP-NINE-ROLE-COORD-01/. The implementation PR is pending Side26 review and Karl's merge decision.
+- **Package.** Exact 11-path RUNTIME/Risk3 offline coordination package on merged PR #286 (merge 5666a3347f6f56215e290f2cbea90926ce9e4877). The frozen prompt and spec are in docs/wp_specs/S10-CAP-NINE-ROLE-COORD-01/. The implementation merged as PR #287 (head af0cf92, merge b352df50b7c5a1e5dfa8a6c68f011de22963f33d).
 - **Source.** src/data_layer/analytical_research/nine_role_coordination.py: pure manifest, plan, routing, seven read-side role consumers (A1-A7), journal state machine and receipt core over cold-verified native B1-A/W01/B2/B3 receipts. It adds no canonical store, provider adapter, dispatcher or free-form role configuration.
 - **Tool.** tools/alpha/run_nine_role_coordination.py (`run`, `resume`, `verify`).
 - **Tests.** tests/data_layer/analytical_research/test_nine_role_coordination.py and tests/tools/alpha/test_run_nine_role_coordination.py. The pinned parts need POLYMARKET_HERMES_PIN_ROOT; the optional historical replay uses POLYMARKET_B4_HISTORICAL_ROOT.
 - **Docs.** Contract: docs/nine_role_coordination_contract.md. Stable evidence: docs/status_entries/S10-CAP-NINE-ROLE-COORD-01.md.
 - **Boundaries.** W01, B1-A, B2, B3, REL-01, Oracle3, WALLET-01/02/03, the execution-feasibility and WP167-173 modules, Hermes runtime and the roadmap archive are byte-unchanged; no native module imports B4. Real product GET 0; LIVE DISABLED.
+
+## S10-CAP-LEARNING-ROUTING-01
+
+- **Package.** Exact 11-path RUNTIME/Risk3 offline B5-A (W09) package on merged PR #287 (merge b352df50b7c5a1e5dfa8a6c68f011de22963f33d). The frozen prompt and spec are in docs/wp_specs/S10-CAP-LEARNING-ROUTING-01/. The implementation PR, corrected by the Side27 follow-up 01 (F1 LEARN input join, F2 capture/seal witness, F3 pre-outcome binding) and follow-up 02 (closed-layout directory commitment; same 11 paths), is pending Side27 independent review and Karl's merge decision.
+- **Source.** src/data_layer/analytical_research/learning_routing.py: pure closed routing/policy/review envelope, exact A8 handoff selection, native forecast re-binding, later-learning facts, methods provenance, native B4 plan simulation, accounting and receipt core. It reuses the native B4/LEARN/FE/FMI/B1-A functions; it adds no scoring, planner, store, provider adapter or dispatcher.
+- **Tool.** tools/alpha/run_learning_routing.py (`run`, `resume`, `verify`).
+- **Tests.** tests/data_layer/analytical_research/test_learning_routing.py (pure, never skips) and tests/tools/alpha/test_run_learning_routing.py (pinned parts need POLYMARKET_HERMES_PIN_ROOT).
+- **Docs.** Contract: docs/learning_routing_contract.md. Stable evidence: docs/status_entries/S10-CAP-LEARNING-ROUTING-01.md.
+- **Boundaries.** B4, LEARN-01, FE, FMI, B1-A, B2, source grounding, W01, Hermes runtime and the roadmap archive are byte-unchanged; no native module imports B5-A. Real product GET 0; LIVE DISABLED.
