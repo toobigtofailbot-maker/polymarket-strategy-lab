@@ -1006,6 +1006,22 @@ def test_b5a_strict_safety_and_canonical(tmp_path, methods_run, monkeypatch, cap
             assert _resume(scratch)["status"] == "QUARANTINED" and _tree(scratch) == kept, label
         else:  # before the intent: nothing durable, LEARN never started
             assert not (scratch / "intent.json").exists() and not (scratch / "learn").exists(), label
+    # a transient substitution seen only by the read itself (the disk is unchanged by any later recheck) refuses too:
+    # the consumed bytes are bound to the witness, not merely re-sampled afterwards
+    real_read, seen = B4._read, []
+
+    def transient(path, limit, code):
+        raw = real_read(path, limit, code)
+        if not seen and Path(path).name == "receipt.json" and Path(path).parent.name == "forecast" \
+                and sys._getframe(1).f_code.co_name == "_witnessed":
+            seen.append(1)
+            return json.dumps(json.loads(raw), sort_keys=True).encode()
+        return raw
+    with monkeypatch.context() as m:
+        m.setattr(B4, "_read", transient)
+        result, scratch = b5(tmp_path / "f2-transient", ev, mscratch, routing, expected)
+    assert seen == [1] and result == {"status": "STOPPED", "reason_code": "EVIDENCE_CHANGED_AFTER_CAPTURE"}
+    assert not (scratch / "intent.json").exists()
     # a layout substitution in the frozen copy before any native consumption refuses pre-intent
     with monkeypatch.context() as m:
         real_frozen = CLI._frozen
