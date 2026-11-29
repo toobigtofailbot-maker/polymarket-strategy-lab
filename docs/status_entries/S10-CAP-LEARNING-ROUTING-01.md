@@ -48,6 +48,23 @@ Contract: `docs/learning_routing_contract.md`.
   - seals one write-once receipt. Any failure after the intent is one quarantine. Cold verify is read-only.
 - No native module changed or imports B5-A. The native code identities equal their merged-base values (R010).
 
+## Side27 follow-up 01 corrections (same PR, same 11 paths)
+
+The independent Side27 source review found three related evidence-integrity gaps. Each was reproduced on the
+reviewed head `f85ca23` with real pinned native fixtures before any edit, and is closed with B4 #287's existing
+patterns (`_entries` layouts, bounded reads, verified id = consumed receipt id, final witness comparison). These
+patterns are adapted inside the B5-A operator only.
+
+| Finding | Old-head reproduction | Correction | Regression node |
+|---|---|---|---|
+| F1 nested LEARN not joined to the B5-A inputs | Champion-only chain over the missing-record packet, with `learn/` replaced by a second valid native LEARN tree (later label), outer fields rehashed: cold verify `VERIFIED`, case `SCORABLE`, outer outcomes still the missing packet. A substituted post-intent LEARN run sealed `RUN_COMPLETE` | Exact LEARN layout (`learn/inputs/{forecast, outcomes.json}`, no registry). The nested forecast tree and outcomes bytes equal the witnessed outer frozen copy and committed bytes. The native `core.inputs.file_sha256` names exactly those hashes (`LEARNING_INPUT_MISMATCH`). Run id equals verified id | R003 (forged sealed + post-intent substitution), R009 (copied forecast bytes, extra registry) |
+| F2 the run could seal a changed frozen scratch | B5's copied B4 top-level receipt reformatted after native verification: `run` sealed `RUN_COMPLETE`, then its own cold verify `TAMPER_DETECTED` | Each receipt read after a native verifier is bound to the snapshot taken before the call and to the returned id (B4, nested lineage, FE, FMI, LEARN, candidate). The frozen inputs are rechecked after verification. Before the seal, the exact layouts are checked again and the whole inventory must equal the consumed witness. Cold verify repeats this against its own witness (`EVIDENCE_CHANGED_AFTER_CAPTURE`, `SCRATCH_CHANGED_BEFORE_SEAL`, `SEALED_INVENTORY_MISMATCH`) | R009 (10 real call-through variants + layout + sealed read boundary) |
+| F3 unscored did not imply pre-outcome | The original B1-A builder's matching label, known after the original cutoff: native original selected 1 / scorable 0 / `OUTCOME_AFTER_SCORING_CUTOFF` 1, yet B5-A sealed `ROLLED_BACK_TO_CHAMPION` with the candidate executed | `require_pre_outcome`: frozen target outcome strictly null, exactly one `UNRESOLVED`, decision strictly before the original cutoff (`ORIGINAL_NOT_PRE_OUTCOME`). This refuses before any intent, LEARN or candidate run | R003 (unconditional enumeration + pinned real world) |
+
+No historical FE/LEARN semantics, native producer, fixture helper outside the two B5-A test files, workflow or
+dependency changed. The original R001-R012 nodes, the strict `False -> 0` seam test and all legacy byte and
+identity comparisons are kept. The exact commands and counts are in the PR body.
+
 ## Local pinned run (exact pin 345cd2b, Windows host)
 
 A fresh test-only pre-outcome world was used: outcome null and scoring cutoff `2026-07-01T00:00:00Z`. It ran

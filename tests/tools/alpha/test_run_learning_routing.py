@@ -18,6 +18,7 @@ from pathlib import Path
 import re
 import shutil
 import socket
+import sys
 import subprocess
 import tempfile
 
@@ -116,33 +117,40 @@ def _forecast_dir(b4: Path, slot: str = "case-01") -> Path:
 # ------------------------------------------------------------------ the test-only pre-outcome fixture and reviewer
 
 
+def sealed_world(prefix: str, **target_override) -> dict:
+    """World -> real B1-A spine through the exact pin -> real B2 -> real sealed B4 v1 FULL_SHARED_CASE campaign
+    (existing builders, unmodified native operators); the original scoring cutoff is the fixture's ORIGINAL_CUTOFF."""
+    base = Path(tempfile.mkdtemp(prefix=prefix)).resolve()
+    world_ = T.build_b2_world(base / "world")
+    g = world_["world"]
+    registry = (base / "registry.sqlite3").resolve()
+    shutil.copyfile(g["registry"], registry)
+    spine_case = _jwrite(base / "spine.json", B1.spine_case(g))
+    cases = B1.forecast_cases(g, **target_override)
+    cases["scoring_cutoff"] = ORIGINAL_CUTOFF
+    made = B1A.run(spine_case, g["grounding"], _jwrite(base / "fc.json", cases), registry, base / "spine", Path(PIN))
+    assert made["status"] == "RUN_COMPLETE"
+    led = world_["ledger"]
+    case = _jwrite(led["base"] / "b5a-b2-case.json", T.b2_case(made["receipt_id"], world_["rel"]["receipt_id"], led))
+    got = B2.run(base / "spine", registry, world_["rel_scratch"], led["path"], case, base / "ev" / "case-01")
+    assert got["status"] == "RUN_COMPLETE"
+    manifest = _jwrite(base / "b4-manifest.json", {"schema_id": NR.MANIFEST_SCHEMA, "cases": [
+        {"source_kind": "B2", "receipt_id": got["receipt_id"], "route": "FULL_SHARED_CASE"}]})
+    sealed = B4.run(manifest, base / "ev", base / "b4")
+    assert sealed["status"] == "RUN_COMPLETE"  # sealed before any later outcome packet is supplied
+    forecast = _jread(_forecast_dir(base / "b4") / "receipt.json")
+    return {"base": base, "b4": base / "b4", "b4_receipt_id": sealed["receipt_id"], "b2_receipt_id": got["receipt_id"],
+            "forecast": forecast, "b4_tree": _tree(base / "b4"), "ev": base / "ev"}
+
+
 def fixture() -> dict | None:
-    """Fresh pre-outcome world -> real B1-A spine through the exact pin -> real B2 -> real sealed B4 v1
-    FULL_SHARED_CASE campaign (existing builders, unmodified native operators; cached). Only then the packet."""
+    """The fresh pre-outcome world (outcome null: nothing to score at the original cutoff; cached). Only then the
+    later packet."""
     if not PIN:
         return None
     if not _FIXTURE:
-        base = Path(tempfile.mkdtemp(prefix="b5a-fixture-")).resolve()
-        world_ = T.build_b2_world(base / "world")
-        g = world_["world"]
-        registry = (base / "registry.sqlite3").resolve()
-        shutil.copyfile(g["registry"], registry)
-        spine_case = _jwrite(base / "spine.json", B1.spine_case(g))
-        cases = B1.forecast_cases(g, outcome=None)  # pre-outcome: nothing to score at the original cutoff
-        cases["scoring_cutoff"] = ORIGINAL_CUTOFF
-        made = B1A.run(spine_case, g["grounding"], _jwrite(base / "fc.json", cases), registry, base / "spine", Path(PIN))
-        assert made["status"] == "RUN_COMPLETE"
-        led = world_["ledger"]
-        case = _jwrite(led["base"] / "b5a-b2-case.json", T.b2_case(made["receipt_id"], world_["rel"]["receipt_id"], led))
-        got = B2.run(base / "spine", registry, world_["rel_scratch"], led["path"], case, base / "ev" / "case-01")
-        assert got["status"] == "RUN_COMPLETE"
-        manifest = _jwrite(base / "b4-manifest.json", {"schema_id": NR.MANIFEST_SCHEMA, "cases": [
-            {"source_kind": "B2", "receipt_id": got["receipt_id"], "route": "FULL_SHARED_CASE"}]})
-        sealed = B4.run(manifest, base / "ev", base / "b4")
-        assert sealed["status"] == "RUN_COMPLETE"  # sealed before any later outcome packet is supplied
-        forecast = _jread(_forecast_dir(base / "b4") / "receipt.json")
-        _FIXTURE.update(base=base, b4=base / "b4", b4_receipt_id=sealed["receipt_id"], b2_receipt_id=got["receipt_id"],
-                        forecast=forecast, b4_tree=_tree(base / "b4"), ev=base / "ev")
+        _FIXTURE.update(sealed_world("b5a-fixture-", outcome=None))
+        base, forecast = _FIXTURE["base"], _FIXTURE["forecast"]
         _FIXTURE["packet"] = packet(forecast)
         _FIXTURE["packet_path"] = _jwrite(base / "later" / "outcomes.json", _FIXTURE["packet"])
     return _FIXTURE
@@ -268,6 +276,47 @@ def _nested_leak(seen: list, real):
                 seen.append((type(error).__name__, len(inner)))
         return real(*args, **kwargs)
     return wrapped
+
+
+def _rewrite(path: Path) -> None:
+    """Different bytes, identical parse (the claimed receipt id is retained)."""
+    path = Path(path)
+    path.write_bytes(json.dumps(json.loads(path.read_bytes()), sort_keys=True).encode())
+
+
+def _after(monkeypatch, module, name, mutate, when=lambda *a: True, caller=None) -> list:
+    """Real native call-through; then, once, the mutation (deterministic, never a mocked success). ``caller`` limits it
+    to the call B5-A itself makes (native verifiers also re-enter each other on the same copies)."""
+    real, done = getattr(module, name), []
+
+    def wrapped(*args, **kwargs):
+        got = real(*args, **kwargs)
+        if not done and when(*args) and (caller is None or sys._getframe(1).f_code.co_name == caller):
+            done.append(1)
+            mutate(*args)
+        return got
+    monkeypatch.setattr(module, name, wrapped)
+    return done
+
+
+def _no_join(frozen: dict):
+    """The pre-correction LEARN use (no cross-boundary join), only to forge a self-consistent outer receipt."""
+    learn = frozen["paths"]["learn"]
+    inventory = CLI._hash_tree(learn)[0]
+    return CLI.verified_learning(learn, inventory), CLI._under(learn, inventory, frozen["scratch"])
+
+
+def _reseal(scratch: Path) -> None:
+    """Recompute every outer derived field, the inventory and the id over what is now on disk; write the receipt."""
+    frozen = CLI._frozen(scratch)
+    intent = CLI._intent(frozen)
+    selected, binding, methods = CLI._verified(frozen)
+    learn_receipt, learned = CLI._learned(frozen)
+    learning = LR.learning_facts(learn_receipt, binding)
+    routed, decisions, routed_witness = CLI._route(frozen, selected, binding, learning, execute=False)
+    witness = CLI._witness(frozen, intent, learned, routed_witness)
+    core = CLI._core(scratch, frozen, intent, selected, binding, learning, methods, routed, decisions, witness)
+    (scratch / "receipt.json").write_bytes(CLI._receipt_bytes(LR.finalize(core)))
 
 
 # ------------------------------------------------------------------ R001
@@ -454,8 +503,27 @@ def test_b5a_native_later_scoring(tmp_path, methods_run, monkeypatch):
     assert FE.resolve_outcome(row, None, "SANITIZED_SYNTHETIC", ORIGINAL_CUTOFF) == (None, "UNRESOLVED")
     assert FE.resolve_outcome(row, outcome, "SANITIZED_SYNTHETIC", ORIGINAL_CUTOFF) == (None, "OUTCOME_AFTER_SCORING_CUTOFF")
     assert FE.resolve_outcome(row, outcome, "SANITIZED_SYNTHETIC", LEARNING_CUTOFF) == (0, None)
+    # F3 unconditional: unscored is not pre-outcome (strictly null frozen outcome, one UNRESOLVED, decision < cutoff)
+    nulls = {"targets": [{"case_id": "t-cpi", "outcome": None}]}
+    pre = {"case_id": "t-cpi", "decision_time": B1.DECISION, "original_scoring_cutoff": ORIGINAL_CUTOFF,
+           "original_scoring_denominators": {"selected": 1, "scorable": 0, "not_scorable_by_reason": {"UNRESOLVED": 1}}}
+    LR.require_pre_outcome(nulls, pre)
+    after = {"selected": 1, "scorable": 0, "not_scorable_by_reason": {"OUTCOME_AFTER_SCORING_CUTOFF": 1}}
+    for label, cases_, over in (
+            ("known", {"targets": [{"case_id": "t-cpi", "outcome": outcome}]}, {}),
+            ("after-cutoff", nulls, {"original_scoring_denominators": after}),
+            ("absent", {"targets": [{"case_id": "t-cpi"}]}, {}), ("duplicate", {"targets": nulls["targets"] * 2}, {}),
+            ("foreign", {"targets": [{"case_id": "t-other", "outcome": None}]}, {}),
+            ("scored", nulls, {"original_scoring_denominators": dict(pre["original_scoring_denominators"], scorable=1)}),
+            ("cutoff", nulls, {"original_scoring_cutoff": B1.DECISION})):
+        with pytest.raises(LR.RoutingStop) as excinfo:
+            LR.require_pre_outcome(cases_, dict(pre, **over))
+        assert str(excinfo.value) == "ORIGINAL_NOT_PRE_OUTCOME", label
     _need_pin()
     ev = fixture()
+    # F3 world, built (fixture setup, existing pinned harness) before B5 dispatch is guarded: the original B1-A
+    # builder's non-null matching label, known 2026-09-17, after the original cutoff
+    known = sealed_world("b5a-known-")
     dispatched = _no_dispatch(monkeypatch)
     pos = positive(methods_run[0])
     assert dispatched == []
@@ -522,6 +590,46 @@ def test_b5a_native_later_scoring(tmp_path, methods_run, monkeypatch):
     assert result["status"] == "RUN_COMPLETE" and result["outcome"] == "NO_CHANGE_NO_APPROVED_CANDIDATE"
     assert [d["execution"] for d in result["decisions"]] == ["PLANNED_ONLY"]
     assert sorted(p.name for p in (scratch / "next").iterdir()) == ["evidence"] and _verify(scratch)["status"] == "VERIFIED"
+    # F1: two distinct valid outcome packets for the same genuine pre-outcome forecast, each native-VERIFIED
+    alt = (tmp_path / "alt-learn").resolve()
+    assert LCLI.run(_forecast_dir(ev["b4"]), ev["packet_path"], alt)["status"] == "RUN_COMPLETE"
+    assert LCLI.verify(alt)["status"] == "VERIFIED" == LCLI.verify(scratch / "learn")["status"]
+    forged = (tmp_path / "f1-forged").resolve()
+    shutil.copytree(scratch, forged)
+    shutil.rmtree(forged / "learn")
+    shutil.copytree(alt, forged / "learn")  # outer outcomes and intent stay committed to the missing packet
+    with monkeypatch.context() as m:
+        m.setattr(CLI, "_learned", _no_join)
+        _reseal(forged)  # every outer derived field, inventory and id recomputed: self-consistent without the join
+        assert _verify(forged)["status"] == "VERIFIED"  # the old-head acceptance (no stale hash is left to catch it)
+    assert (forged / "inputs" / "outcomes.json").read_bytes() == missing.read_bytes()
+    kept = _tree(forged)
+    assert _verify(forged) == {"status": "TAMPER_DETECTED", "failures": ["RECOMPUTE_REFUSED:LEARNING_INPUT_MISMATCH"],
+                               "receipt_id": None, "network_attempts": 0} and _tree(forged) == kept
+    # F1 at the post-intent LEARN boundary: the real native run consumes another valid packet -> quarantine, no seal
+    real_learn, runs = LCLI.run, []
+    with monkeypatch.context() as m:
+        m.setattr(LCLI, "run", lambda fc, out, sc, *a, **k: real_learn(fc, ev["packet_path"], sc))
+        m.setattr(B4, "run", lambda *a, **k: runs.append(1))
+        result, sub_scratch = b5(tmp_path / "f1-run", ev, methods_run[0], routing, expected, packet_path=missing)
+    assert result == {"status": "STOPPED", "reason_code": "LEARNING_INPUT_MISMATCH"} and runs == []
+    assert _jread(sub_scratch / "quarantine.json")["reason"] == "LEARNING_INPUT_MISMATCH"
+    assert not (sub_scratch / "receipt.json").exists() and not (sub_scratch / "next").exists()
+    assert LCLI.verify(sub_scratch / "learn")["status"] == "VERIFIED"  # preserved native diagnostic, never retried
+    # F3: original matching outcome already frozen but known after the original cutoff -> unscored, not pre-outcome
+    denominators = known["forecast"]["core"]["scoring"]["denominators"]
+    assert (denominators["selected"], denominators["scorable"], denominators["not_scorable_by_reason"]) == (
+        1, 0, {"OUTCOME_AFTER_SCORING_CUTOFF": 1})
+    later = _jwrite(tmp_path / "known-later.json", packet(known["forecast"]))
+    known_learn = reviewer_learning(known, later)
+    routing3, expected3 = routing_doc(known, known_learn)
+    calls = []
+    with monkeypatch.context() as m:
+        m.setattr(LCLI, "run", lambda *a, **k: calls.append(1))
+        m.setattr(B4, "run", lambda *a, **k: calls.append(1))
+        result, known_scratch = b5(tmp_path / "f3", known, methods_run[0], routing3, expected3, packet_path=later)
+    assert result == {"status": "STOPPED", "reason_code": "ORIGINAL_NOT_PRE_OUTCOME"} and calls == []
+    assert not (known_scratch / "intent.json").exists() and not (known_scratch / "receipt.json").exists()
     # the original known-outcome shape (label already frozen before the original cutoff) is never "newly learned"
     early = copy.deepcopy(binding)
     early["original_scoring_cutoff"] = "2026-12-31T00:00:00Z"
@@ -860,8 +968,59 @@ def test_b5a_strict_safety_and_canonical(tmp_path, methods_run, monkeypatch, cap
     (t / "next" / "notes.txt").write_text("x")
     assert _verify(t) == {"status": "TAMPER_DETECTED", "failures": ["RECOMPUTE_REFUSED:NEXT_LAYOUT_INVALID"],
                           "receipt_id": None, "network_attempts": 0}
-    # a caught nested socket attempt inside the native LEARN run quarantines (never sealed, never retried)
+    # F2: every verified receipt is the byte captured before the call, and the seal is exactly the consumed witness
     routing, expected = routing_doc(ev, pos["learn"])
+    scr = lambda frozen: frozen["scratch"]  # noqa: E731
+    for label, (module, name, mutate, when, code, post, b4_runs, caller) in {
+            "b4-handoff": (B4, "verify", lambda p: _rewrite(Path(p) / "receipt.json"), lambda p: Path(p).name == "b4",
+                           "EVIDENCE_CHANGED_AFTER_CAPTURE", False, 0, "_verified"),
+            "forecast": (FCLI, "verify", lambda p: _rewrite(Path(p) / "receipt.json"), lambda p: True,
+                         "EVIDENCE_CHANGED_AFTER_CAPTURE", False, 0, "_verified"),
+            "methods": (FMICLI, "verify", lambda p: _rewrite(Path(p) / "receipt.json"), lambda p: True,
+                        "EVIDENCE_CHANGED_AFTER_CAPTURE", False, 0, "_verified"),
+            "learn": (LCLI, "verify", lambda p: _rewrite(Path(p) / "receipt.json"), lambda p: True,
+                      "EVIDENCE_CHANGED_AFTER_CAPTURE", True, 0, "verified_learning"),
+            "candidate": (B4, "verify", lambda p: _rewrite(Path(p) / "receipt.json"),
+                          lambda p: Path(p).name == "candidate_b4", "EVIDENCE_CHANGED_AFTER_CAPTURE", True, 1, "_route"),
+            "b4-after-learn": (LCLI, "run", lambda fc, out, sc: _rewrite(Path(sc).parent / "inputs" / "b4" / "receipt.json"),
+                               lambda *a: True, "SCRATCH_CHANGED_BEFORE_SEAL", True, 1, None),
+            "registry": (LCLI, "run", lambda fc, out, sc: (Path(sc) / "inputs" / "alpha.sqlite3").write_bytes(b"x"),
+                         lambda *a: True, "LEARNING_LAYOUT_INVALID", True, 0, None),
+            "copied-forecast": (LCLI, "run", lambda fc, out, sc: _rewrite(Path(sc) / "inputs" / "forecast" / "frozen_cases.json"),
+                                lambda *a: True, "LEARNING_INPUT_MISMATCH", True, 0, None),
+            "next-evidence": (CLI, "_witness", lambda f, *a: _rewrite(scr(f) / "next" / "evidence" / "case-01" / "receipt.json"),
+                              lambda *a: True, "SCRATCH_CHANGED_BEFORE_SEAL", True, 1, None),
+            "next-extra": (CLI, "_witness", lambda f, *a: (scr(f) / "next" / "evidence" / "notes").mkdir(),
+                           lambda *a: True, "SCRATCH_CHANGED_BEFORE_SEAL", True, 1, None)}.items():
+        runs = []
+        with monkeypatch.context() as m:
+            done = _after(m, module, name, mutate, when, caller)
+            real_b4 = B4.run
+            m.setattr(B4, "run", lambda *a, **k: (runs.append(1), real_b4(*a, **k))[1])
+            result, scratch = b5(tmp_path / ("f2-" + label), ev, mscratch, routing, expected)
+        assert done == [1] and result == {"status": "STOPPED", "reason_code": code}, (label, result)
+        assert not (scratch / "receipt.json").exists() and len(runs) == b4_runs, label  # never a retry or extra B4 run
+        if post:  # after the durable intent: one diagnostic quarantine, preserved; resume never re-executes
+            assert _jread(scratch / "quarantine.json")["reason"] == code, label
+            kept = _tree(scratch)
+            assert _resume(scratch)["status"] == "QUARANTINED" and _tree(scratch) == kept, label
+        else:  # before the intent: nothing durable, LEARN never started
+            assert not (scratch / "intent.json").exists() and not (scratch / "learn").exists(), label
+    # a layout substitution in the frozen copy before any native consumption refuses pre-intent
+    with monkeypatch.context() as m:
+        real_frozen = CLI._frozen
+        m.setattr(CLI, "_frozen", lambda s: ((s / "inputs" / "b4" / "extra").mkdir(), real_frozen(s))[1])
+        result, scratch = b5(tmp_path / "f2-layout", ev, mscratch, routing, expected)
+    assert result == {"status": "STOPPED", "reason_code": "INPUT_LAYOUT_INVALID"} and not (scratch / "intent.json").exists()
+    # sealed cold verify: a read-boundary change after a native verify is refused and verify itself writes nothing
+    t = (tmp_path / "sealed-read").resolve()
+    shutil.copytree(pos["scratch"], t)
+    with monkeypatch.context() as m:
+        _after(m, FMICLI, "verify", lambda p: _rewrite(Path(p) / "receipt.json"), caller="_verified")
+        result = _verify(t)
+    assert result["status"] == "TAMPER_DETECTED" and "RECOMPUTE_REFUSED:EVIDENCE_CHANGED_AFTER_CAPTURE" in result["failures"]
+    assert sorted(_tree(t)) == sorted(pos["tree"])
+    # a caught nested socket attempt inside the native LEARN run quarantines (never sealed, never retried)
     seen = []
     monkeypatch.setattr(LCLI, "run", _nested_leak(seen, LCLI.run))
     result, scratch = b5(tmp_path / "net-learn", ev, mscratch, routing, expected)

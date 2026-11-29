@@ -50,26 +50,45 @@ strategy, paper, execution, live, scheduler, provider, model, Hermes dispatch, c
 1. Path, overlap, size and strict-JSON checks happen before any copy. The expected review ids must equal the
    canonical review digests. The layout is checked with lstat caps before hashing.
 2. A byte-identical frozen copy is made under `inputs/`, then compared again with the caller trees.
-3. The unmodified native verifiers run on the frozen copies: B4 `verify`, then the nested B2 / spine / W01
-   lineage, FE `verify` on the nested B1-A forecast, and FMI `verify` on the methods scratch. Then
-   `select_handoff`, `bind_forecast` and `methods_provenance` run.
+3. The frozen layouts are checked again by lstat (`inputs/`, `inputs/b4`, `inputs/methods`; `INPUT_LAYOUT_INVALID`)
+   and every frozen byte becomes one scratch-relative witness. The unmodified native verifiers run on the frozen
+   copies: B4 `verify`, then the nested B2 / spine / W01 lineage, FE `verify` on the nested B1-A forecast, and FMI
+   `verify` on the methods scratch. Each receipt then read must be exactly the byte witnessed before the call and
+   carry the id the verifier returned (`EVIDENCE_CHANGED_AFTER_CAPTURE`, `B4_RECEIPT_ID_MISMATCH`,
+   `FORECAST_RECEIPT_ID_MISMATCH`, `METHODS_RECEIPT_ID_MISMATCH`). Afterwards the frozen trees must still equal the
+   witness. Then `select_handoff`, `bind_forecast`, `require_pre_outcome` and `methods_provenance` run.
+   `require_pre_outcome` requires the selected target in the verified forecast's frozen cases to have a strictly
+   null outcome, the native original denominator to be exactly one `UNRESOLVED` case, and the decision to be
+   strictly before the original scoring cutoff (`ORIGINAL_NOT_PRE_OUTCOME`). Unscored is not pre-outcome: a frozen
+   label known only after the cutoff (`OUTCOME_AFTER_SCORING_CUTOFF`) refuses before any intent or LEARN run. No
+   availability is inferred from receipt timestamps.
 4. A durable `intent.json` is written before the first native run (one attempt, no automatic retry).
 5. Native LEARN-01 `run` scores the frozen forecast against the later packet under the native rules. It then gets
    native `verify` plus a strict seam check. Native verify uses Python equality, so a rehashed `False` -> `0`
    passes it. B5 recomputes with the native evaluator and requires exact canonical and serialized bytes
    (`LEARNING_RECEIPT_NONCANONICAL` / `LEARNING_RECEIPT_BYTES_NONCANONICAL`). A legacy LEARN identity is refused
-   (`LEARNING_CODE_IDENTITY_NOT_CURRENT`).
+   (`LEARNING_CODE_IDENTITY_NOT_CURRENT`). Before any LEARN fact is used, the cross-boundary join holds: the
+   layout is exactly `learn/inputs/{forecast, outcomes.json}` + `learn/receipt.json` (no optional Alpha registry,
+   nothing foreign; `LEARNING_LAYOUT_INVALID`). The nested `inputs/forecast` tree and `inputs/outcomes.json` must
+   equal the witnessed outer frozen forecast copy and the committed outcomes bytes, and the native
+   `core.inputs.file_sha256` must name exactly those hashes (`LEARNING_INPUT_MISMATCH`). The native run's id must
+   equal the verified receipt id (`LEARNING_RECEIPT_ID_MISMATCH`).
 6. `decide_routes` returns exactly one of `NO_CHANGE_NO_APPROVED_CANDIDATE`, `CANDIDATE_CONSUMED` or
    `ROLLED_BACK_TO_CHAMPION`. The champion is always planned. An approved candidate runs only when its binding is
    exact, the case is `SCORABLE`, and the proposal carries `INSUFFICIENT_SAMPLE` without
    `RESOLUTION_EVIDENCE_MISSING` / `SOURCE_RULE_REVIEW`. A rollback is planned only after an approved candidate.
 7. Every decision gets the native B4 plan id, campaign id and task ids from `NR.build_plan` over the same verified
-   B2 tree and the exact manifest bytes. Only the candidate executes: exactly one native B4 `run`, then native
-   `verify` and `check_candidate`. A1-A4 must be consumed and A5-A7 `NOT_REQUESTED`. The champion and the
+   B2 tree and the exact manifest bytes. The copied next evidence must hash to the witnessed frozen case
+   (`NEXT_EVIDENCE_MISMATCH`). Only the candidate executes: exactly one native B4 `run`, then native `verify` on
+   a snapshot taken before the call, the receipt read bound to that snapshot, and the run, verify and receipt ids
+   equal, then `check_candidate`. A1-A4 must be consumed and A5-A7 `NOT_REQUESTED`. The champion and the
    rollback are `PLANNED_ONLY`. An identical native plan for the champion and the rollback is legitimate, and
    their logical decision ids stay distinct.
-8. The caller inputs are checked unchanged. Then one write-once `b5areceipt:sha256:` receipt is written over the
-   canonical core, which includes the full sealed inventory. The receipt id is never part of the core.
+8. The caller inputs are checked unchanged. The exact layouts are checked again, and the whole bounded scratch
+   inventory must equal the consumed witness (frozen inputs, intent, verified LEARN tree, next evidence, manifest
+   and verified candidate tree; `SCRATCH_CHANGED_BEFORE_SEAL`). Changed bytes are never adopted by hashing them
+   anew. Then one write-once `b5areceipt:sha256:` receipt is written over the canonical core, which includes that
+   witness as the sealed inventory. The receipt id is never part of the core.
 
 Any failure after the intent writes one closed `quarantine.json` (`NETWORK_ATTEMPT_BLOCKED`, the stop code,
 `NATIVE_EXCEPTION` or `INTERRUPTED_IN_FLIGHT`) and nothing is retried. One sticky blocked-attempt signal covers
@@ -82,9 +101,13 @@ run.
   `WRITER_LOCK_PRESENT` and the lock is never stolen. With a quarantine record it returns `QUARANTINED`. With only
   an intent it writes the quarantine (`INTERRUPTED_IN_FLIGHT`). It never runs a native producer again.
 - `verify` is read-only. It reruns the native cold verifiers and the pure recompute over the frozen inputs and the
-  sealed native outputs, and it never re-executes the logical run. Failures: `CORE_MISMATCH`,
-  `RECEIPT_ID_MISMATCH`, `RECEIPT_BYTES_NONCANONICAL`, `RECOMPUTE_REFUSED:<code>`,
-  `SCRATCH_CHANGED_DURING_VERIFY`. The scratch is never mutated, even on failure.
+  sealed native outputs, and it never re-executes the logical run. It repeats the same capture, join and witness
+  checks against what it actually consumed. The on-disk inventory must equal that witness
+  (`RECOMPUTE_REFUSED:SEALED_INVENTORY_MISMATCH`), and the final layout and inventory recheck uses the same rules.
+  Failures: `CORE_MISMATCH`, `RECEIPT_ID_MISMATCH`, `RECEIPT_BYTES_NONCANONICAL`, `RECOMPUTE_REFUSED:<code>`,
+  `SCRATCH_CHANGED_DURING_VERIFY`. The scratch is never mutated, even on failure. These are bounded
+  integrity checks of a single writer. They give no protection against a privileged OS adversary and add no lock,
+  storage or global replay; hard-kill repair remains W11/W12.
 
 ## Methods provenance (R005)
 

@@ -57,6 +57,8 @@ INPUT_TOP = {"b4": True, "methods": True, "outcomes.json": False, "routing.json"
 SEALED_TOP = {"inputs": True, INTENT: False, "learn": True, "next": True, RECEIPT: False}
 B4_TOP = {"inputs": True, "plan.json": False, "journal": True, "receipt.json": False}
 METHODS_TOP = {"inputs": True, "receipt.json": False}
+LEARN_TOP = {"inputs": True, "receipt.json": False}
+LEARN_INPUTS = {"forecast": True, "outcomes.json": False}  # B5-A never supplies the optional Alpha registry
 
 
 def code_identity() -> str:
@@ -102,6 +104,46 @@ def _seal_inventory(scratch: Path) -> dict:
     return {rel: B2._sha(path) for rel, path in sorted(files.items()) if rel not in (RECEIPT, LOCK)}
 
 
+def _under(root: Path, inventory: dict, scratch: Path) -> dict:
+    """The tree's hashes keyed relative to the scratch: one flat witness of exactly the bytes consumed."""
+    prefix = root.relative_to(scratch).as_posix() + "/"
+    return {prefix + rel: sha for rel, sha in inventory.items()}
+
+
+def _sub(witness: dict, root: Path, scratch: Path) -> dict:
+    prefix = root.relative_to(scratch).as_posix() + "/"
+    return {rel[len(prefix):]: sha for rel, sha in witness.items() if rel.startswith(prefix)}
+
+
+def _witnessed(witness: dict, scratch: Path, path: Path, code: str):
+    """A bounded read of a receipt a native verifier just accepted: exactly the bytes captured before the call."""
+    raw = B4._read(path, MAX_RECEIPT_BYTES, code)
+    LR._require(witness.get(path.relative_to(scratch).as_posix()) == hashlib.sha256(raw).hexdigest(),
+                "EVIDENCE_CHANGED_AFTER_CAPTURE")
+    return SGCLI._strict_json(raw, code)
+
+
+def _snapshot(root: Path, scratch: Path) -> dict:
+    return _under(root, _hash_tree(root)[0], scratch)
+
+
+def _same(fn, expected, code: str) -> None:
+    try:
+        same = fn() == expected
+    except CHANGED:
+        same = False
+    LR._require(same, code)
+
+
+def _inputs(scratch: Path) -> dict:
+    """Exact frozen input layouts by lstat, then the B4 and methods trees as a scratch-relative witness."""
+    inputs = scratch / "inputs"
+    B4._entries(inputs, INPUT_TOP, {}, "INPUT_LAYOUT_INVALID")
+    B4._entries(inputs / "b4", B4_TOP, {}, "INPUT_LAYOUT_INVALID")
+    B4._entries(inputs / "methods", METHODS_TOP, {}, "INPUT_LAYOUT_INVALID")
+    return {**_snapshot(inputs / "b4", scratch), **_snapshot(inputs / "methods", scratch)}
+
+
 def _receipt_bytes(receipt: dict) -> bytes:
     return json.dumps(receipt, sort_keys=True, indent=1, ensure_ascii=False).encode("utf-8")
 
@@ -136,7 +178,7 @@ def _writer(scratch: Path):
 
 def _frozen(scratch: Path) -> dict:
     inputs = scratch / "inputs"
-    B4._entries(inputs, INPUT_TOP, {}, "INPUT_LAYOUT_INVALID")
+    trees = _inputs(scratch)
     raw = {name: B4._read(inputs / name, limit, "INPUT_UNREADABLE")
            for name, limit in (("routing.json", MAX_JSON_BYTES), ("outcomes.json", LCLI.MAX_OUTCOMES_BYTES),
                                ("expected_reviews.json", MAX_JSON_BYTES))}
@@ -146,49 +188,88 @@ def _frozen(scratch: Path) -> dict:
     LR.check_expected(routing, expected)
     LR._require(raw["expected_reviews.json"] == SG.canonical_bytes(expected), "EXPECTED_REVIEW_ID_INVALID")
     _strict(raw["outcomes.json"], "OUTCOMES_JSON_INVALID")
-    trees = {k: _hash_tree(inputs / k)[0] for k in ("b4", "methods")}
-    summary = {"routing_sha256": hashlib.sha256(raw["routing.json"]).hexdigest(),
-               "outcomes_sha256": hashlib.sha256(raw["outcomes.json"]).hexdigest(), "expected_review_ids": expected,
-               "b4_tree_sha256": LR.sha_json(trees["b4"]), "methods_tree_sha256": LR.sha_json(trees["methods"])}
-    return {"routing": routing, "expected": expected, "summary": summary,
-            "paths": _paths(scratch, routing["selection"]["case_slot"])}
+    witness = dict(trees, **{"inputs/" + name: hashlib.sha256(data).hexdigest() for name, data in raw.items()})
+    summary = {"routing_sha256": witness["inputs/routing.json"], "outcomes_sha256": witness["inputs/outcomes.json"],
+               "expected_review_ids": expected, "b4_tree_sha256": LR.sha_json(_sub(trees, inputs / "b4", scratch)),
+               "methods_tree_sha256": LR.sha_json(_sub(trees, inputs / "methods", scratch))}
+    return {"routing": routing, "expected": expected, "summary": summary, "scratch": scratch, "trees": trees,
+            "witness": witness, "paths": _paths(scratch, routing["selection"]["case_slot"])}
+
+
+def _id(receipt) -> object:
+    return receipt.get("receipt_id") if isinstance(receipt, dict) else None
 
 
 def _verified(frozen: dict) -> tuple[dict, dict, dict]:
-    """Unmodified native verifiers on the frozen copies, then bounded reads of exactly the receipts they verified."""
-    paths, selection = frozen["paths"], frozen["routing"]["selection"]
+    """Unmodified native verifiers on the frozen copies; each receipt then used is exactly the byte witnessed before
+    the call and carries the id the verifier returned; afterwards the frozen inputs are still exactly the witness."""
+    paths, selection, scratch, witness = frozen["paths"], frozen["routing"]["selection"], frozen["scratch"], frozen["witness"]
+
+    def read(path: Path, code: str):
+        return _witnessed(witness, scratch, path, code)
     checked = B4.verify(paths["b4"])
     LR._require(checked["status"] == "VERIFIED", "B4_VERIFY_REFUSED")
     LR._require(checked["receipt_id"] == selection["b4_receipt_id"], "B4_RECEIPT_ID_MISMATCH")
-    selected = _shape(LR.select_handoff, _json(paths["b4"] / "receipt.json", MAX_RECEIPT_BYTES, "B4_RECEIPT_UNREADABLE"),
-                      selection)
+    b4_receipt = read(paths["b4"] / "receipt.json", "B4_RECEIPT_UNREADABLE")
+    LR._require(_id(b4_receipt) == checked["receipt_id"], "B4_RECEIPT_ID_MISMATCH")
+    selected = _shape(LR.select_handoff, b4_receipt, selection)
     case, spine = paths["case"], paths["case"] / "inputs" / B2.LAYOUT["spine"]
-    view = {"source_kind": "B2", "receipt_id": selection["b2_receipt_id"], "b3": None, "b2": B4._receipt(case / "receipt.json"),
-            "spine": B4._receipt(spine / "receipt.json"), "w01": B4._receipt(spine / "w01" / "receipt.json")}
+    view = {"source_kind": "B2", "receipt_id": selection["b2_receipt_id"], "b3": None,
+            "b2": read(case / "receipt.json", "NATIVE_RECEIPT_UNREADABLE"),
+            "spine": read(spine / "receipt.json", "NATIVE_RECEIPT_UNREADABLE"),
+            "w01": read(spine / "w01" / "receipt.json", "NATIVE_RECEIPT_UNREADABLE")}
     LR._require(B4._lineage(view) == selected["lineage"], "NESTED_LINEAGE_MISMATCH")
-    LR._require(FCLI.verify(paths["forecast"])["status"] == "VERIFIED", "FORECAST_VERIFY_FAILED")
-    forecast = _json(paths["forecast"] / "receipt.json", MAX_RECEIPT_BYTES, "FORECAST_RECEIPT_UNREADABLE")
+    checked = FCLI.verify(paths["forecast"])
+    LR._require(checked["status"] == "VERIFIED", "FORECAST_VERIFY_FAILED")
+    forecast = read(paths["forecast"] / "receipt.json", "FORECAST_RECEIPT_UNREADABLE")
+    LR._require(_id(forecast) == checked["receipt_id"], "FORECAST_RECEIPT_ID_MISMATCH")
     binding = _shape(LR.bind_forecast, view["spine"], forecast, selected)
-    LR._require(FMICLI.verify(paths["methods"])["status"] == "VERIFIED", "METHODS_VERIFY_FAILED")
-    methods = _shape(LR.methods_provenance, _json(paths["methods"] / "receipt.json", MAX_RECEIPT_BYTES,
-                                                  "METHODS_RECEIPT_UNREADABLE"), binding["forecast_receipt_id"])
+    _shape(LR.require_pre_outcome, read(paths["forecast"] / "frozen_cases.json", "FORECAST_RECEIPT_UNREADABLE"), binding)
+    checked = FMICLI.verify(paths["methods"])
+    LR._require(checked["status"] == "VERIFIED", "METHODS_VERIFY_FAILED")
+    receipt = read(paths["methods"] / "receipt.json", "METHODS_RECEIPT_UNREADABLE")
+    LR._require(_id(receipt) == checked["receipt_id"], "METHODS_RECEIPT_ID_MISMATCH")
+    methods = _shape(LR.methods_provenance, receipt, binding["forecast_receipt_id"])
+    _same(lambda: _inputs(scratch), frozen["trees"], "EVIDENCE_CHANGED_AFTER_CAPTURE")
     return selected, binding, methods
 
 
-def verified_learning(learn: Path) -> dict:
+def verified_learning(learn: Path, inventory: dict | None = None) -> dict:
     """Native LEARN verify, then the strict seam it leaves open (Python equality accepts a rehashed False -> 0):
     recompute with the native evaluator under the verified claimed identity and compare exact canonical and
-    serialized bytes."""
+    serialized bytes. The receipt is the byte witnessed before the call; the tree is unchanged afterwards."""
+    inventory = _hash_tree(learn)[0] if inventory is None else inventory
     checked = LCLI.verify(learn)
     LR._require(checked["status"] == "VERIFIED", "LEARNING_VERIFY_FAILED")
     raw = B4._read(learn / "receipt.json", MAX_RECEIPT_BYTES, "LEARNING_RECEIPT_UNREADABLE")
+    LR._require(inventory.get("receipt.json") == hashlib.sha256(raw).hexdigest(), "EVIDENCE_CHANGED_AFTER_CAPTURE")
     receipt = SGCLI._strict_json(raw, "LEARNING_RECEIPT_UNREADABLE")
+    LR._require(_id(receipt) == checked["receipt_id"], "LEARNING_RECEIPT_ID_MISMATCH")
     claimed = receipt["core"]["code_identity"]
     LR._require(claimed == LCLI.code_identity(), "LEARNING_CODE_IDENTITY_NOT_CURRENT")  # no legacy downgrade here
     expected = LF.finalize_receipt(LCLI._evaluate(learn, claimed))
     LR._require(SG.canonical_bytes(receipt) == SG.canonical_bytes(expected), "LEARNING_RECEIPT_NONCANONICAL")
     LR._require(raw == _receipt_bytes(expected), "LEARNING_RECEIPT_BYTES_NONCANONICAL")
+    _same(lambda: _hash_tree(learn)[0], inventory, "EVIDENCE_CHANGED_AFTER_CAPTURE")
     return receipt
+
+
+def _learned(frozen: dict) -> tuple[dict, dict]:
+    """F1 join before any LEARN fact is used: the nested native LEARN consumed exactly B5-A's witnessed frozen forecast
+    copy and committed outcomes bytes (the layout this contract generates; no registry, nothing foreign), and its own
+    receipt names exactly those input hashes."""
+    scratch, learn = frozen["scratch"], frozen["paths"]["learn"]
+    B4._entries(learn, LEARN_TOP, {}, "LEARNING_LAYOUT_INVALID")
+    B4._entries(learn / "inputs", LEARN_INPUTS, {}, "LEARNING_LAYOUT_INVALID")
+    inventory = _hash_tree(learn)[0]
+    forecast = _sub(frozen["witness"], frozen["paths"]["forecast"], scratch)
+    consumed = {"outcomes.json": frozen["witness"]["inputs/outcomes.json"],
+                **{"forecast/" + rel: sha for rel, sha in forecast.items()}}
+    LR._require({rel: sha for rel, sha in inventory.items() if rel != "receipt.json"}
+                == {"inputs/" + rel: sha for rel, sha in consumed.items()}, "LEARNING_INPUT_MISMATCH")
+    receipt = verified_learning(learn, inventory)
+    LR._require(_shape(lambda: receipt["core"]["inputs"]["file_sha256"]) == consumed, "LEARNING_INPUT_MISMATCH")
+    return receipt, _under(learn, inventory, scratch)
 
 
 def _intent(frozen: dict) -> dict:
@@ -202,42 +283,70 @@ def _intent(frozen: dict) -> dict:
 # ------------------------------------------------------------------ R006-R008 native planning and the one candidate run
 
 
-def _route(frozen: dict, selected: dict, binding: dict, learning: dict, *, execute: bool) -> tuple[dict, list]:
-    paths = frozen["paths"]
+def _next_layout(paths: dict, candidate: bool) -> None:
+    B4._entries(paths["next"], {"evidence": True, **({"candidate_manifest.json": False, "candidate_b4": True}
+                                                     if candidate else {})}, {}, "NEXT_LAYOUT_INVALID")
+    B4._entries(paths["evidence"], {"case-01": True}, {}, "NEXT_LAYOUT_INVALID")
+
+
+def _route(frozen: dict, selected: dict, binding: dict, learning: dict, *, execute: bool) -> tuple[dict, list, dict]:
+    paths, scratch = frozen["paths"], frozen["scratch"]
     routed = _shape(LR.decide_routes, frozen["routing"], frozen["expected"], LR.route_facts(selected, binding, learning))
     has_candidate = any(d["kind"] == LR.CANDIDATE for d in routed["decisions"])
     if execute:
         paths["next"].mkdir()
         _copy(paths["case"], paths["evidence"] / "case-01")
-    B4._entries(paths["next"], {"evidence": True, **({"candidate_manifest.json": False, "candidate_b4": True}
-                                                     if has_candidate and not execute else {})}, {}, "NEXT_LAYOUT_INVALID")
-    B4._entries(paths["evidence"], {"case-01": True}, {}, "NEXT_LAYOUT_INVALID")
-    LR._require(_hash_tree(paths["evidence"] / "case-01")[0] == _hash_tree(paths["case"])[0], "NEXT_EVIDENCE_MISMATCH")
+    _next_layout(paths, has_candidate and not execute)
+    case = _sub(frozen["witness"], paths["case"], scratch)  # the witnessed frozen case, never a fresh reread
     b2_id = selected["b2_receipt_id"]
-    summary, _ = B4._inventory(paths["evidence"], json.loads(LR.manifest_bytes(LR.ROUTE_OF[1], b2_id)))
+    summary, hashes = B4._inventory(paths["evidence"], json.loads(LR.manifest_bytes(LR.ROUTE_OF[1], b2_id)))
+    LR._require(hashes["case-01"] == case, "NEXT_EVIDENCE_MISMATCH")  # every native plan binds exactly that copy
+    witness = _under(paths["evidence"] / "case-01", case, scratch)
     decisions = []
     for decision in routed["decisions"]:
         raw = LR.manifest_bytes(decision["route"], b2_id)
         plan = LR.native_plan(raw, B4._bound(summary, raw))  # native ids from native inputs only
         decision = dict(decision, plan=plan)
         if decision["kind"] == LR.CANDIDATE:
+            got = None
             if execute:
                 B4._write_new(paths["manifest"], raw)
                 got = B4.run(paths["manifest"], paths["evidence"], paths["candidate"])  # the one native consumer run
                 LR._require(got["status"] == "RUN_COMPLETE", "CANDIDATE_RUN_INCOMPLETE")
             LR._require(B4._read(paths["manifest"], MAX_JSON_BYTES, "CANDIDATE_MANIFEST_MISMATCH") == raw,
                         "CANDIDATE_MANIFEST_MISMATCH")
+            witness["next/candidate_manifest.json"] = hashlib.sha256(raw).hexdigest()
+            snapshot = _snapshot(paths["candidate"], scratch)
             checked = B4.verify(paths["candidate"])
-            receipt = _json(paths["candidate"] / "receipt.json", MAX_RECEIPT_BYTES, "CANDIDATE_RECEIPT_UNREADABLE")
-            LR._require(checked["status"] == "VERIFIED" and checked["receipt_id"] == receipt["receipt_id"],
-                        "CANDIDATE_VERIFY_REFUSED")
+            receipt = _witnessed(snapshot, scratch, paths["candidate"] / "receipt.json", "CANDIDATE_RECEIPT_UNREADABLE")
+            LR._require(checked["status"] == "VERIFIED" and checked["receipt_id"] == _id(receipt)
+                        and (got is None or got["receipt_id"] == checked["receipt_id"]), "CANDIDATE_VERIFY_REFUSED")
+            _same(lambda: _snapshot(paths["candidate"], scratch), snapshot, "EVIDENCE_CHANGED_AFTER_CAPTURE")
+            witness.update(snapshot)
             decision["candidate"] = _shape(LR.check_candidate, receipt, plan)
         decision["decision_id"] = LR.decision_id(decision, plan)
         decisions.append(decision)
     if execute:
-        B4._entries(paths["next"], {"evidence": True, **({"candidate_manifest.json": False, "candidate_b4": True}
-                                                         if has_candidate else {})}, {}, "NEXT_LAYOUT_INVALID")
-    return routed, decisions
+        _next_layout(paths, has_candidate)
+    return routed, decisions, witness
+
+
+def _now(frozen: dict, *, sealed: bool, candidate: bool) -> dict:
+    """Exact layouts again, then the whole bounded scratch inventory (receipt and lock excluded)."""
+    scratch, paths = frozen["scratch"], frozen["paths"]
+    top = SEALED_TOP if sealed else {k: v for k, v in SEALED_TOP.items() if k != RECEIPT}
+    B4._entries(scratch, top, {} if sealed else {LOCK: False}, "SCRATCH_LAYOUT_INVALID")
+    _inputs(scratch)
+    B4._entries(paths["learn"], LEARN_TOP, {}, "LEARNING_LAYOUT_INVALID")
+    B4._entries(paths["learn"] / "inputs", LEARN_INPUTS, {}, "LEARNING_LAYOUT_INVALID")
+    _next_layout(paths, candidate)
+    return _seal_inventory(scratch)
+
+
+def _witness(frozen: dict, intent: dict, learned: dict, routed_witness: dict) -> dict:
+    """Exactly the bytes consumed: frozen inputs, the intent, the verified LEARN tree and the next evidence."""
+    return {**frozen["witness"], INTENT: hashlib.sha256(SG.canonical_bytes(intent)).hexdigest(), **learned,
+            **routed_witness}
 
 
 def _core(scratch: Path, frozen: dict, intent: dict, selected: dict, binding: dict, learning: dict, methods: dict,
@@ -315,8 +424,10 @@ def _run(b4_scratch, methods_scratch, outcomes, routing, expected_reviews, scrat
             paths = frozen["paths"]
             got = LCLI.run(paths["forecast"], inputs / "outcomes.json", paths["learn"])
             LR._require(got["status"] == "RUN_COMPLETE" and not blocked(), "LEARNING_RUN_INCOMPLETE")
-            learning = _shape(LR.learning_facts, verified_learning(paths["learn"]), binding)
-            routed, decisions = _route(frozen, selected, binding, learning, execute=True)
+            learn_receipt, learned = _learned(frozen)
+            LR._require(got["receipt_id"] == learn_receipt["receipt_id"], "LEARNING_RECEIPT_ID_MISMATCH")
+            learning = _shape(LR.learning_facts, learn_receipt, binding)
+            routed, decisions, routed_witness = _route(frozen, selected, binding, learning, execute=True)
             LR._require(not blocked(), "NETWORK_ATTEMPT_BLOCKED")
             try:  # the caller trees and files are still exactly the captured bytes
                 same = {k: _hash_tree(caller[k])[0] for k in trees} == {k: v[0] for k, v in trees.items()} and all(
@@ -324,8 +435,11 @@ def _run(b4_scratch, methods_scratch, outcomes, routing, expected_reviews, scrat
             except CHANGED:
                 same = False
             LR._require(same, "INPUT_CHANGED_DURING_RUN")
-            core = _core(scratch, frozen, intent, selected, binding, learning, methods, routed, decisions,
-                         _seal_inventory(scratch))
+            witness = _witness(frozen, intent, learned, routed_witness)
+            candidate = any(d["kind"] == LR.CANDIDATE for d in decisions)
+            # never adopt changed bytes by hashing them anew: the sealed inventory is the consumed witness, exactly
+            _same(lambda: _now(frozen, sealed=False, candidate=candidate), witness, "SCRATCH_CHANGED_BEFORE_SEAL")
+            core = _core(scratch, frozen, intent, selected, binding, learning, methods, routed, decisions, witness)
             receipt = LR.finalize(core)
             data = _receipt_bytes(receipt)
             LR._require(len(data) <= MAX_RECEIPT_BYTES, "RECEIPT_TOO_LARGE")
@@ -374,15 +488,21 @@ def verify(scratch_dir) -> dict:
         raw = B4._read(scratch / RECEIPT, MAX_RECEIPT_BYTES, "RECEIPT_UNREADABLE")
         receipt = SGCLI._strict_json(raw, "RECEIPT_UNREADABLE")
         before = _seal_inventory(scratch)
+        final = lambda: _seal_inventory(scratch)  # noqa: E731 - until the layouts are known
         try:
             frozen = _frozen(scratch)
             intent = _intent(frozen)
             LR._require(B4._read(scratch / INTENT, MAX_JSON_BYTES, "INTENT_INVALID") == SG.canonical_bytes(intent),
                         "INTENT_MISMATCH")
             selected, binding, methods = _verified(frozen)
-            learning = _shape(LR.learning_facts, verified_learning(frozen["paths"]["learn"]), binding)
-            routed, decisions = _route(frozen, selected, binding, learning, execute=False)
-            core = _core(scratch, frozen, intent, selected, binding, learning, methods, routed, decisions, before)
+            learn_receipt, learned = _learned(frozen)
+            learning = _shape(LR.learning_facts, learn_receipt, binding)
+            routed, decisions, routed_witness = _route(frozen, selected, binding, learning, execute=False)
+            witness = _witness(frozen, intent, learned, routed_witness)
+            candidate = any(d["kind"] == LR.CANDIDATE for d in decisions)
+            final = lambda: _now(frozen, sealed=True, candidate=candidate)  # noqa: E731
+            LR._require(witness == before, "SEALED_INVENTORY_MISMATCH")  # nothing on disk beyond the consumed witness
+            core = _core(scratch, frozen, intent, selected, binding, learning, methods, routed, decisions, witness)
             if not isinstance(receipt, dict) or set(receipt) != {"schema_id", "receipt_id", "core"}:
                 failures.append("RECEIPT_SHAPE_INVALID")
             elif receipt["schema_id"] != LR.RECEIPT_SCHEMA:
@@ -399,7 +519,7 @@ def verify(scratch_dir) -> dict:
         except CHANGED[len(STOPS):]:
             failures.append("RECEIPT_FIELDS_INVALID")
         try:
-            same = _seal_inventory(scratch) == before and B4._read(scratch / RECEIPT, MAX_RECEIPT_BYTES, "X") == raw
+            same = final() == before and B4._read(scratch / RECEIPT, MAX_RECEIPT_BYTES, "X") == raw
         except CHANGED:
             same = False
         if not same:

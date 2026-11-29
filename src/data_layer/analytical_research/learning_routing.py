@@ -290,6 +290,19 @@ def bind_forecast(spine_receipt: dict, forecast_receipt: dict, selected: dict) -
             "is_a3_child_forecast": False, "wang_is_exogenous": False}
 
 
+def require_pre_outcome(frozen_cases: dict, binding: dict) -> None:
+    """Unscored is not pre-outcome: the selected target in the verified forecast's frozen cases has a strictly null
+    outcome, the native original denominator is exactly one UNRESOLVED case, and the decision is strictly before the
+    original scoring cutoff (no availability is inferred from receipt timestamps)."""
+    targets = [t for t in frozen_cases["targets"] if t["case_id"] == binding["case_id"]]
+    original = binding["original_scoring_denominators"]
+    _require(len(targets) == 1 and "outcome" in targets[0] and targets[0]["outcome"] is None
+             and original["selected"] == 1 and original["scorable"] == 0
+             and original["not_scorable_by_reason"] == {"UNRESOLVED": 1}
+             and FE._key(binding["decision_time"]) < FE._key(binding["original_scoring_cutoff"]),
+             "ORIGINAL_NOT_PRE_OUTCOME")
+
+
 # ------------------------------------------------------------------ R003/R004 native later scoring + proposal
 
 

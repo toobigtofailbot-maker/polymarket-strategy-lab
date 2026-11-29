@@ -2395,7 +2395,7 @@ Approved exact-ten-path RUNTIME/Risk3 wire-compatibility repair on merged PR265 
 
 ## S10-CAP-LEARNING-ROUTING-01
 
-- **Package.** Exact 11-path RUNTIME/Risk3 offline B5-A (W09) package on merged PR #287 (merge b352df50b7c5a1e5dfa8a6c68f011de22963f33d). The frozen prompt and spec are in docs/wp_specs/S10-CAP-LEARNING-ROUTING-01/. The implementation PR is pending Side26 review and Karl's merge decision.
+- **Package.** Exact 11-path RUNTIME/Risk3 offline B5-A (W09) package on merged PR #287 (merge b352df50b7c5a1e5dfa8a6c68f011de22963f33d). The frozen prompt and spec are in docs/wp_specs/S10-CAP-LEARNING-ROUTING-01/. The implementation PR, corrected by the Side27 follow-up 01 (F1 LEARN input join, F2 capture/seal witness, F3 pre-outcome binding; same 11 paths), is pending Side27 independent review and Karl's merge decision.
 - **Source.** src/data_layer/analytical_research/learning_routing.py: pure closed routing/policy/review envelope, exact A8 handoff selection, native forecast re-binding, later-learning facts, methods provenance, native B4 plan simulation, accounting and receipt core. It reuses the native B4/LEARN/FE/FMI/B1-A functions; it adds no scoring, planner, store, provider adapter or dispatcher.
 - **Tool.** tools/alpha/run_learning_routing.py (`run`, `resume`, `verify`).
 - **Tests.** tests/data_layer/analytical_research/test_learning_routing.py (pure, never skips) and tests/tools/alpha/test_run_learning_routing.py (pinned parts need POLYMARKET_HERMES_PIN_ROOT).
