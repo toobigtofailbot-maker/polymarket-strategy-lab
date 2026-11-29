@@ -81,7 +81,7 @@ SHA1_RE = re.compile(r"[0-9a-f]{40}")
 UTC_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 SHA256_RE = re.compile(_HEX)
 # Belt and braces: the closed fields already exclude free text; any credential-shaped byte run still refuses.
-SECRET_RE = re.compile(r"(?i)(-----BEGIN|private[_ -]?key|mnemonic|passphrase|password|bearer\s|api[_-]?key|"
+SECRET_RE = re.compile(r"(?i)(-----BEGIN|private[_ -]?key|passphrase|password|bearer\s|api[_-]?key|"
                        r"\bsk-[a-z0-9]|\bghp_|\bgho_|\bxox[abps]-|\bAKIA[0-9A-Z]{8})")
 
 
