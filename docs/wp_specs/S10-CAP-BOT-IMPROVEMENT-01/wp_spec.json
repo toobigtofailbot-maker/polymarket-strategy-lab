@@ -1,0 +1,644 @@
+{
+  "schema_id": "polymarket-work-package-spec",
+  "schema_version": "1.0.0",
+  "identity": {
+    "wp_id": "S10-CAP-BOT-IMPROVEMENT-01",
+    "title": "B5-B/W10 + B6/W11 — A9 governed engineering improvement and operational read-side/recovery",
+    "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
+    "package_class": "A9_IMPROVEMENT_OPERATIONS_READSIDE",
+    "package_size_class": "L",
+    "risk_level": 3,
+    "base_branch": "main",
+    "suggested_branch": "claude/s10-cap-bot-improvement-01",
+    "required_predecessor": {
+      "pr_number": 288,
+      "head_sha": "29e3ee80d927198774f40c016eae4b6e2610cb4b",
+      "merge_sha": "689031553437337729fcc6ebcc3299a3d3d3e9be"
+    },
+    "objective": "Complete the bounded offline A9 engineering proposal and ADOPT LOOP intake, connect verified A1–A9 evidence and native recovery to the existing read-only Control Center, preserve all prior evidence and permissions, and prepare one candidate for independent W12 full-system acceptance. No autonomous code or economic action.",
+    "capital_at_risk_usd": 0,
+    "xl_explicit_authorization": false,
+    "xl_authorization_basis": null
+  },
+  "scope": {
+    "required_changed_files": [
+      "src/data_layer/analytical_research/bot_improvement.py",
+      "tools/alpha/run_bot_improvement.py",
+      "tests/data_layer/analytical_research/test_bot_improvement.py",
+      "tests/tools/alpha/test_run_bot_improvement.py",
+      "src/operator_cockpit.py",
+      "src/operator_cockpit_agent_ops.py",
+      "src/operator_cockpit_frontend/src/api.ts",
+      "src/operator_cockpit_frontend/src/app.tsx",
+      "src/operator_cockpit_frontend/src/foundation.stories.tsx",
+      "tests/test_architecture_boundaries.py",
+      "tests/test_operator_cockpit_ops.py",
+      "docs/bot_improvement_operations_contract.md",
+      "docs/deferred_items_log.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/status_entries/S10-CAP-BOT-IMPROVEMENT-01.md",
+      "docs/wp_specs/S10-CAP-BOT-IMPROVEMENT-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-BOT-IMPROVEMENT-01/wp_spec.json"
+    ],
+    "allowed_changed_files": [
+      "src/data_layer/analytical_research/bot_improvement.py",
+      "tools/alpha/run_bot_improvement.py",
+      "tests/data_layer/analytical_research/test_bot_improvement.py",
+      "tests/tools/alpha/test_run_bot_improvement.py",
+      "src/operator_cockpit.py",
+      "src/operator_cockpit_agent_ops.py",
+      "src/operator_cockpit_frontend/src/api.ts",
+      "src/operator_cockpit_frontend/src/app.tsx",
+      "src/operator_cockpit_frontend/src/foundation.stories.tsx",
+      "tests/test_architecture_boundaries.py",
+      "tests/test_operator_cockpit_ops.py",
+      "docs/bot_improvement_operations_contract.md",
+      "docs/deferred_items_log.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/status_entries/S10-CAP-BOT-IMPROVEMENT-01.md",
+      "docs/wp_specs/S10-CAP-BOT-IMPROVEMENT-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-BOT-IMPROVEMENT-01/wp_spec.json"
+    ],
+    "forbidden_prefixes": [
+      ".github/",
+      "agent_memory/",
+      "agent_runtime/",
+      "config/",
+      "credentials/",
+      "secrets/",
+      "local_data/",
+      "src/execution_gateway/",
+      "src/exploratory_gate_c/",
+      "src/live_pilot/",
+      "src/paper_trading/",
+      "src/risk_engine/",
+      "src/strategy_lifecycle/",
+      "src/research_runtime/",
+      "src/data_layer/polymarket/",
+      "src/data_layer/point_in_time_market_research/",
+      "tools/deployment/",
+      "tools/hermes/",
+      "tools/polymarket/",
+      "tools/execution/",
+      "tools/qualification/",
+      "src/data_layer/wallet_intelligence/",
+      "src/execution_feasibility/",
+      "src/data_layer/analytical_research/oracle3/",
+      "docs/roadmaps/"
+    ],
+    "max_changed_files": 18,
+    "exact_scope_required": true,
+    "historical_compatibility_edits": [],
+    "rollback_surface": "Revert exact 18 paths; unchanged native B1–B5-A and historical identities, default cockpit and all runtime/authority unchanged; external local scratch remains immutable.",
+    "mode_boundaries": [
+      {
+        "boundary": "workflow_governance",
+        "crossed": false
+      },
+      {
+        "boundary": "local_offline_tooling",
+        "crossed": true
+      },
+      {
+        "boundary": "canonical_evidence_policy",
+        "crossed": true
+      },
+      {
+        "boundary": "docs",
+        "crossed": true
+      },
+      {
+        "boundary": "tests",
+        "crossed": true
+      },
+      {
+        "boundary": "source_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "workflow_files",
+        "crossed": false
+      },
+      {
+        "boundary": "dependencies",
+        "crossed": false
+      },
+      {
+        "boundary": "network",
+        "crossed": false
+      },
+      {
+        "boundary": "credentials",
+        "crossed": false
+      },
+      {
+        "boundary": "scheduler",
+        "crossed": false
+      },
+      {
+        "boundary": "hermes_runtime",
+        "crossed": false
+      },
+      {
+        "boundary": "strategy",
+        "crossed": false
+      },
+      {
+        "boundary": "paper",
+        "crossed": false
+      },
+      {
+        "boundary": "execution",
+        "crossed": false
+      },
+      {
+        "boundary": "live",
+        "crossed": false
+      }
+    ]
+  },
+  "authority": {
+    "workflow_governance": false,
+    "local_offline_tooling": true,
+    "canonical_evidence_policy": true,
+    "docs": true,
+    "tests": true,
+    "source_runtime": true,
+    "workflow_files": false,
+    "dependencies": false,
+    "network": false,
+    "credentials": false,
+    "scheduler": false,
+    "hermes_runtime": false,
+    "strategy": false,
+    "paper": false,
+    "execution": false,
+    "live": false
+  },
+  "api_matrix": {
+    "applicable": true,
+    "reason": "Two finite offline A9/recovery surfaces and opt-in existing cockpit read-side only; legacy surfaces unchanged.",
+    "items": [
+      {
+        "surface": "src/data_layer/analytical_research/bot_improvement.py",
+        "before": "No native A9 proposal or operations projection",
+        "after": "Pure typed engineering triage, proposal and projection derivation",
+        "change_authorized": true,
+        "compatibility_requirement": "Legacy native schemas, receipt IDs, prior API/UI behavior and permissions preserved. No protected/runtime/economic dispatch.",
+        "authority": "LOCAL_OFFLINE_DIAGNOSTIC_ONLY"
+      },
+      {
+        "surface": "tools/alpha/run_bot_improvement.py",
+        "before": "No A9 native intake or recovery adapter",
+        "after": "Finite run/verify/intake/inspect/recover/export; explicit offline caller scratch only",
+        "change_authorized": true,
+        "compatibility_requirement": "Legacy native schemas, receipt IDs, prior API/UI behavior and permissions preserved. No protected/runtime/economic dispatch.",
+        "authority": "LOCAL_OFFLINE_DIAGNOSTIC_ONLY"
+      },
+      {
+        "surface": "src/operator_cockpit.py",
+        "before": "Existing 31 default API routes",
+        "after": "Opt-in GET /api/ops/agent-improvement only; same default routes",
+        "change_authorized": true,
+        "compatibility_requirement": "Legacy native schemas, receipt IDs, prior API/UI behavior and permissions preserved. No protected/runtime/economic dispatch.",
+        "authority": "READ_ONLY_RECORDED_PROJECTION"
+      },
+      {
+        "surface": "src/operator_cockpit_agent_ops.py",
+        "before": "No A9 projection loader",
+        "after": "Digest-pinned bounded read-only projection loader; no native runtime verifier",
+        "change_authorized": true,
+        "compatibility_requirement": "Legacy native schemas, receipt IDs, prior API/UI behavior and permissions preserved. No protected/runtime/economic dispatch.",
+        "authority": "READ_ONLY_RECORDED_PROJECTION"
+      },
+      {
+        "surface": "src/operator_cockpit_frontend/src/app.tsx",
+        "before": "Existing /ops workspace",
+        "after": "Read-only evidence panel inside existing /ops; no new route or control",
+        "change_authorized": true,
+        "compatibility_requirement": "Legacy native schemas, receipt IDs, prior API/UI behavior and permissions preserved. No protected/runtime/economic dispatch.",
+        "authority": "READ_ONLY_RECORDED_PROJECTION"
+      }
+    ]
+  },
+  "semantic_fields": {
+    "applicable": true,
+    "reason": "14 exact requirements; actual native producer-verified consumer, bounded recovery and read-side.",
+    "items": [
+      {
+        "path": "requirements.r001",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R001: Cold-verify actual B4 v1 and B5-A sealed inputs using unmodified native verifiers and exact expected receipt IDs; bind one explicitly selected verified B4 A9 W10_PENDING handoff, case/task/campaign/consumer/version and planned vs actual attempt identity (skipped actual attempt may be null) and B5-A exact B4 A8 return lineage. Verify native forecast/methods/learning evidence identities through B5-A, preserve separate methods fixture, one synthetic outcome/zero matched parity and no A3 child's forecast. Recheck exact inputs/layouts and complete bytes before each native consumption and final sealing using existing B4/B5-A snapshot discipline. Refuse wrong role/case/lineage, missing/refused, replay/duplicates, forged or changed bytes. Preserve all old IDs and statuses.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R001: Cold-verify actual B4 v1 and B5-A sealed inputs using unmodified native verifiers and exact expected receipt IDs; bind one explicitly selected verified B4 A9 W10_PENDING handoff, case/task/campaign/consumer/version and planned vs actual attempt identity (skipped actual attempt may be null) and B5-A exact B4 A8 return lineage. Verify native forecast/methods/learning evidence identities through B5-A, preserve separate methods fixture, one synthetic outcome/zero matched parity and no A3 child's forecast. Recheck exact inputs/layouts and complete bytes before each native consumption and final sealing using existing B4/B5-A snapshot discipline. Refuse wrong role/case/lineage, missing/refused, replay/duplicates, forged or changed bytes. Preserve all old IDs and statuses.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Sealed closed offline evidence, pending review, no-change, refusal or quarantine; zero authority and no false proof.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r002",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R002: Feed A9 actual sanitized historically pinned source/test/diff and CI/validation incident evidence, plus native role/learning context, with exact head, run/job or local command provenance, raw digest and bounded safe derivative. Connect existing WP30 diff_scope_summary, WP32 validation_output_summary, WP34 code_blast_radius and WP36 status_snapshot through actual captured native output/consumer, not a reimplemented tool stack. Localize at least one real historical defect or meaningful improvement without embedding the answer in input; exact function, affected consumer, reproducible failure/negative test and minimal hypothesis; distinguish current vs historical/resolved and source fact vs hypothesis. Verify actual reproduction safely with local deterministic fixture or existing test; no arbitrary execution of source or log text.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R002: Feed A9 actual sanitized historically pinned source/test/diff and CI/validation incident evidence, plus native role/learning context, with exact head, run/job or local command provenance, raw digest and bounded safe derivative. Connect existing WP30 diff_scope_summary, WP32 validation_output_summary, WP34 code_blast_radius and WP36 status_snapshot through actual captured native output/consumer, not a reimplemented tool stack. Localize at least one real historical defect or meaningful improvement without embedding the answer in input; exact function, affected consumer, reproducible failure/negative test and minimal hypothesis; distinguish current vs historical/resolved and source fact vs hypothesis. Verify actual reproduction safely with local deterministic fixture or existing test; no arbitrary execution of source or log text.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Sealed closed offline evidence, pending review, no-change, refusal or quarantine; zero authority and no false proof.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r003",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R003: One finite proactive triage considers six lanes: recurring incidents, integration gaps, quality/regression, time/token/cost efficiency, pinned upstream opportunity, architecture/debt. Each yields grounded candidate, no-change, request-for-evidence or refusal with reason. Use bounded closed typed proposal, stable root-cause/release/evidence identity, explicit affected roles/capabilities/consumer, recurrence/severity/confidence/benefit/effort, alternative, smallest scoped change, required authority, falsifier, baseline/comparator, measurable validation and rollback criteria. Separate safety priority and uncertainty, no invented cost/ROI. Deduplicate equivalent findings and preserve contradictory evidence, known resolved work, and missing/unknown. Genuine positive, no-change, insufficient and adversarial negative cases; no predetermined answer or generic prose generator.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R003: One finite proactive triage considers six lanes: recurring incidents, integration gaps, quality/regression, time/token/cost efficiency, pinned upstream opportunity, architecture/debt. Each yields grounded candidate, no-change, request-for-evidence or refusal with reason. Use bounded closed typed proposal, stable root-cause/release/evidence identity, explicit affected roles/capabilities/consumer, recurrence/severity/confidence/benefit/effort, alternative, smallest scoped change, required authority, falsifier, baseline/comparator, measurable validation and rollback criteria. Separate safety priority and uncertainty, no invented cost/ROI. Deduplicate equivalent findings and preserve contradictory evidence, known resolved work, and missing/unknown. Genuine positive, no-change, insufficient and adversarial negative cases; no predetermined answer or generic prose generator.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Sealed closed offline evidence, pending review, no-change, refusal or quarantine; zero authority and no false proof.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r004",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R004: Produce canonical immutable BotImprovementProposal or closed nonproposal receipt. A separate native CLI intake actually cold-verifies exact receipt/proposal IDs and reads the proposal, producing a nonauthorizing PENDING_SIDE27_REVIEW record with candidate decision and exact evidence references. CC report carries those exact IDs for actual independent Side27 intake; independent reviewer later reads and decides via ADOPT LOOP. Test scoped synthetic reviewer or verdict data clearly labeled as fixture, forged/stale/foreign/duplicate approval rejected, no CC/self-issued approval. No code edits, automatic prompts/policies/skills/strategy changes or release from this tool. Connect A8 learning fact to possible engineering hypothesis and next independently verified release comparison, not a claim of improvement.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R004: Produce canonical immutable BotImprovementProposal or closed nonproposal receipt. A separate native CLI intake actually cold-verifies exact receipt/proposal IDs and reads the proposal, producing a nonauthorizing PENDING_SIDE27_REVIEW record with candidate decision and exact evidence references. CC report carries those exact IDs for actual independent Side27 intake; independent reviewer later reads and decides via ADOPT LOOP. Test scoped synthetic reviewer or verdict data clearly labeled as fixture, forged/stale/foreign/duplicate approval rejected, no CC/self-issued approval. No code edits, automatic prompts/policies/skills/strategy changes or release from this tool. Connect A8 learning fact to possible engineering hypothesis and next independently verified release comparison, not a claim of improvement.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Sealed closed offline evidence, pending review, no-change, refusal or quarantine; zero authority and no false proof.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r005",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R005: Predeclare case identity and cutoff, observed baseline, challenger hypothesis, falsifier, held-out separation, resource envelope and rollback trigger before scoring. Demonstrate reproducible same-case bounded local comparison on historical diagnostic evidence, positive and failure/no-change cases, with correctness, false accept/refusal, missed case, latency or work/count metrics only where actually observed. Keep facts, lessons/hypotheses, approved policy separate; show prior vs new and no extra model calls; no extrapolation from one synthetic outcome or development fixture, no oracle leakage, no fake improvement. W12 independently holds out additional cases and compares appropriate routes, later real evidence separately gated.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R005: Predeclare case identity and cutoff, observed baseline, challenger hypothesis, falsifier, held-out separation, resource envelope and rollback trigger before scoring. Demonstrate reproducible same-case bounded local comparison on historical diagnostic evidence, positive and failure/no-change cases, with correctness, false accept/refusal, missed case, latency or work/count metrics only where actually observed. Keep facts, lessons/hypotheses, approved policy separate; show prior vs new and no extra model calls; no extrapolation from one synthetic outcome or development fixture, no oracle leakage, no fake improvement. W12 independently holds out additional cases and compares appropriate routes, later real evidence separately gated.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Sealed closed offline evidence, pending review, no-change, refusal or quarantine; zero authority and no false proof.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r006",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R006: Closed schemas, exact bool/int/string and closed enums, finite caps, canonical immutable receipt/plan/intake/inventory, independent cold recompute not rerun; use existing safe snapshots and nested sticky network guard, reject caught network attempts before success, no subprocess shell on untrusted data, no credential/environment access, arbitrary filesystem read, unsafe paths/symlink/hardlink, overwrites or unbounded parsing. All explicit scratch and inputs absolute, disjoint outside repo with safe parents, no external I/O. Strictly validate every receipt and exact tree before consumption and seal, fail closed on type confusion, false authority, source/log prompt injection, secrets, changed or rehashed false facts, tamper/concurrency/partial layout. Preserve sources byte-for-byte and emit sanitized closed codes only.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R006: Closed schemas, exact bool/int/string and closed enums, finite caps, canonical immutable receipt/plan/intake/inventory, independent cold recompute not rerun; use existing safe snapshots and nested sticky network guard, reject caught network attempts before success, no subprocess shell on untrusted data, no credential/environment access, arbitrary filesystem read, unsafe paths/symlink/hardlink, overwrites or unbounded parsing. All explicit scratch and inputs absolute, disjoint outside repo with safe parents, no external I/O. Strictly validate every receipt and exact tree before consumption and seal, fail closed on type confusion, false authority, source/log prompt injection, secrets, changed or rehashed false facts, tamper/concurrency/partial layout. Preserve sources byte-for-byte and emit sanitized closed codes only.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Sealed closed offline evidence, pending review, no-change, refusal or quarantine; zero authority and no false proof.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r007",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R007: Offline CLI exports immutable closed bounded projection only after native B4/B5-A/A9 and intake verification or explicit classified failure/recovery evidence. Bind schema, release, as-of/evidence IDs, digest, verification basis and complete lineage; projection contains only sanitized closed fields/identifiers, never raw text, paths, secrets or claims of permission. Explicit trusted operator configuration pairs fixed projection path and independent expected exact SHA-256 of bytes; verify digest/canonical schema/limits/closed fields on each read, fail closed for mismatch/stale/unknown/invalid, no browser-supplied path or expected digest. Clearly label recorded offline verified projection, not live host currentness or author authentication. No native verifier or process-global socket monkeypatch in serving process. Default cockpit exactly unchanged; opt-in GET route only, no mutations or new background/polling/stream/network behavior.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R007: Offline CLI exports immutable closed bounded projection only after native B4/B5-A/A9 and intake verification or explicit classified failure/recovery evidence. Bind schema, release, as-of/evidence IDs, digest, verification basis and complete lineage; projection contains only sanitized closed fields/identifiers, never raw text, paths, secrets or claims of permission. Explicit trusted operator configuration pairs fixed projection path and independent expected exact SHA-256 of bytes; verify digest/canonical schema/limits/closed fields on each read, fail closed for mismatch/stale/unknown/invalid, no browser-supplied path or expected digest. Clearly label recorded offline verified projection, not live host currentness or author authentication. No native verifier or process-global socket monkeypatch in serving process. Default cockpit exactly unchanged; opt-in GET route only, no mutations or new background/polling/stream/network behavior.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Sealed closed offline evidence, pending review, no-change, refusal or quarantine; zero authority and no false proof.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r008",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R008: Show each original B4 case with exact A1–A9 denominator and requested/consumed/refused/failed/quarantined/skipped/unknown task/attempt evidence; preserve B4 A8/A9 pending and linked successor overlays, no double counts/new Hermes dispatch. Exercise native full B3 shared case with A5/A6/A7 receipts as supported (separate from selected B2/A8 case) plus refusal; real consumer lineage and actual prerequisite/source/permit/continuity classifications, no duplicate source/economic truth. Preserve existing control-center risk/research/portfolio/stream projections. Per-role observed latency/token/cost where supported, unknown otherwise, not zero by default. Clearly separate synthetic/prior scripted/current actual, engineered vs operational, economic unknown, pending/no-change. Reject impossible denominator/identity; no fresh host/provider calls.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R008: Show each original B4 case with exact A1–A9 denominator and requested/consumed/refused/failed/quarantined/skipped/unknown task/attempt evidence; preserve B4 A8/A9 pending and linked successor overlays, no double counts/new Hermes dispatch. Exercise native full B3 shared case with A5/A6/A7 receipts as supported (separate from selected B2/A8 case) plus refusal; real consumer lineage and actual prerequisite/source/permit/continuity classifications, no duplicate source/economic truth. Preserve existing control-center risk/research/portfolio/stream projections. Per-role observed latency/token/cost where supported, unknown otherwise, not zero by default. Clearly separate synthetic/prior scripted/current actual, engineered vs operational, economic unknown, pending/no-change. Reject impossible denominator/identity; no fresh host/provider calls.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Sealed closed offline evidence, pending review, no-change, refusal or quarantine; zero authority and no false proof.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r009",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R009: Actual local process-harness hard termination at persistence seam; preserve uncertain/torn/partial evidence. O_EXCL lock/age never proves death; no steal/delete, same-attempt retry, trimming or fabricated completion. Sealed cold verify read-only. For safely unlocked B4 incomplete journal, invoke native resume/quarantine and remaining tasks only as native permits; B5-A resume sealed verify or quarantine, no rerun. Separately seal bounded quarantine/inspection receipt for uncertain B4/B5-A/A9; no continuation while writer may be active. After witnessed terminal fixture failure, demonstrate explicit preauthorized distinct next native B4 plan/campaign with disjoint campaign/task/attempt IDs and cold verify; no duplicate effect/new forecast/sample. Unknown writer or missing next-plan authority refuses. Preserve failed bytes and honest outcome/denial/unknown; caller assertion/hash is not death proof.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R009: Actual local process-harness hard termination at persistence seam; preserve uncertain/torn/partial evidence. O_EXCL lock/age never proves death; no steal/delete, same-attempt retry, trimming or fabricated completion. Sealed cold verify read-only. For safely unlocked B4 incomplete journal, invoke native resume/quarantine and remaining tasks only as native permits; B5-A resume sealed verify or quarantine, no rerun. Separately seal bounded quarantine/inspection receipt for uncertain B4/B5-A/A9; no continuation while writer may be active. After witnessed terminal fixture failure, demonstrate explicit preauthorized distinct next native B4 plan/campaign with disjoint campaign/task/attempt IDs and cold verify; no duplicate effect/new forecast/sample. Unknown writer or missing next-plan authority refuses. Preserve failed bytes and honest outcome/denial/unknown; caller assertion/hash is not death proof.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Sealed closed offline evidence, pending review, no-change, refusal or quarantine; zero authority and no false proof.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r010",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R010: Prove previous accepted B4, B5-A and A1-A7 native source/receipt compatibility without modifying any native producer, policy, model or historical schema. Reuse existing pinned W01 scripted fixture and actual B4/B5-A positive paths, not mock verification. Compare old evidence bytes/IDs before and after run/verify/recovery and no network. Existing cockpit contracts and old default route set remain unchanged. All generated files local/off repo and no extra dependencies.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R010: Prove previous accepted B4, B5-A and A1-A7 native source/receipt compatibility without modifying any native producer, policy, model or historical schema. Reuse existing pinned W01 scripted fixture and actual B4/B5-A positive paths, not mock verification. Compare old evidence bytes/IDs before and after run/verify/recovery and no network. Existing cockpit contracts and old default route set remain unchanged. All generated files local/off repo and no extra dependencies.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Sealed closed offline evidence, pending review, no-change, refusal or quarantine; zero authority and no false proof.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r011",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R011: Extend existing /ops frontend and query/Storybook fixture with read-only agent improvement/recovery view, reuse current components and query patterns, no new primary route, controls or framework. Show receipt lineage, nine roles, recorded vs current/unknown, pending proposals, failure/recovery, cost/latency denominators and no economic authority. Missing config/404, malformed/unavailable/503, stale/unknown and valid projection distinct; no silent empty-as-success or raw unsafe text. Existing routes, query behavior, UI command boundaries and functionality retained, narrow intentional extension to assertions. Validate actual API integration and frontend typecheck/build/Storybook, local browser if installed.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R011: Extend existing /ops frontend and query/Storybook fixture with read-only agent improvement/recovery view, reuse current components and query patterns, no new primary route, controls or framework. Show receipt lineage, nine roles, recorded vs current/unknown, pending proposals, failure/recovery, cost/latency denominators and no economic authority. Missing config/404, malformed/unavailable/503, stale/unknown and valid projection distinct; no silent empty-as-success or raw unsafe text. Existing routes, query behavior, UI command boundaries and functionality retained, narrow intentional extension to assertions. Validate actual API integration and frontend typecheck/build/Storybook, local browser if installed.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Sealed closed offline evidence, pending review, no-change, refusal or quarantine; zero authority and no false proof.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r012",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R012: Unconditional closed negative paths: missing config, partial config, incorrect expected digests, forged rehashed projection against trusted pin, internally inconsistent IDs and invalid status/type, unexpected fields, paths/links/oversized/noncanonical/secret-bearing data, stale/unverifiable evidence, invalid query or mutation attempts; no raw exception/secret output. Default existing route surface compatibility; opted-in exact route increment and GET-only, no config injection or external read. Preserve all protected trading/scheduler/host/execution/risk/command/credentials boundaries. Existing architecture test may narrowly permit only the new pure projection helper import, never native runner or mutable authority; no broad weakening.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R012: Unconditional closed negative paths: missing config, partial config, incorrect expected digests, forged rehashed projection against trusted pin, internally inconsistent IDs and invalid status/type, unexpected fields, paths/links/oversized/noncanonical/secret-bearing data, stale/unverifiable evidence, invalid query or mutation attempts; no raw exception/secret output. Default existing route surface compatibility; opted-in exact route increment and GET-only, no config injection or external read. Preserve all protected trading/scheduler/host/execution/risk/command/credentials boundaries. Existing architecture test may narrowly permit only the new pure projection helper import, never native runner or mutable authority; no broad weakening.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Sealed closed offline evidence, pending review, no-change, refusal or quarantine; zero authority and no false proof.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r013",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R013: Reconcile all 36 original exact pinned obligations without status promotion. R3-21 PMXT-MCP and R3-29 Valory request categories: preserve concept-only/owner pending, use exact reviewed source as taxonomy inspiration not runtime integration. R3-25 actual pinned real-time client status/ping/reconnect dispatch: record exact source inspection and relate supported native status/continuity operational evidence honestly, no websocket/heartbeat/retry new client, no claim existing cockpit SSE equals provider currentness. Evidence-specific KEEP/CONNECT/ADAPT/DEFER/REJECT recommendation, no owner disposition fabricated. Any unavailable source/rights remains explicit blocker. Preserve W07 and Lane B separately.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R013: Reconcile all 36 original exact pinned obligations without status promotion. R3-21 PMXT-MCP and R3-29 Valory request categories: preserve concept-only/owner pending, use exact reviewed source as taxonomy inspiration not runtime integration. R3-25 actual pinned real-time client status/ping/reconnect dispatch: record exact source inspection and relate supported native status/continuity operational evidence honestly, no websocket/heartbeat/retry new client, no claim existing cockpit SSE equals provider currentness. Evidence-specific KEEP/CONNECT/ADAPT/DEFER/REJECT recommendation, no owner disposition fabricated. Any unavailable source/rights remains explicit blocker. Preserve W07 and Lane B separately.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Sealed closed offline evidence, pending review, no-change, refusal or quarantine; zero authority and no false proof.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r014",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R014: One sealed zero-authority diagnostic/read-side chain, 18 exact paths and 14 evidence nodes. Actual positive and unconditional negative nodes, full local final head and hosted exact-head required gates, truthful 55-skill ledger and per-ID 36-row integration delta, actual proposal intake ID plus recovery and cockpit proof. No economic value, provider, operational/full-system acceptance or Alpha permission claim. W12 independent frozen full-system acceptance after Karl-only merge; report missing witnesses and owner disposition as blockers, not successful completion.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R014: One sealed zero-authority diagnostic/read-side chain, 18 exact paths and 14 evidence nodes. Actual positive and unconditional negative nodes, full local final head and hosted exact-head required gates, truthful 55-skill ledger and per-ID 36-row integration delta, actual proposal intake ID plus recovery and cockpit proof. No economic value, provider, operational/full-system acceptance or Alpha permission claim. W12 independent frozen full-system acceptance after Karl-only merge; report missing witnesses and owner disposition as blockers, not successful completion.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Sealed closed offline evidence, pending review, no-change, refusal or quarantine; zero authority and no false proof.",
+        "derivation_rule_id": null
+      }
+    ]
+  },
+  "identity_derivations": {
+    "applicable": false,
+    "reason": "No new derivation of existing native identities; independent recomputation of local canonical SHA-256 proposal, intake, projection and recovery receipt identities, pinned bytes and full immutable evidence inventories per R001/R004/R006/R007/R009.",
+    "items": []
+  },
+  "state_transitions": {
+    "applicable": true,
+    "reason": "Native RUNTIME readiness, Karl standing bounded implementation authorization, independent Side27 review and Karl-only merge; W12 separate.",
+    "items": [
+      {
+        "from_state": "LOCAL_DRAFT",
+        "to_state": "DRAFTABILITY_PASS",
+        "condition": "Actual native readiness validates frozen prompt/spec on synchronized clean main before edits; no PROTECTED certificate on this RUNTIME track.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "DRAFTABILITY_PASS",
+        "to_state": "AUTHORIZED",
+        "condition": "Karl authorized bundled W10+W11 offline and read-only existing cockpit changes following PR #288 merge; grant only within exact boundaries.",
+        "failure_category": "AUTHORITY_CONTRADICTION"
+      },
+      {
+        "from_state": "AUTHORIZED",
+        "to_state": "IMPLEMENTED_LOCAL",
+        "condition": "Implement exactly 18 paths and R001-R014; native and local/frontend plus hosted/posted evidence; ready for independent Side27 review only.",
+        "failure_category": "SEMANTIC_CONTRADICTION"
+      }
+    ]
+  },
+  "failure_precedence": {
+    "applicable": true,
+    "reason": "Fixed WP159 schema-1.0.0 public error precedence, without a new custom error framework.",
+    "items": [
+      {
+        "condition_id": "file_unreadable",
+        "category": "FILE_READ_ERROR",
+        "priority": 10
+      },
+      {
+        "condition_id": "json_invalid",
+        "category": "JSON_PARSE_INVALID",
+        "priority": 20
+      },
+      {
+        "condition_id": "schema_unsupported",
+        "category": "SCHEMA_UNSUPPORTED",
+        "priority": 30
+      },
+      {
+        "condition_id": "unknown_field",
+        "category": "UNKNOWN_FIELD",
+        "priority": 40
+      },
+      {
+        "condition_id": "field_missing",
+        "category": "FIELD_MISSING",
+        "priority": 50
+      },
+      {
+        "condition_id": "field_type_invalid",
+        "category": "FIELD_TYPE_INVALID",
+        "priority": 60
+      },
+      {
+        "condition_id": "field_value_invalid",
+        "category": "FIELD_VALUE_INVALID",
+        "priority": 70
+      },
+      {
+        "condition_id": "certificate_hash_mismatch",
+        "category": "CERTIFICATE_HASH_MISMATCH",
+        "priority": 80
+      },
+      {
+        "condition_id": "draftability_incomplete",
+        "category": "DRAFTABILITY_INCOMPLETE",
+        "priority": 90
+      },
+      {
+        "condition_id": "scope_policy_invalid",
+        "category": "SCOPE_POLICY_INVALID",
+        "priority": 100
+      },
+      {
+        "condition_id": "authority_contradiction",
+        "category": "AUTHORITY_CONTRADICTION",
+        "priority": 110
+      },
+      {
+        "condition_id": "semantic_contradiction",
+        "category": "SEMANTIC_CONTRADICTION",
+        "priority": 120
+      },
+      {
+        "condition_id": "identity_derivation_invalid",
+        "category": "IDENTITY_DERIVATION_INVALID",
+        "priority": 130
+      },
+      {
+        "condition_id": "failure_precedence_invalid",
+        "category": "FAILURE_PRECEDENCE_INVALID",
+        "priority": 140
+      },
+      {
+        "condition_id": "example_truth_invalid",
+        "category": "EXAMPLE_TRUTH_INVALID",
+        "priority": 150
+      }
+    ]
+  },
+  "examples": {
+    "applicable": false,
+    "reason": "Actual native local fixture evidence and negative cases required R001-R014; no duplicate illustrative examples.",
+    "items": []
+  },
+  "evidence_plan": {
+    "applicable": true,
+    "reason": "14 exact named pytest witnesses plus native adjacent, full local, frontend and final exact-head hosted/posted gates.",
+    "items": [
+      {
+        "requirement_id": "R001",
+        "source": "pytest",
+        "test": "test_exact_a9_handoff_and_a8_return",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_run_bot_improvement.py::test_exact_a9_handoff_and_a8_return",
+        "expected_result": "R001: Cold-verify actual B4 v1 and B5-A sealed inputs using unmodified native verifiers and exact expected receipt IDs; bind one explicitly selected verified B4 A9 W10_PENDING handoff, case/task/campaign/consumer/version and planned vs actual attempt identity (skipped actual attempt may be null) and B5-A exact B4 A8 return lineage. Verify native forecast/methods/learning evidence identities through B5-A, preserve separate methods fixture, one synthetic outcome/zero matched parity and no A3 child's forecast. Recheck exact inputs/layouts and complete bytes before each native consumption and final sealing using existing B4/B5-A snapshot discipline. Refuse wrong role/case/lineage, missing/refused, replay/duplicates, forged or changed bytes. Preserve all old IDs and statuses."
+      },
+      {
+        "requirement_id": "R002",
+        "source": "pytest",
+        "test": "test_actual_engineering_evidence_localization",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_run_bot_improvement.py::test_actual_engineering_evidence_localization",
+        "expected_result": "R002: Feed A9 actual sanitized historically pinned source/test/diff and CI/validation incident evidence, plus native role/learning context, with exact head, run/job or local command provenance, raw digest and bounded safe derivative. Connect existing WP30 diff_scope_summary, WP32 validation_output_summary, WP34 code_blast_radius and WP36 status_snapshot through actual captured native output/consumer, not a reimplemented tool stack. Localize at least one real historical defect or meaningful improvement without embedding the answer in input; exact function, affected consumer, reproducible failure/negative test and minimal hypothesis; distinguish current vs historical/resolved and source fact vs hypothesis. Verify actual reproduction safely with local deterministic fixture or existing test; no arbitrary execution of source or log text."
+      },
+      {
+        "requirement_id": "R003",
+        "source": "pytest",
+        "test": "test_proactive_triage_and_deduplication",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/data_layer/analytical_research/test_bot_improvement.py::test_proactive_triage_and_deduplication",
+        "expected_result": "R003: One finite proactive triage considers six lanes: recurring incidents, integration gaps, quality/regression, time/token/cost efficiency, pinned upstream opportunity, architecture/debt. Each yields grounded candidate, no-change, request-for-evidence or refusal with reason. Use bounded closed typed proposal, stable root-cause/release/evidence identity, explicit affected roles/capabilities/consumer, recurrence/severity/confidence/benefit/effort, alternative, smallest scoped change, required authority, falsifier, baseline/comparator, measurable validation and rollback criteria. Separate safety priority and uncertainty, no invented cost/ROI. Deduplicate equivalent findings and preserve contradictory evidence, known resolved work, and missing/unknown. Genuine positive, no-change, insufficient and adversarial negative cases; no predetermined answer or generic prose generator."
+      },
+      {
+        "requirement_id": "R004",
+        "source": "pytest",
+        "test": "test_native_proposal_intake_and_pending_review",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_run_bot_improvement.py::test_native_proposal_intake_and_pending_review",
+        "expected_result": "R004: Produce canonical immutable BotImprovementProposal or closed nonproposal receipt. A separate native CLI intake actually cold-verifies exact receipt/proposal IDs and reads the proposal, producing a nonauthorizing PENDING_SIDE27_REVIEW record with candidate decision and exact evidence references. CC report carries those exact IDs for actual independent Side27 intake; independent reviewer later reads and decides via ADOPT LOOP. Test scoped synthetic reviewer or verdict data clearly labeled as fixture, forged/stale/foreign/duplicate approval rejected, no CC/self-issued approval. No code edits, automatic prompts/policies/skills/strategy changes or release from this tool. Connect A8 learning fact to possible engineering hypothesis and next independently verified release comparison, not a claim of improvement."
+      },
+      {
+        "requirement_id": "R005",
+        "source": "pytest",
+        "test": "test_bounded_comparison_and_accounting",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/data_layer/analytical_research/test_bot_improvement.py::test_bounded_comparison_and_accounting",
+        "expected_result": "R005: Predeclare case identity and cutoff, observed baseline, challenger hypothesis, falsifier, held-out separation, resource envelope and rollback trigger before scoring. Demonstrate reproducible same-case bounded local comparison on historical diagnostic evidence, positive and failure/no-change cases, with correctness, false accept/refusal, missed case, latency or work/count metrics only where actually observed. Keep facts, lessons/hypotheses, approved policy separate; show prior vs new and no extra model calls; no extrapolation from one synthetic outcome or development fixture, no oracle leakage, no fake improvement. W12 independently holds out additional cases and compares appropriate routes, later real evidence separately gated."
+      },
+      {
+        "requirement_id": "R006",
+        "source": "pytest",
+        "test": "test_seal_security_and_exact_byte_consumption",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_run_bot_improvement.py::test_seal_security_and_exact_byte_consumption",
+        "expected_result": "R006: Closed schemas, exact bool/int/string and closed enums, finite caps, canonical immutable receipt/plan/intake/inventory, independent cold recompute not rerun; use existing safe snapshots and nested sticky network guard, reject caught network attempts before success, no subprocess shell on untrusted data, no credential/environment access, arbitrary filesystem read, unsafe paths/symlink/hardlink, overwrites or unbounded parsing. All explicit scratch and inputs absolute, disjoint outside repo with safe parents, no external I/O. Strictly validate every receipt and exact tree before consumption and seal, fail closed on type confusion, false authority, source/log prompt injection, secrets, changed or rehashed false facts, tamper/concurrency/partial layout. Preserve sources byte-for-byte and emit sanitized closed codes only."
+      },
+      {
+        "requirement_id": "R007",
+        "source": "pytest",
+        "test": "test_verified_operations_projection_and_readonly_route",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_ops.py::test_verified_operations_projection_and_readonly_route",
+        "expected_result": "R007: Offline CLI exports immutable closed bounded projection only after native B4/B5-A/A9 and intake verification or explicit classified failure/recovery evidence. Bind schema, release, as-of/evidence IDs, digest, verification basis and complete lineage; projection contains only sanitized closed fields/identifiers, never raw text, paths, secrets or claims of permission. Explicit trusted operator configuration pairs fixed projection path and independent expected exact SHA-256 of bytes; verify digest/canonical schema/limits/closed fields on each read, fail closed for mismatch/stale/unknown/invalid, no browser-supplied path or expected digest. Clearly label recorded offline verified projection, not live host currentness or author authentication. No native verifier or process-global socket monkeypatch in serving process. Default cockpit exactly unchanged; opt-in GET route only, no mutations or new background/polling/stream/network behavior."
+      },
+      {
+        "requirement_id": "R008",
+        "source": "pytest",
+        "test": "test_nine_role_denominators_and_readside_truth",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_ops.py::test_nine_role_denominators_and_readside_truth",
+        "expected_result": "R008: Show each original B4 case with exact A1–A9 denominator and requested/consumed/refused/failed/quarantined/skipped/unknown task/attempt evidence; preserve B4 A8/A9 pending and linked successor overlays, no double counts/new Hermes dispatch. Exercise native full B3 shared case with A5/A6/A7 receipts as supported (separate from selected B2/A8 case) plus refusal; real consumer lineage and actual prerequisite/source/permit/continuity classifications, no duplicate source/economic truth. Preserve existing control-center risk/research/portfolio/stream projections. Per-role observed latency/token/cost where supported, unknown otherwise, not zero by default. Clearly separate synthetic/prior scripted/current actual, engineered vs operational, economic unknown, pending/no-change. Reject impossible denominator/identity; no fresh host/provider calls."
+      },
+      {
+        "requirement_id": "R009",
+        "source": "pytest",
+        "test": "test_native_interruption_recovery_and_distinct_continuation",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_run_bot_improvement.py::test_native_interruption_recovery_and_distinct_continuation",
+        "expected_result": "R009: Actual local process-harness hard termination at persistence seam; preserve uncertain/torn/partial evidence. O_EXCL lock/age never proves death; no steal/delete, same-attempt retry, trimming or fabricated completion. Sealed cold verify read-only. For safely unlocked B4 incomplete journal, invoke native resume/quarantine and remaining tasks only as native permits; B5-A resume sealed verify or quarantine, no rerun. Separately seal bounded quarantine/inspection receipt for uncertain B4/B5-A/A9; no continuation while writer may be active. After witnessed terminal fixture failure, demonstrate explicit preauthorized distinct next native B4 plan/campaign with disjoint campaign/task/attempt IDs and cold verify; no duplicate effect/new forecast/sample. Unknown writer or missing next-plan authority refuses. Preserve failed bytes and honest outcome/denial/unknown; caller assertion/hash is not death proof."
+      },
+      {
+        "requirement_id": "R010",
+        "source": "pytest",
+        "test": "test_native_replay_and_compatibility",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_run_bot_improvement.py::test_native_replay_and_compatibility",
+        "expected_result": "R010: Prove previous accepted B4, B5-A and A1-A7 native source/receipt compatibility without modifying any native producer, policy, model or historical schema. Reuse existing pinned W01 scripted fixture and actual B4/B5-A positive paths, not mock verification. Compare old evidence bytes/IDs before and after run/verify/recovery and no network. Existing cockpit contracts and old default route set remain unchanged. All generated files local/off repo and no extra dependencies."
+      },
+      {
+        "requirement_id": "R011",
+        "source": "pytest",
+        "test": "test_ops_ui_evidence_contract",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_ops.py::test_ops_ui_evidence_contract",
+        "expected_result": "R011: Extend existing /ops frontend and query/Storybook fixture with read-only agent improvement/recovery view, reuse current components and query patterns, no new primary route, controls or framework. Show receipt lineage, nine roles, recorded vs current/unknown, pending proposals, failure/recovery, cost/latency denominators and no economic authority. Missing config/404, malformed/unavailable/503, stale/unknown and valid projection distinct; no silent empty-as-success or raw unsafe text. Existing routes, query behavior, UI command boundaries and functionality retained, narrow intentional extension to assertions. Validate actual API integration and frontend typecheck/build/Storybook, local browser if installed."
+      },
+      {
+        "requirement_id": "R012",
+        "source": "pytest",
+        "test": "test_projection_tamper_and_authority_refusal",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_ops.py::test_projection_tamper_and_authority_refusal",
+        "expected_result": "R012: Unconditional closed negative paths: missing config, partial config, incorrect expected digests, forged rehashed projection against trusted pin, internally inconsistent IDs and invalid status/type, unexpected fields, paths/links/oversized/noncanonical/secret-bearing data, stale/unverifiable evidence, invalid query or mutation attempts; no raw exception/secret output. Default existing route surface compatibility; opted-in exact route increment and GET-only, no config injection or external read. Preserve all protected trading/scheduler/host/execution/risk/command/credentials boundaries. Existing architecture test may narrowly permit only the new pure projection helper import, never native runner or mutable authority; no broad weakening."
+      },
+      {
+        "requirement_id": "R013",
+        "source": "pytest",
+        "test": "test_original_capability_and_continuity_labels",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/data_layer/analytical_research/test_bot_improvement.py::test_original_capability_and_continuity_labels",
+        "expected_result": "R013: Reconcile all 36 original exact pinned obligations without status promotion. R3-21 PMXT-MCP and R3-29 Valory request categories: preserve concept-only/owner pending, use exact reviewed source as taxonomy inspiration not runtime integration. R3-25 actual pinned real-time client status/ping/reconnect dispatch: record exact source inspection and relate supported native status/continuity operational evidence honestly, no websocket/heartbeat/retry new client, no claim existing cockpit SSE equals provider currentness. Evidence-specific KEEP/CONNECT/ADAPT/DEFER/REJECT recommendation, no owner disposition fabricated. Any unavailable source/rights remains explicit blocker. Preserve W07 and Lane B separately."
+      },
+      {
+        "requirement_id": "R014",
+        "source": "pytest",
+        "test": "test_no_authority_or_completion_promotion",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/data_layer/analytical_research/test_bot_improvement.py::test_no_authority_or_completion_promotion",
+        "expected_result": "R014: One sealed zero-authority diagnostic/read-side chain, 18 exact paths and 14 evidence nodes. Actual positive and unconditional negative nodes, full local final head and hosted exact-head required gates, truthful 55-skill ledger and per-ID 36-row integration delta, actual proposal intake ID plus recovery and cockpit proof. No economic value, provider, operational/full-system acceptance or Alpha permission claim. W12 independent frozen full-system acceptance after Karl-only merge; report missing witnesses and owner disposition as blockers, not successful completion."
+      }
+    ]
+  },
+  "successor_boundary": {
+    "next_wp": "S10-CAP-FULL-INTEGRATION-ACCEPT-01",
+    "next_title": "B7/W12 independent frozen nine-role/36-capability full-system acceptance after Karl-only merge; not self-certification or economic authorization.",
+    "separately_gated": true,
+    "feature_validator_moved_to": "S10-CAP-BOT-IMPROVEMENT-01",
+    "forbidden_in_this_wp": [
+      "No W12 independent acceptance, Alpha discovery, real upstream/provider/child/host operations or value/qualification claims.",
+      "No scheduler, credentials, account, execution, risk/OMS, strategy, paper/live, dependency or workflow edits; no autonomous code/skill/policy updates.",
+      "No original matrix editing, disposition promotion, native history changes, Lane B/#268 takeover, merge, or production dashboard/deployment."
+    ]
+  }
+}

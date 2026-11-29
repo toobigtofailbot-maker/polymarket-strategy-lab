@@ -40,6 +40,8 @@ import {
   type StrategyDetail,
   type StrategySummary,
   type StreamStatus,
+  type AgentImprovementResponse,
+  type AgentRoleCell,
 } from "./api";
 import { ControlCenter } from "./app";
 
@@ -1485,6 +1487,169 @@ export const OpsRecordedRestrictedLive = meta.story({
   play: async ({ canvas }) => {
     await canvas.findByText("A3_RESTRICTED_LIVE");
     await canvas.findByText("Recorded restricted-live summary");
+  },
+});
+
+// ---------------------------------------------------------------------------
+// S10-CAP-BOT-IMPROVEMENT-01 agent improvement / recovery evidence (fixture shaped like one
+// recorded offline export: ids only, one B4 case, A8/A9 successor overlays, pending review).
+// ---------------------------------------------------------------------------
+
+const agentRole = (role: string, state: AgentRoleCell["state"], extra: Partial<AgentRoleCell> = {}): AgentRoleCell => ({
+  role,
+  requested: state !== "SKIPPED",
+  state,
+  reason: null,
+  native_status: state === "CONSUMED" ? "ADMITTED" : null,
+  attempted: state !== "SKIPPED",
+  api_calls: null,
+  cost_status: "UNKNOWN_NOT_OBSERVED",
+  latency_status: "UNKNOWN_NOT_OBSERVED",
+  overlay: { kind: "NONE", receipt_id: null, status: null },
+  ...extra,
+});
+const agentSummary = (name: string, state: AgentRoleCell["state"], usage: boolean) => ({
+  name,
+  slots: 1,
+  requested: state === "SKIPPED" ? 0 : 1,
+  consumed: state === "CONSUMED" ? 1 : 0,
+  refused: 0,
+  failed: 0,
+  quarantined: 0,
+  skipped: state === "SKIPPED" ? 1 : 0,
+  unknown: 0,
+  usage_observed: usage ? 1 : 0,
+  usage_unknown: usage ? 0 : 1,
+  latency_unknown: 1,
+});
+const agentIds = {
+  b4: "b4receipt:sha256:8a504c40cf1ca3737c3814e8957115cc126711c036b48c281595e4fcf00cd773",
+  b5a: "b5areceipt:sha256:65e008269773adf54ee59850ea1db77e255466f7f1821bb7f3e0a1b344a4851d",
+  a9: "a9receipt:sha256:8727fafeebead9b068a8f0b4d77e04a411b7002a7e72b6d98002d0952e0bab0e",
+  intake: "a9intake:sha256:5a015bc954a2999ab80d44d46d8c3174d4abfe740cea875de98df326554b1401",
+};
+const agentImprovement: AgentImprovementResponse = {
+  projection_sha256: "fd48723f93aa00d100857e7a520e89e8d23169cb052fab6c0152c9a28c8ad342",
+  label: "RECORDED_OFFLINE_VERIFIED_PROJECTION_NOT_A_FRESH_HOST_PROVIDER_OR_ACCOUNT_CHECK_NOT_AUTHOR_AUTHENTICATION",
+  projection: {
+    projection_id: "a9projection:sha256:e02281ae207d12661bc07ec827f58f90c90903799cff10a31ea77a460890532c",
+    release_head_sha: "689031553437337729fcc6ebcc3299a3d3d3e9be",
+    evidence_as_of: "2026-06-01T12:00:00Z",
+    verification_basis: "OFFLINE_NATIVE_COLD_VERIFY_BEFORE_EXPORT",
+    currentness: "RECORDED_OFFLINE_NOT_A_FRESH_HOST_PROVIDER_OR_ACCOUNT_CHECK",
+    authorship: "NOT_AUTHENTICATED_PIN_BINDS_BYTES_ONLY",
+    lineage: { b4_receipt_ids: [agentIds.b4], b5a_receipt_id: agentIds.b5a, a9_receipt_id: agentIds.a9, intake_id: agentIds.intake },
+    cases: [
+      {
+        b4_receipt_id: agentIds.b4,
+        campaign_id: "b4campaign:sha256:1d412b112b7687d8be16a449a57c08f120beb9c6856a83149c1064a66e7c783b",
+        slot: "case-01",
+        case_id: "b4case:sha256:a269c0e52acf1cd06267a9658672455c3562c17854be7802ce676b9a68c1a3dc",
+        source_kind: "B2",
+        route: "FULL_SHARED_CASE",
+        verify_status: "VERIFIED",
+        verify_reason: null,
+        roles: [
+          agentRole("A1", "CONSUMED"),
+          agentRole("A2", "CONSUMED"),
+          agentRole("A3", "CONSUMED", { api_calls: 1, cost_status: "UNKNOWN", native_status: "completed" }),
+          agentRole("A4", "CONSUMED", { api_calls: 1, cost_status: "UNKNOWN", native_status: "completed" }),
+          agentRole("A5", "CONSUMED"),
+          agentRole("A6", "CONSUMED"),
+          agentRole("A7", "SKIPPED", { requested: true, reason: "B3_NOT_SUPPLIED" }),
+          agentRole("A8", "SKIPPED", {
+            reason: "W09_PENDING",
+            overlay: { kind: "A8_SUCCESSOR_B5A", receipt_id: agentIds.b5a, status: "DELIVERED_VERIFIED_ADVISORY_COMPUTATION" },
+          }),
+          agentRole("A9", "SKIPPED", {
+            reason: "W10_PENDING",
+            overlay: { kind: "A9_SUCCESSOR_W10", receipt_id: agentIds.a9, status: "PENDING_SIDE27_REVIEW" },
+          }),
+        ],
+        denominator: { slots: 9, requested: 7, consumed: 6, refused: 0, failed: 0, quarantined: 0, skipped: 3, unknown: 0 },
+      },
+    ],
+    roles: {
+      A1: agentSummary("A1_SCOUT", "CONSUMED", false),
+      A2: agentSummary("A2_RESEARCH", "CONSUMED", false),
+      A3: agentSummary("A3_FORECASTER", "CONSUMED", true),
+      A4: agentSummary("A4_FALSIFIER", "CONSUMED", true),
+      A5: agentSummary("A5_RELATIONS", "CONSUMED", false),
+      A6: agentSummary("A6_WALLET", "CONSUMED", false),
+      A7: { ...agentSummary("A7_EXECUTION_ECONOMICS", "SKIPPED", false), requested: 1 },
+      A8: agentSummary("A8_LEARNING", "SKIPPED", false),
+      A9: agentSummary("A9_IMPROVEMENT", "SKIPPED", false),
+    },
+    proposal: {
+      a9_receipt_id: agentIds.a9,
+      proposal_id: "a9proposal:sha256:4600cd06fbbfe0bb249a303ad4c40c432dd5b4d81cf034623483a42792fa2937",
+      proposal_kind: "PROPOSAL",
+      candidate_kind: "UNPINNED_REGRESSION_GUARD",
+      candidate_lane: "QUALITY_REGRESSION",
+      lane_outcomes: {
+        ARCHITECTURE_DEBT: "NO_CHANGE",
+        EFFICIENCY: "REQUEST_FOR_EVIDENCE",
+        INTEGRATION_GAPS: "CANDIDATE",
+        PINNED_UPSTREAM: "NO_CHANGE",
+        QUALITY_REGRESSION: "CANDIDATE",
+        RECURRING_FAILURES: "NO_CHANGE",
+      },
+      findings: 2,
+      status: "PENDING_SIDE27_REVIEW",
+      intake_id: agentIds.intake,
+      intake_status: "PENDING_SIDE27_REVIEW",
+    },
+    recovery: [
+      {
+        inspection_id: "a9inspection:sha256:eb5dfc8e6f33aefe9dc6af0479c13a01555a522f0f960d3dae5a3971373edada",
+        kind: "A9",
+        classification: "SEALED_VERIFIED",
+        allowed_next: "NONE_SEALED",
+        lock_present: false,
+      },
+    ],
+    economics: { status: "UNKNOWN_NOT_EVALUATED", authority: "NONE" },
+    evidence_classes: {
+      synthetic: "B5A_LATER_OUTCOME_SANITIZED_SYNTHETIC",
+      prior_scripted: "W01_OFFLINE_SCRIPTED_HARNESS_RECORDED",
+      current_actual: "OFFLINE_NATIVE_VERIFIERS_THIS_EXPORT",
+      engineered_vs_operational: "ENGINEERED_OFFLINE_NOT_OPERATIONAL",
+    },
+  },
+};
+const agentHandlers = {
+  verified: http.get("/api/ops/agent-improvement", () => HttpResponse.json(agentImprovement)),
+  unavailable: http.get("/api/ops/agent-improvement", () => closedError("SOURCE_UNAVAILABLE", 503)),
+};
+
+export const OpsAgentImprovementVerified = meta.story({
+  args: { path: "/ops" },
+  beforeEach: mock(
+    agentHandlers.verified,
+    opsHandlers.portfolio(opsPortfolio),
+    opsHandlers.gateway(gatewayStatus),
+    opsHandlers.paper,
+    opsHandlers.fallback,
+  ),
+  play: async ({ canvas }) => {
+    await canvas.findByText("Recorded offline verified projection — not a fresh host, provider or account check.");
+    await canvas.findByText("UNPINNED_REGRESSION_GUARD");
+    await canvas.findByText("UNKNOWN_NOT_EVALUATED");
+  },
+});
+
+export const OpsAgentImprovementUnavailable = meta.story({
+  args: { path: "/ops" },
+  beforeEach: mock(
+    agentHandlers.unavailable,
+    opsHandlers.portfolio(opsPortfolio),
+    opsHandlers.gateway(gatewayStatus),
+    opsHandlers.paper,
+    opsHandlers.fallback,
+  ),
+  play: async ({ canvas }) => {
+    const unavailable = await canvas.findAllByText("SOURCE_UNAVAILABLE");
+    if (unavailable.length !== 1) throw new Error("expected exactly one unavailable agent improvement surface");
   },
 });
 

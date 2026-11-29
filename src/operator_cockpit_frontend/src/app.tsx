@@ -3,6 +3,8 @@ import { useIsFetching, useQuery, useQueryClient, type UseQueryResult } from "@t
 import { Navigate, NavLink, Route, Routes, useLocation } from "react-router";
 import {
   advanceStreamBaseline,
+  type AgentImprovementResponse,
+  type AgentProjection,
   alphaCandidateDetailQuery,
   alphaCandidatesQuery,
   alphaDiscoveryQueueQuery,
@@ -24,6 +26,7 @@ import {
   loginCommandSession,
   marketRecentQuery,
   newCommandRequest,
+  opsAgentImprovementQuery,
   opsGatewayAuditQuery,
   opsGatewayStatusQuery,
   opsPaperRiskQuery,
@@ -2200,12 +2203,196 @@ function RecordedGatewayEventsPanel({ audit }: { audit: UseQueryResult<ListRespo
   );
 }
 
+// S10-CAP-BOT-IMPROVEMENT-01: opt-in recorded offline A9 improvement / recovery evidence. Read only:
+// the backend serves one operator-pinned file whose bytes it re-checks on every request. 404 is
+// "not configured", any refusal is a safe code; a valid projection is still recorded evidence.
+const ROLE_STATE_TONE: Record<string, Tone> = {
+  CONSUMED: "success",
+  REFUSED: "warning",
+  FAILED: "danger",
+  QUARANTINED: "danger",
+  SKIPPED: "neutral",
+  UNKNOWN: "warning",
+};
+
+function AgentImprovementBody({ response }: { response: AgentImprovementResponse }) {
+  const data: AgentProjection = response.projection;
+  const roles = Object.entries(data.roles);
+  return (
+    <div className="detail-stack">
+      <DetailList
+        items={[
+          ["Projection ID", <Token>{data.projection_id}</Token>],
+          ["Pinned SHA-256", <Token>{response.projection_sha256}</Token>],
+          ["Release head", <Token>{data.release_head_sha}</Token>],
+          ["Evidence as of (recorded)", data.evidence_as_of ?? "Unknown"],
+          ["Verification basis", <StatusPill>{data.verification_basis}</StatusPill>],
+          ["Currentness", <StatusPill tone="warning">{data.currentness}</StatusPill>],
+          ["Authorship", <StatusPill tone="warning">{data.authorship}</StatusPill>],
+          ["Economic value", <StatusPill tone="warning">{data.economics.status}</StatusPill>],
+          ["B4 receipts", <ReasonCodes codes={data.lineage.b4_receipt_ids} />],
+          ["B5-A receipt (A8 successor)", <Token>{data.lineage.b5a_receipt_id ?? "Not supplied"}</Token>],
+          ["A9 receipt (W10 successor)", <Token>{data.lineage.a9_receipt_id ?? "Not supplied"}</Token>],
+          ["Review intake", <Token>{data.lineage.intake_id ?? "Not supplied"}</Token>],
+        ]}
+      />
+      <section className="evidence-section">
+        <h3>Nine-role denominators (all original B4 cases)</h3>
+        <DataTable
+          label="Nine-role denominators"
+          headers={[
+            "Role",
+            "Slots",
+            "Requested",
+            "Consumed",
+            "Refused",
+            "Failed",
+            "Quarantined",
+            "Skipped",
+            "Unknown",
+            "Usage recorded / unknown",
+            "Latency unknown",
+          ]}
+        >
+          {roles.map(([role, row]) => (
+            <tr key={role}>
+              <td>
+                {role}
+                <br />
+                <span className="muted">{row.name}</span>
+              </td>
+              <td className="num">{row.slots}</td>
+              <td className="num">{row.requested}</td>
+              <td className="num">{row.consumed}</td>
+              <td className="num">{row.refused}</td>
+              <td className="num">{row.failed}</td>
+              <td className="num">{row.quarantined}</td>
+              <td className="num">{row.skipped}</td>
+              <td className="num">{row.unknown}</td>
+              <td className="num">
+                {row.usage_observed} / {row.usage_unknown}
+              </td>
+              <td className="num">{row.latency_unknown}</td>
+            </tr>
+          ))}
+        </DataTable>
+        <p className="muted">Unknown usage, cost and latency stay unknown; they are never counted as zero.</p>
+      </section>
+      <section className="evidence-section">
+        <h3>Original B4 cases with successor overlays</h3>
+        <DataTable label="Original B4 cases" headers={["Case", "Source / route", "Case verify", "Role states"]}>
+          {data.cases.map((item) => (
+            <tr key={item.case_id}>
+              <td>
+                {item.slot}
+                <br />
+                <Token>{item.case_id}</Token>
+              </td>
+              <td>
+                {item.source_kind} · {item.route}
+              </td>
+              <td>
+                <StatusPill>{item.verify_status}</StatusPill>
+                {item.verify_reason !== null && <Token>{item.verify_reason}</Token>}
+              </td>
+              <td>
+                <span className="tag-row">
+                  {item.roles.map((cell) => (
+                    <StatusPill key={cell.role} tone={ROLE_STATE_TONE[cell.state] ?? "warning"}>
+                      {cell.role} {cell.state}
+                      {cell.reason !== null ? ` · ${cell.reason}` : ""}
+                      {cell.overlay.kind !== "NONE" ? ` · ${cell.overlay.kind}` : ""}
+                    </StatusPill>
+                  ))}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </DataTable>
+      </section>
+      <section className="evidence-section">
+        <h3>A9 proposal (pending independent review)</h3>
+        {data.proposal === null ? (
+          <p className="muted">No A9 receipt in this projection.</p>
+        ) : (
+          <DetailList
+            items={[
+              ["Proposal kind", <StatusPill>{data.proposal.proposal_kind}</StatusPill>],
+              ["Proposal ID", <Token>{data.proposal.proposal_id}</Token>],
+              ["Candidate", data.proposal.candidate_kind ?? "None (non-proposal)"],
+              ["Candidate lane", data.proposal.candidate_lane ?? "None"],
+              ["Findings", data.proposal.findings],
+              ["Review status", <StatusPill tone="warning">{data.proposal.status}</StatusPill>],
+              ["Intake status", <StatusPill tone="warning">{data.proposal.intake_status}</StatusPill>],
+              [
+                "Lane outcomes",
+                <span className="tag-row">
+                  {Object.entries(data.proposal.lane_outcomes).map(([lane, outcome]) => (
+                    <Token key={lane}>
+                      {lane}: {outcome}
+                    </Token>
+                  ))}
+                </span>,
+              ],
+            ]}
+          />
+        )}
+      </section>
+      <section className="evidence-section">
+        <h3>Recovery inspections</h3>
+        {data.recovery.length === 0 ? (
+          <p className="muted">No recovery inspection recorded in this projection.</p>
+        ) : (
+          <DataTable label="Recovery inspections" headers={["Inspection", "Kind", "Classification", "Allowed next step"]}>
+            {data.recovery.map((item) => (
+              <tr key={item.inspection_id}>
+                <td>
+                  <Token>{item.inspection_id}</Token>
+                </td>
+                <td>{item.kind}</td>
+                <td>
+                  <StatusPill tone={item.lock_present ? "warning" : "neutral"}>{item.classification}</StatusPill>
+                </td>
+                <td>{item.allowed_next}</td>
+              </tr>
+            ))}
+          </DataTable>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function AgentImprovementPanel({ projection }: { projection: UseQueryResult<AgentImprovementResponse> }) {
+  const unconfigured =
+    projection.data === undefined && projection.error !== null && toSafeErrorCode(projection.error) === "NOT_FOUND";
+  return (
+    <Panel title="Agent Improvement and Recovery Evidence">
+      <Notice>
+        <strong>Recorded offline verified projection — not a fresh host, provider or account check.</strong> The pinned
+        digest binds these bytes; it does not authenticate who produced them. Diagnostic and review evidence only: no
+        economic, execution, provider, Alpha or approval authority.
+      </Notice>
+      {unconfigured ? (
+        <StateSurface kind="empty">
+          Agent improvement projection not configured for this cockpit (opt-in, operator-pinned file).
+        </StateSurface>
+      ) : (
+        <QueryState query={projection} label="agent improvement projection">
+          {(data) => <AgentImprovementBody response={data} />}
+        </QueryState>
+      )}
+    </Panel>
+  );
+}
+
 function OpsView() {
   const portfolio = useQuery(opsPortfolioQuery);
   const gatewayStatus = useQuery(opsGatewayStatusQuery);
   const gatewayAudit = useQuery(opsGatewayAuditQuery);
   const paperSummary = useQuery(opsPaperSummaryQuery);
   const paperRisk = useQuery(opsPaperRiskQuery);
+  const agentImprovement = useQuery(opsAgentImprovementQuery);
   return (
     <>
       <Notice>
@@ -2220,6 +2407,7 @@ function OpsView() {
       </div>
       <StrategyReservationsPanel portfolio={portfolio} />
       <RecordedGatewayEventsPanel audit={gatewayAudit} />
+      <AgentImprovementPanel projection={agentImprovement} />
     </>
   );
 }
