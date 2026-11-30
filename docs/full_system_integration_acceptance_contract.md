@@ -46,7 +46,7 @@ All nodes are in `tests/tools/alpha/test_full_system_integration_acceptance.py`.
 
 - Unconditional parts run everywhere. Pin-dependent parts need `POLYMARKET_HERMES_PIN_ROOT` and skip with a reason
   without it (D001). The final local run has the pin and zero skips.
-- `W12_RELEASE_BASE` (a commit) turns on the exact-scope and clean-tree check. `W12_EVIDENCE_DIR` (an existing new
+- `W12_RELEASE_BASE` (a commit) turns on the exact-scope and clean-tree check. `W12_EVIDENCE_DIR` (a new, empty
   directory outside the repository) receives copies of the native trees and the result ledgers. Neither is set in CI.
 - `POLYMARKET_HERMES_PIN_ROOT` points to the existing approved checkout. Nothing is installed or downloaded.
 

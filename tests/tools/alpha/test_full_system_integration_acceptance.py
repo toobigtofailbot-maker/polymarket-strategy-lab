@@ -15,6 +15,7 @@ from __future__ import annotations
 import copy
 import csv
 import hashlib
+import importlib.metadata
 import io
 import json
 import os
@@ -345,7 +346,10 @@ def test_w12_frozen_release_and_authority(tmp_path, request):
     _frozen(c)
     _record("r001_release", {
         "head": _git("rev-parse", "HEAD").decode().strip(), "release_base": release, "pin_commit": pin, "native_code_ids": ids,
-        "python": sys.version, "file_sha256": {p: _sha(_blob(p)) for p in sorted(WP_PATHS)} if release else None,
+        "python": sys.version, "packages": {d.metadata["Name"]: d.version for d in importlib.metadata.distributions()},
+        "lock_and_gate_sha256": {p: _sha(_blob(p)) for p in _git("ls-files").decode().splitlines() if p.endswith(
+            (".lock", "package-lock.json", "pyproject.toml", ".gitleaks.toml", ".gitleaksignore"))
+            or p.startswith((".github/workflows/", "requirements"))}, "file_sha256": {p: _sha(_blob(p)) for p in sorted(WP_PATHS)} if release else None,
         "matrix_blob_sha256": MATRIX_SHA256, "matrix_checkout_sha256": _sha((REPO_ROOT / MATRIX).read_bytes()),
         "evidence_class": "ENGINEERED_OFFLINE"})
 
@@ -1404,7 +1408,7 @@ def test_w12_portable_evidence_and_decision_gate(tmp_path, request):
     for index in range(36):
         assert decide(passing, accepted[:index] + [rows[index]] + accepted[index + 1:], []) == "INTEGRATION_INCOMPLETE"
     for gate in GATES:
-        assert decide(dict(passing, **{gate: GATE_OBSERVATIONS[gate][:0] + ("INCONCLUSIVE",) + passing[gate][1:]}), accepted,
+        assert decide(dict(passing, **{gate: ("INCONCLUSIVE",) + passing[gate][1:]}), accepted,
                       []) == "INTEGRATION_INCOMPLETE"
     assert decide(passing, accepted, []) == "CLAIMED_COMPLETE_PENDING_INDEPENDENT_REVIEW"
     for gates, ledger, approvals, code in (
@@ -1497,10 +1501,19 @@ def test_w12_portable_evidence_and_decision_gate(tmp_path, request):
     for name, head in prefix.items():
         receipt = _jread(out / name / "receipt.json")
         assert receipt["receipt_id"] == head + _sha(_canon(receipt["core"])), name
+    # each role's own receipt: the delivered consumers, the B3-bound A7, and the linked A8/A9 returns - never one for all
+    consumed = {n: {t["role"] for case in _core(c, n)["cases"] for t in case["tasks"] if t["status"] == "COMPLETED_CONSUMED"}
+                for n in ("b4-first", "b4-second")}
+    assert "A7" not in consumed["b4-first"] and not {"A8", "A9"} & (consumed["b4-first"] | consumed["b4-second"])
+    owner = dict({r: "b4-first" for r in consumed["b4-first"]}, A7="b4-second", A8="b5a", A9="a9")
+    seen = {"head": expect["head"], "roles": {r: [verified[n]["receipt_id"]] for r, n in owner.items()}}
+    assert set(owner) == set(NR.ROLES) and "A7" in consumed["b4-second"]
     for role in NR.ROLES:
-        check_claim({"role": role, "evidence_class": "ENGINEERED_OFFLINE", "head": expect["head"],
-                     "receipt_id": verified["b4-first"]["receipt_id"]},
-                    {"head": expect["head"], "roles": {r: [verified["b4-first"]["receipt_id"]] for r in NR.ROLES}})
+        claim = {"role": role, "evidence_class": "ENGINEERED_OFFLINE", "head": expect["head"],
+                 "receipt_id": seen["roles"][role][0]}
+        check_claim(claim, seen)
+        assert _stop(check_claim, dict(claim, evidence_class="FULL_SYSTEM_OPERATIONAL"), seen) == "EVIDENCE_PROMOTION_REFUSED"
+    assert _stop(check_claim, dict(claim, receipt_id=verified["b4-first"]["receipt_id"]), seen) == "RECEIPT_FOREIGN_OR_MISSING"
     # every PASS rests on what this run observed; one real recovery and one real intake are repeated here for that reason
     got, inspected = A9T._inspect(c["dirs"]["b4-first"], "B4", (tmp_path / "inspection.json").resolve())
     intake = _cmd(A9, command="intake", a9_scratch=out / "a9", expected_receipt=c["a9"]["receipt_id"],
