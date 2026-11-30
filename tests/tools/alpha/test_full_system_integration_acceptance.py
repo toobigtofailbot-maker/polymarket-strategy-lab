@@ -436,9 +436,9 @@ def test_w12_pinned_source_to_specialists(tmp_path, request, monkeypatch):
     verify = _verifiers(c)["spine"]
     assert verify(root)["status"] == "VERIFIED"
     rows = cold.snapshot.total_rows
+    repeat = B1A.run  # kept before the guard, which then records any fresh W01 delegation or nested producer run
     dispatched = B4T._no_dispatch(monkeypatch)
-    monkeypatch.undo()
-    again = B1A.run(c["base"] / "spine.json", c["world"]["world"]["grounding"], c["base"] / "fc.json", c["registry"], root,
+    again = repeat(c["base"] / "spine.json", c["world"]["world"]["grounding"], c["base"] / "fc.json", c["registry"], root,
                     Path(B4T.PIN))
     assert again["status"] == "IDEMPOTENT_VERIFIED" and dispatched == []
     assert AFR.load_and_verify_alpha_factory_registry(c["registry"]).snapshot.total_rows == rows  # no duplicate append
@@ -1258,12 +1258,16 @@ def test_w12_predeclared_improvement_evaluation(tmp_path, request, monkeypatch):
     assert not judge(dev, results["historical"]["development"], 3) and judge(holdout, results["historical"]["holdout"], 3)
     assert judge(dev, ["REFUSES"], 3) is False and _stop(judge, dev, [], 3) == "OBSERVATION_INVALID"
     assert _stop(judge, dev, ["OTHER:x"], 3) == "OBSERVATION_INVALID"
-    # holdout leakage: nothing predeclared here is in the packet the proposing agent reads
-    packet_text = b"".join(data for item, data in A9T.engineering()["rows"] if item["kind"] == "VALIDATION_LOG")
-    assert b"CASE_VERIFY_QUARANTINED" not in packet_text and b"MADE_UP_REASON" not in packet_text
+    # holdout leakage: no holdout observation is in what the proposing agent reads. The event names themselves are: the
+    # packet's source blobs are the whole native file, so the holdout is unseen as an observation, not as a vocabulary.
+    packet = A9T.engineering()["rows"]
+    logs = b"".join(data for item, data in packet if item["kind"] == "VALIDATION_LOG")
+    assert logs and b"CASE_VERIFY_QUARANTINED" not in logs and b"MADE_UP_REASON" not in b"".join(d for _, d in packet)
+    vocabulary = sorted({item["kind"] for item, data in packet if b"CASE_VERIFY_QUARANTINED" in data})
     _record("r009_regression_guard", {"protocol_sha256": PROTOCOL_SHA256, "results": results, "historical_probe_exit": rc,
                                       "value": "REGRESSION_GUARD_ONLY_NO_FORECAST_POLICY_OR_PROFIT_LIFT",
-                                      "holdout_independence": "PREDECLARED_BY_EXECUTOR_NOT_INDEPENDENT"})
+                                      "holdout_independence": "PREDECLARED_BY_EXECUTOR_NOT_INDEPENDENT",
+                                      "holdout_event_name_visible_in_packet_kinds": vocabulary})
     c = chain(request)
     # the same sealed B2: the baseline route executed once in a fresh test scratch, the challenger is B5-A's own run
     dispatched = B4T._no_dispatch(monkeypatch)
@@ -1465,7 +1469,8 @@ def test_w12_portable_evidence_and_decision_gate(tmp_path, request):
         own = _repack(archive, forged, change)
         assert _stop(unpack, forged, tmp_path / ("x-" + name), digest=own, **expect) == code, name  # under the forger's own digest
         assert _stop(unpack, forged, tmp_path / ("y-" + name), digest=digest, **expect) == "ARCHIVE_DIGEST_MISMATCH", name
-    assert not (tmp_path / "x").exists()
+    for name in ("traversal", "absolute", "outside", "duplicate"):  # refused before anything is extracted
+        assert not (tmp_path / ("x-" + name)).exists() and not (tmp_path / "x").exists()
     # a forger who also rewrites the manifest hash still meets the native verifier and the expected native id
     forged = tmp_path / "rehashed.zip"
 
