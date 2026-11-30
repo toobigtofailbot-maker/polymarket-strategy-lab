@@ -1,5 +1,19 @@
 # Deferred Items Log
 
+## S10-CAP-FULL-INTEGRATION-ACCEPT-01 deferred items
+
+| ID | Issue | Status | Priority | Required closure | Evidence/containment |
+|---|---|---|---|---|---|
+| S10-CAP-FULL-INTEGRATION-ACCEPT-01-D001 | Hosted CI has no pinned Hermes checkout (inherits S10-CAP-BOT-IMPROVEMENT-01-D001). The pinned parts of the ten nodes skip there with a reason; the unpinned scope, integrity, recovery, protected-interface, ledger, regression-guard and envelope parts run everywhere | OPEN_EVIDENCE_LIMITATION | P2 | Accept the local pinned zero-skip run as the positive evidence, or approve a pinned hosted runner | No stub replaces the pin; skips are explicit |
+| S10-CAP-FULL-INTEGRATION-ACCEPT-01-D002 | `S10-CAP-EXEC-ECONOMICS-01-D002` (no single sealed pinned B2 -> replay -> WP173 receipt) now has an integrated witness candidate: R004 runs the unmodified nested B2 verifier and the full B3 replay in one sealed receipt on the pinned Windows environment, and B4 consumes that exact B3 | CLOSURE_CANDIDATE_PENDING_SIDE27 | P2 | Independent Side27 review of the sealed B3 receipt; this package does not close the B3 row | The B3 row text is unchanged; without the replay libraries the edge is recorded INCONCLUSIVE |
+| S10-CAP-FULL-INTEGRATION-ACCEPT-01-D003 | A3/A4 ran only behind the scripted offline provider boundary, and the host witness has no separate pre-reveal commitment protocol (per-child summary hashes only) | PROVIDER_BLOCKED_OPEN | P0 | A separately granted S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE run, and an owner decision on the commitment protocol | INCONCLUSIVE in the gate ledger; not authorized here |
+| S10-CAP-FULL-INTEGRATION-ACCEPT-01-D004 | 20 of 36 capability rows have no linked original producer, consumer and call: 11 provider or rights blocked, 4 Lane B, 4 concept-only, 1 native but unlinked (R3-27). No row is owner-accepted | OWNER_DECISION_REQUIRED | P0 | Per-row rights, equivalence, non-adoption or witness decision by Karl | 36 rows kept with frozen statuses; 0 status changes |
+| S10-CAP-FULL-INTEGRATION-ACCEPT-01-D005 | Risk, OMS, Gate B/C, reconciliation and paper fixtures pass as separate nodes; no research output is connected to them, and no deployed-host currentness was observed | OPEN_SEPARATE_GATE | P1 | Separately authorized owner gates after Stage B acceptance | No account, order, paper or live effect |
+| S10-CAP-FULL-INTEGRATION-ACCEPT-01-D006 | The B1-A verifier compares the nested forecast receipt as JSON, so a whitespace-only edit of that file still verifies | RECORDED_OBSERVATION | P3 | None required while raw bytes are bound by the sealed consumers and the envelope; Side27 may decide otherwise | The portable envelope and the A9/B5-A witnesses bind raw bytes; no source change |
+| S10-CAP-FULL-INTEGRATION-ACCEPT-01-D007 | The holdout of the A9 regression-guard evaluation was predeclared by the executor, and one synthetic outcome cannot show improvement | RECORDED_LIMITATION | P2 | A Side27-selected post-freeze variant; prospective evidence in a later separately gated WP | Improvement beyond the fixture stays INCONCLUSIVE |
+| S10-CAP-FULL-INTEGRATION-ACCEPT-01-D008 | Open PR #268 also edits `docs/deferred_items_log.md` (a future text collision) | RECORDED_COLLISION | P3 | Reconcile on whichever merges second, after a separate Karl decision | Self-contained section; PR #268 untouched |
+| S10-CAP-FULL-INTEGRATION-ACCEPT-01-D009 | The pin-gated positive chain takes several minutes; codeql, semgrep, trailmark, hypothesis and mutation engines are not installed on this host | RECORDED_TOOL_LIMITATION | P3 | A separately approved tool WP if wanted | No dependency added; targeted manual mutants recorded in the report-back |
+
 ## S10-CAP-BOT-IMPROVEMENT-01 deferred items
 
 | ID | Issue | Status | Priority | Required closure | Evidence/containment |

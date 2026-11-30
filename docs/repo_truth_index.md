@@ -2411,3 +2411,10 @@ Approved exact-ten-path RUNTIME/Risk3 wire-compatibility repair on merged PR265 
 - **Tests.** tests/data_layer/analytical_research/test_bot_improvement.py (pure, never skips), tests/tools/alpha/test_run_bot_improvement.py (pinned parts need POLYMARKET_HERMES_PIN_ROOT), tests/test_operator_cockpit_ops.py and tests/test_architecture_boundaries.py.
 - **Docs.** Contract: docs/bot_improvement_operations_contract.md. Stable evidence: docs/status_entries/S10-CAP-BOT-IMPROVEMENT-01.md.
 - **Boundaries.** B4, B5-A, LEARN, FE, FMI, B1-A, B2, B3, source grounding, the WP30/32/34/36 tools, Hermes runtime and the roadmap archive are byte-unchanged; no native module imports A9. Real product GET 0; LIVE DISABLED.
+
+## S10-CAP-FULL-INTEGRATION-ACCEPT-01
+
+- **Package.** Exact eight-path M/FAST/Risk 2 test and documentation package on merged PR #289 (merge 442984e793ae8149c176a60a36541d0ed9d425e6). The frozen prompt and spec are in docs/wp_specs/S10-CAP-FULL-INTEGRATION-ACCEPT-01/. The implementation PR is pending Side27 independent review and Karl's merge decision.
+- **Tests.** tests/tools/alpha/test_full_system_integration_acceptance.py (ten nodes R001-R010; pinned parts need POLYMARKET_HERMES_PIN_ROOT).
+- **Docs.** Contract: docs/full_system_integration_acceptance_contract.md. Stable evidence: docs/status_entries/S10-CAP-FULL-INTEGRATION-ACCEPT-01.md.
+- **Boundaries.** src/, tools/, frontend, existing tests, configuration, locks, workflows and the roadmap archive are byte-unchanged. Generated evidence stays outside the repository. Stage decision: `INTEGRATION_INCOMPLETE`. LIVE DISABLED.

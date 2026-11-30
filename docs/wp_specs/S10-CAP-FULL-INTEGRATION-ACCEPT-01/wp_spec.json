@@ -1,0 +1,488 @@
+{
+  "schema_id": "polymarket-work-package-spec",
+  "schema_version": "1.0.0",
+  "identity": {
+    "wp_id": "S10-CAP-FULL-INTEGRATION-ACCEPT-01",
+    "title": "B7/W12 — Independent full-system integration acceptance candidate",
+    "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
+    "package_class": "FULL_SYSTEM_INTEGRATION_ACCEPTANCE",
+    "package_size_class": "M",
+    "risk_level": 2,
+    "base_branch": "main",
+    "suggested_branch": "claude/s10-cap-full-integration-accept-01",
+    "required_predecessor": {
+      "pr_number": 289,
+      "head_sha": "36d078e6fab60318713c0085fe5e9c5fbbc8afdf",
+      "merge_sha": "442984e793ae8149c176a60a36541d0ed9d425e6"
+    },
+    "objective": "One test-only bounded frozen release rehearsal and acceptance evidence for all nine specialists, 36 owner commitments and 12 original gates; preserve native source and economic authority. Deliver candid incomplete assessment if mandatory evidence is missing; independent Side27 review, Karl-only merge and acceptance.",
+    "capital_at_risk_usd": 0,
+    "xl_explicit_authorization": false,
+    "xl_authorization_basis": null
+  },
+  "scope": {
+    "required_changed_files": [
+      "tests/tools/alpha/test_full_system_integration_acceptance.py",
+      "docs/full_system_integration_acceptance_contract.md",
+      "docs/status_entries/S10-CAP-FULL-INTEGRATION-ACCEPT-01.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/deferred_items_log.md",
+      "docs/wp_specs/S10-CAP-FULL-INTEGRATION-ACCEPT-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-FULL-INTEGRATION-ACCEPT-01/wp_spec.json"
+    ],
+    "allowed_changed_files": [
+      "tests/tools/alpha/test_full_system_integration_acceptance.py",
+      "docs/full_system_integration_acceptance_contract.md",
+      "docs/status_entries/S10-CAP-FULL-INTEGRATION-ACCEPT-01.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/deferred_items_log.md",
+      "docs/wp_specs/S10-CAP-FULL-INTEGRATION-ACCEPT-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-FULL-INTEGRATION-ACCEPT-01/wp_spec.json"
+    ],
+    "forbidden_prefixes": [
+      ".github/",
+      "agent_memory/",
+      "agent_runtime/",
+      "config/",
+      "credentials/",
+      "secrets/",
+      "local_data/",
+      "src/",
+      "tools/",
+      "docs/roadmaps/"
+    ],
+    "max_changed_files": 8,
+    "exact_scope_required": true,
+    "historical_compatibility_edits": [],
+    "rollback_surface": "Revert exact eight tests/docs paths; all native source, runtime, policy, dependencies, historical receipt identities and owner commitments unchanged; external evidence retained.",
+    "mode_boundaries": [
+      {
+        "boundary": "workflow_governance",
+        "crossed": false
+      },
+      {
+        "boundary": "local_offline_tooling",
+        "crossed": false
+      },
+      {
+        "boundary": "canonical_evidence_policy",
+        "crossed": true
+      },
+      {
+        "boundary": "docs",
+        "crossed": true
+      },
+      {
+        "boundary": "tests",
+        "crossed": true
+      },
+      {
+        "boundary": "source_runtime",
+        "crossed": false
+      },
+      {
+        "boundary": "workflow_files",
+        "crossed": false
+      },
+      {
+        "boundary": "dependencies",
+        "crossed": false
+      },
+      {
+        "boundary": "network",
+        "crossed": false
+      },
+      {
+        "boundary": "credentials",
+        "crossed": false
+      },
+      {
+        "boundary": "scheduler",
+        "crossed": false
+      },
+      {
+        "boundary": "hermes_runtime",
+        "crossed": false
+      },
+      {
+        "boundary": "strategy",
+        "crossed": false
+      },
+      {
+        "boundary": "paper",
+        "crossed": false
+      },
+      {
+        "boundary": "execution",
+        "crossed": false
+      },
+      {
+        "boundary": "live",
+        "crossed": false
+      }
+    ]
+  },
+  "authority": {
+    "workflow_governance": false,
+    "local_offline_tooling": false,
+    "canonical_evidence_policy": true,
+    "docs": true,
+    "tests": true,
+    "source_runtime": false,
+    "workflow_files": false,
+    "dependencies": false,
+    "network": false,
+    "credentials": false,
+    "scheduler": false,
+    "hermes_runtime": false,
+    "strategy": false,
+    "paper": false,
+    "execution": false,
+    "live": false
+  },
+  "api_matrix": {
+    "applicable": false,
+    "reason": "No API or runtime source change. Existing native callables and read-only interface tested only; all API semantics and permissions unchanged.",
+    "items": []
+  },
+  "semantic_fields": {
+    "applicable": true,
+    "reason": "10 bounded evidence requirements; original 12 independent acceptance gates and 36 immutable capability rows remain binding.",
+    "items": [
+      {
+        "path": "requirements.r001",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R001: Bind exact final W12 tested release, predecessor and immutable matrix; prove runtime, dependency, protected policy, prior source/receipt schemas and native interfaces unchanged by eight-path acceptance-only change. Reconcile exact nine-role roster, authority, evidence classes, pin and source hashes; verify invalid/rehashed/missing evidence is never promoted. Capture exact source, tool and dependency identities in external evidence, not mutable self-certification.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R001: Bind exact final W12 tested release, predecessor and immutable matrix; prove runtime, dependency, protected policy, prior source/receipt schemas and native interfaces unchanged by eight-path acceptance-only change. Reconcile exact nine-role roster, authority, evidence classes, pin and source hashes; verify invalid/rehashed/missing evidence is never promoted. Capture exact source, tool and dependency identities in external evidence, not mutable self-certification.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Exact native evidence, explicit blocker or closed refusal; no false full-system acceptance or economic authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r002",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R002: Run actual approved pinned W01 through B1-A and native source/PIT/scout/grounding/Alpha registry/forecast consumers. Preserve exact source identity/cutoff, native cold append/read, host-owned parent/two distinct child witnesses, actual effective tools, independent first-pass hashes, scripted provider boundary and usage unknowns. A1-A4 meaningful outputs and refusal/abstention evidence; never infer A3 numeric forecast from child text, live source, model reasoning quality or provider acceptance.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R002: Run actual approved pinned W01 through B1-A and native source/PIT/scout/grounding/Alpha registry/forecast consumers. Preserve exact source identity/cutoff, native cold append/read, host-owned parent/two distinct child witnesses, actual effective tools, independent first-pass hashes, scripted provider boundary and usage unknowns. A1-A4 meaningful outputs and refusal/abstention evidence; never infer A3 numeric forecast from child text, live source, model reasoning quality or provider acceptance.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Exact native evidence, explicit blocker or closed refusal; no false full-system acceptance or economic authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r003",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R003: Run native B1-B selected upstream/adapted methods and forecast/evaluator/WP170 interface using existing fixtures, real named calls and retained raw evidence; distinguish direct callable execution, ports/parity, separate fixture and unavailable upstream. Frozen cutoff, outcome and method/market identity. Report eligible, paired, excluded, abstained and blocked counts with no hindsight, qualification, lift or economic claims; real forecast vs method binding only if exact native identity proves it.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R003: Run native B1-B selected upstream/adapted methods and forecast/evaluator/WP170 interface using existing fixtures, real named calls and retained raw evidence; distinguish direct callable execution, ports/parity, separate fixture and unavailable upstream. Frozen cutoff, outcome and method/market identity. Report eligible, paired, excluded, abstained and blocked counts with no hindsight, qualification, lift or economic claims; real forecast vs method binding only if exact native identity proves it.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Exact native evidence, explicit blocker or closed refusal; no false full-system acceptance or economic authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r004",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R004: Run B2 A5 relation and A6 native public-wallet advisory on frozen shared PIT, admitted and refused variants; B3 A7 consumes same exact admitted B2, including native fee/point snapshot and attempt full pinned B2-to-B3 replay-to-WP173 refusal using already authorized local environment. No fake nested verifier for integrated witness. Retain point-only and split replay evidence if environment prevents combined run; exact D002 blocker without manufacturing pass. Cold-verify B4 B3 route, A1-A7 source and consumer identities and native statuses including PARTIAL/REFUSED; no real fee currentness, continuity or paper admission claimed.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R004: Run B2 A5 relation and A6 native public-wallet advisory on frozen shared PIT, admitted and refused variants; B3 A7 consumes same exact admitted B2, including native fee/point snapshot and attempt full pinned B2-to-B3 replay-to-WP173 refusal using already authorized local environment. No fake nested verifier for integrated witness. Retain point-only and split replay evidence if environment prevents combined run; exact D002 blocker without manufacturing pass. Cold-verify B4 B3 route, A1-A7 source and consumer identities and native statuses including PARTIAL/REFUSED; no real fee currentness, continuity or paper admission claimed.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Exact native evidence, explicit blocker or closed refusal; no false full-system acceptance or economic authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r005",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R005: Run bounded sequential native B4 B2 handoff to B5-A LEARN review, actual next B4 candidate consumer and rollback witness, then A9 from exact B5-A/B4 A9 handoff plus real engineering evidence; native intake stays pending, authorizes nothing. Archive same-case lineage, separate B3 branch if needed, all roles across cases without double-counting overlays. Predeclared fixture reviews/grants only; at least two distinct completed native cycles with no interactive intervention or new dispatch inside replay. Conditional skips, cooperation, relevant context, zero new samples on reused evidence, exact prior bytes and consumed next decision.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R005: Run bounded sequential native B4 B2 handoff to B5-A LEARN review, actual next B4 candidate consumer and rollback witness, then A9 from exact B5-A/B4 A9 handoff plus real engineering evidence; native intake stays pending, authorizes nothing. Archive same-case lineage, separate B3 branch if needed, all roles across cases without double-counting overlays. Predeclared fixture reviews/grants only; at least two distinct completed native cycles with no interactive intervention or new dispatch inside replay. Conditional skips, cooperation, relevant context, zero new samples on reused evidence, exact prior bytes and consumed next decision.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Exact native evidence, explicit blocker or closed refusal; no false full-system acceptance or economic authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r006",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R006: Use native B4/B5-A/A9 recovery and W11 F03 fixture operators to prove actual hard interruption, intact/uncertain/locked/healthy cases, safe native resume or quarantine, refusal before native effect on all eight late-change variants, preserved claim, no same uncertain retry, and distinct authorized next B4 cycle with disjoint IDs and cold verification. Keep actual journals, directory layouts, inspections and claims. Preserve trusted-local check-not-lock assumption; no global replay or lock break. Invoke existing F03 node and cite exact actual tests for inherited variants rather than duplicate a runner.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R006: Use native B4/B5-A/A9 recovery and W11 F03 fixture operators to prove actual hard interruption, intact/uncertain/locked/healthy cases, safe native resume or quarantine, refusal before native effect on all eight late-change variants, preserved claim, no same uncertain retry, and distinct authorized next B4 cycle with disjoint IDs and cold verification. Keep actual journals, directory layouts, inspections and claims. Preserve trusted-local check-not-lock assumption; no global replay or lock break. Invoke existing F03 node and cite exact actual tests for inherited variants rather than duplicate a runner.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Exact native evidence, explicit blocker or closed refusal; no false full-system acceptance or economic authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r007",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R007: Export real verified B4/B5-A/A9/recovery evidence to exact digest-pinned read-only Control Center projection and actual native GET; compare role/cost/refusal/lineage/recovery data. Test wrong pin, missing config, query/mutation and falsified counts. Run existing native fixture tests spanning WP170/WP172/WP173, risk/Gate B/C, OMS idempotency/reconciliation and kill or refused admission, with no real credential/account/order/paper/live action; separate independent interface witnesses from actual linked chain. Report missing native edges. No production UI/runtime/config edit.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R007: Export real verified B4/B5-A/A9/recovery evidence to exact digest-pinned read-only Control Center projection and actual native GET; compare role/cost/refusal/lineage/recovery data. Test wrong pin, missing config, query/mutation and falsified counts. Run existing native fixture tests spanning WP170/WP172/WP173, risk/Gate B/C, OMS idempotency/reconciliation and kill or refused admission, with no real credential/account/order/paper/live action; separate independent interface witnesses from actual linked chain. Report missing native edges. No production UI/runtime/config edit.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Exact native evidence, explicit blocker or closed refusal; no false full-system acceptance or economic authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r008",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R008: Read immutable original 36-ID CSV, reconcile every ID individually against exact native functions/tests, original pin/method/license and actual invocation/consumer evidence or specific blocker. Preserve seven derived IDs, original statuses, owner and W07/Lane B/#268 separation. No missing, duplicate or fabricated row, silent substitution or approved disposition not actually present. Evidence class and proposed KEEP/CONNECT/ADAPT/DEFER/REJECT distinct from owner decision. Dependency/rights/technical-witness cost/next gate for each unresolved ID and unresolved P0 conditions.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R008: Read immutable original 36-ID CSV, reconcile every ID individually against exact native functions/tests, original pin/method/license and actual invocation/consumer evidence or specific blocker. Preserve seven derived IDs, original statuses, owner and W07/Lane B/#268 separation. No missing, duplicate or fabricated row, silent substitution or approved disposition not actually present. Evidence class and proposed KEEP/CONNECT/ADAPT/DEFER/REJECT distinct from owner decision. Dependency/rights/technical-witness cost/next gate for each unresolved ID and unresolved P0 conditions.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Exact native evidence, explicit blocker or closed refusal; no false full-system acceptance or economic authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r009",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R009: Predeclare bounded baseline/challenger hypotheses, development vs held-out variants, denominators, quality/refusal/source accuracy, latency/resource metrics and falsifiers before evaluating. Compare conditional routing and A8 policy reuse on identical held evidence with no new forecasts/samples; preserve UNKNOWN cost/token/method value, no holdout tuning. Adapt A9 UNPINNED_REGRESSION_GUARD as test-only actual historical native failing versus current passing witness with valid quarantine reason and invalid reason negative; variants not chosen from results. Preserve rollback/no-change and later Side27 independent check. Report actual measurable engineering delta or INCONCLUSIVE, no forced improvement, policy adoption or real economics.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R009: Predeclare bounded baseline/challenger hypotheses, development vs held-out variants, denominators, quality/refusal/source accuracy, latency/resource metrics and falsifiers before evaluating. Compare conditional routing and A8 policy reuse on identical held evidence with no new forecasts/samples; preserve UNKNOWN cost/token/method value, no holdout tuning. Adapt A9 UNPINNED_REGRESSION_GUARD as test-only actual historical native failing versus current passing witness with valid quarantine reason and invalid reason negative; variants not chosen from results. Preserve rollback/no-change and later Side27 independent check. Report actual measurable engineering delta or INCONCLUSIVE, no forced improvement, policy adoption or real economics.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Exact native evidence, explicit blocker or closed refusal; no false full-system acceptance or economic authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r010",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R010: Generate one bounded immutable external acceptance envelope from actual execution: head/inputs/raw results/commands, native receipts and all files/directories, nine-role and 36-ID ledgers, all 12 gate verdicts, exact blockers, skills, comparison and recommendation. Extract to new scratch and independently recompute inventory, exact identities and relationship/decision checks; reject missing or altered files, empty dirs, stale head, missing role/capability, unsupported proof promotion. Successful acceptance tests do not mean system passed: INTEGRATION_INCOMPLETE if mandatory witness or owner disposition absent; executor cannot self-certify, only independent Side27 review and Karl decision can unlock separately scoped work.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R010: Generate one bounded immutable external acceptance envelope from actual execution: head/inputs/raw results/commands, native receipts and all files/directories, nine-role and 36-ID ledgers, all 12 gate verdicts, exact blockers, skills, comparison and recommendation. Extract to new scratch and independently recompute inventory, exact identities and relationship/decision checks; reject missing or altered files, empty dirs, stale head, missing role/capability, unsupported proof promotion. Successful acceptance tests do not mean system passed: INTEGRATION_INCOMPLETE if mandatory witness or owner disposition absent; executor cannot self-certify, only independent Side27 review and Karl decision can unlock separately scoped work.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Exact native evidence, explicit blocker or closed refusal; no false full-system acceptance or economic authority.",
+        "derivation_rule_id": null
+      }
+    ]
+  },
+  "identity_derivations": {
+    "applicable": false,
+    "reason": "No new product identity schema; use unchanged native canonical hash and verify functions; test-only external manifest and independent recalculation per R010.",
+    "items": []
+  },
+  "state_transitions": {
+    "applicable": true,
+    "reason": "FAST native readiness, Karl bounded W12 implementation authorization, independent Side27 acceptance and Karl-only merge; no new authority.",
+    "items": [
+      {
+        "from_state": "LOCAL_DRAFT",
+        "to_state": "DRAFTABILITY_PASS",
+        "condition": "Actual native readiness validates frozen prompt/spec on clean synchronized main before edits; FAST no certificate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "DRAFTABILITY_PASS",
+        "to_state": "AUTHORIZED",
+        "condition": "Karl authorized W12 test/documentation package on merged PR #289, strictly within eight paths and existing authority.",
+        "failure_category": "AUTHORITY_CONTRADICTION"
+      },
+      {
+        "from_state": "AUTHORIZED",
+        "to_state": "IMPLEMENTED_LOCAL",
+        "condition": "Exact eight paths and R001-R010 test/evidence package, final local plus hosted and posted validation, candidate only; report INTEGRATION_INCOMPLETE if mandatory system proof absent.",
+        "failure_category": "SEMANTIC_CONTRADICTION"
+      }
+    ]
+  },
+  "failure_precedence": {
+    "applicable": true,
+    "reason": "Fixed WP159 schema-1.0.0 public error precedence, without a new custom error framework.",
+    "items": [
+      {
+        "condition_id": "file_unreadable",
+        "category": "FILE_READ_ERROR",
+        "priority": 10
+      },
+      {
+        "condition_id": "json_invalid",
+        "category": "JSON_PARSE_INVALID",
+        "priority": 20
+      },
+      {
+        "condition_id": "schema_unsupported",
+        "category": "SCHEMA_UNSUPPORTED",
+        "priority": 30
+      },
+      {
+        "condition_id": "unknown_field",
+        "category": "UNKNOWN_FIELD",
+        "priority": 40
+      },
+      {
+        "condition_id": "field_missing",
+        "category": "FIELD_MISSING",
+        "priority": 50
+      },
+      {
+        "condition_id": "field_type_invalid",
+        "category": "FIELD_TYPE_INVALID",
+        "priority": 60
+      },
+      {
+        "condition_id": "field_value_invalid",
+        "category": "FIELD_VALUE_INVALID",
+        "priority": 70
+      },
+      {
+        "condition_id": "certificate_hash_mismatch",
+        "category": "CERTIFICATE_HASH_MISMATCH",
+        "priority": 80
+      },
+      {
+        "condition_id": "draftability_incomplete",
+        "category": "DRAFTABILITY_INCOMPLETE",
+        "priority": 90
+      },
+      {
+        "condition_id": "scope_policy_invalid",
+        "category": "SCOPE_POLICY_INVALID",
+        "priority": 100
+      },
+      {
+        "condition_id": "authority_contradiction",
+        "category": "AUTHORITY_CONTRADICTION",
+        "priority": 110
+      },
+      {
+        "condition_id": "semantic_contradiction",
+        "category": "SEMANTIC_CONTRADICTION",
+        "priority": 120
+      },
+      {
+        "condition_id": "identity_derivation_invalid",
+        "category": "IDENTITY_DERIVATION_INVALID",
+        "priority": 130
+      },
+      {
+        "condition_id": "failure_precedence_invalid",
+        "category": "FAILURE_PRECEDENCE_INVALID",
+        "priority": 140
+      },
+      {
+        "condition_id": "example_truth_invalid",
+        "category": "EXAMPLE_TRUTH_INVALID",
+        "priority": 150
+      }
+    ]
+  },
+  "examples": {
+    "applicable": false,
+    "reason": "Use actual native test fixtures and adversarial negatives R001-R010; no sample success evidence that can be mistaken for a witness.",
+    "items": []
+  },
+  "evidence_plan": {
+    "applicable": true,
+    "reason": "Ten planned named test nodes and existing exact native adjacent witnesses, full local suite and final hosted/posted gates; one extracted portable external acceptance evidence bundle.",
+    "items": [
+      {
+        "requirement_id": "R001",
+        "source": "pytest",
+        "test": "test_w12_frozen_release_and_authority",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_full_system_integration_acceptance.py::test_w12_frozen_release_and_authority",
+        "expected_result": "R001: Bind exact final W12 tested release, predecessor and immutable matrix; prove runtime, dependency, protected policy, prior source/receipt schemas and native interfaces unchanged by eight-path acceptance-only change. Reconcile exact nine-role roster, authority, evidence classes, pin and source hashes; verify invalid/rehashed/missing evidence is never promoted. Capture exact source, tool and dependency identities in external evidence, not mutable self-certification."
+      },
+      {
+        "requirement_id": "R002",
+        "source": "pytest",
+        "test": "test_w12_pinned_source_to_specialists",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_full_system_integration_acceptance.py::test_w12_pinned_source_to_specialists",
+        "expected_result": "R002: Run actual approved pinned W01 through B1-A and native source/PIT/scout/grounding/Alpha registry/forecast consumers. Preserve exact source identity/cutoff, native cold append/read, host-owned parent/two distinct child witnesses, actual effective tools, independent first-pass hashes, scripted provider boundary and usage unknowns. A1-A4 meaningful outputs and refusal/abstention evidence; never infer A3 numeric forecast from child text, live source, model reasoning quality or provider acceptance."
+      },
+      {
+        "requirement_id": "R003",
+        "source": "pytest",
+        "test": "test_w12_forecast_and_methods_parity",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_full_system_integration_acceptance.py::test_w12_forecast_and_methods_parity",
+        "expected_result": "R003: Run native B1-B selected upstream/adapted methods and forecast/evaluator/WP170 interface using existing fixtures, real named calls and retained raw evidence; distinguish direct callable execution, ports/parity, separate fixture and unavailable upstream. Frozen cutoff, outcome and method/market identity. Report eligible, paired, excluded, abstained and blocked counts with no hindsight, qualification, lift or economic claims; real forecast vs method binding only if exact native identity proves it."
+      },
+      {
+        "requirement_id": "R004",
+        "source": "pytest",
+        "test": "test_w12_relations_wallet_economics_chain",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_full_system_integration_acceptance.py::test_w12_relations_wallet_economics_chain",
+        "expected_result": "R004: Run B2 A5 relation and A6 native public-wallet advisory on frozen shared PIT, admitted and refused variants; B3 A7 consumes same exact admitted B2, including native fee/point snapshot and attempt full pinned B2-to-B3 replay-to-WP173 refusal using already authorized local environment. No fake nested verifier for integrated witness. Retain point-only and split replay evidence if environment prevents combined run; exact D002 blocker without manufacturing pass. Cold-verify B4 B3 route, A1-A7 source and consumer identities and native statuses including PARTIAL/REFUSED; no real fee currentness, continuity or paper admission claimed."
+      },
+      {
+        "requirement_id": "R005",
+        "source": "pytest",
+        "test": "test_w12_multicycle_learning_improvement",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_full_system_integration_acceptance.py::test_w12_multicycle_learning_improvement",
+        "expected_result": "R005: Run bounded sequential native B4 B2 handoff to B5-A LEARN review, actual next B4 candidate consumer and rollback witness, then A9 from exact B5-A/B4 A9 handoff plus real engineering evidence; native intake stays pending, authorizes nothing. Archive same-case lineage, separate B3 branch if needed, all roles across cases without double-counting overlays. Predeclared fixture reviews/grants only; at least two distinct completed native cycles with no interactive intervention or new dispatch inside replay. Conditional skips, cooperation, relevant context, zero new samples on reused evidence, exact prior bytes and consumed next decision."
+      },
+      {
+        "requirement_id": "R006",
+        "source": "pytest",
+        "test": "test_w12_interruption_and_effect_boundary",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_full_system_integration_acceptance.py::test_w12_interruption_and_effect_boundary",
+        "expected_result": "R006: Use native B4/B5-A/A9 recovery and W11 F03 fixture operators to prove actual hard interruption, intact/uncertain/locked/healthy cases, safe native resume or quarantine, refusal before native effect on all eight late-change variants, preserved claim, no same uncertain retry, and distinct authorized next B4 cycle with disjoint IDs and cold verification. Keep actual journals, directory layouts, inspections and claims. Preserve trusted-local check-not-lock assumption; no global replay or lock break. Invoke existing F03 node and cite exact actual tests for inherited variants rather than duplicate a runner."
+      },
+      {
+        "requirement_id": "R007",
+        "source": "pytest",
+        "test": "test_w12_readside_and_protected_interfaces",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_full_system_integration_acceptance.py::test_w12_readside_and_protected_interfaces",
+        "expected_result": "R007: Export real verified B4/B5-A/A9/recovery evidence to exact digest-pinned read-only Control Center projection and actual native GET; compare role/cost/refusal/lineage/recovery data. Test wrong pin, missing config, query/mutation and falsified counts. Run existing native fixture tests spanning WP170/WP172/WP173, risk/Gate B/C, OMS idempotency/reconciliation and kill or refused admission, with no real credential/account/order/paper/live action; separate independent interface witnesses from actual linked chain. Report missing native edges. No production UI/runtime/config edit."
+      },
+      {
+        "requirement_id": "R008",
+        "source": "pytest",
+        "test": "test_w12_exact_36_capability_dispositions",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_full_system_integration_acceptance.py::test_w12_exact_36_capability_dispositions",
+        "expected_result": "R008: Read immutable original 36-ID CSV, reconcile every ID individually against exact native functions/tests, original pin/method/license and actual invocation/consumer evidence or specific blocker. Preserve seven derived IDs, original statuses, owner and W07/Lane B/#268 separation. No missing, duplicate or fabricated row, silent substitution or approved disposition not actually present. Evidence class and proposed KEEP/CONNECT/ADAPT/DEFER/REJECT distinct from owner decision. Dependency/rights/technical-witness cost/next gate for each unresolved ID and unresolved P0 conditions."
+      },
+      {
+        "requirement_id": "R009",
+        "source": "pytest",
+        "test": "test_w12_predeclared_improvement_evaluation",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_full_system_integration_acceptance.py::test_w12_predeclared_improvement_evaluation",
+        "expected_result": "R009: Predeclare bounded baseline/challenger hypotheses, development vs held-out variants, denominators, quality/refusal/source accuracy, latency/resource metrics and falsifiers before evaluating. Compare conditional routing and A8 policy reuse on identical held evidence with no new forecasts/samples; preserve UNKNOWN cost/token/method value, no holdout tuning. Adapt A9 UNPINNED_REGRESSION_GUARD as test-only actual historical native failing versus current passing witness with valid quarantine reason and invalid reason negative; variants not chosen from results. Preserve rollback/no-change and later Side27 independent check. Report actual measurable engineering delta or INCONCLUSIVE, no forced improvement, policy adoption or real economics."
+      },
+      {
+        "requirement_id": "R010",
+        "source": "pytest",
+        "test": "test_w12_portable_evidence_and_decision_gate",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_full_system_integration_acceptance.py::test_w12_portable_evidence_and_decision_gate",
+        "expected_result": "R010: Generate one bounded immutable external acceptance envelope from actual execution: head/inputs/raw results/commands, native receipts and all files/directories, nine-role and 36-ID ledgers, all 12 gate verdicts, exact blockers, skills, comparison and recommendation. Extract to new scratch and independently recompute inventory, exact identities and relationship/decision checks; reject missing or altered files, empty dirs, stale head, missing role/capability, unsupported proof promotion. Successful acceptance tests do not mean system passed: INTEGRATION_INCOMPLETE if mandatory witness or owner disposition absent; executor cannot self-certify, only independent Side27 review and Karl decision can unlock separately scoped work."
+      }
+    ]
+  },
+  "successor_boundary": {
+    "next_wp": "S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE",
+    "next_title": "Provisional separately owner-gated real technical witness if still needed; Side27 independent full-system review and Karl decisions first. No Alpha unlock or economic authority.",
+    "separately_gated": true,
+    "feature_validator_moved_to": "S10-CAP-FULL-INTEGRATION-ACCEPT-01",
+    "forbidden_in_this_wp": [
+      "No real provider/model/host/account/network, credentials or spending, no new Alpha discovery/qualification, paper or live orders.",
+      "No source/runtime/scheduler/policy/risk/strategy, dependency/workflow or original roadmap modification; no Lane B/#268 takeover.",
+      "No self-certification, unsupported closure/disposition, automatic adoption/PR approval, merge or next WP."
+    ]
+  }
+}
