@@ -2340,3 +2340,11 @@ Predecessor PR265 is merged at 7b8d2c895122682bcba915325dd3dd9dafdaa770 (head f7
 - **Dispositions.** 36 capability rows, 0 status changes; R3-21/29 concept-only KEEP (owner pending); R3-25 static inspection ADAPT. W12 stays separately gated.
 - **Zero activity.** A9 made no code, prompt, policy or skill edit. No Hermes/model/provider call, market GET, credential, scheduler, strategy, paper binding, order or capital. LIVE DISABLED. No improvement, economic, operational, full-system or Alpha claim.
 - **References.** Contract: docs/bot_improvement_operations_contract.md. Stable record: docs/status_entries/S10-CAP-BOT-IMPROVEMENT-01.md. Side27 reviews independently; Karl alone merges.
+
+## S10-CAP-FULL-INTEGRATION-ACCEPT-01 B7/W12 full-system acceptance candidate
+
+- **Base and authority.** Predecessor PR #289 (B5-B/W10 + B6/W11) is merged at 442984e793ae8149c176a60a36541d0ed9d425e6 (head 36d078e6fab60318713c0085fe5e9c5fbbc8afdf). Karl authorized the exact eight-path M/FAST/Risk 2 test and documentation package. PR #268 stays separate and untouched.
+- **Rehearsal.** One test module runs the merged native chain on one shared point-in-time case: pinned W01, B1-A, B2, two B4 campaigns, B3 with the diagnostic replay and the WP173 refusal, B5-A, A9, recovery, the read-only projection and a portable evidence envelope. No product code changed.
+- **Decision.** The package emits `INTEGRATION_INCOMPLETE`: 4 gates PASS, 2 FAIL and 6 INCONCLUSIVE as CC technical observations, and 0 of 36 capability rows owner-accepted. Real provider, rights, Lane B, deployed-host and independent-review proof is absent.
+- **Zero activity.** No model, provider, market, account, credential, scheduler, paper, order or capital activity. LIVE DISABLED. No profit, edge, improvement, autonomy or full-system operational claim.
+- **References.** Contract: docs/full_system_integration_acceptance_contract.md. Stable record: docs/status_entries/S10-CAP-FULL-INTEGRATION-ACCEPT-01.md. Side27 reviews independently; Karl alone decides acceptance and merges.
