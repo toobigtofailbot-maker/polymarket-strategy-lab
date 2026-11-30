@@ -45,16 +45,19 @@ def _stop(fn, *args, **kwargs) -> str:
     return str(excinfo.value)
 
 
-def log(key, head, outcome, *, node=NODE, env="NOT_APPLICABLE", frames=(), codes=()):
+def log(key, head, outcome, *, node=NODE, env="NOT_APPLICABLE", frames=(), codes=(), origin="LOCAL_COMMAND",
+        pin_skip=True):
     return {"item_key": key, "kind": "VALIDATION_LOG", "subject": node, "head_sha": head, "environment": env,
+            "origin": origin,
             "facts": {"outcome": outcome, "native_status": outcome.lower(), "pass_count": int(outcome == "PASSED"),
                       "fail_count": int(outcome == "FAILED"), "error_count": 0, "skipped": int(outcome == "SKIPPED"),
                       "frames": [{"path": p, "line": n, "function": f} for p, n, f in frames],
-                      "stop_codes": sorted(codes)}}
+                      "pin_only_skip": outcome == "SKIPPED" and pin_skip, "stop_codes": sorted(codes)}}
 
 
-def source(key, head, functions, path=NATIVE):
+def source(key, head, functions, path=NATIVE, raw=None):
     return {"item_key": key, "kind": "SOURCE_SNAPSHOT", "subject": path, "head_sha": head, "environment": "NOT_APPLICABLE",
+            "raw_sha256": raw or hashlib.sha256(key.encode()).hexdigest(),
             "facts": {"functions": [{"name": n, "start": s, "end": e, "codes": sorted(c)} for n, s, e, c in functions]}}
 
 
@@ -77,15 +80,19 @@ def status(key, head, latest):
 FRAMES = ((("probe/test_probe.py", 4, "test_probe"), (NATIVE, 470, "_check_terminal"), (NATIVE, 120, "_require")))
 SPANS = (("_require", 118, 122, set()), ("_check_terminal", 455, 478, {"PROTOCOL_EVENT_INVALID"}),
          ("_other", 500, 520, {"PROTOCOL_EVENT_INVALID"}))
+REG_FILE, REG_OLD, REG_NEW = REG.split("::")[0], (("test_regression", 1, 9, {"OTHER_CODE"}),), (
+    ("test_regression", 1, 12, {"OTHER_CODE", "PROTOCOL_EVENT_INVALID"}), ("test_neighbour", 20, 30, {"OTHER_CODE"}))
 
 
 def resolved_world() -> list:
-    """A historical failure, its fix diff, the same node passing at the release and the fix's regression node
-    skipped without the pin, plus the blob, blast radius and a matching status snapshot."""
+    """A historical failure, the exact fail -> release diff and both exact blobs, the same node passing at the release
+    in the same environment, the fix's precise regression node (which newly spells the localized code) skipped without
+    the pin, the blast radius and a status snapshot."""
     return [log("hist", OLD, "FAILED", frames=FRAMES, codes={"PROTOCOL_EVENT_INVALID"}),
             log("pass", RELEASE, "PASSED"), log("unpinned", RELEASE, "SKIPPED", node=REG, env="PIN_ABSENT"),
-            diff("fix", OLD, FIX, [NATIVE, REG.split("::")[0]]), source("blob", OLD, SPANS),
-            blast("blast", RELEASE, [TEST]), status("status", RELEASE, NR.WP_ID)]
+            diff("fix", OLD, RELEASE, [NATIVE, REG_FILE]), source("blob", OLD, SPANS),
+            source("blob-release", RELEASE, SPANS), source("test-old", OLD, REG_OLD, REG_FILE),
+            source("test-release", RELEASE, REG_NEW, REG_FILE), blast("blast", RELEASE, [TEST]), status("status", RELEASE, NR.WP_ID)]
 
 
 def _lanes(triaged) -> dict:
@@ -118,7 +125,7 @@ def test_proactive_triage_and_deduplication():
                 "safety_priority", "uncertainty", "facts", "hypothesis"):
         assert key in finding, key
     assert finding["cost_roi"] == "NOT_ESTIMATED_NO_INVENTED_ROI" and finding["required_authority"] == BI.REQUIRED_AUTHORITY
-    assert finding["baseline"] == {"observed": "FIX_REGRESSION_NODES_AT_RELEASE_WITHOUT_PIN", "skipped": 1, "passed": 0}
+    assert finding["baseline"] == {"observed": "PRECISE_REGRESSION_NODES_AT_RELEASE_WITHOUT_PIN", "skipped": 1, "passed": 0}
     assert triaged["lanes"]["EFFICIENCY"]["results"] == [{"outcome": "REQUEST_FOR_EVIDENCE",
                                                           "reason": "LATENCY_AND_COST_NOT_OBSERVED"}]
     assert triaged["lanes"]["RECURRING_FAILURES"]["results"][0]["reason"] == "KNOWN_RESOLVED_PRESERVED"
@@ -128,7 +135,8 @@ def test_proactive_triage_and_deduplication():
     assert BI.sha_json(BI.triage(RELEASE, shuffled, CONTEXT)) == BI.sha_json(triaged)
     # deduplication: the same root cause failing at two heads is one finding with recurrence 2 (evidence merged)
     twice = world + [log("hist2", "d" * 40, "FAILED", frames=FRAMES, codes={"PROTOCOL_EVENT_INVALID"}),
-                     source("blob2", "d" * 40, SPANS)]
+                     source("blob2", "d" * 40, SPANS), diff("fix2", "d" * 40, RELEASE, [NATIVE, REG_FILE]),
+                     source("test-old2", "d" * 40, REG_OLD, REG_FILE)]
     again = BI.triage(RELEASE, twice, CONTEXT)
     assert len(again["resolutions"]) == 1 and len(again["findings"]) == 1
     assert again["findings"][0]["recurrence"] == 2 and "hist2" in again["findings"][0]["evidence_item_keys"]
@@ -169,10 +177,93 @@ def test_proactive_triage_and_deduplication():
         out = BI.triage(RELEASE, items, CONTEXT)
         assert check(out), name
         assert "UNPINNED_REGRESSION_GUARD" not in [f["kind"] for f in out["findings"]], name
-    # stale orientation helper and diff hygiene are their own lanes; protected changes are refused, not proposed
-    stale = BI.triage(RELEASE, world[:-1] + [status("status", RELEASE, "WP170")], CONTEXT)
-    assert "ORIENTATION_HELPER_STALE" in [f["kind"] for f in stale["findings"]]
-    assert stale["findings"][0]["kind"] == "UNPINNED_REGRESSION_GUARD"  # ranked by severity, both retained
+    # F4: a resolution needs the same node, environment and origin passing at the exact head of a fail -> pass diff that
+    # lists the localized file, with both exact blobs and a changed one; every gap is unknown, never a guess
+    def with_(key, *new):
+        return [i for i in resolved_world() if i["item_key"] != key] + list(new)
+
+    def results(triaged, lane):
+        return [r["reason"] for r in triaged["lanes"][lane]["results"]]
+    old = "e" * 40
+    for name, items in (
+            ("fix head is not the passing head", with_("fix", diff("fix", OLD, FIX, [NATIVE, REG_FILE]))),
+            ("no diff", with_("fix")),
+            ("diff misses the localized file", with_("fix", diff("fix", OLD, RELEASE, [REG_FILE]))),
+            ("diff from another head", with_("fix", diff("fix", FIX, RELEASE, [NATIVE, REG_FILE]))),
+            ("environment differs", with_("pass", log("pass", RELEASE, "PASSED", env="PIN_PRESENT"))),
+            ("origin differs", with_("pass", log("pass", RELEASE, "PASSED", origin="HOSTED_RUN"))),
+            ("another node passes", with_("pass", log("pass", RELEASE, "PASSED", node="probe/test_probe.py::other"))),
+            ("older pass", with_("pass", log("pass", old, "PASSED"), source("blob-old", old, SPANS))),
+            ("skip is not a pass", with_("pass", log("pass", RELEASE, "SKIPPED"))),
+            ("no blob at the passing head", with_("blob-release")),
+            ("blob unchanged", with_("blob-release", source(
+                "blob-release", RELEASE, SPANS, raw=hashlib.sha256(b"blob").hexdigest()))),
+            ("release contradicts", resolved_world() + [log("pass2", RELEASE, "FAILED", env="PIN_ABSENT")]),
+            ("release contradicts in place", resolved_world() + [log("pass2", RELEASE, "FAILED")]),
+            ("release unknown", resolved_world() + [log("pass2", RELEASE, "UNKNOWN", env="PIN_PRESENT")])):
+        out = BI.triage(RELEASE, items, CONTEXT)
+        assert [r["status"] for r in out["resolutions"].values()] == ["HISTORICAL_UNRESOLVED_UNKNOWN"], name
+        assert "RESOLUTION_EVIDENCE_MISSING" in results(out, "RECURRING_FAILURES"), name
+        assert out["findings"] == [] and "KNOWN_RESOLVED_PRESERVED" not in results(out, "RECURRING_FAILURES"), name
+    # one of two failing heads without its own proof keeps the whole root cause unresolved
+    out = BI.triage(RELEASE, [i for i in twice if i["item_key"] != "fix2"], CONTEXT)
+    assert out["findings"] == [] and "RESOLUTION_EVIDENCE_MISSING" in results(out, "RECURRING_FAILURES")
+    # proven at an earlier head only: historical, distinguishable, and no statement about the release
+    earlier = [i for i in with_("pass", log("pass", FIX, "PASSED"), source("blob-fix", FIX, SPANS))
+               if i["item_key"] != "fix"] + [diff("fix", OLD, FIX, [NATIVE, REG_FILE])]
+    out = BI.triage(RELEASE, earlier, CONTEXT)
+    assert [r["status"] for r in out["resolutions"].values()] == ["RESOLVED_HISTORICAL"] and out["findings"] == []
+    assert results(out, "RECURRING_FAILURES") == ["RESOLVED_EARLIER_RELEASE_NOT_OBSERVED"]
+    for name, extra in (("another environment fails at the passing head", log("pass2", FIX, "FAILED", env="PIN_PRESENT")),
+                        ("another environment fails at the release", log("pass2", RELEASE, "FAILED", env="PIN_PRESENT"))):
+        out = BI.triage(RELEASE, earlier + [extra], CONTEXT)
+        assert [r["status"] for r in out["resolutions"].values()] == ["HISTORICAL_UNRESOLVED_UNKNOWN"], name
+    # coverage: only a proven pass of the precise regression node is coverage, only its pin-only skip is a candidate
+    other = REG_FILE + "::test_neighbour"
+    for name, items, reason in (
+            ("failed", with_("unpinned", log("unpinned", RELEASE, "FAILED", node=REG, env="PIN_ABSENT")),
+             "UNPINNED_REGRESSION_NOT_PROVEN"),
+            ("unknown", with_("unpinned", log("unpinned", RELEASE, "UNKNOWN", node=REG, env="PIN_ABSENT")),
+             "UNPINNED_REGRESSION_NOT_PROVEN"),
+            ("mixed", resolved_world() + [log("unpinned2", RELEASE, "PASSED", node=REG, env="PIN_ABSENT")],
+             "UNPINNED_REGRESSION_NOT_PROVEN"),
+            ("absent", with_("unpinned"), "UNPINNED_REGRESSION_NODE_NOT_OBSERVED"),
+            ("pinned only", with_("unpinned", log("unpinned", RELEASE, "PASSED", node=REG, env="PIN_PRESENT")),
+             "UNPINNED_REGRESSION_NODE_NOT_OBSERVED"),
+            ("older regression run", with_("unpinned", log("unpinned", FIX, "PASSED", node=REG, env="PIN_ABSENT")),
+             "UNPINNED_REGRESSION_NODE_NOT_OBSERVED"),
+            ("another test of the changed file", with_("unpinned", log("unpinned", RELEASE, "PASSED", node=other,
+                                                                       env="PIN_ABSENT")),
+             "UNPINNED_REGRESSION_NODE_NOT_OBSERVED"),
+            ("code not newly spelled", with_("test-old", source("test-old", OLD, REG_NEW, REG_FILE)),
+             "UNPINNED_REGRESSION_NODE_NOT_OBSERVED"),
+            ("no historical test blob", with_("test-old"), "UNPINNED_REGRESSION_NODE_NOT_OBSERVED"),
+            ("test file not in the diff", with_("fix", diff("fix", OLD, RELEASE, [NATIVE])),
+             "UNPINNED_REGRESSION_NODE_NOT_OBSERVED"),
+            ("skip for another reason", with_("unpinned", log("unpinned", RELEASE, "SKIPPED", node=REG, env="PIN_ABSENT",
+                                                              pin_skip=False)),
+             "UNPINNED_SKIP_REASON_NOT_PIN_ABSENCE"),
+            ("no target at the release", with_("blast", blast("blast", OLD, [TEST])),
+             "UNPINNED_TEST_TARGET_NOT_ESTABLISHED"),
+            ("matching pass", with_("unpinned", log("unpinned", RELEASE, "PASSED", node=REG, env="PIN_ABSENT")),
+             "RESOLVED_DEFECT_GUARDED_WITHOUT_PIN")):
+        out = BI.triage(RELEASE, items, CONTEXT)
+        assert results(out, "QUALITY_REGRESSION") == [reason] and out["findings"] == [], name
+        assert (out["lanes"]["QUALITY_REGRESSION"]["outcome"] == "NO_CHANGE") == (name == "matching pass"), name
+    # WP36 is orientation only: a legitimate different WP and the unconditional stale warning are requests, not defects
+    for latest, warning in (("WP170", False), ("WP170", True), ("UNKNOWN", True), ("S10-OTHER-WP-01", True)):
+        snap = status("status", RELEASE, latest)
+        snap["facts"]["stale_warning"] = warning
+        stale = BI.triage(RELEASE, with_("status", snap), CONTEXT)
+        assert [f["kind"] for f in stale["findings"]] == ["UNPINNED_REGRESSION_GUARD"]
+        assert {"outcome": "REQUEST_FOR_EVIDENCE", "reason": "ORIENTATION_ONLY_NO_COMPARABLE_REPO_TRUTH"} in stale[
+            "lanes"]["INTEGRATION_GAPS"]["results"]
+    stale = BI.triage(RELEASE, with_("status", status("status", OLD, NR.WP_ID)), CONTEXT)
+    assert "STATUS_SNAPSHOT_AT_RELEASE_MISSING" in results(stale, "INTEGRATION_GAPS")
+    assert "ORIENTATION_HELPER_STALE" not in BI.FINDING_KINDS
+    # diff hygiene at the release is its own lane (an older range is a request); protected changes are refused
+    past = BI.triage(RELEASE, quiet + [diff("old", OLD, FIX, ["src/x.py"], check=2)], CONTEXT)
+    assert past["findings"] == [] and "DIFF_CHECK_ERRORS_NOT_AT_RELEASE" in results(past, "ARCHITECTURE_DEBT")
     debt = BI.triage(RELEASE, world + [diff("bad", OLD, RELEASE, ["src/x.py"], protected=1, check=2)], CONTEXT)
     assert debt["lanes"]["ARCHITECTURE_DEBT"]["outcome"] == "REFUSAL"
     assert "DIFF_HYGIENE_DEFECT" in [f["kind"] for f in debt["findings"]]
@@ -182,6 +273,11 @@ def test_proactive_triage_and_deduplication():
     # validation_facts: closed derivative only; a foreign node or a secret-bearing summary refuses
     native = {"secret_like_output_detected": False, "status": "failed", "pass_count": 0, "fail_count": 1,
               "error_count": 0}
+    skipped = dict(native, status="unknown", fail_count=0)
+    for reason, pin in (("POLYMARKET_HERMES_PIN_ROOT not set: absent", True), ("no network here", False)):
+        text = "SKIPPED [1] tests/x.py:7: " + reason + "\n1 skipped in 0.1s\n"
+        facts = BI.validation_facts({"subject": NODE, "exit_code": 0}, text, skipped)
+        assert (facts["outcome"], facts["pin_only_skip"]) == ("SKIPPED", pin)
     item = {"subject": NODE, "exit_code": 1}
     text = "FAILED " + NODE + "\n" + NATIVE + ":470: in _check_terminal\nE   CoordinationStop: PROTOCOL_EVENT_INVALID\n"
     facts = BI.validation_facts(item, text, native)
@@ -293,11 +389,38 @@ def test_no_authority_or_completion_promotion():
         "PENDING_SIDE27_REVIEW", "NOTHING", False)
     intake = BI.build_intake(BI.ident("receipt", {}), proposal)
     assert (intake["status"], intake["authorizes"], intake["reviewer"]) == ("PENDING_SIDE27_REVIEW", "NOTHING", None)
-    record = BI.inspection_record("B4", "WRITER_MAY_BE_ACTIVE", "0" * 64, 3, True, {})
+    writer = {"basis": "LOCK_PRESENT_WRITER_UNWITNESSED"}
+    record = BI.inspection_record("B4", "WRITER_MAY_BE_ACTIVE", "0" * 64, 3, True, writer)
     assert record["authorizes"] == "NOTHING" and record["allowed_next"].startswith("NONE_REFUSE")
     assert BI.NEXT_ACTION["LAYOUT_UNKNOWN"].startswith("NONE_REFUSE")
-    assert BI.check_inspection(record) == record
-    assert _stop(BI.check_inspection, dict(record, allowed_next="NATIVE_RESUME")) == "INSPECTION_INVALID"
+    assert BI.check_inspection(record, record["inspection_id"]) == record
+
+    def rehashed(value, **over):
+        body = {k: v for k, v in dict(value, **over).items() if k != "inspection_id"}
+        return dict(body, inspection_id=BI.ident("inspection", body))
+    # a self-consistent id proves nothing: every field, invariant and detail is closed (types before any hash)
+    torn = BI.inspection_record("B4", "TORN_UNCERTAIN", "1" * 64, 3, False,
+                                {"basis": "NATIVE_B4_LOAD_REFUSED", "reason": "JOURNAL_EVENT_INVALID"})
+    for name, value, over in (
+            ("next", record, {"allowed_next": "NATIVE_RESUME"}), ("authority", record, {"authorizes": "NATIVE_RESUME"}),
+            ("death", record, {"death_witness": "LOCK_OLD"}), ("lock", record, {"lock_present": False}),
+            ("lock-torn", torn, {"lock_present": True}), ("wp", torn, {"wp_id": "OTHER"}), ("kind", torn, {"kind": "B9"}),
+            ("schema", torn, {"schema_id": "v2"}), ("files", torn, {"target_files": -1}), ("bool", torn, {"target_files": True}),
+            ("sha", torn, {"target_inventory_sha256": "X" * 64}), ("extra", torn, {"note": 1}),
+            ("detail", torn, {"detail": {}}), ("detail-extra", torn, {"detail": dict(torn["detail"], note=1)}),
+            ("torn-code", torn, {"detail": {"basis": "NATIVE_B4_LOAD_REFUSED", "reason": "PLAN_MISMATCH"}}),
+            ("claimed", torn, {"classification": "SEALED_VERIFIED", "allowed_next": "NONE_SEALED"}),
+            ("torn-a9", torn, {"kind": "A9"}), ("b4-quarantined", torn, {
+                "classification": "QUARANTINED", "detail": {"basis": "DURABLE_QUARANTINE_RECORD"}})):
+        forged = rehashed(value, **over)
+        assert _stop(BI.check_inspection, forged, forged["inspection_id"]) == "INSPECTION_INVALID", name
+    for key in sorted(BI.INSPECTION_KEYS):
+        for bad in ({}, [], [{}], None, 1.5, float("inf"), "\ud800", {"a": [1]}):
+            value = dict(torn, **{key: bad})
+            assert _stop(BI.check_inspection, value, torn["inspection_id"]) == "INSPECTION_INVALID", (key, bad)
+    assert _stop(BI.check_inspection, torn, record["inspection_id"]) == "INSPECTION_MISMATCH"
+    assert _stop(BI.check_inspection, torn, None) == "INSPECTION_MISMATCH"
+    assert _stop(BI.inspection_record, "B4", {}, "0" * 64, 1, True, writer) == "INSPECTION_INVALID"
     core = BI.build_core(code_identity="code:sha256:" + "0" * 64, inputs={}, intent_id=BI.ident("intent", {}), a9=A9,
                          a8=A8, roles=ROLES, items=[], triaged=triaged, proposal=proposal,
                          plan=BI.evaluation_plan(["case-01"], RELEASE), capability_rows={}, sealed_inventory={})

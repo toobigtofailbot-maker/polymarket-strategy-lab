@@ -721,9 +721,11 @@ _AGENT: dict = {}
 def _agent_export(base: Path, b4_scratches: list, **extra) -> tuple[Path, str, bytes]:
     base.mkdir(parents=True, exist_ok=True)
     out = (base / "proj.json").resolve()
-    args = type("Args", (), dict(command="export", b4_scratch=b4_scratches, a9_scratch=None, intake=None,
-                                 expected_intake=None, inspection=[], release_head=AGENT_RELEASE, out=out,
-                                 **extra))()
+    ids = [B4T._receipt(s)["receipt_id"] for s in b4_scratches]
+    args = type("Args", (), dict(dict(command="export", b4_scratch=b4_scratches, expected_b4_receipt=ids,
+                                      a9_scratch=None, expected_a9_receipt=None, intake=None, expected_intake=None,
+                                      inspection=[], expected_inspection=[], inspection_target=[],
+                                      release_head=AGENT_RELEASE, out=out), **extra))()
     got = A9CLI.run_safe(args)
     assert got["status"] == "EXPORTED", got
     data = out.read_bytes()
@@ -766,12 +768,43 @@ def _rehash(value: dict) -> bytes:
     return agent_ops.canonical_bytes(dict(body, projection_id=agent_ops.projection_id(body)))
 
 
+def malformed(data: bytes) -> list:
+    """Every leaf and container of a valid projection replaced by every wrong JSON shape a byte pin can still carry."""
+    out = []
+
+    def paths(value, path=()):
+        yield path
+        for key, item in value.items() if type(value) is dict else enumerate(value) if type(value) is list else ():
+            yield from paths(item, path + (key,))
+    base = json.loads(data)
+    for path in list(paths(base))[1:]:
+        for token in (b"{}", b"[]", b"[{}]", b'{"a":[1]}', b"1e999", b"-1e999", b"1.5", b"-1", b'"\\ud800"', b'"x y"',
+                      b"123456789012345678901234567890"):
+            value = json.loads(data)
+            node = value
+            for key in path[:-1]:
+                node = node[key]
+            node[path[-1]] = "@@F02@@"
+            body = {k: v for k, v in value.items() if k != "projection_id"}
+            if token in (b"1e999", b"-1e999", b'"\\ud800"') or path[0] == "projection_id":
+                raw = agent_ops.canonical_bytes(value).replace(b'"@@F02@@"', token)
+            else:  # well-formed JSON: the forger also recomputes the projection id
+                node[path[-1]] = json.loads(token)
+                raw = _rehash(dict(body))
+            out.append(raw)
+    return out + [b'{"a":' + b"[" * 100000 + b"]" * 100000 + b"}", b"[" * 900 + b"]" * 900, b'"\\ud800"', b"1e999"]
+
+
 def _domain(app) -> dict:
     return {route.path: set(route.methods or ()) for route in app.routes if route.path.startswith("/api/")}
 
 
-def test_verified_operations_projection_and_readonly_route(tmp_path) -> None:
+def test_verified_operations_projection_and_readonly_route(tmp_path, monkeypatch) -> None:
     """R007: export only after native cold verification; the opt-in GET serves exactly the pinned bytes."""
+    import shutil
+
+    from tests.tools.alpha import test_run_bot_improvement as A9T
+
     world = _agent_world()
     projection = json.loads(world["data"])
     assert world["data"] == agent_ops.canonical_bytes(projection)
@@ -805,6 +838,126 @@ def test_verified_operations_projection_and_readonly_route(tmp_path) -> None:
     assert _get(app, AGENT_ROUTE)[0] == 200
     swapped.write_bytes(world["data"].replace(b'"case-01"', b'"case-02"', 1))
     assert _get(app, AGENT_ROUTE) == UNAVAILABLE
+    # F1: the real native verify accepts, then the root receipt, lock or layout changes before it is consumed, or the
+    # bytes change while the projection is built: one closed stop, no projection, nothing else touched
+    def exported(name, scratch, **extra):
+        ids = [B4T._receipt(world["scratches"][0])["receipt_id"]]
+        out = (tmp_path / (name + ".json")).resolve()
+        got = A9CLI.run_safe(type("Args", (), dict(dict(
+            command="export", b4_scratch=[scratch], expected_b4_receipt=ids, a9_scratch=None, expected_a9_receipt=None,
+            intake=None, expected_intake=None, inspection=[], expected_inspection=[], inspection_target=[],
+            release_head=AGENT_RELEASE, out=out), **extra))())
+        assert (got["status"] == "EXPORTED") == out.exists(), name
+        return got
+
+    def claim(core):
+        core["totals"]["cases"] = 99
+    for name, owner, seam, effect in (
+            ("same-id", A9CLI.B4, "verify", lambda s: A9T._forged(s, A9CLI.NR.finalize, rehash=False, change=claim)),
+            ("rehashed", A9CLI.B4, "verify", lambda s: A9T._forged(s, A9CLI.NR.finalize, rehash=True, change=claim)),
+            ("empty-dir", A9CLI.B4, "verify", lambda s: (s / "inputs" / "case-01" / "inputs" / "late").mkdir()),
+            ("lock", A9CLI.B4, "verify", lambda s: (s / "active.lock").write_bytes(b"{}")),
+            ("during", A9CLI.BI, "build_projection", lambda s: A9T._forged(s, A9CLI.NR.finalize, rehash=True, change=claim)),
+            ("during-lock", A9CLI.BI, "build_projection", lambda s: (s / "active.lock").write_bytes(b"{}"))):
+        target = (tmp_path / ("f1-" + name)).resolve()
+        shutil.copytree(world["scratches"][0], target)
+        before = B4T._tree(target)
+        monkeypatch.setattr(owner, seam, A9T._after(getattr(owner, seam), lambda: effect(target)))  # noqa: B023
+        got = exported("f1-" + name, target)
+        monkeypatch.undo()
+        want = "ACTIVE_WRITER_PRESENT" if name.endswith("lock") else "EVIDENCE_CHANGED_AFTER_CAPTURE"
+        assert got == {"status": "STOPPED", "reason_code": want}, (name, got)
+        now = B4T._tree(target)
+        assert {k for k in set(before) | set(now) if before.get(k) != now.get(k)} <= {"receipt.json", "active.lock"}, name
+    # the consume checkpoint on its own: a swap that is undone before the final checkpoint still stops
+    target = (tmp_path / "f1-transient").resolve()
+    shutil.copytree(world["scratches"][0], target)
+    kept = (target / "receipt.json").read_bytes()
+    monkeypatch.setattr(A9CLI.B4, "verify", A9T._after(A9CLI.B4.verify, lambda: A9T._forged(
+        target, A9CLI.NR.finalize, rehash=True, change=claim)))
+    monkeypatch.setattr(A9CLI.BI, "build_projection", A9T._after(
+        A9CLI.BI.build_projection, lambda: (target / "receipt.json").write_bytes(kept)))
+    assert exported("f1-transient", target) == {"status": "STOPPED", "reason_code": "EVIDENCE_CHANGED_AFTER_CAPTURE"}
+    monkeypatch.undo()
+    # content-addressed consumption: captured bytes that only claim the verified id are refused even if nothing moves
+    raw = json.loads((world["scratches"][0] / "receipt.json").read_bytes())
+    claim(raw["core"])
+    with pytest.raises(A9CLI.STOPS):
+        A9CLI._consumed(A9CLI._receipt_bytes(raw), A9CLI.NR.finalize, raw["receipt_id"], raw["receipt_id"], "B4_RECEIPT")
+    got = exported("wrong-id", world["scratches"][0], expected_b4_receipt=[B4T._receipt(world["scratches"][1])["receipt_id"]])
+    assert got == {"status": "STOPPED", "reason_code": "B4_RECEIPT_ID_MISMATCH"}
+    for extra in ({"expected_b4_receipt": []}, {"inspection": [tmp_path / "i.json"]}, {"expected_a9_receipt": "x"}):
+        assert exported("pairs", world["scratches"][0], **extra)["reason_code"] == "EXPORT_EXPECTATION_MISSING"
+    inside = exported("inside", world["scratches"][0], out=(world["scratches"][0] / "journal" / "p.json"))
+    assert inside == {"status": "STOPPED", "reason_code": "OUTPUT_PATH_UNUSABLE"}
+    assert [B4T._tree(s) for s in world["scratches"]] == world["trees"]
+    # F3: two actual hard-killed native B4 scratches (torn journal; lock left behind) through inspect -> export -> GET
+    out = (tmp_path / "rec").resolve()
+    out.mkdir()
+    records, targets = [], []
+    for name, mode, k in (("torn", "torn", 2), ("locked", "after", 1)):
+        manifest, root, scratch = B4T._campaign(tmp_path / name, [(None, "B2", B4T.FAKE_B2, "FULL_SHARED_CASE")])
+        assert A9T._kill(mode, k, manifest, root, scratch) == 9
+        if name == "torn":
+            os.unlink(scratch / "active.lock")
+        records.append(A9T._inspect(scratch, "B4", out / (name + ".json"))[1])
+        targets.append(scratch)
+    assert [r["classification"] for r in records] == ["TORN_UNCERTAIN", "WRITER_MAY_BE_ACTIVE"]
+    kept = [B4T._tree(s) for s in targets]
+    rec = dict(inspection=[out / "torn.json", out / "locked.json"], inspection_target=targets,
+               expected_inspection=[r["inspection_id"] for r in records])
+    path, digest, data = _agent_export(tmp_path / "recovery-export", world["scratches"], **rec)
+    status, body = _get(_agent_app(path, digest), AGENT_ROUTE)
+    assert status == 200 and body["projection"]["recovery"] == [
+        {"inspection_id": r["inspection_id"], "kind": "B4", "classification": r["classification"],
+         "allowed_next": r["allowed_next"], "lock_present": r["lock_present"]} for r in records]
+    assert body["projection"]["cases"] == projection["cases"] and body["projection"]["roles"] == projection["roles"]
+    assert set(body["projection"]["authority"].values()) == {True, "NONE"}  # a recovery record stays non-actionable
+    assert _method(_agent_app(path, digest), AGENT_ROUTE, "POST") == 405 and [B4T._tree(s) for s in targets] == kept
+    # a self-consistent claim is not native truth: forged, foreign, swapped, stale or tainted records refuse unwritten
+    BI = A9CLI.BI
+
+    def bad(name, value, target, code, expected=None):
+        file = (out / (name + ".json")).resolve()
+        file.write_bytes(A9CLI.SG.canonical_bytes(value) if type(value) is dict else value)
+        got = exported("f3-" + name, world["scratches"][0], inspection=[file], inspection_target=[target],
+                       expected_inspection=[expected or (value["inspection_id"] if type(value) is dict else "x")])
+        assert got == {"status": "STOPPED", "reason_code": code}, (name, got)
+
+    def rehashed(value, **over):
+        fields = {k: v for k, v in dict(value, **over).items() if k != "inspection_id"}
+        return dict(fields, inspection_id=BI.ident("inspection", fields))
+    torn, locked = records
+    moved = "TARGET_CHANGED_SINCE_INSPECTION"
+    sha = torn["target_inventory_sha256"]
+    bad("fabricated", BI.inspection_record("B4", "TORN_UNCERTAIN", "0" * 64, 1, False, torn["detail"]), targets[0], moved)
+    bad("false-class", BI.inspection_record("B4", "UNLOCKED_INCOMPLETE", sha, torn["target_files"], False, {
+        "basis": "NATIVE_B4_REPLAY_OK", "campaign_id": "b4campaign:sha256:" + "1" * 64, "events": 1}), targets[0], moved)
+    bad("unknown-writer", BI.inspection_record("B4", "TORN_UNCERTAIN", locked["target_inventory_sha256"],
+                                               locked["target_files"], False, torn["detail"]), targets[1], moved)
+    bad("other-target", torn, targets[1], moved)
+    bad("other-scratch", torn, world["scratches"][0], moved)
+    bad("wrong-id", torn, targets[0], "INSPECTION_MISMATCH", expected=locked["inspection_id"])
+    bad("authority", rehashed(torn, authorizes="NATIVE_RESUME"), targets[0], "INSPECTION_INVALID")
+    bad("witness", rehashed(torn, death_witness="LOCK_OLD"), targets[0], "INSPECTION_INVALID")
+    bad("next", rehashed(locked, allowed_next="NATIVE_RESUME"), targets[1], "INSPECTION_INVALID")
+    bad("noncanonical", json.dumps(torn).encode(), targets[0], "INSPECTION_MISMATCH", expected=torn["inspection_id"])
+    for index, token in enumerate((b"[]", b"{}", b"[{}]", b"1e999", b'"\\ud800"', b"null")):
+        for key in ("inspection_id", "classification", "target_files", "detail", "kind"):
+            value = A9CLI.SG.canonical_bytes(dict(torn, **{key: "@@"})).replace(b'"@@"', token)
+            bad("type-%d-%s" % (index, key), value, targets[0], "INSPECTION_INVALID", expected=torn["inspection_id"])
+    for name, path_, make, undo in (
+            ("bytes", targets[0] / "journal" / "000009.json", lambda p: p.write_bytes(b"x"), os.unlink),
+            ("empty-dir", targets[0] / "inputs" / "case-01" / "inputs" / "late", lambda p: p.mkdir(), os.rmdir),
+            ("writer", targets[0] / "active.lock", lambda p: p.write_bytes(b"{}"), os.unlink)):
+        make(path_)
+        bad("changed-" + name, torn, targets[0], moved)
+        undo(path_)
+        monkeypatch.setattr(BI, "build_projection", A9T._after(BI.build_projection, lambda: make(path_)))  # noqa: B023
+        bad("late-" + name, torn, targets[0], moved)  # the final checkpoint, directly before the write
+        monkeypatch.undo()
+        undo(path_)
+    assert [B4T._tree(s) for s in targets] == kept and [B4T._tree(s) for s in world["scratches"]] == world["trees"]
     # the serving module never imports a native verifier or runner, nor touches the socket guard
     served = (ROOT / "src" / "operator_cockpit_agent_ops.py").read_text(encoding="utf-8")
     assert "no_network" not in served.split('"""', 2)[2] and "tools" not in _imports(served)
@@ -975,6 +1128,33 @@ def test_projection_tamper_and_authority_refusal(tmp_path) -> None:
         b"",
         b"[]",
     ]
+    # F3: every malformed leaf or container, with the exact digest of exactly those bytes, is one closed refusal in the
+    # loader, and through the real route the same 503 (one GET per distinct field and shape)
+    value = json.loads(data)
+    value["recovery"] = [{"inspection_id": "a9inspection:sha256:" + "2" * 64, "kind": "B4",
+                          "classification": "TORN_UNCERTAIN", "allowed_next": "DISTINCT_NEXT_CYCLE_ONLY",
+                          "lock_present": False}]
+    value["cases"] = value["cases"][:1]
+    value["lineage"]["b4_receipt_ids"] = value["lineage"]["b4_receipt_ids"][:1]
+    value["roles"] = agent_ops._summaries(value["cases"])
+    based = _rehash(value)
+    agent_ops.validate_projection(based)
+    broken = malformed(based)
+    assert len(broken) > 1500
+    for raw in broken:
+        with pytest.raises(agent_ops.AgentOpsUnavailable):
+            agent_ops.validate_projection(raw)
+    variants += broken[::40] + broken[-4:]
+    for change in (lambda v: v["lineage"].__setitem__("b4_receipt_ids", [{}]),
+                   lambda v: v["cases"][0]["roles"][0].__setitem__("state", {}),
+                   lambda v: v["cases"][0]["roles"][0]["overlay"].__setitem__("kind", []),
+                   lambda v: v["cases"][0].__setitem__("b4_receipt_id", {}),
+                   lambda v: v["recovery"][0].__setitem__("classification", {}),
+                   lambda v: v.__setitem__("schema_id", [])):
+        value = json.loads(based)
+        change(value)
+        variants.append(_rehash(value))
+    variants += [based.replace(b'"slots":9', b'"slots":1e999', 1), based.replace(b'"route":"', b'"route":"\\ud800', 1)]
     for index, raw in enumerate(variants):
         path = (tmp_path / ("bad-%02d.json" % index)).resolve()
         path.write_bytes(raw)

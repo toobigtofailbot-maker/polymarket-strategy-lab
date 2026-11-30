@@ -3,8 +3,9 @@
 The engineering packet is captured here from actual native output, never hand-written: the merged native defect
 (f858e54 ``NR._check_terminal`` refused ROLE_QUARANTINED with the network quarantine reason; fixed by its child
 af0cf92) reproduced by one deterministic local probe against the exact historical and release ``src`` trees, the
-native B4 regression node at the release without the pin, WP30 ``diff_scope_summary`` over the fix range, WP34
-``code_blast_radius`` and WP36 ``status_snapshot`` at the release, and the exact historical blob (``git show``). The
+native B4 regression node at the release without the pin, WP30 ``diff_scope_summary`` over exactly the failing head to
+the passing release, WP34 ``code_blast_radius`` and WP36 ``status_snapshot`` at the release, and the exact blobs of the
+localized file and of the regression test at both heads (``git show``). The
 answer (function, consumer, smallest change) is nowhere in the packet: the runner localizes it.
 
 Unpinned parts run everywhere; the parts that need a real sealed B5-A scratch (B4 v1 -> B5-A positive) skip without
@@ -31,6 +32,8 @@ from src.data_layer.analytical_research import learning_routing as LR
 from src.data_layer.analytical_research import nine_role_coordination as NR
 from src.data_layer.analytical_research import source_grounding as SG
 from tests.data_layer.analytical_research.test_forecast_methods_integration import bound_forecast  # noqa: F401
+from src import operator_cockpit_agent_ops as AGENT_OPS
+from tests import test_operator_cockpit_ops as OPST
 from tests.tools.alpha import test_run_learning_routing as LRT
 from tests.tools.alpha import test_run_nine_role_coordination as B4T
 from tests.tools.alpha.test_forecast_evaluation import baseline, world  # noqa: F401
@@ -46,7 +49,6 @@ PIN = os.environ.get("POLYMARKET_HERMES_PIN_ROOT")
 REPO_ROOT = Path(__file__).resolve().parents[3]
 BASE_COMMIT = "689031553437337729fcc6ebcc3299a3d3d3e9be"  # merged PR #288 main; this WP edits no native file
 FAIL_HEAD = "f858e54fbd7aafba05dd4986c4bafe7fe87452a2"
-FIX_HEAD = "af0cf928471024e771284721e91fffef81b81d77"
 NATIVE = "src/data_layer/analytical_research/nine_role_coordination.py"
 REG_NODE = "tests/tools/alpha/test_run_nine_role_coordination.py::test_b4_resume_quarantine_and_progress"
 PROBE_NODE = "probe/test_probe_terminal.py::test_role_network_quarantine_accepted"
@@ -134,7 +136,7 @@ def _tool(*args: str) -> bytes:
 
 
 def engineering() -> dict:
-    """Seven provenance-pinned captures of actual native output (cached; the files live outside the repository)."""
+    """Provenance-pinned captures of actual native output (cached; the files live outside the repository)."""
     if not _ENG:
         base = Path(tempfile.mkdtemp(prefix="a9-eng-")).resolve()
         release = _git("rev-parse", "HEAD").decode().strip()
@@ -152,14 +154,17 @@ def engineering() -> dict:
         rc, out = _pytest_node(REPO_ROOT, REG_NODE)
         add("log-release-unpinned", "VALIDATION_LOG", release, out, subject=REG_NODE, environment="PIN_ABSENT",
             exit_code=rc)
-        add("diff-fix", "DIFF_SCOPE", FIX_HEAD,
-            _tool("tools/git/diff_scope_summary.py", "--base", FAIL_HEAD, "--head", FIX_HEAD, "--format", "json"),
+        add("diff-fix", "DIFF_SCOPE", release,  # exactly the failing head -> the passing release, never an inferred fix
+            _tool("tools/git/diff_scope_summary.py", "--base", FAIL_HEAD, "--head", release, "--format", "json"),
             base_sha=FAIL_HEAD)
         add("blast-native", "BLAST_RADIUS", release,
             _tool("tools/git/code_blast_radius.py", "--changed-file", NATIVE, "--include-tests", "--format", "json"),
             subject=NATIVE)
         add("status-release", "STATUS_SNAPSHOT", release, _tool("tools/git/status_snapshot.py", "--format", "json"))
-        add("source-hist", "SOURCE_SNAPSHOT", FAIL_HEAD, _git("show", FAIL_HEAD + ":" + NATIVE), subject=NATIVE)
+        for key, head, path in (("source-hist", FAIL_HEAD, NATIVE), ("source-release", release, NATIVE),
+                                ("source-test-hist", FAIL_HEAD, REG_NODE.split("::")[0]),
+                                ("source-test-release", release, REG_NODE.split("::")[0])):
+            add(key, "SOURCE_SNAPSHOT", head, _git("show", head + ":" + path), subject=path)
         _ENG.update(base=base, release=release, rows=rows)
     return _ENG
 
@@ -334,9 +339,11 @@ def test_actual_engineering_evidence_localization(request):
     assert (loc["path"], loc["function"], loc["source_item"]) == (NATIVE, "_check_terminal", "source-hist")
     assert loc["function"] != "_require"  # the originating check, not the generic raise helper below it
     assert res["status"] == "RESOLVED_AT_RELEASE" and res["pass_items"] == ["log-release-probe"]
-    assert res["fix_items"] == ["diff-fix"] and res["failing_items"] == ["log-hist-probe"]
-    kinds = [f["kind"] for f in triaged["findings"]]
-    assert kinds[0] == "UNPINNED_REGRESSION_GUARD"
+    assert res["fix_items"] == ["diff-fix", "source-release"] and res["failing_items"] == ["log-hist-probe"]
+    assert facts["diff-fix"]["base_sha"] == FAIL_HEAD and facts["diff-fix"]["head_sha"] == eng["release"]
+    assert rows["source-hist"][0]["raw_sha256"] != rows["source-release"][0]["raw_sha256"]
+    assert facts["log-release-unpinned"]["pin_only_skip"] is True
+    assert {"source-test-hist", "source-test-release"} <= set(triaged["findings"][0]["evidence_item_keys"])
     guard = triaged["findings"][0]
     assert guard["current_status"] == "RESOLVED_AT_RELEASE" and guard["root_cause_id"] == root
     assert guard["smallest_change"]["target_paths"] == ["tests/data_layer/analytical_research/test_nine_role_coordination.py"]
@@ -345,8 +352,25 @@ def test_actual_engineering_evidence_localization(request):
     assert guard["safety_priority"] == "ORDINARY"  # from the observed closed codes only, never inferred
     assert triaged["lanes"]["RECURRING_FAILURES"]["results"] == [{"outcome": "NO_CHANGE",
                                                                    "reason": "KNOWN_RESOLVED_PRESERVED"}]
-    latest = facts["status-release"]["latest_merged_wp"]
-    assert latest not in CONTEXT["verified_wp_ids"] and "ORIENTATION_HELPER_STALE" in kinds
+    # WP36 names another WP and always warns: orientation, so a request for evidence and never a finding
+    assert facts["status-release"]["latest_merged_wp"] not in CONTEXT["verified_wp_ids"]
+    assert facts["status-release"]["stale_warning"] is True
+    assert {"outcome": "REQUEST_FOR_EVIDENCE", "reason": "ORIENTATION_ONLY_NO_COMPARABLE_REPO_TRUTH"} in triaged[
+        "lanes"]["INTEGRATION_GAPS"]["results"]
+    assert not any(f["lane"] == "INTEGRATION_GAPS" for f in triaged["findings"])
+    # the native WP30 range is directional: release -> failing head lists nothing, so an older pass never resolves
+    back = json.loads(_tool("tools/git/diff_scope_summary.py", "--base", eng["release"], "--head", FAIL_HEAD,
+                            "--format", "json"))
+    assert back["total_changed_files"] == 0
+    for missing, status in (("diff-fix", "HISTORICAL_UNRESOLVED_UNKNOWN"),
+                            ("source-release", "HISTORICAL_UNRESOLVED_UNKNOWN"),
+                            ("log-release-probe", "HISTORICAL_UNRESOLVED_UNKNOWN"),
+                            ("source-test-hist", "RESOLVED_AT_RELEASE"),
+                            ("source-test-release", "RESOLVED_AT_RELEASE"),
+                            ("log-release-unpinned", "RESOLVED_AT_RELEASE")):
+        out = BI.triage(eng["release"], [i for i in items if i["item_key"] != missing], CONTEXT)
+        assert [r["status"] for r in out["resolutions"].values()] == [status], missing
+        assert "UNPINNED_REGRESSION_GUARD" not in [f["kind"] for f in out["findings"]], missing
     # without the historical blob the same failure is not localizable: a request for evidence, never a guess
     blind = [i for i in items if i["item_key"] != "source-hist"]
     triaged = BI.triage(eng["release"], blind, CONTEXT)
@@ -386,7 +410,28 @@ def _verdict(intake: dict, **over) -> dict:
     return value
 
 
-def test_native_proposal_intake_and_pending_review(tmp_path, request):
+def _forged(scratch: Path, finalize, *, rehash: bool, change=None) -> None:
+    """A plausible receipt swap: the canonical form kept, the id kept (or recomputed over the forged core)."""
+    path = scratch / "receipt.json"
+    receipt = _jread(path)
+    (change or (lambda core: core.update(forged_claim="ACCEPTED")))(receipt["core"])
+    path.write_bytes(CLI._receipt_bytes(finalize(receipt["core"]) if rehash else receipt))
+
+
+def _after(fn, effect):
+    """A controlled hook: the real function completes and only then the bytes on disk change, once."""
+    done = []
+
+    def call(*args, **kwargs):
+        result = fn(*args, **kwargs)
+        if not done:
+            done.append(1)
+            effect()
+        return result
+    return call
+
+
+def test_native_proposal_intake_and_pending_review(tmp_path, request, monkeypatch):
     proposal = _proposal()
     pid = BI.proposal_identity(proposal)
     assert proposal["status"] == "PENDING_SIDE27_REVIEW" and proposal["authorizes"] == "NOTHING"
@@ -433,6 +478,28 @@ def test_native_proposal_intake_and_pending_review(tmp_path, request):
                              ("repo", {"out": REPO_ROOT / "intake.json"}, "OUTPUT_PATH_UNUSABLE"),
                              ("relative", {"out": Path("intake.json")}, "OUTPUT_PATH_UNUSABLE")):
         assert call(**over) == {"status": "STOPPED", "reason_code": code}, name
+    # F1: the real verify accepts, then the bytes or layout change before they are consumed; nothing is recorded
+    for name, seam, effect in (
+            ("root-same-id", "verify", lambda s: _forged(s, BI.finalize, rehash=False)),
+            ("root-rehashed", "verify", lambda s: _forged(s, BI.finalize, rehash=True)),
+            ("nested-b5a", "verify", lambda s: _forged(s / "inputs" / "b5a", LR.finalize, rehash=False)),
+            ("empty-dir", "verify", lambda s: (s / "inputs" / "b5a" / "learn" / "extra").mkdir()),
+            ("lock", "verify", lambda s: (s / CLI.LOCK).write_bytes(b"{}")),
+            ("final-checkpoint", "build_intake", lambda s: _forged(s / "inputs" / "b5a", LR.finalize, rehash=True))):
+        target, record = (tmp_path / ("swap-" + name)).resolve(), (out / (name + ".json")).resolve()
+        shutil.copytree(scratch, target)
+        before = _tree(target)
+        owner = CLI if seam == "verify" else BI
+        monkeypatch.setattr(owner, seam, _after(getattr(owner, seam), lambda: effect(target)))  # noqa: B023
+        got = call(a9_scratch=target, out=record)
+        monkeypatch.undo()
+        want = "ACTIVE_WRITER_PRESENT" if name == "lock" else "EVIDENCE_CHANGED_AFTER_CAPTURE"
+        assert got == {"status": "STOPPED", "reason_code": want}, (name, got)
+        changed = {k for k in set(before) | set(_tree(target)) if before.get(k) != _tree(target).get(k)}
+        assert not record.exists() and len(changed) <= 1 and _tree(scratch) == sealed["tree"], name
+    inside = (tmp_path / "swap-empty-dir" / "inputs" / "intake.json").resolve()
+    os.rmdir(tmp_path / "swap-empty-dir" / "inputs" / "b5a" / "learn" / "extra")
+    assert call(a9_scratch=inside.parents[1], out=inside) == {"status": "STOPPED", "reason_code": "OUTPUT_PATH_UNUSABLE"}
     got = call()
     assert got["status"] == "INTAKE_RECORDED" and got["review_status"] == "PENDING_SIDE27_REVIEW"
     assert got["authorizes"] == "NOTHING"
@@ -619,17 +686,38 @@ def _recover(target, kind, out, got, **kw) -> dict:
     return CLI.run_safe(_args(**values))
 
 
-def _authorization(tmp: Path, record: dict, manifest: Path, campaign: str, **over) -> tuple[Path, str]:
-    value = {"schema_id": BI.AUTHORIZATION_SCHEMA, "inspection_id": record["inspection_id"],
-             "manifest_sha256": hashlib.sha256(manifest.read_bytes()).hexdigest(), "prior_campaign_id": campaign,
-             "authorizer": {"kind": BI.REVIEWER_KIND, "id": "fixture-authorizer-01"}, "fixture": True}
+def _authorization(tmp: Path, record: dict, target: Path, manifest: Path, evidence: Path, destination: Path,
+                   **over) -> tuple[Path, str]:
+    """A fixture grant over exactly the native binding; ``over`` forges fields and rehashes the id."""
+    binding, _ = CLI.next_cycle(target, record, manifest.read_bytes(), evidence, destination)
+    value = dict(binding, schema_id=BI.AUTHORIZATION_SCHEMA,
+                 authorizer={"kind": BI.REVIEWER_KIND, "id": "fixture-authorizer-01"}, fixture=True)
     value.update(over)
+    value = {k: v for k, v in value.items() if v is not None}
     path = (tmp / ("auth-%s.json" % hashlib.sha256(json.dumps(value).encode()).hexdigest()[:8])).resolve()
     path.write_bytes(json.dumps(value).encode("utf-8"))
     return path, BI.ident("authorization", value)
 
 
-def test_native_interruption_recovery_and_distinct_continuation(tmp_path, request):
+def _widen(path: Path) -> None:
+    """Different bytes, identical parse."""
+    path.write_bytes(path.read_bytes() + b" ")
+
+
+_CLAIM_CHILD = r"""
+import os, sys
+from pathlib import Path
+from tools.alpha import run_bot_improvement as CLI
+def died(*a):
+    os._exit(9)
+CLI.B4.run = died
+a = sys.argv[1:]
+CLI.recover(Path(a[0]), "B4", Path(a[1]), a[2], Path(a[3]), Path(a[4]), Path(a[5]), a[6], Path(a[7]))
+os._exit(3)
+"""
+
+
+def test_native_interruption_recovery_and_distinct_continuation(tmp_path, request, monkeypatch):
     out = (tmp_path / "out").resolve()
     out.mkdir()
     # B4 hard kill after the first journal event is durable: the lock stays, nothing is stolen or trimmed
@@ -677,27 +765,176 @@ def test_native_interruption_recovery_and_distinct_continuation(tmp_path, reques
     nxt = (tmp_path / "next-manifest.json").resolve()
     nxt.write_text(json.dumps({"schema_id": NR.MANIFEST_SCHEMA, "cases": [
         {"source_kind": "B2", "receipt_id": B4T.FAKE_B2, "route": "SOURCE_REVIEW"}]}), encoding="utf-8")
-    for name, manifest_path, over, code in (
-            ("self", nxt, {"authorizer": {"kind": BI.REVIEWER_KIND, "id": "claude"}}, "AUTHORIZER_INVALID"),
-            ("not-fixture", nxt, {"fixture": False}, "AUTHORIZATION_NOT_FIXTURE"),
-            ("campaign", nxt, {"prior_campaign_id": "b4campaign:sha256:" + "0" * 64}, "AUTHORIZATION_BINDING_MISMATCH"),
-            ("same-manifest", manifest, {}, "NEXT_CYCLE_NOT_DISTINCT")):
-        auth, auth_id = _authorization(tmp_path, record, manifest_path, campaign, **over)
-        res = _recover(torn, "B4", out / "t1.json", got, manifest=manifest_path, evidence=root, authorization=auth,
-                       expected_authorization=auth_id, next_scratch=(tmp_path / ("n-" + name)).resolve())
-        assert res == {"status": "STOPPED", "reason_code": code}, name
-        assert not (tmp_path / ("n-" + name)).exists(), name  # refused before any native run
-    auth, auth_id = _authorization(tmp_path, record, nxt, campaign)
-    res = _recover(torn, "B4", out / "t1.json", got, manifest=nxt, evidence=root, authorization=auth,
-                   expected_authorization="a9authorization:sha256:" + "0" * 64, next_scratch=(tmp_path / "n-id").resolve())
-    assert res["reason_code"] == "AUTHORIZATION_ID_MISMATCH"
-    res = _recover(torn, "B4", out / "t1.json", got, manifest=nxt, evidence=root, authorization=auth,
-                   expected_authorization=auth_id, next_scratch=(tmp_path / "next").resolve())
+    dest = (tmp_path / "next").resolve()
+    claim = tmp_path / "torn" / ("scratch" + CLI.CLAIM_SUFFIX)
+    assert torn == claim.parent / "scratch"
+    real_run, runs = B4.run, []
+
+    def counted(*args):
+        runs.append(args)
+        return real_run(*args)
+    monkeypatch.setattr(B4, "run", counted)
+    auth, auth_id = _authorization(tmp_path, record, torn, nxt, root, dest)
+    grant = _jread(auth)
+    assert grant["prior_plan_id"] == prior["plan_id"] and grant["prior_campaign_id"] == campaign
+    assert grant["prior_state_sha256"] == record["target_inventory_sha256"] and len(grant["next_ids"]) == 22
+    assert not set(grant["next_ids"]) & BI._plan_ids(prior)
+    go = lambda **kw: _recover(torn, "B4", out / "t1.json", got, **dict(dict(  # noqa: E731
+        manifest=nxt, evidence=root, authorization=auth, expected_authorization=auth_id, next_scratch=dest), **kw))
+
+    def refused(code, name, **kw):
+        listing = sorted(p.name for p in tmp_path.iterdir())
+        assert go(**kw) == {"status": "STOPPED", "reason_code": code}, name
+        assert runs == [] and not claim.exists() and _tree(torn) == torn_tree, name  # zero native calls, no new records
+        assert sorted(p.name for p in tmp_path.iterdir()) == listing, name
+    # foreign, missing or rehashed-wrong authority: every bound field refuses before any native effect
+    zero = "0" * 64
+    for name, over, code in (
+            ("self", {"authorizer": {"kind": BI.REVIEWER_KIND, "id": "claude"}}, "AUTHORIZER_INVALID"),
+            ("authorizer-type", {"authorizer": {"kind": BI.REVIEWER_KIND, "id": []}}, "AUTHORIZER_INVALID"),
+            ("not-fixture", {"fixture": False}, "AUTHORIZATION_NOT_FIXTURE"),
+            ("schema", {"schema_id": "side27-a9-next-cycle-authorization-v1"}, "AUTHORIZATION_SCHEMA_UNSUPPORTED"),
+            ("extra", {"note": "x"}, "AUTHORIZATION_UNKNOWN_FIELD"),
+            *((key, {key: None}, "AUTHORIZATION_FIELD_MISSING") for key in ("next_ids", "evidence_layout_sha256")),
+            *((key, {key: value}, "AUTHORIZATION_BINDING_MISMATCH") for key, value in (
+                ("operation", "B4_RUN_ANY"), ("inspection_id", "a9inspection:sha256:" + zero), ("prior_state_sha256", zero),
+                ("prior_plan_id", "b4plan:sha256:" + zero), ("prior_campaign_id", "b4campaign:sha256:" + zero),
+                ("manifest_sha256", zero), ("evidence_sha256", zero), ("evidence_layout_sha256", zero),
+                ("next_plan_id", prior["plan_id"]), ("next_campaign_id", campaign),
+                ("next_ids", sorted(BI._plan_ids(prior))), ("next_ids", {}), ("target_path_sha256", zero),
+                ("destination_path_sha256", zero)))):
+        bad, bad_id = _authorization(tmp_path, record, torn, nxt, root, dest, **over)
+        refused(code, name, authorization=bad, expected_authorization=bad_id)
+    refused("AUTHORIZATION_ID_MISMATCH", "id", expected_authorization="a9authorization:sha256:" + zero)
+    for key in ("manifest", "evidence", "authorization", "expected_authorization", "next_scratch"):
+        refused("NEXT_PLAN_AUTHORITY_MISSING", key, **{key: None})
+    # not distinct: the same manifest, or the same cases reformatted, would repeat the prior effect
+    refused("NEXT_CYCLE_NOT_DISTINCT", "same-manifest", manifest=manifest)
+    spaced = (tmp_path / "spaced.json").resolve()
+    spaced.write_bytes(json.dumps(_jread(manifest), indent=2).encode("utf-8"))
+    refused("NEXT_CYCLE_NOT_DISTINCT", "reformatted", manifest=spaced)
+    # shared native ids (a deterministic plan collision) are found in the prospective plan, before any run
+    shared = (tmp_path / "shared").resolve()
+    shared.mkdir()
+    with monkeypatch.context() as patch:
+        real_plan = NR.build_plan
+        prior_task = prior["plan"]["cases"][0]["tasks"][0]
+
+        def sharing(m, i):
+            doc = real_plan(m, i)
+            if doc["plan_id"] != prior["plan_id"]:
+                doc["plan"]["cases"][0]["tasks"][0] = dict(prior_task)
+            return doc
+        patch.setattr(NR, "build_plan", sharing)
+        refused("NEXT_CYCLE_NOT_DISTINCT", "shared-ids")
+    # the same grant at another empty destination, or at an existing one
+    refused("AUTHORIZATION_BINDING_MISMATCH", "other-destination", next_scratch=(tmp_path / "next-2").resolve())
+    other, other_id = _authorization(tmp_path, record, torn, nxt, root, shared)
+    refused("NEXT_SCRATCH_NOT_NEW", "existing", next_scratch=shared, authorization=other, expected_authorization=other_id)
+    # substituted manifest, evidence bytes or layout (an empty directory) after the grant
+    swapped = (tmp_path / "swapped.json").resolve()
+    swapped.write_bytes(nxt.read_bytes() + b" ")
+    refused("AUTHORIZATION_BINDING_MISMATCH", "manifest", manifest=swapped)
+    for name, change in (("bytes", lambda r: _widen(r / "case-01" / "receipt.json")),
+                         ("layout", lambda r: (r / "case-01" / "inputs" / "extra").mkdir())):
+        copy_dir = (tmp_path / ("ev-" + name)).resolve()
+        shutil.copytree(root, copy_dir)
+        change(copy_dir)
+        refused("AUTHORIZATION_BINDING_MISMATCH", name, evidence=copy_dir)
+    # ... and between the authorization check and the native handoff
+    race = (tmp_path / "ev-race").resolve()
+    shutil.copytree(root, race)
+    for name, change in (("race-bytes", lambda: _widen(race / "case-01" / "receipt.json")),
+                         ("race-layout", lambda: (race / "case-01" / "inputs" / "extra2").mkdir())):
+        good, good_id = _authorization(tmp_path, record, torn, nxt, race, dest)
+        with monkeypatch.context() as patch:
+            patch.setattr(BI, "check_authorization", _after(BI.check_authorization, change))
+            refused("NEXT_CYCLE_INPUT_CHANGED", name, evidence=race, authorization=good, expected_authorization=good_id)
+    # the prior state changes, or a writer appears, between the grant check and the point of use
+    for name, path in (("prior-changed", torn / "journal" / "000009.json"), ("writer", torn / B4.LOCK),
+                       ("empty-dir", torn / "inputs" / "case-01" / "inputs" / "late")):
+        with monkeypatch.context() as patch:
+            patch.setattr(BI, "check_authorization", _after(
+                BI.check_authorization, lambda: path.mkdir() if name == "empty-dir" else path.write_bytes(b"x")))  # noqa: B023
+            assert go() == {"status": "STOPPED", "reason_code": "TARGET_CHANGED_SINCE_INSPECTION"}, name
+        path.rmdir() if name == "empty-dir" else path.unlink()
+        assert runs == [] and not claim.exists() and not dest.exists() and _tree(torn) == torn_tree, name
+    # another process claims between the early check and the exclusive claim: never stolen, never a second run
+    with monkeypatch.context() as patch:
+        patch.setattr(BI, "check_authorization", _after(BI.check_authorization, lambda: claim.write_bytes(b"{}")))
+        assert go() == {"status": "STOPPED", "reason_code": "NEXT_CYCLE_ALREADY_CLAIMED"}
+    assert runs == [] and claim.read_bytes() == b"{}" and not dest.exists()
+    claim.unlink()  # test-only reset of the other process's claim
+    # a claim is never written inside another native scratch
+    nested = (tmp_path / "outer" / "inputs").resolve()
+    shutil.copytree(torn, nested / "b4")
+    (tmp_path / "outer" / "plan.json").write_bytes(b"{}")
+    ngot, nrecord = _inspect(nested / "b4", "B4", out / "nested.json")
+    nauth, nauth_id = _authorization(tmp_path, nrecord, nested / "b4", nxt, root, dest)
+    assert _recover(nested / "b4", "B4", out / "nested.json", ngot, manifest=nxt, evidence=root, authorization=nauth,
+                    expected_authorization=nauth_id, next_scratch=dest)["reason_code"] == "TARGET_NESTED_IN_NATIVE_SCRATCH"
+    assert runs == []
+    # exactly once: the authorized bytes run, a concurrent call inside that run meets the claim, and it cold-verifies
+    inner = []
+
+    def concurrent(*args):
+        runs.append(args)
+        inner.append(go())
+        return real_run(*args)
+    monkeypatch.setattr(B4, "run", concurrent)
+    res = go()
+    monkeypatch.setattr(B4, "run", counted)
     assert res["status"] == "RECOVERED" and res["action"] == "DISTINCT_NEXT_CYCLE" and res["authorization_id"] == auth_id
+    assert inner == [{"status": "STOPPED", "reason_code": "NEXT_CYCLE_ALREADY_CLAIMED"}] and len(runs) == 1
+    assert runs[0][0] != nxt and runs[0][1] != root and not Path(runs[0][1]).exists()  # a private copy, then removed
     assert res["distinct"]["shared_ids"] == 0 and res["distinct"]["new_forecasts"] == res["distinct"]["new_samples"] == 0
-    assert res["distinct"]["next_campaign_id"] != campaign
-    assert B4T._verify((tmp_path / "next").resolve())["status"] == "VERIFIED"
+    assert B4T._verify(dest)["receipt_id"] == res["receipt_id"]
+    core = B4T._receipt(dest)["core"]
+    assert (core["plan_id"], core["campaign_id"]) == (grant["next_plan_id"], grant["next_campaign_id"])
+    assert BI._plan_ids(_jread(dest / "plan.json")) == set(grant["next_ids"])
+    assert set(core["new_activity"].values()) == {0}  # natively recorded: no forecast, sample, model or provider call
+    claimed = _jread(claim)
+    assert claimed["authorization_id"] == auth_id and claimed["next_campaign_id"] == grant["next_campaign_id"]
+    assert all(claimed[k] == grant[k] for k in grant if k not in ("schema_id", "authorizer", "fixture"))
+    claim_bytes, next_tree = claim.read_bytes(), _tree(dest)
+    # replay: the same target, the same target once emptied, another destination, a fresh grant - never a second run
+    gone = (tmp_path / "moved").resolve()
+    again = lambda **kw: go(**kw) == {"status": "STOPPED", "reason_code": "NEXT_CYCLE_ALREADY_CLAIMED"}  # noqa: E731
+    assert again() and again(next_scratch=(tmp_path / "next-3").resolve())
+    dest.rename(gone)
+    assert again()
+    other, other_id = _authorization(tmp_path, record, torn, nxt, root, (tmp_path / "next-4").resolve())
+    assert again(authorization=other, expected_authorization=other_id, next_scratch=(tmp_path / "next-4").resolve())
+    gone.rename(dest)
+    assert len(runs) == 1 and claim.read_bytes() == claim_bytes and _tree(dest) == next_tree
     assert _tree(torn) == torn_tree  # the torn evidence stays exactly as found
+    # ambiguous interruption after the claim: a clean unwinding and a real hard kill at the native seam both stay claimed
+    def interrupted(*_args):
+        raise _Interrupt()
+    for name in ("unwound", "killed"):
+        base = tmp_path / ("claim-" + name)
+        base.mkdir()
+        target = (base / "scratch").resolve()
+        shutil.copytree(torn, target)
+        cgot, crecord = _inspect(target, "B4", out / (name + ".json"))
+        cdest = (base / "next").resolve()
+        cauth, cauth_id = _authorization(base, crecord, target, nxt, root, cdest)
+        if name == "unwound":
+            with monkeypatch.context() as patch:
+                patch.setattr(B4, "run", interrupted)
+                with pytest.raises(_Interrupt):
+                    _recover(target, "B4", out / "unwound.json", cgot, manifest=nxt, evidence=root, authorization=cauth,
+                             expected_authorization=cauth_id, next_scratch=cdest)
+        else:
+            assert subprocess.run([sys.executable, "-B", "-c", _CLAIM_CHILD, *map(str, (
+                target, out / "killed.json", cgot["inspection_id"], nxt, root, cauth, cauth_id, cdest))], cwd=REPO_ROOT,
+                env=_env(), capture_output=True, timeout=900).returncode == 9
+        assert (base / ("scratch" + CLI.CLAIM_SUFFIX)).exists() and not cdest.exists()
+        assert _recover(target, "B4", out / (name + ".json"), cgot, manifest=nxt, evidence=root, authorization=cauth,
+                        expected_authorization=cauth_id, next_scratch=cdest) == {
+            "status": "STOPPED", "reason_code": "NEXT_CYCLE_ALREADY_CLAIMED"}, name
+        assert len(runs) == 1 and _tree(target) == torn_tree and not cdest.exists()
+    monkeypatch.setattr(B4, "run", real_run)
 
     sealed = sealed_a9(request)
     pos = b5a(request)
@@ -736,7 +973,7 @@ def test_native_interruption_recovery_and_distinct_continuation(tmp_path, reques
 # ------------------------------------------------------------------ R010
 
 
-def test_native_replay_and_compatibility(tmp_path, request):
+def test_native_replay_and_compatibility(tmp_path, request, monkeypatch):
     # every native source this WP consumes is byte-identical to merged main and never imports the A9 runner
     for rel in NATIVE_SOURCES:
         assert (REPO_ROOT / rel).read_bytes().replace(b"\r\n", b"\n") == _git("show", BASE_COMMIT + ":" + rel), rel
@@ -751,9 +988,11 @@ def test_native_replay_and_compatibility(tmp_path, request):
     before = _tree(scratch)
     out = (tmp_path / "out").resolve()
     out.mkdir()
-    _inspect(scratch, "B4", out / "i.json")
-    got = CLI.run_safe(_args(command="export", b4_scratch=[scratch], a9_scratch=None, intake=None, expected_intake=None,
-                             inspection=[out / "i.json"], release_head=engineering()["release"], out=out / "p.json"))
+    seen, _ = _inspect(scratch, "B4", out / "i.json")
+    got = CLI.run_safe(_args(command="export", b4_scratch=[scratch], expected_b4_receipt=[first["receipt_id"]],
+                             a9_scratch=None, expected_a9_receipt=None, intake=None, expected_intake=None,
+                             inspection=[out / "i.json"], expected_inspection=[seen["inspection_id"]],
+                             inspection_target=[scratch], release_head=engineering()["release"], out=out / "p.json"))
     assert got["status"] == "EXPORTED" and got["network_attempts"] == 0
     assert _tree(scratch) == before and B4T._verify(scratch)["receipt_id"] == first["receipt_id"]
     projection = _jread(out / "p.json")
@@ -775,17 +1014,47 @@ def test_native_replay_and_compatibility(tmp_path, request):
     intake = (tmp_path / "intake.json").resolve()
     assert CLI.run_safe(_args(command="intake", a9_scratch=sealed["scratch"], expected_receipt=receipt["receipt_id"],
                               expected_proposal=sealed["result"]["proposal_id"], out=intake))["status"] == "INTAKE_RECORDED"
-    export = lambda expected, name: CLI.run_safe(_args(  # noqa: E731
-        command="export", b4_scratch=[b4_dir], a9_scratch=sealed["scratch"], intake=intake, expected_intake=expected,
-        inspection=[], release_head=engineering()["release"], out=(tmp_path / name).resolve()))
+    # one actual hard-killed, torn native B4 scratch: its native classification enters the same real export
+    manifest, root, torn = B4T._campaign(tmp_path / "torn", [(None, "B2", B4T.FAKE_B2, "FULL_SHARED_CASE")])
+    assert _kill("torn", 2, manifest, root, torn) == 9
+    os.unlink(torn / B4.LOCK)
+    torn_tree = _tree(torn)
+    tgot, trecord = _inspect(torn, "B4", tmp_path / "out" / "torn.json")
+    export = lambda expected, name, **kw: CLI.run_safe(_args(**dict(dict(  # noqa: E731
+        command="export", b4_scratch=[b4_dir], expected_b4_receipt=[b4_receipt["receipt_id"]],
+        a9_scratch=sealed["scratch"], expected_a9_receipt=receipt["receipt_id"], intake=intake, expected_intake=expected,
+        inspection=[out / "torn.json"], expected_inspection=[tgot["inspection_id"]], inspection_target=[torn],
+        release_head=engineering()["release"], out=(tmp_path / name).resolve()), **kw)))
     assert export(BI.ident("intake", {}), "foreign.json") == {"status": "STOPPED", "reason_code": "INTAKE_MISMATCH"}
     assert not (tmp_path / "foreign.json").exists()
-    got = export(_jread(intake)["intake_id"], "proj.json")
+    # F1: wrong expected ids, then swaps after the real verify (root A9) and during the export (nested B5-A)
+    good = _jread(intake)["intake_id"]
+    assert export(good, "x.json", expected_a9_receipt=BI.ident("receipt", {}))["reason_code"] == "A9_RECEIPT_ID_MISMATCH"
+    assert export(good, "x.json", expected_b4_receipt=[LRT.FAKE_B4])["reason_code"] == "B4_RECEIPT_ID_MISMATCH"
+    for name, owner, seam, where, finalize in (
+            ("root", CLI, "verify", "", BI.finalize), ("nested", BI, "build_projection", "inputs/b5a", LR.finalize)):
+        target = (tmp_path / ("swap-" + name)).resolve()
+        shutil.copytree(sealed["scratch"], target)
+        monkeypatch.setattr(owner, seam, _after(getattr(owner, seam), lambda: _forged(target / where, finalize, rehash=True)))  # noqa: B023
+        got = export(good, "x.json", a9_scratch=target)
+        monkeypatch.undo()
+        assert got == {"status": "STOPPED", "reason_code": "EVIDENCE_CHANGED_AFTER_CAPTURE"}, name
+    assert not (tmp_path / "x.json").exists()
+    got = export(good, "proj.json")
     assert got["status"] == "EXPORTED", got
     projection = _jread(tmp_path / "proj.json")
     assert projection["lineage"] == {"b4_receipt_ids": [b4_receipt["receipt_id"]],
                                      "b5a_receipt_id": b5a_receipt["receipt_id"], "a9_receipt_id": receipt["receipt_id"],
                                      "intake_id": _jread(intake)["intake_id"]}
+    assert projection["recovery"] == [{"inspection_id": trecord["inspection_id"], "kind": "B4",
+                                       "classification": "TORN_UNCERTAIN", "allowed_next": "DISTINCT_NEXT_CYCLE_ONLY",
+                                       "lock_present": False}] and _tree(torn) == torn_tree
+    # the served loader reads exactly these bytes; every malformed leaf (the proposal included) is one closed refusal
+    data = (tmp_path / "proj.json").read_bytes()
+    assert AGENT_OPS.load_projection((tmp_path / "proj.json").resolve(), got["projection_sha256"])["projection"] == projection
+    for bad in OPST.malformed(data):
+        with pytest.raises(AGENT_OPS.AgentOpsUnavailable):
+            AGENT_OPS.validate_projection(bad)
     a8, a9 = projection["cases"][0]["roles"][7], projection["cases"][0]["roles"][8]
     assert (a8["state"], a8["overlay"]["kind"]) == ("SKIPPED", "A8_SUCCESSOR_B5A")  # linked, never recounted
     assert (a9["state"], a9["overlay"]["status"]) == ("SKIPPED", "PENDING_SIDE27_REVIEW")

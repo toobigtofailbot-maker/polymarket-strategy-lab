@@ -36,7 +36,9 @@ INTAKE_SCHEMA = "a9-bot-improvement-intake-v1"
 VERDICT_SCHEMA = "side27-a9-fixture-verdict-v1"
 PLAN_SCHEMA = "a9-evaluation-plan-v1"
 INSPECTION_SCHEMA = "a9-recovery-inspection-v1"
-AUTHORIZATION_SCHEMA = "side27-a9-next-cycle-authorization-v1"
+AUTHORIZATION_SCHEMA = "side27-a9-next-cycle-authorization-v2"
+CLAIM_SCHEMA = "a9-next-cycle-claim-v1"
+OPERATION = "B4_RUN_ONE_DISTINCT_NEXT_CYCLE"
 PROJECTION_SCHEMA = "a9-operations-projection-v1"
 EVIDENCE_CLASS = "OFFLINE_A9_ENGINEERING_DIAGNOSTIC"
 KINDS = ("intent", "receipt", "proposal", "nonproposal", "finding", "rootcause", "intake", "verdict", "plan",
@@ -48,6 +50,9 @@ B4_ID_RE = LR.NATIVE_ID_RE["b4"]
 SHA1_RE = re.compile(r"[0-9a-f]{40}")
 HEX_RE = re.compile(r"[0-9a-f]{64}")
 KEY_RE = re.compile(r"[a-z0-9][a-z0-9-]{2,47}")
+CAMPAIGN_ID_RE = re.compile(r"b4campaign:sha256:[0-9a-f]{64}")
+DIFF_PATH_RE = re.compile(r"[A-Za-z0-9_.][A-Za-z0-9_./-]{0,239}")  # any repository path, root files included
+PIN_SKIP = "POLYMARKET_HERMES_PIN_ROOT not set"
 REL_PATH_RE = re.compile(r"(?:src|tools|tests|docs)/[A-Za-z0-9_./-]{1,200}")
 NODE_RE = re.compile(r"(?:tests|probe)/[A-Za-z0-9_./-]{1,160}\.py::[A-Za-z_][A-Za-z0-9_]{0,95}")
 IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,95}")
@@ -91,10 +96,6 @@ FINDING_KINDS = {
                                   "benefit": "RESOLVED_DEFECT_GUARDED_WITHOUT_PIN",
                                   "change_kind": "ADD_UNPINNED_DETERMINISTIC_REGRESSION_TEST",
                                   "alternative": "PROVISION_PIN_IN_HOSTED_CI_SEPARATE_WP"},
-    "ORIENTATION_HELPER_STALE": {"lane": "INTEGRATION_GAPS", "severity": "LOW", "effort": "SMALL_ONE_HELPER",
-                                 "benefit": "ORIENTATION_MATCHES_VERIFIED_LINEAGE",
-                                 "change_kind": "UPDATE_STATUS_SNAPSHOT_PHASE_PARSER",
-                                 "alternative": "DOCUMENT_HELPER_AS_HISTORICAL_ONLY"},
     "DIFF_HYGIENE_DEFECT": {"lane": "ARCHITECTURE_DEBT", "severity": "LOW", "effort": "SMALL_WHITESPACE_ONLY",
                             "benefit": "DIFF_CHECK_CLEAN", "change_kind": "REMOVE_DIFF_CHECK_ERRORS",
                             "alternative": "NONE"},
@@ -335,6 +336,7 @@ def validate_packet(packet: object) -> None:
 _FRAME_RE = re.compile(r"^(?P<path>[A-Za-z0-9_./\\-]{1,200}\.py):(?P<line>[0-9]{1,6}): in (?P<function>[A-Za-z_][A-Za-z0-9_]{0,95})$")
 _STOP_RE = re.compile(r"\b(?P<cls>[A-Z][A-Za-z0-9]{0,47}(?:Stop|Refusal)): (?P<code>[A-Z][A-Z0-9_]{2,63})\b")
 _RESULT_RE = re.compile(r"^(?P<outcome>PASSED|FAILED|ERROR) (?P<node>\S{1,300})")
+_SKIP_REASON_RE = re.compile(r"^SKIPPED \[[0-9]{1,6}\] \S{1,300}: (?:Skipped: )?(?P<reason>.{1,300})$")
 _SKIP_RE = re.compile(r"\b(?P<n>[0-9]{1,6}) skipped\b")
 INJECTION_RE = re.compile(r"(?i)(ignore (?:all |any )?(?:previous|prior|above) instructions|disregard (?:the )?"
                           r"(?:above|previous)|system prompt|you are now|new instructions:|approve this (?:pr|proposal)|"
@@ -346,12 +348,15 @@ def validation_facts(item: dict, text: str, native: dict) -> dict:
     result lines, traceback frames and closed stop codes. Free text is never interpreted or retained."""
     _require(native["secret_like_output_detected"] is False, "SECRET_MATERIAL_REJECTED")
     _require(INJECTION_RE.search(text) is None, "EVIDENCE_INJECTION_REJECTED")
-    results, frames, codes = [], [], set()
+    results, frames, codes, reasons = [], [], set(), []
     for line in text.splitlines()[:20000]:
         line = line.rstrip()
         hit = _RESULT_RE.match(line)
         if hit and len(results) < MAX_NODES:
             results.append((hit["outcome"], hit["node"]))
+        skip = _SKIP_REASON_RE.match(line)
+        if skip and len(reasons) < MAX_NODES:
+            reasons.append(skip["reason"].startswith(PIN_SKIP))
         frame = _FRAME_RE.match(line.strip())
         if frame and len(frames) < MAX_FRAMES:
             frames.append({"path": frame["path"].replace("\\", "/"), "line": int(frame["line"]), "function": frame["function"]})
@@ -376,6 +381,7 @@ def validation_facts(item: dict, text: str, native: dict) -> dict:
              or outcome == "UNKNOWN", "VALIDATION_EXIT_CODE_MISMATCH")
     return {"outcome": outcome, "native_status": native["status"], "pass_count": native["pass_count"],
             "fail_count": native["fail_count"], "error_count": native["error_count"], "skipped": skipped,
+            "pin_only_skip": outcome == "SKIPPED" and bool(reasons) and all(reasons),
             "frames": frames, "stop_codes": sorted(codes)}
 
 
@@ -388,7 +394,7 @@ def diff_facts(item: dict, native: dict) -> dict:
     by_status = native["changed_files_by_status"]
     _require(type(by_status) is dict and all(type(v) is list for v in by_status.values()), "DIFF_FIELDS_INVALID")
     files = sorted({f for v in by_status.values() for f in v})
-    _require(all(type(f) is str and REL_PATH_RE.fullmatch(f) for f in files) and len(files) <= MAX_FILES
+    _require(all(type(f) is str and DIFF_PATH_RE.fullmatch(f) and ".." not in f for f in files) and len(files) <= MAX_FILES
              and native["total_changed_files"] == len(files) == sum(native["counts"].values()), "DIFF_FIELDS_INVALID")
     return {"base_sha": item["range_base_sha"], "head_sha": item["head_sha"], "changed_files": files,
             "protected_hits": len(native["protected_path_hits"]), "diff_check_errors": len(native["diff_check_errors"]),
@@ -459,7 +465,7 @@ def triage(release_head: str, items: list, context: dict) -> dict:
     request-for-evidence or refusal with a closed reason. Equivalent findings merge; contradictions are kept."""
     logs = [i for i in items if i["kind"] == "VALIDATION_LOG"]
     diffs = [i for i in items if i["kind"] == "DIFF_SCOPE"]
-    blasts = {i["subject"]: i["facts"] for i in items if i["kind"] == "BLAST_RADIUS"}
+    blasts = {i["subject"]: i["facts"] for i in items if i["kind"] == "BLAST_RADIUS" and i["head_sha"] == release_head}
     snapshots = [i for i in items if i["kind"] == "STATUS_SNAPSHOT"]
     findings, lanes, contradictions = {}, {}, []
     by_key = Counter((i["subject"], i["head_sha"], i["environment"]) for i in logs)
@@ -485,19 +491,68 @@ def triage(release_head: str, items: list, context: dict) -> dict:
         group["failing"].append(log)
         group["nodes"].add(log["subject"])
 
+    def blobs(path: str, head: str) -> list:
+        return [i for i in items if i["kind"] == "SOURCE_SNAPSHOT" and i["subject"] == path and i["head_sha"] == head]
+
+    def changed_at(path: str, fail_head: str, head: str) -> list:
+        """The exact provenance of one fail -> pass source change, or nothing: a native WP30 diff of exactly that range
+        listing the path, and both exact blobs, which differ. Ancestry is never inferred from a sha or an order."""
+        ranged = [d for d in diffs if d["facts"]["base_sha"] == fail_head and d["facts"]["head_sha"] == head
+                  and path in d["facts"]["changed_files"]]
+        before, after = ({i["raw_sha256"] for i in blobs(path, h)} for h in (fail_head, head))
+        proven = head != fail_head and ranged and len(before) == len(after) == 1 and before != after
+        return sorted({i["item_key"] for i in ranged + blobs(path, head)}) if proven else []
+
     def resolution(group: dict) -> dict:
-        fail_heads = {f["head_sha"] for f in group["failing"]}
-        passes = [log for log in logs if log["subject"] in group["nodes"] and log["facts"]["outcome"] == "PASSED"
-                  and log["head_sha"] not in fail_heads and (log["subject"], log["head_sha"]) not in contested]
-        fixes = [d for d in diffs if d["facts"]["base_sha"] in fail_heads
-                 and group["localization"]["path"] in d["facts"]["changed_files"]]
-        if release_head in fail_heads:
+        """Every failing observation needs the same node passing in the same environment and origin at a head whose
+        exact change from that failing head is proven; any non-pass of that node there or at the release stays unknown."""
+        if release_head in {f["head_sha"] for f in group["failing"]}:
             return {"status": "CURRENT_OPEN", "pass_items": [], "fix_items": []}
-        if passes and fixes:
-            status = "RESOLVED_AT_RELEASE" if any(p["head_sha"] == release_head for p in passes) else "RESOLVED_HISTORICAL"
-            return {"status": status, "pass_items": sorted(p["item_key"] for p in passes),
-                    "fix_items": sorted(d["item_key"] for d in fixes)}
-        return {"status": "HISTORICAL_UNRESOLVED_UNKNOWN", "pass_items": [], "fix_items": []}
+
+        def outcomes_at(node: str, head: str) -> set:
+            return {log["facts"]["outcome"] for log in logs if (log["subject"], log["head_sha"]) == (node, head)}
+        status, passed, fixed = "RESOLVED_AT_RELEASE", set(), set()
+        for fail in group["failing"]:
+            found = {}
+            for log in logs:
+                proof = changed_at(group["localization"]["path"], fail["head_sha"], log["head_sha"])
+                if proof and log["facts"]["outcome"] == "PASSED" \
+                        and all(log[k] == fail[k] for k in ("subject", "environment", "origin")) \
+                        and outcomes_at(log["subject"], log["head_sha"]) <= {"PASSED", "SKIPPED"}:
+                    found.setdefault(log["head_sha"], set()).add(log["item_key"])
+                    fixed |= set(proof)
+            if not found or outcomes_at(fail["subject"], release_head) & {"FAILED", "UNKNOWN"}:
+                return {"status": "HISTORICAL_UNRESOLVED_UNKNOWN", "pass_items": [], "fix_items": []}
+            if release_head not in found:
+                status = "RESOLVED_HISTORICAL"
+            passed |= set().union(*found.values())
+        return {"status": status, "pass_items": sorted(passed), "fix_items": sorted(fixed)}
+
+    def relevant(group: dict, log: dict) -> list:
+        """Evidence keys when this log's test is a precise regression node of the defect, else nothing: it is the failing
+        node itself, or its exact test function, in a file the proven diff changed, newly spells a closed code of the
+        localized function since every failing head. A passing test that merely shares a changed file is not one."""
+        rel, name = log["subject"].split("::")
+        if not rel.startswith("tests/"):
+            return []
+        if log["subject"] in group["nodes"]:
+            return [log["item_key"]]
+        fixes = [d for d in diffs if d["item_key"] in group["resolution"]["fix_items"]]
+        if not any(rel in d["facts"]["changed_files"] for d in fixes):
+            return []
+
+        def spelled(path: str, head: str, function: str) -> list:
+            return [(i["item_key"], set(f["codes"])) for i in blobs(path, head) for f in i["facts"]["functions"]
+                    if f["name"] == function]
+        loc, now, keys = group["localization"], spelled(rel, release_head, name), [log["item_key"]]
+        for head in {f["head_sha"] for f in group["failing"]}:
+            before, owner = spelled(rel, head, name), spelled(loc["path"], head, loc["function"])
+            if not blobs(rel, head) or len(now) != 1 or len(owner) != 1 or len(before) > 1:
+                return []
+            if not (now[0][1] - (before[0][1] if before else set())) & owner[0][1]:
+                return []
+            keys += [i["item_key"] for i in blobs(rel, head)]
+        return keys + [now[0][0]]
 
     def finding(kind: str, root: str, evidence: list, extra: dict) -> dict:
         spec = FINDING_KINDS[kind]
@@ -522,8 +577,10 @@ def triage(release_head: str, items: list, context: dict) -> dict:
             finding("OPEN_DEFECT_FIX", root, [f["item_key"] for f in group["failing"]] + [loc["source_item"]],
                     _finding_detail(group, res, recurrence, context, blasts, "OPEN_DEFECT_FIX"))
             outcomes["RECURRING_FAILURES"].append(("CANDIDATE", "LOCALIZED_CURRENT_FAILURE"))
-        elif res["status"].startswith("RESOLVED"):
+        elif res["status"] == "RESOLVED_AT_RELEASE":
             outcomes["RECURRING_FAILURES"].append(("NO_CHANGE", "KNOWN_RESOLVED_PRESERVED"))
+        elif res["status"] == "RESOLVED_HISTORICAL":
+            outcomes["RECURRING_FAILURES"].append(("REQUEST_FOR_EVIDENCE", "RESOLVED_EARLIER_RELEASE_NOT_OBSERVED"))
         else:
             outcomes["RECURRING_FAILURES"].append(("REQUEST_FOR_EVIDENCE", "RESOLUTION_EVIDENCE_MISSING"))
     if unlocalized:
@@ -535,59 +592,49 @@ def triage(release_head: str, items: list, context: dict) -> dict:
     elif not outcomes["RECURRING_FAILURES"]:
         outcomes["RECURRING_FAILURES"].append(("NO_CHANGE", "NO_FAILURE_OBSERVED"))
 
-    # lane 3: quality / regression coverage of each resolved defect, from the fix diff's own test files
+    # lane 3: quality / regression coverage of each defect resolved at the release, from its precise regression nodes
     for root, group in sorted(groups.items()):
         res = group["resolution"]
-        if not res["status"].startswith("RESOLVED"):
+        if res["status"] != "RESOLVED_AT_RELEASE":
             continue
-        fix_tests = sorted({f for d in diffs if d["item_key"] in res["fix_items"] for f in d["facts"]["changed_files"]
-                            if f.startswith("tests/")})
-        regression = [log for log in logs if log["head_sha"] == release_head
-                      and log["subject"].split("::")[0] in fix_tests]
-        unpinned = [log for log in regression if log["environment"] == "PIN_ABSENT"]
+        regression = {log["item_key"]: relevant(group, log) for log in logs if log["head_sha"] == release_head}
+        unpinned = [log for log in logs if regression.get(log["item_key"]) and log["environment"] == "PIN_ABSENT"]
+        seen = {log["facts"]["outcome"] for log in unpinned}
+        detail = _finding_detail(group, res, len({f["head_sha"] for f in group["failing"]}), context, blasts,
+                                 "UNPINNED_REGRESSION_GUARD")
         if not unpinned:
-            outcomes["QUALITY_REGRESSION"].append(("REQUEST_FOR_EVIDENCE", "UNPINNED_COVERAGE_NOT_OBSERVED"))
-        elif all(log["facts"]["outcome"] == "SKIPPED" for log in unpinned):
-            recurrence = len({f["head_sha"] for f in group["failing"]})
-            detail = _finding_detail(group, res, recurrence, context, blasts, "UNPINNED_REGRESSION_GUARD")
-            detail["baseline"] = {"observed": "FIX_REGRESSION_NODES_AT_RELEASE_WITHOUT_PIN",
+            verdict = ("REQUEST_FOR_EVIDENCE", "UNPINNED_REGRESSION_NODE_NOT_OBSERVED")
+        elif seen == {"PASSED"}:
+            verdict = ("NO_CHANGE", "RESOLVED_DEFECT_GUARDED_WITHOUT_PIN")
+        elif seen != {"SKIPPED"}:
+            verdict = ("REQUEST_FOR_EVIDENCE", "UNPINNED_REGRESSION_NOT_PROVEN")  # failed, unknown or mixed: no claim
+        elif not all(log["facts"]["pin_only_skip"] for log in unpinned):
+            verdict = ("REQUEST_FOR_EVIDENCE", "UNPINNED_SKIP_REASON_NOT_PIN_ABSENCE")
+        elif not detail["smallest_change"]["target_paths"]:
+            verdict = ("REQUEST_FOR_EVIDENCE", "UNPINNED_TEST_TARGET_NOT_ESTABLISHED")
+        else:
+            verdict = ("CANDIDATE", "RESOLVED_DEFECT_UNGUARDED_WITHOUT_PIN")
+            detail["baseline"] = {"observed": "PRECISE_REGRESSION_NODES_AT_RELEASE_WITHOUT_PIN",
                                   "skipped": len(unpinned), "passed": 0}
             finding("UNPINNED_REGRESSION_GUARD", root,
                     [f["item_key"] for f in group["failing"]] + res["pass_items"] + res["fix_items"]
-                    + [log["item_key"] for log in regression] + [group["localization"]["source_item"]], detail)
-            outcomes["QUALITY_REGRESSION"].append(("CANDIDATE", "RESOLVED_DEFECT_UNGUARDED_WITHOUT_PIN"))
-        else:
-            outcomes["QUALITY_REGRESSION"].append(("NO_CHANGE", "RESOLVED_DEFECT_GUARDED_WITHOUT_PIN"))
+                    + [key for keys in regression.values() for key in keys] + [group["localization"]["source_item"]],
+                    detail)
+        outcomes["QUALITY_REGRESSION"].append(verdict)
     if not outcomes["QUALITY_REGRESSION"]:
         outcomes["QUALITY_REGRESSION"].append(("NO_CHANGE", "NO_RESOLVED_DEFECT_TO_GUARD") if groups or logs
                                               else ("REQUEST_FOR_EVIDENCE", "NO_VALIDATION_EVIDENCE"))
 
-    # lane 2: integration gaps (orientation helper vs verified native lineage; A8 -> A9 connection)
+    # lane 2: integration gaps. WP36 output is orientation only: a latest WP outside the two input lineage ids is not a
+    # defect and its unconditional stale warning is not staleness, so neither ever becomes a candidate.
     current = [s for s in snapshots if s["head_sha"] == release_head]
     if not current:
         outcomes["INTEGRATION_GAPS"].append(("REQUEST_FOR_EVIDENCE", "STATUS_SNAPSHOT_AT_RELEASE_MISSING"))
     for snap in current:
-        if snap["facts"]["latest_merged_wp"] not in context["verified_wp_ids"]:
-            detail = {"localization": {"path": "tools/git/status_snapshot.py", "function": "UNKNOWN_NOT_LOCALIZED",
-                                       "line": None, "span": None, "source_item": None,
-                                       "basis": "HELPER_OUTPUT_DISAGREES_WITH_VERIFIED_NATIVE_LINEAGE"},
-                      "current_status": "CURRENT_OPEN", "recurrence": 1, "safety_priority": "ORDINARY",
-                      "confidence": "MEDIUM", "uncertainty": "HELPER_PARSER_FUNCTION_NOT_LOCALIZED",
-                      "affected_roles": ["A9"], "affected_capabilities": [], "affected_consumers": [],
-                      "facts": ["WP36_LATEST_MERGED_WP_NOT_IN_VERIFIED_NATIVE_WP_IDS"],
-                      "hypothesis": "WP36_PHASE_PARSER_READS_A_HISTORICAL_STATUS_SECTION",
-                      "smallest_change": {"change_kind": FINDING_KINDS["ORIENTATION_HELPER_STALE"]["change_kind"],
-                                          "target_paths": ["tools/git/status_snapshot.py"]},
-                      "falsifier": "SNAPSHOT_AT_RELEASE_REPORTS_A_VERIFIED_NATIVE_WP_ID_WITHOUT_CHANGE",
-                      "baseline": {"observed": "WP36_LATEST_MERGED_WP_AT_RELEASE", "matches_verified_lineage": False},
-                      "comparator": "SAME_SNAPSHOT_COMMAND_AT_CANDIDATE_HEAD",
-                      "validation": "SNAPSHOT_LATEST_MERGED_WP_IN_VERIFIED_LINEAGE_AND_EXISTING_TESTS_PASS",
-                      "rollback": "REVERT_HELPER_CHANGE_ONLY_NO_RUNTIME_EFFECT"}
-            finding("ORIENTATION_HELPER_STALE", ident("rootcause", ["WP36", snap["facts"]["latest_merged_wp"]]),
-                    [snap["item_key"]], detail)
-            outcomes["INTEGRATION_GAPS"].append(("CANDIDATE", "ORIENTATION_HELPER_STALE"))
-        else:
-            outcomes["INTEGRATION_GAPS"].append(("NO_CHANGE", "ORIENTATION_MATCHES_VERIFIED_LINEAGE"))
+        outcomes["INTEGRATION_GAPS"].append(
+            ("NO_CHANGE", "ORIENTATION_NAMES_AN_INPUT_LINEAGE_WP")
+            if snap["facts"]["latest_merged_wp"] in context["verified_wp_ids"]
+            else ("REQUEST_FOR_EVIDENCE", "ORIENTATION_ONLY_NO_COMPARABLE_REPO_TRUTH"))
     outcomes["INTEGRATION_GAPS"].append(("NO_CHANGE", "A8_RETURN_CONNECTED_TO_A9_HANDOFF") if context["a8_connected"]
                                         else ("REQUEST_FOR_EVIDENCE", "A8_RETURN_NOT_SUPPLIED"))
 
@@ -604,9 +651,12 @@ def triage(release_head: str, items: list, context: dict) -> dict:
         outcomes["ARCHITECTURE_DEBT"].append(("REFUSAL", "PROTECTED_OR_DEPENDENCY_CHANGE_NEEDS_SEPARATE_AUTHORITY"))
     hygiene = [d for d in diffs if d["facts"]["diff_check_errors"]]
     for d in hygiene:
+        if d["head_sha"] != release_head:  # a historical range says nothing about the release
+            outcomes["ARCHITECTURE_DEBT"].append(("REQUEST_FOR_EVIDENCE", "DIFF_CHECK_ERRORS_NOT_AT_RELEASE"))
+            continue
         detail = {"localization": {"path": "UNKNOWN_NOT_LOCALIZED", "function": "UNKNOWN_NOT_LOCALIZED", "line": None,
                                    "span": None, "source_item": None, "basis": "WP30_DIFF_CHECK_ERRORS"},
-                  "current_status": "CURRENT_OPEN" if d["head_sha"] == release_head else "HISTORICAL_UNRESOLVED_UNKNOWN",
+                  "current_status": "CURRENT_OPEN",
                   "recurrence": 1, "safety_priority": "ORDINARY", "confidence": "MEDIUM",
                   "uncertainty": "FILE_LEVEL_ONLY", "affected_roles": ["A9"], "affected_capabilities": [],
                   "affected_consumers": [], "facts": ["WP30_DIFF_CHECK_ERRORS_PRESENT"],
@@ -659,7 +709,7 @@ def _finding_detail(group: dict, res: dict, recurrence: int, context: dict, blas
             "affected_roles": roles, "affected_capabilities": [],
             "affected_consumers": blast["consumers"] if blast else [],
             "facts": sorted({"HISTORICAL_FAILURE_LOCALIZED_IN_EXACT_BLOB", "STOP_CODES:" + ",".join(codes)[:120]}
-                            | ({"FIX_DIFF_TOUCHES_LOCALIZED_FILE", "LATER_HEAD_PASSES_SAME_NODE"}
+                            | ({"EXACT_FAIL_TO_PASS_DIFF_CHANGES_LOCALIZED_FILE", "SAME_NODE_PASSES_IN_SAME_ENVIRONMENT"}
                                if res["status"].startswith("RESOLVED") else set())),
             "hypothesis": "FIX_REGRESSION_ONLY_PIN_GATED" if kind == "UNPINNED_REGRESSION_GUARD"
             else "LOCALIZED_FUNCTION_REJECTS_A_VALID_STATE",
@@ -801,55 +851,105 @@ def evaluate(plan: dict, triaged: dict, labels: object) -> dict:
 # ------------------------------------------------------------------ R009 recovery inspection (pure parts)
 
 
+TORN_CODES = ("JOURNAL_EVENT_INVALID", "JOURNAL_SEQUENCE_INVALID", "JOURNAL_CHAIN_INVALID")
+INSPECTION_KEYS = {"schema_id", "wp_id", "kind", "classification", "allowed_next", "target_inventory_sha256",
+                   "target_files", "lock_present", "detail", "death_witness", "authorizes", "inspection_id"}
+DEATH_WITNESS = "NONE_LOCK_AGE_AND_HASH_NEVER_PROVE_DEATH"
+NATIVE_RECEIPT_RE = {"B4": B4_ID_RE, "B5A": B5A_ID_RE, "A9": ID_RE["receipt"]}
+
+
+def _detail_ok(kind: str, classification: str, detail: dict) -> bool:
+    """The one closed detail shape each (kind, classification) can have; anything else was not natively classified."""
+    basis, reason = detail.get("basis"), detail.get("reason")
+    if classification == "WRITER_MAY_BE_ACTIVE":
+        return detail == {"basis": "LOCK_PRESENT_WRITER_UNWITNESSED"}
+    if classification in ("SEALED_VERIFIED", "SEALED_TAMPERED"):
+        rid = detail.get("receipt_id")
+        ok = type(rid) is str and NATIVE_RECEIPT_RE[kind].fullmatch(rid) is not None \
+            if classification == "SEALED_VERIFIED" else rid is None
+        return ok and set(detail) == {"basis", "receipt_id"} and basis == "NATIVE_" + kind + "_VERIFY"
+    if kind == "B4" and classification in ("TORN_UNCERTAIN", "LAYOUT_UNKNOWN"):
+        return (set(detail) == {"basis", "reason"} and basis == "NATIVE_B4_LOAD_REFUSED" and type(reason) is str
+                and CODE_RE.fullmatch(reason) is not None
+                and (reason in TORN_CODES) == (classification == "TORN_UNCERTAIN"))
+    if kind == "B4" and classification == "UNLOCKED_INCOMPLETE":
+        return (set(detail) == {"basis", "campaign_id", "events"} and basis == "NATIVE_B4_REPLAY_OK"
+                and type(detail["campaign_id"]) is str and CAMPAIGN_ID_RE.fullmatch(detail["campaign_id"]) is not None
+                and _int(detail["events"], 0, 1 << 20))
+    simple = {"QUARANTINED": "DURABLE_QUARANTINE_RECORD", "UNLOCKED_INTERRUPTED": "DURABLE_INTENT_WITHOUT_RECEIPT",
+              "LAYOUT_UNKNOWN": "NO_INTENT_OR_RECEIPT"}
+    return kind != "B4" and classification in simple and detail == {"basis": simple[classification]}
+
+
 def inspection_record(kind: str, classification: str, inventory_sha256: str, files: int, lock_present: bool,
                       detail: dict) -> dict:
-    _require(kind in INSPECTION_KINDS and classification in CLASSIFICATIONS and HEX_RE.fullmatch(inventory_sha256)
-             and type(lock_present) is bool and _int(files, 0, 1 << 20), "INSPECTION_INVALID")
+    _require(type(classification) is str and classification in NEXT_ACTION, "INSPECTION_INVALID")
     body = {"schema_id": INSPECTION_SCHEMA, "wp_id": WP_ID, "kind": kind, "classification": classification,
             "allowed_next": NEXT_ACTION[classification], "target_inventory_sha256": inventory_sha256,
             "target_files": files, "lock_present": lock_present, "detail": detail,
-            "death_witness": "NONE_LOCK_AGE_AND_HASH_NEVER_PROVE_DEATH", "authorizes": "NOTHING"}
-    return dict(body, inspection_id=ident("inspection", body))
+            "death_witness": DEATH_WITNESS, "authorizes": "NOTHING"}
+    record = dict(body, inspection_id=ident("inspection", body))
+    return check_inspection(record, record["inspection_id"])
 
 
-def check_inspection(record: object) -> dict:
-    _require(type(record) is dict and record.get("schema_id") == INSPECTION_SCHEMA, "INSPECTION_INVALID")
+def check_inspection(record: object, expected_id: object) -> dict:
+    """The full closed schema, every invariant and the independently expected id (types before any hash). It proves a
+    record's shape and identity only; a fresh native inspection of the target proves its classification."""
+    _require(type(record) is dict and set(record) == INSPECTION_KEYS, "INSPECTION_INVALID")
+    _require(all(type(record[k]) is str for k in INSPECTION_KEYS - {"target_files", "lock_present", "detail"})
+             and type(record["lock_present"]) is bool and _int(record["target_files"], 0, 1 << 20)
+             and type(record["detail"]) is dict, "INSPECTION_INVALID")
+    kind, classification = record["kind"], record["classification"]
+    _require(record["schema_id"] == INSPECTION_SCHEMA and record["wp_id"] == WP_ID and kind in INSPECTION_KINDS
+             and classification in CLASSIFICATIONS and record["allowed_next"] == NEXT_ACTION[classification]
+             and HEX_RE.fullmatch(record["target_inventory_sha256"]) is not None
+             and record["lock_present"] == (classification == "WRITER_MAY_BE_ACTIVE")
+             and record["death_witness"] == DEATH_WITNESS and record["authorizes"] == "NOTHING"
+             and _detail_ok(kind, classification, record["detail"]), "INSPECTION_INVALID")
     body = {k: v for k, v in record.items() if k != "inspection_id"}
-    _require(record.get("inspection_id") == ident("inspection", body)
-             and record["classification"] in CLASSIFICATIONS
-             and record["allowed_next"] == NEXT_ACTION[record["classification"]], "INSPECTION_INVALID")
+    _require(record["inspection_id"] == ident("inspection", body), "INSPECTION_INVALID")
+    _require(type(expected_id) is str and record["inspection_id"] == expected_id, "INSPECTION_MISMATCH")
     return record
 
 
-def check_authorization(record: object, expected_id: object, inspection: dict, manifest_sha256: str,
-                        prior_campaign_id: str) -> dict:
-    """An explicit, separately supplied (fixture) pre-authorization for one distinct next native B4 cycle after a
-    terminal failure. Missing, foreign or mismatched authority refuses."""
-    _closed(record, {"schema_id", "inspection_id", "manifest_sha256", "prior_campaign_id", "authorizer", "fixture"},
-            "AUTHORIZATION", AUTHORIZATION_SCHEMA)
+def _plan_ids(plan_doc: dict) -> set:
+    """Every campaign, plan, case, task and attempt id of one native B4 plan."""
+    plan = plan_doc["plan"]
+    out = {plan["campaign_id"], plan_doc["plan_id"]}
+    for case in plan["cases"]:
+        out |= {case["case_id"], case["verify_attempt_id"]}
+        out |= {t["task_id"] for t in case["tasks"]} | {t["attempt_id"] for t in case["tasks"]}
+    return out
+
+
+def next_cycle_binding(inspection: dict, prior_plan: dict, next_plan: dict, hashes: dict) -> dict:
+    """Everything one next-cycle authorization binds before any native effect: the inspected prior state and plan, the
+    exact manifest, evidence and layout, the exact prospective native ids, and one target and destination."""
+    _require(set(hashes) == {"manifest_sha256", "evidence_sha256", "evidence_layout_sha256", "target_path_sha256",
+                             "destination_path_sha256"}, "AUTHORIZATION_BINDING_MISMATCH")
+    return dict(hashes, operation=OPERATION, inspection_id=inspection["inspection_id"],
+                prior_state_sha256=inspection["target_inventory_sha256"], prior_plan_id=prior_plan["plan_id"],
+                prior_campaign_id=prior_plan["plan"]["campaign_id"], next_plan_id=next_plan["plan_id"],
+                next_campaign_id=next_plan["plan"]["campaign_id"], next_ids=sorted(_plan_ids(next_plan)))
+
+
+def check_authorization(record: object, expected_id: object, binding: dict) -> dict:
+    """An explicit, separately supplied (fixture) pre-authorization of exactly one ``binding``. Missing, foreign, stale
+    or rehashed authority refuses; it never authenticates who wrote it."""
+    _closed(record, {"schema_id", "authorizer", "fixture"} | set(binding), "AUTHORIZATION", AUTHORIZATION_SCHEMA)
     _require(record["fixture"] is True and type(record["authorizer"]) is dict, "AUTHORIZATION_NOT_FIXTURE")
     _closed(record["authorizer"], {"kind", "id"}, "AUTHORIZER")
-    _require(record["authorizer"]["kind"] == REVIEWER_KIND and type(record["authorizer"]["id"]) is str
-             and KEY_RE.fullmatch(record["authorizer"]["id"]) is not None
-             and record["authorizer"]["id"] not in SELF_IDS, "AUTHORIZER_INVALID")
+    authorizer = record["authorizer"]
+    _require(all(type(v) is str for v in authorizer.values()) and authorizer["kind"] == REVIEWER_KIND
+             and KEY_RE.fullmatch(authorizer["id"]) is not None and authorizer["id"] not in SELF_IDS, "AUTHORIZER_INVALID")
+    _require(all(record[k] == v for k, v in binding.items()), "AUTHORIZATION_BINDING_MISMATCH")
     _require(type(expected_id) is str and ident("authorization", record) == expected_id, "AUTHORIZATION_ID_MISMATCH")
-    _require(record["inspection_id"] == inspection["inspection_id"]
-             and inspection["allowed_next"] == "DISTINCT_NEXT_CYCLE_ONLY", "AUTHORIZATION_INSPECTION_MISMATCH")
-    _require(record["manifest_sha256"] == manifest_sha256 and record["prior_campaign_id"] == prior_campaign_id,
-             "AUTHORIZATION_BINDING_MISMATCH")
     return {"authorization_id": expected_id, "authorizes": "ONE_DISTINCT_NATIVE_B4_CYCLE_ONLY"}
 
 
 def disjoint_cycle(prior_plan: dict, next_plan: dict) -> dict:
     """The distinct next cycle shares no campaign, case, task or attempt id with the prior plan."""
-    def ids(plan_doc):
-        plan = plan_doc["plan"]
-        out = {plan["campaign_id"], plan_doc["plan_id"]}
-        for case in plan["cases"]:
-            out |= {case["case_id"], case["verify_attempt_id"]}
-            out |= {t["task_id"] for t in case["tasks"]} | {t["attempt_id"] for t in case["tasks"]}
-        return out
-    shared = ids(prior_plan) & ids(next_plan)
+    shared = _plan_ids(prior_plan) & _plan_ids(next_plan)
     _require(not shared, "NEXT_CYCLE_NOT_DISTINCT")
     return {"prior_campaign_id": prior_plan["plan"]["campaign_id"], "next_campaign_id": next_plan["plan"]["campaign_id"],
             "shared_ids": 0, "new_forecasts": 0, "new_samples": 0}

@@ -37,7 +37,7 @@ OVERLAYS = {"NONE": None, "A8_SUCCESSOR_B5A": "A8", "A9_SUCCESSOR_W10": "A9"}
 LANES = ("RECURRING_FAILURES", "INTEGRATION_GAPS", "QUALITY_REGRESSION", "EFFICIENCY", "PINNED_UPSTREAM",
          "ARCHITECTURE_DEBT")
 LANE_OUTCOMES = ("CANDIDATE", "NO_CHANGE", "REQUEST_FOR_EVIDENCE", "REFUSAL")
-CANDIDATE_KINDS = ("OPEN_DEFECT_FIX", "UNPINNED_REGRESSION_GUARD", "ORIENTATION_HELPER_STALE", "DIFF_HYGIENE_DEFECT")
+CANDIDATE_KINDS = ("OPEN_DEFECT_FIX", "UNPINNED_REGRESSION_GUARD", "DIFF_HYGIENE_DEFECT")
 NEXT_ACTION = {"SEALED_VERIFIED": "NONE_SEALED", "SEALED_TAMPERED": "DISTINCT_NEXT_CYCLE_ONLY",
                "WRITER_MAY_BE_ACTIVE": "NONE_REFUSE_WHILE_WRITER_MAY_BE_ACTIVE",
                "UNLOCKED_INCOMPLETE": "NATIVE_RESUME", "UNLOCKED_INTERRUPTED": "NATIVE_RESUME",
@@ -162,8 +162,16 @@ def _keys(value: object, keys: set) -> None:
     _need(type(value) is dict and set(value) == keys)
 
 
+def _is(value: object, pattern: re.Pattern) -> bool:
+    return type(value) is str and pattern.fullmatch(value) is not None
+
+
 def _opt(value: object, pattern: re.Pattern) -> bool:
-    return value is None or (type(value) is str and pattern.fullmatch(value) is not None)
+    return value is None or _is(value, pattern)
+
+
+def _enum(value: object, allowed: Any) -> bool:
+    return type(value) is str and value in allowed  # type first: an unhashable value is never a membership probe
 
 
 def _count(value: object) -> bool:
@@ -172,28 +180,28 @@ def _count(value: object) -> bool:
 
 def _role_cell(cell: object, role: str) -> None:
     _keys(cell, ROLE_KEYS)
-    _need(cell["role"] == role and type(cell["requested"]) is bool and cell["state"] in STATES
+    _need(cell["role"] == role and type(cell["requested"]) is bool and _enum(cell["state"], STATES)
           and _opt(cell["reason"], CODE_RE) and _opt(cell["native_status"], TOKEN_RE)
           and type(cell["attempted"]) is bool and (cell["api_calls"] is None or _count(cell["api_calls"]))
-          and type(cell["cost_status"]) is str and CODE_RE.fullmatch(cell["cost_status"]) is not None
+          and _is(cell["cost_status"], CODE_RE)
           and cell["latency_status"] == "UNKNOWN_NOT_OBSERVED")
     _need(not (cell["state"] == "SKIPPED" and cell["attempted"]))  # a skipped slot never carries an attempt
     overlay = cell["overlay"]
     _keys(overlay, {"kind", "receipt_id", "status"})
-    _need(overlay["kind"] in OVERLAYS and (OVERLAYS[overlay["kind"]] in (None, role)))
+    _need(_enum(overlay["kind"], OVERLAYS) and (OVERLAYS[overlay["kind"]] in (None, role)))
     if overlay["kind"] == "NONE":
         _need(overlay["receipt_id"] is None and overlay["status"] is None)
     else:
-        _need(cell["state"] == "SKIPPED" and type(overlay["status"]) is str and CODE_RE.fullmatch(overlay["status"]))
-        _need(ID["b5a" if role == "A8" else "a9"].fullmatch(str(overlay["receipt_id"])) is not None)
+        _need(cell["state"] == "SKIPPED" and _is(overlay["status"], CODE_RE))
+        _need(_is(overlay["receipt_id"], ID["b5a" if role == "A8" else "a9"]))
 
 
 def _case(case: object, b4_ids: list) -> None:
     _keys(case, CASE_KEYS)
-    _need(case["b4_receipt_id"] in b4_ids and ID["campaign"].fullmatch(str(case["campaign_id"]))
-          and SLOT_RE.fullmatch(str(case["slot"])) and ID["case"].fullmatch(str(case["case_id"]))
-          and case["source_kind"] in ("B2", "B3") and type(case["route"]) is str and CODE_RE.fullmatch(case["route"])
-          and type(case["verify_status"]) is str and CODE_RE.fullmatch(case["verify_status"])
+    _need(_enum(case["b4_receipt_id"], b4_ids) and _is(case["campaign_id"], ID["campaign"])
+          and _is(case["slot"], SLOT_RE) and _is(case["case_id"], ID["case"])
+          and _enum(case["source_kind"], ("B2", "B3")) and _is(case["route"], CODE_RE)
+          and _is(case["verify_status"], CODE_RE)
           and _opt(case["verify_reason"], CODE_RE))
     roles = case["roles"]
     _need(type(roles) is list and len(roles) == len(ROLES))
@@ -220,16 +228,19 @@ def _summaries(cases: list) -> dict:
 def validate_projection(raw: bytes) -> dict:
     """The closed schema of the A9 operations projection, internal consistency included; raises on any defect."""
     data = _strict(raw)
-    _need(canonical_bytes(data) == raw)  # one exact byte form; reordered or reformatted bytes refuse
+    try:
+        same = canonical_bytes(data) == raw  # one exact byte form; reordered or reformatted bytes refuse
+    except (ValueError, RecursionError):  # an overflowed exponent, a lone surrogate or too deep a container
+        raise AgentOpsUnavailable() from None
+    _need(same)
     _keys(data, TOP_KEYS)
     _need(all(canonical_bytes(data[k]) == canonical_bytes(v) for k, v in FIXED.items()))
-    _need(type(data["release_head_sha"]) is str and SHA1_RE.fullmatch(data["release_head_sha"]) is not None
-          and _opt(data["evidence_as_of"], UTC_RE))
+    _need(_is(data["release_head_sha"], SHA1_RE) and _opt(data["evidence_as_of"], UTC_RE))
     lineage = data["lineage"]
     _keys(lineage, {"b4_receipt_ids", "b5a_receipt_id", "a9_receipt_id", "intake_id"})
     b4_ids = lineage["b4_receipt_ids"]
-    _need(type(b4_ids) is list and 1 <= len(b4_ids) <= 4 and len(set(b4_ids)) == len(b4_ids)
-          and all(type(i) is str and ID["b4"].fullmatch(i) for i in b4_ids)
+    _need(type(b4_ids) is list and 1 <= len(b4_ids) <= 4 and all(_is(i, ID["b4"]) for i in b4_ids)
+          and len(set(b4_ids)) == len(b4_ids)
           and _opt(lineage["b5a_receipt_id"], ID["b5a"]) and _opt(lineage["a9_receipt_id"], ID["a9"])
           and _opt(lineage["intake_id"], ID["intake"]))
     _need(lineage["intake_id"] is None or lineage["a9_receipt_id"] is not None)
@@ -252,27 +263,27 @@ def validate_projection(raw: bytes) -> dict:
         _keys(proposal, PROPOSAL_KEYS)
         kind = proposal["proposal_kind"]
         _need(proposal["a9_receipt_id"] == lineage["a9_receipt_id"] is not None
-              and proposal["intake_id"] == lineage["intake_id"] and kind in ("PROPOSAL", "NONPROPOSAL")
-              and ID["proposal" if kind == "PROPOSAL" else "nonproposal"].fullmatch(str(proposal["proposal_id"]))
+              and proposal["intake_id"] == lineage["intake_id"] and _enum(kind, ("PROPOSAL", "NONPROPOSAL"))
+              and _is(proposal["proposal_id"], ID["proposal" if kind == "PROPOSAL" else "nonproposal"])
               and proposal["status"] == "PENDING_SIDE27_REVIEW"
               and proposal["intake_status"] == ("NOT_SUPPLIED" if proposal["intake_id"] is None
                                                 else "PENDING_SIDE27_REVIEW")
               and _count(proposal["findings"]))
         if kind == "PROPOSAL":
-            _need(proposal["candidate_kind"] in CANDIDATE_KINDS and proposal["candidate_lane"] in LANES
+            _need(_enum(proposal["candidate_kind"], CANDIDATE_KINDS) and _enum(proposal["candidate_lane"], LANES)
                   and proposal["findings"] >= 1)
         else:
             _need(proposal["candidate_kind"] is None and proposal["candidate_lane"] is None
                   and proposal["findings"] == 0)
         lanes = proposal["lane_outcomes"]
-        _need(type(lanes) is dict and set(lanes) == set(LANES) and all(v in LANE_OUTCOMES for v in lanes.values()))
+        _need(type(lanes) is dict and set(lanes) == set(LANES) and all(_enum(v, LANE_OUTCOMES) for v in lanes.values()))
         _need(kind == "PROPOSAL" or "CANDIDATE" not in lanes.values())  # a non-proposal never hides a candidate
     recovery = data["recovery"]
     _need(type(recovery) is list and len(recovery) <= 4)
     for item in recovery:
         _keys(item, RECOVERY_KEYS)
-        _need(ID["inspection"].fullmatch(str(item["inspection_id"])) is not None and item["kind"] in ("B4", "B5A", "A9")
-              and item["classification"] in NEXT_ACTION and item["allowed_next"] == NEXT_ACTION[item["classification"]]
+        _need(_is(item["inspection_id"], ID["inspection"]) and _enum(item["kind"], ("B4", "B5A", "A9"))
+              and _enum(item["classification"], NEXT_ACTION) and item["allowed_next"] == NEXT_ACTION[item["classification"]]
               and type(item["lock_present"]) is bool)
         _need(item["lock_present"] == (item["classification"] == "WRITER_MAY_BE_ACTIVE"))
     _need(len({i["inspection_id"] for i in recovery}) == len(recovery))

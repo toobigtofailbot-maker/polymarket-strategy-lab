@@ -8,8 +8,10 @@
   inspect --target DIR --kind B4|B5A|A9 --out FILE
   recover --target DIR --kind B4|B5A|A9 --inspection FILE --expected-inspection ID
           [--manifest FILE --evidence DIR --authorization FILE --expected-authorization ID --next-scratch DIR]
-  export  --b4-scratch DIR [--b4-scratch DIR]... [--a9-scratch DIR] [--intake FILE --expected-intake ID]
-          [--inspection FILE]... --release-head SHA --out FILE
+  export  --b4-scratch DIR --expected-b4-receipt ID [both repeated]... [--a9-scratch DIR --expected-a9-receipt ID]
+          [--intake FILE --expected-intake ID]
+          [--inspection FILE --expected-inspection ID --inspection-target DIR [all three repeated]...]
+          --release-head SHA --out FILE
 
 One finite, manual, offline pass. ``run`` freezes a sealed B5-A scratch (which nests the sealed B4 v1 campaign) and a
 caller engineering packet (provenance-pinned captures of native WP30 / WP32-input / WP34 / WP36 / exact-blob output),
@@ -19,7 +21,7 @@ in-process on each captured log; source blobs are parsed with ``ast``, never exe
 triages six lanes and seals one write-once receipt holding the proposal or non-proposal. Nothing is edited, applied,
 dispatched or approved. ``intake`` writes a nonauthorizing PENDING_SIDE27_REVIEW record after a cold verify;
 ``inspect`` classifies a B4 / B5-A / A9 scratch read-only and seals a separate inspection record; ``recover`` acts
-only as the native tool permits (native resume, or one explicitly pre-authorized distinct next native B4 cycle);
+only as the native tool permits (native resume, or one explicitly pre-authorized, claimed-once next native B4 cycle);
 ``export`` cold-verifies and writes the immutable operations projection the read-only cockpit serves by digest.
 Every socket entry point is blocked; caller files are never written.
 
@@ -37,6 +39,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import tempfile
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
@@ -64,6 +67,7 @@ OK_STATUSES = ("RUN_COMPLETE", "SEALED_VERIFIED", "VERIFIED", "INTAKE_RECORDED",
 STOPS = (BI.ImprovementStop, LR.RoutingStop) + B4.STOPS
 CHANGED = STOPS + (KeyError, TypeError, AttributeError, OSError, ValueError)
 SHAPE = (KeyError, TypeError, AttributeError, IndexError)
+CLAIM_SUFFIX = ".a9-next-cycle-claim.json"
 LOCK, INTENT, QUARANTINE, RECEIPT = "active.lock", "intent.json", "quarantine.json", "receipt.json"
 INPUT_TOP = {"b5a": True, "engineering": True, "selection.json": False}
 ENGINEERING_TOP = {"packet.json": False, "raw": True}
@@ -445,6 +449,7 @@ def _verify(scratch: Path, *, blocked) -> dict:
     except CHANGED[len(STOPS):]:
         failures.append("RECEIPT_FIELDS_INVALID")
     try:
+        B4._entries(scratch, SEALED_TOP, {}, "SCRATCH_LAYOUT_INVALID")  # no lock or other member appeared meanwhile
         same = _full(scratch) == before and B4._read(scratch / RECEIPT, MAX_RECEIPT_BYTES, "X") == raw
     except CHANGED:
         same = False
@@ -455,21 +460,51 @@ def _verify(scratch: Path, *, blocked) -> dict:
             "network_attempts": 0}
 
 
-def _verified_a9(a9_scratch, expected: str | None = None) -> dict:
-    """A cold-verified A9 receipt (which re-verifies B5-A and B4), read as the witnessed sealed bytes."""
-    scratch = B3._scratch(a9_scratch)
-    snapshot = _full(scratch)
-    checked = verify(scratch)
+def _captured(scratch: Path, code: str) -> dict:
+    """The consumption witness of one sealed scratch, taken before its native verifier runs: the native full file and
+    directory snapshot plus the root receipt bytes and lock absence the seal inventory leaves out."""
+    BI._require(scratch.is_dir(), "SCRATCH_INVALID")
+    raw = B4._read(scratch / RECEIPT, MAX_RECEIPT_BYTES, code)
+    BI._require(not os.path.lexists(scratch / LOCK), "ACTIVE_WRITER_PRESENT")
+    witness = {**_full(scratch), RECEIPT: hashlib.sha256(raw).hexdigest(), LOCK: "ABSENT"}
+    return {"scratch": scratch, "raw": raw, "witness": witness, "code": code}
+
+
+def _unchanged(cap: dict) -> None:
+    LRCLI._same(lambda: _captured(cap["scratch"], cap["code"])["witness"], cap["witness"],
+                "EVIDENCE_CHANGED_AFTER_CAPTURE")
+
+
+def _consumed(raw: bytes, finalize, checked_id, expected, code: str) -> dict:
+    """Exactly the captured bytes: the id the native verifier returned and the caller expected, recomputed from this
+    very core, in the native canonical byte form. A receipt that only claims the id never gets here."""
+    receipt = SGCLI._strict_json(raw, code + "_UNREADABLE")
+    BI._require(type(receipt) is dict and type(receipt.get("core")) is dict, code + "_ID_MISMATCH")
+    want = finalize(receipt["core"])
+    BI._require(raw == _receipt_bytes(want) and want["receipt_id"] == checked_id == expected, code + "_ID_MISMATCH")
+    return receipt
+
+
+def _verified_a9(a9_scratch, expected: str) -> dict:
+    """A cold-verified A9 receipt and its nested B5-A receipt, each the bytes witnessed before the native verify."""
+    cap = _captured(B3._scratch(a9_scratch), "A9_RECEIPT_UNREADABLE")
+    b5a_raw = B4._read(cap["scratch"] / "inputs" / "b5a" / RECEIPT, MAX_RECEIPT_BYTES, "B5A_RECEIPT_UNREADABLE")
+    BI._require(cap["witness"].get("inputs/b5a/" + RECEIPT) == hashlib.sha256(b5a_raw).hexdigest(),
+                "EVIDENCE_CHANGED_AFTER_CAPTURE")
+    checked = verify(cap["scratch"])
     BI._require(checked["status"] == "VERIFIED", "A9_VERIFY_REFUSED")
-    raw = B4._read(scratch / RECEIPT, MAX_RECEIPT_BYTES, "A9_RECEIPT_UNREADABLE")
-    receipt = SGCLI._strict_json(raw, "A9_RECEIPT_UNREADABLE")
-    BI._require(_id(receipt) == checked["receipt_id"] and (expected is None or expected == checked["receipt_id"]),
-                "A9_RECEIPT_ID_MISMATCH")
-    BI._require(_full(scratch) == snapshot, "EVIDENCE_CHANGED_AFTER_CAPTURE")
-    b5a = SGCLI._strict_json(B4._read(scratch / "inputs" / "b5a" / RECEIPT, MAX_RECEIPT_BYTES, "B5A_RECEIPT_UNREADABLE"),
-                             "B5A_RECEIPT_UNREADABLE")
-    BI._require(_id(b5a) == receipt["core"]["a8_return"]["b5a_receipt_id"], "B5A_RECEIPT_ID_MISMATCH")
-    return {"receipt": receipt, "b5a": b5a, "scratch": scratch}
+    _unchanged(cap)
+    receipt = _consumed(cap["raw"], BI.finalize, checked["receipt_id"], expected, "A9_RECEIPT")
+    b5a_id = receipt["core"]["a8_return"]["b5a_receipt_id"]
+    return {"receipt": receipt, "b5a": _consumed(b5a_raw, LR.finalize, b5a_id, b5a_id, "B5A_RECEIPT"), "cap": cap}
+
+
+def _verified_b4(b4_scratch, expected: str) -> tuple[dict, dict]:
+    cap = _captured(B3._scratch(b4_scratch), "B4_RECEIPT_UNREADABLE")
+    checked = B4.verify(cap["scratch"])
+    BI._require(checked["status"] == "VERIFIED", "B4_VERIFY_REFUSED")
+    _unchanged(cap)
+    return _consumed(cap["raw"], NR.finalize, checked["receipt_id"], expected, "B4_RECEIPT"), cap
 
 
 # ------------------------------------------------------------------ R004 intake
@@ -477,10 +512,17 @@ def _verified_a9(a9_scratch, expected: str | None = None) -> dict:
 
 def intake(a9_scratch, expected_receipt, expected_proposal, out) -> dict:
     target = _out_file(out)
-    got = _guarded_call(lambda blocked: _verified_a9(a9_scratch, str(expected_receipt)))
-    proposal = got["receipt"]["core"]["proposal"]
-    BI._require(_shape(BI.proposal_identity, proposal) == str(expected_proposal), "PROPOSAL_ID_MISMATCH")
-    record = BI.build_intake(got["receipt"]["receipt_id"], proposal)
+
+    def build(blocked):
+        got = _verified_a9(a9_scratch, str(expected_receipt))
+        BI._require(not REL._inside(target, got["cap"]["scratch"]), "OUTPUT_PATH_UNUSABLE")
+        proposal = got["receipt"]["core"]["proposal"]
+        BI._require(_shape(BI.proposal_identity, proposal) == str(expected_proposal), "PROPOSAL_ID_MISMATCH")
+        record = BI.build_intake(got["receipt"]["receipt_id"], proposal)
+        BI._require(not blocked(), "NETWORK_ATTEMPT_BLOCKED")
+        _unchanged(got["cap"])  # final checkpoint, directly before the write-once record
+        return record
+    record = _guarded_call(build)
     B4._write_new(target, SG.canonical_bytes(record))
     return {"status": "INTAKE_RECORDED", "intake_id": record["intake_id"], "review_status": record["status"],
             "authorizes": "NOTHING", "network_attempts": 0}
@@ -513,8 +555,7 @@ def _classify(target: Path, kind: str) -> dict:
             plan_doc, events, _ = B4._load(target)
         except STOPS as stop:
             code = _code(stop)
-            torn = code in ("JOURNAL_EVENT_INVALID", "JOURNAL_SEQUENCE_INVALID", "JOURNAL_CHAIN_INVALID")
-            return {"classification": "TORN_UNCERTAIN" if torn else "LAYOUT_UNKNOWN",
+            return {"classification": "TORN_UNCERTAIN" if code in BI.TORN_CODES else "LAYOUT_UNKNOWN",
                     "detail": {"basis": "NATIVE_B4_LOAD_REFUSED", "reason": code}}
         return {"classification": "UNLOCKED_INCOMPLETE",
                 "detail": {"basis": "NATIVE_B4_REPLAY_OK", "campaign_id": plan_doc["plan"]["campaign_id"],
@@ -531,17 +572,27 @@ def _classify(target: Path, kind: str) -> dict:
     return {"classification": "LAYOUT_UNKNOWN", "detail": {"basis": "NO_INTENT_OR_RECEIPT"}}
 
 
+def _inventory(target: Path) -> dict:
+    """Every file's hash and every directory (an empty one included) of the bounded target."""
+    files = {rel: LRCLI.B2._sha(path) for rel, path in sorted(B3._walk(target).items())}
+    return {**files, **LRCLI._dirs(target, target)}
+
+
 def _inspection(target: Path, kind: str, *, blocked=None) -> dict:
     BI._require(kind in BI.INSPECTION_KINDS, "INSPECTION_KIND_INVALID")
-    files = B3._walk(target)
-    inventory = {rel: hashlib.sha256(B4._read(p, MAX_RECEIPT_BYTES << 4, "TARGET_UNREADABLE")).hexdigest()
-                 if os.lstat(p).st_size else "EMPTY" for rel, p in sorted(files.items())}
+    inventory = _inventory(target)
     found = _classify(target, kind)
-    after = {rel: hashlib.sha256(B4._read(p, MAX_RECEIPT_BYTES << 4, "TARGET_UNREADABLE")).hexdigest()
-             if os.lstat(p).st_size else "EMPTY" for rel, p in sorted(B3._walk(target).items())}
-    BI._require(after == inventory, "TARGET_CHANGED_DURING_INSPECTION")
-    return BI.inspection_record(kind, found["classification"], LR.sha_json(inventory), len(inventory),
+    LRCLI._same(lambda: _inventory(target), inventory, "TARGET_CHANGED_DURING_INSPECTION")
+    return BI.inspection_record(kind, found["classification"], LR.sha_json(inventory), len(LRCLI._files(inventory)),
                                 LOCK in inventory, found["detail"])
+
+
+def _stored_inspection(path, expected) -> dict:
+    """One stored record: the exact canonical bytes, full closed schema and independently expected id."""
+    raw = B4._read(_caller(path, directory=False, scratch=None), MAX_JSON_BYTES, "INSPECTION_UNREADABLE")
+    record = BI.check_inspection(_strict(raw, "INSPECTION_JSON_INVALID"), str(expected))
+    BI._require(raw == SG.canonical_bytes(record), "INSPECTION_MISMATCH")
+    return record
 
 
 def inspect(target, kind, out) -> dict:
@@ -554,19 +605,61 @@ def inspect(target, kind, out) -> dict:
             "classification": record["classification"], "allowed_next": record["allowed_next"], "network_attempts": 0}
 
 
-def _plan(scratch: Path) -> dict:
-    return _json(scratch / "plan.json", B4.MAX_PLAN_BYTES, "PLAN_UNREADABLE")
+def _planned(raw: bytes, root: Path, extra: dict | None = None) -> tuple[dict, dict, dict]:
+    """The unmodified native parse, layout, inventory, bound and plan of one manifest and evidence tree (read-only)."""
+    manifest = B4.parse_manifest(raw)
+    B4._cases_layout(root, manifest, extra)
+    summary, hashes = B4._inventory(root, manifest)
+    return manifest, NR.build_plan(manifest, B4._bound(summary, raw)), hashes
+
+
+def _prior_plan(target: Path) -> tuple[dict, dict]:
+    """The prior campaign's plan, only when it is exactly the plan its own frozen inputs rebuild."""
+    raw = B4._read(target / "inputs" / "manifest.json", B4.MAX_MANIFEST_BYTES, "MANIFEST_UNREADABLE")
+    manifest, plan_doc, _ = _planned(raw, target / "inputs", {"manifest.json": False})
+    BI._require(B4._read(target / "plan.json", B4.MAX_PLAN_BYTES, "PLAN_UNREADABLE") == SG.canonical_bytes(plan_doc),
+                "NEXT_CYCLE_PRIOR_PLAN_INVALID")
+    return manifest, plan_doc
+
+
+def _path_sha(path: Path) -> str:
+    return hashlib.sha256(os.path.normcase(str(path)).encode("utf-8")).hexdigest()
+
+
+def _tree(root: Path) -> dict:
+    return {**LRCLI._hash_tree(root)[0], **LRCLI._dirs(root, root)}
+
+
+def next_cycle(target: Path, record: dict, raw: bytes, evidence: Path, destination: Path) -> tuple[dict, dict]:
+    """The exact binding a next-cycle authorization must carry and the exact native plan it permits (no effect). The
+    next cycle is proven distinct from the valid prior plan here, before anything native runs."""
+    prior_manifest, prior = _prior_plan(target)
+    manifest, plan_doc, hashes = _planned(raw, evidence)
+    BI._require(manifest != prior_manifest, "NEXT_CYCLE_NOT_DISTINCT")  # a reformatted manifest is the same effect
+    BI.disjoint_cycle(prior, plan_doc)
+    return BI.next_cycle_binding(record, prior, plan_doc, {
+        "manifest_sha256": hashlib.sha256(raw).hexdigest(), "evidence_sha256": LR.sha_json(hashes),
+        "evidence_layout_sha256": LR.sha_json(_tree(evidence)), "target_path_sha256": _path_sha(target),
+        "destination_path_sha256": _path_sha(destination)}), plan_doc
+
+
+def _claim_path(target: Path) -> Path:
+    """Beside the prior target, so every destination and every grant for that target meets the same claim; never inside
+    another native scratch, whose sealed layout it would change."""
+    BI._require(not any(os.path.lexists(p / n) for p in target.parents for n in (INTENT, RECEIPT, "plan.json")),
+                "TARGET_NESTED_IN_NATIVE_SCRATCH")
+    return target.parent / (target.name + CLAIM_SUFFIX)
 
 
 def recover(target, kind, inspection, expected_inspection, manifest=None, evidence=None, authorization=None,
             expected_authorization=None, next_scratch=None) -> dict:
     target_dir = _caller(target, directory=True, scratch=None)
-    stored = B4._read(_caller(inspection, directory=False, scratch=None), MAX_JSON_BYTES, "INSPECTION_UNREADABLE")
-    record = BI.check_inspection(_strict(stored, "INSPECTION_JSON_INVALID"))
-    BI._require(record["inspection_id"] == str(expected_inspection) and stored == SG.canonical_bytes(record)
-                and record["kind"] == str(kind), "INSPECTION_MISMATCH")
-    now = _guarded_call(_inspection, target_dir, str(kind))
-    BI._require(now == record, "TARGET_CHANGED_SINCE_INSPECTION")  # the exact state the operator inspected
+    record = _stored_inspection(inspection, expected_inspection)
+    BI._require(record["kind"] == str(kind), "INSPECTION_MISMATCH")
+
+    def still_inspected() -> None:  # the exact state the operator inspected, no writer included
+        BI._require(_guarded_call(_inspection, target_dir, str(kind)) == record, "TARGET_CHANGED_SINCE_INSPECTION")
+    still_inspected()
     action = record["allowed_next"]
     if action == "NATIVE_RESUME":
         native = {"B4": B4, "B5A": LRCLI}.get(record["kind"], sys.modules[__name__])
@@ -581,64 +674,112 @@ def recover(target, kind, inspection, expected_inspection, manifest=None, eviden
     BI._require(record["kind"] == "B4", "NEXT_CYCLE_B4_ONLY")
     BI._require(None not in (manifest, evidence, authorization, expected_authorization, next_scratch),
                 "NEXT_PLAN_AUTHORITY_MISSING")
-    manifest_path = _caller(manifest, directory=False, scratch=None)
-    raw = B4._read(manifest_path, B4.MAX_MANIFEST_BYTES, "MANIFEST_UNREADABLE")
+    return _next_cycle(target_dir, record, manifest, evidence, authorization, expected_authorization, next_scratch,
+                       still_inspected)
+
+
+def _next_cycle(target: Path, record: dict, manifest, evidence, authorization, expected_authorization, next_scratch,
+                still_inspected) -> dict:
+    """Bind, then claim, then run: the one authorized native B4 cycle consumes a private frozen copy of exactly the
+    authorized bytes, after a durable exclusive claim that no later call removes, steals or retries. The claim guards
+    this trusted local directory against reuse, concurrency and ambiguous interruption; it is not global replay
+    resistance and not author authentication."""
+    destination = B3._scratch(next_scratch)
+    manifest_path = _caller(manifest, directory=False, scratch=destination)
+    evidence_dir = _caller(evidence, directory=True, scratch=destination)
+    BI._require(not REL._inside(manifest_path, evidence_dir) and not REL._inside(destination, target)
+                and not REL._inside(target, destination), "INPUT_PATHS_OVERLAP")
     auth = _strict(B4._read(_caller(authorization, directory=False, scratch=None), MAX_JSON_BYTES,
                             "AUTHORIZATION_UNREADABLE"), "AUTHORIZATION_JSON_INVALID")
-    prior = _plan(target_dir)
-    BI._require(raw != B4._read(target_dir / "inputs" / "manifest.json", B4.MAX_MANIFEST_BYTES, "MANIFEST_UNREADABLE"),
-                "NEXT_CYCLE_NOT_DISTINCT")  # refused before any run: a same-manifest cycle would repeat the effect
-    granted = BI.check_authorization(auth, str(expected_authorization), record, hashlib.sha256(raw).hexdigest(),
-                                     prior["plan"]["campaign_id"])
-    got = _guarded_call(lambda blocked: B4.run(manifest_path, evidence, next_scratch))
-    BI._require(got["status"] == "RUN_COMPLETE", "NEXT_CYCLE_INCOMPLETE")
-    nxt = B3._scratch(next_scratch)
-    checked = _guarded_call(lambda blocked: B4.verify(nxt))
-    BI._require(checked["status"] == "VERIFIED" and checked["receipt_id"] == got["receipt_id"], "NEXT_CYCLE_VERIFY_REFUSED")
-    distinct = BI.disjoint_cycle(prior, _plan(nxt))
+    claim = _claim_path(target)
+    BI._require(not os.path.lexists(claim), "NEXT_CYCLE_ALREADY_CLAIMED")
+    BI._require(not os.path.lexists(destination), "NEXT_SCRATCH_NOT_NEW")
+    with tempfile.TemporaryDirectory(prefix="a9-next-cycle-") as private:
+        frozen = Path(private).resolve() / "evidence"
+        frozen_manifest = frozen.parent / "manifest.json"
+        raw = B4._read(manifest_path, B4.MAX_MANIFEST_BYTES, "MANIFEST_UNREADABLE")
+        tree = _tree(evidence_dir)
+        B4._write_new(frozen_manifest, raw)
+        LRCLI._copy(evidence_dir, frozen)
+        binding, plan_doc = next_cycle(target, record, raw, frozen, destination)
+        granted = BI.check_authorization(auth, expected_authorization, binding)
+
+        def handoff() -> None:  # caller and frozen bytes and layout are still exactly the authorized ones
+            for path, root in ((manifest_path, evidence_dir), (frozen_manifest, frozen)):
+                LRCLI._same(lambda: (B4._read(path, B4.MAX_MANIFEST_BYTES, "MANIFEST_UNREADABLE"), _tree(root)),  # noqa: B023
+                            (raw, tree), "NEXT_CYCLE_INPUT_CHANGED")
+        handoff()
+        still_inspected()  # at the point of use: prior state unchanged and no uncertain writer
+        try:
+            B4._write_new(claim, SG.canonical_bytes(dict(binding, schema_id=BI.CLAIM_SCHEMA, wp_id=BI.WP_ID,
+                                                         authorization_id=granted["authorization_id"],
+                                                         rule="CLAIMED_BEFORE_NATIVE_EFFECT_NEVER_RETRIED")))
+        except FileExistsError:
+            raise BI.ImprovementStop("NEXT_CYCLE_ALREADY_CLAIMED") from None
+        BI._require(not os.path.lexists(destination), "NEXT_SCRATCH_NOT_NEW")
+        handoff()
+        got = _guarded_call(lambda blocked: B4.run(frozen_manifest, frozen, destination))
+        BI._require(got["status"] == "RUN_COMPLETE", "NEXT_CYCLE_INCOMPLETE")
+        handoff()
+    receipt, _ = _guarded_call(lambda blocked: _verified_b4(destination, got["receipt_id"]))
+    _, sealed_plan = _prior_plan(destination)
+    BI._require(SG.canonical_bytes(sealed_plan) == SG.canonical_bytes(plan_doc)
+                and receipt["core"]["plan_id"] == binding["next_plan_id"]
+                and receipt["core"]["campaign_id"] == binding["next_campaign_id"], "NEXT_CYCLE_PLAN_MISMATCH")
+    still_inspected()
+    _, prior = _prior_plan(target)
     return {"status": "RECOVERED", "action": "DISTINCT_NEXT_CYCLE", "authorization_id": granted["authorization_id"],
-            "receipt_id": checked["receipt_id"], "distinct": distinct, "network_attempts": 0}
+            "receipt_id": receipt["receipt_id"], "distinct": BI.disjoint_cycle(prior, sealed_plan),
+            "network_attempts": 0}
 
 
 # ------------------------------------------------------------------ R007 export
 
 
-def export(b4_scratches, a9_scratch, intake_path, expected_intake, inspections, release_head, out) -> dict:
+def export(b4_scratches, expected_b4, a9_scratch, expected_a9, intake_path, expected_intake, inspections,
+           expected_inspections, targets, release_head, out) -> dict:
     target = _out_file(out)
     BI._require(type(release_head) is str and BI.SHA1_RE.fullmatch(release_head) is not None, "RELEASE_HEAD_INVALID")
+    BI._require(len(b4_scratches) == len(expected_b4) and (a9_scratch is None) == (expected_a9 is None)
+                and len(inspections) == len(expected_inspections) == len(targets) <= BI.MAX_INSPECTIONS
+                and 1 <= len(b4_scratches) <= BI.MAX_B4, "EXPORT_EXPECTATION_MISSING")
 
     def build(blocked):
-        b4s = []
-        for value in b4_scratches or []:
-            scratch = B3._scratch(value)
-            snap = _full(scratch)
-            checked = B4.verify(scratch)
-            BI._require(checked["status"] == "VERIFIED", "B4_VERIFY_REFUSED")
-            receipt = SGCLI._strict_json(B4._read(scratch / RECEIPT, MAX_RECEIPT_BYTES, "B4_RECEIPT_UNREADABLE"),
-                                         "B4_RECEIPT_UNREADABLE")
-            BI._require(_id(receipt) == checked["receipt_id"] and _full(scratch) == snap, "B4_RECEIPT_ID_MISMATCH")
-            b4s.append(receipt)
-        a9 = _verified_a9(a9_scratch) if a9_scratch is not None else None
+        b4s = [_verified_b4(scratch, str(expected)) for scratch, expected in zip(b4_scratches, expected_b4)]
+        caps = [cap for _, cap in b4s]
+        receipts = [receipt for receipt, _ in b4s]
+        a9 = _verified_a9(a9_scratch, str(expected_a9)) if a9_scratch is not None else None
         if a9 is not None:
-            nested = a9["receipt"]["core"]["a9_handoff"]["b4_receipt_id"]
-            BI._require(nested in {r["receipt_id"] for r in b4s}, "A9_B4_NOT_EXPORTED")
+            caps.append(a9["cap"])
+            nested = a9["cap"]["witness"].get("inputs/b5a/inputs/b4/" + RECEIPT)
+            BI._require((a9["receipt"]["core"]["a9_handoff"]["b4_receipt_id"], nested)
+                        in {(r["receipt_id"], cap["witness"][RECEIPT]) for r, cap in b4s}, "A9_B4_NOT_EXPORTED")
             BI._require(a9["receipt"]["core"]["evidence"] and release_head == a9["receipt"]["core"]["proposal"][
                 "release_head_sha"], "RELEASE_HEAD_MISMATCH")
         record = None
         if intake_path is not None:
             BI._require(a9 is not None and expected_intake is not None, "INTAKE_WITHOUT_A9")
             record = _intake_record(intake_path, expected_intake, a9["receipt"])
-        checked_inspections = []
-        for value in inspections or []:
-            raw = B4._read(_caller(value, directory=False, scratch=None), MAX_JSON_BYTES, "INSPECTION_UNREADABLE")
-            item = BI.check_inspection(_strict(raw, "INSPECTION_JSON_INVALID"))
-            BI._require(raw == SG.canonical_bytes(item), "INSPECTION_MISMATCH")
-            checked_inspections.append(item)
-        as_of = sorted({t["projection"]["as_of"] for r in b4s for c in r["core"]["cases"] for t in c["tasks"]
+        records = []
+        for path, expected, root in zip(inspections, expected_inspections, targets):
+            item = _stored_inspection(path, expected)
+            where = _caller(root, directory=True, scratch=None)
+            BI._require(_inspection(where, item["kind"]) == item, "TARGET_CHANGED_SINCE_INSPECTION")
+            records.append((item, where))
+        as_of = sorted({t["projection"]["as_of"] for r in receipts for c in r["core"]["cases"] for t in c["tasks"]
                         if isinstance(t["projection"], dict) and type(t["projection"].get("as_of")) is str})
-        return _shape(BI.build_projection, release_head=release_head, b4_receipts=b4s,
-                      b5a=a9["b5a"] if a9 else None, a9_receipt=a9["receipt"] if a9 else None, intake=record,
-                      inspections=checked_inspections, evidence_as_of=as_of[-1] if as_of else None)
+        projection = _shape(BI.build_projection, release_head=release_head, b4_receipts=receipts,
+                            b5a=a9["b5a"] if a9 else None, a9_receipt=a9["receipt"] if a9 else None, intake=record,
+                            inspections=[i for i, _ in records], evidence_as_of=as_of[-1] if as_of else None)
+        BI._require(not blocked(), "NETWORK_ATTEMPT_BLOCKED")
+        BI._require(not any(REL._inside(target, root) for root in [c["scratch"] for c in caps] + [w for _, w in records]),
+                    "OUTPUT_PATH_UNUSABLE")
+        for cap in caps:  # final checkpoint, directly before the write-once projection
+            _unchanged(cap)
+        for item, where in records:
+            LRCLI._same(lambda: LR.sha_json(_inventory(where)), item["target_inventory_sha256"],  # noqa: B023
+                        "TARGET_CHANGED_SINCE_INSPECTION")
+        return projection
     projection = _guarded_call(build)
     data = SG.canonical_bytes(projection)
     try:
@@ -671,8 +812,9 @@ def run_safe(args) -> dict:
         if c == "recover":
             return recover(args.target, args.kind, args.inspection, args.expected_inspection, args.manifest,
                            args.evidence, args.authorization, args.expected_authorization, args.next_scratch)
-        return export(args.b4_scratch, args.a9_scratch, args.intake, args.expected_intake, args.inspection,
-                      args.release_head, args.out)
+        return export(args.b4_scratch, args.expected_b4_receipt, args.a9_scratch, args.expected_a9_receipt,
+                      args.intake, args.expected_intake, args.inspection, args.expected_inspection,
+                      args.inspection_target, args.release_head, args.out)
     except STOPS as stop:
         return {"status": "STOPPED", "reason_code": _code(stop)}
     except FileExistsError:
@@ -716,10 +858,14 @@ def main(argv: list[str] | None = None) -> int:
     back.add_argument("--expected-authorization")
     out = sub.add_parser("export")
     out.add_argument("--b4-scratch", action="append", required=True, type=Path)
+    out.add_argument("--expected-b4-receipt", action="append", required=True)
     out.add_argument("--a9-scratch", type=Path)
+    out.add_argument("--expected-a9-receipt")
     out.add_argument("--intake", type=Path)
     out.add_argument("--expected-intake")
     out.add_argument("--inspection", action="append", default=[], type=Path)
+    out.add_argument("--expected-inspection", action="append", default=[])
+    out.add_argument("--inspection-target", action="append", default=[], type=Path)
     out.add_argument("--release-head", required=True)
     out.add_argument("--out", required=True, type=Path)
     result = run_safe(parser.parse_args(argv))

@@ -75,12 +75,26 @@ spells one of the observed closed stop codes. That is the function where the ref
 raise helper below it. Without a matching blob the failure is unlocalized, which is a request for evidence, never
 a guess.
 
-Resolution status is one of:
+Resolution needs comparable evidence, never ancestry or a file name:
+
+- **Diff.** One WP30 range whose base is exactly the failing head and whose head is exactly the passing head. It
+  lists the localized file. An older pass cannot qualify: WP30 is directional and the reverse range is empty.
+- **Blobs.** The exact blobs of that file at both heads, with different raw sha256 values.
+- **Pass.** A PASSED log of the same node, environment and origin at the passing head. A skip is not a pass.
+- **No contradiction.** No FAILED or UNKNOWN result of that node at the passing head or at the release, in any
+  environment.
+- Every distinct failing head of the root cause needs its own proof.
+
+The resolution status is then one of:
 
 - `CURRENT_OPEN`: the node fails at the release.
-- `RESOLVED_AT_RELEASE` or `RESOLVED_HISTORICAL`: a later passing head plus a fix diff that touches the localized
-  file.
-- `HISTORICAL_UNRESOLVED_UNKNOWN`: neither of the above.
+- `RESOLVED_AT_RELEASE`: proven, and the passing head is the release.
+- `RESOLVED_HISTORICAL`: proven at another head. It says nothing about the release.
+- `HISTORICAL_UNRESOLVED_UNKNOWN`: anything is missing. Unknown is never a resolution or coverage.
+
+A precise regression node is either the failing node itself under `tests/`, or a test function in a file of the same
+diff that newly spells a closed code of the localized function. The second form needs the test file's exact blob at
+the failing head and at the release. A test that merely sits in a changed file is unrelated.
 
 Contradictory outcomes for the same node, head and environment are preserved and excluded from localization.
 
@@ -88,12 +102,23 @@ The six lanes each yield `CANDIDATE`, `NO_CHANGE`, `REQUEST_FOR_EVIDENCE` or `RE
 
 | Lane | Source of the outcome |
 |---|---|
-| Recurring failures | Localized current failures, or known-resolved work preserved |
-| Integration gaps | WP36 orientation versus the verified native WP ids; whether the A8 return is connected |
-| Quality/regression | For a resolved defect, whether the fix's own regression nodes run without the pin |
+| Recurring failures | Localized current failures, known-resolved work preserved, or a request for the missing resolution proof |
+| Integration gaps | Whether the A8 return is connected. WP36 is orientation only: naming an input-lineage WP is `NO_CHANGE`; a different WP or the unconditional stale warning is a request, never a finding |
+| Quality/regression | For a defect resolved at the release, the outcome of its precise regression nodes without the pin |
 | Efficiency | Observed usage only; unknown latency and cost stay a request for evidence, never zero |
 | Pinned upstream | Concept-only references (owner pending); no upstream invocation |
-| Architecture/debt | Protected or dependency hits refuse; diff-check errors are a candidate |
+| Architecture/debt | Protected or dependency hits refuse; diff-check errors at the release are a candidate, at an older range a request |
+
+The quality lane separates every unpinned outcome of the precise nodes:
+
+| Outcome at the release, pin absent | Result |
+|---|---|
+| All PASSED | `NO_CHANGE` `RESOLVED_DEFECT_GUARDED_WITHOUT_PIN` |
+| Any FAILED, UNKNOWN or mixed | `REQUEST_FOR_EVIDENCE` `UNPINNED_REGRESSION_NOT_PROVEN` |
+| Not observed, or no precise node | `REQUEST_FOR_EVIDENCE` `UNPINNED_REGRESSION_NODE_NOT_OBSERVED` |
+| SKIPPED for a reason other than the absent pin | `REQUEST_FOR_EVIDENCE` `UNPINNED_SKIP_REASON_NOT_PIN_ABSENCE` |
+| Pin-only skip, no WP34 test target at the release | `REQUEST_FOR_EVIDENCE` `UNPINNED_TEST_TARGET_NOT_ESTABLISHED` |
+| Pin-only skip with an established target | `CANDIDATE` `RESOLVED_DEFECT_UNGUARDED_WITHOUT_PIN` |
 
 Equivalent findings merge on one identity: lane, kind, root cause and release. Each finding carries:
 
@@ -114,6 +139,17 @@ When there are no findings, the result is a non-proposal (`a9nonproposal:sha256:
 
 Both are `PENDING_SIDE27_REVIEW`, `authorizes: NOTHING` and `applies_changes: false`. The `a8_link` connects the A8
 learning fact to the next independently verified release comparison. It is not an improvement claim.
+
+**Content-addressed consumption (intake and export).** Before any native verifier runs, the consumer captures the
+root receipt bytes, the bytes of every nested receipt it will use, and a full witness: every file hash, every
+directory (empty ones included), the root receipt hash and the absence of a lock. After the verifier it checks the
+witness. Each receipt is parsed only from the captured bytes. Its id is recomputed from that core, the bytes must be
+the native canonical form, and the id must equal both the verifier's result and the caller's expected id. The witness
+is checked once more directly before the output is written. A change gives `EVIDENCE_CHANGED_AFTER_CAPTURE` (or
+`ACTIVE_WRITER_PRESENT` for a lock) and no output. An output path inside the evidence refuses.
+
+The boundary is a trusted local filesystem: an actor who can write during the final check and the write itself is not
+excluded, and no author is authenticated.
 
 `intake` cold-verifies the sealed A9 scratch against the exact receipt and proposal ids. It writes one new canonical
 `a9intake:sha256:` record outside the repository with:
@@ -143,7 +179,8 @@ not applicable, latency unknown, and `DEVELOPMENT_FIXTURE_COMPARISON_NOT_AN_IMPR
 
 ## Recovery (R009)
 
-`inspect` reads a B4, B5-A or A9 scratch read-only. It confirms the inventory is unchanged before and after, then
+`inspect` reads a B4, B5-A or A9 scratch read-only. It confirms that the inventory (files and directories) is
+unchanged before and after, then
 writes a separate `a9inspection:sha256:` record:
 
 | Classification | Allowed next |
@@ -162,17 +199,42 @@ this tool.
 `recover` requires the exact stored inspection and re-inspects. The target must equal what was inspected. Then:
 
 - `NATIVE_RESUME` calls the native `resume` (B4, B5-A or A9), then native `verify`.
-- `DISTINCT_NEXT_CYCLE_ONLY` is for B4 only and needs an explicit fixture pre-authorization
-  (`side27-a9-next-cycle-authorization-v1`). The authorization is bound to the inspection id, the next manifest
-  sha256 and the prior campaign. A next manifest identical to the prior manifest refuses before any run. Afterwards
-  the next native B4 campaign is cold-verified and must share no campaign, plan, case, task or attempt id with the
-  prior one.
-- Missing authority refuses with `NEXT_PLAN_AUTHORITY_MISSING`.
+- `DISTINCT_NEXT_CYCLE_ONLY` is for B4 only and needs an explicit fixture pre-authorization. Missing authority
+  refuses with `NEXT_PLAN_AUTHORITY_MISSING`.
+
+**The next-cycle authorization** (`side27-a9-next-cycle-authorization-v2`) is computed by `next_cycle` and bound to:
+
+- the operation, the inspection id and the prior state sha256 (files and directories);
+- the prior plan and campaign ids, which must be the plan its own frozen inputs rebuild;
+- the next manifest sha256, the evidence hashes and the evidence directory layout;
+- the prospective native plan, campaign, case, task and attempt ids, from the unmodified native planner;
+- sha256 values of the exact target path and the exact destination path.
+
+The prospective plan must share no id with the prior plan. A reformatted copy of the prior manifest refuses too. All
+of this is checked before any native effect, in this order:
+
+1. The manifest and evidence are copied to a private temporary directory. The binding is computed from that copy.
+2. The caller's bytes and the copy are compared again, and the target is inspected again.
+3. One claim file is created exclusively and durably, beside the prior target (`<target>.a9-next-cycle-claim.json`).
+4. The inputs are compared once more. Then the native B4 `run` consumes only the private copy.
+5. The result is cold-verified. Its sealed plan must equal the prospective plan, and the target is inspected again.
+
+The claim is never removed, stolen or retried. Any later call for that target refuses with
+`NEXT_CYCLE_ALREADY_CLAIMED`: another destination, another grant, a concurrent call, or a call after an interruption.
+A target inside another native scratch refuses, because the claim would change that sealed layout.
+
+**Trusted local storage boundary.** The claim is single-use only while this local directory keeps it. Someone who can
+delete the claim, or copy the target elsewhere, is inside the trusted boundary. It is not global replay resistance
+and it authenticates no author. A crash after the claim needs a human decision; the tool offers no retry.
 
 ## Export and cockpit (R007/R008/R011/R012)
 
-`export` cold-verifies every named B4 scratch and, optionally, the A9 scratch (which re-verifies B5-A and B4), the
-intake record and the inspection records. It then writes one canonical `a9-operations-projection-v1` with:
+`export` cold-verifies every named B4 scratch and, optionally, the A9 scratch (which re-verifies B5-A and B4) and the
+intake record. Every receipt has its own expected id, and the B4 receipt bytes nested in A9 must be exactly those of
+an exported B4. Each inspection record needs its expected id and its target. Its closed schema, types, invariants and
+detail are validated, and a fresh native read-only inspection of that target must equal the stored record. A
+self-consistent id is not native truth. Witnesses and inspected targets are checked again directly before the write.
+It then writes one canonical `a9-operations-projection-v1` with:
 
 - release and evidence as-of;
 - `verification_basis: OFFLINE_NATIVE_COLD_VERIFY_BEFORE_EXPORT`;
@@ -189,7 +251,8 @@ On every read the cockpit:
 
 - checks the configured path (regular file, nlink 1, no reparse point, size cap, no-follow open, inode check);
 - checks the exact expected sha256;
-- checks strict canonical JSON, the closed fields and the recomputed denominators, role summaries and projection id.
+- checks strict canonical JSON (types before any enum, set or id use; overflow, lone surrogates and excessive nesting
+  refuse), the closed fields and the recomputed denominators, role summaries and projection id.
 
 Any mismatch gives `SOURCE_UNAVAILABLE` (503). The browser supplies no path or digest, and any query is
 `INVALID_INPUT`. With no configuration, the default 31 routes are exactly unchanged and the agent route is 404.

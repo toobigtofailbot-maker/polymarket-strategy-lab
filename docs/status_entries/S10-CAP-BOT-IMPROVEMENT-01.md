@@ -68,6 +68,25 @@ were added; the 14 requirements, evidence nodes, authority flags, W12 and Karl-o
   official-client boundary bans in `src/`; fixed in `55e55df`). Dedicated guard simplification is DEFERRED until
   after W12 (D009).
 
+## F02 correction (same 24 paths, frozen bytes unchanged)
+
+Side27's follow-up 02 reproduced four defects on `b67e5d3`. All evidence on earlier heads is historical.
+
+- **F1:** intake and export consumed a receipt whose self-declared id was trusted after the native verify. Now the
+  bytes captured before the verify are consumed and their id is recomputed, with a file, directory, root receipt and
+  lock witness before, after and directly before the write.
+- **F2:** one next-cycle authorization could run repeatedly, at any destination, with substituted evidence. Now it
+  binds the exact inputs, layout, prior state, prospective plan and paths, and one durable exclusive claim precedes
+  the single native run on a private copy.
+- **F3:** malformed JSON shapes escaped the loader as a 500, and a fabricated inspection was exported. Now types come
+  first, every failure is the closed 503, and an inspection must equal a fresh native inspection of its target.
+- **F4:** resolution and coverage were inferred from weak signals, and a legitimately different WP was a defect. Now
+  resolution needs the exact diff, blobs and comparable pass; every other unpinned outcome is a request; WP36 is
+  orientation only, so the former second finding is withdrawn.
+
+The pure core's inspection and authorization records are the only changed record schemas
+(`side27-a9-next-cycle-authorization-v2`). Native B4, B5-A, LEARN and WP30/32/34/36 bytes are unchanged.
+
 ## Actual engineering evidence (R002)
 
 The packet is captured from actual native output, at exact heads, by the R002 helper:
@@ -77,16 +96,18 @@ The packet is captured from actual native output, at exact heads, by the R002 he
 | `log-hist-probe` | Fixed probe test over the exact `src` tree at f858e54 | FAILED: `CoordinationStop: JOURNAL_PAYLOAD_INVALID` from `NR._check_terminal` (via `_require`) for `ROLE_QUARANTINED` + network quarantine reason |
 | `log-release-probe` | Same probe over the exact release tree | PASSED |
 | `log-release-unpinned` | Native `test_b4_resume_quarantine_and_progress` at the release, no pin | SKIPPED (the fix's regression node needs the pin) |
-| `diff-fix` | WP30 `diff_scope_summary` f858e54..af0cf92 | Fix touches `nine_role_coordination.py` and tests |
+| `diff-fix` | WP30 `diff_scope_summary` f858e54..release | Exactly the failing head to the passing release; lists `nine_role_coordination.py` and its tests |
 | `blast-native` | WP34 `code_blast_radius` | Consumers and tests of the native module |
 | `status-release` | WP36 `status_snapshot` | Reports latest merged `WP170` with its stale warning set, not a verified native WP id |
-| `source-hist` | `git show f858e54:<native>` | Function spans and closed codes (parsed, never executed) |
+| `source-hist`, `source-release` | `git show` of the native file at both heads | Function spans and closed codes (parsed, never executed); different raw sha256 |
+| `source-test-hist`, `source-test-release` | `git show` of the B4 operator test file at both heads | The regression function newly spells `ROLE_QUARANTINED`, a closed code of the localized function |
 
 The packet names no function, consumer or change. A9 localizes `_check_terminal` itself: the deepest non-test frame
 whose exact-blob span spells the observed stop code, not the `_require` helper below it. It classifies the defect
 `RESOLVED_AT_RELEASE`. The top candidate is `UNPINNED_REGRESSION_GUARD`, with smallest change "add an unpinned
-deterministic regression test" in the native B4 pure test file. The second finding is
-`ORIENTATION_HELPER_STALE`. Both are PENDING_SIDE27_REVIEW; nothing was changed for either.
+deterministic regression test" in the native B4 pure test file, PENDING_SIDE27_REVIEW; nothing was changed for it.
+WP36 names `WP170` and always sets its stale warning. That is orientation, so the integration lane requests comparable
+repo truth instead of claiming a defect. The finding count is whatever the triage yields, never predetermined.
 
 ## Recovery (R009)
 
@@ -97,9 +118,10 @@ lock:
 - **B4, killed after the first durable event:** `UNLOCKED_INCOMPLETE`, then native resume. The case is honestly
   `QUARANTINED`, never retried, and the journal bytes are preserved.
 - **B4, killed mid-write:** `TORN_UNCERTAIN`. Native resume refuses. Without authority the result is
-  `NEXT_PLAN_AUTHORITY_MISSING`. A self, non-fixture, wrong-campaign, wrong-id or same-manifest authorization
-  refuses before any run. With a fixture authorization, one distinct native B4 campaign runs and cold-verifies,
-  sharing 0 ids with the prior one. The torn bytes are unchanged.
+  `NEXT_PLAN_AUTHORITY_MISSING`. Every missing, foreign, substituted or rehashed binding refuses with zero native
+  calls and no new record. With the exact fixture authorization, one distinct native B4 campaign runs once, behind a
+  durable claim, and cold-verifies with 0 shared ids. Replay, another destination, a concurrent call and a call after
+  a real hard kill at the native seam all meet the claim. The torn bytes are unchanged.
 - **A9, killed after its durable intent:** `UNLOCKED_INTERRUPTED`, then native resume, then `QUARANTINED`. The
   intent bytes are preserved and no receipt is written.
 - **B5-A sealed:** read-only `SEALED_VERIFIED`. **B5-A tampered:** `SEALED_TAMPERED`, distinct next cycle B4-only.
@@ -148,7 +170,8 @@ W07 source rights and Lane B stay separately owned.
 Discovery: user-scope `~/.claude/skills` (53 entries), plugin skills (`apple-design:apple-design`,
 `frontend-design:frontend-design`) and the built-in `security-review`, `insecure-defaults-audit`, `skill-creator`,
 `code-review` and `simplify`. The full per-skill ledger with phase, action and evidence is in the report-back.
-Summary of dispositions:
+Summary of the F01 dispositions (historical; the F02 ledger
+is in the F02 report-back and replaces none of these rows):
 
 - **INVOKED:**
   - `ponytail` (LITE, first);
