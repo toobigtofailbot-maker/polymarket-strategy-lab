@@ -289,8 +289,12 @@ def test_s01_streaming_defaults_off_and_requires_explicit_enable(monkeypatch, tm
         "market_truth_path", "experiment_registry_path", "paper_store_path", "gateway_store_path",
         "strategy_lifecycle_path", "hermes_strategy_manager_path", "alpha_factory_registry_path",
         "alpha_discovery_registry_path", "streaming_enabled", "command_auth", "frontend_dist",
+        # S10-CAP-BOT-IMPROVEMENT-01 (F01-C): exactly the trailing opt-in pair, default None.
+        "agent_improvement_projection_path", "agent_improvement_projection_sha256",
     ]
     assert cockpit.CockpitConfig(None, None).streaming_enabled is False
+    default = cockpit.CockpitConfig(None, None)
+    assert (default.agent_improvement_projection_path, default.agent_improvement_projection_sha256) == (None, None)
     legacy = cockpit.CockpitConfig(None, None, None, None, None, None, None, None)
     assert legacy.streaming_enabled is False
     assert cockpit.CockpitConfig(None, None, None, None, None, None, None, None, True).streaming_enabled is True
@@ -753,7 +757,8 @@ def test_s14_storybook_uses_shared_disabled_stream_handler_and_opens_no_real_str
     helper = helper[: helper.index("  };\n") + 4]
     assert "msw.use(streamStatusDisabledHandler, ...items.flat());" in helper
     assert stories.count("msw.use(") == 1
-    assert stories.count("meta.story(") == stories.count("beforeEach: mock(") == 36
+    # S10-CAP-BOT-IMPROVEMENT-01 (F01-C): +2 fixture stories (OpsAgentImprovementVerified/Unavailable).
+    assert stories.count("meta.story(") == stories.count("beforeEach: mock(") == 38
     literal = stories[stories.index("const streamStatusDisabled: StreamStatus = {") + len("const streamStatusDisabled: StreamStatus = "):]
     literal = literal[: literal.index("\n};\n") + 2]
     as_json = re.sub(r"(\w+):", r'"\1":', literal)

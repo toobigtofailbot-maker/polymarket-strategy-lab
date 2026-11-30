@@ -44,6 +44,7 @@ from src.paper_trading.models import (
 from src.paper_trading.store import JournalEvent, PaperStore
 from src.execution_gateway.store import GatewayStoreError, read_gateway_projection
 from src.execution_gateway.gateway import GatewayError, read_gate_b_evidence
+from src import operator_cockpit_agent_ops as agent_ops
 from src import operator_cockpit_commands as commands
 from src import operator_cockpit_ops as ops
 from src import operator_cockpit_research as research
@@ -137,8 +138,14 @@ class CockpitConfig:
     command_auth: commands.CommandAuth | None = None
     # S10-CC-PROD-01: optional trusted external Vite build; legacy API-only by default.
     frontend_dist: Path | None = None
+    # S10-CAP-BOT-IMPROVEMENT-01: optional digest-pinned A9 operations projection (both or neither).
+    agent_improvement_projection_path: Path | None = None
+    agent_improvement_projection_sha256: str | None = None
 
     def __post_init__(self) -> None:
+        agent_ops.check_config(
+            self.agent_improvement_projection_path, self.agent_improvement_projection_sha256
+        )
         if type(self.streaming_enabled) is not bool:
             raise TypeError("streaming_enabled must be bool")
         if self.command_auth is not None and not isinstance(
@@ -1195,6 +1202,22 @@ def create_app(config: CockpitConfig) -> FastAPI:
         evaluated_at_ns = time.time_ns()
         return ops.portfolio_projection(config.strategy_lifecycle_path, evaluated_at_ns)
 
+    # S10-CAP-BOT-IMPROVEMENT-01: opt-in recorded offline A9 operations projection. Registered
+    # only when the operator configured the file and its exact SHA-256; read and checked on every
+    # request. GET only; not a fresh host/provider/account check and no economic authority.
+    if config.agent_improvement_projection_path is not None:
+        projection_path = config.agent_improvement_projection_path
+        projection_sha256 = config.agent_improvement_projection_sha256
+
+        @app.get("/api/ops/agent-improvement")
+        async def ops_agent_improvement(request: Request) -> dict[str, Any]:
+            if list(request.query_params.multi_items()):
+                raise CockpitError("INVALID_INPUT")
+            try:
+                return agent_ops.load_projection(projection_path, projection_sha256)
+            except agent_ops.AgentOpsUnavailable:
+                raise CockpitError("SOURCE_UNAVAILABLE") from None
+
     # S10-CC-STREAM-01: default-off same-origin refresh/resync signal transport. GET only; the
     # events carry transport metadata only and never canonical domain payloads. Existing GET
     # projections stay the sole authoritative data surfaces.
@@ -1296,6 +1319,7 @@ class _CockpitArgumentParser(argparse.ArgumentParser):
         # A closed message avoids echoing mistyped credentials under every parser failure.
         safe_messages = {
             "--port must be between 1 and 65535",
+            "AGENT_IMPROVEMENT_PROJECTION_CONFIG_INVALID",
             "--operator-id requires --enable-commands",
             "--enable-commands bootstrap failed: OPERATOR_ID_INVALID",
             "--enable-commands bootstrap failed: TTY_REQUIRED",
@@ -1321,7 +1345,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--enable-commands", action="store_true", default=False)
     parser.add_argument("--operator-id")
     parser.add_argument("--frontend-dist", type=Path)
+    parser.add_argument("--agent-improvement-projection", type=Path)
+    parser.add_argument("--agent-improvement-projection-sha256")
     args = parser.parse_args(argv)
+    try:
+        agent_ops.check_config(
+            args.agent_improvement_projection, args.agent_improvement_projection_sha256
+        )
+    except ValueError:
+        parser.error("AGENT_IMPROVEMENT_PROJECTION_CONFIG_INVALID")
     if args.frontend_dist is not None:
         try:
             _frontend_root(args.frontend_dist)
@@ -1354,6 +1386,8 @@ def main(argv: list[str] | None = None) -> int:
                 streaming_enabled=args.enable_streaming,
                 command_auth=command_auth,
                 frontend_dist=args.frontend_dist,
+                agent_improvement_projection_path=args.agent_improvement_projection,
+                agent_improvement_projection_sha256=args.agent_improvement_projection_sha256,
             )
         ),
         host="127.0.0.1",

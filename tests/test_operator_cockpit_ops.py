@@ -12,12 +12,14 @@ import ast
 import asyncio
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 
 import pytest
 
 import src.operator_cockpit as cockpit
+import src.operator_cockpit_agent_ops as agent_ops
 import src.operator_cockpit_ops as ops
 from src.strategy_lifecycle import (
     RISK_BANDS,
@@ -33,9 +35,12 @@ from src.strategy_lifecycle import (
 )
 from tests.test_operator_cockpit import _asgi_call, _gateway_store, _get, _paper_store
 from tests.test_operator_cockpit_research import LIMITS, World, _health, _restriction, make_world
+from tests.tools.alpha import test_run_nine_role_coordination as B4T
+from tools.alpha import run_bot_improvement as A9CLI
 
 
 ROOT = Path(__file__).resolve().parents[1]
+PIN = os.environ.get("POLYMARKET_HERMES_PIN_ROOT")
 MODULE = ROOT / "src" / "operator_cockpit_ops.py"
 COCKPIT = ROOT / "src" / "operator_cockpit.py"
 FRONTEND = ROOT / "src" / "operator_cockpit_frontend" / "src"
@@ -593,7 +598,8 @@ def test_o14_frontend_ops_route_family_and_keys() -> None:
     assert re.search(r'export type QueryFamily =[^;]*"ops"', api_source)
     for key in OPS_KEYS:
         assert key in api_source, key
-    assert len(re.findall(r'\["cc", "ops"', api_source)) == 5
+    # S10-CAP-BOT-IMPROVEMENT-01 adds exactly one OPS-owned key: ["cc", "ops", "agent-improvement"].
+    assert len(re.findall(r'\["cc", "ops"', api_source)) == 6
     ops_queries = api_source[api_source.index("export const opsPortfolioQuery"):
                              api_source.index("export const paperSummaryQuery")]
     for url in ('"/ops/portfolio"', '"/gateway/status"', '"/gateway/audit"', '"/paper/summary"',
@@ -691,12 +697,499 @@ def test_o18_storybook_closes_every_ops_request() -> None:
                         '"/api/paper/risk"', '"/api/paper/*"'):
         assert intercepted in stories, intercepted
     for story in ("OpsAllSourcesAvailable", "OpsNoActivePolicy", "OpsCapacityRejectedRestriction",
-                  "OpsGatewayUnavailable", "OpsPaperUnavailable", "OpsRecordedRestrictedLive"):
+                  "OpsGatewayUnavailable", "OpsPaperUnavailable", "OpsRecordedRestrictedLive",
+                  "OpsAgentImprovementVerified", "OpsAgentImprovementUnavailable"):
         assert f"export const {story} = meta.story(" in stories, story
-    assert stories.count('args: { path: "/ops" }') == 6
-    assert stories.count("opsHandlers.fallback") == 6
+    assert stories.count('args: { path: "/ops" }') == 8  # S10-CAP-BOT-IMPROVEMENT-01: +2 stories
+    assert stories.count("opsHandlers.fallback") == 8
     assert not re.search(r"https?://", stories)
     preview = (ROOT / "src" / "operator_cockpit_frontend" / ".storybook" / "preview.ts").read_text(
         encoding="utf-8"
     )
     assert 'http.all("/api/*"' in preview and "print.error()" in preview
+
+
+# ---------------------------------------------------------------------------
+# S10-CAP-BOT-IMPROVEMENT-01 (W11) opt-in agent improvement / recovery projection
+# ---------------------------------------------------------------------------
+
+AGENT_ROUTE = "/api/ops/agent-improvement"
+AGENT_RELEASE = "689031553437337729fcc6ebcc3299a3d3d3e9be"  # merged PR #288 main, this WP's base
+_AGENT: dict = {}
+
+
+def _agent_export(base: Path, b4_scratches: list, **extra) -> tuple[Path, str, bytes]:
+    base.mkdir(parents=True, exist_ok=True)
+    out = (base / "proj.json").resolve()
+    ids = [B4T._receipt(s)["receipt_id"] for s in b4_scratches]
+    args = type("Args", (), dict(dict(command="export", b4_scratch=b4_scratches, expected_b4_receipt=ids,
+                                      a9_scratch=None, expected_a9_receipt=None, intake=None, expected_intake=None,
+                                      inspection=[], expected_inspection=[], inspection_target=[],
+                                      release_head=AGENT_RELEASE, out=out), **extra))()
+    got = A9CLI.run_safe(args)
+    assert got["status"] == "EXPORTED", got
+    data = out.read_bytes()
+    assert hashlib.sha256(data).hexdigest() == got["projection_sha256"]
+    return out, got["projection_sha256"], data
+
+
+def _agent_world() -> dict:
+    """Two real sealed native B4 v1 campaigns over refused (unverifiable) cases: no pin needed; then one real
+    export through the A9 runner (cached; the files live outside the repository)."""
+    if not _AGENT:
+        import tempfile
+
+        base = Path(tempfile.mkdtemp(prefix="a9-cockpit-")).resolve()
+        scratches = []
+        for name, route in (("one", "FULL_SHARED_CASE"), ("two", "SOURCE_REVIEW")):
+            manifest, root, scratch = B4T._campaign(base / name, [(None, "B2", B4T.FAKE_B2, route)])
+            assert B4T._run(manifest, root, scratch)["status"] == "RUN_COMPLETE"
+            scratches.append(scratch)
+        path, digest, data = _agent_export(base / "export", scratches)
+        _AGENT.update(base=base, scratches=scratches, path=path, digest=digest, data=data,
+                      trees=[B4T._tree(s) for s in scratches])
+    return _AGENT
+
+
+def _agent_app(path: Path | None, digest: str | None):
+    return cockpit.create_app(cockpit.CockpitConfig(
+        None, None, agent_improvement_projection_path=path, agent_improvement_projection_sha256=digest))
+
+
+def _agent_file(tmp_path: Path, name: str, data: bytes) -> tuple[Path, str]:
+    path = (tmp_path / name).resolve()
+    path.write_bytes(data)
+    return path, hashlib.sha256(data).hexdigest()
+
+
+def _rehash(value: dict) -> bytes:
+    """A forger's projection: edited, projection id recomputed, canonical bytes (the pin is the only defence)."""
+    body = {k: v for k, v in value.items() if k != "projection_id"}
+    return agent_ops.canonical_bytes(dict(body, projection_id=agent_ops.projection_id(body)))
+
+
+def malformed(data: bytes) -> list:
+    """Every leaf and container of a valid projection replaced by every wrong JSON shape a byte pin can still carry."""
+    out = []
+
+    def paths(value, path=()):
+        yield path
+        for key, item in value.items() if type(value) is dict else enumerate(value) if type(value) is list else ():
+            yield from paths(item, path + (key,))
+    base = json.loads(data)
+    for path in list(paths(base))[1:]:
+        for token in (b"{}", b"[]", b"[{}]", b'{"a":[1]}', b"1e999", b"-1e999", b"1.5", b"-1", b'"\\ud800"', b'"x y"',
+                      b"123456789012345678901234567890"):
+            value = json.loads(data)
+            node = value
+            for key in path[:-1]:
+                node = node[key]
+            node[path[-1]] = "@@F02@@"
+            body = {k: v for k, v in value.items() if k != "projection_id"}
+            if token in (b"1e999", b"-1e999", b'"\\ud800"') or path[0] == "projection_id":
+                raw = agent_ops.canonical_bytes(value).replace(b'"@@F02@@"', token)
+            else:  # well-formed JSON: the forger also recomputes the projection id
+                node[path[-1]] = json.loads(token)
+                raw = _rehash(dict(body))
+            out.append(raw)
+    return out + [b'{"a":' + b"[" * 100000 + b"]" * 100000 + b"}", b"[" * 900 + b"]" * 900, b'"\\ud800"', b"1e999"]
+
+
+def _domain(app) -> dict:
+    return {route.path: set(route.methods or ()) for route in app.routes if route.path.startswith("/api/")}
+
+
+def test_verified_operations_projection_and_readonly_route(tmp_path, monkeypatch) -> None:
+    """R007: export only after native cold verification; the opt-in GET serves exactly the pinned bytes."""
+    import shutil
+
+    from tests.tools.alpha import test_run_bot_improvement as A9T
+
+    world = _agent_world()
+    projection = json.loads(world["data"])
+    assert world["data"] == agent_ops.canonical_bytes(projection)
+    assert projection["lineage"]["b4_receipt_ids"] == [B4T._receipt(s)["receipt_id"] for s in world["scratches"]]
+    assert projection["verification_basis"] == "OFFLINE_NATIVE_COLD_VERIFY_BEFORE_EXPORT"
+    assert projection["currentness"] == "RECORDED_OFFLINE_NOT_A_FRESH_HOST_PROVIDER_OR_ACCOUNT_CHECK"
+    assert projection["authorship"] == "NOT_AUTHENTICATED_PIN_BINDS_BYTES_ONLY"
+    assert projection["authority"]["read_only"] is True and projection["economics"]["authority"] == "NONE"
+    text = world["data"].decode("utf-8")
+    assert str(world["base"]) not in text and "\\" not in text and "/tmp" not in text.lower()  # no paths
+    # export never changes the native evidence it verified
+    assert [B4T._tree(s) for s in world["scratches"]] == world["trees"]
+    # default cockpit: exactly the 31 existing routes, no agent route
+    default = _agent_app(None, None)
+    assert len(_domain(default)) == 31 and AGENT_ROUTE not in _domain(default)
+    assert _get(default, AGENT_ROUTE)[0] == 404
+    configured = _agent_app(world["path"], world["digest"])
+    domain = _domain(configured)
+    assert len(domain) == 32 and domain[AGENT_ROUTE] == {"GET"}
+    assert set(domain) - set(_domain(default)) == {AGENT_ROUTE}
+    status, body = _get(configured, AGENT_ROUTE)
+    assert status == 200
+    assert body == {"projection": projection, "projection_sha256": world["digest"], "label": agent_ops.LABEL}
+    for method in ("POST", "PUT", "PATCH", "DELETE"):
+        assert _method(configured, AGENT_ROUTE, method) == 405, method
+    for query in ("?path=/etc/passwd", "?sha256=" + "0" * 64, "?x", "?a=1&a=2"):
+        assert _get(configured, AGENT_ROUTE + query) == INVALID, query
+    # read on every request: a later byte change is refused, never served from a cache
+    swapped, _ = _agent_file(tmp_path, "swap.json", world["data"])
+    app = _agent_app(swapped, world["digest"])
+    assert _get(app, AGENT_ROUTE)[0] == 200
+    swapped.write_bytes(world["data"].replace(b'"case-01"', b'"case-02"', 1))
+    assert _get(app, AGENT_ROUTE) == UNAVAILABLE
+    # F1: the real native verify accepts, then the root receipt, lock or layout changes before it is consumed, or the
+    # bytes change while the projection is built: one closed stop, no projection, nothing else touched
+    def exported(name, scratch, **extra):
+        ids = [B4T._receipt(world["scratches"][0])["receipt_id"]]
+        out = (tmp_path / (name + ".json")).resolve()
+        got = A9CLI.run_safe(type("Args", (), dict(dict(
+            command="export", b4_scratch=[scratch], expected_b4_receipt=ids, a9_scratch=None, expected_a9_receipt=None,
+            intake=None, expected_intake=None, inspection=[], expected_inspection=[], inspection_target=[],
+            release_head=AGENT_RELEASE, out=out), **extra))())
+        assert (got["status"] == "EXPORTED") == out.exists(), name
+        return got
+
+    def claim(core):
+        core["totals"]["cases"] = 99
+    for name, owner, seam, effect in (
+            ("same-id", A9CLI.B4, "verify", lambda s: A9T._forged(s, A9CLI.NR.finalize, rehash=False, change=claim)),
+            ("rehashed", A9CLI.B4, "verify", lambda s: A9T._forged(s, A9CLI.NR.finalize, rehash=True, change=claim)),
+            ("empty-dir", A9CLI.B4, "verify", lambda s: (s / "inputs" / "case-01" / "inputs" / "late").mkdir()),
+            ("lock", A9CLI.B4, "verify", lambda s: (s / "active.lock").write_bytes(b"{}")),
+            ("during", A9CLI.BI, "build_projection", lambda s: A9T._forged(s, A9CLI.NR.finalize, rehash=True, change=claim)),
+            ("during-lock", A9CLI.BI, "build_projection", lambda s: (s / "active.lock").write_bytes(b"{}"))):
+        target = (tmp_path / ("f1-" + name)).resolve()
+        shutil.copytree(world["scratches"][0], target)
+        before = B4T._tree(target)
+        monkeypatch.setattr(owner, seam, A9T._after(getattr(owner, seam), lambda: effect(target)))  # noqa: B023
+        got = exported("f1-" + name, target)
+        monkeypatch.undo()
+        want = "ACTIVE_WRITER_PRESENT" if name.endswith("lock") else "EVIDENCE_CHANGED_AFTER_CAPTURE"
+        assert got == {"status": "STOPPED", "reason_code": want}, (name, got)
+        now = B4T._tree(target)
+        assert {k for k in set(before) | set(now) if before.get(k) != now.get(k)} <= {"receipt.json", "active.lock"}, name
+    # the consume checkpoint on its own: a swap that is undone before the final checkpoint still stops
+    target = (tmp_path / "f1-transient").resolve()
+    shutil.copytree(world["scratches"][0], target)
+    kept = (target / "receipt.json").read_bytes()
+    monkeypatch.setattr(A9CLI.B4, "verify", A9T._after(A9CLI.B4.verify, lambda: A9T._forged(
+        target, A9CLI.NR.finalize, rehash=True, change=claim)))
+    monkeypatch.setattr(A9CLI.BI, "build_projection", A9T._after(
+        A9CLI.BI.build_projection, lambda: (target / "receipt.json").write_bytes(kept)))
+    assert exported("f1-transient", target) == {"status": "STOPPED", "reason_code": "EVIDENCE_CHANGED_AFTER_CAPTURE"}
+    monkeypatch.undo()
+    # content-addressed consumption: captured bytes that only claim the verified id are refused even if nothing moves
+    raw = json.loads((world["scratches"][0] / "receipt.json").read_bytes())
+    claim(raw["core"])
+    with pytest.raises(A9CLI.STOPS):
+        A9CLI._consumed(A9CLI._receipt_bytes(raw), A9CLI.NR.finalize, raw["receipt_id"], raw["receipt_id"], "B4_RECEIPT")
+    got = exported("wrong-id", world["scratches"][0], expected_b4_receipt=[B4T._receipt(world["scratches"][1])["receipt_id"]])
+    assert got == {"status": "STOPPED", "reason_code": "B4_RECEIPT_ID_MISMATCH"}
+    for extra in ({"expected_b4_receipt": []}, {"inspection": [tmp_path / "i.json"]}, {"expected_a9_receipt": "x"}):
+        assert exported("pairs", world["scratches"][0], **extra)["reason_code"] == "EXPORT_EXPECTATION_MISSING"
+    inside = exported("inside", world["scratches"][0], out=(world["scratches"][0] / "journal" / "p.json"))
+    assert inside == {"status": "STOPPED", "reason_code": "OUTPUT_PATH_UNUSABLE"}
+    assert [B4T._tree(s) for s in world["scratches"]] == world["trees"]
+    # F3: two actual hard-killed native B4 scratches (torn journal; lock left behind) through inspect -> export -> GET
+    out = (tmp_path / "rec").resolve()
+    out.mkdir()
+    records, targets = [], []
+    for name, mode, k in (("torn", "torn", 2), ("locked", "after", 1)):
+        manifest, root, scratch = B4T._campaign(tmp_path / name, [(None, "B2", B4T.FAKE_B2, "FULL_SHARED_CASE")])
+        assert A9T._kill(mode, k, manifest, root, scratch) == 9
+        if name == "torn":
+            os.unlink(scratch / "active.lock")
+        records.append(A9T._inspect(scratch, "B4", out / (name + ".json"))[1])
+        targets.append(scratch)
+    assert [r["classification"] for r in records] == ["TORN_UNCERTAIN", "WRITER_MAY_BE_ACTIVE"]
+    kept = [B4T._tree(s) for s in targets]
+    rec = dict(inspection=[out / "torn.json", out / "locked.json"], inspection_target=targets,
+               expected_inspection=[r["inspection_id"] for r in records])
+    path, digest, data = _agent_export(tmp_path / "recovery-export", world["scratches"], **rec)
+    status, body = _get(_agent_app(path, digest), AGENT_ROUTE)
+    assert status == 200 and body["projection"]["recovery"] == [
+        {"inspection_id": r["inspection_id"], "kind": "B4", "classification": r["classification"],
+         "allowed_next": r["allowed_next"], "lock_present": r["lock_present"]} for r in records]
+    assert body["projection"]["cases"] == projection["cases"] and body["projection"]["roles"] == projection["roles"]
+    assert set(body["projection"]["authority"].values()) == {True, "NONE"}  # a recovery record stays non-actionable
+    assert _method(_agent_app(path, digest), AGENT_ROUTE, "POST") == 405 and [B4T._tree(s) for s in targets] == kept
+    # a self-consistent claim is not native truth: forged, foreign, swapped, stale or tainted records refuse unwritten
+    BI = A9CLI.BI
+
+    def bad(name, value, target, code, expected=None):
+        file = (out / (name + ".json")).resolve()
+        file.write_bytes(A9CLI.SG.canonical_bytes(value) if type(value) is dict else value)
+        got = exported("f3-" + name, world["scratches"][0], inspection=[file], inspection_target=[target],
+                       expected_inspection=[expected or (value["inspection_id"] if type(value) is dict else "x")])
+        assert got == {"status": "STOPPED", "reason_code": code}, (name, got)
+
+    def rehashed(value, **over):
+        fields = {k: v for k, v in dict(value, **over).items() if k != "inspection_id"}
+        return dict(fields, inspection_id=BI.ident("inspection", fields))
+    torn, locked = records
+    moved = "TARGET_CHANGED_SINCE_INSPECTION"
+    sha = torn["target_inventory_sha256"]
+    bad("fabricated", BI.inspection_record("B4", "TORN_UNCERTAIN", "0" * 64, 1, False, torn["detail"]), targets[0], moved)
+    bad("false-class", BI.inspection_record("B4", "UNLOCKED_INCOMPLETE", sha, torn["target_files"], False, {
+        "basis": "NATIVE_B4_REPLAY_OK", "campaign_id": "b4campaign:sha256:" + "1" * 64, "events": 1}), targets[0], moved)
+    bad("unknown-writer", BI.inspection_record("B4", "TORN_UNCERTAIN", locked["target_inventory_sha256"],
+                                               locked["target_files"], False, torn["detail"]), targets[1], moved)
+    bad("other-target", torn, targets[1], moved)
+    bad("other-scratch", torn, world["scratches"][0], moved)
+    bad("wrong-id", torn, targets[0], "INSPECTION_MISMATCH", expected=locked["inspection_id"])
+    bad("authority", rehashed(torn, authorizes="NATIVE_RESUME"), targets[0], "INSPECTION_INVALID")
+    bad("witness", rehashed(torn, death_witness="LOCK_OLD"), targets[0], "INSPECTION_INVALID")
+    bad("next", rehashed(locked, allowed_next="NATIVE_RESUME"), targets[1], "INSPECTION_INVALID")
+    bad("noncanonical", json.dumps(torn).encode(), targets[0], "INSPECTION_MISMATCH", expected=torn["inspection_id"])
+    for index, token in enumerate((b"[]", b"{}", b"[{}]", b"1e999", b'"\\ud800"', b"null")):
+        for key in ("inspection_id", "classification", "target_files", "detail", "kind"):
+            value = A9CLI.SG.canonical_bytes(dict(torn, **{key: "@@"})).replace(b'"@@"', token)
+            bad("type-%d-%s" % (index, key), value, targets[0], "INSPECTION_INVALID", expected=torn["inspection_id"])
+    for name, path_, make, undo in (
+            ("bytes", targets[0] / "journal" / "000009.json", lambda p: p.write_bytes(b"x"), os.unlink),
+            ("empty-dir", targets[0] / "inputs" / "case-01" / "inputs" / "late", lambda p: p.mkdir(), os.rmdir),
+            ("writer", targets[0] / "active.lock", lambda p: p.write_bytes(b"{}"), os.unlink)):
+        make(path_)
+        bad("changed-" + name, torn, targets[0], moved)
+        undo(path_)
+        monkeypatch.setattr(BI, "build_projection", A9T._after(BI.build_projection, lambda: make(path_)))  # noqa: B023
+        bad("late-" + name, torn, targets[0], moved)  # the final checkpoint, directly before the write
+        monkeypatch.undo()
+        undo(path_)
+    assert [B4T._tree(s) for s in targets] == kept and [B4T._tree(s) for s in world["scratches"]] == world["trees"]
+    # the serving module never imports a native verifier or runner, nor touches the socket guard
+    served = (ROOT / "src" / "operator_cockpit_agent_ops.py").read_text(encoding="utf-8")
+    assert "no_network" not in served.split('"""', 2)[2] and "tools" not in _imports(served)
+
+
+def test_nine_role_denominators_and_readside_truth(tmp_path) -> None:
+    """R008: every original B4 case keeps its exact A1-A9 denominator; unknown stays unknown; impossible
+    denominators or identities refuse; existing ops projections are untouched."""
+    world = _agent_world()
+    projection = json.loads(world["data"])
+    assert len(projection["cases"]) == 2
+    for case, scratch in zip(projection["cases"], world["scratches"]):
+        native = B4T._receipt(scratch)["core"]["cases"][0]
+        assert [r["role"] for r in case["roles"]] == list(agent_ops.ROLES)
+        assert case["denominator"]["slots"] == 9 and sum(
+            case["denominator"][s.lower()] for s in agent_ops.STATES) == 9
+        assert [r["reason"] for r in case["roles"]] == [t["reason"] for t in native["tasks"]]
+        assert case["verify_status"] == native["verify"]["status"] != "VERIFIED"
+        for cell in case["roles"]:
+            assert cell["latency_status"] == "UNKNOWN_NOT_OBSERVED" and cell["api_calls"] is None
+            assert cell["overlay"] == {"kind": "NONE", "receipt_id": None, "status": None}
+    assert projection["roles"]["A9"]["slots"] == 2 and projection["roles"]["A9"]["usage_unknown"] == 2
+    assert projection["roles"]["A9"]["latency_unknown"] == 2  # unknown, never zero
+    assert projection["proposal"] is None and projection["lineage"]["a9_receipt_id"] is None
+    assert projection["evidence_classes"]["engineered_vs_operational"] == "ENGINEERED_OFFLINE_NOT_OPERATIONAL"
+    # impossible denominators / identities refuse even when the forger recomputes the id and repins
+    forged = []
+    bad = json.loads(world["data"])
+    bad["cases"][0]["denominator"]["consumed"] += 1
+    forged.append(bad)
+    bad = json.loads(world["data"])
+    bad["roles"]["A1"]["consumed"] = 7
+    forged.append(bad)
+    bad = json.loads(world["data"])
+    bad["cases"][1]["case_id"] = bad["cases"][0]["case_id"]
+    forged.append(bad)
+    bad = json.loads(world["data"])
+    bad["cases"][0]["roles"][8]["overlay"] = {"kind": "A9_SUCCESSOR_W10", "receipt_id": "a9receipt:sha256:" + "1" * 64,
+                                              "status": "PENDING_SIDE27_REVIEW"}
+    forged.append(bad)  # an overlay with no lineage
+    bad = json.loads(world["data"])
+    bad["cases"][0]["roles"][0]["state"] = "SKIPPED"
+    bad["cases"][0]["roles"][0]["attempted"] = True
+    forged.append(bad)  # a skipped slot that claims an attempt
+    for index, value in enumerate(forged):
+        path, digest = _agent_file(tmp_path, "forged-%d.json" % index, _rehash(value))
+        assert _get(_agent_app(path, digest), AGENT_ROUTE) == UNAVAILABLE, index
+    # the existing portfolio projection and default route set are unchanged by the opt-in route
+    assert _agent_app(world["path"], world["digest"]).routes is not None
+    assert [p for p in _domain(_agent_app(world["path"], world["digest"])) if p.startswith("/api/ops")] == [
+        ROUTE, AGENT_ROUTE]
+    if not PIN:
+        pytest.skip("POLYMARKET_HERMES_PIN_ROOT not set: pinned full B3 shared-case part only (D001)")
+    ev = B4T.pinned_evidence()
+    base = (tmp_path / "pinned").resolve()
+    manifest, root, scratch = B4T._campaign(base, [
+        (ev["base"] / "inputs" / "b2-refused", "B2", ev["b2-refused"], "FULL_SHARED_CASE"),
+        (ev["base"] / "inputs" / "b3", "B3", ev["b3"], "FULL_SHARED_CASE")])
+    assert B4T._run(manifest, root, scratch)["status"] == "RUN_COMPLETE"
+    _, digest, data = _agent_export(base / "export", [scratch])
+    real = json.loads(data)
+    native = B4T._receipt(scratch)["core"]["cases"]
+    for case, item in zip(real["cases"], native):
+        assert case["source_kind"] == item["source_kind"] and case["case_id"] == item["case_id"]
+        states = {r["role"]: r["state"] for r in case["roles"]}
+        mapped = {"COMPLETED_CONSUMED": "CONSUMED", "SKIPPED": "SKIPPED"}
+        assert states == {t["role"]: mapped[t["status"]] for t in item["tasks"]}
+        assert states["A8"] == states["A9"] == "SKIPPED"
+    assert {r["role"]: r["native_status"] for r in real["cases"][0]["roles"]}["A6"] == "REFUSED"  # native refusal kept
+    b3 = real["cases"][1]
+    assert b3["source_kind"] == "B3" and {r["role"]: r["state"] for r in b3["roles"]}["A7"] == "CONSUMED"
+    assert real["roles"]["A3"]["usage_observed"] >= 1  # recorded W01 usage only where native recorded it
+    status, body = _get(_agent_app(base / "export" / "proj.json", digest), AGENT_ROUTE)
+    assert status == 200 and body["projection"] == real
+
+
+def test_ops_ui_evidence_contract() -> None:
+    """R011: one read-only panel inside the existing /ops view, distinct states, current components only."""
+    app_source = (FRONTEND / "app.tsx").read_text(encoding="utf-8")
+    api_source = (FRONTEND / "api.ts").read_text(encoding="utf-8")
+    section = _ops_frontend_section()
+    assert re.findall(r'\{ path: "(/[a-z]+)"', app_source) == [
+        "/overview", "/markets", "/experiments", "/strategies", "/hermes", "/alpha", "/ops", "/paper", "/audit"]
+    assert section.count("useQuery(opsAgentImprovementQuery)") == 1
+    assert section.count("<AgentImprovementPanel projection={agentImprovement} />") == 1
+    panel = section[section.index("function AgentImprovementPanel"):]
+    panel = panel[: panel.index("\n}\n")]
+    assert "<QueryState" in panel and '"NOT_FOUND"' in panel and "not configured" in panel
+    assert "Recorded offline verified projection — not a fresh host, provider or account check." in panel
+    assert "does not authenticate who produced them" in panel and "no\n        economic" in panel
+    body = section[section.index("function AgentImprovementBody"):section.index("function AgentImprovementPanel")]
+    for shown in ("Nine-role denominators", "Usage recorded / unknown", "Latency unknown", "never counted as zero",
+                  "Recovery inspections", "pending independent review", "Evidence as of (recorded)",
+                  "data.evidence_as_of ?? \"Unknown\"", "economics.status", "B5-A receipt (A8 successor)",
+                  "A9 receipt (W10 successor)"):
+        assert shown in body, shown
+    for control in ("<button", "onClick", "<form", "<input", "useMutation", "fetch(", "Command"):
+        assert control not in panel + body, control
+    query = api_source[api_source.index("export const opsAgentImprovementQuery"):]
+    query = query[: query.index("});") + 3]
+    assert '["cc", "ops", "agent-improvement"]' in query and '"/ops/agent-improvement"' in query
+    assert "getJson<AgentImprovementResponse>" in query
+    # the frontend DTO names exactly the backend's closed projection fields it renders
+    typed = api_source[api_source.index("export type AgentProjection = {"):]
+    typed = typed[: typed.index("\n};")]
+    names = set(re.findall(r"^  ([a-z_0-9]+)\??:", typed, re.M))
+    assert names <= agent_ops.TOP_KEYS and {"lineage", "cases", "roles", "proposal", "recovery"} <= names
+    cell = api_source[api_source.index("export type AgentRoleCell = {"):]
+    assert set(re.findall(r"^  ([a-z_0-9]+):", cell[: cell.index("};")], re.M)) == agent_ops.ROLE_KEYS
+    stories = _ops_stories_section()
+    for story in ("OpsAgentImprovementVerified", "OpsAgentImprovementUnavailable"):
+        assert f"export const {story} = meta.story(" in stories, story
+    assert stories.count('"/api/ops/agent-improvement"') == 2
+    assert "SOURCE_UNAVAILABLE\", 503" in stories
+
+
+def test_projection_tamper_and_authority_refusal(tmp_path) -> None:
+    """R012: unconditional closed negatives; nothing raw is ever echoed."""
+    world = _agent_world()
+    data, digest = world["data"], world["digest"]
+    good, _ = _agent_file(tmp_path, "good.json", data)
+    assert _get(_agent_app(good, digest), AGENT_ROUTE)[0] == 200
+    # missing / partial / malformed configuration
+    for path, sha in ((good, None), (None, digest), (Path("relative.json"), digest), (good, digest.upper()),
+                      (good, "0" * 63), (good, 5)):
+        with pytest.raises((ValueError, TypeError)):
+            _agent_app(path, sha)
+    for argv in (["--agent-improvement-projection", str(good)], ["--agent-improvement-projection-sha256", digest],
+                 ["--agent-improvement-projection", "rel.json", "--agent-improvement-projection-sha256", digest]):
+        with pytest.raises(SystemExit):
+            cockpit.main(["--market-truth-store", "m", "--experiment-registry", "e", *argv])
+    # wrong expected digest; missing file
+    assert _get(_agent_app(good, "0" * 64), AGENT_ROUTE) == UNAVAILABLE
+    assert _get(_agent_app((tmp_path / "absent.json").resolve(), digest), AGENT_ROUTE) == UNAVAILABLE
+    # forged rehashed projection against the trusted pin
+    value = json.loads(data)
+    value["economics"] = {"status": "PROFITABLE", "authority": "NONE"}
+    forged, _ = _agent_file(tmp_path, "forged.json", _rehash(value))
+    assert _get(_agent_app(forged, digest), AGENT_ROUTE) == UNAVAILABLE
+    # repinned but invalid: inconsistent ids, bad status/type, unexpected field, path, secret, authority claim
+    variants = []
+    for mutate in (
+        lambda v: v.__setitem__("projection_id", "a9projection:sha256:" + "0" * 64),
+        lambda v: v["cases"][0].__setitem__("verify_status", "verified"),
+        lambda v: v["cases"][0]["roles"][0].__setitem__("requested", 1),
+        lambda v: v["cases"][0]["roles"][0].__setitem__("api_calls", -1),
+        lambda v: v.__setitem__("extra", True),
+        lambda v: v["cases"][0].__setitem__("route", "C:/Users/x/evidence"),
+        lambda v: v["cases"][0]["roles"][0].__setitem__("native_status", "ghp_abcdefghijklmnopqrstuvwxyz0123"),
+        lambda v: v["authority"].__setitem__("approval", "GRANTED"),
+        lambda v: v.__setitem__("currentness", "LIVE_CURRENT"),
+        lambda v: v["lineage"].__setitem__("b4_receipt_ids", []),
+        lambda v: v.__setitem__("release_head_sha", "HEAD"),
+        lambda v: v.__setitem__("evidence_as_of", "yesterday"),
+        lambda v: v.__setitem__("recovery", [{"inspection_id": "a9inspection:sha256:" + "2" * 64, "kind": "B4",
+                                              "classification": "WRITER_MAY_BE_ACTIVE", "allowed_next": "NATIVE_RESUME",
+                                              "lock_present": True}]),
+    ):
+        value = json.loads(data)
+        mutate(value)
+        forged_id = value["projection_id"] == "a9projection:sha256:" + "0" * 64
+        variants.append(agent_ops.canonical_bytes(value) if forged_id else _rehash(value))
+    variants += [
+        json.dumps(json.loads(data), indent=1).encode("utf-8"),  # noncanonical bytes
+        data[:-1] + b',"a":1,"a":2}',  # duplicate keys
+        data.replace(b'"slots":9', b'"slots":NaN', 1),
+        b"\xff" + data,
+        b"",
+        b"[]",
+    ]
+    # F3: every malformed leaf or container, with the exact digest of exactly those bytes, is one closed refusal in the
+    # loader, and through the real route the same 503 (one GET per distinct field and shape)
+    value = json.loads(data)
+    value["recovery"] = [{"inspection_id": "a9inspection:sha256:" + "2" * 64, "kind": "B4",
+                          "classification": "TORN_UNCERTAIN", "allowed_next": "DISTINCT_NEXT_CYCLE_ONLY",
+                          "lock_present": False}]
+    value["cases"] = value["cases"][:1]
+    value["lineage"]["b4_receipt_ids"] = value["lineage"]["b4_receipt_ids"][:1]
+    value["roles"] = agent_ops._summaries(value["cases"])
+    based = _rehash(value)
+    agent_ops.validate_projection(based)
+    broken = malformed(based)
+    assert len(broken) > 1500
+    for raw in broken:
+        with pytest.raises(agent_ops.AgentOpsUnavailable):
+            agent_ops.validate_projection(raw)
+    variants += broken[::40] + broken[-4:]
+    for change in (lambda v: v["lineage"].__setitem__("b4_receipt_ids", [{}]),
+                   lambda v: v["cases"][0]["roles"][0].__setitem__("state", {}),
+                   lambda v: v["cases"][0]["roles"][0]["overlay"].__setitem__("kind", []),
+                   lambda v: v["cases"][0].__setitem__("b4_receipt_id", {}),
+                   lambda v: v["recovery"][0].__setitem__("classification", {}),
+                   lambda v: v.__setitem__("schema_id", [])):
+        value = json.loads(based)
+        change(value)
+        variants.append(_rehash(value))
+    variants += [based.replace(b'"slots":9', b'"slots":1e999', 1), based.replace(b'"route":"', b'"route":"\\ud800', 1)]
+    for index, raw in enumerate(variants):
+        path = (tmp_path / ("bad-%02d.json" % index)).resolve()
+        path.write_bytes(raw)
+        status, body = _get(_agent_app(path, hashlib.sha256(raw).hexdigest()), AGENT_ROUTE)
+        assert (status, body) == UNAVAILABLE, index
+    # oversized, hardlinked and symlinked files refuse before parsing
+    big = (tmp_path / "big.json").resolve()
+    big.write_bytes(b" " * (agent_ops.MAX_PROJECTION_BYTES + 1))
+    assert _get(_agent_app(big, hashlib.sha256(big.read_bytes()).hexdigest()), AGENT_ROUTE) == UNAVAILABLE
+    linked = (tmp_path / "hard.json").resolve()
+    os.link(good, linked)
+    assert _get(_agent_app(linked, digest), AGENT_ROUTE) == UNAVAILABLE
+    os.unlink(linked)
+    try:
+        (tmp_path / "sym.json").symlink_to(good)
+    except OSError:
+        pass  # symlink creation needs privilege on some Windows hosts; the lstat check is shared with hardlinks
+    else:
+        assert _get(_agent_app((tmp_path / "sym.json"), digest), AGENT_ROUTE) == UNAVAILABLE
+    # the good pin still serves; no browser-supplied path or digest; no mutation surface
+    app = _agent_app(good, digest)
+    assert _get(app, AGENT_ROUTE + "?path=" + str(forged)) == INVALID
+    for method in ("POST", "PUT", "PATCH", "DELETE"):
+        assert _method(app, AGENT_ROUTE, method) == 405
+    source = COCKPIT.read_text(encoding="utf-8")
+    assert re.findall(r"@app\.(post|put|patch|delete|websocket|api_route)\(([^)]*)\)", source) == [
+        ("post", '"/api/commands/session"'), ("post", '"/api/commands/session/revoke"'),
+        ("post", '"/api/commands/execute"')]
+    route = source[source.index("async def ops_agent_improvement"):]
+    route = route[: route.index("\n\n")]
+    assert "agent_ops.load_projection(projection_path, projection_sha256)" in route
+    assert "request.query_params" in route and "SOURCE_UNAVAILABLE" in route
+    block = source[source.index("# S10-CAP-BOT-IMPROVEMENT-01: opt-in recorded offline A9"):source.index(
+        "# S10-CC-STREAM-01: default-off same-origin")]
+    for forbidden in ("environ", "getenv", "qualification", "af1", "tools.", "run_bot_improvement", "no_network",
+                      "write", "open("):
+        assert forbidden not in block, forbidden
+        assert forbidden not in source.split('"""', 2)[2] or forbidden in ("qualification", "write", "open("), forbidden

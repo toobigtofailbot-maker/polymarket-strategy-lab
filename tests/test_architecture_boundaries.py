@@ -191,6 +191,12 @@ APPROVED_SRC_SCOPES = (
     # execution, Gate-C, LIVE-ORCH, order or live authority. It is not a
     # src/operator_cockpit* wildcard approval.
     "src/operator_cockpit_commands.py",
+    # S10-CAP-BOT-IMPROVEMENT-01 (RUNTIME, risk 3) approves exactly the stdlib-only read-only
+    # agent improvement projection loader: one operator-pinned file re-read and checked by
+    # digest and closed schema per request. It imports no native runner or verifier and has no
+    # write, network, credential, scheduler, paper, execution or live authority. It is not a
+    # src/operator_cockpit* wildcard approval.
+    "src/operator_cockpit_agent_ops.py",
     "src/operator_cockpit_frontend",
     # S10-STRAT-LIFE-01 approves exactly the stdlib-only src/strategy_lifecycle family:
     # local/offline strategy lifecycle and global portfolio-policy state only. It has no
@@ -310,6 +316,9 @@ def test_no_executable_files_exist_under_src_except_approved_scope():
     Control Center lifecycle-governance commands only (in-memory operator auth; five canonical
     StrategyLifecycle records through the conditional expected-head append; no command
     database, network, account, paper, execution, Gate-C, LIVE-ORCH, order or live authority).
+    S10-CAP-BOT-IMPROVEMENT-01 permits src/operator_cockpit_agent_ops.py for the stdlib-only
+    digest-pinned read-only A9 operations projection loader only (no native runner, write,
+    network, credential, scheduler, paper, execution or live authority).
     All other src/ subdirectories must remain README-only.
     """
     src = ROOT / "src"
@@ -730,3 +739,28 @@ def test_architecture_boundary_family_approval() -> None:
                           "append_strategy_lifecycle_record", "initialize_strategy_lifecycle_store",
                           "run_hermes_strategy_assessment", "fetch_public_venue_snapshot"):
             assert forbidden not in source, (path.name, forbidden)
+
+
+def test_agent_improvement_loader_is_exact_stdlib_read_only_module() -> None:
+    """S10-CAP-BOT-IMPROVEMENT-01: one exact module, standard library only; the cockpit imports
+    it and nothing mutable, native or tool-side (R012)."""
+    import ast
+
+    scope = "src/operator_cockpit_agent_ops.py"
+    assert APPROVED_SRC_SCOPES.count(scope) == 1
+    assert not any(s in {"src/operator_cockpit", "src/operator_cockpit*"} for s in APPROVED_SRC_SCOPES)
+    source = (ROOT / scope).read_text(encoding="utf-8")
+    modules = {
+        node.module if isinstance(node, ast.ImportFrom) else alias.name
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, (ast.Import, ast.ImportFrom))
+        for alias in node.names
+    }
+    assert modules == {"__future__", "hashlib", "json", "os", "pathlib", "re", "stat", "typing"}
+    code = source.split('"""', 2)[2]
+    for forbidden in ("tools.", "data_layer", "run_", "socket", "subprocess", "environ", "getenv",
+                      "write", "unlink", "no_network", "qualification", "af1"):
+        assert forbidden not in code, forbidden
+    cockpit = (ROOT / "src" / "operator_cockpit.py").read_text(encoding="utf-8")
+    assert "from src import operator_cockpit_agent_ops as agent_ops" in cockpit
+    assert "tools." not in cockpit and "bot_improvement" not in cockpit
