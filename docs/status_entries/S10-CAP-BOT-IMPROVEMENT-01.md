@@ -87,6 +87,17 @@ Side27's follow-up 02 reproduced four defects on `b67e5d3`. All evidence on earl
 The pure core's inspection and authorization records are the only changed record schemas
 (`side27-a9-next-cycle-authorization-v2`). Native B4, B5-A, LEARN and WP30/32/34/36 bytes are unchanged.
 
+## F03 correction (same 24 paths, frozen bytes unchanged)
+
+Side27's follow-up 03 accepted F1, F3 and F4 and left one F2 residual on `4b952df`: the prior state was inspected before
+the claim, but not again before the native call. Evidence on earlier heads is historical.
+
+- `_next_cycle` now inspects the target again and checks the destination again after the claim and the last input
+  comparison, directly before the native B4 `run`. A late lock, journal or layout change, or an occupied destination,
+  refuses with zero native calls. The claim stays consumed.
+- R009 covers it on fresh real torn scratches, at two injection points: after the claim and after the last handoff.
+- The gap between this check and the call stays inside the trusted local storage boundary; it is not a lock.
+
 ## Actual engineering evidence (R002)
 
 The packet is captured from actual native output, at exact heads, by the R002 helper:

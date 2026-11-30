@@ -216,7 +216,9 @@ of this is checked before any native effect, in this order:
 1. The manifest and evidence are copied to a private temporary directory. The binding is computed from that copy.
 2. The caller's bytes and the copy are compared again, and the target is inspected again.
 3. One claim file is created exclusively and durably, beside the prior target (`<target>.a9-next-cycle-claim.json`).
-4. The inputs are compared once more. Then the native B4 `run` consumes only the private copy.
+4. The inputs are compared once more, the target is inspected once more, and the destination must still be new. A
+   writer lock, a changed prior state or an occupied destination refuses here, before any native call, and the claim
+   stays consumed. Then the native B4 `run` consumes only the private copy.
 5. The result is cold-verified. Its sealed plan must equal the prospective plan, and the target is inspected again.
 
 The claim is never removed, stolen or retried. Any later call for that target refuses with
@@ -226,6 +228,7 @@ A target inside another native scratch refuses, because the claim would change t
 **Trusted local storage boundary.** The claim is single-use only while this local directory keeps it. Someone who can
 delete the claim, or copy the target elsewhere, is inside the trusted boundary. It is not global replay resistance
 and it authenticates no author. A crash after the claim needs a human decision; the tool offers no retry.
+The moment between the last inspection and the native call is also inside this boundary: it is a check, not a lock.
 
 ## Export and cockpit (R007/R008/R011/R012)
 

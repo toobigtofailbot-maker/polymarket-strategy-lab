@@ -718,6 +718,8 @@ def _next_cycle(target: Path, record: dict, manifest, evidence, authorization, e
             raise BI.ImprovementStop("NEXT_CYCLE_ALREADY_CLAIMED") from None
         BI._require(not os.path.lexists(destination), "NEXT_SCRATCH_NOT_NEW")
         handoff()
+        still_inspected()  # again after the claim and the last input comparison: nothing native has run yet
+        BI._require(not os.path.lexists(destination), "NEXT_SCRATCH_NOT_NEW")
         got = _guarded_call(lambda blocked: B4.run(frozen_manifest, frozen, destination))
         BI._require(got["status"] == "RUN_COMPLETE", "NEXT_CYCLE_INCOMPLETE")
         handoff()

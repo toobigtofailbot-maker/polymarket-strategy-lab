@@ -908,6 +908,70 @@ def test_native_interruption_recovery_and_distinct_continuation(tmp_path, reques
     gone.rename(dest)
     assert len(runs) == 1 and claim.read_bytes() == claim_bytes and _tree(dest) == next_tree
     assert _tree(torn) == torn_tree  # the torn evidence stays exactly as found
+    # a writer, a changed prior state or an occupied destination appears after the durable claim, or after the final input
+    # handoff: refused before the native effect, and the claim stays consumed
+    real_write, real_same = B4._write_new, LRCLI._same
+    for when in ("claim", "handoff"):
+        for what in ("lock", "journal", "layout", "destination"):
+            name = when + "-" + what
+            lmanifest, lroot, target = B4T._campaign(tmp_path / name, [(None, "B2", B4T.FAKE_B2, "FULL_SHARED_CASE")])
+            assert _kill("torn", 2, lmanifest, lroot, target) == 9, name  # a fresh real torn native scratch
+            os.unlink(target / B4.LOCK)
+            before = _tree(target)
+            lgot, lrecord = _inspect(target, "B4", out / (name + ".json"))
+            ldest, lclaim = (tmp_path / name / "next").resolve(), target.parent / (target.name + CLI.CLAIM_SUFFIX)
+            lauth, lauth_id = _authorization(tmp_path / name, lrecord, target, nxt, lroot, ldest)
+            event, written, same = target / "journal" / "000001.json", [], []
+            kept = event.read_bytes()
+
+            def late():
+                if what == "lock":  # noqa: B023
+                    (target / B4.LOCK).write_bytes(b"late")  # noqa: B023
+                elif what == "journal":  # noqa: B023
+                    _widen(event)  # noqa: B023
+                else:
+                    (target / "inputs" / "late" if what == "layout" else ldest).mkdir()  # noqa: B023
+
+            def writing(path, data):
+                real_write(path, data)
+                if path == lclaim:  # noqa: B023
+                    written.append(lclaim.read_bytes())  # noqa: B023
+                    if when == "claim":  # noqa: B023
+                        late()  # noqa: B023
+
+            def comparing(*args):
+                real_same(*args)
+                if written:  # noqa: B023
+                    same.append(1)  # noqa: B023
+                    if when == "handoff" and len(same) == 2:  # noqa: B023  both input roots compared after the claim
+                        late()  # noqa: B023
+
+            def call():
+                return _recover(target, "B4", out / (name + ".json"), lgot, manifest=nxt, evidence=lroot,  # noqa: B023
+                                authorization=lauth, expected_authorization=lauth_id, next_scratch=ldest)  # noqa: B023
+            late_runs = []
+            with monkeypatch.context() as patch:
+                patch.setattr(B4, "run", lambda *a: late_runs.append(a) or {"status": "STOPPED", "reason_code": "SPY"})  # noqa: B023
+                patch.setattr(B4, "_write_new", writing)
+                patch.setattr(LRCLI, "_same", comparing)
+                res_late = call()
+            code = "NEXT_SCRATCH_NOT_NEW" if what == "destination" else "TARGET_CHANGED_SINCE_INSPECTION"
+            assert (late_runs, res_late) == ([], {"status": "STOPPED", "reason_code": code}), name
+            assert len(written) == 1 and lclaim.read_bytes() == written[0], name
+            if what == "destination":
+                assert list(ldest.iterdir()) == [] and _tree(target) == before, name
+                ldest.rmdir()
+            else:
+                assert not ldest.exists(), name
+                if what == "lock":
+                    (target / B4.LOCK).unlink()
+                elif what == "journal":
+                    event.write_bytes(kept)
+                else:
+                    (target / "inputs" / "late").rmdir()
+            assert _tree(target) == before, name  # only the test's own change was ever there
+            assert call() == {"status": "STOPPED", "reason_code": "NEXT_CYCLE_ALREADY_CLAIMED"}, name
+            assert len(runs) == 1 and not ldest.exists() and lclaim.read_bytes() == written[0], name
     # ambiguous interruption after the claim: a clean unwinding and a real hard kill at the native seam both stay claimed
     def interrupted(*_args):
         raise _Interrupt()
