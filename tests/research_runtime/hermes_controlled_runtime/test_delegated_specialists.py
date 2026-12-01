@@ -546,6 +546,16 @@ def test_w13_actual_sdk_mock_wire_and_budgets(wired, tmp_path):
     for name, changed in (("plan", {"plan_sha256": "0" * 64}), ("mode", {"mode": "REAL_PROVIDER"})):
         path, _, raw, codes = _wire_raw(tmp_path, name, **changed)
         assert "WIRE_RUNTIME_MISMATCH" in codes and raw["delegate_called"] is False and raw["wire"]["sdk_clients"] == 0
+    # Even if the closed environment ever leaked a provider variable, the worker refuses before any delegation.
+    from src.research_runtime.hermes_controlled_runtime import runner
+
+    launch = runner.run_pinned_python_worker
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(runner, "run_pinned_python_worker", lambda *a, env, **k: launch(
+            *a, env=dict(env, OPENAI_BASE_URL="https://provider.example/v1"), **k))
+        _, _, raw, codes = _wire_raw(tmp_path, "environment")
+    assert "WIRE_RUNTIME_MISMATCH" in codes and raw["delegate_called"] is False
+    assert raw["wire"]["provider_env_names"] == ["OPENAI_BASE_URL"] and raw["wire"]["sdk_clients"] == 0
 
 
 # Both roles fail differently in one real batch; a failing role must never lend the other a positive witness.

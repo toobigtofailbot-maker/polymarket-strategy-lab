@@ -589,6 +589,18 @@ def test_w13_cold_verify_and_compatibility(wire_run, seeded, tmp_path, request):
         (d / "inputs" / "case.json").write_text(json.dumps(changed), encoding="utf-8")
         c["input_sha256"] = OP._tree(d / "inputs")[0]
     recompounded("recut", recut)
+    def relabelled(d):  # everything recomputed except that the witness id no longer addresses its body
+        edited = copy.deepcopy(original)
+        edited["core"]["witness_id"] = DS.WIRE_WITNESS_PREFIX + "0" * 64
+        edited["core"]["delegation_receipt"]["witness_id"] = edited["core"]["witness_id"]
+        (d / "receipt.json").write_text(json.dumps(OP._wire_finalize(edited["core"])), encoding="utf-8")
+    tampered("witness-id", relabelled)
+
+    def aliased(d):  # a boolean that Python compares equal to the recomputed zero, under the original receipt id
+        edited = copy.deepcopy(original)
+        edited["core"]["effects"]["real_provider_requests"] = False
+        (d / "receipt.json").write_text(json.dumps(edited), encoding="utf-8")
+    tampered("aliased", aliased)
     tampered("receipt-id", lambda d: (d / "receipt.json").write_text(json.dumps(dict(original, receipt_id="x")), "utf-8"))
     tampered("receipt-schema", lambda d: (d / "receipt.json").write_text(json.dumps(dict(original, schema_id="x")), "utf-8"))
     tampered("receipt-extra", lambda d: (d / "receipt.json").write_text(json.dumps(dict(original, extra=1)), "utf-8"))
