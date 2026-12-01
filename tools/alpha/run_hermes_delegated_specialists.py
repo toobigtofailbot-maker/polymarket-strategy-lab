@@ -68,7 +68,7 @@ WIRE_RECEIPT_PREFIX = "hermeswirereceipt:sha256:"
 WIRE_COOP_PREFIX = "hermeswirecoop:sha256:"
 WIRE_SOURCE_PREFIX = "hermeswiresource:sha256:"
 WIRE_PRODUCER_VERSION = "s10-hermes-specialist-provider-prep-01"
-MAX_WIRE_RECEIPT_BYTES = 16 << 20  # the native receipt cap of run_nine_role_coordination
+MAX_WIRE_RECEIPT_BYTES = 16 << 20  # the native B4 sealed-receipt cap
 UNSEALED_PREFIX = "NATIVE_APPEND_COMMITTED_UNSEALED:"
 WIRE_CONDITIONS = {
     "W12_D002_R3-05": "CLOSURE_CANDIDATE_REAL_PROVIDER_ACCEPTANCE_PENDING",
