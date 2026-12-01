@@ -188,10 +188,11 @@ def wire_body_refusal(index: int, tasks: list, peer_output: str, nonce: str, bod
     if tools != list(CHILD_TOOLS):
         return "WIRE_TOOLS_NOT_ALLOWED"
     own, peer = tasks[index], tasks[1 - index]
-    if task_marker(1 - index, nonce) in text or _escaped(peer["goal"]) in text \
+    marker = task_marker(1 - index, nonce)
+    if marker in text or _escaped(peer["goal"].removeprefix(marker).strip()) in text \
             or (peer_output and _escaped(peer_output) in text):
         return "WIRE_PEER_CONTENT_VISIBLE"
-    if not (isinstance(messages, list) and len(messages) == 2
+    if not (isinstance(messages, list)
             and all(isinstance(m, dict) and set(m) == {"role", "content"} and type(m["content"]) is str for m in messages)
             and [m["role"] for m in messages] == ["system", "user"] and messages[1]["content"] == own["goal"]
             and messages[0]["content"].count(f"YOUR TASK:\n{own['goal']}\n\nCONTEXT:\n{own['context']}\n") == 1):
@@ -209,7 +210,7 @@ def wire_gate(*, tasks: list, outputs: dict, bounds: dict, nonce: str, admitted:
     if len(body) > bounds["max_request_bytes"]:
         return None, "WIRE_REQUEST_OVERSIZE"
     text = body.decode("utf-8", "replace")
-    if caller_role not in (0, 1) or task_marker(caller_role, nonce) not in text:
+    if task_marker(caller_role, nonce) not in text:
         return None, "UNROUTED_MODEL_REQUEST"
     if caller_role in admitted or len(admitted) >= 2:
         return caller_role, "WIRE_ATTEMPT_CAP_EXCEEDED"

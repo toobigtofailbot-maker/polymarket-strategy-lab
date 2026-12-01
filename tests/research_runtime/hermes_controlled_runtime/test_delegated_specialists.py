@@ -383,7 +383,7 @@ def test_w13_blind_child_commitments(wired, tmp_path):
         assert not DS.wire_events_ok(bad)
     # Two different markers are not independence: the same gate refuses leaked peer content in an own-marked request.
     nonce, tasks = "0" * 16, DS.wire_tasks(W13_GOALS, W13_CONTEXT, "0" * 16)
-    for leak in (W13_OUT[1], tasks[1]["goal"], DS.task_marker(1, nonce)):
+    for leak in (W13_OUT[1], tasks[1]["goal"], tasks[1]["goal"].split("] ", 1)[1], DS.task_marker(1, nonce)):
         leaky = json.loads(_body(0))
         leaky["messages"][0]["content"] += "\nprior analysis: " + leak
         assert _gate(json.dumps(leaky).encode()) == (0, "WIRE_PEER_CONTENT_VISIBLE")
@@ -467,8 +467,10 @@ def test_w13_blind_child_commitments(wired, tmp_path):
     assert all(a["refusal"] for a in raw["wire"]["attempts"] if a["task_index"] == 0)
     assert "FIRST_PASS_COMMITTED" not in [e[0] for e in raw["wire"]["events"] if e[1] == 0]
     # A frozen wire directory is never reused, so a partial or ambiguous attempt can not be re-dispatched into it.
-    with pytest.raises(FileExistsError):
-        DS.run_wire_specialists(POLICY, PIN, wire_dir=leaked, fixtures=_fixtures(), **W13_INPUTS)
+    (tmp_path / "prepared").mkdir()
+    for existing in (leaked, tmp_path / "prepared"):
+        with pytest.raises(FileExistsError):
+            DS.run_wire_specialists(POLICY, PIN, wire_dir=existing, fixtures=_fixtures(), **W13_INPUTS)
 
 
 def test_w13_actual_sdk_mock_wire_and_budgets(wired, tmp_path):
@@ -583,6 +585,8 @@ def test_w13_refuses_and_never_retries(wired, tmp_path):
         sent = [a["task_index"] for a in receipt["wire_attempts"] if a["refusal"] is None]
         assert sorted(sent) == [0, 1], label  # one send per role; every further upstream attempt stopped pre-send
         assert {a["refusal"] for a in receipt["wire_attempts"]} <= {None, "WIRE_ATTEMPT_CAP_EXCEEDED"}, label
+        if number < 2:  # definite HTTP answers: neither the SDK nor upstream even attempts a second send
+            assert len(receipt["wire_attempts"]) == receipt["sdk_creates"] == 2, label
         assert all(a["synthetic_request_id"] is None for a in receipt["wire_attempts"] if a["refusal"]), label
         assert receipt["synthetic_usage"] == "UNKNOWN" and receipt["real_provider_requests"] == 0, label
         assert len(list(wire_dir.glob("request-*.json"))) == 2 and "witness_id" not in receipt, label
