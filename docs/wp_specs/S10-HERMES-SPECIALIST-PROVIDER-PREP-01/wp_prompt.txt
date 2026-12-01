@@ -1,0 +1,123 @@
+# S10-HERMES-SPECIALIST-PROVIDER-PREP-01 — W13: blind Hermes specialist commitments and bounded SDK transport preparation
+
+0. PERMANENT MANDATORY CC SKILL DISCIPLINE — FIRST, EVERY WP AND FOLLOW-UP
+
+Start with required repo startup (AGENTS.md, AI_CODING_AGENT_START_HERE.md, CLAUDE_START_HERE.md, project_status, repo_truth_index, deferred_items_log, docs/ai/codex/README.md and WP_EXECUTION_STATE_MACHINE.md). Discover actual installed skills and sources. FIRST actual skill invocation after startup/discovery: ponytail in LITE mode, when available. If unavailable, record and manually apply LITE before any other applicable skill. Use supplied 02_ALL_SKILLS_PLAN.md; read actual installed instructions and invoke or genuinely apply every applicable available skill in its proper phase.
+- WP design/delivery/evidence (9): wp-predraft-inspector, wp-minimum-test-plan, wp-one-shot-review, wp-readiness-preflight, prompt-optimizer, session-handoff-compact, pr-evidence-reconcile, verification-before-completion, doc-coauthoring.
+- Complete Ponytail family (6): ponytail, ponytail-audit, ponytail-debt, ponytail-gain, ponytail-help, ponytail-review.
+- Implementation/debugging/testing (11): code-simplifier, modern-python, post-patch-validation, systematic-debugging, property-based-testing, mutation-testing, find-bugs, fp-check, sharp-edges, variant-analysis, differential-review.
+- Provenance/authority (7): canonical-evidence-audit, spec-to-code-compliance, hermes-alpha-reuse-check, cpw-migration-parity-review, financial-invariant-check, dimensional-analysis, runtime-authority-boundary-review.
+- Security/assurance (10): codeql, gha-security-review, insecure-defaults, sarif-parsing, second-opinion, secret-serialization, security-review, semgrep, supply-chain-risk-auditor, trailmark.
+- Frontend/design/browser (12): apple-design, awesome-design, design-taste-frontend, frontend-design, high-end-visual-design, image-to-code, impeccable, playwright-cli, redesign-existing-projects, ui-data-truth-check, vercel-react-best-practices, web-design-guidelines.
+
+Account individually for all 55 and additional actually discovered applicable skills. Ledger: name, discovered source/version, applicability, actual phase/action/evidence, disposition INVOKED / INLINE_APPLIED / SOURCE_READ_ONLY / UNAVAILABLE / BLOCKED_BY_AUTHORITY / NOT_APPLICABLE, reason and specific manual equivalent. SOURCE_READ_ONLY alone is insufficient for applicable available skills. No installation, external review/model call, unnecessary UI redesign, or authority expansion to satisfy a count. CC may freely diagnose and correct within eleven paths, without routine permission requests; improve tests and evidence capture until objectives are achieved. Do not alter frozen WP bytes or weaken any gate. All follow-ups retain this discipline.
+
+
+1. IDENTITY AND AUTHORITY / NON-AUTHORITY
+WP ID: S10-HERMES-SPECIALIST-PROVIDER-PREP-01
+Package class: HERMES_SPECIALIST_PROVIDER_PREPARATION
+Size class: L (exact 11 paths; no XL)
+Risk level: 3 (bounded offline runtime software)
+Governance track expected: RUNTIME
+Repository: toobigtofailbot-maker/polymarket-strategy-lab
+Base branch: main
+Suggested branch: claude/s10-hermes-specialist-provider-prep-01
+Required predecessor: PR #290; tested head 2ddfa70f83ca0ccd7e1454f83a52c7b911219f4e; merge/current main a8afedebf751fd16b0626802c6408dcf3da43a67.
+PR #268 separate; no takeover. Any main drift: reconcile exact upstream change and native readiness; do not silently rebase a frozen approval across material changes.
+Capital at risk: USD 0. Product network, credential, host operations, installs, actual provider/model calls, new Alpha or economic operations: none.
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 3
+workflow_governance: false
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: true
+workflow_files: false
+dependencies: false
+network: false
+credentials: false
+scheduler: false
+hermes_runtime: true
+strategy: true
+paper: false
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+Owner has standing authorized bounded software implementation and ordinary corrections. "strategy" true here solely because the existing native advisory ResearchEpisode consumer is exercised in isolated fixture stores, never strategy promotion, edits to strategy logic, qualification, paper/live or capital. No actual outbound request to any model, venue or source, no real credential acquisition/read/serialization, host/SSH, account, runtime installation/update, dependency/config/profile/policy mutation, no new Alpha, paper or live operation. Git and normal PR/CI only. SDK transport necessarily uses local mocked wire, not provider credentials or a real endpoint. No new production injection surface, arbitrary callable/url/model/key input or hidden enable flag. No CC approval, merge, system acceptance or automatic successor. Karl alone merges.
+
+2. OBJECTIVE
+Address the two material W12 specialist gaps together: evidence that A3 and A4 truly form first-pass answers independently, and a model-client boundary shaped like the actual installed pinned SDK. W01 already executes the upstream child functions, so reuse them; do not build an agent runtime, proxy/service, generic adapter layer, alternate coordinator or second registry. The SDK_MOCK_ONLY explicit mode must remain incapable of real provider access. Real model quality and provider acceptance remain W14 separately granted. Original v1/H1 default stays intact. Keep 36 matrix and Stage B as-is. Read 01_RESEARCH_AND_ROADMAP.md plus 03_CAPABILITY_CLOSURE_MAP.csv; these are context, not additional scope. CC may choose cleaner equivalent implementations that satisfy all mapped acceptance requirements. Continue until required evidence is achieved; only escalate actual scope/authority/environment blockers.
+
+3. HARD STOPS AND EXACT SCOPE
+Hard stops: native draft/readiness failure, material scope or authority drift, pinned dependencies missing, independent evidence absent, actual external effects or unsafe identity/lineage. Stop affected lane, preserve evidence, continue independent safe work. Do not alter frozen prompt/spec, historical allowlists, tests outside these paths, or add files. Code under existing filenames only; new tests appended to existing modules. Preflight actual repo test paths, old architecture/document exact-byte pins, full-history secret scanner on frozen prose, and exact dependency pin early. No suppression fingerprint additions. If a genuine out-of-scope guard collision appears report minimal reproducer before changes, not speculative broader amendments. No generated artifacts tracked.
+Required and allowed changed-file set, exactly 11 paths:
+- src/research_runtime/hermes_controlled_runtime/delegated_specialists.py
+- tools/alpha/run_hermes_delegated_specialists.py
+- tests/research_runtime/hermes_controlled_runtime/test_delegated_specialists.py
+- tests/tools/alpha/test_hermes_delegated_specialists.py
+- docs/hermes_delegated_specialists_contract.md
+- docs/deferred_items_log.md
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/status_entries/S10-HERMES-SPECIALIST-PROVIDER-PREP-01.md
+- docs/wp_specs/S10-HERMES-SPECIALIST-PROVIDER-PREP-01/wp_prompt.txt
+- docs/wp_specs/S10-HERMES-SPECIALIST-PROVIDER-PREP-01/wp_spec.json
+
+4. ACCEPTANCE REQUIREMENTS (machine mapped)
+R001 — BASELINE: Keep W01 v1 and H1 contracts/defaults intact; verify exact Hermes 345cd2b057a452236de401d3534b8502a7465e8d, seam bytes, actual Python/SDK versions and available offline profile checks; explicitly record D001 profile mismatch and readiness prerequisites, no profile or pin refresh, no real provider access. Check historical receipts and current regression tests without weakening any policy.
+
+R002 — INDEPENDENCE: One actual pinned delegate_task batch, two genuine distinct leaf constructor and terminal invocations. Host freezes source/question/cutoff and roles before any model request; capture exact per-role initial model-visible task/context/message/tool bytes and hashes; neither peer output, history, shared writable memory nor parent synthesis visible to either first pass. Bind per-role call/session/request and terminal output; commit both on disk before native peer reveal/synthesis, with exact layout and bytes checked before consumer and final seal. No retrospective independence claim.
+
+R003 — TRANSPORT: Expose one explicit opt-in SDK_MOCK_ONLY path through genuine pinned OpenAI SDK request serialization and a non-network mock HTTP transport (existing installed SDK and HTTPX). Exact sentinel route/model/task/tool allowlist, request/body/output/deadline bounds and shared pre-send atomic maximum two requests (one each); no retry, streaming, redirection, proxy/env credential reads or fallback. Capture synthetic HTTP request IDs/usage separately from actual SDK calls; actual provider requests zero, costs unknown, no external socket.
+
+R004 — FAILURE: Exercise actual provider seam failures: 429, 5xx, timeout/connection, malformed response, unsupported tools/route, duplicate/unrouted/oversize request and missing or mismatched peer output/usage. Assert no additional attempts, no native append, no positive witness, bounded worker and proper closure; deny real destinations/network/subprocess, no model-controlled credentials, no retry of ambiguous attempt. Missing usage must remain UNKNOWN, either explicit receipt-level absence or fail closed, not fabricated.
+
+R005 — CONSUMER: Opt-in wire witness through existing W01 source cold verification, native research_cooperation.assess_question and actual advisory AlphaFactoryRegistry append/cold read in isolated historical fixture. Bind exact pre-reveal evidence into distinct v2 witness/receipt and native provenance, preserve disagreements/citation validation and DATA_INSUFFICIENT; no synthetic numeric forecast, Alpha discovery, qualification or execution. Existing default W01 and B1A consumers unchanged; actual v2 downstream beyond W01 only claim if natively invoked and verified.
+
+R006 — INTEGRITY: Verify exact v2 receipt from frozen bytes and native registry, without rerun or append. Reject swapped roles/cases/cutoffs, altered or missing commitment/model request/response, layout/file changes including empty dirs, recompounded higher claim, legacy/v2 spoof, wrong profile and replay. Preserve prior v1 raw bytes and historical verifiability at proper release; stable v1 semantic/API compatibility and repeat behavior; no claim of signatures or adversarial OS attestation.
+
+R007 — ACCEPTANCE: Evidence/test checks distinguish genuine upstream execution, mock SDK wire, real model inference UNKNOWN and actual provider/network/order effects zero; actual isolated artifact contains exact pin/head, raw per-phase evidence, role/test/provenance joins, R3-05 and R3-05-CITATIONS closure candidates and unresolved W12 conditions. No operational row accepted, no economic unlock. Profile rebuild/provider grant and all other Stage B gates remain.
+
+Implementation guidance (not a mandated architecture):
+- Reuse existing one-shot pinned worker with closed environment and network/subprocess denial in force. At the existing process_bootstrap.OpenAI seam, use installed SDK with explicit in-memory HTTP mock transport, fixed nonsecret sentinel, trust_env=False, no redirect and no real client fallback. Prove actual chat.completions.create serialization/response parsing through mock HTTP, not replacement completion stub. If installed API differs, use supported installed equivalent, no installation. Preflight actual SDK signature and exact version from package metadata; record version and identity, not current upstream assumption. Limit one task batch/two total model attempts; enforce caps atomically before mock send, count attempts vs actually processed separately. Bound serialized bytes, response bytes, max_tokens/equivalent, timeout and child/worker lifecycle; test failures in actual local wire path. No retry through SDK OR Hermes fallbacks; preserve existing process termination. No parent LLM request needed for host-directed delegation.
+- Build frozen per-case input from existing native source-grounding fixture and source cutoff. Include comparable admissible evidence, role-specific prompt and contract, never other agent answer. Preserve existing child web-tool allowlist, deny outbound web use. If fixture calls a tool, permit only existing deterministic frozen archive semantics if actually available, otherwise refusal. No expansion to terminal, filesystem, skills/memory, delegation, MCP/plugins or arbitrary URI. Host records exact model-facing initial messages/tool schemas after prompt assembly, not planned context alone. No source text may alter role, tools or authority. Distinct host-mapped task/session identity; audit shared state, sequential order/parallel timing; parallel only if safe. Demonstrate negative leaking role/peer content via injected test, not mere two IDs.
+- Preserve first-pass output bytes in bounded fresh isolated scratch. Both role commitments durable and complete BEFORE native consumer reveal; record event ordering, enforce no consumer call without verified identities/layout. Reuse snapshot and atomic/exclusive publication discipline; no new service/lock protocol. Fail on partial/ambiguous writer, never re-dispatch from cold verify. Bind exact evidence bytes and request/response plus role/cutoff/source/pin/profile/style and consumer linkage into distinct versioned witness/receipt with existing canonical digest conventions. Host-issued one-shot claim authoritative for append. Cold verification checks structural/content identity and native registry, not host authentication or proof of intellect. Rehashed artifacts cannot upgrade grade or authority. Recheck files and directory layouts before consumption and final sealing. No cross-version spoof/fallback.
+- Native derive/append/cold reload; no generated text parsed as numeric forecast; invalid citations abstain/refuse. Preserve historical defaults and v1 stable semantics, no silent update of old receipts. Code hashes legitimately change; test v1 compatibility on same fixture and cold verify where contract allows. Historical evidence tied to producing release, no rewriting prior code identity or claiming fresh byte-identical runs. A3/A4 advisory; B1-A and B4 etc existing consumers, no automatic v2 wiring beyond W01. Show exact actually exercised paths.
+- D001: record approved runtime profile vs observed pin/venv metadata and verifier outcome, safe allowlisted version/file-hash facts only. No real homes/accounts, no printenv, no environment data unrelated to proof. If profile fails, retain blocker and propose minimum rebuild/independent approval for W14; don't bypass or regenerate approved profile. D003 real provider remains open. No D002 real acceptance from synthetic markers.
+
+5. NEGATIVE TEST MATRIX
+Seven named nodes mapped in spec, in existing two modules. R001/R002/R003/R004 in tests/research_runtime/hermes_controlled_runtime/test_delegated_specialists.py; R005/R006/R007 in tests/tools/alpha/test_hermes_delegated_specialists.py. Reuse shared pinned positives, actual SDK failure paths and fresh negative scratch. Cross-check old W01 nodes and source/forecast spine; B1A native source/Alpha and W12 R002/R001/regression nodes; select exact nodes from merged source. Reject changed/missing/padded files, duplicate roles/request, peer leakage, tool/route/config drift, failed/truncated completion, attempts over cap, fake provider identity, rehashed promotion, stale receipt, replay, bad citation, unsafe authority. Real assertions and effect counters; no mocked verifier success or source-presence evidence. Other tests unchanged. If pin absent hosted, only pin-dependent native tests skip with explicit reason; contract/refusal/negative tests not requiring pin run. Dedicated exact local pin run all seven nodes, zero skips, no missing installed dependency; if unavailable, NOT READY. Proportionate property/variant and targeted mutation checks, no generated tracked files.
+
+6. EVIDENCE PLAN, VALIDATION AND REPORT-BACK
+Pre-branch actual native readiness + exact scope check. Confirm local base is exact merge and live #268 separate. One draft PR; do not alter frozen WP bytes. Early focused validation then final dedicated exact pin and old regression run, final whole suite (no deselection) with existing isolated environment/no network; exact command python -B -m pytest -q -p no:cacheprovider -rfEs. Preserve actual skips and reasons; no assumption that prior CI equals this head. Final:
+  python -B tools/wp/wp_readiness_gate.py --wp docs/wp_specs/S10-HERMES-SPECIALIST-PROVIDER-PREP-01/wp_prompt.txt --spec docs/wp_specs/S10-HERMES-SPECIALIST-PROVIDER-PREP-01/wp_spec.json --repo-root . --check-diff --base a8afedebf751fd16b0626802c6408dcf3da43a67 --head HEAD --format json
+  python -B tools/git/diff_scope_summary.py --base a8afedebf751fd16b0626802c6408dcf3da43a67 --head HEAD --wp-spec docs/wp_specs/S10-HERMES-SPECIALIST-PROVIDER-PREP-01/wp_spec.json --require-exact-scope --format json
+Use actual helper syntax; exact 11 files/7 evidence items/7 normative rules and gate pass expected. Run git diff --check, artifact guard, applicable lint/static/security, existing binary gitleaks frozen text and full-history if available, no install. Freeze head after local success and post native preflight PASS, only then mark ready to trigger actual hosted tier; examine exact-head jobs/logs including actual required checks/audits. If final failure, draft and fix in scope, rerun needed path. Live actual posted verifier and --require-guard-result per repo state machine; no approval/merge. Draft suppression/skipped jobs not success.
+
+Return mandatory external SIDE27_W13_CC_REPORT_BACK.md + immutable evidence ZIP. Exact head/base/status/CI/posted verifier; manifest hashes, explicit dirs and fresh extraction; pin/profile (safe facts), upstream calls, initial exact task/message/tool bytes and both commitments-before-reveal, actual SDK request/response fixture bytes (never headers exposing auth material), attempted/admitted counts/latency/usage classified, native source/consumer/registry receipt IDs, refusals and effects, old-v1 comparisons, commands/exits/outputs, 55-skill fresh ledger, known D001/D002/D003 implications, 36 matrix deltas ONLY R3-05 and R3-05-CITATIONS with no acceptance. Reproducible commands and raw frozen test fixtures outside repo. Exact byte recomputation independently re-extracted; raw evidence vs redactions labeled; archive digest outside itself. No private user data. No operational claims. INTEGRATION_DELTA_REVIEW: before→after actual producers/consumers, evidence status, missing live/real model proof, dependency/permissions, old B1A/W12 effects, measurable benefit/cost unknown, complexity/debt/rollback, ADOPT LOOP and smallest W14 handoff. Report actual process defects and guards; no relabeling blocker as pass. CC stops for independent Side27 exact-head review, Karl-only merge.
+
+7. SUCCESSOR BOUNDARY
+S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE remains separately gated after W13 independently accepted and merged. W14 needs exact provider/model/approved route, eligible environment/profile and protected-certificate assessment, authorized evidence-sharing terms, hard call/token/time/cost caps, no automatic fallback, directed owner-approved real technical witness only (not Alpha). Stage B all twelve original gates and 36 row disposition/evidence remain unsatisfied. No Alpha, qualification, deployment, live operation or next WP execution. Do not absorb PR #268 or Lane B.
+
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|baseline|native_specialist_evidence|exact_verified_contract|REQUIRE|closed_offline_only_evidence|requirements.r001|R001
+NR002|independence|native_specialist_evidence|exact_verified_contract|REQUIRE|closed_offline_only_evidence|requirements.r002|R002
+NR003|transport|native_specialist_evidence|exact_verified_contract|REQUIRE|closed_offline_only_evidence|requirements.r003|R003
+NR004|failure|native_specialist_evidence|exact_verified_contract|REQUIRE|closed_offline_only_evidence|requirements.r004|R004
+NR005|consumer|native_specialist_evidence|exact_verified_contract|REQUIRE|closed_offline_only_evidence|requirements.r005|R005
+NR006|integrity|native_specialist_evidence|exact_verified_contract|REQUIRE|closed_offline_only_evidence|requirements.r006|R006
+NR007|acceptance|native_specialist_evidence|exact_verified_contract|REQUIRE|closed_offline_only_evidence|requirements.r007|R007
+END_NORMATIVE_RULE_MATRIX_V1
+
+Exact planned nodes:
+R001 test_w13_exact_pin_and_old_profile
+R002 test_w13_blind_child_commitments
+R003 test_w13_actual_sdk_mock_wire_and_budgets
+R004 test_w13_refuses_and_never_retries
+R005 test_w13_frozen_grounded_native_consumer
+R006 test_w13_cold_verify_and_compatibility
+R007 test_w13_evidence_classes_and_authority

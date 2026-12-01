@@ -121,3 +121,56 @@ The tool and tests never touch:
 The historical `run_hermes_cooperation` 40-case synthetic operator and `research_cooperation` are unchanged.
 
 The pinned-native tests need `POLYMARKET_HERMES_PIN_ROOT`. Hosted CI has no pin, so those tests skip there. See the deferred items.
+
+## 7. SDK_MOCK_ONLY preparation mode (S10-HERMES-SPECIALIST-PROVIDER-PREP-01)
+
+This is an explicit opt-in next to the v1 path: `run_wire_specialists`, and the operator commands `run-sdk-mock` and `verify-sdk-mock`. The v1 commands, schemas, policy and results are unchanged. The mode cannot reach a provider. It prepares the model-client boundary and the pre-reveal evidence for a later, separately granted real acceptance.
+
+### 7.1 Transport
+
+- Children call the genuine installed OpenAI SDK (`openai` 2.24.0, `httpx` 0.28.1, Python 3.11.9 in the pin venv). Its client uses an in-memory mock HTTP transport with `trust_env=False`, no redirects and `max_retries=0`. Route, key and model are fixed nonsecret sentinels. No caller can supply a url, key, model, client or callable.
+- One lock-protected gate decides before each mock send. It allows only a POST to the sentinel route, with exactly `messages`, `model`, `max_tokens` and `tools`, one system and one user message, the two web tools, and the own frozen task and context. It allows one send per role and two in total. Other bounds: 256 KiB request, 64 KiB response, 1024 `max_tokens`, 60 seconds, plus the W01 child and worker timeouts.
+- Streaming is switched off with upstream's own per-child switch, because its stream path re-sends internally.
+- Upstream may still try again after a timeout, a tool call, a truncated or an oversized answer. Each such attempt is refused before the send, is counted (`WIRE_ATTEMPT_CAP_EXCEEDED`) and refuses the whole run. An unanswered send stays `AMBIGUOUS` and is never repeated.
+- A tool call in a response is refused (`WIRE_TOOL_CALL_REFUSED`). No archive tool exists in this mode.
+- Missing usage is `WIRE_USAGE_UNKNOWN`. Upstream itself would report it as `0/0`. Cost is always `UNKNOWN`.
+
+### 7.2 Pre-reveal commitments
+
+The host writes `<scratch>/wire/plan.json` before the worker starts. It holds the question scope and cutoff, the source binding, both tasks, the bounds and the mock response digests. Both roles receive the same context: scope, contract and the visible text of allowlisted, pre-cutoff, available sources. Only the goal line differs.
+
+For each role the worker writes, exclusively and with fsync:
+
+1. `request-N.json`: the exact serialized model-visible bytes (no headers), before the answer;
+2. `response-N.json`: the exact mock response bytes;
+3. `commitment-N.json`: role, session, subagent, plan, request, response and summary digests. It is written inside the observed terminal call, before the result entry returns to upstream's batch.
+
+`wire_evidence` recomputes all seven files and the exact layout after the worker, before the claim, inside the consumer, before the final receipt and at every cold verification. With each role's own goal removed, the two requests must be identical. Peer marker, goal or output in a request is `WIRE_PEER_CONTENT_VISIBLE`. The memory store, session database and fallback chain of each child must be absent. The children run in parallel threads; a child that starts late still cannot see the other child's output.
+
+Independence means independent first-pass inputs and committed outputs. It is not a claim about the independence of two model draws, because no model ran.
+
+### 7.3 Consumer and verification
+
+- The v2 witness (`s10-hermes-wire-sealed-witness-v2`, `hermeswirewitness:sha256:`) is host-issued and claimed once. The consumer is the same native path as v1: `assess_question`, `build_research_episode`, `append_alpha_factory_records`, cold reload. The episode stays `DATA_INSUFFICIENT` and advisory, and binds `hermeswirebinding:sha256:` and the source binding. No other consumer (B1-A, B4 or later) is wired to v2.
+- A registry that already holds a v2 episode for the same source binding refuses before dispatch (`WIRE_SOURCE_BINDING_ALREADY_RECORDED`). A non-empty scratch is only cold-verified.
+- `verify-sdk-mock` recomputes the complete receipt from the frozen inputs, the wire files and the native registry chain. It requires the producing release's code identity. It never dispatches, issues or appends.
+- One snapshot check guards every v2 checkpoint. It first checks the stage layout by `lstat` (`inputs` only after the freeze, then `inputs` and `wire`, and a regular `receipt.json` only when sealed). It refuses a linked, reparse-point or junction root or entry, a hard link, a special file, and any missing or unexpected file or directory, even when the bytes are identical. Type and size are checked before anything is opened. Only then are the exact input, wire and receipt bytes compared.
+- Checkpoints: after the freeze; after the worker, before the claim (together with the content check of witness and wire bytes); directly before the only append, after the read-only lineage check; before the exclusive seal; and at the start and end of a cold verification. An anomaly that is present at one of the checkpoints before the append leaves the registry unchanged and writes no receipt.
+- The registry append comes before the receipt. A later failure is never rolled back, hidden or retried. It is reported as `NATIVE_APPEND_COMMITTED_UNSEALED:<code>` with `committed_native_appends` 1 and `sealed` false, and the evidence stays. If a run dies between append and receipt, the episode stays and has no receipt; that binding is then refused before dispatch and is not repaired automatically. A rejected append is reported with the registry's own code; the native registry cannot distinguish a commit whose acknowledgement failed.
+- These are bounded checks, not a filesystem transaction: a change between a check and the next read by another process is not prevented, only detected by the next checkpoint. If the worker is killed, its counters are `UNKNOWN`, and an admitted request without a response stays on disk.
+- v1 and v2 receipts and witnesses are refused by each other's entrypoints.
+- Verification shows content and structure identity. It is not a signature, not operating-system attestation and not proof of intelligence. The same local user could regenerate a consistent set of files.
+
+### 7.4 Evidence classes and open conditions
+
+| Plane | Class |
+|---|---|
+| Upstream delegation | genuine pinned execution |
+| Model client | genuine SDK over a mock wire: `OFFLINE_NATIVE_DELEGATION_MOCK_SDK_WIRE_TEST_ONLY` |
+| Real model inference | `UNKNOWN_NOT_PERFORMED`; nothing here measures real model inference or its quality |
+| Real provider requests, external sockets, orders | 0 |
+| Cost | `UNKNOWN` |
+
+- D001: the unmodified `verify_runtime_profile` returns `PROFILE_MISMATCH` for this pin. The mode requires exactly that outcome, and it is never an acceptance.
+- `R3-05` and `R3-05-CITATIONS` are closure candidates only. Real provider acceptance, all Stage B gates and all 36 capability rows are unchanged.
+- The assembled system prompt contains the local home and working directory paths of the run. Any real provider run must fix this before model-visible bytes leave the machine.

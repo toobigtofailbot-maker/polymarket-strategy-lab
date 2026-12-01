@@ -1,0 +1,466 @@
+{
+  "schema_id": "polymarket-work-package-spec",
+  "schema_version": "1.0.0",
+  "identity": {
+    "wp_id": "S10-HERMES-SPECIALIST-PROVIDER-PREP-01",
+    "title": "W13 — Blind Hermes specialist commitments and bounded SDK transport preparation",
+    "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
+    "package_class": "HERMES_SPECIALIST_PROVIDER_PREPARATION",
+    "package_size_class": "L",
+    "risk_level": 3,
+    "base_branch": "main",
+    "suggested_branch": "claude/s10-hermes-specialist-provider-prep-01",
+    "required_predecessor": {
+      "pr_number": 290,
+      "head_sha": "2ddfa70f83ca0ccd7e1454f83a52c7b911219f4e",
+      "merge_sha": "a8afedebf751fd16b0626802c6408dcf3da43a67"
+    },
+    "objective": "Reuse exact pinned Hermes delegate producer and native grounded advisory consumer; prove isolated first-pass commitments and real SDK-shaped offline transport with bounded attempts, native immutable verification and preserved H1/W01 history. No actual model/provider, credential, source acquisition or economic authority.",
+    "capital_at_risk_usd": 0,
+    "xl_explicit_authorization": false,
+    "xl_authorization_basis": null
+  },
+  "scope": {
+    "required_changed_files": [
+      "src/research_runtime/hermes_controlled_runtime/delegated_specialists.py",
+      "tools/alpha/run_hermes_delegated_specialists.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_delegated_specialists.py",
+      "tests/tools/alpha/test_hermes_delegated_specialists.py",
+      "docs/hermes_delegated_specialists_contract.md",
+      "docs/deferred_items_log.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/status_entries/S10-HERMES-SPECIALIST-PROVIDER-PREP-01.md",
+      "docs/wp_specs/S10-HERMES-SPECIALIST-PROVIDER-PREP-01/wp_prompt.txt",
+      "docs/wp_specs/S10-HERMES-SPECIALIST-PROVIDER-PREP-01/wp_spec.json"
+    ],
+    "allowed_changed_files": [
+      "src/research_runtime/hermes_controlled_runtime/delegated_specialists.py",
+      "tools/alpha/run_hermes_delegated_specialists.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_delegated_specialists.py",
+      "tests/tools/alpha/test_hermes_delegated_specialists.py",
+      "docs/hermes_delegated_specialists_contract.md",
+      "docs/deferred_items_log.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/status_entries/S10-HERMES-SPECIALIST-PROVIDER-PREP-01.md",
+      "docs/wp_specs/S10-HERMES-SPECIALIST-PROVIDER-PREP-01/wp_prompt.txt",
+      "docs/wp_specs/S10-HERMES-SPECIALIST-PROVIDER-PREP-01/wp_spec.json"
+    ],
+    "forbidden_prefixes": [
+      ".github/",
+      "agent_memory/",
+      "agent_runtime/",
+      "config/",
+      "credentials/",
+      "secrets/",
+      "local_data/",
+      "src/data_layer/",
+      "src/execution_gateway/",
+      "src/strategy_lifecycle/",
+      "src/paper_trading/",
+      "src/execution_feasibility/",
+      "src/exploratory_gate_c/",
+      "src/operator_cockpit_frontend/",
+      "tools/deployment/",
+      "tools/qualification/",
+      "docs/roadmaps/"
+    ],
+    "max_changed_files": 11,
+    "exact_scope_required": true,
+    "historical_compatibility_edits": [],
+    "rollback_surface": "Revert exact eleven tracked paths. No effect on existing source/Alpha ledgers, production homes, dependencies, policies or capital; immutable prior artifacts retained and verify at their exact release. Historical v1 default preserved.",
+    "mode_boundaries": [
+      {
+        "boundary": "workflow_governance",
+        "crossed": false
+      },
+      {
+        "boundary": "local_offline_tooling",
+        "crossed": true
+      },
+      {
+        "boundary": "canonical_evidence_policy",
+        "crossed": true
+      },
+      {
+        "boundary": "docs",
+        "crossed": true
+      },
+      {
+        "boundary": "tests",
+        "crossed": true
+      },
+      {
+        "boundary": "source_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "workflow_files",
+        "crossed": false
+      },
+      {
+        "boundary": "dependencies",
+        "crossed": false
+      },
+      {
+        "boundary": "network",
+        "crossed": false
+      },
+      {
+        "boundary": "credentials",
+        "crossed": false
+      },
+      {
+        "boundary": "scheduler",
+        "crossed": false
+      },
+      {
+        "boundary": "hermes_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "strategy",
+        "crossed": true
+      },
+      {
+        "boundary": "paper",
+        "crossed": false
+      },
+      {
+        "boundary": "execution",
+        "crossed": false
+      },
+      {
+        "boundary": "live",
+        "crossed": false
+      }
+    ]
+  },
+  "authority": {
+    "workflow_governance": false,
+    "local_offline_tooling": true,
+    "canonical_evidence_policy": true,
+    "docs": true,
+    "tests": true,
+    "source_runtime": true,
+    "workflow_files": false,
+    "dependencies": false,
+    "network": false,
+    "credentials": false,
+    "scheduler": false,
+    "hermes_runtime": true,
+    "strategy": true,
+    "paper": false,
+    "execution": false,
+    "live": false
+  },
+  "api_matrix": {
+    "applicable": true,
+    "reason": "New opt-in offline mode, not a new provider service or authority.",
+    "items": [
+      {
+        "surface": "W01 default run_delegated_specialists / operator run / verify",
+        "before": "Default scripted v1",
+        "after": "Default unchanged; explicit separate opt-in SDK mock witness and verification version",
+        "change_authorized": true,
+        "compatibility_requirement": "Preserve v1 policy, request/receipt schema, stable binding and native consumer semantics; old users never auto-opt-in.",
+        "authority": "OFFLINE_RUNTIME_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "Pinned agent.process_bootstrap.OpenAI / delegate_task",
+        "before": "Scripted completion object, native child lifecycle",
+        "after": "Real installed SDK call serializes to in-memory mock HTTP boundary in a restricted one-shot worker",
+        "change_authorized": true,
+        "compatibility_requirement": "No external endpoints, no real credentials/fallback, one native parent and two leaf children; zero real provider calls.",
+        "authority": "OFFLINE_RUNTIME_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "Native source/assess_question/Alpha registry",
+        "before": "Advisory W01 v1",
+        "after": "Explicit v2 evidence linkage reuses same ground/derive/append/cold-read discipline",
+        "change_authorized": true,
+        "compatibility_requirement": "No new registry model, no first-pass reveal before commit, zero strategy/qualification/execution authority.",
+        "authority": "OFFLINE_RUNTIME_SOFTWARE_ONLY"
+      }
+    ]
+  },
+  "semantic_fields": {
+    "applicable": true,
+    "reason": "R001–R007 bounded native obligations; prior 36 commitments remain unchanged.",
+    "items": [
+      {
+        "path": "requirements.r001",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Keep W01 v1 and H1 contracts/defaults intact; verify exact Hermes 345cd2b057a452236de401d3534b8502a7465e8d, seam bytes, actual Python/SDK versions and available offline profile checks; explicitly record D001 profile mismatch and readiness prerequisites, no profile or pin refresh, no real provider access. Check historical receipts and current regression tests without weakening any policy.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Keep W01 v1 and H1 contracts/defaults intact; verify exact Hermes 345cd2b057a452236de401d3534b8502a7465e8d, seam bytes, actual Python/SDK versions and available offline profile checks; explicitly record D001 profile mismatch and readiness prerequisites, no profile or pin refresh, no real provider access. Check historical receipts and current regression tests without weakening any policy.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or exact offline-only evidence; no unsafe promotion or additional call.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r002",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "One actual pinned delegate_task batch, two genuine distinct leaf constructor and terminal invocations. Host freezes source/question/cutoff and roles before any model request; capture exact per-role initial model-visible task/context/message/tool bytes and hashes; neither peer output, history, shared writable memory nor parent synthesis visible to either first pass. Bind per-role call/session/request and terminal output; commit both on disk before native peer reveal/synthesis, with exact layout and bytes checked before consumer and final seal. No retrospective independence claim.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "One actual pinned delegate_task batch, two genuine distinct leaf constructor and terminal invocations. Host freezes source/question/cutoff and roles before any model request; capture exact per-role initial model-visible task/context/message/tool bytes and hashes; neither peer output, history, shared writable memory nor parent synthesis visible to either first pass. Bind per-role call/session/request and terminal output; commit both on disk before native peer reveal/synthesis, with exact layout and bytes checked before consumer and final seal. No retrospective independence claim.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or exact offline-only evidence; no unsafe promotion or additional call.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r003",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Expose one explicit opt-in SDK_MOCK_ONLY path through genuine pinned OpenAI SDK request serialization and a non-network mock HTTP transport (existing installed SDK and HTTPX). Exact sentinel route/model/task/tool allowlist, request/body/output/deadline bounds and shared pre-send atomic maximum two requests (one each); no retry, streaming, redirection, proxy/env credential reads or fallback. Capture synthetic HTTP request IDs/usage separately from actual SDK calls; actual provider requests zero, costs unknown, no external socket.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Expose one explicit opt-in SDK_MOCK_ONLY path through genuine pinned OpenAI SDK request serialization and a non-network mock HTTP transport (existing installed SDK and HTTPX). Exact sentinel route/model/task/tool allowlist, request/body/output/deadline bounds and shared pre-send atomic maximum two requests (one each); no retry, streaming, redirection, proxy/env credential reads or fallback. Capture synthetic HTTP request IDs/usage separately from actual SDK calls; actual provider requests zero, costs unknown, no external socket.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or exact offline-only evidence; no unsafe promotion or additional call.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r004",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Exercise actual provider seam failures: 429, 5xx, timeout/connection, malformed response, unsupported tools/route, duplicate/unrouted/oversize request and missing or mismatched peer output/usage. Assert no additional attempts, no native append, no positive witness, bounded worker and proper closure; deny real destinations/network/subprocess, no model-controlled credentials, no retry of ambiguous attempt. Missing usage must remain UNKNOWN, either explicit receipt-level absence or fail closed, not fabricated.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Exercise actual provider seam failures: 429, 5xx, timeout/connection, malformed response, unsupported tools/route, duplicate/unrouted/oversize request and missing or mismatched peer output/usage. Assert no additional attempts, no native append, no positive witness, bounded worker and proper closure; deny real destinations/network/subprocess, no model-controlled credentials, no retry of ambiguous attempt. Missing usage must remain UNKNOWN, either explicit receipt-level absence or fail closed, not fabricated.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or exact offline-only evidence; no unsafe promotion or additional call.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r005",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Opt-in wire witness through existing W01 source cold verification, native research_cooperation.assess_question and actual advisory AlphaFactoryRegistry append/cold read in isolated historical fixture. Bind exact pre-reveal evidence into distinct v2 witness/receipt and native provenance, preserve disagreements/citation validation and DATA_INSUFFICIENT; no synthetic numeric forecast, Alpha discovery, qualification or execution. Existing default W01 and B1A consumers unchanged; actual v2 downstream beyond W01 only claim if natively invoked and verified.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Opt-in wire witness through existing W01 source cold verification, native research_cooperation.assess_question and actual advisory AlphaFactoryRegistry append/cold read in isolated historical fixture. Bind exact pre-reveal evidence into distinct v2 witness/receipt and native provenance, preserve disagreements/citation validation and DATA_INSUFFICIENT; no synthetic numeric forecast, Alpha discovery, qualification or execution. Existing default W01 and B1A consumers unchanged; actual v2 downstream beyond W01 only claim if natively invoked and verified.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or exact offline-only evidence; no unsafe promotion or additional call.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r006",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Verify exact v2 receipt from frozen bytes and native registry, without rerun or append. Reject swapped roles/cases/cutoffs, altered or missing commitment/model request/response, layout/file changes including empty dirs, recompounded higher claim, legacy/v2 spoof, wrong profile and replay. Preserve prior v1 raw bytes and historical verifiability at proper release; stable v1 semantic/API compatibility and repeat behavior; no claim of signatures or adversarial OS attestation.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Verify exact v2 receipt from frozen bytes and native registry, without rerun or append. Reject swapped roles/cases/cutoffs, altered or missing commitment/model request/response, layout/file changes including empty dirs, recompounded higher claim, legacy/v2 spoof, wrong profile and replay. Preserve prior v1 raw bytes and historical verifiability at proper release; stable v1 semantic/API compatibility and repeat behavior; no claim of signatures or adversarial OS attestation.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or exact offline-only evidence; no unsafe promotion or additional call.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r007",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Evidence/test checks distinguish genuine upstream execution, mock SDK wire, real model inference UNKNOWN and actual provider/network/order effects zero; actual isolated artifact contains exact pin/head, raw per-phase evidence, role/test/provenance joins, R3-05 and R3-05-CITATIONS closure candidates and unresolved W12 conditions. No operational row accepted, no economic unlock. Profile rebuild/provider grant and all other Stage B gates remain.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Evidence/test checks distinguish genuine upstream execution, mock SDK wire, real model inference UNKNOWN and actual provider/network/order effects zero; actual isolated artifact contains exact pin/head, raw per-phase evidence, role/test/provenance joins, R3-05 and R3-05-CITATIONS closure candidates and unresolved W12 conditions. No operational row accepted, no economic unlock. Profile rebuild/provider grant and all other Stage B gates remain.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or exact offline-only evidence; no unsafe promotion or additional call.",
+        "derivation_rule_id": null
+      }
+    ]
+  },
+  "identity_derivations": {
+    "applicable": false,
+    "reason": "Reuse native canonical SHA-256 conventions and receipt/witness identities; new v2 fields must be included in canonical preimages and exact verified evidence layout; R002/R005/R006 require exact implementation and independent recomputation, not an alternative identity algorithm. No invented identity service.",
+    "items": []
+  },
+  "state_transitions": {
+    "applicable": true,
+    "reason": "RUNTIME track, native readiness, Karl bounded standing software authorization, independent review, Karl-only merge.",
+    "items": [
+      {
+        "from_state": "LOCAL_DRAFT",
+        "to_state": "DRAFTABILITY_PASS",
+        "condition": "Actual native readiness validates exact prompt/spec before branch; RUNTIME, no protected changes or certificate waiver.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "DRAFTABILITY_PASS",
+        "to_state": "AUTHORIZED",
+        "condition": "Standing W13 offline software authorization, after PR #290 merge and live prerequisite checks.",
+        "failure_category": "AUTHORITY_CONTRADICTION"
+      },
+      {
+        "from_state": "AUTHORIZED",
+        "to_state": "IMPLEMENTED_LOCAL",
+        "condition": "Exact eleven paths and R001–R007 actual test and evidence package; final local and hosted and posted gates; candidate only.",
+        "failure_category": "SEMANTIC_CONTRADICTION"
+      }
+    ]
+  },
+  "failure_precedence": {
+    "applicable": true,
+    "reason": "Fixed WP159 schema-1.0.0 public error precedence, without a new custom error framework.",
+    "items": [
+      {
+        "condition_id": "file_unreadable",
+        "category": "FILE_READ_ERROR",
+        "priority": 10
+      },
+      {
+        "condition_id": "json_invalid",
+        "category": "JSON_PARSE_INVALID",
+        "priority": 20
+      },
+      {
+        "condition_id": "schema_unsupported",
+        "category": "SCHEMA_UNSUPPORTED",
+        "priority": 30
+      },
+      {
+        "condition_id": "unknown_field",
+        "category": "UNKNOWN_FIELD",
+        "priority": 40
+      },
+      {
+        "condition_id": "field_missing",
+        "category": "FIELD_MISSING",
+        "priority": 50
+      },
+      {
+        "condition_id": "field_type_invalid",
+        "category": "FIELD_TYPE_INVALID",
+        "priority": 60
+      },
+      {
+        "condition_id": "field_value_invalid",
+        "category": "FIELD_VALUE_INVALID",
+        "priority": 70
+      },
+      {
+        "condition_id": "certificate_hash_mismatch",
+        "category": "CERTIFICATE_HASH_MISMATCH",
+        "priority": 80
+      },
+      {
+        "condition_id": "draftability_incomplete",
+        "category": "DRAFTABILITY_INCOMPLETE",
+        "priority": 90
+      },
+      {
+        "condition_id": "scope_policy_invalid",
+        "category": "SCOPE_POLICY_INVALID",
+        "priority": 100
+      },
+      {
+        "condition_id": "authority_contradiction",
+        "category": "AUTHORITY_CONTRADICTION",
+        "priority": 110
+      },
+      {
+        "condition_id": "semantic_contradiction",
+        "category": "SEMANTIC_CONTRADICTION",
+        "priority": 120
+      },
+      {
+        "condition_id": "identity_derivation_invalid",
+        "category": "IDENTITY_DERIVATION_INVALID",
+        "priority": 130
+      },
+      {
+        "condition_id": "failure_precedence_invalid",
+        "category": "FAILURE_PRECEDENCE_INVALID",
+        "priority": 140
+      },
+      {
+        "condition_id": "example_truth_invalid",
+        "category": "EXAMPLE_TRUTH_INVALID",
+        "priority": 150
+      }
+    ]
+  },
+  "examples": {
+    "applicable": false,
+    "reason": "Actual native fixture positives and adversarial variants in R001–R007; do not present fabricated proof.",
+    "items": []
+  },
+  "evidence_plan": {
+    "applicable": true,
+    "reason": "Seven named test nodes, final full suite, actual pin run and local/hosted exact-head gates, immutable external evidence.",
+    "items": [
+      {
+        "requirement_id": "R001",
+        "source": "pytest",
+        "test": "test_w13_exact_pin_and_old_profile",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/research_runtime/hermes_controlled_runtime/test_delegated_specialists.py::test_w13_exact_pin_and_old_profile",
+        "expected_result": "Keep W01 v1 and H1 contracts/defaults intact; verify exact Hermes 345cd2b057a452236de401d3534b8502a7465e8d, seam bytes, actual Python/SDK versions and available offline profile checks; explicitly record D001 profile mismatch and readiness prerequisites, no profile or pin refresh, no real provider access. Check historical receipts and current regression tests without weakening any policy."
+      },
+      {
+        "requirement_id": "R002",
+        "source": "pytest",
+        "test": "test_w13_blind_child_commitments",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/research_runtime/hermes_controlled_runtime/test_delegated_specialists.py::test_w13_blind_child_commitments",
+        "expected_result": "One actual pinned delegate_task batch, two genuine distinct leaf constructor and terminal invocations. Host freezes source/question/cutoff and roles before any model request; capture exact per-role initial model-visible task/context/message/tool bytes and hashes; neither peer output, history, shared writable memory nor parent synthesis visible to either first pass. Bind per-role call/session/request and terminal output; commit both on disk before native peer reveal/synthesis, with exact layout and bytes checked before consumer and final seal. No retrospective independence claim."
+      },
+      {
+        "requirement_id": "R003",
+        "source": "pytest",
+        "test": "test_w13_actual_sdk_mock_wire_and_budgets",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/research_runtime/hermes_controlled_runtime/test_delegated_specialists.py::test_w13_actual_sdk_mock_wire_and_budgets",
+        "expected_result": "Expose one explicit opt-in SDK_MOCK_ONLY path through genuine pinned OpenAI SDK request serialization and a non-network mock HTTP transport (existing installed SDK and HTTPX). Exact sentinel route/model/task/tool allowlist, request/body/output/deadline bounds and shared pre-send atomic maximum two requests (one each); no retry, streaming, redirection, proxy/env credential reads or fallback. Capture synthetic HTTP request IDs/usage separately from actual SDK calls; actual provider requests zero, costs unknown, no external socket."
+      },
+      {
+        "requirement_id": "R004",
+        "source": "pytest",
+        "test": "test_w13_refuses_and_never_retries",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/research_runtime/hermes_controlled_runtime/test_delegated_specialists.py::test_w13_refuses_and_never_retries",
+        "expected_result": "Exercise actual provider seam failures: 429, 5xx, timeout/connection, malformed response, unsupported tools/route, duplicate/unrouted/oversize request and missing or mismatched peer output/usage. Assert no additional attempts, no native append, no positive witness, bounded worker and proper closure; deny real destinations/network/subprocess, no model-controlled credentials, no retry of ambiguous attempt. Missing usage must remain UNKNOWN, either explicit receipt-level absence or fail closed, not fabricated."
+      },
+      {
+        "requirement_id": "R005",
+        "source": "pytest",
+        "test": "test_w13_frozen_grounded_native_consumer",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hermes_delegated_specialists.py::test_w13_frozen_grounded_native_consumer",
+        "expected_result": "Opt-in wire witness through existing W01 source cold verification, native research_cooperation.assess_question and actual advisory AlphaFactoryRegistry append/cold read in isolated historical fixture. Bind exact pre-reveal evidence into distinct v2 witness/receipt and native provenance, preserve disagreements/citation validation and DATA_INSUFFICIENT; no synthetic numeric forecast, Alpha discovery, qualification or execution. Existing default W01 and B1A consumers unchanged; actual v2 downstream beyond W01 only claim if natively invoked and verified."
+      },
+      {
+        "requirement_id": "R006",
+        "source": "pytest",
+        "test": "test_w13_cold_verify_and_compatibility",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hermes_delegated_specialists.py::test_w13_cold_verify_and_compatibility",
+        "expected_result": "Verify exact v2 receipt from frozen bytes and native registry, without rerun or append. Reject swapped roles/cases/cutoffs, altered or missing commitment/model request/response, layout/file changes including empty dirs, recompounded higher claim, legacy/v2 spoof, wrong profile and replay. Preserve prior v1 raw bytes and historical verifiability at proper release; stable v1 semantic/API compatibility and repeat behavior; no claim of signatures or adversarial OS attestation."
+      },
+      {
+        "requirement_id": "R007",
+        "source": "pytest",
+        "test": "test_w13_evidence_classes_and_authority",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hermes_delegated_specialists.py::test_w13_evidence_classes_and_authority",
+        "expected_result": "Evidence/test checks distinguish genuine upstream execution, mock SDK wire, real model inference UNKNOWN and actual provider/network/order effects zero; actual isolated artifact contains exact pin/head, raw per-phase evidence, role/test/provenance joins, R3-05 and R3-05-CITATIONS closure candidates and unresolved W12 conditions. No operational row accepted, no economic unlock. Profile rebuild/provider grant and all other Stage B gates remain."
+      }
+    ]
+  },
+  "successor_boundary": {
+    "next_wp": "S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE",
+    "next_title": "W14 — real technical specialist witness and approved provider/profile integration candidate; separate owner grant, authority assessment and independent acceptance",
+    "separately_gated": true,
+    "feature_validator_moved_to": "S10-HERMES-SPECIALIST-PROVIDER-PREP-01",
+    "forbidden_in_this_wp": [
+      "No actual model/provider/source network, provider accounts/credentials/spend, host/deployment, installs/upgrades, live or Alpha operation.",
+      "No dependency/policy/pin/roadmap or protected runtime modification, no new framework or scheduler, no PR #268 takeover.",
+      "No CC self-certification, automatic activation, operational row disposition, merge or successor execution."
+    ]
+  }
+}

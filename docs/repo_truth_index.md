@@ -2418,3 +2418,11 @@ Approved exact-ten-path RUNTIME/Risk3 wire-compatibility repair on merged PR265 
 - **Tests.** tests/tools/alpha/test_full_system_integration_acceptance.py (ten nodes R001-R010; pinned parts need POLYMARKET_HERMES_PIN_ROOT).
 - **Docs.** Contract: docs/full_system_integration_acceptance_contract.md. Stable evidence: docs/status_entries/S10-CAP-FULL-INTEGRATION-ACCEPT-01.md.
 - **Boundaries.** src/, tools/, frontend, existing tests, configuration, locks, workflows and the roadmap archive are byte-unchanged. Generated evidence stays outside the repository. Stage decision: `INTEGRATION_INCOMPLETE`. LIVE DISABLED.
+
+## S10-HERMES-SPECIALIST-PROVIDER-PREP-01
+
+- **Package.** Exact eleven-path L/RUNTIME/Risk 3 package on merged PR #290 (merge a8afedebf751fd16b0626802c6408dcf3da43a67). The frozen prompt and spec are in docs/wp_specs/S10-HERMES-SPECIALIST-PROVIDER-PREP-01/. The implementation PR is pending Side27 independent review and Karl's merge decision.
+- **Source.** src/research_runtime/hermes_controlled_runtime/delegated_specialists.py (`run_wire_specialists`, `wire_evidence`) and tools/alpha/run_hermes_delegated_specialists.py (`run-sdk-mock`, `verify-sdk-mock`).
+- **Tests.** R001-R004 in tests/research_runtime/hermes_controlled_runtime/test_delegated_specialists.py and R005-R007 in tests/tools/alpha/test_hermes_delegated_specialists.py (native parts need POLYMARKET_HERMES_PIN_ROOT).
+- **Docs.** Contract: docs/hermes_delegated_specialists_contract.md. Stable evidence: docs/status_entries/S10-HERMES-SPECIALIST-PROVIDER-PREP-01.md.
+- **Boundaries.** Policy, runner, profile, dependencies, workflows, B1-A, B2-B7 and the roadmap archive are byte-unchanged. No other consumer is wired to v2. Real provider requests 0; LIVE DISABLED.

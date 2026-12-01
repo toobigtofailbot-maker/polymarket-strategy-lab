@@ -2348,3 +2348,11 @@ Predecessor PR265 is merged at 7b8d2c895122682bcba915325dd3dd9dafdaa770 (head f7
 - **Decision.** The package emits `INTEGRATION_INCOMPLETE`: 4 gates PASS, 2 FAIL and 6 INCONCLUSIVE as CC technical observations, and 0 of 36 capability rows owner-accepted. Real provider, rights, Lane B, deployed-host and independent-review proof is absent.
 - **Zero activity.** No model, provider, market, account, credential, scheduler, paper, order or capital activity. LIVE DISABLED. No profit, edge, improvement, autonomy or full-system operational claim.
 - **References.** Contract: docs/full_system_integration_acceptance_contract.md. Stable record: docs/status_entries/S10-CAP-FULL-INTEGRATION-ACCEPT-01.md. Side27 reviews independently; Karl alone decides acceptance and merges.
+
+## S10-HERMES-SPECIALIST-PROVIDER-PREP-01 blind specialist commitments and mock SDK transport preparation
+
+- **Base and authority.** Predecessor PR #290 (B7/W12) is merged at a8afedebf751fd16b0626802c6408dcf3da43a67 (head 2ddfa70f83ca0ccd7e1454f83a52c7b911219f4e). Karl authorized the exact eleven-path L/RUNTIME/Risk 3 software package. PR #268 stays separate and untouched.
+- **What it adds.** An explicit `SDK_MOCK_ONLY` mode beside W01: the same pinned batch of two children, through the genuine installed OpenAI SDK over an in-memory mock transport, at most one send per role. Exact requests, responses and terminal commitments are on disk before the peer or the native consumer can see them, and the cold verifier recomputes all of them.
+- **What it does not add.** No provider, model or profile acceptance. `PROFILE_MISMATCH` stays. `R3-05` and `R3-05-CITATIONS` are closure candidates only; the 36 rows and Stage B are unchanged.
+- **Zero activity.** No model, provider, market, account, credential, host, scheduler, paper, order or capital activity. LIVE DISABLED. No Alpha, quality or operational claim.
+- **References.** Contract: docs/hermes_delegated_specialists_contract.md section 7. Stable record: docs/status_entries/S10-HERMES-SPECIALIST-PROVIDER-PREP-01.md. Side27 reviews independently; Karl alone merges.
