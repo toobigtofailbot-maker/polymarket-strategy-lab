@@ -897,20 +897,21 @@ def wire_plan(policy, *, request_id: str, source_binding_sha256: str, scope: dic
 
 
 def _wire_bytes(wire_dir: Path) -> dict[str, bytes]:
-    """Exact frozen layout: seven regular unlinked files and no other entry of any kind."""
-    data = {}
+    """Exact frozen layout: seven regular unlinked files in one real directory; all are checked before any is read."""
+    def reparse(info: os.stat_result) -> int:
+        return getattr(info, "st_file_attributes", 0) & 0x400  # Windows reparse point (symlink, junction, mount)
+
     try:
-        if wire_dir.is_symlink() or sorted(os.listdir(wire_dir)) != list(WIRE_FILES):
+        root = os.lstat(wire_dir)
+        if not stat.S_ISDIR(root.st_mode) or reparse(root) or sorted(os.listdir(wire_dir)) != list(WIRE_FILES):
             raise DelegationRefusal("WIRE_LAYOUT_INVALID")
         for name in WIRE_FILES:
             info = os.lstat(wire_dir / name)
-            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > MAX_WITNESS_BYTES \
-                    or getattr(info, "st_file_attributes", 0) & 0x400:  # Windows reparse point
+            if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > MAX_WITNESS_BYTES or reparse(info):
                 raise DelegationRefusal("WIRE_LAYOUT_INVALID")
-            data[name] = (wire_dir / name).read_bytes()
+        return {name: (wire_dir / name).read_bytes() for name in WIRE_FILES}
     except OSError:
         raise DelegationRefusal("WIRE_LAYOUT_INVALID") from None
-    return data
 
 
 def wire_evidence(policy, wire_dir: Path, *, request_id: str, source_binding_sha256: str, scope: dict,

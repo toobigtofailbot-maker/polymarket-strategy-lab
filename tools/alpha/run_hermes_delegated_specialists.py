@@ -21,18 +21,22 @@ historical 40-case ``run_hermes_cooperation`` operator is untouched.
 SDK_MOCK_ONLY (S10-HERMES-SPECIALIST-PROVIDER-PREP-01): the same chain over ``delegated_specialists
 .run_wire_specialists``. Both roles receive the identical frozen admissible evidence text; each exact
 request, response and terminal commitment is re-read from ``<scratch>/wire`` and recomputed before the
-consumer, before the final receipt and by every cold verification. Distinct schemas and prefixes; no
-v1 receipt is accepted there and none of its receipts is accepted by v1.
+consumer, before the final receipt and by every cold verification. One typed snapshot of the whole
+scratch is compared before the claim, right before the append, before the seal and in cold checks.
+Distinct schemas and prefixes; no v1 receipt is accepted there and none of its receipts is accepted by v1.
 
 Exit codes: 0 RUN_COMPLETE / VERIFIED / IDEMPOTENT_VERIFIED, 1 refusal or tamper, 2 usage error.
 """
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
+import stat
 import sys
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -64,6 +68,8 @@ WIRE_RECEIPT_PREFIX = "hermeswirereceipt:sha256:"
 WIRE_COOP_PREFIX = "hermeswirecoop:sha256:"
 WIRE_SOURCE_PREFIX = "hermeswiresource:sha256:"
 WIRE_PRODUCER_VERSION = "s10-hermes-specialist-provider-prep-01"
+MAX_WIRE_RECEIPT_BYTES = 16 << 20  # the native receipt cap of run_nine_role_coordination
+UNSEALED_PREFIX = "NATIVE_APPEND_COMMITTED_UNSEALED:"
 WIRE_CONDITIONS = {
     "W12_D002_R3-05": "CLOSURE_CANDIDATE_REAL_PROVIDER_ACCEPTANCE_PENDING",
     "W12_D002_R3-05-CITATIONS": "CLOSURE_CANDIDATE_REAL_PROVIDER_ACCEPTANCE_PENDING",
@@ -313,8 +319,13 @@ def _require_unrecorded(snapshot: AFR.AlphaFactoryRegistrySnapshot, binding: str
 
 
 def consume_witness(witness: object, case: dict, ctx: dict, grounding_receipt_id: str, registry: Path,
-                    frozen_registry: Path | None, *, wire_dir: Path | None = None) -> dict:
-    """Claim (one-shot), ground, check lineage, append one advisory episode and cold-reload. No append on any refusal."""
+                    frozen_registry: Path | None, *, wire_dir: Path | None = None, verified: dict | None = None) -> dict:
+    """Claim (one-shot), ground, check lineage, append one advisory episode and cold-reload. No append on any refusal.
+
+    v2 (``wire_dir``) needs the caller's ``verified`` scratch snapshot: it must still hold before the claim and again
+    after every read-only check, right before the only append."""
+    if wire_dir:
+        _require(_snapshot(wire_dir.parent) == verified, "WIRE_SNAPSHOT_CHANGED")
     try:
         body = DS.claim_witness(witness, **({"prefix": DS.WIRE_WITNESS_PREFIX} if wire_dir else {}))
     except DS.DelegationRefusal as refusal:
@@ -323,10 +334,13 @@ def consume_witness(witness: object, case: dict, ctx: dict, grounding_receipt_id
     before = _registry_lineage(registry, frozen_registry, case, ctx)
     if wire_dir:
         _require_unrecorded(before, source_binding(case, grounding_receipt_id))
+        _require(_snapshot(wire_dir.parent) == verified, "WIRE_SNAPSHOT_CHANGED")
     appended = AFR.append_alpha_factory_records(registry, [episode])
     _require(appended.is_valid, "REGISTRY_APPEND_REJECTED:" + ",".join(appended.error_codes))
-    cold = AFR.load_and_verify_alpha_factory_registry(registry)
-    _require(cold.is_valid and episode.research_episode_id in {e.record_id for e in cold.snapshot.entries}, "REGISTRY_COLD_READ_FAILED")
+    with _committed(wire_dir is not None and appended.status == "REGISTRY_APPEND_COMMITTED"):
+        cold = AFR.load_and_verify_alpha_factory_registry(registry)
+        _require(cold.is_valid and episode.research_episode_id in {e.record_id for e in cold.snapshot.entries},
+                 "REGISTRY_COLD_READ_FAILED")
     return {"body": body, "row": row, "episode_id": episode.research_episode_id, "append_status": appended.status,
             "registry_head_before": before.head_entry_hash, "registry_head_after": cold.snapshot.head_entry_hash,
             "registry_rows_after": cold.snapshot.total_rows}
@@ -425,16 +439,55 @@ def _wire_finalize(core: dict) -> dict:
 
 
 def _tree(root: Path) -> tuple[dict, list]:
-    """Every file digest and every directory under ``root``; links and special files are refused."""
-    files, dirs = {}, []
-    for path in sorted(root.rglob("*")):
-        _require(not path.is_symlink() and (path.is_file() or path.is_dir()), "WIRE_LAYOUT_INVALID")
-        rel = path.relative_to(root).as_posix()
-        if path.is_dir():
-            dirs.append(rel)
-        else:
-            files[rel] = SG.sha256_hex(path.read_bytes())
-    return files, dirs
+    """Every file digest and directory under ``root``. The whole tree is lstat-checked and capped before any read."""
+    _require(not COOP._unsafe_entry(root, directory=True), "WIRE_LAYOUT_INVALID")
+    files, dirs, pending, total = [], [], [root], 0
+    while pending:
+        for name in os.listdir(current := pending.pop()):
+            path = current / name
+            info = os.lstat(path)
+            directory = stat.S_ISDIR(info.st_mode)
+            _require(not COOP._unsafe_entry(path, directory=directory), "WIRE_LAYOUT_INVALID")
+            if directory:
+                dirs.append(path.relative_to(root).as_posix())
+                pending.append(path)
+            else:
+                files.append(path)
+                total += info.st_size
+    _require(len(files) <= COOP.MAX_GROUNDING_FILES + 1
+             and total <= COOP.MAX_GROUNDING_BYTES + COOP.MAX_CASE_BYTES, "WIRE_LAYOUT_INVALID")
+    return {p.relative_to(root).as_posix(): SG.sha256_hex(p.read_bytes()) for p in sorted(files)}, sorted(dirs)
+
+
+def _members(directory: Path, expected: dict) -> None:
+    """Exactly the named members (name -> is_dir); the directory and each member are safe by lstat, nothing is opened."""
+    _require(not COOP._unsafe_entry(directory, directory=True) and set(os.listdir(directory)) == set(expected)
+             and not any(COOP._unsafe_entry(directory / n, directory=d) for n, d in expected.items()), "WIRE_LAYOUT_INVALID")
+
+
+def _snapshot(scratch: Path, *, wire: bool = True, sealed: bool = False) -> dict:
+    """The one integrity check of every v2 checkpoint: typed stage layout first, then exact input, wire and receipt bytes."""
+    try:
+        _members(scratch, {"inputs": True, **({"wire": True} if wire else {}), **({"receipt.json": False} if sealed else {})})
+        _members(scratch / "inputs", {"case.json": False, "grounding": True})
+        _require(not sealed or os.lstat(scratch / "receipt.json").st_size <= MAX_WIRE_RECEIPT_BYTES, "WIRE_LAYOUT_INVALID")
+        sent = DS._wire_bytes(scratch / "wire") if wire else {}
+        files, dirs = _tree(scratch / "inputs")
+        return {"files": files, "dirs": dirs, "wire": {n: SG.sha256_hex(b) for n, b in sent.items()},
+                "receipt": SG.sha256_hex((scratch / "receipt.json").read_bytes()) if sealed else None}
+    except (OSError, DS.DelegationRefusal):
+        raise HC.CoopStop("WIRE_LAYOUT_INVALID") from None
+
+
+@contextlib.contextmanager
+def _committed(active: bool):
+    """After the committed append nothing is rolled back or retried: every later failure names that known effect."""
+    try:
+        yield
+    except Exception as error:
+        if not active:
+            raise
+        raise HC.CoopStop(UNSEALED_PREFIX + (str(error) if isinstance(error, SG.GroundingStop) else "SEAL_FAILED")) from None
 
 
 def _wire_core(*, files: dict, dirs: list, grounding_receipt_id: str, witness_id: str, body: dict, delegation: dict,
@@ -465,26 +518,32 @@ def run_sdk_mock(case_path: Path, grounding_dir: Path, registry_path: Path, scra
     wire_dir = scratch / "wire"
     with SGCLI.no_network() as attempts:
         freeze(Path(grounding_dir), Path(case_path), scratch)
-        frozen = _tree(scratch / "inputs")
+        frozen = _snapshot(scratch, wire=False)
         case, ctx, grounding_receipt_id, frozen_registry = ground(scratch)
         binding = source_binding(case, grounding_receipt_id)
         inputs = wire_inputs(case, ctx, binding)
         _require_unrecorded(_registry_lineage(registry, frozen_registry, case, ctx), binding)
         produced = DS.run_wire_specialists(DelegatedSpecialistsPolicy(), pin_root, wire_dir=wire_dir, **inputs)
         _require(produced.status == "WITNESSED", "DELEGATION_REFUSED:" + ",".join(produced.refusal_codes))
-        _require(_tree(scratch / "inputs") == frozen, "INPUT_CHANGED_DURING_RUN")
+        verified = _snapshot(scratch)
+        _require(verified == dict(frozen, wire=verified["wire"]), "INPUT_CHANGED_DURING_RUN")
+        check_wire(json.loads(produced.witness.body_json), wire_dir, inputs)  # content and identities, before any claim
+        _require(not attempts, "NETWORK_ATTEMPT_BLOCKED")
         consumed = consume_witness(produced.witness, case, ctx, grounding_receipt_id, registry, frozen_registry,
-                                   wire_dir=wire_dir)
-        check_wire(consumed["body"], wire_dir, inputs)  # exact bytes and layout again, before the final seal
-        _require(_tree(scratch / "inputs") == frozen, "INPUT_CHANGED_DURING_RUN")
-        _require(sorted(p.name for p in scratch.iterdir()) == ["inputs", "wire"], "WIRE_LAYOUT_INVALID")
+                                   wire_dir=wire_dir, verified=verified)
         _require(consumed["append_status"] == "REGISTRY_APPEND_COMMITTED", "WIRE_APPEND_NOT_COMMITTED")
-    _require(not attempts, "NETWORK_ATTEMPT_BLOCKED")
-    receipt = _wire_finalize(_wire_core(
-        files=frozen[0], dirs=frozen[1], grounding_receipt_id=grounding_receipt_id, witness_id=produced.witness.witness_id,
-        body=consumed["body"], delegation=produced.receipt, row=consumed["row"], episode_id=consumed["episode_id"],
-        head_before=consumed["registry_head_before"], head_after=consumed["registry_head_after"]))
-    DS._write_once(scratch / "receipt.json", json.dumps(receipt, sort_keys=True, indent=1, ensure_ascii=False).encode("utf-8"))
+        with _committed(True):
+            _require(not attempts, "NETWORK_ATTEMPT_BLOCKED")
+            receipt = _wire_finalize(_wire_core(
+                files=frozen["files"], dirs=frozen["dirs"], grounding_receipt_id=grounding_receipt_id,
+                witness_id=produced.witness.witness_id, body=consumed["body"], delegation=produced.receipt,
+                row=consumed["row"], episode_id=consumed["episode_id"], head_before=consumed["registry_head_before"],
+                head_after=consumed["registry_head_after"]))
+            raw = json.dumps(receipt, sort_keys=True, indent=1, ensure_ascii=False).encode("utf-8")
+            _require(len(raw) <= MAX_WIRE_RECEIPT_BYTES, "RECEIPT_TOO_LARGE")
+            check_wire(consumed["body"], wire_dir, inputs)  # exact bytes and layout again, right before the exclusive seal
+            _require(_snapshot(scratch) == verified, "WIRE_SNAPSHOT_CHANGED")
+            DS._write_once(scratch / "receipt.json", raw)
     return {"status": "RUN_COMPLETE", "receipt_id": receipt["receipt_id"], "episode_id": consumed["episode_id"],
             "append_status": consumed["append_status"], "cooperation_outcome": consumed["row"]["cooperation"]["outcome"],
             "witness_id": produced.witness.witness_id, "evidence_class": DS.WIRE_EVIDENCE_CLASS,
@@ -516,18 +575,17 @@ def _delegation_receipt_ok(recorded: dict, body: dict, witness_id: str) -> bool:
 def verify_sdk_mock(scratch_dir: Path, registry_path: Path) -> dict:
     """Cold recomputation of the exact v2 receipt from frozen bytes and the native registry; nothing re-runs or appends."""
     scratch = Path(scratch_dir)
-    _require(scratch.is_absolute() and scratch.is_dir() and not COOP._inside(scratch.resolve(), REPO_ROOT), "SCRATCH_INVALID")
+    _require(scratch.is_absolute() and not COOP._unsafe_entry(scratch, directory=True)  # a linked root is not normalized
+             and not COOP._inside(scratch.resolve(), REPO_ROOT), "SCRATCH_INVALID")
     scratch = scratch.resolve()
     receipt: object = None
     with SGCLI.no_network() as attempts:
         failures = []
         try:
-            _require(sorted(p.name for p in scratch.iterdir()) == ["inputs", "receipt.json", "wire"]
-                     and not (scratch / "receipt.json").is_symlink(), "WIRE_LAYOUT_INVALID")
+            sealed = _snapshot(scratch, sealed=True)
             receipt = SGCLI._strict_json((scratch / "receipt.json").read_bytes(), "RECEIPT_UNREADABLE")
             core = receipt["core"]
             _require(receipt["schema_id"] == WIRE_RECEIPT_SCHEMA, "RECEIPT_SCHEMA_INVALID")
-            files, dirs = _tree(scratch / "inputs")
             case, ctx, grounding_receipt_id, _ = ground(scratch)
             body, witness_id = core["witness_body"], core["witness_id"]
             if witness_id != DS.WIRE_WITNESS_PREFIX + SG.sha256_hex(DS._canonical(body)):
@@ -543,13 +601,14 @@ def verify_sdk_mock(scratch_dir: Path, registry_path: Path) -> dict:
                 failures.append("EPISODE_NOT_IN_REGISTRY")
             else:
                 expected = _wire_core(
-                    files=files, dirs=dirs, grounding_receipt_id=grounding_receipt_id, witness_id=witness_id, body=body,
-                    delegation=core["delegation_receipt"], row=row, episode_id=episode.research_episode_id,
+                    files=sealed["files"], dirs=sealed["dirs"], grounding_receipt_id=grounding_receipt_id,
+                    witness_id=witness_id, body=body, delegation=core["delegation_receipt"], row=row, episode_id=episode.research_episode_id,
                     head_before=heads[at[0] - 1], head_after=heads[at[0]])
                 if SG.canonical_bytes(core) != SG.canonical_bytes(expected):
                     failures.append("RECEIPT_CORE_MISMATCH")
                 if receipt != _wire_finalize(expected):
                     failures.append("RECEIPT_ID_MISMATCH")
+            _require(_snapshot(scratch, sealed=True) == sealed, "WIRE_SNAPSHOT_CHANGED")
         except SG.GroundingStop as stop:
             failures.append(f"RECOMPUTE_REFUSED:{stop}")
         except (KeyError, TypeError, AttributeError, ValueError, OSError):
@@ -570,7 +629,8 @@ def run_safe(args) -> dict:
             return run_sdk_mock(args.case, args.grounding_scratch, args.registry, args.scratch_dir, args.pin_root)
         return (verify if args.command == "verify" else verify_sdk_mock)(args.scratch_dir, args.registry)
     except SG.GroundingStop as stop:
-        return {"status": "STOPPED", "reason_code": str(stop)}
+        known = {"committed_native_appends": 1, "sealed": False} if str(stop).startswith(UNSEALED_PREFIX) else {}
+        return {"status": "STOPPED", "reason_code": str(stop), **known}
     except FileExistsError:
         return {"status": "STOPPED", "reason_code": "WRITE_ONCE_CONFLICT"}
     except Exception:  # noqa: BLE001 - sanitized: no exception text or path is echoed

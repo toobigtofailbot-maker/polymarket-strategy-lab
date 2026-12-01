@@ -12,7 +12,9 @@ pinned tests skip.
 from __future__ import annotations
 
 import ast
+import builtins
 import copy
+import io
 import json
 import os
 from pathlib import Path
@@ -450,14 +452,16 @@ def test_w13_frozen_grounded_native_consumer(wire_run, seeded, tmp_path):
         "status": "STOPPED", "reason_code": "REGISTRY_LINEAGE_MISMATCH"}
     # Evidence altered between the worker and the consumer: the claimed witness is refused and nothing is appended.
     for name, change in (("edit", lambda d: (d / "commitment-1.json").write_bytes(b"{}")), ("dir", lambda d: (d / "x").mkdir())):
-        work = tmp_path / f"w-{name}"
-        produced = DS.run_wire_specialists(DelegatedSpecialistsPolicy(), PIN, wire_dir=work, **inputs)
+        scratch = (tmp_path / f"w-{name}").resolve()
+        OP.freeze(seeded["scratch"], _write_case(tmp_path, case, f"case-{name}.json"), scratch)
+        produced = DS.run_wire_specialists(DelegatedSpecialistsPolicy(), PIN, wire_dir=scratch / "wire", **inputs)
         assert produced.status == "WITNESSED", produced.refusal_codes
-        change(work)
-        with pytest.raises(HC.CoopStop, match="WIRE_"):
-            OP.consume_witness(produced.witness, case, ctx, grounding_id, registry, frozen_registry, wire_dir=work)
-        with pytest.raises(HC.CoopStop, match="WITNESS_ALREADY_CONSUMED"):
-            OP.consume_witness(produced.witness, case, ctx, grounding_id, registry, frozen_registry, wire_dir=work)
+        args, verified = (produced.witness, case, ctx, grounding_id, registry, frozen_registry), OP._snapshot(scratch)
+        change(scratch / "wire")
+        for snapshot in (verified, None):  # a v2 consumer without the caller's snapshot is refused too
+            with pytest.raises(HC.CoopStop, match="WIRE_"):
+                OP.consume_witness(*args, wire_dir=scratch / "wire", verified=snapshot)
+        assert DS.claim_witness(produced.witness, prefix=DS.WIRE_WITNESS_PREFIX)  # refused before the one-shot claim
         assert _rows(registry) == rows
 
 
@@ -681,3 +685,407 @@ def test_w13_evidence_classes_and_authority(wire_run, seeded, monkeypatch, tmp_p
         assert needle not in text
     monkeypatch.setattr(socket.socket, "connect", lambda *a, **k: (_ for _ in ()).throw(OSError("denied")))
     assert OP.verify_sdk_mock(scratch, wire_run["registry"])["status"] == "VERIFIED"
+
+
+# =====================================================================================
+# S10-HERMES-SPECIALIST-PROVIDER-PREP-01 F01: one typed snapshot guards claim, append, seal and cold verification.
+# These nodes need no pin. The worker seam answers with a host-CONSTRUCTED wire tree and witness (a test fixture, not
+# an upstream execution); operator, claim, native consumer, registry append and cold verification are the real ones.
+# =====================================================================================
+
+
+def _constructed(wire_dir, inputs, policy):
+    """Seven self-consistent wire files and a host-issued witness for exactly these frozen inputs."""
+    nonce, fixtures = "0123456789abcdef", inputs["fixtures"]
+    tasks = DS.wire_tasks(inputs["goals"], inputs["context"], nonce)
+    plan = DS._canonical(DS.wire_plan(policy, request_id=inputs["request_id"], scope=inputs["scope"], tasks=tasks, nonce=nonce,
+                                      source_binding_sha256=inputs["source_binding_sha256"], fixtures=fixtures))
+    wire_dir.mkdir()
+    (wire_dir / "plan.json").write_bytes(plan)
+    builds, runs, attempts = [], [], []
+    for i in (0, 1):
+        system = f"YOUR TASK:\n{tasks[i]['goal']}\n\nCONTEXT:\n{inputs['context']}\n"
+        request = DS._canonical({
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": tasks[i]["goal"]}],
+            "model": DS.SENTINEL_MODEL, "max_tokens": DS.WIRE_BOUNDS["max_tokens"],
+            "tools": [{"type": "function", "function": {"name": n}} for n in DS.CHILD_TOOLS]})
+        response = DS.wire_response(i, fixtures[i], nonce)[1]
+        summary = fixtures[i]["content"].strip()
+        identity = {"session_id": f"session-{i}", "subagent_id": f"sa-{i}-constructed"}
+        (wire_dir / f"request-{i}.json").write_bytes(request)
+        (wire_dir / f"response-{i}.json").write_bytes(response)
+        (wire_dir / f"commitment-{i}.json").write_bytes(DS._canonical({
+            "schema_id": DS.WIRE_COMMITMENT_SCHEMA, "task_index": i, "role": DS.ROLE_BY_INDEX[i], **identity,
+            "plan_sha256": DS._sha(plan), "request_sha256": DS._sha(request), "response_sha256": DS._sha(response),
+            "synthetic_request_id": f"mockhttp-{i}-{nonce}", "summary_sha256": DS._sha(summary.encode("utf-8"))}))
+        usage = {"input": fixtures[i]["prompt_tokens"], "output": fixtures[i]["completion_tokens"]}
+        builds.append({"task_index": i, **identity, "parent_session_id": "parent", "depth": 1, "delegate_role": "leaf",
+                       "valid_tools": list(policy.child_tools)})
+        runs.append({"task_index": i, "status": "completed", "api_calls": 1, "tokens": usage, "cost_usd": None,
+                     "summary": summary, "summary_sha256": DS._sha(summary.encode("utf-8"))})
+        attempts.append({"task_index": i, "refusal": None, "outcome": "HTTP_200", "sdk_retry_count": "0",
+                         "request_sha256": DS._sha(request), "request_bytes": len(request),
+                         "sdk_version": DS.PIN_SDK["openai"], "latency_seconds": 0.0,
+                         "synthetic_request_id": f"mockhttp-{i}-{nonce}"})
+    events = [["PLAN_FROZEN", None]] + [[name, i] for i in (0, 1) for name in (
+        "REQUEST_ADMITTED", "RESPONSE_RETURNED", "FIRST_PASS_COMMITTED")] + [["NATIVE_BATCH_RETURNED", None]]
+    raw = {"builds": builds, "runs": runs, "parent": {"session_id": "parent", "valid_tools": list(policy.parent_tools)},
+           "knobs": DS.expected_knobs(policy),
+           "wire": {"runtime": DS.PIN_SDK, "events": events, "sdk_creates": 2, "attempts": attempts}}
+    section, _ = DS.wire_evidence(policy, wire_dir, **inputs)
+    witness = DS.seal_wire(policy, inputs, raw, section)
+    receipt = {"request_id": inputs["request_id"], "policy_id": policy.policy_id, "pin_commit": DS.PIN_COMMIT,
+               "mode": DS.WIRE_MODE, "worker_exit_code": 0, "worker_timed_out": False, "network_attempts_denied": 0,
+               "subprocess_attempts_denied": 0, "sdk_creates": 2, "sdk_clients": 2, "wire_attempts": attempts,
+               "real_provider_requests": 0, "refusal_codes": [], "evidence_class": DS.WIRE_EVIDENCE_CLASS,
+               "synthetic_usage": [r["synthetic_usage"] for r in section["roles"]],
+               "provider_invocations": DS.PROVIDER_INVOCATIONS, "witness_id": witness.witness_id}
+    return DS.DelegationResult("WITNESSED", (), witness, receipt)
+
+
+class _Seam:
+    """One operator run with pass-through counters on the real claim, consumer and append, and one injected change."""
+
+    def __init__(self, seeded, work):
+        work.mkdir()
+        self.seeded, self.scratch, self.outside = seeded, (work / "scratch").resolve(), (work / "outside").resolve()
+        self.case, self.registry = _write_case(work, _case(seeded)), _registry_copy(seeded, work)
+        self.calls, self.opened, self.before = {"worker": 0, "claim": 0, "consumer": 0, "append": 0}, [], self.state()
+
+    def state(self):
+        snapshot = AFR.load_and_verify_alpha_factory_registry(self.registry).snapshot
+        return snapshot.total_rows, snapshot.head_entry_hash
+
+    def args(self, command):
+        return _args(command, self.case, self.seeded, self.registry, self.scratch)
+
+    def run(self, change=None, *, at="worker"):
+        """``at``: after the worker, inside the read-only lineage check, after the append, or inside the sealing write."""
+        real = {"worker": None, "claim": DS.claim_witness, "consumer": HC.assess_question,
+                "append": AFR.append_alpha_factory_records}
+        lineage, write, listed = OP._registry_lineage, DS._write_once, {"lineage": 0}
+
+        def counted(name):
+            def call(*args, **kwargs):
+                self.calls[name] += 1
+                result = real[name](*args, **kwargs)
+                if at == name:
+                    change(self)
+                return result
+            return call
+
+        def worker(policy, pin_root, *, wire_dir, **inputs):
+            self.calls["worker"] += 1
+            result = _constructed(wire_dir, inputs, policy)
+            if at == "worker" and change:
+                change(self)
+            return result
+
+        def checked_lineage(*args):
+            listed["lineage"] += 1
+            result = lineage(*args)
+            if at == "lineage" and listed["lineage"] == 2:  # the one between the native consumer and the append
+                change(self)
+            return result
+
+        def sealing(path, data):
+            if at == "seal":
+                change(self)
+            return write(path, data)
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(DS, "_ISSUED", {})
+            patch.setattr(DS, "_CONSUMED", set())
+            patch.setattr(DS, "run_wire_specialists", worker)
+            patch.setattr(DS, "claim_witness", counted("claim"))
+            patch.setattr(HC, "assess_question", counted("consumer"))
+            patch.setattr(AFR, "append_alpha_factory_records", counted("append"))
+            patch.setattr(OP, "_registry_lineage", checked_lineage)
+            patch.setattr(DS, "_write_once", sealing)
+            return OP.run_safe(self.args("run-sdk-mock"))
+
+    def spied(self, call):
+        real_open = io.open
+
+        def recording(file, *args, **kwargs):
+            self.opened.append(str(file))
+            return real_open(file, *args, **kwargs)
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(io, "open", recording)
+            patch.setattr(builtins, "open", recording)
+            return call()
+
+    def verify(self):
+        return OP.run_safe(self.args("verify-sdk-mock"))
+
+
+def _link_dir(target, link):
+    try:
+        os.symlink(target, link, target_is_directory=True)
+    except OSError:  # Windows without the symlink privilege: a junction is the unprivileged directory alias
+        import _winapi
+        _winapi.CreateJunction(str(target), str(link))
+
+
+def _alias(rel):
+    """The directory moves out and an alias with the exact same bytes takes its place."""
+    def change(seam):
+        shutil.move(seam.scratch / rel, seam.outside)
+        _link_dir(seam.outside, seam.scratch / rel)
+    return change
+
+
+def _hard(rel):
+    return lambda seam: os.link(seam.scratch / rel, seam.outside)
+
+
+def _soft(rel):
+    def change(seam):
+        shutil.move(seam.scratch / rel, seam.outside)
+        os.symlink(seam.outside, seam.scratch / rel)
+    return change
+
+
+def _unlinked(seam, name):
+    """File symlinks need a privilege Windows may not grant; the Linux suites cover them for real."""
+    probe = seam.scratch.parent / "probe"
+    try:
+        os.symlink(seam.case, probe)
+        probe.unlink()
+        return False
+    except OSError:
+        return name.startswith("soft")
+
+
+F01_SAFE_ALIAS = {
+    "alias-inputs": _alias("inputs"), "alias-grounding": _alias("inputs/grounding"), "alias-wire": _alias("wire"),
+    "alias-inner": _alias("inputs/grounding/inputs"), "alias-leaf": _alias("inputs/grounding/inputs/rules"),
+    "hard-case": _hard("inputs/case.json"), "hard-inner": _hard("inputs/grounding/receipt.json"),
+    "hard-wire": _hard("wire/request-0.json"), "soft-case": _soft("inputs/case.json"),
+    "soft-inner": _soft("inputs/grounding/inputs/rules/000.bin"), "soft-wire": _soft("wire/plan.json"),
+}
+F01_LAYOUT = {
+    "top-dir": lambda s: (s.scratch / "unexpected").mkdir(), "top-file": lambda s: (s.scratch / "x").write_bytes(b""),
+    "early-receipt": lambda s: (s.scratch / "receipt.json").write_bytes(b"{}"),
+    "inputs-dir": lambda s: (s.scratch / "inputs" / "x").mkdir(),
+    "inputs-file": lambda s: (s.scratch / "inputs" / "x").write_bytes(b""),
+    "nested-dir": lambda s: (s.scratch / "inputs/grounding/inputs/rules/x").mkdir(),
+    "nested-file": lambda s: (s.scratch / "inputs/grounding/inputs/rules/x").write_bytes(b""),
+    "wire-dir": lambda s: (s.scratch / "wire" / "x").mkdir(),
+    "wire-file": lambda s: (s.scratch / "wire" / "x").write_bytes(b""),
+    "no-inputs": lambda s: shutil.move(s.scratch / "inputs", s.outside),
+    "no-wire": lambda s: shutil.move(s.scratch / "wire", s.outside),
+    "no-grounding": lambda s: shutil.move(s.scratch / "inputs/grounding", s.outside),
+    "no-case": lambda s: (s.scratch / "inputs/case.json").unlink(),
+    "no-commitment": lambda s: (s.scratch / "wire/commitment-0.json").unlink(),
+    "inputs-is-file": lambda s: (shutil.move(s.scratch / "inputs", s.outside), (s.scratch / "inputs").write_bytes(b"")),
+    "wire-is-file": lambda s: (shutil.move(s.scratch / "wire", s.outside), (s.scratch / "wire").write_bytes(b"")),
+    "case-is-dir": lambda s: ((s.scratch / "inputs/case.json").unlink(), (s.scratch / "inputs/case.json").mkdir()),
+    "request-is-dir": lambda s: ((s.scratch / "wire/request-0.json").unlink(), (s.scratch / "wire/request-0.json").mkdir()),
+}
+
+
+def _append_byte(rel):
+    def change(seam):
+        with open(seam.scratch / rel, "ab") as handle:
+            handle.write(b" ")
+    return change
+
+
+def _swap_wire(a, b):
+    def change(seam):
+        left, right = (seam.scratch / "wire" / n for n in (a, b))
+        one, two = left.read_bytes(), right.read_bytes()
+        left.write_bytes(two)
+        right.write_bytes(one)
+    return change
+
+
+F01_BYTES = {"case": _append_byte("inputs/case.json"), "source": _append_byte("inputs/grounding/inputs/sources/000.bin"),
+             "pit": _append_byte("inputs/grounding/inputs/pit.sqlite3"), "plan": _append_byte("wire/plan.json"),
+             "request": _append_byte("wire/request-1.json"), "response": _append_byte("wire/response-0.json"),
+             "commitment": _append_byte("wire/commitment-1.json"), "swap-request": _swap_wire("request-0.json", "request-1.json"),
+             "swap-commitment": _swap_wire("commitment-0.json", "commitment-1.json")}
+
+
+def test_w13_f01_guard_before_native_effect_and_before_append(seeded, tmp_path):
+    """R002/R005: no anomaly present after the worker, or appearing before the append, reaches the next native effect."""
+    control = _Seam(seeded, tmp_path / "control")
+    assert control.run()["status"] == "RUN_COMPLETE" and control.calls == dict(worker=1, claim=1, consumer=1, append=1)
+    assert control.state()[0] == control.before[0] + 1 and control.verify()["status"] == "VERIFIED"
+    for name, change in {**F01_LAYOUT, **F01_BYTES}.items():
+        seam = _Seam(seeded, tmp_path / f"pre-{name}")
+        result = seam.run(change)
+        assert result["status"] == "STOPPED" and result["reason_code"].startswith(("WIRE_", "INPUT_CHANGED")), (name, result)
+        assert set(result) == {"status", "reason_code"}, name  # no native effect is claimed
+        assert seam.calls == dict(worker=1, claim=0, consumer=0, append=0), (name, seam.calls)
+        assert seam.state() == seam.before and (name == "early-receipt" or not (seam.scratch / "receipt.json").exists()), name
+        again = seam.run()  # unsealed: never dispatched a second time
+        assert again["status"] == "STOPPED" and seam.calls["worker"] == 1 and seam.state() == seam.before, name
+        shutil.rmtree(seam.scratch)
+    # The same anomalies after the first guard, at the last read-only step before the append: claimed, never appended.
+    for name, change in {**F01_LAYOUT, **F01_BYTES}.items():
+        seam = _Seam(seeded, tmp_path / f"mid-{name}")
+        result = seam.run(change, at="lineage")
+        assert result["status"] == "STOPPED" and result["reason_code"] in ("WIRE_LAYOUT_INVALID", "WIRE_SNAPSHOT_CHANGED"), name
+        assert seam.calls == dict(worker=1, claim=1, consumer=1, append=0) and seam.state() == seam.before, (name, seam.calls)
+        shutil.rmtree(seam.scratch)
+    # A witness body that does not match the frozen bytes is refused before the one-shot claim as well.
+    seam = _Seam(seeded, tmp_path / "body")
+    with pytest.MonkeyPatch.context() as patch:
+        seal = DS.seal_wire
+        patch.setattr(DS, "seal_wire", lambda *a: DS._issue(
+            DS.WIRE_WITNESS_PREFIX, dict(json.loads(seal(*a).body_json), source_binding_sha256="0" * 64)))
+        assert seam.run()["reason_code"] == "WIRE_WITNESS_BODY_INVALID"
+    assert seam.calls["claim"] == seam.calls["append"] == 0 and seam.state() == seam.before
+    # A change right after the operator's own checks is caught by the consumer's entry guard: still before the claim.
+    seam, real = _Seam(seeded, tmp_path / "entry"), OP.check_wire
+
+    def then_change(*checked):
+        result = real(*checked)
+        (seam.scratch / "unexpected").mkdir()
+        return result
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(OP, "check_wire", then_change)
+        assert seam.run()["reason_code"] == "WIRE_LAYOUT_INVALID"
+    assert seam.calls == dict(worker=1, claim=0, consumer=0, append=0) and seam.state() == seam.before
+
+
+def test_w13_f01_unsafe_aliases_fresh_and_cold(seeded, tmp_path):
+    """R002/R005/R006: identical bytes behind a link are refused by type, before anything under them is opened."""
+    sealed = _Seam(seeded, tmp_path / "sealed")
+    assert sealed.run()["status"] == "RUN_COMPLETE"
+    golden, state = {p: p.read_bytes() for p in sealed.scratch.rglob("*") if p.is_file()}, sealed.state()
+    receipt_links = {"hard-receipt": _hard("receipt.json"), "soft-receipt": _soft("receipt.json"), "alias-receipt": lambda s: (
+        shutil.move(s.scratch / "receipt.json", s.outside), (s.scratch.parent / "d").mkdir(),
+        _link_dir(s.scratch.parent / "d", s.scratch / "receipt.json"))}
+
+    def opened_below(seam, name, rel):
+        target = os.path.normcase(str(seam.scratch / rel))
+        return [p for p in seam.opened if os.path.normcase(p).startswith(target) and name.startswith(("alias", "soft"))]
+    rels = {"alias-inputs": "inputs", "alias-grounding": "inputs/grounding", "alias-wire": "wire",
+            "alias-inner": "inputs/grounding/inputs", "alias-leaf": "inputs/grounding/inputs/rules",
+            "soft-case": "inputs/case.json", "soft-inner": "inputs/grounding/inputs/rules/000.bin", "soft-wire": "wire/plan.json",
+            "hard-case": "", "hard-inner": "", "hard-wire": "", "hard-receipt": "", "soft-receipt": "receipt.json",
+            "alias-receipt": "receipt.json"}
+    cases = {**F01_SAFE_ALIAS, **receipt_links}
+    if hasattr(os, "mkfifo"):
+        cases["fifo"], rels["fifo"] = lambda s: os.mkfifo(s.scratch / "inputs/grounding/inputs/rules/fifo"), ""
+    for name, change in cases.items():
+        if _unlinked(sealed, name):
+            continue
+        if name not in receipt_links:
+            seam = _Seam(seeded, tmp_path / f"fresh-{name}")
+
+            def injected(s, c=change):
+                c(s)
+                s.opened.clear()
+            result = seam.spied(lambda: seam.run(injected))
+            assert result == {"status": "STOPPED", "reason_code": "WIRE_LAYOUT_INVALID"}, (name, result)
+            assert seam.calls == dict(worker=1, claim=0, consumer=0, append=0) and seam.state() == seam.before, name
+            assert not (seam.scratch / "receipt.json").exists() and not opened_below(seam, name, rels[name]), name
+        # Cold: the same alias over a valid sealed tree is TAMPER_DETECTED, dispatches and appends nothing.
+        cold = _Seam(seeded, tmp_path / f"cold-{name}")
+        shutil.copytree(sealed.scratch, cold.scratch)
+        shutil.copyfile(sealed.registry, cold.registry)
+        assert cold.verify()["status"] == "VERIFIED", name
+        change(cold)
+        verdict = cold.spied(cold.verify)
+        assert verdict["status"] == "TAMPER_DETECTED" and verdict["failures"] == ["RECOMPUTE_REFUSED:WIRE_LAYOUT_INVALID"], name
+        assert not opened_below(cold, name, rels[name]), name
+        assert cold.run()["reason_code"] == "SCRATCH_NOT_EMPTY" and not any(cold.calls.values()), name
+        assert cold.state() == state, name
+    # The scratch root itself: a directory alias of a valid sealed tree is not normalized into that tree.
+    alias = tmp_path / "root-alias"
+    _link_dir(sealed.scratch, alias)
+    verdict = OP.run_safe(type("A", (), {"command": "verify-sdk-mock", "scratch_dir": alias, "registry": sealed.registry})())
+    assert verdict == {"status": "STOPPED", "reason_code": "SCRATCH_INVALID"}
+    # Every entry kind as lstat reports it, without needing the platform to create it.
+    real = os.lstat
+
+    class _Reparse:
+        def __init__(self, info):
+            self._info, self.st_file_attributes = info, 0x400
+
+        def __getattr__(self, name):
+            return getattr(self._info, name)
+    for path in [sealed.scratch, sealed.scratch / "wire", *sealed.scratch.rglob("*")]:
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(os, "lstat", lambda p, *a, t=path, **k: _Reparse(real(p, *a, **k)) if Path(p) == t else real(p, *a, **k))
+            assert sealed.verify()["status"] in ("TAMPER_DETECTED", "STOPPED"), path
+    assert sealed.verify()["status"] == "VERIFIED" and sealed.state() == state
+    assert golden == {p: p.read_bytes() for p in sealed.scratch.rglob("*") if p.is_file()}
+
+
+def test_w13_f01_late_faults_are_unsealed_never_retried(seeded, tmp_path):
+    """R005/R006: after the append nothing is rolled back, hidden, sealed or repeated; the one effect is reported."""
+    def broken_disk(seam):
+        raise OSError("disk full")
+    late = {**{f"append-{n}": ("append", c, None) for n, c in F01_LAYOUT.items()},
+            **{f"append-{n}": ("append", c, None) for n, c in F01_BYTES.items()},
+            **{f"append-{n}": ("append", F01_SAFE_ALIAS[n], "WIRE_LAYOUT_INVALID") for n in ("alias-inputs", "hard-case", "alias-wire")},
+            "seal-conflict": ("seal", lambda s: (s.scratch / "receipt.json").write_bytes(b"other"), "SEAL_FAILED"),
+            "seal-disk": ("seal", broken_disk, "SEAL_FAILED")}
+    for name, (at, change, code) in late.items():
+        seam = _Seam(seeded, tmp_path / name)
+        result = seam.run(change, at=at)
+        assert result["status"] == "STOPPED" and result["reason_code"].startswith(OP.UNSEALED_PREFIX), (name, result)
+        assert code is None or result["reason_code"] == OP.UNSEALED_PREFIX + code, (name, result)
+        assert (result["committed_native_appends"], result["sealed"]) == (1, False), name
+        assert seam.calls == dict(worker=1, claim=1, consumer=1, append=1), name
+        after = seam.state()
+        assert after[0] == seam.before[0] + 1 and after[1] != seam.before[1], name  # the record stays: nothing is undone
+        receipt = seam.scratch / "receipt.json"
+        assert not receipt.exists() or receipt.read_bytes() in (b"other", b"{}"), name
+        # No retry from the same scratch, and the recorded source binding refuses a fresh dispatch on that registry.
+        assert seam.run()["status"] == "STOPPED" and seam.calls["worker"] == 1 and seam.state() == after, name
+        fresh = OP.run_safe(_args("run-sdk-mock", seam.case, seeded, seam.registry, tmp_path / f"{name}-again"))
+        assert fresh["reason_code"] == "WIRE_SOURCE_BINDING_ALREADY_RECORDED" and seam.state() == after, name
+        shutil.rmtree(seam.scratch)
+    # The native cold read after the append is inside the same boundary.
+    seam = _Seam(seeded, tmp_path / "cold-read")
+    loader = AFR.load_and_verify_alpha_factory_registry
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(AFR, "load_and_verify_alpha_factory_registry",
+                      lambda p: loader(tmp_path / "absent" if seam.calls["append"] else p))
+        assert seam.run()["reason_code"] == OP.UNSEALED_PREFIX + "REGISTRY_COLD_READ_FAILED"
+    assert seam.state()[0] == seam.before[0] + 1 and not (seam.scratch / "receipt.json").exists()
+    # A rejected append claims no effect; v1 keeps its own codes.
+    seam = _Seam(seeded, tmp_path / "rejected")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(AFR, "append_alpha_factory_records", lambda path, records: AFR._reject("LIMIT_EXCEEDED"))
+        result = seam.run()
+    assert result == {"status": "STOPPED", "reason_code": "REGISTRY_APPEND_REJECTED:LIMIT_EXCEEDED"}
+    assert seam.state() == seam.before and not (seam.scratch / "receipt.json").exists()
+    # Cold verification: changes during its own recomputation, an oversized receipt, and a legitimately extended registry.
+    sealed = _Seam(seeded, tmp_path / "sealed")
+    assert sealed.run()["status"] == "RUN_COMPLETE"
+    derive, extra = OP.derive, sealed.scratch / "late"
+
+    def late_entry(*args, **kwargs):
+        result = derive(*args, **kwargs)
+        extra.mkdir()
+        return result
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(OP, "derive", late_entry)
+        assert sealed.verify()["failures"] == ["RECOMPUTE_REFUSED:WIRE_LAYOUT_INVALID"]
+    extra.rmdir()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(OP, "MAX_WIRE_RECEIPT_BYTES", 10)
+        assert sealed.verify()["status"] == "TAMPER_DETECTED"
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(OP.COOP, "MAX_GROUNDING_BYTES", -OP.COOP.MAX_CASE_BYTES)
+        assert sealed.verify()["status"] == "TAMPER_DETECTED"
+    assert sealed.verify()["status"] == "VERIFIED"
+    receipt = json.loads((sealed.scratch / "receipt.json").read_text("utf-8"))
+    for dirs in (receipt["core"]["input_dirs"][:-1], receipt["core"]["input_dirs"] + ["x"]):
+        work = _Seam(seeded, tmp_path / f"dirs-{len(dirs)}")
+        shutil.copytree(sealed.scratch, work.scratch)
+        edited = dict(receipt["core"], input_dirs=dirs)
+        (work.scratch / "receipt.json").write_text(json.dumps(OP._wire_finalize(edited)), encoding="utf-8")
+        assert OP.verify_sdk_mock(work.scratch, sealed.registry)["status"] == "TAMPER_DETECTED"
+    case = dict(_case(seeded), research_question="Is a second, separate question recorded later?")
+    second = _Seam(seeded, tmp_path / "second")
+    second.case, second.registry = _write_case(tmp_path / "second", case, "c2.json"), sealed.registry
+    assert second.run()["status"] == "RUN_COMPLETE" and second.calls["append"] == 1
+    assert sealed.verify()["status"] == "VERIFIED" and second.verify()["status"] == "VERIFIED"  # append-only extension is legitimate
+    assert sealed.run()["status"] == "IDEMPOTENT_VERIFIED" and sealed.calls["worker"] == 1

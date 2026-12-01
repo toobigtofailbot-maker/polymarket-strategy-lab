@@ -71,6 +71,10 @@ Runtime profile: `PROFILE_MISMATCH`, open. `R3-05` and `R3-05-CITATIONS`: closur
   changed after the worker, partial scratch.
 - R006: every input and wire file changed or removed, empty directories and files, v1/v2 spoofing, recompounded
   promotions, changed cutoff, replay, restart, other registry.
+- F01 (R002/R005/R006, `test_w13_f01_*` in tests/tools/alpha/test_hermes_delegated_specialists.py, no pin needed): unexpected,
+  missing or wrongly typed entries at every level, changed or swapped bytes, and directory, file and receipt aliases with
+  identical bytes, each after the worker, before the append, after the append and in cold verification, with real claim,
+  consumer, append, row and head assertions; unsealed late faults; linked scratch root; oversize; idempotent repeat.
 - R007: environment, proxy and credential forwarding, command-line surface, local paths in receipts.
 
 ## Follow-ups
@@ -79,7 +83,7 @@ Deferred rows: docs/deferred_items_log.md, section S10-HERMES-SPECIALIST-PROVIDE
 
 ## Skill ledger
 
-The full 55-skill ledger is in the external report-back (SIDE27_W13_CC_REPORT_BACK.md). First invoked skill: `ponytail` (LITE).
+The full 55-skill ledger is in the external report-back (SIDE27_W13_CC_REPORT_BACK_F01.md). First invoked skill: `ponytail` (LITE).
 
 ## Canonical Truth Impact
 
