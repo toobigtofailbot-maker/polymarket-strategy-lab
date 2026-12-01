@@ -1,5 +1,19 @@
 # Deferred Items Log
 
+## S10-HERMES-SPECIALIST-PROVIDER-PREP-01 deferred items
+
+| ID | Issue | Status | Priority | Required closure | Evidence/containment |
+|---|---|---|---|---|---|
+| S10-HERMES-SPECIALIST-PROVIDER-PREP-01-D001 | Hosted CI has no pinned Hermes checkout (inherits S10-HERMES-DELEGATED-SPECIALISTS-01-D002). Each of the seven W13 nodes runs its contract, gate and refusal part there and then skips its native part with a reason | OPEN_EVIDENCE_LIMITATION | P2 | Accept the local pinned zero-skip run as the positive evidence, or approve a pinned hosted runner | No stub replaces the pin |
+| S10-HERMES-SPECIALIST-PROVIDER-PREP-01-D002 | The approved runtime profile does not describe this pin: py3.11.9 instead of 3.12.3, and different `pyproject.toml`/`uv.lock` bytes. The unmodified `verify_runtime_profile` returns `PROFILE_MISMATCH` (S10-HERMES-DELEGATED-SPECIALISTS-01-D001 stays open) | PROFILE_BLOCKED_OPEN | P0 | Before W14: a minimal rebuild of the pin venv on the approved Python and lock, or an independently approved new profile entry; then re-prove the seams and both children | The mode requires exactly `PROFILE_MISMATCH`; nothing was refreshed or bypassed |
+| S10-HERMES-SPECIALIST-PROVIDER-PREP-01-D003 | `S10-CAP-FULL-INTEGRATION-ACCEPT-01-D003` (no pre-reveal commitment protocol; scripted boundary only) has a partial closure candidate: exact first-pass request, response and terminal commitments before reveal, over the genuine SDK with a mock wire | CLOSURE_CANDIDATE_PENDING_SIDE27 | P1 | Independent Side27 review. The real-provider half stays open | `R3-05` and `R3-05-CITATIONS` statuses are unchanged; 0 rows accepted |
+| S10-HERMES-SPECIALIST-PROVIDER-PREP-01-D004 | No real provider, model or inference was used (S10-HERMES-DELEGATED-SPECIALISTS-01-D003 stays open) | REAL_PROVIDER_ACCEPTANCE_PENDING | P0 | A separately granted S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE with exact provider, model, route, terms and hard caps | Real requests 0; cost and inference UNKNOWN |
+| S10-HERMES-SPECIALIST-PROVIDER-PREP-01-D005 | Pinned upstream re-sends on its own: its stream path retries internally, and the non-stream path tries again after a timeout, a tool call, a truncated or an oversized answer, even with `api_max_retries=1` and SDK `max_retries=0` | CONTAINED_RECORDED | P1 | W14 needs the same transport-level cap in front of any real client | Streaming is off per child; every extra attempt is refused before the send, counted, and refuses the run |
+| S10-HERMES-SPECIALIST-PROVIDER-PREP-01-D006 | Pinned upstream reports `0/0` tokens and cost 0.0 when a response has no usage | CONTAINED_RECORDED | P1 | W14 must read usage from the wire response, never from the upstream summary | Missing usage is `WIRE_USAGE_UNKNOWN`; cost is always UNKNOWN. The unchanged v1 scripted path always supplies usage |
+| S10-HERMES-SPECIALIST-PROVIDER-PREP-01-D007 | The pinned system prompt puts the local home, Hermes home and working directory paths into model-visible bytes | OPEN_W14_PREREQUISITE | P0 | Run the worker under neutral paths and check the assembled bytes before any real send | No request leaves the process; exported evidence was generated under a neutral path |
+| S10-HERMES-SPECIALIST-PROVIDER-PREP-01-D008 | Open PR #268 also edits `docs/deferred_items_log.md` (a future text collision) | RECORDED_COLLISION | P3 | Reconcile on whichever merges second, after a separate Karl decision | Self-contained section; PR #268 untouched |
+| S10-HERMES-SPECIALIST-PROVIDER-PREP-01-D009 | codeql, semgrep, trailmark, hypothesis and mutation engines are not installed on this host | RECORDED_TOOL_LIMITATION | P3 | A separately approved tool WP if wanted | Exhaustive small-domain checks and targeted manual mutants are in the report-back; nothing was installed |
+
 ## S10-CAP-FULL-INTEGRATION-ACCEPT-01 deferred items
 
 | ID | Issue | Status | Priority | Required closure | Evidence/containment |
