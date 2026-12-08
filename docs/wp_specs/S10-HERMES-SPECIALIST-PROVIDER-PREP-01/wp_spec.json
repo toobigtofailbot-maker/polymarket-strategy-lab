@@ -32,7 +32,9 @@
       "docs/repo_truth_index.md",
       "docs/status_entries/S10-HERMES-SPECIALIST-PROVIDER-PREP-01.md",
       "docs/wp_specs/S10-HERMES-SPECIALIST-PROVIDER-PREP-01/wp_prompt.txt",
-      "docs/wp_specs/S10-HERMES-SPECIALIST-PROVIDER-PREP-01/wp_spec.json"
+      "docs/wp_specs/S10-HERMES-SPECIALIST-PROVIDER-PREP-01/wp_spec.json",
+      "src/operator_cockpit_frontend/package.json",
+      "src/operator_cockpit_frontend/package-lock.json"
     ],
     "allowed_changed_files": [
       "src/research_runtime/hermes_controlled_runtime/delegated_specialists.py",
@@ -45,7 +47,9 @@
       "docs/repo_truth_index.md",
       "docs/status_entries/S10-HERMES-SPECIALIST-PROVIDER-PREP-01.md",
       "docs/wp_specs/S10-HERMES-SPECIALIST-PROVIDER-PREP-01/wp_prompt.txt",
-      "docs/wp_specs/S10-HERMES-SPECIALIST-PROVIDER-PREP-01/wp_spec.json"
+      "docs/wp_specs/S10-HERMES-SPECIALIST-PROVIDER-PREP-01/wp_spec.json",
+      "src/operator_cockpit_frontend/package.json",
+      "src/operator_cockpit_frontend/package-lock.json"
     ],
     "forbidden_prefixes": [
       ".github/",
@@ -61,15 +65,14 @@
       "src/paper_trading/",
       "src/execution_feasibility/",
       "src/exploratory_gate_c/",
-      "src/operator_cockpit_frontend/",
       "tools/deployment/",
       "tools/qualification/",
       "docs/roadmaps/"
     ],
-    "max_changed_files": 11,
+    "max_changed_files": 13,
     "exact_scope_required": true,
     "historical_compatibility_edits": [],
-    "rollback_surface": "Revert exact eleven tracked paths. No effect on existing source/Alpha ledgers, production homes, dependencies, policies or capital; immutable prior artifacts retained and verify at their exact release. Historical v1 default preserved.",
+    "rollback_surface": "Revert exact thirteen tracked paths (F02: the two frontend files restore react-router 8.4.0 and the previous lock). No effect on existing source/Alpha ledgers, production homes, dependencies, policies or capital; immutable prior artifacts retained and verify at their exact release. Historical v1 default preserved.",
     "mode_boundaries": [
       {
         "boundary": "workflow_governance",
@@ -101,7 +104,7 @@
       },
       {
         "boundary": "dependencies",
-        "crossed": false
+        "crossed": true
       },
       {
         "boundary": "network",
@@ -145,7 +148,7 @@
     "tests": true,
     "source_runtime": true,
     "workflow_files": false,
-    "dependencies": false,
+    "dependencies": true,
     "network": false,
     "credentials": false,
     "scheduler": false,
@@ -458,8 +461,8 @@
     "separately_gated": true,
     "feature_validator_moved_to": "S10-HERMES-SPECIALIST-PROVIDER-PREP-01",
     "forbidden_in_this_wp": [
-      "No actual model/provider/source network, provider accounts/credentials/spend, host/deployment, installs/upgrades, live or Alpha operation.",
-      "No dependency/policy/pin/roadmap or protected runtime modification, no new framework or scheduler, no PR #268 takeover.",
+      "No actual model/provider/source network, provider accounts/credentials/spend, host/deployment, installs/upgrades (except the isolated F02 npm validation installs), live or Alpha operation.",
+      "No dependency change beyond the F02 react-router pin and npm lock, no policy/pin/roadmap or protected runtime modification, no new framework or scheduler, no PR #268 takeover.",
       "No CC self-certification, automatic activation, operational row disposition, merge or successor execution."
     ]
   }

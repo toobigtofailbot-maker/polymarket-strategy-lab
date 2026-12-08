@@ -2421,8 +2421,8 @@ Approved exact-ten-path RUNTIME/Risk3 wire-compatibility repair on merged PR265 
 
 ## S10-HERMES-SPECIALIST-PROVIDER-PREP-01
 
-- **Package.** Exact eleven-path L/RUNTIME/Risk 3 package on merged PR #290 (merge a8afedebf751fd16b0626802c6408dcf3da43a67). The frozen prompt and spec are in docs/wp_specs/S10-HERMES-SPECIALIST-PROVIDER-PREP-01/. The implementation PR is pending Side27 independent review and Karl's merge decision.
+- **Package.** Exact thirteen-path (eleven plus Karl's F02 frontend dependency amendment) L/RUNTIME/Risk 3 package on merged PR #290 (merge a8afedebf751fd16b0626802c6408dcf3da43a67). The frozen prompt and spec are in docs/wp_specs/S10-HERMES-SPECIALIST-PROVIDER-PREP-01/. The implementation PR is pending Side27 independent review and Karl's merge decision.
 - **Source.** src/research_runtime/hermes_controlled_runtime/delegated_specialists.py (`run_wire_specialists`, `wire_evidence`) and tools/alpha/run_hermes_delegated_specialists.py (`run-sdk-mock`, `verify-sdk-mock`).
 - **Tests.** R001-R004 in tests/research_runtime/hermes_controlled_runtime/test_delegated_specialists.py and R005-R007 in tests/tools/alpha/test_hermes_delegated_specialists.py (native parts need POLYMARKET_HERMES_PIN_ROOT).
 - **Docs.** Contract: docs/hermes_delegated_specialists_contract.md. Stable evidence: docs/status_entries/S10-HERMES-SPECIALIST-PROVIDER-PREP-01.md.
-- **Boundaries.** Policy, runner, profile, dependencies, workflows, B1-A, B2-B7 and the roadmap archive are byte-unchanged. No other consumer is wired to v2. Real provider requests 0; LIVE DISABLED.
+- **Boundaries.** Policy, runner, profile, workflows, all Python dependencies, B1-A, B2-B7 and the roadmap archive are byte-unchanged. No other consumer is wired to v2. Real provider requests 0; LIVE DISABLED.

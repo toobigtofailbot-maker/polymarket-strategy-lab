@@ -1,7 +1,7 @@
 # S10-HERMES-SPECIALIST-PROVIDER-PREP-01
 
-W13: blind Hermes specialist commitments and bounded SDK transport preparation. Offline software only, exactly eleven
-paths. This record is not an independent PASS and accepts no capability row.
+W13: blind Hermes specialist commitments and bounded SDK transport preparation. Offline software only, exactly thirteen
+paths (eleven plus two frontend dependency files by Karl's F02 amendment). This record is not an independent PASS and accepts no capability row.
 
 ## Identity
 
@@ -20,7 +20,8 @@ paths. This record is not an independent PASS and accepts no capability row.
 - Implementation authority: YES, Karl's standing authorization of the frozen package. Report/export authority: YES (one PR and the report-back).
 - Merge and acceptance authority: NO. Karl alone merges, after Side27's independent review.
 - Paper authority: NO. Execution authority: NO. Live authority: NO. Credential authority: NO.
-- Scheduler, host, dependency, profile and policy change authority: NO. Provider, model and account authority: NO.
+- Scheduler, host, profile and policy change authority: NO. Dependency authority: only the F02 react-router pin and npm lock
+  (Karl, 2026-12-07); package-registry reads and isolated validation installs only. Provider, model and account authority: NO.
 - Network authority: none for runtime, product, source or provider APIs. Workflow network only: git fetch/push, GitHub PR publication and hosted CI.
 - Protected boundary groups (docs/ai/codex/PROTECTED_PATHS.md): all untouched. PR #268 is open, separately owned and untouched.
 
@@ -39,6 +40,8 @@ Changed files (required == allowed):
 - docs/status_entries/S10-HERMES-SPECIALIST-PROVIDER-PREP-01.md
 - docs/wp_specs/S10-HERMES-SPECIALIST-PROVIDER-PREP-01/wp_prompt.txt
 - docs/wp_specs/S10-HERMES-SPECIALIST-PROVIDER-PREP-01/wp_spec.json
+- src/operator_cockpit_frontend/package.json (F02)
+- src/operator_cockpit_frontend/package-lock.json (F02)
 
 ## Requirement-to-evidence traceability
 
@@ -77,13 +80,21 @@ Runtime profile: `PROFILE_MISMATCH`, open. `R3-05` and `R3-05-CITATIONS`: closur
   consumer, append, row and head assertions; unsealed late faults; linked scratch root; oversize; idempotent repeat.
 - R007: environment, proxy and credential forwarding, command-line surface, local paths in receipts.
 
+## F02 inherited frontend audit (dependency-only)
+
+The first hosted run on the F01 head failed only at `npm audit --audit-level=high` in `cockpit-frontend`; the two frontend
+files are byte-identical on main. react-router 8.4.0 -> 8.5.3 (exact pin; GHSA-2rq8-3rm6-2w8f, GHSA-qhgm-jj2j-75wj fixed
+from 8.5.1) and, in the lock only, ws 8.22.0 -> 8.23.1 (GHSA-37g9-w4hg-h9qr) and glob 13.0.6 -> 13.0.7 (GHSA-3g3m-2fjr-6pw4).
+No override, force, threshold or workflow change. Node 24.18.0 and all other direct pins unchanged. Remaining moderate
+glob and minimatch advisories need glob 14 and minimatch 11, which the pinned Storybook docgen plugin excludes (D011).
+
 ## Follow-ups
 
 Deferred rows: docs/deferred_items_log.md, section S10-HERMES-SPECIALIST-PROVIDER-PREP-01. W14 (real provider acceptance) stays separately gated.
 
 ## Skill ledger
 
-The full 55-skill ledger is in the external report-back (SIDE27_W13_CC_REPORT_BACK_F01.md). First invoked skill: `ponytail` (LITE).
+The full 55-skill ledger is in the external report-back (SIDE27_W13_CC_REPORT_BACK_F02.md). First invoked skill: `ponytail` (LITE).
 
 ## Canonical Truth Impact
 

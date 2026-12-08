@@ -2351,7 +2351,7 @@ Predecessor PR265 is merged at 7b8d2c895122682bcba915325dd3dd9dafdaa770 (head f7
 
 ## S10-HERMES-SPECIALIST-PROVIDER-PREP-01 blind specialist commitments and mock SDK transport preparation
 
-- **Base and authority.** Predecessor PR #290 (B7/W12) is merged at a8afedebf751fd16b0626802c6408dcf3da43a67 (head 2ddfa70f83ca0ccd7e1454f83a52c7b911219f4e). Karl authorized the exact eleven-path L/RUNTIME/Risk 3 software package. PR #268 stays separate and untouched.
+- **Base and authority.** Predecessor PR #290 (B7/W12) is merged at a8afedebf751fd16b0626802c6408dcf3da43a67 (head 2ddfa70f83ca0ccd7e1454f83a52c7b911219f4e). Karl authorized the exact eleven-path L/RUNTIME/Risk 3 software package, amended on 2026-12-07 to thirteen paths for a dependency-only frontend security fix (react-router 8.5.3 and the npm lock). PR #268 stays separate and untouched.
 - **What it adds.** An explicit `SDK_MOCK_ONLY` mode beside W01: the same pinned batch of two children, through the genuine installed OpenAI SDK over an in-memory mock transport, at most one send per role. Exact requests, responses and terminal commitments are on disk before the peer or the native consumer can see them, and the cold verifier recomputes all of them.
 - **What it does not add.** No provider, model or profile acceptance. `PROFILE_MISMATCH` stays. `R3-05` and `R3-05-CITATIONS` are closure candidates only; the 36 rows and Stage B are unchanged.
 - **Zero activity.** No model, provider, market, account, credential, host, scheduler, paper, order or capital activity. LIVE DISABLED. No Alpha, quality or operational claim.
