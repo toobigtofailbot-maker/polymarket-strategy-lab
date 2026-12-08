@@ -275,6 +275,9 @@ def test_w14a_actual_a8_a9_intake_binding(tmp_path, request):
     forged.write_bytes(intake.read_bytes().replace(b"PENDING_SIDE27_REVIEW", b"APPROVED_BY_W14A_TOOL"))
     assert _stop(EV.bind_native, a9["scratch"], receipt["receipt_id"], forged, recorded["intake_id"], {}) \
         .startswith("NATIVE_BINDING_REFUSED:")
+    os.link(cand, tmp_path / "cand-alias.json")  # a hardlinked candidate file is refused before hashing
+    assert _stop(EV.bind_native, a9["scratch"], receipt["receipt_id"], intake, recorded["intake_id"],
+                 {"skillopt": cand}) == "CANDIDATE_EVIDENCE_UNSAFE"
     copy_dir = tmp_path / "a9-copy"
     shutil.copytree(a9["scratch"], copy_dir)
     (copy_dir / "extra.json").write_bytes(b"{}")

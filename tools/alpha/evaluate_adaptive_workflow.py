@@ -293,13 +293,15 @@ def bind_native(a9_scratch, expected_a9: str, intake_path, expected_intake: str,
         record = A9._intake_record(intake_path, str(expected_intake), got["receipt"])
     except A9.CHANGED as stop:
         raise AdaptiveStop("NATIVE_BINDING_REFUSED:" + A9._code(stop)) from None
+    paths = {name: Path(path) for name, path in sorted(candidates.items())}
+    _require(all(not REL._unsafe_entry(p, directory=False) for p in paths.values()), "CANDIDATE_EVIDENCE_UNSAFE")
     core = got["receipt"]["core"]
     a8 = core["a8_return"]
     return {"a9_receipt_id": got["receipt"]["receipt_id"], "b5a_receipt_id": got["b5a"]["receipt_id"],
             "b4_receipt_id": a8.get("b4_receipt_id"), "a8_return": a8,
             "proposal_id": A9.BI.proposal_identity(core["proposal"]), "intake_id": record["intake_id"],
             "intake_status": record["status"], "native_policy": "UNCHANGED",
-            "candidates": {name: sha256(Path(path).read_bytes()) for name, path in sorted(candidates.items())},
+            "candidates": {name: sha256(p.read_bytes()) for name, p in paths.items()},
             **NO_AUTHORITY}
 
 
@@ -517,7 +519,7 @@ def main(argv: list[str] | None = None) -> int:
         result, code = run(args), 0
     except AdaptiveStop as stop:
         result, code = {"status": "REFUSED", "code": str(stop)}, 1
-    except (OSError, ValueError, KeyError, TypeError) as error:
+    except (OSError, ValueError, KeyError, TypeError, IndexError) as error:
         result, code = {"status": "REFUSED", "code": "INPUT_INVALID:" + type(error).__name__}, 1
     print(json.dumps(result, sort_keys=True))
     return code
