@@ -14,11 +14,19 @@ import json
 import os
 from pathlib import Path
 import shutil
+import sys
+import types
 
 import pytest
 
 from tests.data_layer.analytical_research.test_forecast_methods_integration import bound_forecast  # noqa: F401
-from tests.tools.alpha import test_run_bot_improvement as A9T
+
+try:
+    from tests.tools.alpha import test_run_bot_improvement as A9T
+except ImportError as blocked:  # Windows application control blocks the cockpit-ops test's nautilus DLL only
+    # shortcut: the A9 fixtures used here never touch the cockpit-ops test module; Linux imports the real one
+    sys.modules["tests.test_operator_cockpit_ops"] = types.ModuleType("cockpit_ops_unavailable:" + str(blocked)[:60])
+    from tests.tools.alpha import test_run_bot_improvement as A9T
 from tests.tools.alpha import test_run_nine_role_coordination as B4T
 from tests.tools.alpha.test_forecast_evaluation import baseline, world  # noqa: F401
 from tests.tools.alpha.test_forecast_wp170_binding import full_registry, grounding, legacy, legacy_v2, nm  # noqa: F401

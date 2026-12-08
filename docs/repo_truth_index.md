@@ -2426,3 +2426,11 @@ Approved exact-ten-path RUNTIME/Risk3 wire-compatibility repair on merged PR265 
 - **Tests.** R001-R004 in tests/research_runtime/hermes_controlled_runtime/test_delegated_specialists.py and R005-R007 in tests/tools/alpha/test_hermes_delegated_specialists.py (native parts need POLYMARKET_HERMES_PIN_ROOT).
 - **Docs.** Contract: docs/hermes_delegated_specialists_contract.md. Stable evidence: docs/status_entries/S10-HERMES-SPECIALIST-PROVIDER-PREP-01.md.
 - **Boundaries.** Policy, runner, profile, workflows, all Python dependencies, B1-A, B2-B7 and the roadmap archive are byte-unchanged. No other consumer is wired to v2. Real provider requests 0; LIVE DISABLED.
+
+## S10-ADAPTIVE-WORKFLOW-EVALUATION-01
+
+- **Package.** Exact nine-path L/RUNTIME/Risk 3 package on merged PR #291 (merge 32f8884403fadb959220c7eb9a299045a2e34f6e). The frozen prompt and spec are in docs/wp_specs/S10-ADAPTIVE-WORKFLOW-EVALUATION-01/. The implementation PR is pending Side27 independent review and Karl's merge decision.
+- **Source.** tools/alpha/evaluate_adaptive_workflow.py (`projection`, `te`, `skillopt`, `native`, `context`, `seal`, `verify`); reuses the native A9 cold verify and intake check, the B4 verifier and the lstat walk unchanged.
+- **Tests.** tests/tools/alpha/test_evaluate_adaptive_workflow.py (seven nodes R001-R007; the R004 positive needs POLYMARKET_HERMES_PIN_ROOT).
+- **Docs.** Startup step: docs/ai/codex/README.md. Stable evidence: docs/status_entries/S10-ADAPTIVE-WORKFLOW-EVALUATION-01.md.
+- **Boundaries.** src/, workflows, configuration, locks, dependencies, policies, active skills and the roadmap archive are byte-unchanged. Spec Kit, TokenEconomizer and SkillOpt live only in external developer environments; their evidence stays outside the repository. LIVE DISABLED.

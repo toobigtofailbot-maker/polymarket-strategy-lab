@@ -2356,3 +2356,11 @@ Predecessor PR265 is merged at 7b8d2c895122682bcba915325dd3dd9dafdaa770 (head f7
 - **What it does not add.** No provider, model or profile acceptance. `PROFILE_MISMATCH` stays. `R3-05` and `R3-05-CITATIONS` are closure candidates only; the 36 rows and Stage B are unchanged.
 - **Zero activity.** No model, provider, market, account, credential, host, scheduler, paper, order or capital activity. LIVE DISABLED. No Alpha, quality or operational claim.
 - **References.** Contract: docs/hermes_delegated_specialists_contract.md section 7. Stable record: docs/status_entries/S10-HERMES-SPECIALIST-PROVIDER-PREP-01.md. Side27 reviews independently; Karl alone merges.
+
+## S10-ADAPTIVE-WORKFLOW-EVALUATION-01 development workflow and offline skill/context optimization (W14A)
+
+- **Base and authority.** Predecessor PR #291 (W13) is merged at 32f8884403fadb959220c7eb9a299045a2e34f6e (head 50106d2140ee81e5e65f2eb0c1dd729a597a4cca). Karl authorized the exact nine-path L/RUNTIME/Risk 3 package on 2026-12-07, including isolated installation and evaluation of the pinned Spec Kit, TokenEconomizer and SkillOpt outside the repository. PR #268 stays separate and untouched.
+- **What it adds.** One offline evaluation tool (tools/alpha/evaluate_adaptive_workflow.py) with seven named nodes, and the permanent startup step in docs/ai/codex/README.md: Ponytail LITE first, then the pinned Spec Kit plan/tasks/analyze on an external projection of the frozen WP.
+- **Decisions.** Champions retained everywhere: TokenEconomizer INCONCLUSIVE and disabled; SkillOpt candidate rejected for an unearned edit the upstream gate let through; native context baseline retained over the hybrid per-role folder; folder-only rejected (peer leaks, no independence). Nothing adopted or promoted.
+- **Zero activity.** No model, provider, paid evaluation, market, account, credential, host, scheduler, paper, order or capital activity. LIVE DISABLED. No revenue, edge, reasoning or runtime-adoption claim; the 36 capability rows are unchanged.
+- **References.** Stable record: docs/status_entries/S10-ADAPTIVE-WORKFLOW-EVALUATION-01.md. Side27 reviews independently; Karl alone merges.

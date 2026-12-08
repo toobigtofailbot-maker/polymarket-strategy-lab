@@ -1,5 +1,17 @@
 # Deferred Items Log
 
+## S10-ADAPTIVE-WORKFLOW-EVALUATION-01 deferred items
+
+| ID | Issue | Status | Priority | Required closure | Evidence/containment |
+|---|---|---|---|---|---|
+| S10-ADAPTIVE-WORKFLOW-EVALUATION-01-D001 | TokenEconomizer benefit unmeasured: zero matched actual usage pairs (only an aggregate context count, no per-call breakdown or price); upstream defaults enable tool pruning and the loop-guard judge, and the enabled plugin starts detached `te` processes even with every mechanism off | INCONCLUSIVE_DISABLED | P2 | Prospectively collect at least five matched authorized task pairs with actual input/output/cache usage and quality, then independent review of one named safe mechanism | TE_DISABLE=1; installed only in an external developer environment; no hook registered |
+| S10-ADAPTIVE-WORKFLOW-EVALUATION-01-D002 | SkillOpt upstream gate accepts edit bundles: an edit whose rule no validation task exercises (the mock `__harmful__` edit) was accepted with the rest | CONTAINED_RECORDED | P1 | Any future SkillOpt use keeps the W14A earned-edit check and an untouched holdout; real-model trials need a separate grant | Candidate rejected (`UNEARNED_EDIT`), staged externally, never adopted |
+| S10-ADAPTIVE-WORKFLOW-EVALUATION-01-D003 | All W14A comparisons are mock or fixture runs: no model reasoning, provider usage, cost or economic evidence | REAL_EVIDENCE_PENDING | P0 | W14B real specialist witness under a separate provider/model/cost grant | Claims limited to engineering mechanism; 36 rows unchanged |
+| S10-ADAPTIVE-WORKFLOW-EVALUATION-01-D004 | The R004 native positive needs the pinned Hermes checkout (inherits S10-HERMES-SPECIALIST-PROVIDER-PREP-01-D001); on Windows the cockpit-ops test module cannot load its native library under application control, so the W14A test substitutes an empty module for that one import there | OPEN_EVIDENCE_LIMITATION | P2 | Accept the local pinned run as the positive evidence, or approve a pinned hosted runner | Unpinned negatives run everywhere; Linux imports the real module |
+| S10-ADAPTIVE-WORKFLOW-EVALUATION-01-D005 | No true tokenizer is installed; context token counts are labelled UTF-8 byte / 4 estimates | RECORDED_TOOL_LIMITATION | P3 | Use an approved tokenizer when one is installed | Bytes are exact; estimates are labelled |
+| S10-ADAPTIVE-WORKFLOW-EVALUATION-01-D006 | gitleaks, codeql and semgrep are not installed locally | RECORDED_TOOL_LIMITATION | P3 | The hosted pinned gitleaks gate covers secrets; a separately approved tool WP for the others if wanted | Manual source-to-effect review in the report-back |
+| S10-ADAPTIVE-WORKFLOW-EVALUATION-01-D007 | Open PR #268 also edits `docs/deferred_items_log.md` (a future text collision) | RECORDED_COLLISION | P3 | Reconcile on whichever merges second, after a separate Karl decision | Self-contained section; PR #268 untouched |
+
 ## S10-HERMES-SPECIALIST-PROVIDER-PREP-01 deferred items
 
 | ID | Issue | Status | Priority | Required closure | Evidence/containment |
