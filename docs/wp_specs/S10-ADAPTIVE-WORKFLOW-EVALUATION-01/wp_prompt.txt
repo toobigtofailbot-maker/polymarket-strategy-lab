@@ -1,0 +1,162 @@
+# S10-ADAPTIVE-WORKFLOW-EVALUATION-01 — W14A — Development workflow and offline skill/context optimization
+
+## 0 — Permanent mandatory skills FIRST (every WP and follow-up)
+Read AGENTS.md (including applicable nested files), AI_CODING_AGENT_START_HERE.md, CLAUDE_START_HERE.md, docs/project_status.md, docs/repo_truth_index.md, docs/deferred_items_log.md, docs/ai/codex/README.md and WP_EXECUTION_STATE_MACHINE.md; inspect live exact scope and predecessor. Discover installed skill source/version and invocation mechanism. FIRST actual skill: ponytail LITE, if available; otherwise record unavailability and manually apply LITE first. Immediately thereafter Spec Kit: use already installed audited pin, or install in an isolated developer-tool environment under Karl's Dec 7 authorization, then actually execute its lean planning/tasks/analyze discipline on an external scratch projection of the native frozen WP. No product repo init, hooks, branches, spec rewriting, extension or authority change from Spec Kit; native WP and readiness remain sole truth. If Spec Kit is unavailable, document concrete attempted install/compatibility blocker and manual mapping; do not fabricate invocation. After it, use all applicable mandatory skills genuinely in phase. TokenEconomizer only after separately measured safe validation; never use default sidecalls, automatic pruning, raw transcript capture or silent compression. Do not allow any optimization to trim mandatory startup, skills, reasoned checks, guard/receipt evidence or required tests.
+Ledger all 55 individually and additional discovered applicable skills: source/version, actual mechanism, phase/action, outcome/evidence, disposition INVOKED / INLINE_APPLIED / SOURCE_READ_ONLY / UNAVAILABLE / BLOCKED_BY_AUTHORITY / NOT_APPLICABLE, specific reason/manual equivalent. SOURCE_READ_ONLY alone is insufficient for an applicable skill. No copied ledger, invented invocation or unapproved paid reviewer. Complete WP drafting/readiness/doc-coauthoring before edits, implementation/security during work, actual review/evidence reconciliation/final handoff after final gates. Side27 has none of these 55 exposed as actual skills; manual LITE first after startup/discovery, actual live source/hash/CI, scope/risk and evidence mapping, transparent exclusions. CC must freshly establish actual availability.
+
+| # | Skill | CC application / phase |
+|---:|---|---|
+| 1 | wp-predraft-inspector | Verify exact live base/head and scope/guard collisions before any edit. |
+| 2 | wp-minimum-test-plan | Map known failure/requirements to minimum effectful and full final tests. |
+| 3 | wp-one-shot-review | Review plan vs all original requirements, authority and acceptance. |
+| 4 | wp-readiness-preflight | Native gate before edits; exact final diff and native state machine. |
+| 5 | prompt-optimizer | Keep minimal safe solution; no duplicate process. |
+| 6 | session-handoff-compact | Precise final head, evidence, blockers, next dependency. |
+| 7 | pr-evidence-reconcile | Live body, SHA, posted verification, exact CI and artifact. |
+| 8 | verification-before-completion | Fresh exact-head validation, no stale or missing evidence. |
+| 9 | doc-coauthoring | Coherent startup/contract/status/report; no misleading wording. |
+| 10 | ponytail | FIRST actual invocation LITE after startup/discovery. |
+| 11 | ponytail-audit | Trace producer→consumer and dependency chain; avoid duplication. |
+| 12 | ponytail-debt | Track deferred real model/profile/rights and known debt. |
+| 13 | ponytail-gain | Measure actual time, tokens, costs where observed; unknown otherwise. |
+| 14 | ponytail-help | Read family and select proper LITE modes. |
+| 15 | ponytail-review | Pre-freeze simplicity and security review. |
+| 16 | code-simplifier | Reuse native seams; no duplicate optimizer or coordinator. |
+| 17 | modern-python | Match Python floors and existing typed patterns. |
+| 18 | post-patch-validation | Focused actual tests and final exact-head gates. |
+| 19 | systematic-debugging | Reproduce failures before fix; root-cause diagnosis. |
+| 20 | property-based-testing | Bounded negative variants for identity/effects and metrics. |
+| 21 | mutation-testing | Targeted meaningful mutant or equivalent fault injection. |
+| 22 | find-bugs | Review source and effect ordering; look for sibling defects. |
+| 23 | fp-check | Validate true effects and distinguish false positives. |
+| 24 | sharp-edges | Layout, links, scope, missing usage, failure and rollback. |
+| 25 | variant-analysis | Same-cause variants and adversarial fixtures. |
+| 26 | differential-review | Exact source/lock differences and historical compatibility. |
+| 27 | canonical-evidence-audit | Exact identities, layouts, cold verifies and immutable external evidence. |
+| 28 | spec-to-code-compliance | Trace each original and new requirement to source/test/evidence. |
+| 29 | hermes-alpha-reuse-check | Preserve pin, genuine child and native producer/consumer. |
+| 30 | cpw-migration-parity-review | Only if actual CPW migration; otherwise reason. |
+| 31 | financial-invariant-check | Zero capital/order and no unapproved spend; preserve economic unknowns. |
+| 32 | dimensional-analysis | Units/denominator, estimate vs actual usage, time/cost. |
+| 33 | runtime-authority-boundary-review | No real source/provider/host/credential/execution; bounded dev tool install only. |
+| 34 | codeql | Use permitted installed scanner or manual source-to-effect analysis. |
+| 35 | gha-security-review | Hosted gate unchanged; security and workflow checks. |
+| 36 | insecure-defaults | Opt-in, fail-closed guard; no unauthorized sidecalls. |
+| 37 | sarif-parsing | Actual SARIF only, reason if absent. |
+| 38 | second-opinion | Local permitted review; independent Side27 follows; no unapproved paid review. |
+| 39 | secret-serialization | No secret serialization or raw private transcript harvest. |
+| 40 | security-review | Inspect dependency/runtime/sandbox and dataflow. |
+| 41 | semgrep | Installed permitted scan or manual review. |
+| 42 | supply-chain-risk-auditor | Verify pins, licenses, transitive deps, audit and permissions. |
+| 43 | trailmark | Trace actual call stack, IDs and evidence. |
+| 44 | apple-design | No design change unless actual UI affected. |
+| 45 | awesome-design | No branding change. |
+| 46 | design-taste-frontend | Only if actual relevant UI effect. |
+| 47 | frontend-design | No visual redesign; if frontend affected test compat. |
+| 48 | high-end-visual-design | No visual changes. |
+| 49 | image-to-code | No image conversion. |
+| 50 | impeccable | No visual redesign. |
+| 51 | playwright-cli | Actual local browser smoke only if applicable/available; no deployed host. |
+| 52 | redesign-existing-projects | No redesign. |
+| 53 | ui-data-truth-check | Preserve actual grade/authority and UI data truth; verify affected route. |
+| 54 | vercel-react-best-practices | Apply to any affected React Router/React behavior. |
+| 55 | web-design-guidelines | Check any affected UI behavior; no unrelated changes. |
+
+
+1. IDENTITY AND AUTHORITY / NON-AUTHORITY
+WP ID: S10-ADAPTIVE-WORKFLOW-EVALUATION-01
+Package class: ADAPTIVE_WORKFLOW_EVALUATION
+Size class: L (exact 9 paths)
+Risk level: 3 (dev tooling with isolated upstream install)
+Governance track expected: RUNTIME
+Repository: toobigtofailbot-maker/polymarket-strategy-lab
+Base branch: main
+Suggested branch: claude/s10-adaptive-workflow-evaluation-01
+Required predecessor: PR #291, final tested head 50106d2140ee81e5e65f2eb0c1dd729a597a4cca, Karl merge/main 32f8884403fadb959220c7eb9a299045a2e34f6e.
+No branch until #291 independently accepted and Karl merged; recheck live state and bind exact predecessor once before freezing. PR #268 remains separate.
+Capital at risk USD 0.
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 3
+workflow_governance: true
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: false
+workflow_files: false
+dependencies: true
+network: true
+credentials: false
+scheduler: false
+hermes_runtime: false
+strategy: false
+paper: false
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+Authority true for dependencies/network solely audited public source/registry retrieval and isolated developer tool install, normal git/CI; no tracked production dependencies, endpoint access or runtime change. Existing CC normal authorized development inference only; no extra paid evaluation calls, external paid reviewer or bot provider/model/account/host/credentials/market access. All comparisons offline with existing synthetic test cases or allowed sanitized dev facts. No new Alpha, qualification, economic or paper/live operations, auto activation, self approval or merge. CC chooses minimal sound implementation and debugs autonomously inside exact scope, no routine approval. No expansion; stop affected lane for concrete authority/prerequisite/guard conflict, complete independent safe work.
+
+2. OBJECTIVE AND SCOPE
+Read supplied research and original matrix; install and use Spec Kit and TokenEconomizer safely; evaluate SkillOpt and ICM architecture through actual upstream/offline native evidence. No new production service/scheduler/framework, changes to native A8/A9/W13 or policy/skills. One offline stdlib evaluation tool and one focused test module; reuse actual native verify/intake and immutable layout helpers instead of a duplicate receipt/ledger system. Existing dev startup doc is read from CLAUDE_START_HERE; add permanent concise steps there, not new root governance file. New developer package environments external only; exact upstream/dependency hashes and licenses. No arbitrary training data/commands, mounts or raw transcripts.
+Hard stops: native readiness or scope collision, unreviewed upstream dependencies/side effects, paid external call, wrong identities or unsafe layouts. No CI/test/guard weakening, no generated artifacts tracked. Preflight actual historical guard collisions and frozen prompt gitleaks before edits. Exact required and allowed changed-file set:
+- docs/ai/codex/README.md
+- tools/alpha/evaluate_adaptive_workflow.py
+- tests/tools/alpha/test_evaluate_adaptive_workflow.py
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/deferred_items_log.md
+- docs/status_entries/S10-ADAPTIVE-WORKFLOW-EVALUATION-01.md
+- docs/wp_specs/S10-ADAPTIVE-WORKFLOW-EVALUATION-01/wp_prompt.txt
+- docs/wp_specs/S10-ADAPTIVE-WORKFLOW-EVALUATION-01/wp_spec.json
+
+3. ACCEPTANCE REQUIREMENTS
+R001 — BASELINE: Actual pinned Spec Kit development install and execution immediately after Ponytail LITE, permanent existing startup-doc instruction, lean external native-WP projection and plan/tasks/analyze. Native spec stays byte-identical, no Git extension, branch, competing specification, root instructions, generated artifacts or authority mutation. Validate required scope/test mappings and reject missing or changed native requirements.
+
+R002 — TOKEN_COST: Actual audited TokenEconomizer isolated install and real plugin/accounting fixture exercise with all automatic pruning/sidecall/history/loopguard/fallback disabled. Compare actual available matched authorized dev usage including overhead, cache, actual and unknown costs/latency/quality, no fabricated savings. Inconclusive or failed metric leaves disabled, validated candidate only for independent review. Protect all required skills, tools and test/evidence; no runtime deployment or new paid call.
+
+R003 — SKILL_LEARNING: Actual isolated audited upstream SkillOpt mock replay/consolidation/staging on sanitized frozen training and validation task records, independent final holdout, gate on no-regression, no auto adopt, no actual model/CLI/credentials or active skill modification. Bind baseline/challenger identities, disjoint splits, native effect labels, candidate bytes and rollback; reject leakage, stale IDs, critical regressions, unearned skill claims.
+
+R004 — NATIVE_INTAKE: Cold verify genuine native B5-A/B4/A9 receipts and invoke existing A9 intake on a fresh isolated fixture; exact evidence appendix binds native intake/proposal or nonproposal, task/case/role/release/receipt IDs and candidate and comparison evidence. Native closed policy and intake authorization unchanged, no fake native consumption, no competing store or approval. Reject forged, mismatched, stale, layout-invalid evidence before deriving result.
+
+R005 — CONTEXT: Compare actual native baseline, simulated folder-only and hybrid folder projection using all nine role identifiers and actual role/context and existing W13 mock or B4 consumer fixtures. Preserve source/cutoff, required skill/tool/authority, exact role task identity, independent pre-reveal isolation, all native outcomes/effects and refusal denominator; reject wider/wrong/changed/leaking packets and unsafe links. Measure bytes, true tokenizer if available or estimate, local latency and overhead; no mcpfs mount or runtime topology replacement.
+
+R006 — EVALUATION: Predeclare paired evaluation splits/metrics and champion before candidates; actual effect and deterministic rubric, quality, failed/refused denominator, resource/latency/cost, unknowns. Require zero critical regressions and measurable gain before recommendation, preserve champion otherwise; holdout cannot be an optimizer input, no actual promotion. Verify rollback preserves prior bytes; no runtime or active skill change.
+
+R007 — EVIDENCE: Immutable external evidence binds exact release, upstream commits/licenses/dependencies, actual tool runs and outputs, native receipts, comparisons, full 55-skill ledger, truthful mock versus actual use, missing economic and provider evidence, all 36 unchanged. No revenue, confidence or runtime adoption claimed from fixture; next protected/provider grant remains separate.
+
+4. EXECUTION GUIDANCE (autonomous, prefer equivalent simpler actual implementation)
+- After clean startup/skill discovery and Ponytail LITE: use exact audited Spec Kit SHA 902ee5facce8791560e8e5a5eafbe9dee37cd2ea, Python >=3.11, separate uv/pipx env, record version/hashes/deps. If source dev version cannot install, choose audited fixed supported release only after exact source delta/security/compatibility evidence; no moving ref. Actual CLI/help and Claude integration, project external scratch only, disable Git/extension hooks; no product init or branch generator. Invoke real plan/tasks/analyze with projection of frozen acceptance IDs and path set. Use native readiness as sole authority, compare discrepancies and log actual commands/skill outputs. Small followups lean affected steps, all mandatory retained. Permanently record within existing docs/ai/codex/README.md. Install first-use only; subsequent actual Spec Kit just after LITE. If unavailable genuine attempted blocker/manual equivalent; cannot claim actual installation.
+- TokenEconomizer 7993da53b42288263e2837c96707a2fc30f90066, isolated install with TE_DISABLE=1; inspect license, config, hooks/permission, sidecall and settings writes. Then isolated safe fixture actual module execution with all toolprune, loopguard, microskills, history import off, no local-to-paid fallback, no global logs. Test unknown usage, denied side effects, actual accounting, state rollback. Measure matched comparable existing authorized CC tasks where actual usage observable; no extra paid model calls. Predeclare >=10% cost or useful time benefit, quality noninferior and zero critical regression, costs include plugin overhead; report paired results/denominator and uncertainty. Actual output quality/effects, latency p50/p95, input/output/cache and price source; label estimates/unknown. Insufficient actual pair data = INCONCLUSIVE and keep disabled, plan prospective collection, no fake success. If validated propose exact safe mechanism only, independent review before activation. No automatic prune, redirection, distiller, sidecall, mandatory compression; no runtime hooks. 
+- SkillOpt 1729976294d07511131d391063da5fce22353d60; isolated dev install with dependency/license exact inventory, SDK backend disabled, inspect actual mock API and TaskRecord/replay/consolidate/stage. Exercise actual upstream method not imitation; gate on, gate_no_regression true, auto_adopt false, no CLI/provider/subprocess/network after install, no global harvest, no LLM mine; finite tasks/time. Freeze task family split, training/validation and unseen final holdout, no label/answer leaks. Use existing authored deterministic engineering failure/negative fixtures, candidate optional role/workflow text, preserve mandatory content. Use native actual A8/A9 fixture/test runner, actual cold verification and actual intake; pair external candidate exercise to exact verified receipt/plan/intake via original native IDs/hashes. Do not insert future unsupported evidence into closed engineering packet or forge proposal. If existing native nonproposal preserve truth; supplement externally. Use native effect labels, not model self-report/marker. Native verification must reject mismatched supplied identity even if bytes look plausible. Candidate staged externally, prove exact rollback prior version; no adoption into live or active CC skills.
+- ICM three comparison arms: current B4/native typed context and W13 blind SDK mock baseline; simulated predominant folder-only (no child inference/independence claimed); hybrid typed per-role folder layout with explicit source/cutoff, role/required context+tool authority, selected evidence by digest, no cross-peer leaks and durable first pass before reveal. All nine roles documented and actually exercised via existing fixture coordinator/effect path for parity where supported; explicitly distinguish A3/A4 actual upstream/mock vs other deterministic role leaves, A8/A9 actual fixture downstream, not genuine model reasoning. No fake nine model calls. Use existing lstat layout and immutable bytes checks before read/consume/seal, no aliasing, extra entries or untrusted root; no mcpfs mount, Rust dependency, tool exposure or external calls. Actual comparable byte count, token count if real tokenizer or transparent estimate, latency, completeness, effect parity, refusal. If no benefit champions remain. Compare material risk/complexity.
+- Keep evaluation utility small and local-only: validate and compare predeclared sanitized evidence from actual tool/fixture runs, frozen identities and metric units, use native verifier where joined, no generic orchestration/config system or active skill writer. Use existing native receipt, snapshots and test helpers; paths external fresh scratch, evidence immutable manifests, hash outside archives; no execution of arbitrary upstream-supplied scripts beyond approved audited install and scoped offline fixture. Tests exercise actual native call/effect not just JSON presence; fixture accounting tests no external dev-tool requirement for hosted. Dedicated external tool actual run separate mandatory evidence; native fixture effects must not silently skip if needed; disclose only genuine hosted dependency limitations. Record SIDE27 independent-review-ready candidate, not adoption. 
+5. NEGATIVE TEST MATRIX
+Named test nodes below, positive/negative actual arguments and effect assertions. Include changed spec/role/evidence, missing mandatory skill/test, stale source/cutoff/target identity, absent or cost-only metrics, duplicate/contaminated holdout, hidden sidecall/prune/fallback, cross-role context/info leak, extra/unsafe paths including hardlinks and reparse, wrong or tampered receipt and forged authority, regression and rollback, no prior artifacts modified; test actual refusal before effect. Proportionate targeted fault injection/mutation (remove mandatory check or allow leakage; test fails). Existing W13/B5-A/A9/B4/W12 regressions and 36 matrix untouched.
+
+6. EVIDENCE PLAN AND REPORT-BACK
+Use actual repo native readiness before branch, exact final diff/guard. Keep draft throughout local installation/evaluation and tests. Final exact freeze: named nodes, existing relevant B4/A8/A9/W13 native and pinned checks (pin required for actual selected upstream child fixture), complete existing local offline suite, git diff --check/generated guard, security scanner/gitleaks as available, no weakened gates. Actual full final run same head; real tool-specific dedicated external run and signed-off input/output manifests from exact code/pins, actual native receipt IDs and cold verification, exact scope and final CI, all required jobs. Run:
+  python -B tools/wp/wp_readiness_gate.py --wp docs/wp_specs/S10-ADAPTIVE-WORKFLOW-EVALUATION-01/wp_prompt.txt --spec docs/wp_specs/S10-ADAPTIVE-WORKFLOW-EVALUATION-01/wp_spec.json --repo-root . --check-diff --base 32f8884403fadb959220c7eb9a299045a2e34f6e --head HEAD --format json
+  python -B tools/git/diff_scope_summary.py --base 32f8884403fadb959220c7eb9a299045a2e34f6e --head HEAD --wp-spec docs/wp_specs/S10-ADAPTIVE-WORKFLOW-EVALUATION-01/wp_spec.json --require-exact-scope --format json
+Use actual helper syntax. Exact 9 paths; 7 requirements. Local final passed before Ready once and hosted final tier; existing frontend audit must remain enabled. Final reconciliation actual posted body/manual mode/guard per repo state machine, never claim public posted verifier pass without it. 
+Return mandatory downloadable SIDE27_W14A_CC_REPORT_BACK.md and immutable SIDE27_W14A_CC_EVIDENCE.zip (manifest, independent archive hash outside). Include upstream source/version/deps/license; actual install/run outputs/spec projection; actual 55 skills ledger including Spec Kit after Ponytail; TE state/config/blocked effects and actual vs estimated usage/quality; actual upstream SkillOpt candidate/staged gate and comparison, native verify/intake IDs, rollback; three-arm comparison/role effects and source identities; actual raw logs/fixtures redacted only for secrets with labels; final PR head and local/hosted/posted evidence. No raw private transcripts or auth headers. INTEGRATION_DELTA_REVIEW: before/after call paths, actual adopted/no-adoption recommendations, capability statuses unchanged, refused/inconclusive/unknown separately, costs/security/complexity, remaining real-provider and 36 row status, next ADOPT LOOP. Never claim bot profitability or real reasoning from mock. No CC merge or self approval.
+7. SUCCESSOR BOUNDARY
+W14B separate owner-approved model/route/profile and cost/token/time/credential-owner/host/evidence rights and protected review as applicable. No real provider action or Alpha now. W15/16 full-system acceptance remains independently gated, all 36 unchanged.
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|baseline|adaptive_evaluation|exact_verified_contract|REQUIRE|closed_offline_only_evidence|requirements.r001|R001
+NR002|token_cost|adaptive_evaluation|exact_verified_contract|REQUIRE|closed_offline_only_evidence|requirements.r002|R002
+NR003|skill_learning|adaptive_evaluation|exact_verified_contract|REQUIRE|closed_offline_only_evidence|requirements.r003|R003
+NR004|native_intake|adaptive_evaluation|exact_verified_contract|REQUIRE|closed_offline_only_evidence|requirements.r004|R004
+NR005|context|adaptive_evaluation|exact_verified_contract|REQUIRE|closed_offline_only_evidence|requirements.r005|R005
+NR006|evaluation|adaptive_evaluation|exact_verified_contract|REQUIRE|closed_offline_only_evidence|requirements.r006|R006
+NR007|evidence|adaptive_evaluation|exact_verified_contract|REQUIRE|closed_offline_only_evidence|requirements.r007|R007
+END_NORMATIVE_RULE_MATRIX_V1
+Exact planned nodes:
+R001 test_w14a_pinned_startup_projection
+R002 test_w14a_token_accounting_and_no_side_effect
+R003 test_w14a_skillopt_staged_candidate
+R004 test_w14a_actual_a8_a9_intake_binding
+R005 test_w14a_context_parity_and_isolation
+R006 test_w14a_evaluation_gate_and_rollback
+R007 test_w14a_truth_and_authority
