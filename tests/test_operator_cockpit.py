@@ -1025,7 +1025,7 @@ def test_dependency_pins_security_and_historical_guards() -> None:
         "@tanstack/react-query": "5.104.0",
         "react": "19.3.0",
         "react-dom": "19.3.0",
-        "react-router": "8.4.0",
+        "react-router": "8.5.3",
     }
     assert package["devDependencies"] == {
         "@storybook/react-vite": "10.6.3",

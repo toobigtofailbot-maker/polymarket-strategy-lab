@@ -16,7 +16,7 @@ Account individually for all 55 and additional actually discovered applicable sk
 1. IDENTITY AND AUTHORITY / NON-AUTHORITY
 WP ID: S10-HERMES-SPECIALIST-PROVIDER-PREP-01
 Package class: HERMES_SPECIALIST_PROVIDER_PREPARATION
-Size class: L (exact 13 paths after Karl's F02 amendment, section 8; no XL)
+Size class: L (exact 14 paths after Karl's F02 amendments, section 8; no XL)
 Risk level: 3 (bounded offline runtime software)
 Governance track expected: RUNTIME
 Repository: toobigtofailbot-maker/polymarket-strategy-lab
@@ -53,7 +53,7 @@ Address the two material W12 specialist gaps together: evidence that A3 and A4 t
 
 3. HARD STOPS AND EXACT SCOPE
 Hard stops: native draft/readiness failure, material scope or authority drift, pinned dependencies missing, independent evidence absent, actual external effects or unsafe identity/lineage. Stop affected lane, preserve evidence, continue independent safe work. Do not alter frozen prompt/spec, historical allowlists, tests outside these paths, or add files. Code under existing filenames only; new tests appended to existing modules. Preflight actual repo test paths, old architecture/document exact-byte pins, full-history secret scanner on frozen prose, and exact dependency pin early. No suppression fingerprint additions. If a genuine out-of-scope guard collision appears report minimal reproducer before changes, not speculative broader amendments. No generated artifacts tracked.
-Required and allowed changed-file set, exactly 13 paths (the last two by the F02 amendment, section 8):
+Required and allowed changed-file set, exactly 14 paths (the last three by the F02 amendments, section 8):
 - src/research_runtime/hermes_controlled_runtime/delegated_specialists.py
 - tools/alpha/run_hermes_delegated_specialists.py
 - tests/research_runtime/hermes_controlled_runtime/test_delegated_specialists.py
@@ -67,6 +67,7 @@ Required and allowed changed-file set, exactly 13 paths (the last two by the F02
 - docs/wp_specs/S10-HERMES-SPECIALIST-PROVIDER-PREP-01/wp_spec.json
 - src/operator_cockpit_frontend/package.json
 - src/operator_cockpit_frontend/package-lock.json
+- tests/test_operator_cockpit.py
 
 4. ACCEPTANCE REQUIREMENTS (machine mapped)
 R001 — BASELINE: Keep W01 v1 and H1 contracts/defaults intact; verify exact Hermes 345cd2b057a452236de401d3534b8502a7465e8d, seam bytes, actual Python/SDK versions and available offline profile checks; explicitly record D001 profile mismatch and readiness prerequisites, no profile or pin refresh, no real provider access. Check historical receipts and current regression tests without weakening any policy.
@@ -97,17 +98,18 @@ Seven named nodes mapped in spec, in existing two modules. R001/R002/R003/R004 i
 Pre-branch actual native readiness + exact scope check. Confirm local base is exact merge and live #268 separate. One draft PR; do not alter frozen WP bytes. Early focused validation then final dedicated exact pin and old regression run, final whole suite (no deselection) with existing isolated environment/no network; exact command python -B -m pytest -q -p no:cacheprovider -rfEs. Preserve actual skips and reasons; no assumption that prior CI equals this head. Final:
   python -B tools/wp/wp_readiness_gate.py --wp docs/wp_specs/S10-HERMES-SPECIALIST-PROVIDER-PREP-01/wp_prompt.txt --spec docs/wp_specs/S10-HERMES-SPECIALIST-PROVIDER-PREP-01/wp_spec.json --repo-root . --check-diff --base a8afedebf751fd16b0626802c6408dcf3da43a67 --head HEAD --format json
   python -B tools/git/diff_scope_summary.py --base a8afedebf751fd16b0626802c6408dcf3da43a67 --head HEAD --wp-spec docs/wp_specs/S10-HERMES-SPECIALIST-PROVIDER-PREP-01/wp_spec.json --require-exact-scope --format json
-Use actual helper syntax; exact 13 files/7 evidence items/7 normative rules and gate pass expected. Run git diff --check, artifact guard, applicable lint/static/security, existing binary gitleaks frozen text and full-history if available, no install. Freeze head after local success and post native preflight PASS, only then mark ready to trigger actual hosted tier; examine exact-head jobs/logs including actual required checks/audits. If final failure, draft and fix in scope, rerun needed path. Live actual posted verifier and --require-guard-result per repo state machine; no approval/merge. Draft suppression/skipped jobs not success.
+Use actual helper syntax; exact 14 files/7 evidence items/7 normative rules and gate pass expected. Run git diff --check, artifact guard, applicable lint/static/security, existing binary gitleaks frozen text and full-history if available, no install. Freeze head after local success and post native preflight PASS, only then mark ready to trigger actual hosted tier; examine exact-head jobs/logs including actual required checks/audits. If final failure, draft and fix in scope, rerun needed path. Live actual posted verifier and --require-guard-result per repo state machine; no approval/merge. Draft suppression/skipped jobs not success.
 
 Return mandatory external SIDE27_W13_CC_REPORT_BACK.md + immutable evidence ZIP. Exact head/base/status/CI/posted verifier; manifest hashes, explicit dirs and fresh extraction; pin/profile (safe facts), upstream calls, initial exact task/message/tool bytes and both commitments-before-reveal, actual SDK request/response fixture bytes (never headers exposing auth material), attempted/admitted counts/latency/usage classified, native source/consumer/registry receipt IDs, refusals and effects, old-v1 comparisons, commands/exits/outputs, 55-skill fresh ledger, known D001/D002/D003 implications, 36 matrix deltas ONLY R3-05 and R3-05-CITATIONS with no acceptance. Reproducible commands and raw frozen test fixtures outside repo. Exact byte recomputation independently re-extracted; raw evidence vs redactions labeled; archive digest outside itself. No private user data. No operational claims. INTEGRATION_DELTA_REVIEW: before→after actual producers/consumers, evidence status, missing live/real model proof, dependency/permissions, old B1A/W12 effects, measurable benefit/cost unknown, complexity/debt/rollback, ADOPT LOOP and smallest W14 handoff. Report actual process defects and guards; no relabeling blocker as pass. CC stops for independent Side27 exact-head review, Karl-only merge.
 
 7. SUCCESSOR BOUNDARY
 S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE remains separately gated after W13 independently accepted and merged. W14 needs exact provider/model/approved route, eligible environment/profile and protected-certificate assessment, authorized evidence-sharing terms, hard call/token/time/cost caps, no automatic fallback, directed owner-approved real technical witness only (not Alpha). Stage B all twelve original gates and 36 row disposition/evidence remain unsatisfied. No Alpha, qualification, deployment, live operation or next WP execution. Do not absorb PR #268 or Lane B.
 
-8. KARL AMENDMENT F02 (2026-12-07) — DEPENDENCY-ONLY FRONTEND SECURITY MAINTENANCE, 11 -> 13 PATHS
+8. KARL AMENDMENT F02 (2026-12-07) — DEPENDENCY-ONLY FRONTEND SECURITY MAINTENANCE, 11 -> 13 -> 14 PATHS
 Owner grant in chat, 2026-12-07: "Grant 13-path amendment", answering the recommended wording: "I authorize exactly the 13-path W13 amendment on #291: preserve the original 11 plus src/operator_cockpit_frontend/package.json and src/operator_cockpit_frontend/package-lock.json; narrowly reconcile the existing prompt/spec and authority mirror for dependency-only security maintenance; permit normal package-registry reads and isolated dev/CI dependency installation; all other boundaries and original acceptance unchanged. No merge."
 Reason: the first hosted run on the F01 head (47956231707) failed only at the inherited cockpit-frontend step npm audit --audit-level=high: react-router 8.4.0 (GHSA-2rq8-3rm6-2w8f, GHSA-qhgm-jj2j-75wj, first patched 8.5.1) and ws 8.22.0 (GHSA-37g9-w4hg-h9qr, first patched 8.23.0). Both files are byte-identical on main a8afede, so the defect is inherited, not caused by W13.
 Allowed change: the exact react-router pin and the npm lock only, with no override, force, threshold change, audit skip or workflow edit; Node 24.18.0 and every other direct dependency unchanged. Moderate glob/minimatch findings are fixed where the existing ranges allow; the rest needs glob 14 and minimatch 11, which the pinned Storybook 10.6.3 docgen plugin (^0.7.0, glob ^13) excludes, and is recorded, not overridden.
+Second owner grant in chat, 2026-12-07: "Grant 14th path", answering: "Do you grant a 14th path, tests/test_operator_cockpit.py, limited to changing the react-router pin at line 1028 from "8.4.0" to "8.5.3"?" Reason: the existing guard test_dependency_pins_security_and_historical_guards asserts the exact react-router pin, so the F02 pin cannot pass without that one-line expectation change. Allowed change: that single string only; every other assertion in the module is unchanged.
 F02 obligations: npm ci, npm audit --audit-level=high exit 0 with no high or critical, typecheck, production and Storybook builds on Node 24.18.0; no install script, generated output or extra file tracked. R001-R007, the F01 integrity rules, the seven nodes, RUNTIME/Risk 3/L, exact scope and every other authority (network, credentials, workflow, provider, Alpha, paper, live, merge) are unchanged.
 
 BEGIN_NORMATIVE_RULE_MATRIX_V1

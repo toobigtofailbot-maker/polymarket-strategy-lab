@@ -1,7 +1,7 @@
 # S10-HERMES-SPECIALIST-PROVIDER-PREP-01
 
-W13: blind Hermes specialist commitments and bounded SDK transport preparation. Offline software only, exactly thirteen
-paths (eleven plus two frontend dependency files by Karl's F02 amendment). This record is not an independent PASS and accepts no capability row.
+W13: blind Hermes specialist commitments and bounded SDK transport preparation. Offline software only, exactly fourteen
+paths (eleven plus two frontend dependency files and one pin test line by Karl's F02 amendments). This record is not an independent PASS and accepts no capability row.
 
 ## Identity
 
@@ -42,6 +42,7 @@ Changed files (required == allowed):
 - docs/wp_specs/S10-HERMES-SPECIALIST-PROVIDER-PREP-01/wp_spec.json
 - src/operator_cockpit_frontend/package.json (F02)
 - src/operator_cockpit_frontend/package-lock.json (F02)
+- tests/test_operator_cockpit.py (F02, react-router pin expectation only)
 
 ## Requirement-to-evidence traceability
 
@@ -87,6 +88,8 @@ files are byte-identical on main. react-router 8.4.0 -> 8.5.3 (exact pin; GHSA-2
 from 8.5.1) and, in the lock only, ws 8.22.0 -> 8.23.1 (GHSA-37g9-w4hg-h9qr) and glob 13.0.6 -> 13.0.7 (GHSA-3g3m-2fjr-6pw4).
 No override, force, threshold or workflow change. Node 24.18.0 and all other direct pins unchanged. Remaining moderate
 glob and minimatch advisories need glob 14 and minimatch 11, which the pinned Storybook docgen plugin excludes (D011).
+The existing guard `test_dependency_pins_security_and_historical_guards` pins react-router exactly, so Karl granted a
+fourteenth path limited to that one expectation ("8.4.0" -> "8.5.3"); no other assertion changed.
 
 ## Follow-ups
 
