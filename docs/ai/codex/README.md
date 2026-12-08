@@ -14,6 +14,24 @@ The AI coding agent must apply guidance in this order:
 
 Repo-side guidance is default discipline. It is not permission to broaden scope.
 
+## Permanent Skill-First Startup Step (W14A, S10-ADAPTIVE-WORKFLOW-EVALUATION-01)
+
+After the mandatory startup reads and skill discovery, for every WP and every follow-up, however small:
+
+1. First actual skill: **Ponytail LITE** (if unavailable, record that and apply LITE manually first).
+2. Immediately after: **Spec Kit** at the audited pin `902ee5facce8791560e8e5a5eafbe9dee37cd2ea` (1.4.9.dev0), installed
+   once in an isolated developer environment outside the repository, then reused. Run its plan, tasks and analyze
+   steps on an external scratch projection of the native frozen WP (`specify init --here --non-interactive
+   --integration claude` in an empty external folder; no `--extension`, `--preset` or trust flag; no product init, git,
+   branch, hook or constitution). A small follow-up leans the affected steps only; mandatory obligations stay whole.
+   If Spec Kit cannot run, record the concrete blocker and the manual mapping; never claim an invocation.
+3. Then every applicable mandatory skill in its phase, each ledgered.
+
+The native frozen `wp_prompt.txt` / `wp_spec.json`, native readiness and posted evidence remain the only authority; a
+Spec Kit projection that differs from them is refused (`tools/alpha/evaluate_adaptive_workflow.py projection`).
+TokenEconomizer stays disabled (`TE_DISABLE=1`) unless a named mechanism is independently accepted; no optimization
+may trim startup, skills, reasoned checks, guard or receipt evidence, or required tests.
+
 ## Operating Modes
 
 ### Ask Mode
