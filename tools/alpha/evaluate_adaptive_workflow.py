@@ -293,10 +293,12 @@ def _calls(records: dict, digest: str) -> dict:
 
 def check_te(run: dict, predeclaration: dict | None = None, pairs_doc: dict | None = None,
              records: dict | None = None) -> dict:
-    """Disabled is inert, every automatic mechanism is off, no side effect went through, overhead is counted. A
-    recommendation needs a separately predeclared cost or useful-time metric (min gain >= 10%), at least MIN_TE_PAIRS
-    pairs of actual per-call usage attributable to a provider usage record, matched task/environment/quality, else
-    INCONCLUSIVE and TE stays disabled. Synthetic pairs only ever exercise the mechanism."""
+    """Disabled is inert, every automatic mechanism is off, no side effect went through, overhead is counted. Pairs
+    must be closed, attributable to their usage record call by call, separately predeclared (cost or useful time,
+    min gain >= 10%) and matched on task and environment. A matching record digest proves byte identity only, never
+    provider origin, and no independent provider-usage source exists under this WP's authority: claimed actual usage
+    is therefore always INCONCLUSIVE and TE stays disabled. Synthetic pairs only exercise the gate arithmetic; that
+    output is labelled synthetic and carries no decision."""
     out = _check_te_run(run)
     if pairs_doc is None:
         return dict(out, decision="INCONCLUSIVE", reason="NO_ACTUAL_USAGE", qualifying_pairs=0, evidence_class="NONE")
@@ -320,7 +322,10 @@ def check_te(run: dict, predeclaration: dict | None = None, pairs_doc: dict | No
     ids = [p["task_id"] for p in pairs]
     _require(len(set(ids)) == len(ids) and ids == decl["task_ids"], "DENOMINATOR_INCOMPLETE")
     _require(len({p["environment"] for p in pairs}) <= 1 and len(synthetic) <= 1, "PAIR_CLASS_MIXED")
-    klass = "SYNTHETIC" if synthetic == {True} else "ACTUAL"
+    if synthetic == {False}:  # caller-supplied numbers stay fictional whatever their hashes and labels say
+        return dict(out, decision="INCONCLUSIVE", reason="PROVENANCE_NOT_INDEPENDENTLY_ESTABLISHED", qualifying_pairs=0,
+                    claimed_actual_pairs=len(pairs), evidence_class="CLAIMED_ACTUAL_UNVERIFIED")
+    klass = "SYNTHETIC"
     if len(pairs) < MIN_TE_PAIRS:
         return dict(out, decision="INCONCLUSIVE", reason="INSUFFICIENT_QUALIFYING_PAIRS", qualifying_pairs=len(pairs),
                     evidence_class=klass)
@@ -338,10 +343,10 @@ def check_te(run: dict, predeclaration: dict | None = None, pairs_doc: dict | No
                 "unknowns": []}
     result = gate(decl, arm("baseline", "champion"), arm("candidate", "candidate"))
     usage = {n: {k: sum(p[n][k] for p in pairs) for k in USAGE_KEYS} for n in ("baseline", "candidate")}
-    out = dict(out, qualifying_pairs=len(pairs), evidence_class=klass, usage_breakdown=usage)
-    if klass == "SYNTHETIC":  # a fixture proves the mechanism, never a benefit
-        return dict(out, decision="INCONCLUSIVE", reason="SYNTHETIC_PAIRS_ONLY", synthetic_mechanism=result)
-    return dict(out, **{k: v for k, v in result.items() if k not in out})
+    mechanism = {k: v for k, v in result.items() if k != "decision"}  # a fixture proves the mechanism, never a benefit
+    return dict(out, decision="INCONCLUSIVE", reason="SYNTHETIC_PAIRS_ONLY", qualifying_pairs=len(pairs),
+                evidence_class=klass, usage_breakdown=usage,
+                synthetic_mechanism=dict(mechanism, synthetic_gate_outcome=result["decision"], actionable=False))
 
 
 # ------------------------------------------------------------------ R003 SkillOpt
@@ -626,7 +631,9 @@ def compare_context(b4_scratch, expected_b4: str, work, downstream: dict | None 
     """Every case of a verified B4 run: per completed role, the native consumer runs on what each arm delivers (native
     in-memory prerequisites, a witnessed per-role folder, one simulated shared folder) and must reproduce the sealed
     projection. Roles the native run did not execute stay NOT_EXECUTED with their native reason; A8/A9 link to their
-    actual downstream B5-A/A9 receipts when a native binding of this very B4 is supplied."""
+    actual downstream B5-A/A9 receipts when a native binding of this very B4 is supplied. The comparison is predeclared
+    from the verified plan before anything is written or measured, in a fresh external work directory. It compares
+    offline serializations only: access isolation stays unproven and no independence is claimed."""
     receipt, cap = _native(A9._verified_b4, b4_scratch, str(expected_b4))
     raw = _native(A9.B4._read, cap["scratch"] / "plan.json", A9.MAX_JSON_BYTES, "PLAN_UNREADABLE")
     _require(cap["witness"].get("plan.json") == sha256(raw), "EVIDENCE_CHANGED_AFTER_CAPTURE")
@@ -636,24 +643,32 @@ def compare_context(b4_scratch, expected_b4: str, work, downstream: dict | None 
     _require(bool(pairs) and len(pairs) == len(plan_doc["plan"]["cases"]) and all(
         c["slot"] == p["slot"] and c["case_id"] == p["case_id"] for c, p in pairs), "PLAN_ID_MISMATCH")
     _require(downstream is None or downstream.get("b4_receipt_id") == receipt["receipt_id"], "DOWNSTREAM_NOT_LINKED")
+    # frozen from the verified plan before any candidate tree is written or any role is measured
+    slots = [f"{c['slot']}/{r}" for c, _ in pairs for r in ROLES]
+    identity = ["plan:" + plan_doc["plan_id"], "b4:" + receipt["receipt_id"]] + [
+        f"case:{c['slot']}:{c['case_id']}" for c, _ in pairs]
+    decl = predeclare("native_baseline", "hybrid_per_role_folder", "bytes_read_all_roles", 0.10, slots,
+                      {"slots": slots, "identity": identity}, MAX_BYTES_METRIC)
     work = Path(work)
     _require(not work.exists(), "WORK_DIR_EXISTS")
-    work.mkdir(parents=True)
-    arms ={n: {"bytes": 0, "matched": 0, "peer_leaks": 0, "elapsed_ms": 0.0, "outcomes": {}} for n in ARMS}
-    slots, completed, critical = [], 0, []
+    work = _native(A9._out_file, work)  # fresh, absolute, outside the repository, in a safe existing directory
+    _require(not REL._inside(work, cap["scratch"]) and not REL._inside(cap["scratch"], work),
+             "WORK_DIR_OVERLAPS_EVIDENCE")
+    work.mkdir()
+    arms = {n: {"bytes": 0, "matched": 0, "peer_leaks": 0, "elapsed_ms": 0.0, "outcomes": {}} for n in ARMS}
+    completed, critical = 0, []
     for case, pcase in pairs:
         rows, tasks = {t["role"]: t for t in case["tasks"]}, {t["role"]: t for t in pcase["tasks"]}
         _require(list(rows) == list(ROLES) == list(tasks), "ROLE_SET_INVALID")
         meta = {k: v for k, v in pcase.items() if k != "tasks"}
         done = [r for r in ROLES if rows[r]["status"] == "COMPLETED_CONSUMED"]
         for r in ROLES:
-            slots.append(f"{case['slot']}/{r}")
             if r not in done:
                 note = f"NOT_EXECUTED:{rows[r]['status']}:{rows[r]['reason']}"
                 if downstream is not None and r in ("A8", "A9"):
                     note += ":DOWNSTREAM:" + downstream["b5a_receipt_id" if r == "A8" else "a9_receipt_id"]
                 for a in arms.values():
-                    a["outcomes"][slots[-1]] = note
+                    a["outcomes"][f"{case['slot']}/{r}"] = note
         if not done:
             continue
         completed += len(done)
@@ -701,8 +716,6 @@ def compare_context(b4_scratch, expected_b4: str, work, downstream: dict | None 
         s_recheck()
     _native(A9._unchanged, cap)  # final checkpoint before any result is derived
     denominator = {"total": len(slots), "completed": completed, "failed_or_refused": len(slots) - completed}
-    decl = predeclare("native_baseline", "hybrid_per_role_folder", "bytes_read_all_roles", 0.10, slots,
-                      {"slots": slots}, MAX_BYTES_METRIC)
 
     def arm(name, label):
         a = arms[name]
@@ -713,11 +726,15 @@ def compare_context(b4_scratch, expected_b4: str, work, downstream: dict | None 
                                          if label == "candidate" else [])}
     out = {n: {"bytes_read_all_roles": a["bytes"], "token_estimate": token_estimate(a["bytes"]),
                "token_method": TOKEN_ESTIMATE, "elapsed_ms": round(a["elapsed_ms"], 4), "peer_leaks": a["peer_leaks"],
-               "independent_pre_reveal": a["peer_leaks"] == 0, "parity_matched": a["matched"],
-               "completed_consumed": completed, "outcomes": a["outcomes"], "denominator": denominator,
+               "parity_matched": a["matched"], "completed_consumed": completed, "outcomes": a["outcomes"],
+               "denominator": denominator,
                "evidence_class": "SIMULATED" if n == "folder_only_simulated" else "MEASURED"} for n, a in arms.items()}
+    # every consumer got the same full native view: counted peer files are serialization facts, not access isolation
     return {"plan_id": receipt["core"]["plan_id"], "b4_receipt_id": receipt["receipt_id"], "cases": len(pairs),
-            "arms": out, "folder_only": {"independence_claimed": False, "peer_leaks": arms["folder_only_simulated"]["peer_leaks"]},
+            "comparison_kind": "OFFLINE_SERIALIZATION_PROJECTION_COMPARISON",
+            "access_isolation": "UNPROVEN_SAME_FULL_NATIVE_VIEW_TO_ALL_CONSUMERS",
+            "runtime_isolation": "DEFERRED_TO_SUCCESSOR", "independence_claimed": False, "predeclaration": decl,
+            "arms": out, "folder_only": {"peer_leaks": arms["folder_only_simulated"]["peer_leaks"]},
             "hybrid_vs_native": gate(decl, arm("native_baseline", "champion"), arm("hybrid_per_role_folder", "candidate")),
             "downstream": None if downstream is None else {k: downstream[k] for k in ("b5a_receipt_id", "a9_receipt_id")},
             "mount": "NONE", **NO_AUTHORITY}

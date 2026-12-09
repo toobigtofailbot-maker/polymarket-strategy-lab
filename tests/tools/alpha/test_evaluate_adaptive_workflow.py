@@ -176,12 +176,27 @@ def test_w14a_token_accounting_and_no_side_effect():
     synth = _te(te_case())  # the mechanism works, but a fixture never recommends anything
     assert synth["decision"] == "INCONCLUSIVE" and synth["reason"] == "SYNTHETIC_PAIRS_ONLY"
     assert synth["evidence_class"] == "SYNTHETIC" and synth["promoted"] is False and synth["te_state"] == "DISABLED"
-    mech = synth["synthetic_mechanism"]
-    assert mech["decision"] == "CANDIDATE_RECOMMENDED_FOR_INDEPENDENT_REVIEW" and mech["gain"] == 0.2
+    mech = synth["synthetic_mechanism"]  # gate arithmetic only: labelled, no decision, not actionable
+    assert "decision" not in mech and mech["actionable"] is False and mech["gain"] == 0.2
+    assert mech["synthetic_gate_outcome"] == "CANDIDATE_RECOMMENDED_FOR_INDEPENDENT_REVIEW"
     assert mech["unit"] == "usd" and synth["usage_breakdown"]["candidate"]["overhead_tokens"] == 250
     assert _te(te_case(cand=0.95))["synthetic_mechanism"]["reason"] == "NO_MEASURABLE_GAIN"
     worse = _te(te_case(fail=("t0",)))["synthetic_mechanism"]
-    assert worse["decision"] == "CHAMPION_RETAINED" and worse["critical_regressions"] == ["t0"]
+    assert worse["synthetic_gate_outcome"] == "CHAMPION_RETAINED" and worse["critical_regressions"] == ["t0"]
+
+    def relabel(case):  # the whole synthetic fixture relabelled consistently: flag, source and a fresh digest agree
+        raw = next(iter(case["records"].values())) + b" "
+        for p in case["doc"]["pairs"]:
+            p.update(synthetic=False, provenance={"source": "PROVIDER_USAGE_RECORD", "record_sha256": _sha(raw)})
+        case["records"] = {_sha(raw): raw}
+        return case
+    # hashing caller-supplied numbers never proves provider origin: claimed actual usage is always INCONCLUSIVE
+    for claimed in (te_case(synthetic=False), relabel(te_case()), te_case(synthetic=False, cand=0.1)):
+        got = _te(claimed)
+        assert got["decision"] == "INCONCLUSIVE" and got["reason"] == "PROVENANCE_NOT_INDEPENDENTLY_ESTABLISHED"
+        assert got["evidence_class"] == "CLAIMED_ACTUAL_UNVERIFIED" and got["qualifying_pairs"] == 0
+        assert got["te_state"] == "DISABLED" and got["promoted"] is False
+        assert not {"gain", "synthetic_mechanism", "usage_breakdown"} & set(got)
     assert _te(te_case(n=4))["reason"] == "INSUFFICIENT_QUALIFYING_PAIRS"
     timed = _te(te_case(metric="useful_time_ms"))["synthetic_mechanism"]
     assert timed["reason"] == "NO_MEASURABLE_GAIN" and timed["unit"] == "ms"
@@ -560,10 +575,36 @@ def test_w14a_context_parity_and_isolation(tmp_path, b4_refused, monkeypatch):
                and all(o.startswith("NOT_EXECUTED:SKIPPED:") for o in a["outcomes"].values()) for a in arms.values())
     assert arms["native_baseline"]["outcomes"]["case-01/A8"] == "NOT_EXECUTED:SKIPPED:W09_PENDING"
     assert got["hybrid_vs_native"]["decision"] == "INCONCLUSIVE"  # nothing was consumed: no quality to compare
+    # offline serialization comparison only: no independence or access-isolation claim
+    assert got["comparison_kind"] == "OFFLINE_SERIALIZATION_PROJECTION_COMPARISON" and got["independence_claimed"] is False
+    assert got["access_isolation"] == "UNPROVEN_SAME_FULL_NATIVE_VIEW_TO_ALL_CONSUMERS"
+    assert got["runtime_isolation"] == "DEFERRED_TO_SUCCESSOR"
+    assert not any("independ" in k for a in arms.values() for k in a)
+    decl = got["predeclaration"]  # bound: the verdict is evaluated against the frozen declaration
+    assert decl["task_ids"] == [f"case-01/{r}" for r in EV.ROLES] and decl["metric"] == "bytes_read_all_roles"
+    assert decl["splits"]["identity"][1] == "b4:" + b4_id  # verified plan/receipt/case identities frozen with it
+    assert got["hybrid_vs_native"]["predeclaration_sha256"] == decl["predeclaration_sha256"] == EV.checked_decl(decl)[
+        "predeclaration_sha256"]
     assert A9T._tree(scratch) == before
     assert _stop(EV.compare_context, scratch, "b4receipt:sha256:" + "0" * 64, tmp_path / "c2") \
         .startswith("NATIVE_BINDING_REFUSED")
     assert _stop(EV.compare_context, scratch, b4_id, tmp_path / "ctx") == "WORK_DIR_EXISTS"
+    # the work dir is a fresh external scratch checked by the native path guard before any write
+    (tmp_path / "secrets").mkdir()
+    unusable = "NATIVE_BINDING_REFUSED:OUTPUT_PATH_UNUSABLE"
+    for work, code in ((EV.REPO_ROOT / ".w14a-ctx-probe", unusable), (Path("relative-ctx"), unusable),
+                       (tmp_path / "missing" / "ctx", unusable), (tmp_path / "secrets" / "ctx", unusable),
+                       (scratch / "ctx-inside-evidence", "WORK_DIR_OVERLAPS_EVIDENCE")):
+        assert _stop(EV.compare_context, scratch, b4_id, work) == code
+        assert not os.path.lexists(work)
+    assert A9T._tree(scratch) == before
+
+    def fault(*a, **k):  # fault injection: the declaration fails, so nothing may have been written yet
+        raise EV.AdaptiveStop("INJECTED")
+    monkeypatch.setattr(EV, "predeclare", fault)
+    assert _stop(EV.compare_context, scratch, b4_id, tmp_path / "c3") == "INJECTED"
+    assert not os.path.lexists(tmp_path / "c3")
+    monkeypatch.undo()
     want = {"case": {"slot": "case-01", "case_id": "x", "receipt_id": "b2research:sha256:" + "a" * 64},
             "task": {"role": "A4", "task_id": "t4", "prerequisites": ["A1", "A2", "A3"]}}
     for variant, code in ((dict(want, task=dict(want["task"], role="A3")), "ROLE_MISMATCH"),
@@ -582,15 +623,22 @@ def test_w14a_context_parity_and_isolation(tmp_path, b4_refused, monkeypatch):
     result = B4T._run(manifest, root, b4)
     assert result["status"] == "RUN_COMPLETE"
     before = A9T._tree(b4)
+    events, real_pre, real_consumed, real_write = [], EV.predeclare, EV._consumed, EV._write_tree
+    monkeypatch.setattr(EV, "predeclare", lambda *a: events.append("predeclare") or real_pre(*a))
+    monkeypatch.setattr(EV, "_consumed", lambda *a: events.append("consume") or real_consumed(*a))
+    monkeypatch.setattr(EV, "_write_tree", lambda *a: events.append("write") or real_write(*a))
     got = EV.compare_context(b4, result["receipt_id"], tmp_path / "pos")
+    monkeypatch.undo()
+    assert events[0] == "predeclare" and events.count("predeclare") == 1 and "consume" in events and "write" in events
     arms = got["arms"]
     assert got["cases"] == 2 and all(a["completed_consumed"] == 13 for a in arms.values())
     assert all(a["parity_matched"] == 13 for a in arms.values())  # the real consumer reproduced every sealed projection
     native, hybrid, folder = (arms[n] for n in ("native_baseline", "hybrid_per_role_folder", "folder_only_simulated"))
     assert native["outcomes"]["case-01/A7"] == "NOT_EXECUTED:SKIPPED:B3_NOT_SUPPLIED"
     assert native["outcomes"]["case-02/A7"] == hybrid["outcomes"]["case-02/A7"] == "CONSUMER_PARITY_MATCHED"
-    assert hybrid["peer_leaks"] == native["peer_leaks"] == 0 and hybrid["independent_pre_reveal"] is True
-    assert folder["peer_leaks"] > 0 and folder["independent_pre_reveal"] is False and folder["evidence_class"] == "SIMULATED"
+    assert hybrid["peer_leaks"] == native["peer_leaks"] == 0 and folder["peer_leaks"] > 0  # counted files only
+    assert folder["evidence_class"] == "SIMULATED" and got["independence_claimed"] is False
+    assert got["access_isolation"] == "UNPROVEN_SAME_FULL_NATIVE_VIEW_TO_ALL_CONSUMERS"
     assert folder["bytes_read_all_roles"] > native["bytes_read_all_roles"] > 0
     verdict = got["hybrid_vs_native"]
     assert verdict["decision"] == "CHAMPION_RETAINED" and verdict["reason"] == "NO_MEASURABLE_GAIN"
@@ -602,7 +650,6 @@ def test_w14a_context_parity_and_isolation(tmp_path, b4_refused, monkeypatch):
     for over in ({"projection_sha256": "0" * 64}, {"native_status": "REFUSED"}, {"source": {"receipt_id": "x"}}):
         assert not EV._consumed("A1", view, {}, dict(a1, **over))
     assert A9T._tree(b4) == before
-    real_write = EV._write_tree
 
     def tamper(root, files):  # a hybrid folder delivering a changed prerequisite output: the consumer parity catches it
         if "hybrid" in root.parts and "case-02" in root.parts:

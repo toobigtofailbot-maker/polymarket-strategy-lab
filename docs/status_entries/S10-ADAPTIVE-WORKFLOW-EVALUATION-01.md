@@ -54,10 +54,13 @@ The exact inventories and archive hashes are in the external evidence.
 
 - R001: projection of the frozen pair equals the native requirement set, nine paths and seven nodes; no git, branch,
   extension, constitution or repository file from Spec Kit. Permanent startup step added to docs/ai/codex/README.md.
-- R002: TokenEconomizer `INCONCLUSIVE` (`NO_ACTUAL_USAGE`), stays disabled (`TE_DISABLE=1`). A recommendation would
-  need a separately predeclared cost or useful-time metric (gain at least 10%) and at least five pairs whose per-call
-  usage, overhead, price (or UNKNOWN), latency and quality are attributable to a usage record; synthetic pairs only
-  exercise the mechanism and are labelled `SYNTHETIC`. A token estimate is not a cost or time metric. Upstream defaults
+- R002: TokenEconomizer `INCONCLUSIVE` (`NO_ACTUAL_USAGE`), stays disabled (`TE_DISABLE=1`). Pairs must be
+  predeclared (cost or useful time, gain at least 10%, at least five pairs) and their per-call usage, overhead, price
+  (or UNKNOWN), latency and quality attributable to their usage record. A matching record digest proves byte identity
+  only, never provider origin, and no independent provider-usage source exists under this WP's authority, so claimed
+  actual usage is always `INCONCLUSIVE` (`PROVENANCE_NOT_INDEPENDENTLY_ESTABLISHED`, F02). Synthetic pairs only exercise
+  the gate arithmetic; that output is labelled, has no decision and is not actionable. A token estimate is not a cost
+  or time metric. Upstream defaults
   enable tool pruning and the loop-guard judge; with every mechanism off the enabled plugin still tries to start detached
   `te` processes on session start and end (denied and recorded).
 - R003: SkillOpt `CHAMPION_RETAINED`. The actual pinned upstream run (rerun for F01 after a write-once predeclaration of
@@ -76,8 +79,14 @@ The exact inventories and archive hashes are in the external evidence.
   delivers (native in-memory prerequisites, a witnessed per-role folder, one simulated shared folder) and must reproduce
   the sealed projection. Positive: the pinned two-case campaign (13 completed roles, parity in every arm). Negative
   witness: the all-refused case (`INCONCLUSIVE`, nothing consumed). A8/A9 stay NOT_EXECUTED in B4 and link to their
-  actual downstream B5-A/A9 receipts. The simulated folder is labelled `SIMULATED` (peer leaks, no independence); the
-  native baseline is retained (no byte gain). Token counts are labelled byte estimates. No mount.
+  actual downstream B5-A/A9 receipts. The comparison is predeclared (task set, metric, threshold, split and the
+  verified plan/B4/case identities) before anything is written or measured, and the verdict quotes that declaration.
+  Every consumer receives the same full native view, so the arms are offline serialization/projection comparisons:
+  access isolation is `UNPROVEN_SAME_FULL_NATIVE_VIEW_TO_ALL_CONSUMERS`, runtime isolation is deferred (D009) and no
+  independence is claimed; counted peer files are serialization facts only. The simulated folder is labelled
+  `SIMULATED`. The work directory must be fresh, absolute, outside the repository, under a safe existing parent
+  (native `_out_file` guard) and apart from the B4 evidence. The native baseline is retained (no byte gain). Token
+  counts are labelled byte estimates. No mount.
 - R006: one closed predeclared gate for every comparison: closed metric/unit/direction, finite non-boolean bounded
   values, identical non-empty task identity, complete denominator, explicit critical list; UNKNOWN is `INCONCLUSIVE`; a
   zero baseline is `INCONCLUSIVE` unless an absolute lift was predeclared, and then labelled as such. Nothing promoted.
@@ -104,7 +113,8 @@ The exact inventories and archive hashes are in the external evidence.
   in-repo init or missing plan/tasks/analyze; startup order reversed.
 - R002: automation on (prune, history import, local model), disable ineffective, disabled hook writing state, side effect
   not denied, injection with mechanisms off, hidden overhead, real home written, pin drift; no usage record, invented
-  ACTUAL label on fixture pairs, negative/boolean/NaN/infinite usage, row not the sum of its calls, reused or empty call
+  ACTUAL label on fixture pairs, fabricated provider-labelled records with recomputed digests and a consistently
+  relabelled synthetic fixture (both INCONCLUSIVE, no gain), negative/boolean/NaN/infinite usage, row not the sum of its calls, reused or empty call
   ids, duplicate call record, cost-only pair, extra field, incomplete denominator, mixed environment, pairs quoting another
   predeclaration, predeclaration drift, gain threshold below 10%, token metric, fewer than five pairs, UNKNOWN price,
   overhead-eaten saving, quality regression.
@@ -118,7 +128,9 @@ The exact inventories and archive hashes are in the external evidence.
 - R004: fake B5-A-shaped tree, stale receipt id, mismatched intake id, forged intake status, extra entry in a sealed copy;
   extra, missing or hardlinked candidate, effects not the chain's, candidate swapped during the binding, native scratch
   changed after its capture; unlinked downstream for the context arms.
-- R005: wrong expected B4 id, existing work dir, wrong role, changed task, changed source/cutoff, wider or changed packet,
+- R005: wrong expected B4 id, existing work dir, repo-local, relative, missing-parent, secret-named or
+  evidence-overlapping work dir (refused before any write), declaration failure leaves nothing written, declaration
+  made after the first write or after measurement, unfrozen identities, restored independence claim, wrong role, changed task, changed source/cutoff, wider or changed packet,
   forged prerequisite output in the hybrid folder (consumer parity mismatch), row differing in projection digest, status
   or source, extra entry, hard link.
 - R006: NaN/infinite/boolean/negative/over-bound/string metric, NaN/out-of-range/boolean quality, missing denominator or
@@ -140,6 +152,18 @@ native binding with final re-check and positive consumer-parity context (F2), cl
 global module substitution in the tests (F3, see D004). Each new check was mutation-tested: removing it makes its node
 fail. D008 remains open and unresolved (outside scope).
 
+## F02 minimum closure (Side27, after review of head ea721e9)
+
+Reproduced on ea721e9 before any edit: fabricated provider-labelled usage records and a consistently relabelled
+synthetic fixture both produced a TokenEconomizer recommendation; the context comparison was predeclared only after its
+trees were written and its roles measured, emitted an independence flag from counted files, and checked its work
+directory only for existence. Fixed inside the same nine paths and seven nodes (R002, R005, R006): claimed actual usage
+is always INCONCLUSIVE and synthetic output carries no decision; the context declaration with the verified identities
+comes first; isolation is reported as unproven; the work directory passes the native path guard. Each check was
+mutation-tested. Owner decision (Karl, 2026-12-09): the frozen prompt stays unchanged, so the original
+`diff_scope_summary.py` and plain `git diff --check` still exit 2 on its three trailing-space lines (D010, failing, not
+waived). D008 remains deferred.
+
 ## Follow-ups
 
 Deferred rows: docs/deferred_items_log.md, section S10-ADAPTIVE-WORKFLOW-EVALUATION-01. W14B (real specialist witness)
@@ -148,7 +172,7 @@ stays separately gated.
 ## Skill ledger
 
 The full 55-skill ledger (plus Spec Kit) is in the external report-backs (SIDE27_W14A_CC_REPORT_BACK.md, superseded by
-SIDE27_W14A_CC_REPORT_BACK_F01.md for F01). First invoked skill: `ponytail` (LITE); second: the pinned Spec Kit.
+SIDE27_W14A_CC_REPORT_BACK_F01.md for F01 and SIDE27_W14A_CC_REPORT_BACK_F02.md for F02). First invoked skill: `ponytail` (LITE); second: the pinned Spec Kit.
 
 ## Canonical Truth Impact
 
