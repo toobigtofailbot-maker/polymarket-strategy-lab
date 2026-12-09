@@ -54,22 +54,36 @@ The exact inventories and archive hashes are in the external evidence.
 
 - R001: projection of the frozen pair equals the native requirement set, nine paths and seven nodes; no git, branch,
   extension, constitution or repository file from Spec Kit. Permanent startup step added to docs/ai/codex/README.md.
-- R002: TokenEconomizer `INCONCLUSIVE`, stays disabled (`TE_DISABLE=1`). Zero matched actual usage pairs (the only
-  observation is an aggregate context count without a per-call breakdown or price). Upstream defaults enable tool pruning
-  and the loop-guard judge; with every mechanism off the enabled plugin still tries to start detached `te` processes on
-  session start and end (denied and recorded).
-- R003: SkillOpt `CHAMPION_RETAINED`. The upstream gate accepted the whole edit bundle (`accept_new_best`) including the
-  known-harmful mock edit, because no validation task exercised its rule; the W14A earned-edit check rejects it
-  (`UNEARNED_EDIT:__harmful__`). Holdout never reached the optimizer; the staged candidate was not adopted; the live copy
-  kept its prior bytes.
-- R004: native A9 cold verify (re-verifying B5-A and the nested B4) and the native intake check run before any
-  appendix is derived; forged, stale, mismatched and layout-invalid inputs are refused. Native policy unchanged.
-- R005: over a sealed native B4 run, nine roles: the simulated folder-only arm reads every peer (leaks, no
-  independence); the hybrid per-role folder equals the native packets exactly and passes the native lstat walk; the
-  native baseline is retained (no measurable byte gain). Token counts are labelled byte estimates. No mount.
-- R006: one predeclared gate for every comparison; champion retained unless zero critical regressions, no quality loss,
-  equal denominator and the predeclared gain. Nothing is ever promoted.
-- R007: evidence sealed by an external manifest; 55-skill ledger checked; matrix sha256 ecea9023... unchanged (36 rows).
+- R002: TokenEconomizer `INCONCLUSIVE` (`NO_ACTUAL_USAGE`), stays disabled (`TE_DISABLE=1`). A recommendation would
+  need a separately predeclared cost or useful-time metric (gain at least 10%) and at least five pairs whose per-call
+  usage, overhead, price (or UNKNOWN), latency and quality are attributable to a usage record; synthetic pairs only
+  exercise the mechanism and are labelled `SYNTHETIC`. A token estimate is not a cost or time metric. Upstream defaults
+  enable tool pruning and the loop-guard judge; with every mechanism off the enabled plugin still tries to start detached
+  `te` processes on session start and end (denied and recorded).
+- R003: SkillOpt `CHAMPION_RETAINED`. The actual pinned upstream run (rerun for F01 after a write-once predeclaration of
+  ids, families, holdout, rule table and native-effects digest) accepted the whole edit bundle (`accept_new_best`)
+  including the known-harmful mock edit. The tool recomputes the candidate bytes from the recorded edits with the
+  upstream managed-block format, requires them to equal the staged `proposed_SKILL.md` and the staging manifest/report,
+  derives each edit's rule from its content, recomputes every score (labelled `MOCK_RULE_MATCH`) and binds every task
+  label to an observed native effect, so the harmful candidate stays rejected (`HARMFUL_CONTENT`,
+  `UNEARNED_EDIT:__harmful__`) even with its edit metadata removed or rewritten. Holdout never reached the optimizer; the
+  staged candidate was not adopted; the live copy kept its prior bytes.
+- R004: the native A9 cold verify (re-verifying B5-A and the nested B4) and intake check run first; the A9/B5-A/B4 ids,
+  code identity, release head, case/task, proposal or nonproposal and intake are linked from witnessed bytes; the closed
+  candidate set is read under a witness, validated by the R002/R003 checks against the native effects of that chain, and
+  the native capture is re-checked unchanged (`_unchanged`) before the result. Native policy unchanged.
+- R005: every case of a verified B4 run: for each completed role the real native consumer runs on what each arm
+  delivers (native in-memory prerequisites, a witnessed per-role folder, one simulated shared folder) and must reproduce
+  the sealed projection. Positive: the pinned two-case campaign (13 completed roles, parity in every arm). Negative
+  witness: the all-refused case (`INCONCLUSIVE`, nothing consumed). A8/A9 stay NOT_EXECUTED in B4 and link to their
+  actual downstream B5-A/A9 receipts. The simulated folder is labelled `SIMULATED` (peer leaks, no independence); the
+  native baseline is retained (no byte gain). Token counts are labelled byte estimates. No mount.
+- R006: one closed predeclared gate for every comparison: closed metric/unit/direction, finite non-boolean bounded
+  values, identical non-empty task identity, complete denominator, explicit critical list; UNKNOWN is `INCONCLUSIVE`; a
+  zero baseline is `INCONCLUSIVE` unless an absolute lift was predeclared, and then labelled as such. Nothing promoted.
+- R007: evidence sealed by an external manifest; the 55-skill ledger plus Spec Kit is closed (no all-N/A, mandatory
+  disciplines and the Ponytail family applied, INVOKED rows cite an actual invocation); the projection binds the exact
+  WP identity and the closed authority `NONE`; matrix sha256 ecea9023... unchanged (36 rows).
 
 ## Requirement-to-evidence traceability
 
@@ -79,27 +93,52 @@ The exact inventories and archive hashes are in the external evidence.
 | R002 | test_w14a_token_accounting_and_no_side_effect |
 | R003 | test_w14a_skillopt_staged_candidate |
 | R004 | test_w14a_actual_a8_a9_intake_binding (positive needs POLYMARKET_HERMES_PIN_ROOT) |
-| R005 | test_w14a_context_parity_and_isolation |
+| R005 | test_w14a_context_parity_and_isolation (positive needs POLYMARKET_HERMES_PIN_ROOT) |
 | R006 | test_w14a_evaluation_gate_and_rollback |
 | R007 | test_w14a_truth_and_authority |
 
 ## Negative-test matrix
 
-- R001: missing, changed or extra requirement; added or removed path; changed test mapping; hash drift; authority claim;
-  git, extension, in-repo init or missing plan/tasks/analyze; startup order reversed.
+- R001: missing, changed or extra requirement; added or removed path; changed test mapping; hash drift; authority claim,
+  authority prefix (`NONE_BUT_...`), missing authority, changed or missing WP identity, extra field; git, extension,
+  in-repo init or missing plan/tasks/analyze; startup order reversed.
 - R002: automation on (prune, history import, local model), disable ineffective, disabled hook writing state, side effect
-  not denied, injection with mechanisms off, hidden overhead, real home written, pin drift, cost-only pair, estimates as
-  actual, overhead-eaten saving, quality regression.
-- R003: holdout as optimizer input, family/content/flag leakage, chronology, stale id, raw session path, non-native label,
-  auto-adopt, no-regression off, real backend, identity drift, rollback drift, adoption, predeclaration drift, lost
-  mandatory text, holdout regression, unearned edit.
-- R004: fake B5-A-shaped tree, stale receipt id, mismatched intake id, forged intake status, extra entry in a sealed copy.
-- R005: wrong expected B4 id, wrong role, changed task, changed source/cutoff, peer leak, wider packet, changed
-  prerequisites, extra entry, hard link.
-- R006: candidate before predeclaration, denominator mismatch, missing quality, predeclaration drift, split overlap,
-  rollback byte drift; fault injection (refusal removed: leaked holdout passes).
-- R007: missing skill, applicable SOURCE_READ_ONLY, empty reason, startup order, revenue or reasoning claim, provider call,
-  matrix change, manifest inside the evidence, tampered manifest, changed evidence, hard link.
+  not denied, injection with mechanisms off, hidden overhead, real home written, pin drift; no usage record, invented
+  ACTUAL label on fixture pairs, negative/boolean/NaN/infinite usage, row not the sum of its calls, reused or empty call
+  ids, duplicate call record, cost-only pair, extra field, incomplete denominator, mixed environment, pairs quoting another
+  predeclaration, predeclaration drift, gain threshold below 10%, token metric, fewer than five pairs, UNKNOWN price,
+  overhead-eaten saving, quality regression.
+- R003: harmful candidate with its edit rationale removed or rewritten, its edit record removed (with or without the
+  report), appended text rehashed and restaged, lost mandatory text, unearned edit, stale staged proposal or manifest,
+  empty or memory-bearing staging, unknown or missing optimizer input, holdout as optimizer input, evolve_memory or any
+  other config change, holdout/validation score tamper, NaN/boolean/missing score, contradictory flags, family/content/
+  flag leakage, chronology, stale or duplicate id, raw session path, hand-authored or unbound label, effects drift, rule
+  table tamper (run or predeclaration), family not frozen, predeclaration drift or late quote, identity drift, edit record
+  invalid, rollback drift, adoption, pin drift.
+- R004: fake B5-A-shaped tree, stale receipt id, mismatched intake id, forged intake status, extra entry in a sealed copy;
+  extra, missing or hardlinked candidate, effects not the chain's, candidate swapped during the binding, native scratch
+  changed after its capture; unlinked downstream for the context arms.
+- R005: wrong expected B4 id, existing work dir, wrong role, changed task, changed source/cutoff, wider or changed packet,
+  forged prerequisite output in the hybrid folder (consumer parity mismatch), row differing in projection digest, status
+  or source, extra entry, hard link.
+- R006: NaN/infinite/boolean/negative/over-bound/string metric, NaN/out-of-range/boolean quality, missing denominator or
+  critical list, extra field, inconsistent or mismatched denominator, changed or empty task identity, swapped arm,
+  candidate before predeclaration, predeclaration drift or missing field, unknown metric, invalid or unbounded
+  predeclaration values, split overlap; UNKNOWN and zero baseline inconclusive; rollback byte drift; fault injection
+  (refusals removed: a negative metric and a leaked holdout pass).
+- R007: all rows N/A, mandatory or Ponytail-family row not applied, INVOKED without a cited invocation, missing, extra or
+  duplicate skill, missing Spec Kit row, applicable SOURCE_READ_ONLY, empty reason or evidence, N/A marked applicable,
+  unknown disposition, missing field, startup order; revenue or reasoning claim, provider call, matrix change, manifest
+  inside the evidence, tampered manifest, changed evidence, hard link; CLI refusal on missing input.
+
+## F01 corrective follow-up (Side27, after review of head 82fcdb4)
+
+Side27's probes were reproduced on 82fcdb4 before any edit (every listed validator flaw accepted). The single root cause,
+checks trusting self-declared metadata instead of measured effects and exact bytes, is fixed inside the same nine paths
+and the same seven nodes: closed gate (F1), attributable TE usage (F1), byte/effect-bound SkillOpt check (F1), witnessed
+native binding with final re-check and positive consumer-parity context (F2), closed projection and ledger (F3), and no
+global module substitution in the tests (F3, see D004). Each new check was mutation-tested: removing it makes its node
+fail. D008 remains open and unresolved (outside scope).
 
 ## Follow-ups
 
@@ -108,8 +147,8 @@ stays separately gated.
 
 ## Skill ledger
 
-The full 55-skill ledger (plus Spec Kit) is in the external report-back (SIDE27_W14A_CC_REPORT_BACK.md). First invoked
-skill: `ponytail` (LITE); second: the pinned Spec Kit.
+The full 55-skill ledger (plus Spec Kit) is in the external report-backs (SIDE27_W14A_CC_REPORT_BACK.md, superseded by
+SIDE27_W14A_CC_REPORT_BACK_F01.md for F01). First invoked skill: `ponytail` (LITE); second: the pinned Spec Kit.
 
 ## Canonical Truth Impact
 
