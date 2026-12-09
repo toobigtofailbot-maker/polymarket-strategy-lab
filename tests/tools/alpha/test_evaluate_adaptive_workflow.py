@@ -629,7 +629,9 @@ def test_w14a_context_parity_and_isolation(tmp_path, b4_refused, monkeypatch):
     monkeypatch.setattr(EV, "_write_tree", lambda *a: events.append("write") or real_write(*a))
     got = EV.compare_context(b4, result["receipt_id"], tmp_path / "pos")
     monkeypatch.undo()
-    assert events[0] == "predeclare" and events.count("predeclare") == 1 and "consume" in events and "write" in events
+    # declared first; the only other predeclare is gate()'s re-derivation check after every write and measurement
+    assert [i for i, e in enumerate(events) if e == "predeclare"] == [0, len(events) - 1]
+    assert "consume" in events and "write" in events
     arms = got["arms"]
     assert got["cases"] == 2 and all(a["completed_consumed"] == 13 for a in arms.values())
     assert all(a["parity_matched"] == 13 for a in arms.values())  # the real consumer reproduced every sealed projection
