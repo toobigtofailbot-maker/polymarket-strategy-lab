@@ -23,7 +23,6 @@ Exit codes: 0 RUN_COMPLETE / VERIFIED / IDEMPOTENT_VERIFIED / PLAN_WRITTEN, 1 re
 """
 from __future__ import annotations
 
-import argparse
 import datetime
 import hashlib
 import json

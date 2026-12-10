@@ -8,6 +8,7 @@ here can reach a provider, read a credential or place an order. Pinned positives
 (``POLYMARKET_HERMES_APPROVED_PIN_ROOT``) and a neutral work root (``POLYMARKET_HERMES_NEUTRAL_WORK_ROOT``); without
 them they skip and only the unpinned checks run.
 """
+# ruff: noqa: F811 - pytest fixtures imported from the W13 operator tests are re-used as parameters
 from __future__ import annotations
 
 import ast
