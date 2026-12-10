@@ -1,0 +1,431 @@
+{
+  "schema_id": "polymarket-work-package-spec",
+  "schema_version": "1.0.0",
+  "identity": {
+    "wp_id": "S10-ADAPTIVE-WORKFLOW-EVALUATION-01",
+    "title": "W14A — Development workflow and offline skill/context optimization",
+    "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
+    "package_class": "ADAPTIVE_WORKFLOW_EVALUATION",
+    "package_size_class": "L",
+    "risk_level": 3,
+    "base_branch": "main",
+    "suggested_branch": "claude/s10-adaptive-workflow-evaluation-01",
+    "required_predecessor": {
+      "pr_number": 291,
+      "head_sha": "50106d2140ee81e5e65f2eb0c1dd729a597a4cca",
+      "merge_sha": "32f8884403fadb959220c7eb9a299045a2e34f6e"
+    },
+    "objective": "Install and use isolated dev Spec Kit and TokenEconomizer; actual offline upstream SkillOpt trial, native A8/A9 intake binding and context architecture comparison. Retain champion unless measurable evidence supports candidate. No runtime or paid provider effects.",
+    "capital_at_risk_usd": 0,
+    "xl_explicit_authorization": false,
+    "xl_authorization_basis": null
+  },
+  "scope": {
+    "required_changed_files": [
+      "docs/ai/codex/README.md",
+      "tools/alpha/evaluate_adaptive_workflow.py",
+      "tests/tools/alpha/test_evaluate_adaptive_workflow.py",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/deferred_items_log.md",
+      "docs/status_entries/S10-ADAPTIVE-WORKFLOW-EVALUATION-01.md",
+      "docs/wp_specs/S10-ADAPTIVE-WORKFLOW-EVALUATION-01/wp_prompt.txt",
+      "docs/wp_specs/S10-ADAPTIVE-WORKFLOW-EVALUATION-01/wp_spec.json"
+    ],
+    "allowed_changed_files": [
+      "docs/ai/codex/README.md",
+      "tools/alpha/evaluate_adaptive_workflow.py",
+      "tests/tools/alpha/test_evaluate_adaptive_workflow.py",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/deferred_items_log.md",
+      "docs/status_entries/S10-ADAPTIVE-WORKFLOW-EVALUATION-01.md",
+      "docs/wp_specs/S10-ADAPTIVE-WORKFLOW-EVALUATION-01/wp_prompt.txt",
+      "docs/wp_specs/S10-ADAPTIVE-WORKFLOW-EVALUATION-01/wp_spec.json"
+    ],
+    "forbidden_prefixes": [
+      ".github/",
+      "src/",
+      "agent_runtime/",
+      "agent_memory/",
+      "config/",
+      "credentials/",
+      "secrets/",
+      "local_data/",
+      "tools/deployment/",
+      "tools/qualification/",
+      "docs/roadmaps/"
+    ],
+    "max_changed_files": 9,
+    "exact_scope_required": true,
+    "historical_compatibility_edits": [],
+    "rollback_surface": "Revert exact nine tracked paths, remove isolated developer tool environment/settings, disable optimizer. No product runtime change, historical evidence unchanged. External candidate archives remain immutable.",
+    "mode_boundaries": [
+      {
+        "boundary": "workflow_governance",
+        "crossed": true
+      },
+      {
+        "boundary": "local_offline_tooling",
+        "crossed": true
+      },
+      {
+        "boundary": "canonical_evidence_policy",
+        "crossed": true
+      },
+      {
+        "boundary": "docs",
+        "crossed": true
+      },
+      {
+        "boundary": "tests",
+        "crossed": true
+      },
+      {
+        "boundary": "source_runtime",
+        "crossed": false
+      },
+      {
+        "boundary": "workflow_files",
+        "crossed": false
+      },
+      {
+        "boundary": "dependencies",
+        "crossed": true
+      },
+      {
+        "boundary": "network",
+        "crossed": true
+      },
+      {
+        "boundary": "credentials",
+        "crossed": false
+      },
+      {
+        "boundary": "scheduler",
+        "crossed": false
+      },
+      {
+        "boundary": "hermes_runtime",
+        "crossed": false
+      },
+      {
+        "boundary": "strategy",
+        "crossed": false
+      },
+      {
+        "boundary": "paper",
+        "crossed": false
+      },
+      {
+        "boundary": "execution",
+        "crossed": false
+      },
+      {
+        "boundary": "live",
+        "crossed": false
+      }
+    ]
+  },
+  "authority": {
+    "workflow_governance": true,
+    "local_offline_tooling": true,
+    "canonical_evidence_policy": true,
+    "docs": true,
+    "tests": true,
+    "source_runtime": false,
+    "workflow_files": false,
+    "dependencies": true,
+    "network": true,
+    "credentials": false,
+    "scheduler": false,
+    "hermes_runtime": false,
+    "strategy": false,
+    "paper": false,
+    "execution": false,
+    "live": false
+  },
+  "api_matrix": {
+    "applicable": false,
+    "reason": "No change in production runtime/API or native closed A8/A9 intake. Separate offline evaluation tool and external developer-only installation.",
+    "items": []
+  },
+  "semantic_fields": {
+    "applicable": true,
+    "reason": "Seven bounded requirements; same canonical native receipts and immutable owner matrix.",
+    "items": [
+      {
+        "path": "requirements.r001",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Actual pinned Spec Kit development install and execution immediately after Ponytail LITE, permanent existing startup-doc instruction, lean external native-WP projection and plan/tasks/analyze. Native spec stays byte-identical, no Git extension, branch, competing specification, root instructions, generated artifacts or authority mutation. Validate required scope/test mappings and reject missing or changed native requirements.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Actual pinned Spec Kit development install and execution immediately after Ponytail LITE, permanent existing startup-doc instruction, lean external native-WP projection and plan/tasks/analyze. Native spec stays byte-identical, no Git extension, branch, competing specification, root instructions, generated artifacts or authority mutation. Validate required scope/test mappings and reject missing or changed native requirements.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful offline evidence, no authority promotion.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r002",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Actual audited TokenEconomizer isolated install and real plugin/accounting fixture exercise with all automatic pruning/sidecall/history/loopguard/fallback disabled. Compare actual available matched authorized dev usage including overhead, cache, actual and unknown costs/latency/quality, no fabricated savings. Inconclusive or failed metric leaves disabled, validated candidate only for independent review. Protect all required skills, tools and test/evidence; no runtime deployment or new paid call.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Actual audited TokenEconomizer isolated install and real plugin/accounting fixture exercise with all automatic pruning/sidecall/history/loopguard/fallback disabled. Compare actual available matched authorized dev usage including overhead, cache, actual and unknown costs/latency/quality, no fabricated savings. Inconclusive or failed metric leaves disabled, validated candidate only for independent review. Protect all required skills, tools and test/evidence; no runtime deployment or new paid call.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful offline evidence, no authority promotion.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r003",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Actual isolated audited upstream SkillOpt mock replay/consolidation/staging on sanitized frozen training and validation task records, independent final holdout, gate on no-regression, no auto adopt, no actual model/CLI/credentials or active skill modification. Bind baseline/challenger identities, disjoint splits, native effect labels, candidate bytes and rollback; reject leakage, stale IDs, critical regressions, unearned skill claims.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Actual isolated audited upstream SkillOpt mock replay/consolidation/staging on sanitized frozen training and validation task records, independent final holdout, gate on no-regression, no auto adopt, no actual model/CLI/credentials or active skill modification. Bind baseline/challenger identities, disjoint splits, native effect labels, candidate bytes and rollback; reject leakage, stale IDs, critical regressions, unearned skill claims.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful offline evidence, no authority promotion.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r004",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Cold verify genuine native B5-A/B4/A9 receipts and invoke existing A9 intake on a fresh isolated fixture; exact evidence appendix binds native intake/proposal or nonproposal, task/case/role/release/receipt IDs and candidate and comparison evidence. Native closed policy and intake authorization unchanged, no fake native consumption, no competing store or approval. Reject forged, mismatched, stale, layout-invalid evidence before deriving result.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Cold verify genuine native B5-A/B4/A9 receipts and invoke existing A9 intake on a fresh isolated fixture; exact evidence appendix binds native intake/proposal or nonproposal, task/case/role/release/receipt IDs and candidate and comparison evidence. Native closed policy and intake authorization unchanged, no fake native consumption, no competing store or approval. Reject forged, mismatched, stale, layout-invalid evidence before deriving result.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful offline evidence, no authority promotion.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r005",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Compare actual native baseline, simulated folder-only and hybrid folder projection using all nine role identifiers and actual role/context and existing W13 mock or B4 consumer fixtures. Preserve source/cutoff, required skill/tool/authority, exact role task identity, independent pre-reveal isolation, all native outcomes/effects and refusal denominator; reject wider/wrong/changed/leaking packets and unsafe links. Measure bytes, true tokenizer if available or estimate, local latency and overhead; no mcpfs mount or runtime topology replacement.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Compare actual native baseline, simulated folder-only and hybrid folder projection using all nine role identifiers and actual role/context and existing W13 mock or B4 consumer fixtures. Preserve source/cutoff, required skill/tool/authority, exact role task identity, independent pre-reveal isolation, all native outcomes/effects and refusal denominator; reject wider/wrong/changed/leaking packets and unsafe links. Measure bytes, true tokenizer if available or estimate, local latency and overhead; no mcpfs mount or runtime topology replacement.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful offline evidence, no authority promotion.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r006",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Predeclare paired evaluation splits/metrics and champion before candidates; actual effect and deterministic rubric, quality, failed/refused denominator, resource/latency/cost, unknowns. Require zero critical regressions and measurable gain before recommendation, preserve champion otherwise; holdout cannot be an optimizer input, no actual promotion. Verify rollback preserves prior bytes; no runtime or active skill change.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Predeclare paired evaluation splits/metrics and champion before candidates; actual effect and deterministic rubric, quality, failed/refused denominator, resource/latency/cost, unknowns. Require zero critical regressions and measurable gain before recommendation, preserve champion otherwise; holdout cannot be an optimizer input, no actual promotion. Verify rollback preserves prior bytes; no runtime or active skill change.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful offline evidence, no authority promotion.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r007",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Immutable external evidence binds exact release, upstream commits/licenses/dependencies, actual tool runs and outputs, native receipts, comparisons, full 55-skill ledger, truthful mock versus actual use, missing economic and provider evidence, all 36 unchanged. No revenue, confidence or runtime adoption claimed from fixture; next protected/provider grant remains separate.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Immutable external evidence binds exact release, upstream commits/licenses/dependencies, actual tool runs and outputs, native receipts, comparisons, full 55-skill ledger, truthful mock versus actual use, missing economic and provider evidence, all 36 unchanged. No revenue, confidence or runtime adoption claimed from fixture; next protected/provider grant remains separate.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful offline evidence, no authority promotion.",
+        "derivation_rule_id": null
+      }
+    ]
+  },
+  "identity_derivations": {
+    "applicable": false,
+    "reason": "Reuse native canonical digest and receipt conventions. Supplemental evidence tied to exact verified native identity; no new identity service.",
+    "items": []
+  },
+  "state_transitions": {
+    "applicable": true,
+    "reason": "RUNTIME track, native readiness, Karl bounded standing software authorization, independent review, Karl-only merge.",
+    "items": [
+      {
+        "from_state": "LOCAL_DRAFT",
+        "to_state": "DRAFTABILITY_PASS",
+        "condition": "Native deterministic RUNTIME readiness on actual clean merged main, correct predecessor and exact scope before branch.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "DRAFTABILITY_PASS",
+        "to_state": "AUTHORIZED",
+        "condition": "Karl merged accepted PR 291; standing bounded dev install/evaluation authority; no economic/provider grant.",
+        "failure_category": "AUTHORITY_CONTRADICTION"
+      },
+      {
+        "from_state": "AUTHORIZED",
+        "to_state": "IMPLEMENTED_LOCAL",
+        "condition": "Exact nine paths and all seven requirements, independent tool/fixture evidence, exact-head local/hosted gates and posted reconciliation.",
+        "failure_category": "SEMANTIC_CONTRADICTION"
+      }
+    ]
+  },
+  "failure_precedence": {
+    "applicable": true,
+    "reason": "Fixed WP159 schema-1.0.0 public error precedence, without a new custom error framework.",
+    "items": [
+      {
+        "condition_id": "file_unreadable",
+        "category": "FILE_READ_ERROR",
+        "priority": 10
+      },
+      {
+        "condition_id": "json_invalid",
+        "category": "JSON_PARSE_INVALID",
+        "priority": 20
+      },
+      {
+        "condition_id": "schema_unsupported",
+        "category": "SCHEMA_UNSUPPORTED",
+        "priority": 30
+      },
+      {
+        "condition_id": "unknown_field",
+        "category": "UNKNOWN_FIELD",
+        "priority": 40
+      },
+      {
+        "condition_id": "field_missing",
+        "category": "FIELD_MISSING",
+        "priority": 50
+      },
+      {
+        "condition_id": "field_type_invalid",
+        "category": "FIELD_TYPE_INVALID",
+        "priority": 60
+      },
+      {
+        "condition_id": "field_value_invalid",
+        "category": "FIELD_VALUE_INVALID",
+        "priority": 70
+      },
+      {
+        "condition_id": "certificate_hash_mismatch",
+        "category": "CERTIFICATE_HASH_MISMATCH",
+        "priority": 80
+      },
+      {
+        "condition_id": "draftability_incomplete",
+        "category": "DRAFTABILITY_INCOMPLETE",
+        "priority": 90
+      },
+      {
+        "condition_id": "scope_policy_invalid",
+        "category": "SCOPE_POLICY_INVALID",
+        "priority": 100
+      },
+      {
+        "condition_id": "authority_contradiction",
+        "category": "AUTHORITY_CONTRADICTION",
+        "priority": 110
+      },
+      {
+        "condition_id": "semantic_contradiction",
+        "category": "SEMANTIC_CONTRADICTION",
+        "priority": 120
+      },
+      {
+        "condition_id": "identity_derivation_invalid",
+        "category": "IDENTITY_DERIVATION_INVALID",
+        "priority": 130
+      },
+      {
+        "condition_id": "failure_precedence_invalid",
+        "category": "FAILURE_PRECEDENCE_INVALID",
+        "priority": 140
+      },
+      {
+        "condition_id": "example_truth_invalid",
+        "category": "EXAMPLE_TRUTH_INVALID",
+        "priority": 150
+      }
+    ]
+  },
+  "examples": {
+    "applicable": false,
+    "reason": "Actual fixture/effect evidence and independently reconciled explicit negatives required, no fabricated proof.",
+    "items": []
+  },
+  "evidence_plan": {
+    "applicable": true,
+    "reason": "Seven named actual-effect pytest nodes plus real dev-tool execution reports, final pin/full and hosted evidence.",
+    "items": [
+      {
+        "requirement_id": "R001",
+        "source": "pytest",
+        "test": "test_w14a_pinned_startup_projection",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_evaluate_adaptive_workflow.py::test_w14a_pinned_startup_projection",
+        "expected_result": "Actual pinned Spec Kit development install and execution immediately after Ponytail LITE, permanent existing startup-doc instruction, lean external native-WP projection and plan/tasks/analyze. Native spec stays byte-identical, no Git extension, branch, competing specification, root instructions, generated artifacts or authority mutation. Validate required scope/test mappings and reject missing or changed native requirements."
+      },
+      {
+        "requirement_id": "R002",
+        "source": "pytest",
+        "test": "test_w14a_token_accounting_and_no_side_effect",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_evaluate_adaptive_workflow.py::test_w14a_token_accounting_and_no_side_effect",
+        "expected_result": "Actual audited TokenEconomizer isolated install and real plugin/accounting fixture exercise with all automatic pruning/sidecall/history/loopguard/fallback disabled. Compare actual available matched authorized dev usage including overhead, cache, actual and unknown costs/latency/quality, no fabricated savings. Inconclusive or failed metric leaves disabled, validated candidate only for independent review. Protect all required skills, tools and test/evidence; no runtime deployment or new paid call."
+      },
+      {
+        "requirement_id": "R003",
+        "source": "pytest",
+        "test": "test_w14a_skillopt_staged_candidate",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_evaluate_adaptive_workflow.py::test_w14a_skillopt_staged_candidate",
+        "expected_result": "Actual isolated audited upstream SkillOpt mock replay/consolidation/staging on sanitized frozen training and validation task records, independent final holdout, gate on no-regression, no auto adopt, no actual model/CLI/credentials or active skill modification. Bind baseline/challenger identities, disjoint splits, native effect labels, candidate bytes and rollback; reject leakage, stale IDs, critical regressions, unearned skill claims."
+      },
+      {
+        "requirement_id": "R004",
+        "source": "pytest",
+        "test": "test_w14a_actual_a8_a9_intake_binding",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_evaluate_adaptive_workflow.py::test_w14a_actual_a8_a9_intake_binding",
+        "expected_result": "Cold verify genuine native B5-A/B4/A9 receipts and invoke existing A9 intake on a fresh isolated fixture; exact evidence appendix binds native intake/proposal or nonproposal, task/case/role/release/receipt IDs and candidate and comparison evidence. Native closed policy and intake authorization unchanged, no fake native consumption, no competing store or approval. Reject forged, mismatched, stale, layout-invalid evidence before deriving result."
+      },
+      {
+        "requirement_id": "R005",
+        "source": "pytest",
+        "test": "test_w14a_context_parity_and_isolation",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_evaluate_adaptive_workflow.py::test_w14a_context_parity_and_isolation",
+        "expected_result": "Compare actual native baseline, simulated folder-only and hybrid folder projection using all nine role identifiers and actual role/context and existing W13 mock or B4 consumer fixtures. Preserve source/cutoff, required skill/tool/authority, exact role task identity, independent pre-reveal isolation, all native outcomes/effects and refusal denominator; reject wider/wrong/changed/leaking packets and unsafe links. Measure bytes, true tokenizer if available or estimate, local latency and overhead; no mcpfs mount or runtime topology replacement."
+      },
+      {
+        "requirement_id": "R006",
+        "source": "pytest",
+        "test": "test_w14a_evaluation_gate_and_rollback",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_evaluate_adaptive_workflow.py::test_w14a_evaluation_gate_and_rollback",
+        "expected_result": "Predeclare paired evaluation splits/metrics and champion before candidates; actual effect and deterministic rubric, quality, failed/refused denominator, resource/latency/cost, unknowns. Require zero critical regressions and measurable gain before recommendation, preserve champion otherwise; holdout cannot be an optimizer input, no actual promotion. Verify rollback preserves prior bytes; no runtime or active skill change."
+      },
+      {
+        "requirement_id": "R007",
+        "source": "pytest",
+        "test": "test_w14a_truth_and_authority",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_evaluate_adaptive_workflow.py::test_w14a_truth_and_authority",
+        "expected_result": "Immutable external evidence binds exact release, upstream commits/licenses/dependencies, actual tool runs and outputs, native receipts, comparisons, full 55-skill ledger, truthful mock versus actual use, missing economic and provider evidence, all 36 unchanged. No revenue, confidence or runtime adoption claimed from fixture; next protected/provider grant remains separate."
+      }
+    ]
+  },
+  "successor_boundary": {
+    "next_wp": "S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE",
+    "next_title": "W14B real specialist technical witness — independent protected/provider grant",
+    "separately_gated": true,
+    "feature_validator_moved_to": "S10-ADAPTIVE-WORKFLOW-EVALUATION-01",
+    "forbidden_in_this_wp": [
+      "No actual bot provider/market/source credentials, spending, account/host/deploy, Alpha, qualification, paper/live or order effects.",
+      "No product dependency/runtime, profile, data or accepted policy mutation, no automatic skill adoption, external MCP mount, PR #268 takeover or merge.",
+      "Dev install only audited source/package registry, no additional paid model calls, no hidden hooks/CLI sidecalls or mandatory optimization; all real run acceptance separately gated."
+    ]
+  }
+}
