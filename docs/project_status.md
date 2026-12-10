@@ -2367,3 +2367,15 @@ Predecessor PR265 is merged at 7b8d2c895122682bcba915325dd3dd9dafdaa770 (head f7
 - **F03 whitespace re-freeze (Karl authorized, 2026-12-09).** Only the three trailing spaces of the frozen prompt were removed (prompt `f391f3da…` -> `0e68649d…`, spec unchanged) and R001's prompt binding updated; plain `git diff --check` and the unmodified scope helper now pass, closing D010. Documentation-only correction; no product effect.
 - **Zero activity.** No model, provider, paid evaluation, market, account, credential, host, scheduler, paper, order or capital activity. LIVE DISABLED. No revenue, edge, reasoning or runtime-adoption claim; the 36 capability rows are unchanged.
 - **References.** Stable record: docs/status_entries/S10-ADAPTIVE-WORKFLOW-EVALUATION-01.md. Side27 reviews independently; Karl alone merges.
+
+## S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE provider-route specialists and real-run gate (W14B)
+
+- **Base and authority.** Predecessor PR #292 (W14A) is merged at 1d44c494501b0f6c471a2f987616fb1f2b67e91c (head fb00ac87c1b5560b4929499900deca3ae597cbd1). Karl authorized the W14B software package on 2026-12-09. Provider, account and credential use, spending, live operations and merge stay separately authorized. Exact ten-path L/RUNTIME/Risk 3 scope. PR #268 stays separate and untouched.
+- **What it adds.** A third explicit opt-in on the genuine pinned `delegate_task`. Two tool-free leaf children run upstream's own codex_responses streaming path and the genuine SDK Responses client. They send the approved official-plan route's exact body shape into an in-memory SSE mock behind one atomic gate. The run uses the approved runtime profile, neutral home and working paths, a UTC clock and refusal of host-private canaries. Every byte is recomputed, and one advisory episode is appended through the native chain. The tool also adds the exact offline operator plan and a one-use grant gate for the real lane.
+- **Software terminal state: BLOCKED** on `PROTECTED_CREDENTIAL_BRIDGE_AMENDMENT_REQUIRED`. Delegated children inherit the parent's credential, and no bridge from the PROTECTED OAuth custody exists or is authorized. The real lane refuses after the grant check, with zero worker launches, sends or credential reads. Further open real-run prerequisites:
+  - the approved Linux profile (never installed or probed);
+  - the Side27 rubric commitment;
+  - an enforceable budget statement.
+- **Route.** The historical H1 `openai-codex` route is not admissible (`PROFILE_OR_ROUTE_BLOCKED`). The supported route is the approved official-plan Responses route.
+- **Zero activity.** No model, provider, credential, account, market, host, scheduler, paper, order or capital activity. LIVE DISABLED. TE stays disabled. No reasoning-quality, revenue or edge claim; the 36 capability rows are unchanged.
+- **References.** Contract: docs/hermes_delegated_specialists_contract.md section 8. Stable record: docs/status_entries/S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE.md. Side27 reviews independently; Karl alone merges.
