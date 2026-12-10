@@ -31,7 +31,7 @@ from tools.alpha import run_bot_improvement as A9
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 WP_DIR = REPO_ROOT / "docs" / "wp_specs" / EV.WP_ID
-PROMPT_SHA256 = "f391f3da54422d52692951d3575e09ed83362305e6bd06807e2d41babec06577"
+PROMPT_SHA256 = "0e68649db7f0e70b89be45e6ebb156bfac3a90765ad98cb88c0eb08272d264f1"  # F03 whitespace-only re-freeze of f391f3da...
 SPEC_SHA256 = "7c9a57e8b4ad6eada0a44825b5324a4d6aab62a9a95dae8a863ba694160c774e"
 MATRIX = REPO_ROOT / "docs" / "roadmaps" / "nine_agent_capability_first_20261117" / "03_FULL_36_CAPABILITY_ADOPTION_MATRIX.csv"
 EXTERNAL = os.environ.get("W14A_EXTERNAL_RUNS")

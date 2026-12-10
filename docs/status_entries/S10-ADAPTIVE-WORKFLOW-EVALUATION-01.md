@@ -160,9 +160,18 @@ trees were written and its roles measured, emitted an independence flag from cou
 directory only for existence. Fixed inside the same nine paths and seven nodes (R002, R005, R006): claimed actual usage
 is always INCONCLUSIVE and synthetic output carries no decision; the context declaration with the verified identities
 comes first; isolation is reported as unproven; the work directory passes the native path guard. Each check was
-mutation-tested. Owner decision (Karl, 2026-12-09): the frozen prompt stays unchanged, so the original
-`diff_scope_summary.py` and plain `git diff --check` still exit 2 on its three trailing-space lines (D010, failing, not
+mutation-tested. Owner decision for F02 (Karl, 2026-12-09): the frozen prompt stayed unchanged, so the original
+`diff_scope_summary.py` and plain `git diff --check` still exited 2 on its three trailing-space lines (D010, failing, not
 waived). D008 remains deferred.
+
+## F03 whitespace-only re-freeze (Side27 conditional handoff, Karl authorized 2026-12-09)
+
+Karl superseded the F02 keep-freeze decision for this exact amendment only. Exactly the three trailing ASCII spaces on
+lines 130, 133 and 141 of `wp_prompt.txt` were removed: prompt `f391f3da54422d52692951d3575e09ed83362305e6bd06807e2d41babec06577` -> `0e68649db7f0e70b89be45e6ebb156bfac3a90765ad98cb88c0eb08272d264f1` (23869 -> 23866 bytes, LF line
+endings and 162 lines unchanged, `git diff -w` empty). The spec is unchanged (`7c9a57e8b4ad6eada0a44825b5324a4d6aab62a9a95dae8a863ba694160c774e`).
+The only identity binding, R001's `PROMPT_SHA256`, was updated; no product code, requirement, rule, mapping, scope or
+authority changed, and native readiness requires no certificate for this RUNTIME package. Plain `git diff --check` and
+the unmodified scope helper now pass without override; D010 is resolved. No product effect, measured saving or promotion.
 
 ## Follow-ups
 
