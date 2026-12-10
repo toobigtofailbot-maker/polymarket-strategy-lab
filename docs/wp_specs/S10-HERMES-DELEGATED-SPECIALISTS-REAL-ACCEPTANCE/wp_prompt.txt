@@ -1,0 +1,248 @@
+Package Identity:
+  WP ID: S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE
+  Title: W14B — Genuine Hermes specialist provider integration and technical acceptance
+  Repository: toobigtofailbot-maker/polymarket-strategy-lab
+  Base branch: main
+  Suggested branch: claude/s10-hermes-delegated-specialists-real-acceptance
+  Package class: HERMES_SPECIALIST_PROVIDER_INTEGRATION
+  Package size class: L
+  Evidence mode expected: PUBLIC_VERIFIER_PASS
+  Runtime impact: bounded dormant provider-capable research software only
+  Product impact: advisory specialist integration only
+  Network impact: audited isolated profile/source preparation and workflow network only; actual provider separately gated
+  Credential impact: NONE; new auth handling requires explicit protected amendment
+  Dependency impact: isolated approved profile rebuild only; no tracked dependency edits
+  Trading impact: NONE
+  Governance track expected: RUNTIME
+
+Recommended Claude/Codex Mode:
+  Model/reasoning: strongest available appropriate coding model, high reasoning for transport and safety seams; ordinary reasoning for routine implementation
+  Reason: actual upstream compatibility and effect/custody verification, not generic scaffolding
+  Escalate to higher reasoning or STOP if: protected auth or unresolved route/profile/caps, source or custody failure, out-of-scope material changes
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 3
+workflow_governance: true
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: true
+workflow_files: false
+dependencies: true
+network: true
+credentials: false
+scheduler: false
+hermes_runtime: true
+strategy: false
+paper: false
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+# W14B — Genuine Hermes specialist provider integration and technical acceptance
+
+WP ID: `S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE`
+Repository: `toobigtofailbot-maker/polymarket-strategy-lab`
+Prepared by Side27, 2026-12-09 (Mexico City). Status: PRE-FREEZE IMPLEMENTATION PROPOSAL; native readiness and owner software authorization required. No execution or merge authority is created by this file alone.
+
+## 1. Objective and definition of done
+
+Connect the genuine pinned Hermes A3 Forecaster and A4 Falsifier leaf execution to an eligible real model/provider route using existing native custody, source grounding, advisory registry and deterministic authority boundaries. Demonstrate independent first-pass specialist outputs with actual provider transport and observable provenance, then prove native consumption. Do not invent model reasoning from fixtures, treat successful HTTP as intelligence, or claim Alpha/economic performance. This is the last dedicated provider integration package before W15/16 full-system closure; A1/A2 and A5-A9 remain native capabilities, not nine always-on paid agents.
+
+One software WP, one PR, one independent final software review. The actual real-provider acceptance is a separately owner-granted finite operational run on the independently accepted exact release (normally after merge). It is not another software WP. No second implementation cycle merely to request a provider grant; prepare its exact operator instructions and evidence contract within this WP. If an authorized live test is explicitly requested before merge instead, bind it to an independently reviewed exact candidate and all the same gates; no actual call is authorized here. Code merge readiness and real-provider acceptance are distinct terminal states; W15/16 cannot claim the latter without real evidence.
+
+## 2. Verified predecessor and reusable seams
+
+- PR #292 merged, final reviewed head `fb00ac87c1b5560b4929499900deca3ae597cbd1`, actual merge/current main `1d44c494501b0f6c471a2f987616fb1f2b67e91c`. PR #268 stays separate (observed open at `9a5a00cd61effa4e28b82f830427440b23aba86c`).
+- W13 PR #291 has genuine upstream `delegate_task` with two observed leaf constructor/terminal calls; `run_wire_specialists` uses genuine SDK serialization over a mock `/chat/completions` HTTP transport. Preserve W01 scripted and W13 SDK_MOCK_ONLY defaults, schemas, policies and historical receipts. Their real model inference is unknown. Do not promote a mock receipt.
+- Exact Hermes source commit `345cd2b057a452236de401d3534b8502a7465e8d`, release v0.21.3/tag v2026.9.14. Existing seam-file hashes in `delegated_specialists.py`. Approved profiles in `docs/hermes_runtime_security_profile.json` use CPython 3.12.3, specific patched/exported pyproject and uv.lock bytes and exact inventory; Windows and Linux entries exist. Current W13 pin environment was CPython 3.11.9 and different lock/inventory. `tool_free_stage_b.verify_runtime_profile` must actually pass for the real candidate; do not edit its verifier or misclassify mismatch. Reuse approved environment or reconstruct the already-approved source export in isolated scratch, with exact install evidence. No profile allowlist expansion or pin upgrade under this grant.
+- Historical accepted H1 #4 used `openai-codex` / `gpt-5.6-sol`. This is the preferred route to investigate, NOT a currently granted account/model/session or proof of current availability. Upstream pinned `agent/agent_init.py::_resolve_api_mode` maps `openai-codex` to `codex_responses`; `agent/agent_runtime_helpers.py` chooses `/responses` for that mode. W13's custom sentinel Chat Completions mock is not this route. Resolve the actual Codex Responses transport, child credential inheritance, API format, streaming/continuations, usage and failure semantics in the exact installed source before freezing. Do not force OAuth through Chat Completions or build a bespoke auth implementation. If the route is unavailable or requires a new credential boundary, report the exact incompatibility and alternative; no paid substitute or extra calls without Karl.
+- Existing native `runner.run_pinned_python_worker`, `DelegatedSpecialistsPolicy`, `delegated_specialists.verify_pin`, `run_hermes_delegated_specialists` ground/source/registry lineage and native `research_cooperation.assess_question`, `alpha_factory.build_research_episode`, `alpha_factory_registry` append/cold verification. Reuse their actual functions, not lookalikes. Existing B4 `nine_role_coordination` and W14A evaluation tool remain sovereign for their respective uses. Preserve existing result/receipt compatibility, including old release identity checks and historical replay on correct original release.
+- W14A: Spec Kit actually installed/run; TE disabled, claimed actual usage always inconclusive without independent source; SkillOpt mock harmful candidate rejected; no hybrid byte gain; no runtime isolation proven. Do not reopen optimization or mount mcpfs.
+
+## 3. Authorization, risk and autonomy
+
+Implementation/report/export: authorized only by Karl sending the execution grant. Default draft track RUNTIME, risk 3, for bounded provider-capable software through existing approved native route/credential-owner interface, with offline/synthetic verification. Software may implement the read-only inference adapter and egress controls; actual external inference remains physically disabled until the distinct operational grant. Isolated approved-profile reconstruction and public source/dependency audit retrieval, normal git/CI only; no changes to repository production dependencies or lock files. No actual credential read/load/create/refresh, login, new auth client or secret handling implementation under this RUNTIME authority; no direct API key or OAuth token passed through task/CLI/log/receipt. If the native governance classifier or preflight finds new credential/auth handling is necessary, stop before implementation of that boundary, present the smallest PROTECTED amendment with exact scope, and obtain explicit owner grant plus separate independent certificate. Never evade this by renaming an auth operation. Existing credential-owning mechanism is a prerequisite, not permission to access it.
+
+No scheduler/daemon/background run, deployment/VPS, production database, wallet/account/venue authentication, signing/order/cancel, paper, trading strategy deployment, risk/OMS changes, Gate C, capital, Alpha discovery, qualification, active skill changes, auto-promotion, new provider spend or external LLM reviewer. Central protected boundary groups: credentials/secrets; authenticated clients; wallet/account behavior; order placement/cancel; execution gateway; paper engine; scheduler/bot loop; runtime/daemon (only one bounded dormant research adapter authorized); dashboard/deployment; dependency/lock changes (only isolated pre-existing approved-profile reconstruction allowed); external code copying (no vendoring); generated artifacts (never tracked). `docs/ai/codex/PROTECTED_PATHS.md` controls. No human approval by the bot. Karl alone merges.
+
+**CC autonomy:** resolve root causes and all predictable sibling issues within this outcome and path envelope; choose simplest sound architecture; use targeted refactors, repair tests, documentation, spec mappings and hash bindings; rerun focused checks as needed. Native `WP_DRAFTING_STANDARD.md` permits same-capability FAST/RUNTIME corrections within declared authority and size budget followed by deterministic spec/readiness rechecks. Explicit grant covers whitespace, nonsemantic wording, stale bindings, exact-path adjustment among permitted files and routine fixture/test corrections, in one batch, not a Karl round trip. Do not weaken requirements or make protected semantic changes. Keep the normative authority and objectives unchanged. CC must not self-certify if PROTECTED. Escalate only a genuine out-of-envelope change, new authority, missing profile/route/rights that cannot be resolved safely, or an independently required certificate. Do not stop on an ordinary failing test; debug it.
+
+## 4. Scope envelope and native preflight
+
+One L package, up to 22 tracked paths, no XL. Candidate paths are in `wp_spec.json`; they are a **pre-freeze proposal**, not yet a live exact-path certificate. Use the existing files wherever simpler; optional path alternatives below are authorized for preflight selection, not blanket permission to edit a subtree. Before any product edit, inspect git guards, module imports and effect call graph, select exact required == allowed set from the envelope, and generate the actual canonical prompt/spec in `docs/wp_specs/S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE/`. Keep scope exact in the final spec; no silent scope changes. If same-capability correction inside the envelope later becomes necessary, reconcile the pair, test/hash references, native readiness and evidence in the same PR. Do not edit historical specs, general governance, CI or dependency locks.
+
+Required governance/status paths: `docs/project_status.md`, `docs/repo_truth_index.md`, `docs/deferred_items_log.md`, `docs/status_entries/S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE.md`, the two current WP spec files. Native contract: `docs/hermes_delegated_specialists_contract.md`. Proposed new focused implementation: `src/research_runtime/hermes_controlled_runtime/provider_specialists.py`, `tools/alpha/run_hermes_provider_specialists.py`, `tests/research_runtime/hermes_controlled_runtime/test_provider_specialists.py`, `tests/tools/alpha/test_hermes_provider_specialists.py`. Optional in-scope alternatives/adjacent compatibility paths only when preflight proves need: `src/research_runtime/hermes_controlled_runtime/delegated_specialists.py`, `policy.py`, `runner.py`, `response_capture.py`, `__init__.py` in that same package; `tools/alpha/run_hermes_delegated_specialists.py`; `tests/research_runtime/hermes_controlled_runtime/test_delegated_specialists.py`, `tests/tools/alpha/test_hermes_delegated_specialists.py`; `tests/tools/alpha/test_evaluate_adaptive_workflow.py` only for a true adjacent compatibility assertion; `docs/hermes_provider_specialists_contract.md` instead of duplicating the existing contract. A newly identified exact historical guard outside the listed alternatives may be included only if a repo-governed same-capability mechanical compatibility correction is explicitly within Karl's grant, contains no other behavior, is listed before freeze, and does not enter a protected group; otherwise escalate once with the complete minimal set. Do not alter the original 36 capability matrix or mark any row accepted. Candidate path list is not a reason to create redundant code. Preserve prior tool hashes whenever possible.
+
+Hard merge gate: read startup first, discover skills and execute the sequence below. `git fetch origin --prune`; confirm clean local main; `git checkout main`; `git pull --ff-only origin main`; `git rev-parse HEAD`; `git log -1 --oneline`; `git status --short --branch`. Verify main contains the accepted #292 head and actual merge; no conflicting newer merge, existing W14B branch/PR or conflicting completed WP. Do not touch #268. Use clean dedicated worktree from merged main. Bind exact predecessor and inspect actual base-owned CI plan. No working on main.
+
+Context budget: read startup files and current WP/status/deferred/contract; inspect exact seams in §2 and native validators, actual pin source and profile, tests and guard hits. Search only targeted `verify_runtime_profile`, `delegate_task`, `codex_responses`, `PROMPT_SHA256`, `wire_profile_status`, W13 status/deferred IDs, old operator code identity, and historical file-path checks. Read unrelated subsystems only if needed to prove no effect; never read secrets, personal histories, auth stores, trading credentials or production account state. No broad repeated research or full repo recitation.
+
+Before freezing, run executable micro-probes (offline): exact profile verification with approved candidate or documented missing prerequisites; import the real pinned transport/delegation route and observe SDK requests on mock HTTP; inspect actual effective child tools, retries and error behavior; run native append/verify on existing safe fixture; check historical test guard dependencies. Resolve shape/serialization assumptions and all known failure classes before product code. Make compatibility/impossibility table (profile, provider/API mode, child lifecycle, custody, advisory append, security, guard scope). Native readiness must pass before implementation; run plain `git diff --check` on staged/frozen bytes before first freeze, `git diff --cached --check` when applicable, no whitespace/config overrides. LF-only UTF-8 no trailing spaces; search exact hash consumers. Run exact native scope helper on final diff. If draft candidate is not compatible, correct it within the authorized envelope instead of blindly executing or asking Karl about routine matters. If existing governance requires independent certificate, publish exact pair and request one separate Side27 certification, no self-approval.
+
+## 5. Mandatory startup and execution discipline
+
+Read `AGENTS.md` (and applicable nested rules), `AI_CODING_AGENT_START_HERE.md`, `CLAUDE_START_HERE.md`, `docs/project_status.md`, `docs/repo_truth_index.md`, `docs/deferred_items_log.md`, `docs/ai/codex/README.md`, `WP_EXECUTION_STATE_MACHINE.md` (under docs/ai/codex), relevant drafting/spec/validation/protected paths guidance. Discover actual skill sources/versions and invocation mechanisms. First actual skill invocation **Ponytail LITE**, then immediately **Spec Kit** pinned `902ee5facce8791560e8e5a5eafbe9dee37cd2ea` external lean projection, real plan/tasks/analyze once; no product repo initialization, extra branches, Git hooks or competing canonical spec. Use all mandatory and applicable skills in `02_SKILL_EXECUTION_PLAN.md` genuinely, including invocation evidence and 55-row ledger. Do not substitute a list for execution. If a skill has no tool invocation but installed source is available, read and apply its actionable instructions with concrete evidence, and disclose the mechanism. If unavailable or blocked, record actual prerequisite and manual alternative, no fictitious invocation. TE remains disabled, no plugin sidecalls, pruning or history capture. Keep active skill files unchanged. Avoid unnecessary repeated planning and full suite runs on unstable commits.
+
+## 6. Acceptance requirements (minimum complete)
+
+R001 — Profile and route readiness. Verify exact upstream pin/seams, actual approved profile and installed dependencies using native `verify_runtime_profile`; identify model/provider/API-mode route compatible with prior approved H1 mechanism and current terms/account eligibility, exact effective endpoint, SDK adapter, response/streaming and usage capabilities. Offline profile and route tests exercise the actual provider-specific wire shape, not only the old chat mock. Fail closed on mismatch; no profile refresh, credential or actual provider access here. Preserve W01/W13 defaults. An executable operator plan for exact release is required; if profile or eligible route cannot be qualified, return `PROFILE_OR_ROUTE_BLOCKED` and evidence rather than claiming ready.
+
+R002 — Genuine delegated role isolation. One host-initiated finite native delegate_task batch for A3/A4 per frozen case; distinct actual upstream children/session IDs and host-owned role/task identities. Freeze plan, source/rules/cutoff, role tasks, admissible corpus and independent evaluation rubric before inference. Capture the actual assembled model-facing request (including system/tool/context/history) at the real transport boundary. No cross-peer output, prior answer, outcome, shared writable memory, hidden history or parent synthesis before both first-pass terminal commitments. No ambient personal path/account/secret info in bytes leaving worker; neutral working/home paths, allowlisted fields and audited host/provider context, actual tests for canaries and leakage. Role-specific tools limited to needed read-only semantics; no external source tools in the first real campaign unless separately authorized. Prove independent inputs and commitment-before-reveal, not access isolation from file counts or model self-report. No claim of independent model weights or hidden chain-of-thought access. A failure of either role is recorded; no partial positive acceptance.
+
+R003 — Bounded provider transport and custody. Use actual pinned provider client/route, not a scripted reply dressed as real. Design atomic shared pre-send admission across children and every internal retry/redirect/refresh/continuation path. Explicit allowlist of route/method/model, task/phase, hard request and token/output/deadline/cost bounds, no redirects/proxies/fallback/unapproved auxiliary calls, no model-controlled credentials or endpoint. Choose smallest supported one-shot route; if Responses requires stream, bound streaming at transport and test complete termination, partial/oversize/disconnect/refusal. Mock/offline lane absolutely cannot reach real network. Real lane requires external one-use owner grant, exact approved profile and code/plan binding; deny absent/expired/replayed/mismatched grant before any outbound request. Durable attempt/admission record before send; ambiguous timeout/kill consumes attempt, no automatic retry or new batch. Count requests at actual transport, not SDK method entry or self-report. If a cost hard cap cannot be enforced for the selected paid route, do not send. Account/credential owner uses existing approved native mechanism only, no secret serialization, CLI/command-line secrets, auth headers, raw private paths, token harvesting or personal transcript reads. Keep any necessary raw sensitive transport data out of export; retain independently verifiable sanitized admissible request/response evidence, exact evidence grade and stated limitations. Actual run must have no trading, account mutation, market writes or execution effects.
+
+R004 — Independent evidence and useful reasoning. Predeclare at least one rights-cleared closed historical or synthetic-but-non-scripted reasoning case with a small source corpus, a hidden objective rubric and both corroborating and contradictory evidence; no known answer in prompts and no outcome leakage. Independent Side27 selects/commits rubric or receives owner-held commitment before authorized provider calls; CC cannot tune on the holdout. Reuse accepted W13 ground/source lineage and native citation/claim validator; evaluate source scope, quote exactness, support/contradiction, reasoning quality, uncertainty and meaningful falsification, not just valid JSON. Capture actual provider request/response IDs when emitted, host timing, response usage and model/route observed; no invented zero, no estimate presented as actual, no provider provenance from self-labelled hashes. Where provider provenance is independently unobservable, classify UNKNOWN/INCONCLUSIVE; no real acceptance. Cost/quota/cache metrics truthful, using existing provider accounting if observable; distinguish subscription included price from quota or unknown marginal cost. Record latency, completion/refusal, output quality and resource use. Numeric probabilities only if truly produced and admissible under native contract; do not invent or widen WP170. Technical acceptance requires both distinct genuine outputs, grounded useful content and independent assessment; actual Alpha/edge/profit remains unknown. Offline fixture cases exercise same production path, with distinct evidence classes and zero real calls.
+
+R005 — Native advisory integration. Real-provider candidate result flows through existing source grounding, `research_cooperation.assess_question`, advisory `AlphaFactoryRegistry` build/append/cold-read seam and exact source/role/receipt lineage in isolated scratch seeded with allowed existing candidate/family. No new canonical registry/schema, strategy authority, economic promotion or active memory/skill adoption. Append at most one appropriate advisory episode only after both commitments, source/citation validation, exact complete layout, lineage, unconsumed binding and native safety gates pass; if refused/inconclusive before append, assert zero row/head changes. Separate native post-commit/unsealed error from pre-commit refusal and never retry an ambiguous append. Cold verify from witnessed bytes without inference or append; same grant cannot be reused. Preserve W01/W13 v1/v2 semantics and historical replay; distinct new real/provider-mock evidence identities; no mock promotion. Native B4 consumption linkage candidate documented and actually exercised when existing compatible seam can be reused within scope; otherwise list exact dependency for W15/16, no fake integration or widening of B4 contracts. The rest of the nine-role pipeline and all 36 commitments retain existing statuses.
+
+R006 — Evidence and optimization boundary. Capture truthful provider usage in a sealed exact-release evidence appendix suitable for future W14A paired cost evaluation and A8/A9 learning intake. Do not recommend TE from one case or from self-labelled usage; leave disabled, real-model SkillOpt and runtime context optimizer deferred. Reuse verified W14A decision semantics; any future optimizer comparison must be predeclared, independently evidenced and no-regression, no new paid calls for this WP. Include native producer/consumer/effect chain, per-role outcomes and timings, resource overhead, unresolved data rights/profile/route/host/capability constraints. Map R3-05 and R3-05-CITATIONS to actual witnesses and leave owner acceptance pending. R3-01/R3-01-SOURCE_ARCHIVE and R3-11 are explicit next evidence candidates, not claimed adopted; do not add ForecastBot/provider calls merely to fill counts. All 36 matrix rows unchanged, PR #268 untouched. INTEGRATION_DELTA_REVIEW and ADOPT LOOP required.
+
+R007 — Ready-to-run handoff and validation. Deliver exact-head software evidence, safe operator command and separately grantable plan (see `03_PROVIDER_ACCEPTANCE_GRANT.md`), explicit refusal when no grant, profile mismatch or budget cannot be enforced. No real call in normal tests, CI or software execution. All named acceptance nodes mapped to actual effects, positive and adversarial tests, pinned profile/route proof and legacy compatibility. Independent Side27 must be able to cold verify sanitized evidence and reconstruct command/bindings without secrets. Software completion `SOFTWARE_READY_FOR_SEPARATE_PROVIDER_GRANT` only if all prerequisites for a real run apart from owner-controlled auth/grant are verified; otherwise `BLOCKED` with specific prerequisite, not a positive claim. Actual run result only after separate grant and independent review: `REAL_SPECIALIST_ACCEPTANCE_PASS`, `FAIL`, or `INCONCLUSIVE`. No W15/16 authorization or merge by CC.
+
+## 7. Minimum meaningful tests and failure handling
+
+Design tests before edits and actual failure-path probes before claiming success. Use parameterized same-cause variants, not one artificial test per sentence. Include: forged/relabelled/rehashed provider data; wrong route/API model; request/response mismatch; missing usage and partial stream; duplicated/late request, timeout, redirect, fallback/refresh/auxiliary route; denied grant, stale/replayed/altered grant/plan, concurrency/race and no second send; both genuine leaf identities, malicious peer markers, prior answer leakage, path/secret canaries; hidden tool/network access; changed/missing/extra/link/hardlink/reparse evidence, changed empty directory; wrong source/cutoff/quote/role; pre-append refusal vs append-unsealed; no duplicate registry row; old W01/W13 mock remains offline, old consumers and full-suite regressions. Test actual transport boundary and native effects, not just field presence or self-reported counters. Include a positive native pinned provider-specific mock path and a known bad path; do not let required positives silently skip. Use 4-8 targeted mutants or equivalent fault injection on critical checks, e.g. gate bypass, premature reveal, wrong role, false provider grade, duplicate send, pre-append check. Mutants must be killed by meaningful tests. Do not add general-purpose infrastructure just to satisfy test count.
+
+STOP if exact pin/profile cannot pass without unapproved refresh — wrong environment invalidates evidence. STOP if provider eligibility/API contract cannot be verified, new auth code or credentials required, or enforceable grant caps absent — no real send. STOP if model-visible bytes may leak personal paths/secret/peer data, if a request bypasses admission, if a native invalid-output no-echo test cannot run, or if refusal can append — unsafe effect. STOP if scope exceeds envelope, dependencies/locks must change, required certificate missing or security/validation cannot complete — do not weaken gates. Ordinary in-scope failures are debugging work, not human approval points. If one lane is genuinely blocked, complete independent safe work and report one consolidated blocker.
+
+## 8. Validation and delivery
+
+Use native drafting standard, spec standard, state machine and base-owned CI plan. Apply local-first validation: actual readiness on final candidate pair before implementation, focused affected tests while editing, all seven requirement mappings, actual pin positives (local approved profile if hosted pin unavailable), existing W13 and native registry/cooperation/affected B4/W14A regression nodes, one stable authoritative full suite per repo policy, actual security checks and generated artifact guard. Use one local broad/full suite or permitted equivalent exact-head hosted full suite as determined by actual track; do not duplicate merely for ceremony. Keep draft while changing source. Before Ready, plain `git diff --check BASE HEAD` rc 0, unmodified `tools/git/diff_scope_summary.py --base BASE --head HEAD --wp-spec ... --require-exact-scope --format json` rc 0; no diagnostic override, correct exact pair hash and status. Use `python -B tools/wp/wp_readiness_gate.py --wp ... --spec ... --repo-root . --check-diff --base BASE --head HEAD --format json` with actual paths and SHA; include required cert only if protected and genuinely independent. Run artifact guard, relevant lint and security scanners, exact-head final hosted CI once, verify all required jobs actual success; no stale head, draft-suppressed run or fake passing evidence. Infrastructure-only failures: affected job rerun where possible. Re-fetch live PR body, reconcile evidence mode and contradiction matrix, report exact commands. No unrelated optimization, no extra CI just for process aesthetics.
+
+Return `SIDE27_W14B_CC_REPORT_BACK.md` and `SIDE27_W14B_CC_EVIDENCE.zip` plus SHA-256 outside archive. Evidence: exact frozen pair and release SHA, actual pin/profile/route proof (sanitized), proposed grant and operator command, relevant logs, native receipts and cold verify, actual test and mutation/fault evidence, exact scope/CI/security, 55 skills + Spec Kit and actual invocations/inline evidence, known deferred items and one consolidated INTEGRATION_DELTA_REVIEW. No private data/auth headers; if sanitization prevents re-verification explicitly state this. All mandatory checks must pass; do not self-declare merge approval. Stable status fragment not self-referential. Existing historical archived proofs retained; no redundant huge exports.
+
+## 9. Successor and ADOPT LOOP
+
+KEEP native pinned delegation, typed role DAG and source/registry custody; CONNECT an eligible genuine provider route and verified usage; ADAPT minimal role isolation at actual transport and learning evidence; DEFER TE activation/SkillOpt real optimization/mcpfs, other provider rights and W15/16 integration until evidence; REJECT mock relabelling, new generic coordinator, auth shortcuts and automatic promotion. W15/16 combines nine role/native capabilities and 36 commitments, rights/PIT, real host/risk/OMS/Control Center acceptance, separate PR #268 lane reconciliation and independent full system review. Alpha discovery/economic qualification and live gates remain separate. This WP does not guarantee provider acceptance or future profitability.
+
+# Mandatory actual skills workflow — W14B and every follow-up
+
+Mandatory repository startup and skill discovery first. The first actual skill invocation is `ponytail` LITE. Immediately afterward run the existing isolated pinned Spec Kit `902ee5facce8791560e8e5a5eafbe9dee37cd2ea` in an external scratch projection of the native WP, using actual plan/tasks/analyze with no competing authority. Then use the mandatory skills in their natural phases, before code/final review as relevant. Run `wp-predraft-inspector`, `wp-minimum-test-plan`, `wp-one-shot-review`, `wp-readiness-preflight`, `prompt-optimizer`, `pr-evidence-reconcile`, `verification-before-completion`, `session-handoff-compact`, `doc-coauthoring` and the Ponytail family genuinely. Invoke the installed skill mechanism if available; where no separate mechanism exists, actually read/apply its source instructions and record concrete output. Do not report INLINE_APPLIED merely because the WP mentions its name. Do not perform unauthorized external reviewer calls, installs, scans or other actions to meet a numerical quota. Actual application and useful results matter, not how many tokens the ledger consumes. One compact ledger in the final archive: skill name, discovered source/version or hash, timestamp/phase/order, disposition, actual invocation/action, produced evidence/outcome, reason for non-use. Evidence from tools/commands and observed effects, not fabricated logs. `INVOKED`, `INLINE_APPLIED`, `NOT_APPLICABLE`, `UNAVAILABLE`, `BLOCKED_BY_AUTHORITY`, `SOURCE_READ_ONLY` (not sufficient for an applicable mandatory skill). Document actual tool availability; use manual equivalent where necessary; disclose engine vs skill source separately. Spec Kit is an additional 56th row, not part of the 55. TokenEconomizer remains disabled until independently validated.
+
+| # | Skill | Expected phase and concrete application |
+|---:|---|---|
+| 1 | wp-predraft-inspector | Startup: exact merged base, native API/profile and guard blast radius; no blind scope. |
+| 2 | wp-minimum-test-plan | Planning: effect-based positives, variants and bounded failure cases. |
+| 3 | wp-one-shot-review | Pre-freeze: all seven requirements, dependencies, authority and impossible cases. |
+| 4 | wp-readiness-preflight | Native exact prompt/spec/readiness and scope gate; final recheck. |
+| 5 | prompt-optimizer | Minimum-complete instructions, remove repeated ceremony, preserve mandatory checks. |
+| 6 | session-handoff-compact | Final: exact release, evidence, one consolidated blocker or next action. |
+| 7 | pr-evidence-reconcile | Re-fetch actual posted PR/head and CI; compare evidence surfaces. |
+| 8 | verification-before-completion | Fresh final command/results, refusal effects and exact-head gate truth. |
+| 9 | doc-coauthoring | Accurate contract/status/grant and report, stable non-self-referential fragment. |
+| 10 | ponytail | FIRST actual skill LITE; reuse, minimize, remove unnecessary layers. |
+| 11 | ponytail-audit | Trace native child -> transport -> source/registry -> consumer; eliminate duplicate paths. |
+| 12 | ponytail-debt | Document unresolved profile/route/rights/real-provider/optimization limits once. |
+| 13 | ponytail-gain | Actual latency/tokens/overhead where observed; no imaginary economic benefit. |
+| 14 | ponytail-help | Select correct LITE/family usage from actual installed instructions. |
+| 15 | ponytail-review | Review stable diff for simplicity, authority, defects and sibling issues. |
+| 16 | code-simplifier | Reuse native verifiers and transport hooks; no generic new framework. |
+| 17 | modern-python | Existing supported Python floors, typing, safe lifecycle/error patterns. |
+| 18 | post-patch-validation | Reproduce, repair, test effect and adjacent regressions after changes. |
+| 19 | systematic-debugging | Root cause of profile/route/transport/test failures; autonomous within scope. |
+| 20 | property-based-testing | Parameterized identity, grants, bounds, layouts, forbidden fields. |
+| 21 | mutation-testing | Critical admission, isolation, grade and append guard mutants; actual results. |
+| 22 | find-bugs | Whole changed producer-consumer chain, race and retry defects. |
+| 23 | fp-check | Distinguish actual defects, known scanner false positives, environment failures. |
+| 24 | sharp-edges | Unknown usage, partial response, timeout, paths, disclosure, aliasing. |
+| 25 | variant-analysis | Consistent rehash/relabel, bypass variants and same-cause sibling checks. |
+| 26 | differential-review | Exact base/head scope, legacy API/receipt compatibility. |
+| 27 | canonical-evidence-audit | Exact pin, host custody, manifest, commitments, cold native verification. |
+| 28 | spec-to-code-compliance | R001–R007 mapped to real code, tests and effects; no false grade. |
+| 29 | hermes-alpha-reuse-check | Existing Hermes/H1/W13/Alpha grounding and registry; no duplicate orchestration. |
+| 30 | cpw-migration-parity-review | Only if actual CPW migration involved; normally not applicable. |
+| 31 | financial-invariant-check | USD 0 capital/order effects, spending/quota bounds, no economic claims. |
+| 32 | dimensional-analysis | Actual vs estimated tokens, cache, cost, latency and denominator. |
+| 33 | runtime-authority-boundary-review | Real grant, secret custody, protected boundaries, no scheduler/trade. |
+| 34 | codeql | Run permitted installed scanner where applicable; otherwise record availability/manual review. |
+| 35 | gha-security-review | Base CI plan and exact-head checks; no workflow edits or gate suppression. |
+| 36 | insecure-defaults | Explicit disabled default, no fallback/ambient auth, fail-closed admission. |
+| 37 | sarif-parsing | Actual SARIF only; not applicable if none produced. |
+| 38 | second-opinion | Independent Side27 assessment; no unapproved external paid reviewer. |
+| 39 | secret-serialization | No secret data or headers in model input, stdout, evidence, receipts or repo. |
+| 40 | security-review | Route, egress, credential separation, data rights, worker lifecycle and adversarial probes. |
+| 41 | semgrep | Installed permitted scanner or documented limitation/manual source analysis. |
+| 42 | supply-chain-risk-auditor | Exact approved profile/source/inventory/license, isolated installs, no new production dependencies. |
+| 43 | trailmark | Actual or manual call/effect trace and release provenance. |
+| 44 | apple-design | Normally N/A: no UI design change. |
+| 45 | awesome-design | Normally N/A: no brand/UI change. |
+| 46 | design-taste-frontend | Normally N/A: no visual UI work. |
+| 47 | frontend-design | Normally N/A: no frontend change. |
+| 48 | high-end-visual-design | Normally N/A: no visual work. |
+| 49 | image-to-code | Normally N/A: no image conversion. |
+| 50 | impeccable | Normally N/A: no visual redesign. |
+| 51 | playwright-cli | Normally N/A: no browser path or deployed host. |
+| 52 | redesign-existing-projects | Normally N/A: no redesign. |
+| 53 | ui-data-truth-check | Review grade/authority projection if affected; no cockpit change. |
+| 54 | vercel-react-best-practices | Normally N/A: no React changes. |
+| 55 | web-design-guidelines | Normally N/A: no UI work. |
+
+No repeated broad research. CC owns routine edits and validation to completion, with one consolidated independent review. Side27 has no actual project-local skill mechanism exposed; manual equivalents and live repository review are disclosed in the package notes, not claimed as actual invocations.
+
+# Separate operational gate — not authorized by the software WP
+
+CC must return one complete, exact operator proposal with the software report. Do not ask Karl to fill in engineering details that CC can verify offline. Do not run any actual inference or credential/account operation merely because the software WP was authorized. This document is a proposed grant template, not a grant.
+
+Preferred initial campaign: one small, rights-cleared frozen reasoning case, two genuine Hermes leaf specialists, A3/A4, one host-initiated delegation batch. Use the historical H1 `openai-codex` / `gpt-5.6-sol` subscription route only if the exact pin, approved profile, route, current model/account eligibility and applicable terms are independently confirmed. No API-key substitute, paid fallback or Firecrawl/network source lookup. If incompatible, provide one concrete supported alternative, actual cost/terms/budget implications and required new authority. Do not execute it until approved.
+
+## Complete before asking Karl for the grant
+
+| Binding | Required exact value |
+|---|---|
+| Release | Merged W14B SHA (or expressly independently accepted candidate SHA), code identity, frozen WP hashes |
+| Profile | Approved existing profile ID, Hermes commit, SDK/inventory hashes, actual native profile verification result |
+| Provider | Exact authorized provider, API mode, model, endpoint/host, credential-owner mechanism and evidence of eligibility; no secret values |
+| Case | Frozen case/corpus/source/rules/cutoff hash and rights basis; role/task plan hash; independently committed hidden rubric hash |
+| Calls | Proposed maximum 1 batch, 2 leaf inference sends total (1 per role), no parent calls, retry, redirect, refresh, fallback or extra auxiliary call. If the exact eligible route needs a different bound, CC must explain and seek explicit grant before any call. |
+| Limits | Pre-send input/context size, token/output cap per role and total, request/response bytes, wall deadline and host timeout, enforceable spend limit or confirmed included-subscription route with bounded quota; exact numeric values selected and evidenced by CC. Unknown spend is not a paid-route budget. |
+| Evidence | Exact external isolated scratch location, retention/privacy rules, sanitized independently verifiable evidence and permitted reviewer access |
+| Grant | Karl's explicit one-use authorization for the above exact proposal, issue/expiry, unique run ID, no retry/replacement after ambiguous send |
+| Credentials | Operator-controlled existing approved auth mechanism only; no secret read by CC until this distinct grant and then only the native authorized custody path; no secret shared in chat/PR/evidence |
+| Safety | USD 0 trading capital, 0 venue/account/order actions, no Alpha/qualification/paper/live, no product source mutations |
+
+CC supplies the exact command(s), dry preflight checks and expected terminal states after review. The command must refuse a missing/expired/consumed grant or mismatched release/profile/plan/case/route/budget before transport. A failed or inconclusive attempt consumes its grant. No automatic second run. Record actual attempted/sent/completed counts and unknowns separately. Independent Side27 review distinguishes `REAL_SPECIALIST_ACCEPTANCE_PASS`, `FAIL`, `INCONCLUSIVE`. A successful transport alone is not a reasoning-quality PASS. Only independently accepted evidence can close W14B operationally. The subsequent W15/16 gate remains separate.
+
+## Native preflight reconciliation (frozen by CC before product edits)
+- Profile: the approved Windows runtime profile was reconstructed offline from the approved pinned checkout plus the checksum-verified official CPython 3.12.3 build in an external isolated workspace; native `verify_runtime_profile` returns the approved Windows profile digest, no refresh, no lock or allowlist change. The approved Linux profile has no installed or probed environment.
+- Route: the historical H1 `openai-codex` route is not admissible under repo truth (`docs/hermes_real_provider_stage_b_contract.md`), so R001 returns `PROFILE_OR_ROUTE_BLOCKED` for it. The only approved real route is the official ChatGPT-plan OAuth route (`custom` / `codex_responses` / `https://api.openai.com/v1` / `POST /v1/responses`, stream true, store false). A genuine pinned `delegate_task` probe on mock HTTP proved each leaf sends exactly one such streamed request with allowed body keys.
+- Credential custody: delegated leaves inherit the parent client credential, so a real run needs a bridge from the PROTECTED OAuth custody path into the delegated worker. That is new credential handling, outside this RUNTIME authority. This WP implements no credential read, load or bridge; the real lane refuses before any worker launch and the software terminal state is `BLOCKED` on `PROTECTED_CREDENTIAL_BRIDGE_AMENDMENT_REQUIRED` until an owner-granted, independently certified PROTECTED amendment exists.
+- Paths: a new module under `src/research_runtime/hermes_controlled_runtime/` or tests under `tests/research_runtime/hermes_controlled_runtime/` would trip exact historical Hermes path guards outside the envelope, so the provider-route lane extends the existing allowlisted `delegated_specialists.py` and all tests live in `tests/tools/alpha/test_hermes_provider_specialists.py`. W01/W13 defaults and replay are preserved; the W13 operator code identity changes with the shared module and historical W13 receipts replay on their original release.
+- Pricing probe: the pinned post-response pricing lookup would issue an auxiliary metadata GET; the provider-route worker suppresses it with a counted refusal and records cost as UNKNOWN.
+- Authority / Non-Authority: bounded RUNTIME software only; no provider, account or credential use, no spend, no live, paper, Alpha discovery, scheduler, deployment, protected-path edit or merge.
+- Hard stops: the section 3 and operational-gate stop conditions apply unchanged; any need for credential handling stops before that boundary.
+- Successor boundary: `S10-CAP-FULL-INTEGRATION-ACCEPT-02` (W15/16) and any PROTECTED credential-bridge amendment are separately gated.
+- Report-back: `SIDE27_W14B_CC_REPORT_BACK.md` plus `SIDE27_W14B_CC_EVIDENCE.zip` with its SHA-256 outside the archive, for Side27 independent assessment.
+
+## Exact native scope (frozen)
+- src/research_runtime/hermes_controlled_runtime/delegated_specialists.py
+- tools/alpha/run_hermes_provider_specialists.py
+- tests/tools/alpha/test_hermes_provider_specialists.py
+- docs/hermes_delegated_specialists_contract.md
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/deferred_items_log.md
+- docs/status_entries/S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE.md
+- docs/wp_specs/S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE/wp_prompt.txt
+- docs/wp_specs/S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE/wp_spec.json
+
+## Exact test mapping (frozen)
+- R001 — python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hermes_provider_specialists.py::test_w14b_profile_and_route
+- R002 — python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hermes_provider_specialists.py::test_w14b_blind_specialist_commitments
+- R003 — python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hermes_provider_specialists.py::test_w14b_transport_and_grant_bounds
+- R004 — python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hermes_provider_specialists.py::test_w14b_provenance_and_quality
+- R005 — python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hermes_provider_specialists.py::test_w14b_native_advisory_integration
+- R006 — python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hermes_provider_specialists.py::test_w14b_evidence_and_authority
+- R007 — python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hermes_provider_specialists.py::test_w14b_release_and_replay
+
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|profile|provider_specialists|exact_verified_contract|REQUIRE|bounded_advisory_evidence_no_authority_escalation|requirements.r001|R001
+NR002|independence|provider_specialists|exact_verified_contract|REQUIRE|bounded_advisory_evidence_no_authority_escalation|requirements.r002|R002
+NR003|transport|provider_specialists|exact_verified_contract|REQUIRE|bounded_advisory_evidence_no_authority_escalation|requirements.r003|R003
+NR004|evidence|provider_specialists|exact_verified_contract|REQUIRE|bounded_advisory_evidence_no_authority_escalation|requirements.r004|R004
+NR005|advisory|provider_specialists|exact_verified_contract|REQUIRE|bounded_advisory_evidence_no_authority_escalation|requirements.r005|R005
+NR006|optimization|provider_specialists|exact_verified_contract|REQUIRE|bounded_advisory_evidence_no_authority_escalation|requirements.r006|R006
+NR007|validation|provider_specialists|exact_verified_contract|REQUIRE|bounded_advisory_evidence_no_authority_escalation|requirements.r007|R007
+END_NORMATIVE_RULE_MATRIX_V1
