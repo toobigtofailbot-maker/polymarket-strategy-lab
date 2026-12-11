@@ -351,6 +351,8 @@ def _write_once(path: Path, data: bytes) -> None:
 class _WireBoundary:
     """Worker-side SDK_MOCK_ONLY boundary: genuine SDK client -> atomic gate -> in-memory mock HTTP transport."""
 
+    base_url, deadline = SENTINEL_BASE_URL, WIRE_BOUNDS["deadline_seconds"]
+
     def __init__(self, request: dict, witness: dict, lock: threading.Lock):
         import contextvars
         import platform
@@ -368,7 +370,6 @@ class _WireBoundary:
         self.sent: dict[int, tuple[str, str]] = {}
         self.started = time.monotonic()
         self.sdk_expected, self.mode_expected, self.commitment_schema = PIN_SDK, WIRE_MODE, WIRE_COMMITMENT_SCHEMA
-        self.base_url, self.deadline = SENTINEL_BASE_URL, WIRE_BOUNDS["deadline_seconds"]
         # facts of the interpreter and SDK that actually run, not of any approved profile
         self.log: dict = {"mode": self.wire["mode"], "events": [], "attempts": [], "sdk_creates": 0, "sdk_clients": 0,
                           "runtime": {"python": platform.python_version(), "openai": openai.__version__,
@@ -497,6 +498,8 @@ class _ProviderBoundary(_WireBoundary):
     """Worker-side W14B boundary: the genuine pinned codex_responses path and SDK Responses client -> the same atomic
     gate -> an in-memory SSE mock transport. Only the approved route URL is admitted and nothing can reach it."""
 
+    base_url, deadline = PROVIDER_ROUTE["base_url"], PROVIDER_BOUNDS["deadline_seconds"]
+
     def __init__(self, request: dict, witness: dict, lock: threading.Lock):
         super().__init__(request, witness, lock)
         from openai.resources.responses import Responses
@@ -504,7 +507,6 @@ class _ProviderBoundary(_WireBoundary):
         self.completions, self.original_create = Responses, Responses.create
         self.sdk_expected, self.mode_expected = PROVIDER_SDK, PROVIDER_MODE
         self.commitment_schema = PROVIDER_COMMITMENT_SCHEMA
-        self.base_url, self.deadline = PROVIDER_ROUTE["base_url"], PROVIDER_BOUNDS["deadline_seconds"]
         self.canaries = list(request["provider"]["canaries"])
         self.log["privacy_canaries_checked"] = len(self.canaries)
 
