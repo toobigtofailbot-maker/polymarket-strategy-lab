@@ -7,6 +7,7 @@ HTTP call (token, JWKS, model catalogue, Responses SSE) is an in-memory fixture 
 non-loopback socket is denied. NO_PROVIDER_CALL: no credential, OAuth account or provider
 is used anywhere in this file.
 """
+import base64
 import copy
 import dataclasses
 import hashlib
@@ -16,6 +17,9 @@ import subprocess
 import sys
 import threading
 import os
+import secrets
+import shutil
+import time
 
 import pytest
 
@@ -33,6 +37,7 @@ LINEAGE = [dict(candidate_id=MENU[0]["candidate_id"], hermes_assessment_id="herm
                 context_sha256="5" * 64, active_policy_id="portfoliopolicy:sha256:" + "6" * 64)]
 NO_TRADE = json.dumps(dict(action="NO_TRADE", proof_level="SYNTHETIC_ONLY", information_cutoff_ns=T0,
                            produced_at_ns=T0, expires_at_ns=DEADLINE))
+LINUX_PROFILE = next(e["profile_id"].rsplit(":", 1)[1] for e in tf._profile_entries() if e["preimage"]["platform"] == "linux")
 ATTEST = dict(purchased_credits_disabled=True, model_visible_in_chatgpt=True, source="OPERATOR_ATTESTATION")
 SCOPES = sorted(op.REQUIRED_SCOPES)
 
@@ -1272,7 +1277,7 @@ def test_siwc_typed_initial_identity_and_phase_matrix():
             if admitted: assert validate(proposed) == proposed
             else:
                 with pytest.raises(h["SIWCBlocked"]): validate(proposed)
-        if operation in {"source-login","source-export","dispatch"}:
+        if operation in {"source-login","source-export","dispatch","specialist-dispatch"}:
             with pytest.raises(h["SIWCBlocked"]): validate(dict(value,refresh_allowed=True))
     with pytest.raises(h["SIWCBlocked"],match="^RECEIPT_INVALID$"):
         h["siwc_offline_receipt"](operation="dispatch",alias="synthetic-01",source_commit="a"*40,
@@ -1784,3 +1789,361 @@ def test_siwc_posix_missing_name_after_open_is_not_absence(monkeypatch):
                 with pytest.raises(h["SIWCBlocked"],match="^STORAGE_UNSAFE$"):
                     slot.read("export-pending.json")
             assert slot.read("export-pending.json") == b'{"synthetic":true}'
+
+
+# --------------------------------------------------------------------- S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01
+# Synthetic owner side shared with tests/tools/alpha: a real private POSIX slot and owner files, never a real credential.
+
+SPECIALIST_BOUNDS = dict(campaign_seconds=20, send_seconds=2, max_response_bytes=4096, max_sse_events=8)
+# The smallest worker the custody phase accepts: it drives reserve, forward and egress directly, without upstream.
+SPECIALIST_STUB = ("CUSTODY_BOUNDS, PROVIDER_URL, PROVIDER_BODY = %r, %r, {}\n" % (
+    SPECIALIST_BOUNDS, "https://" + op.API_HOST + op.RESPONSES_PATH) + '''
+import json, pathlib, socket, sys, threading
+def _worker(pin_root, request_path, custody):
+    request, out = json.loads(pathlib.Path(request_path).read_bytes()), []
+    evidence = pathlib.Path(request["wire"]["dir"])
+    for number, step in enumerate(request["steps"]):
+        try:
+            if step[0] == "send":
+                body = step[2].encode("utf-8")
+                custody.count(attempted=1, admitted=1)
+                custody.reserve(step[1], body)
+                status, data, code, request_id = custody.forward(step[1], body, {})
+                (evidence / ("response-%d" % number)).write_bytes(data)
+                if code is None: custody.count(completed=1)
+                out.append([status, len(data), code, request_id])
+            elif step[0] == "connect":
+                socket.create_connection((step[1], 443), 2)
+                out.append("CONNECTED")
+            elif step[0] == "egress":
+                out.append(custody.egress("socket.connect", (None, ("192.0.2.1", 443))))
+            elif step[0] == "hang":
+                threading.Event().wait(60)
+            elif step[0] == "raise":
+                raise RuntimeError("private detail")
+        except OSError as stop:
+            out.append(str(stop))
+    (evidence / "steps").write_text(json.dumps(out), encoding="utf-8")
+    return 0
+''').encode("utf-8")
+SPECIALIST_SENDS = (("send", 0, "a"), ("send", 1, "b"))
+SPECIALIST_OK = dict(status=200, chunks=["data: 1\n\n", "data: 2\n\n"])
+
+
+class SpecialistWorld:
+    """One owner with one synthetic slot under ``root``. ``release`` is (source commit, profile)."""
+
+    def __init__(self, root, *, pin, release, life=7200):
+        self.h, self.root, self.pin, self.release, self.files = siwc_helpers(), Path(root), Path(pin), release, 0
+        self.counter = self.root / "requests.log"  # every control-plane and generation request, even of a killed child
+        self.counter.write_text("", encoding="utf-8")
+        self.slot, self.host = self.make_slot("slot", life)
+        self.selection = self.select()
+
+    def open_slot(self, path=None):
+        target = str(path or self.slot)
+        return self.h["SIWCPosixSlot"](target, approved_root=str(self.root), excluded_roots=[])
+
+    def make_slot(self, name, life=7200):
+        path = self.root / name
+        path.mkdir(mode=0o700)
+        with self.open_slot(path) as slot:
+            self.h["siwc_prepare_host"](slot)
+            host = json.loads(slot.read("host_id.json"))["ext_agent_host_id"]
+            transfer = siwc_transfer_fixture(self.h)
+            transfer["source_validation"].update(source_commit=self.release[0])
+            transfer["credential"].update(expires_at=int(time.time()) + life, saved_at=int(time.time()) - 1)
+            self.secrets = [transfer["credential"][k] for k in ("access_token", "refresh_token", "id_token")]
+            self.h["siwc_import_transfer"](slot, json.dumps(transfer).encode(), dict(
+                siwc_binding(self.h), destination_host_id=host, expected_source_commit=self.release[0]),
+                source_profile="c" * 64, issuer=op.ISSUER, resource=op.RESOURCE, scopes=SCOPES)
+        return path, host
+
+    def put(self, value, name=None):
+        self.files += 1
+        name = name or f"owner-{self.files}.json"
+        with self.open_slot(self.root) as slot:
+            slot.publish(name, value if isinstance(value, bytes) else json.dumps(value).encode(), 65536)
+        return self.root / name
+
+    def select(self, slot=None, host=None, **change):
+        return self.put(dict(dict(schema_id="s10-hermes-specialist-selection-v1", salt=secrets.token_hex(32),
+                                  selected_client_id="synthetic-client", selected_subject="synthetic-subject",
+                                  destination_host_id=host or self.host, approved_storage_root=str(self.root),
+                                  credential_slot_path=str(slot or self.slot)), **change))
+
+    def plan(self, refresh=1, **change):
+        """A custody-level plan for the stub worker; the operator tests use ``plan_real`` instead."""
+        plan = dict.fromkeys(self.h["_SPECIALIST_PLAN_KEYS"], "x")
+        plan.update(schema_id="s10-hermes-specialist-plan-v1", mode=op.SPECIALIST_SYNTHETIC, nonce=secrets.token_hex(16),
+                    source_commit=self.release[0], runtime_profile_sha256=self.release[1],
+                    hermes_commit=tf.PINNED_HERMES_COMMIT, code_identity="code:sha256:stub",
+                    worker_sha256=hashlib.sha256(SPECIALIST_STUB).hexdigest(), route=dict(op.ROUTE), body={},
+                    url="https://" + op.API_HOST + op.RESPONSES_PATH, bounds=SPECIALIST_BOUNDS,
+                    selection_sha256=hashlib.sha256(self.selection.read_bytes()).hexdigest(),
+                    control_plane=dict(preflight=1, refresh=refresh, catalogue=1),
+                    generation=dict(campaigns=1, sends=2, sends_per_role=1), **change)
+        return self.h["siwc_bytes"](plan)
+
+    def record(self, plan, operation="preflight-only", **change):
+        now, key = time.time_ns(), hashlib.sha256(plan).hexdigest()[:32]
+        return self.put(dict(dict(
+            siwc_binding(self.h, operation), approved_storage_root=str(self.root), destination_host_id=self.host,
+            excluded_roots=[str(ROOT), str(self.pin)], expected_source_commit=self.release[0],
+            expected_runtime_profile_sha256=self.release[1],
+            refresh_allowed=operation == "preflight-only" and json.loads(plan)["control_plane"]["refresh"] == 1,
+            operation_alias=f"sp-{key}-{'p' if operation == 'preflight-only' else 'g'}", valid_from_ns=now - 10**9,
+            valid_until_ns=now + 8 * 10**11), **change))
+
+    def grant(self, plan, **change):
+        now, facts = time.time_ns(), json.loads(plan)
+        return self.put(dict(dict(
+            {k: facts[k] for k in ("code_identity", "source_commit", "runtime_profile_sha256")},
+            schema_id="s10-hermes-specialist-grant-v2", grant_id="grant-" + secrets.token_hex(4), approved_by="synthetic owner",
+            valid_from_ns=now - 10**9, valid_until_ns=now + 8 * 10**11, plan_sha256=hashlib.sha256(plan).hexdigest(),
+            rubric_commitment="sha256:" + "d" * 64, accepts_unknown_subscription_cost=True, max_campaigns=1), **change))
+
+    def owner_files(self, plan, **files):
+        """Fresh private files for one attempt; any of them can be replaced by the caller."""
+        return dict(dict(selection_path=self.selection, grant_path=files.get("grant_path") or self.grant(plan),
+                         preflight_record=files.get("preflight_record") or self.record(plan),
+                         specialist_record=files.get("specialist_record") or self.record(plan, "specialist-dispatch")), **files)
+
+    def mock(self, *specialist, **change):
+        return dict(dict(counter=str(self.counter), specialist=list(specialist) or [SPECIALIST_OK] * 2,
+                         models=dict(status=200, body=dict(models=[dict(slug=MODEL, visibility="list")]))), **change)
+
+    def counts(self):
+        """(refresh, catalogue, generation) requests that actually reached the in-memory provider."""
+        seen = self.counter.read_text(encoding="utf-8").split()
+        return tuple(seen.count(kind) for kind in ("refresh", "catalogue", "generation"))
+
+    def tree(self):
+        return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in self.slot.iterdir()}
+
+    def run(self, plan, *, steps=SPECIALIST_SENDS, mock=None, after_admit=None, after_preflight=None, worker=SPECIALIST_STUB,
+            **files):
+        """Custody-level campaign with the stub worker: (closed code or DONE, custody object, worker step results)."""
+        custody = op.SpecialistCustody(self.pin, plan=plan, worker_source=worker, code_identity="code:sha256:stub",
+                                       mode="mock", mock=mock or self.mock(), **self.owner_files(plan, **files))
+        self.files += 1
+        home = self.root / f"work-{self.files}"
+        (home / "evidence").mkdir(parents=True)
+        (home / "request.json").write_text(json.dumps(dict(wire=dict(dir=str(home / "evidence")), steps=steps)), encoding="utf-8")
+        env = {key: str(home) for key in ("HERMES_HOME", "HOME", "TEMP", "TMP", "TMPDIR")}
+        env.update(PATH=str(self.pin / ".venv" / "bin"), PYTHONDONTWRITEBYTECODE="1")
+        try:
+            custody.admit()
+            if after_admit: after_admit()
+            custody.preflight()
+            if after_preflight: after_preflight()
+            outcome = custody.launch("python", "worker", ["--worker", str(self.pin), str(home / "request.json")], env=env,
+                                     cwd=str(home), timeout_seconds=30)
+            code = custody.reason_code or ("DONE" if outcome.exit_code == 0 else "WORKER_FAILED")
+        except op.SpecialistRefused as stop:
+            code = str(stop)
+        results = home / "evidence" / "steps"
+        return code, custody, json.loads(results.read_text(encoding="utf-8")) if results.is_file() else None
+
+
+def specialist_fixture_hooks(monkeypatch, pin=None):
+    """Test-only: count every in-memory request in the child and allow a kill inside one. Verifies the pin once for real."""
+    handler = "def mock_handler(request):\n    host, path = request.url.host, request.url.path\n"
+    assert op._CHILD_SOURCE.count(handler) == 1
+    monkeypatch.setattr(op, "_CHILD_SOURCE", op._CHILD_SOURCE.replace(handler, handler + (
+        "    kind = {'/api/accounts/oauth/token':'refresh',C['models_path']:'catalogue',C['responses_path']:'generation'}.get(path)\n"
+        "    if kind and mock.get('counter'):\n"
+        "        with open(mock['counter'],'a') as log: log.write(kind+'\\n')\n"
+        "        if mock.get('crash') == kind: os._exit(9)\n")))
+    if pin is None:
+        return None
+    profile = tf.verify_runtime_profile(pin)
+    monkeypatch.setattr(tf, "verify_runtime_profile", lambda *a, **k: profile)
+    return profile
+
+
+def specialist_release(profile):
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    return commit, profile
+
+
+NO_GENERATION = dict.fromkeys(("attempted", "admitted", "reserved", "sent", "answered", "completed"), 0)
+NO_EFFECTS = dict(NO_GENERATION, preflight_children=0, credential_reads=0, refresh=0, catalogue=0)
+FULL_GENERATION = dict.fromkeys(NO_GENERATION, 2)
+
+
+def test_w14bc_protected_custody(monkeypatch, tmp_path):
+    h = siwc_helpers()
+    # One new operation: refresh-forbidden, receipt-free, Linux only, isolated from every other operation's records.
+    assert "specialist-dispatch" in h["_SIWC_OPERATIONS"] - h["_SIWC_RECEIPT_OPERATIONS"]
+    # The shared validator: exact plan, selection and grant, or one closed code. Pure, so it runs on every platform.
+    selection = dict(schema_id="s10-hermes-specialist-selection-v1", salt="1" * 64, selected_client_id="synthetic-client",
+                     selected_subject="synthetic-subject", destination_host_id="synthetic-destination",
+                     approved_storage_root="/private/siwc", credential_slot_path="/private/siwc/slot")
+    plan = dict(dict.fromkeys(h["_SPECIALIST_PLAN_KEYS"], "x"), schema_id="s10-hermes-specialist-plan-v1",
+                mode=op.SPECIALIST_SYNTHETIC, nonce="2" * 32, source_commit="a" * 40, runtime_profile_sha256="b" * 64,
+                worker_sha256="3" * 64, control_plane=dict(preflight=1, refresh=1, catalogue=1),
+                generation=dict(campaigns=1, sends=2, sends_per_role=1))
+    grant = dict(schema_id="s10-hermes-specialist-grant-v2", grant_id="grant-0001", approved_by="synthetic owner",
+                 valid_from_ns=T0, valid_until_ns=T0 + 800 * 10**9, code_identity="x", source_commit="a" * 40,
+                 runtime_profile_sha256="b" * 64, rubric_commitment="sha256:" + "d" * 64,
+                 accepts_unknown_subscription_cost=True, max_campaigns=1)
+
+    def documents(p=plan, s=selection, g=grant, *, rebind=True, now=T0 + 1, mode=op.SPECIALIST_SYNTHETIC, raw_plan=None):
+        s_raw = h["siwc_bytes"](s)
+        p_raw = raw_plan or h["siwc_bytes"](dict(p, selection_sha256=hashlib.sha256(s_raw).hexdigest()) if rebind else p)
+        g_raw = h["siwc_bytes"](dict(dict(plan_sha256=hashlib.sha256(p_raw).hexdigest()), **g))
+        return h["siwc_specialist_documents"](p_raw, s_raw, g_raw, now_ns=now, source_commit="a" * 40, profile="b" * 64,
+                                              mode=mode)
+    assert documents()[2]["max_campaigns"] == 1
+    pretty = json.dumps(dict(plan, selection_sha256=hashlib.sha256(h["siwc_bytes"](selection)).hexdigest())).encode()
+    for code, change in (
+            ("SPECIALIST_PLAN_INVALID", dict(p=dict(plan, extra=1))), ("SPECIALIST_PLAN_INVALID", dict(raw_plan=pretty)),
+            ("SPECIALIST_PLAN_INVALID", dict(mode=op.SPECIALIST_REAL)), ("SPECIALIST_PLAN_INVALID", dict(p=dict(plan, nonce="2"))),
+            ("SPECIALIST_PLAN_INVALID", dict(p=dict(plan, generation=dict(campaigns=1, sends=3, sends_per_role=1)))),
+            ("SPECIALIST_PLAN_INVALID", dict(p=dict(plan, control_plane=dict(preflight=1, refresh=True, catalogue=1)))),
+            ("SPECIALIST_PLAN_INVALID", dict(p=dict(plan, control_plane=dict(preflight=1, refresh=2, catalogue=1)))),
+            ("SPECIALIST_RELEASE_MISMATCH", dict(p=dict(plan, source_commit="c" * 40))),
+            ("SPECIALIST_RELEASE_MISMATCH", dict(p=dict(plan, runtime_profile_sha256="c" * 64))),
+            ("SPECIALIST_SELECTION_MISMATCH", dict(p=dict(plan, selection_sha256="4" * 64), rebind=False)),
+            ("SPECIALIST_SELECTION_INVALID", dict(s=dict(selection, salt="1" * 63))),
+            ("SPECIALIST_SELECTION_INVALID", dict(s=dict(selection, note="x"))),
+            ("STORAGE_UNSAFE", dict(s=dict(selection, credential_slot_path="/elsewhere/slot"))),
+            ("SPECIALIST_GRANT_INVALID", dict(g=dict(grant, max_campaigns=2))),
+            ("SPECIALIST_GRANT_INVALID", dict(g=dict(grant, max_campaigns=True))),
+            ("SPECIALIST_GRANT_INVALID", dict(g=dict(grant, accepts_unknown_subscription_cost=1))),
+            ("SPECIALIST_GRANT_INVALID", dict(g=dict(grant, valid_until_ns=T0 + 901 * 10**9))),
+            ("SPECIALIST_GRANT_INVALID", dict(g=dict(grant, rubric_commitment="d" * 64))),
+            ("SPECIALIST_GRANT_INVALID", dict(g=dict(grant, issued_by="Karl"))),
+            ("SPECIALIST_GRANT_EXPIRED", dict(now=T0 + 801 * 10**9)), ("SPECIALIST_GRANT_EXPIRED", dict(now=T0 - 1)),
+            ("SPECIALIST_GRANT_MISMATCH", dict(g=dict(grant, plan_sha256="0" * 64))),
+            ("SPECIALIST_GRANT_MISMATCH", dict(g=dict(grant, code_identity="y")))):
+        with pytest.raises(h["SIWCBlocked"], match=f"^{code}$"):
+            documents(**change)
+
+    # Journal names are admitted only with exact closed content; a fake slot is enough for the content rule.
+    key, sha = "5" * 32, "5" * 64
+    campaign = dict(schema_id="siwc-specialist-campaign", plan_sha256=sha, grant_sha256="6" * 64)
+    send = dict(schema_id="siwc-specialist-send", plan_sha256=sha, role=0, request_sha256="7" * 64)
+    terminal = dict(schema_id="siwc-specialist-terminal", plan_sha256=sha, outcome="COMPLETED", reserved=1, sent=1,
+                    answered=1, completed=1)
+
+    def journal(**records):
+        files = {f"specialist-{key}-{name.replace('_', '-')}.json": value for name, value in records.items()}
+
+        class Slot:
+            @staticmethod
+            def read(name, limit):
+                value = files[name]
+                return value if isinstance(value, bytes) else h["siwc_bytes"](value)
+        h["siwc_specialist_journal"](Slot, list(files))
+    journal(campaign=campaign)  # AMBIGUOUS campaigns stay consumed and do not block legacy phases
+    journal(campaign=campaign, send_0=send, terminal=terminal)
+    for records in (dict(send_0=send), dict(campaign=dict(campaign, note="x")), dict(campaign=b"{}"),
+                    dict(campaign=dict(campaign, plan_sha256="8" * 64)), dict(campaign=json.dumps(campaign).encode()),
+                    dict(campaign=campaign, send_1=send), dict(campaign=campaign, send_0=dict(send, role=False)),
+                    dict(campaign=campaign, terminal=terminal), dict(campaign=campaign, send_0=send,
+                                                                     terminal=dict(terminal, completed=2)),
+                    dict(campaign=campaign, send_0=send, terminal=dict(terminal, outcome="/private/path"))):
+        with pytest.raises(h["SIWCBlocked"], match="^SLOT_PENDING$"):
+            journal(**records)
+
+    # An absent platform, pin or file refuses with zero effects and no path in the answer.
+    files = dict.fromkeys(("selection_path", "grant_path", "preflight_record", "specialist_record"), "/absent/private.json")
+    custody = op.SpecialistCustody("/absent/pin", plan=b"{}", worker_source=b"", code_identity="x", **files)
+    with pytest.raises(op.SpecialistRefused) as refused:
+        custody.admit()
+    assert "absent" not in str(refused.value) + repr(custody) and custody.effects == NO_EFFECTS
+    with pytest.raises(op.SpecialistRefused, match="^SPECIALIST_ADMISSION_REQUIRED$"):
+        custody.preflight()
+    assert custody.launch("x", "x", ["", "", ""], env={}, cwd=".", timeout_seconds=1).exit_code == 1
+    assert custody.reason_code == "PLAN_ELIGIBILITY_STALE" and custody.effects == NO_EFFECTS
+    if sys.platform != "linux":
+        assert str(refused.value) == "PLATFORM_UNSUPPORTED"
+        return
+
+    # Real POSIX storage, no pin needed: unsafe owner files refuse in the host admission before anything else.
+    release = specialist_release(LINUX_PROFILE)
+    with monkeypatch.context() as patch, siwc_posix_root() as directory:
+        patch.setattr(op, "_specialist_release", lambda root: dict(source_commit=release[0], profile=release[1]))
+        world = SpecialistWorld(directory, pin=tmp_path, release=release)
+        plan_raw, before = world.plan(), world.tree()
+
+        def admit(**owner):
+            c = op.SpecialistCustody(world.pin, plan=plan_raw, worker_source=SPECIALIST_STUB, code_identity="code:sha256:stub",
+                                     mode="mock", mock={}, **world.owner_files(plan_raw, **owner))
+            try:
+                c.admit()
+            except op.SpecialistRefused as stop:
+                assert c.effects == NO_EFFECTS
+                return str(stop)
+            return "ADMITTED"
+        assert admit() == "ADMITTED"
+        loose, linked, symlink = (world.grant(plan_raw) for _ in range(3))
+        loose.chmod(0o640)
+        os.link(linked, world.root / "second-link.json")
+        (world.root / "alias.json").symlink_to(symlink)
+        inside = world.slot / "grant.json"
+        shutil.copy(symlink, inside)
+        unsafe = [loose, linked, world.root / "alias.json", inside, world.root / "missing.json", ROOT / "README.md"]
+        codes = {admit(grant_path=path) for path in unsafe}
+        assert codes <= {"STORAGE_UNSAFE", "RECORD_INVALID", "OPERATOR_BINDING_INVALID", "SPECIALIST_HOST_CHECK_FAILED"}, codes
+        inside.unlink()
+        assert world.tree() == before and world.counts() == (0, 0, 0)
+    pin = os.environ.get("POLYMARKET_HERMES_APPROVED_PIN_ROOT")
+    if not pin:
+        pytest.skip("approved-profile pin not set: the custody child positives need it")
+
+    # The child itself, on the exact approved profile, with the stub worker.
+    assert specialist_fixture_hooks(monkeypatch, pin) == LINUX_PROFILE
+    with siwc_posix_root() as directory:
+        world = SpecialistWorld(directory, pin=pin, release=release, life=60)
+        code, custody, steps = world.run(world.plan())
+        assert code == "DONE" and world.counts() == (1, 1, 2), (code, custody.effects)
+        assert custody.effects == dict(FULL_GENERATION, preflight_children=1, credential_reads=2, refresh=1, catalogue=1)
+        assert [s[:3] for s in steps] == [[200, 18, None]] * 2 and custody.eligibility["verdict"] == "SYNTHETIC_NOT_ELIGIBLE"
+        names = sorted(n[-13:] for n in world.tree() if n.startswith("specialist-"))
+        assert len(names) == 4 and all((world.slot / n).stat().st_mode & 0o777 == 0o600 for n in world.tree())
+        # Outside a held send window the child reaches nothing; a worker exception keeps honest counters.
+        code, custody, steps = world.run(world.plan(), steps=[("connect", op.API_HOST), ("egress",), ("connect", "127.0.0.1")])
+        assert steps == ["network denied", False, "network denied"] and code == "SPECIALIST_EGRESS_VIOLATION"
+        assert custody.effects["reserved"] == custody.effects["sent"] == 0
+        code, custody, _ = world.run(world.plan(), steps=[SPECIALIST_SENDS[0], ("raise",)])
+        assert code not in ("DONE", "private detail") and custody.effects["completed"] == 1 and custody.reason_code == code
+        # The bearer never comes back: raw or in any base64 alignment, an echoed token refuses the whole campaign.
+        token = json.loads((world.slot / "credential.json").read_bytes())["access_token"].encode()
+        for echo in (token, *(base64.b64encode(b"x" * n + token) for n in range(3)), base64.urlsafe_b64encode(token)):
+            code, _, _ = world.run(world.plan(), mock=world.mock(dict(status=200, chunks=[echo.decode()]), SPECIALIST_OK))
+            assert code == "SPECIALIST_BEARER_EXPOSED"
+            written = [p for work in world.root.glob("work-*") for p in work.rglob("*") if p.is_file()]
+            assert written and not [p for p in written if echo in p.read_bytes()]
+        leak = SPECIALIST_STUB.replace(b"raise RuntimeError(\"private detail\")", (
+            "frame = sys._getframe()\n"
+            "                while 'record' not in frame.f_locals: frame = frame.f_back\n"
+            "                token = frame.f_locals['record']['access_token']\n"
+            "                (evidence / 'leak').write_text(token); raise RuntimeError('private detail')").encode())
+        assert leak != SPECIALIST_STUB
+        leaky = world.h["siwc_bytes"](dict(json.loads(world.plan()), worker_sha256=hashlib.sha256(leak).hexdigest()))
+        code, _, _ = world.run(leaky, steps=[("raise",)], worker=leak)  # the last scan also covers a worker that dies
+        assert code == "SPECIALIST_BEARER_EXPOSED" and not list(world.root.glob("work-*/evidence/leak"))
+        # Private identity values in a request body refuse before the send record.
+        before = world.counts()
+        code, custody, _ = world.run(world.plan(), steps=[("send", 0, "for synthetic-subject")])
+        assert code != "DONE" and custody.effects["reserved"] == 0 and world.counts()[2] == before[2]
+        # A campaign past its bound is killed: consumed, AMBIGUOUS, counters UNKNOWN, slot still usable afterwards.
+        short = SPECIALIST_STUB.replace(b"'campaign_seconds': 20", b"'campaign_seconds': 3")
+        hung = world.plan()
+        hung = world.h["siwc_bytes"](dict(json.loads(hung), bounds=dict(SPECIALIST_BOUNDS, campaign_seconds=3),
+                                          worker_sha256=hashlib.sha256(short).hexdigest()))
+        code, custody, _ = world.run(hung, steps=[SPECIALIST_SENDS[0], ("hang",)], worker=short)
+        assert code == "SPECIALIST_CHILD_LOST" and set(custody.effects[k] for k in NO_GENERATION) == {"UNKNOWN"}
+        kinds = {n.split("-", 2)[2] for n in world.tree() if hashlib.sha256(hung).hexdigest()[:32] in n and n.startswith("spec")}
+        assert kinds == {"campaign.json", "send-0.json"}
+        # The legacy lanes are untouched: a separately authorized preflight works, the fixed dispatch stays its own journal.
+        def legacy(operation, alias):
+            record = world.record(world.plan(), operation, operation_alias=alias)
+            return op.OAuthPlanTransport(pin, world.slot, mode="mock", mock=world.mock(), operator_record_path=str(record))
+        report = legacy("preflight-only", "legacy-01").preflight()
+        assert report["status"] == "DONE" and not {"slot_observation", "control_requests", "credential_read"} & set(report)
+        assert legacy("dispatch", "legacy-02")._run_child("dispatch", {}, 60)["reason_code"] == "OPERATOR_BINDING_INVALID"
+        assert not {"used.json", "claim.json", "dispatch-used.json"} & set(world.tree())

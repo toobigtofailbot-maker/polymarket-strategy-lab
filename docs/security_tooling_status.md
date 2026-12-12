@@ -503,3 +503,11 @@ D004/D006/D007/D008 remain qualified as previously recorded. D005 OPEN;
 LIVE TRADING STATUS:DISABLED;real capital USD0;real orders0.
 No eighteenth path,dependency change,workflow/routing edit,production operation,
 real credential/OAuth/provider/account call,merge,deployment or trading authority.
+
+## S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01 security evidence
+
+- **Dependencies.** No dependency, lock, configuration, workflow, profile or allowlist changed. The pinned tests run on the already approved Linux profile in an isolated container without network.
+- **Semgrep.** CE 1.176.1 (official image, digest `7f1e1b6711ec37be9e66717ac155778c2dae06205521ef85c7886ac28864c14e`), network none, metrics off. Rule packs `p/python`, `p/security-audit` and `p/secrets` were fetched separately. Targets: the three changed source files plus the two child programs embedded in `oauth_plan_stage_b.py`, extracted so that they are scanned as Python. Result: 6 warnings, 0 parser errors, no suppression. The base version of the three files gives 1 warning.
+- **Triage by the implementer, not independent acceptance.** Three `exec` warnings run the module's own constant custody source in the host. One `exec` warning runs the delegation worker source in the child, after its digest was compared with the approved plan. The RSA key size and `urllib` warnings are existing, unchanged mock-only child code. Side27 reviews these.
+- **Not available locally.** CodeQL and gitleaks. The hosted required checks run gitleaks on the exact head; its result is in the PR body.
+- **Secrets.** Tests use synthetic values only. No real credential, slot or private file was read. LIVE DISABLED.
