@@ -19,6 +19,7 @@ import shutil
 import sys
 import threading
 import time
+import types
 
 import pytest
 
@@ -682,6 +683,15 @@ def test_w14bc_real_transport_boundary(custody_run, seeded, tmp_path, monkeypatc
         assert DS.provider_gate(**dict(gate, **change))[1] == code
     with pytest.raises(TypeError, match="CUSTODY_MODE_REQUIRED"):
         DS.CustodySpecialistsPolicy(DelegatedSpecialistsPolicy(), DS.PROVIDER_MODE)
+    # Only the SDK's own telemetry headers may follow a request to custody, which sets every other header itself.
+    boundary, seen = object.__new__(DS._CustodyBoundary), []
+    boundary.lock, boundary.answers, boundary.nonce = threading.Lock(), {}, nonce
+    boundary.custody = types.SimpleNamespace(
+        forward=lambda index, body, headers: (seen.append(headers), (200, _bytes(_stream(ANSWERS[0])), None, None))[1])
+    kept = {"user-agent": "sdk", "x-stainless-lang": "python"}
+    dropped = dict.fromkeys(("host", "authorization", "cookie", "openai-organization", "x-forwarded-host"), "other")
+    boundary.respond(0, {}, types.SimpleNamespace(content=b"{}", headers={**kept, **dropped}))
+    assert seen == [kept]
     policies = {OP._custody_policy(m).policy_id for m in DS.CUSTODY_LANES} | {OP.policy().policy_id}
     assert len(policies) == 3 and len({lane["prefix"] for lane in DS.CUSTODY_LANES.values()} | {DS.PROVIDER_WITNESS_PREFIX}) == 3
     _need_custody()
@@ -729,6 +739,12 @@ def test_w14bc_real_transport_boundary(custody_run, seeded, tmp_path, monkeypatc
         before = world.counts()[2]
         got, custody, _ = world.run(world.plan(), steps=(one[0], one[0]))
         assert got != "DONE" and custody.effects["reserved"] == 1 and world.counts()[2] == before + 1
+
+        # A request that carries a second authorization header dies at the pre-send check: reserved, never sent.
+        before = world.counts()[2]
+        got, custody, steps = world.run(world.plan(), steps=[(*one[0], {"authorization": "Bearer other"})])
+        assert steps[0][:3] == [None, 0, "PROVIDER_TRANSPORT_FAILED"] and world.counts()[2] == before, (got, steps)
+        assert (custody.effects["reserved"], custody.effects["sent"]) == (1, 0)
 
         # The real-mode egress window with a recorded resolver and connector: only the approved host on 443, only in a send.
         child, log = SIWC._CHILD_SOURCE, world.root / "egress.log"

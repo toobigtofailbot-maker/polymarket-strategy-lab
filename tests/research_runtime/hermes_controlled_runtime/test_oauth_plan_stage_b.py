@@ -1808,7 +1808,7 @@ def _worker(pin_root, request_path, custody):
                 body = step[2].encode("utf-8")
                 custody.count(attempted=1, admitted=1)
                 custody.reserve(step[1], body)
-                status, data, code, request_id = custody.forward(step[1], body, {})
+                status, data, code, request_id = custody.forward(step[1], body, step[3] if len(step) > 3 else {})
                 (evidence / ("response-%d" % number)).write_bytes(data)
                 if code is None: custody.count(completed=1)
                 out.append([status, len(data), code, request_id])
