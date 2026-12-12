@@ -2113,8 +2113,9 @@ def test_w14bc_protected_custody(monkeypatch, tmp_path):
         # The bearer never comes back: raw or in any base64 alignment, an echoed token refuses the whole campaign.
         token = json.loads((world.slot / "credential.json").read_bytes())["access_token"].encode()
         for echo in (token, *(base64.b64encode(b"x" * n + token) for n in range(3)), base64.urlsafe_b64encode(token)):
-            code, _, _ = world.run(world.plan(), mock=world.mock(dict(status=200, chunks=[echo.decode()]), SPECIALIST_OK))
+            code, _, steps = world.run(world.plan(), mock=world.mock(dict(status=200, chunks=[echo.decode()]), SPECIALIST_OK))
             assert code == "SPECIALIST_BEARER_EXPOSED"
+            assert steps[0][:3] == [200, 0, code]  # dropped in memory: the worker never receives the echoed bytes
             written = [p for work in world.root.glob("work-*") for p in work.rglob("*") if p.is_file()]
             assert written and not [p for p in written if echo in p.read_bytes()]
         leak = SPECIALIST_STUB.replace(b"raise RuntimeError(\"private detail\")", (
