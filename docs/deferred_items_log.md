@@ -1,5 +1,19 @@
 # Deferred Items Log
 
+## S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01 deferred items
+
+| ID | Issue | Status | Priority | Required closure | Evidence/containment |
+|---|---|---|---|---|---|
+| S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01-D001 | Closes S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE-D001 in software: the protected bridge from the OAuth custody into the delegated worker exists | IMPLEMENTED_PENDING_INDEPENDENT_REVIEW_AND_MERGE | P0 | Side27 review and Karl's merge decision | Synthetic credential only; the six R nodes and the focused mutants |
+| S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01-D002 | Target-host profile (carries S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE-D002). The approved Linux profile is now verified by the unmodified verifier in an isolated local container, not on a target host | OPEN_REAL_RUN_PREREQUISITE | P0 | A separate host grant and a native `verify_runtime_profile` match on that host | `run-real` refuses any other profile before effects |
+| S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01-D003 | Closed case and hidden rubric (carries S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE-D005) | OPEN_REAL_RUN_PREREQUISITE | P1 | Side27 commits a rights-cleared case and a rubric digest before any grant | The grant needs a `sha256:` rubric commitment; the real case has no answer field |
+| S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01-D004 | No provider-side token or money cap exists on this route (carries S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE-D007) | OPEN_OWNER_ACCEPTANCE | P0 | Karl accepts at most two included-plan requests with unknown subscription cost, in the grant | Request, byte, event and time caps are enforced locally; usage is checked after the response; cost `UNKNOWN` |
+| S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01-D005 | Real specialist acceptance | SEPARATELY_GATED | P0 | One owner-granted campaign on the merged release, then Side27 grades PASS, FAIL or INCONCLUSIVE | `verify-real` never grades above `CONSISTENT_AS_RECORDED` |
+| S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01-D006 | Hosted CI has no approved-profile pin, so the custody child positives run only locally on Linux | RECORDED_CI_LIMITATION | P1 | An approved pinned runtime in CI under a separate grant | The validators, host admission, parser, gate and operator checks run in hosted CI; the pinned parts skip with a stated reason |
+| S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01-D007 | A crash during the one optional refresh leaves the native pending mutation, which blocks the whole slot | RECORDED_NATIVE_BEHAVIOUR | P1 | Existing attended custody procedure; this WP adds no repair | Covered by the crash-during-refresh case; zero further requests |
+| S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01-D008 | The shutdown of a blocked TLS read at the 45 s send deadline is exercised only with the in-memory transport, because no test may open an external socket | RECORDED_TEST_LIMITATION | P2 | Observed behaviour of the first owner-granted run | Three independent bounds: per-read client timeout, deadline check on every chunk, 120 s campaign kill |
+| S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01-D009 | Both shared modules and the operator changed, so W13 and W14B code identities change. Historical receipts replay only on their original release | RECORDED_COMPATIBILITY | P2 | None; W01, W13 and W14B mock behaviour and tests are unchanged | W01/W13/W14B regression run |
+
 ## S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE deferred items
 
 | ID | Issue | Status | Priority | Required closure | Evidence/containment |

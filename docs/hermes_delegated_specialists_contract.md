@@ -204,17 +204,36 @@ Upstream accepts a `response.failed` or unterminated stream as a completed child
 
 The consumer chain is v2's, with its own prefixes (`hermesprovider*`). It produces one advisory `DATA_INSUFFICIENT` episode. Evidence class: `OFFLINE_NATIVE_DELEGATION_PROVIDER_ROUTE_MOCK_TEST_ONLY`; acceptance status: `PROVIDER_ROUTE_MOCK_ONLY_REAL_ACCEPTANCE_BLOCKED`.
 
-### 8.4 Real lane (separately gated, currently BLOCKED)
+### 8.4 Real lane
 
-`plan-real` writes the exact offline operator plan. It binds:
-- code identity, pin and profile digest, route, body and bounds;
-- case, grounding and source binding;
-- the credential custody statement.
+The stub described here by W14B (a grant check that always ended in `REAL_CREDENTIAL_BRIDGE_NOT_AUTHORIZED`) is replaced by the protected custody lane of section 9. The mock lane above is unchanged: it reads no credential and contacts no provider.
 
-`run-real` checks a one-use owner grant against that plan. An absent, malformed, expired, over-long, replayed or mismatched grant (plan, release, profile, route, budget), a missing Side27 rubric commitment or any secret-looking material refuses first. A valid grant is then durably consumed by a write-once attempt record, and the command refuses with `REAL_CREDENTIAL_BRIDGE_NOT_AUTHORIZED`.
+## 9. Protected custody lane (S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01)
 
-Delegated children inherit the parent's credential. A real run therefore needs a bridge from the PROTECTED OAuth custody path into the worker, and that bridge is new credential handling outside RUNTIME authority. The software terminal state is `BLOCKED` on `PROTECTED_CREDENTIAL_BRIDGE_AMENDMENT_REQUIRED`. Further limits:
-- No request body can bound output tokens on this route; the bound is applied after the response.
-- Subscription quota cost is unknown.
+The certified prompt `docs/wp_specs/S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01/wp_prompt.txt`, section 5A (C1 to C13), owns every number, name and order. This section explains how the code follows it.
 
-No path of this mode reads a credential, launches a real-lane worker or contacts a provider.
+### 9.1 Where things run
+
+- `run_custody_specialists` builds the same worker request as section 8 and hands the launch to a caller-supplied launcher. The launcher is `SpecialistCustody.launch` in `oauth_plan_stage_b.py`: it starts the pinned custody child, which runs the same `_worker` in-process while it holds the slot lock.
+- The worker gets three injected functions: `reserve`, `forward` and `egress`. The SDK client keeps a placeholder key and an in-memory transport. Only `forward` attaches the bearer, inside the custody module. `delegated_specialists.py` imports no custody, OAuth or credential module, and the operator imports it in one function used only by `plan_real` and `run_real`.
+- Order per role: atomic gate, `CUSTODY_BOUNDS`, durable one-use send record, forward, strict parse (`custody_response`), write-once response, commitment. The first material failure stops every send that is not yet reserved.
+- Modes `PROTECTED_CUSTODY_SYNTHETIC` and `PROTECTED_CUSTODY_REAL` have separate policy ids, witness, binding and receipt prefixes. The command line can only select the real mode; the synthetic mode needs a Python caller and an in-memory provider.
+
+### 9.2 Operator
+
+`tools/alpha/run_hermes_provider_specialists.py`, Linux target host only:
+
+1. `plan-real` freezes the case and the grounding, reads the private selection file only to bind its digest, and writes one canonical `operator_plan.json`. It prints the plan digest, KEY and the two derived aliases. The plan carries the outcome table: what each outcome consumes and whether the plan may run again.
+2. The owner issues, under the approved private storage root, the one-use grant and the two operator records for that plan.
+3. `run-real` re-derives the plan from the frozen inputs, checks registry lineage, then admits, preflights and runs one campaign. A refusal returns a stable code and honest counters, never a path, value or exception text. Nothing retries.
+4. `verify-real` is read-only and offline. Its best grade is `CONSISTENT_AS_RECORDED`.
+
+The real case schema is `s10-hermes-specialist-real-case-v1`: the W13 question fields without any scripted answer, plus `rights_statement` and `control_plane_refresh` (0 or 1).
+
+### 9.3 Limits that stay open
+
+- Origin is what the provider reported over the transport that custody recorded. It is not cryptographic proof, and a hostile owner account is outside the trust boundary.
+- No provider-side token or money cap exists on this route. Output usage is checked after the response; cost stays `UNKNOWN`.
+- Replay protection holds for one slot under the trusted-owner model. Cross-host replay is not claimed.
+- Raw responses (with opaque reasoning content) stay in protected local evidence; the receipt carries digests.
+- Software evidence is synthetic. Real specialist acceptance needs a separate owner grant and Side27's independent grading.

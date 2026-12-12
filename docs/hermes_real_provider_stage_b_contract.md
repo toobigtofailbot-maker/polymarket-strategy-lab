@@ -1,5 +1,16 @@
 # Hermes Real-Provider Stage B Contract (S10-HERMES-AUTO-02-REAL-01)
 
+## S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01 specialist campaign phase
+
+One new custody operation and child phase, `specialist-dispatch`, for the two delegated specialists of `docs/hermes_delegated_specialists_contract.md` section 9. The certified prompt of that WP, section 5A, is the single owner of its rules. The single-dispatch lane below is unchanged: its journal, methods and receipts are neither used by nor reachable from the new phase.
+
+- **Entry.** Only `SpecialistCustody` starts it: `admit` (host checks, no effects), `preflight` (the existing native preflight child, bound to the plan), `launch` (the specialist child). Linux only, refresh forbidden, no control-plane receipt.
+- **Binding.** The private selection, the grant and both operator records are checked by the same validators in the host and again in the child. The child also receives the plan digest, the digest of the operator-record bytes the host validated, and the grant expiry. It compares them with the bytes it just read before it opens the slot. Aliases `sp-KEY-p` and `sp-KEY-g` are reserved: any phase that reads such a record without that admission refuses with `SPECIALIST_BINDING_INVALID`.
+- **One use.** The native `preflight-used-sp-KEY-p.json` consumes the control-plane authorization. `specialist-KEY-{campaign,send-0,send-1,terminal}.json` consume the campaign and each role. `siwc_slot_usable` admits these names only with exact closed content. A campaign without a terminal record is AMBIGUOUS, stays consumed and does not block legacy phases.
+- **Bearer.** Read inside the child after admission, attached only to the final request object, never in argv, environment, spec, request, response, log or report. A response that echoes a token, raw or in any base64 alignment, is dropped in memory and never written. Before anything is returned, also after a failed worker, the child scans every evidence and request file the same way and deletes a file that matches. Either hit refuses with `SPECIALIST_BEARER_EXPOSED`. The returned report holds only counters, digests and closed codes.
+- **Egress.** All connections are denied except on the thread that holds a reserved send, and then only to the resolved approved host on port 443. TLS verification on, no environment proxy, no redirects, no retries.
+- **Counters.** Every refusal reports attempted, admitted, reserved, sent, answered and completed sends, credential reads, refresh and catalogue requests. A lost child reports `UNKNOWN`, never zero.
+
 ## S10-HERMES-SIWC-VM-01 protected software bridge
 
 The normative exact-byte package is `docs/wp_specs/S10-HERMES-SIWC-VM-01/`.

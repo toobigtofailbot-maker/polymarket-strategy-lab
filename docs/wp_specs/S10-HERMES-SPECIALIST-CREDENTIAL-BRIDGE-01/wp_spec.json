@@ -1,0 +1,445 @@
+{
+  "schema_id": "polymarket-work-package-spec",
+  "schema_version": "1.0.0",
+  "identity": {
+    "wp_id": "S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01",
+    "title": "W14B Protected Completion — genuine specialist credential integration and acceptance readiness",
+    "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
+    "package_class": "HERMES_SPECIALIST_PROTECTED_CREDENTIAL_BRIDGE",
+    "package_size_class": "L",
+    "risk_level": 4,
+    "base_branch": "main",
+    "suggested_branch": "claude/s10-hermes-specialist-credential-bridge-01",
+    "required_predecessor": {
+      "pr_number": 293,
+      "head_sha": "7b995e0af5cef2a4b63a4bd14a1b0fb31b2014a5",
+      "merge_sha": "3351ee600e1e10c83a54ca7912e3200df47d5ccb"
+    },
+    "objective": "Complete dormant protected software for one bounded genuine Hermes A3/A4 specialist campaign using existing approved OAuth custody, exact Linux profile, route and advisory consumers; synthetic implementation tests only. Independent operational grant and actual acceptance remain separate.",
+    "capital_at_risk_usd": 0,
+    "xl_explicit_authorization": false,
+    "xl_authorization_basis": null
+  },
+  "scope": {
+    "required_changed_files": [
+      "src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py",
+      "src/research_runtime/hermes_controlled_runtime/delegated_specialists.py",
+      "tools/alpha/run_hermes_provider_specialists.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py",
+      "tests/tools/alpha/test_hermes_provider_specialists.py",
+      "docs/hermes_real_provider_stage_b_contract.md",
+      "docs/hermes_delegated_specialists_contract.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/deferred_items_log.md",
+      "docs/security_tooling_status.md",
+      "docs/status_entries/S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01.md",
+      "docs/wp_specs/S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01/wp_prompt.txt",
+      "docs/wp_specs/S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01/wp_spec.json",
+      "docs/wp_specs/S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01/draftability_certificate.json"
+    ],
+    "allowed_changed_files": [
+      "src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py",
+      "src/research_runtime/hermes_controlled_runtime/delegated_specialists.py",
+      "tools/alpha/run_hermes_provider_specialists.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py",
+      "tests/tools/alpha/test_hermes_provider_specialists.py",
+      "docs/hermes_real_provider_stage_b_contract.md",
+      "docs/hermes_delegated_specialists_contract.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/deferred_items_log.md",
+      "docs/security_tooling_status.md",
+      "docs/status_entries/S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01.md",
+      "docs/wp_specs/S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01/wp_prompt.txt",
+      "docs/wp_specs/S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01/wp_spec.json",
+      "docs/wp_specs/S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01/draftability_certificate.json"
+    ],
+    "forbidden_prefixes": [
+      ".github/",
+      "config/",
+      "credentials/",
+      "secrets/",
+      "local_data/",
+      "src/execution_gateway/",
+      "src/risk_engine/",
+      "src/strategy_lifecycle/",
+      "src/execution_feasibility/",
+      "src/exploratory_gate_c/",
+      "src/paper_trading/",
+      "src/data_layer/",
+      "src/operator_cockpit_frontend/",
+      "tools/deployment/",
+      "tools/qualification/",
+      "docs/roadmaps/"
+    ],
+    "max_changed_files": 15,
+    "exact_scope_required": true,
+    "historical_compatibility_edits": [],
+    "rollback_surface": "Revert exact certified repo paths only; never delete or reset actual protected credential storage, journal/reservation, host or historical evidence. Real operation is separately gated.",
+    "mode_boundaries": [
+      {
+        "boundary": "workflow_governance",
+        "crossed": false
+      },
+      {
+        "boundary": "local_offline_tooling",
+        "crossed": true
+      },
+      {
+        "boundary": "canonical_evidence_policy",
+        "crossed": true
+      },
+      {
+        "boundary": "docs",
+        "crossed": true
+      },
+      {
+        "boundary": "tests",
+        "crossed": true
+      },
+      {
+        "boundary": "source_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "workflow_files",
+        "crossed": false
+      },
+      {
+        "boundary": "dependencies",
+        "crossed": false
+      },
+      {
+        "boundary": "network",
+        "crossed": false
+      },
+      {
+        "boundary": "credentials",
+        "crossed": true
+      },
+      {
+        "boundary": "scheduler",
+        "crossed": false
+      },
+      {
+        "boundary": "hermes_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "strategy",
+        "crossed": false
+      },
+      {
+        "boundary": "paper",
+        "crossed": false
+      },
+      {
+        "boundary": "execution",
+        "crossed": false
+      },
+      {
+        "boundary": "live",
+        "crossed": false
+      }
+    ]
+  },
+  "authority": {
+    "workflow_governance": false,
+    "local_offline_tooling": true,
+    "canonical_evidence_policy": true,
+    "docs": true,
+    "tests": true,
+    "source_runtime": true,
+    "workflow_files": false,
+    "dependencies": false,
+    "network": false,
+    "credentials": true,
+    "scheduler": false,
+    "hermes_runtime": true,
+    "strategy": false,
+    "paper": false,
+    "execution": false,
+    "live": false
+  },
+  "api_matrix": {
+    "applicable": true,
+    "reason": "Existing protected custody and bounded provider lane only.",
+    "items": [
+      {
+        "surface": "Existing OAuthPlanTransport and selected SIWC slot",
+        "before": "Fixed Stage B dispatch with one POST/journal and existing selected credential lifecycle.",
+        "after": "One additional Linux-only phase, specialist-dispatch: existing slot custody and lock, private selection and owner grant files, plan-derived operator aliases reusing the native preflight barrier, in-slot campaign journal, in-process delegation worker, at most one role-bound send per role (prompt section 5A C1 to C9).",
+        "change_authorized": true,
+        "compatibility_requirement": "Preserve existing Stage B one-attempt semantics, login/preflight/export/import APIs, protected Linux/Windows separation, no new credential store, no actual credential access during implementation.",
+        "authority": "OFFLINE_PROTECTED_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "Native delegated_specialists and W14B provider operator",
+        "before": "Genuine pinned Responses SSE mock; plan-real and blocked run-real stub; mock cold verifier.",
+        "after": "run-real performs native preflight and one protected campaign; verify-real is a read-only cold verifier; real case schema without answers. v1, v2 and v3 mock lanes unchanged (prompt section 5A C10 to C13).",
+        "change_authorized": true,
+        "compatibility_requirement": "Preserve W01/W13/v3 mock behavior and original-release historical receipts; no mock promotion, no operational authority.",
+        "authority": "OFFLINE_PROTECTED_SOFTWARE_ONLY"
+      }
+    ]
+  },
+  "semantic_fields": {
+    "applicable": true,
+    "reason": "Normative requirement rows in prompt section 5.",
+    "items": [
+      {
+        "path": "requirements.r001",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Reuse the selected-registration native Linux custody, safe slot and common child-held lock, operator binding, generation/retirement/pending barriers and canonical eligibility. Add only a distinct specialist campaign admission, not a new credential store or login/refresh system. No real credential use in implementation. Existing Stage B single-dispatch namespace and public methods retain semantics. Verify approved Linux profile in isolated synthetic environment, exact pin/SDK and route; mismatches refuse before credential read. Use the approved profile verifier, not an allowlist change. No bearer outside the protected child or its admitted transport. The exact seam is section 5A C1 to C3, and the native preflight barrier and slot observation are C4 to C6.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Reuse the selected-registration native Linux custody, safe slot and common child-held lock, operator binding, generation/retirement/pending barriers and canonical eligibility. Add only a distinct specialist campaign admission, not a new credential store or login/refresh system. No real credential use in implementation. Existing Stage B single-dispatch namespace and public methods retain semantics. Verify approved Linux profile in isolated synthetic environment, exact pin/SDK and route; mismatches refuse before credential read. Use the approved profile verifier, not an allowlist change. No bearer outside the protected child or its admitted transport. The exact seam is section 5A C1 to C3, and the native preflight barrier and slot observation are C4 to C6.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed sanitized code or honest advisory evidence grade; no authority escalation or secret echo.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r002",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Bind exact release, profile, selected private operator record, fresh witnessed eligibility, route, frozen case/corpus/cutoff/rights, both tasks, independent rubric commitment, usage envelope, expiry and unique campaign/grant. Require a trusted owner-controlled protected grant file, not merely an issued_by string. Under existing custody lock reserve the one-use campaign durably in its fixed protected namespace before generation; reserve each role send before transport. No arbitrary ledger-root replay, duplicate role, replacement, fallback or retry; ambiguous attempts remain consumed. Every missing, expired, changed or unauthorized binding refuses before effects. Keep one-use and legacy dispatch isolation. One plan binds both operator phases; each child admits only the record bytes the host validated, and no substituted or reissued record or grant can repeat a refresh, catalogue or generation request. Exact rules: section 5A C4 to C6.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Bind exact release, profile, selected private operator record, fresh witnessed eligibility, route, frozen case/corpus/cutoff/rights, both tasks, independent rubric commitment, usage envelope, expiry and unique campaign/grant. Require a trusted owner-controlled protected grant file, not merely an issued_by string. Under existing custody lock reserve the one-use campaign durably in its fixed protected namespace before generation; reserve each role send before transport. No arbitrary ledger-root replay, duplicate role, replacement, fallback or retry; ambiguous attempts remain consumed. Every missing, expired, changed or unauthorized binding refuses before effects. Keep one-use and legacy dispatch isolation. One plan binds both operator phases; each child admits only the record bytes the host validated, and no substituted or reissued record or grant can repeat a refresh, catalogue or generation request. Exact rules: section 5A C4 to C6.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed sanitized code or honest advisory evidence grade; no authority escalation or secret echo.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r003",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Execute one genuine pinned synchronous upstream delegate_task batch, two tool-free leaf children A3/A4 with host-observed identities. Use only existing official-plan route and actual SDK Responses streaming shape. Gate final post-SDK method/host/path/TLS/body/role/frozen task/caps before authenticated send. No parent model calls, extra tool/network calls, proxy, redirect, retries, refresh during inference, continuations or fallback; suppress pricing GET. Pre-send privacy, neutral roots, no credential/header/log leakage. Commit each exact first-pass request, admitted response and terminal child result before reveal. Distinct real and mock modes cannot promote one another. The exact boundary is section 5A C7 and C8.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Execute one genuine pinned synchronous upstream delegate_task batch, two tool-free leaf children A3/A4 with host-observed identities. Use only existing official-plan route and actual SDK Responses streaming shape. Gate final post-SDK method/host/path/TLS/body/role/frozen task/caps before authenticated send. No parent model calls, extra tool/network calls, proxy, redirect, retries, refresh during inference, continuations or fallback; suppress pricing GET. Pre-send privacy, neutral roots, no credential/header/log leakage. Commit each exact first-pass request, admitted response and terminal child result before reveal. Distinct real and mock modes cannot promote one another. The exact boundary is section 5A C7 and C8.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed sanitized code or honest advisory evidence grade; no authority escalation or secret echo.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r004",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Use exactly one campaign, at most two generation sends, one per role, no paid fallback. Keep canonical eligible included-plan attestation, purchased credits disabled, exact current model and terms; no account entitlement assumed. Enforce client-side size, event, deadline and transport caps before/use during capture; report output usage threshold post-response, not a provider quota. Unknown subscription marginal cost stays UNKNOWN. Reject missing or nonfinite usage, unexpected model, tool output, duplicate or failed/incomplete terminal, over-cap or unsafe response; no append. Persist attempted/admitted/sent/answered/completed counts with UNKNOWN for ambiguous effects. Real origin is provider-reported authenticated transport, not cryptographic model proof. The numeric bounds are section 5A C9 and the parser rules are C10.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Use exactly one campaign, at most two generation sends, one per role, no paid fallback. Keep canonical eligible included-plan attestation, purchased credits disabled, exact current model and terms; no account entitlement assumed. Enforce client-side size, event, deadline and transport caps before/use during capture; report output usage threshold post-response, not a provider quota. Unknown subscription marginal cost stays UNKNOWN. Reject missing or nonfinite usage, unexpected model, tool output, duplicate or failed/incomplete terminal, over-cap or unsafe response; no append. Persist attempted/admitted/sent/answered/completed counts with UNKNOWN for ambiguous effects. Real origin is provider-reported authenticated transport, not cryptographic model proof. The numeric bounds are section 5A C9 and the parser rules are C10.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed sanitized code or honest advisory evidence grade; no authority escalation or secret echo.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r005",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Real case path contains no scripted answers. Bind exact rights-cleared frozen grounding and native question/candidate/family lineage. Reuse native source verifier, assess_question, advisory episode builder and registry; at most one isolated advisory append after both validated blind commitments and native citation checks. No Alpha discovery, forecast/strategy promotion or economic claim. Cold verifier reconstructs exact real evidence, release, registry chain and commitments without credential/network access or reissuance; distinguish mock, real transport, quality and operational acceptance. Refusal/replay/tamper/append-unsealed have truthful effects and no second send. Historical W01/W13/W14B evidence and old-release replay remain valid. The case, receipt and verifier grades are section 5A C11 and C12.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Real case path contains no scripted answers. Bind exact rights-cleared frozen grounding and native question/candidate/family lineage. Reuse native source verifier, assess_question, advisory episode builder and registry; at most one isolated advisory append after both validated blind commitments and native citation checks. No Alpha discovery, forecast/strategy promotion or economic claim. Cold verifier reconstructs exact real evidence, release, registry chain and commitments without credential/network access or reissuance; distinguish mock, real transport, quality and operational acceptance. Refusal/replay/tamper/append-unsealed have truthful effects and no second send. Historical W01/W13/W14B evidence and old-release replay remain valid. The case, receipt and verifier grades are section 5A C11 and C12.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed sanitized code or honest advisory evidence grade; no authority escalation or secret echo.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r006",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Deliver exact operator plan, approved-profile proof or specific host prerequisite, current public route/terms findings, rights-cleared non-scripted case interface and rubric protocol, numeric enforceable client limits and explicit included-plan quota caveat. Generate a dry offline synthetic full-chain proof under actual native pinned Linux profile with zero real credentials/network; retain complete native positive and refusal trees and raw test/mutant evidence. After merge only, separate owner grant and independent rubric commitment allow actual finite run; real acceptance remains independent, not a software test or CC self-approval. No trading, scheduler, deployment, capability row promotion or TokenEconomizer/SkillOpt activation. The operator surface is section 5A C13, and the operator plan shows the outcome table of C4 so the owner knows what each failure consumes.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Deliver exact operator plan, approved-profile proof or specific host prerequisite, current public route/terms findings, rights-cleared non-scripted case interface and rubric protocol, numeric enforceable client limits and explicit included-plan quota caveat. Generate a dry offline synthetic full-chain proof under actual native pinned Linux profile with zero real credentials/network; retain complete native positive and refusal trees and raw test/mutant evidence. After merge only, separate owner grant and independent rubric commitment allow actual finite run; real acceptance remains independent, not a software test or CC self-approval. No trading, scheduler, deployment, capability row promotion or TokenEconomizer/SkillOpt activation. The operator surface is section 5A C13, and the operator plan shows the outcome table of C4 so the owner knows what each failure consumes.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed sanitized code or honest advisory evidence grade; no authority escalation or secret echo.",
+        "derivation_rule_id": null
+      }
+    ]
+  },
+  "identity_derivations": {
+    "applicable": false,
+    "reason": "Reuse native canonical identity and hashing; exact actual receipt/plan/custody bindings are proved by tests, not a new spec-level hash framework.",
+    "items": []
+  },
+  "state_transitions": {
+    "applicable": true,
+    "reason": "Canonical software authorization chain. Operational grant and acceptance are later external states described in prompt sections 8 and 9.",
+    "items": [
+      {
+        "from_state": "LOCAL_DRAFT",
+        "to_state": "DRAFTABILITY_PASS",
+        "condition": "Independent certificate over the exact raw prompt and spec bytes, and native readiness PASS. The implementation agent cannot issue it.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "DRAFTABILITY_PASS",
+        "to_state": "AUTHORIZED",
+        "condition": "Karl's software authorization, which is conditional on that certificate and readiness. It excludes real credentials, provider calls, hosts, spending and merge.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "AUTHORIZED",
+        "to_state": "IMPLEMENTED_LOCAL",
+        "condition": "Exactly 15 paths, R001 to R006 effect tests with pinned Linux synthetic positives, full local suite and security checks. No operational acceptance is implied.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      }
+    ]
+  },
+  "failure_precedence": {
+    "applicable": true,
+    "reason": "Unchanged native spec guard diagnostic order.",
+    "items": [
+      {
+        "condition_id": "file_unreadable",
+        "category": "FILE_READ_ERROR",
+        "priority": 10
+      },
+      {
+        "condition_id": "json_invalid",
+        "category": "JSON_PARSE_INVALID",
+        "priority": 20
+      },
+      {
+        "condition_id": "schema_unsupported",
+        "category": "SCHEMA_UNSUPPORTED",
+        "priority": 30
+      },
+      {
+        "condition_id": "unknown_field",
+        "category": "UNKNOWN_FIELD",
+        "priority": 40
+      },
+      {
+        "condition_id": "field_missing",
+        "category": "FIELD_MISSING",
+        "priority": 50
+      },
+      {
+        "condition_id": "field_type_invalid",
+        "category": "FIELD_TYPE_INVALID",
+        "priority": 60
+      },
+      {
+        "condition_id": "field_value_invalid",
+        "category": "FIELD_VALUE_INVALID",
+        "priority": 70
+      },
+      {
+        "condition_id": "certificate_hash_mismatch",
+        "category": "CERTIFICATE_HASH_MISMATCH",
+        "priority": 80
+      },
+      {
+        "condition_id": "draftability_incomplete",
+        "category": "DRAFTABILITY_INCOMPLETE",
+        "priority": 90
+      },
+      {
+        "condition_id": "scope_policy_invalid",
+        "category": "SCOPE_POLICY_INVALID",
+        "priority": 100
+      },
+      {
+        "condition_id": "authority_contradiction",
+        "category": "AUTHORITY_CONTRADICTION",
+        "priority": 110
+      },
+      {
+        "condition_id": "semantic_contradiction",
+        "category": "SEMANTIC_CONTRADICTION",
+        "priority": 120
+      },
+      {
+        "condition_id": "identity_derivation_invalid",
+        "category": "IDENTITY_DERIVATION_INVALID",
+        "priority": 130
+      },
+      {
+        "condition_id": "failure_precedence_invalid",
+        "category": "FAILURE_PRECEDENCE_INVALID",
+        "priority": 140
+      },
+      {
+        "condition_id": "example_truth_invalid",
+        "category": "EXAMPLE_TRUTH_INVALID",
+        "priority": 150
+      }
+    ]
+  },
+  "examples": {
+    "applicable": false,
+    "reason": "Use actual native pinned synthetic positive and adversarial effects; no fabricated real evidence or spec-level new derivation.",
+    "items": []
+  },
+  "evidence_plan": {
+    "applicable": true,
+    "reason": "Six effect-based requirement nodes, actual pin and native custody, plus protected validation.",
+    "items": [
+      {
+        "requirement_id": "R001",
+        "source": "pytest",
+        "test": "test_w14bc_protected_custody",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py::test_w14bc_protected_custody",
+        "expected_result": "Reuse the selected-registration native Linux custody, safe slot and common child-held lock, operator binding, generation/retirement/pending barriers and canonical eligibility. Add only a distinct specialist campaign admission, not a new credential store or login/refresh system. No real credential use in implementation. Existing Stage B single-dispatch namespace and public methods retain semantics. Verify approved Linux profile in isolated synthetic environment, exact pin/SDK and route; mismatches refuse before credential read. Use the approved profile verifier, not an allowlist change. No bearer outside the protected child or its admitted transport. The exact seam is section 5A C1 to C3, and the native preflight barrier and slot observation are C4 to C6."
+      },
+      {
+        "requirement_id": "R002",
+        "source": "pytest",
+        "test": "test_w14bc_campaign_admission",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hermes_provider_specialists.py::test_w14bc_campaign_admission",
+        "expected_result": "Bind exact release, profile, selected private operator record, fresh witnessed eligibility, route, frozen case/corpus/cutoff/rights, both tasks, independent rubric commitment, usage envelope, expiry and unique campaign/grant. Require a trusted owner-controlled protected grant file, not merely an issued_by string. Under existing custody lock reserve the one-use campaign durably in its fixed protected namespace before generation; reserve each role send before transport. No arbitrary ledger-root replay, duplicate role, replacement, fallback or retry; ambiguous attempts remain consumed. Every missing, expired, changed or unauthorized binding refuses before effects. Keep one-use and legacy dispatch isolation. One plan binds both operator phases; each child admits only the record bytes the host validated, and no substituted or reissued record or grant can repeat a refresh, catalogue or generation request. Exact rules: section 5A C4 to C6."
+      },
+      {
+        "requirement_id": "R003",
+        "source": "pytest",
+        "test": "test_w14bc_real_transport_boundary",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hermes_provider_specialists.py::test_w14bc_real_transport_boundary",
+        "expected_result": "Execute one genuine pinned synchronous upstream delegate_task batch, two tool-free leaf children A3/A4 with host-observed identities. Use only existing official-plan route and actual SDK Responses streaming shape. Gate final post-SDK method/host/path/TLS/body/role/frozen task/caps before authenticated send. No parent model calls, extra tool/network calls, proxy, redirect, retries, refresh during inference, continuations or fallback; suppress pricing GET. Pre-send privacy, neutral roots, no credential/header/log leakage. Commit each exact first-pass request, admitted response and terminal child result before reveal. Distinct real and mock modes cannot promote one another. The exact boundary is section 5A C7 and C8."
+      },
+      {
+        "requirement_id": "R004",
+        "source": "pytest",
+        "test": "test_w14bc_budget_and_provenance",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hermes_provider_specialists.py::test_w14bc_budget_and_provenance",
+        "expected_result": "Use exactly one campaign, at most two generation sends, one per role, no paid fallback. Keep canonical eligible included-plan attestation, purchased credits disabled, exact current model and terms; no account entitlement assumed. Enforce client-side size, event, deadline and transport caps before/use during capture; report output usage threshold post-response, not a provider quota. Unknown subscription marginal cost stays UNKNOWN. Reject missing or nonfinite usage, unexpected model, tool output, duplicate or failed/incomplete terminal, over-cap or unsafe response; no append. Persist attempted/admitted/sent/answered/completed counts with UNKNOWN for ambiguous effects. Real origin is provider-reported authenticated transport, not cryptographic model proof. The numeric bounds are section 5A C9 and the parser rules are C10."
+      },
+      {
+        "requirement_id": "R005",
+        "source": "pytest",
+        "test": "test_w14bc_real_advisory_and_cold_verify",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hermes_provider_specialists.py::test_w14bc_real_advisory_and_cold_verify",
+        "expected_result": "Real case path contains no scripted answers. Bind exact rights-cleared frozen grounding and native question/candidate/family lineage. Reuse native source verifier, assess_question, advisory episode builder and registry; at most one isolated advisory append after both validated blind commitments and native citation checks. No Alpha discovery, forecast/strategy promotion or economic claim. Cold verifier reconstructs exact real evidence, release, registry chain and commitments without credential/network access or reissuance; distinguish mock, real transport, quality and operational acceptance. Refusal/replay/tamper/append-unsealed have truthful effects and no second send. Historical W01/W13/W14B evidence and old-release replay remain valid. The case, receipt and verifier grades are section 5A C11 and C12."
+      },
+      {
+        "requirement_id": "R006",
+        "source": "pytest",
+        "test": "test_w14bc_operator_handoff_and_authority",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hermes_provider_specialists.py::test_w14bc_operator_handoff_and_authority",
+        "expected_result": "Deliver exact operator plan, approved-profile proof or specific host prerequisite, current public route/terms findings, rights-cleared non-scripted case interface and rubric protocol, numeric enforceable client limits and explicit included-plan quota caveat. Generate a dry offline synthetic full-chain proof under actual native pinned Linux profile with zero real credentials/network; retain complete native positive and refusal trees and raw test/mutant evidence. After merge only, separate owner grant and independent rubric commitment allow actual finite run; real acceptance remains independent, not a software test or CC self-approval. No trading, scheduler, deployment, capability row promotion or TokenEconomizer/SkillOpt activation. The operator surface is section 5A C13, and the operator plan shows the outcome table of C4 so the owner knows what each failure consumes."
+      }
+    ]
+  },
+  "successor_boundary": {
+    "next_wp": "S10-CAP-FULL-INTEGRATION-ACCEPT-02",
+    "next_title": "W15/16 — full-system capability integration and acceptance (proposed; reconcile roadmap at successor drafting)",
+    "separately_gated": true,
+    "feature_validator_moved_to": "S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01",
+    "forbidden_in_this_wp": [
+      "Real credential read, creation, transfer, refresh, login, authenticated preflight or provider generation; actual host access/deployment; no spend or operational grant.",
+      "No strategy, Alpha discovery, qualification, paper, capital, orders, risk, scheduler, live or capability promotion.",
+      "No self-certificate, merge, profile/route substitution, dependency/CI/security guard bypass, or PR #268 takeover."
+    ]
+  }
+}

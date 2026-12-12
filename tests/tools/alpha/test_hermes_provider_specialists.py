@@ -12,12 +12,13 @@ them they skip and only the unpinned checks run.
 from __future__ import annotations
 
 import ast
-import datetime
 import json
 import os
 from pathlib import Path
 import shutil
-import socket
+import sys
+import threading
+import time
 
 import pytest
 
@@ -28,6 +29,7 @@ from src.research_runtime.hermes_controlled_runtime import delegated_specialists
 from src.research_runtime.hermes_controlled_runtime import oauth_plan_stage_b as SIWC
 from src.research_runtime.hermes_controlled_runtime import real_provider_stage_b as H1
 from src.research_runtime.hermes_controlled_runtime.policy import DelegatedSpecialistsPolicy
+from tests.research_runtime.hermes_controlled_runtime import test_oauth_plan_stage_b as STAGE_B
 from tests.tools.alpha.test_hermes_delegated_specialists import (  # noqa: F401 - module fixture reuse
     CON, FAKE, PRO, _case, _claims, _registry_copy, _rows, _write_case, seeded)
 from tools.alpha import run_hermes_delegated_specialists as W13
@@ -215,70 +217,8 @@ def test_w14b_blind_specialist_commitments(provider_run, seeded, tmp_path):
 # ============================================================================ R003
 
 
-def _plan(tmp_path):
-    plan = {"schema_id": OP.OPERATOR_PLAN_SCHEMA, "code_identity": OP.code_identity(), "profile_id": WINDOWS_PROFILE,
-            "route": dict(DS.PROVIDER_ROUTE), "bounds": OP.real_bounds()}
-    path = tmp_path / "operator_plan.json"
-    path.write_bytes(json.dumps(plan, sort_keys=True).encode("utf-8"))
-    return plan, path, SG.sha256_hex(path.read_bytes())
-
-
-def _grant(plan_sha, plan, **change):
-    now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
-    grant = {"schema_id": OP.GRANT_SCHEMA, "grant_id": "w14b-grant-0001", "issued_by": "Karl",
-             "issued_at": (now - datetime.timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ"),
-             "expires_at": (now + datetime.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ"),
-             "plan_sha256": plan_sha, "code_identity": plan["code_identity"], "profile_id": plan["profile_id"],
-             "route": dict(plan["route"]), "bounds": dict(plan["bounds"]), "max_attempts": 1,
-             "rubric_commitment": "sha256:" + "c" * 64}
-    grant.update(change)
-    return json.dumps(grant).encode("utf-8")
-
-
-def test_w14b_transport_and_grant_bounds(seeded, tmp_path, monkeypatch):
-    plan, plan_path, plan_sha = _plan(tmp_path)
-    ledger = (tmp_path / "ledger").resolve()
-    ledger.mkdir()
-    now = datetime.datetime.now(datetime.timezone.utc)
-    check = lambda raw, **k: OP.grant_refusal(raw, plan, plan_sha, ledger, profile_id=k.get("profile", WINDOWS_PROFILE),  # noqa: E731
-                                              now=k.get("now", now))
-    assert check(_grant(plan_sha, plan)) is None
-    future = now + datetime.timedelta(hours=2)
-    for code, raw, extra in (
-            ("GRANT_ABSENT", None, {}), ("GRANT_INVALID", b"{", {}), ("GRANT_INVALID", b"", {}),
-            ("GRANT_INVALID", _grant(plan_sha, plan, extra_scope="all"), {}),
-            ("GRANT_INVALID", _grant(plan_sha, plan, issued_by="CC"), {}),
-            ("GRANT_INVALID", _grant(plan_sha, plan, max_attempts=2), {}),
-            ("GRANT_INVALID", _grant(plan_sha, plan, expires_at="2099-01-01T00:00:00Z"), {}),
-            ("GRANT_EXPIRED", _grant(plan_sha, plan), {"now": future}),
-            ("GRANT_PLAN_MISMATCH", _grant("0" * 64, plan), {}),
-            ("GRANT_RELEASE_MISMATCH", _grant(plan_sha, plan, code_identity="code:sha256:" + "0" * 64), {}),
-            ("GRANT_PROFILE_MISMATCH", _grant(plan_sha, plan), {"profile": None}),
-            ("GRANT_ROUTE_MISMATCH", _grant(plan_sha, plan, route=dict(H1.ROUTE)), {}),
-            ("GRANT_BUDGET_MISMATCH", _grant(plan_sha, plan, bounds=dict(plan["bounds"], max_requests=3)), {}),
-            ("GRANT_RUBRIC_COMMITMENT_MISSING", _grant(plan_sha, plan, rubric_commitment=""), {}),
-            ("GRANT_SECRET_MATERIAL", _grant(plan_sha, plan, grant_id="w14b-0001", note="api_key=sk-" + "a" * 40), {})):
-        assert check(raw, **extra) == code, code
-    # The real lane: grant first, a durable attempt record, then the credential-bridge blocker. Nothing launches.
-    launched = []
-    monkeypatch.setattr(DS, "execute_worker", lambda *a, **k: launched.append("worker"))
-    monkeypatch.setattr(DS, "provider_profile", lambda root: (WINDOWS_PROFILE, "PROFILE_MATCH"))
-    monkeypatch.setattr(socket.socket, "connect", lambda *a, **k: launched.append("socket"))
-    grant_path = tmp_path / "grant.json"
-    run = lambda: OP.run_safe(_args("run-real", plan=plan_path, grant=grant_path, ledger_dir=ledger, pin_root=tmp_path))  # noqa: E731
-    assert run() == {"status": "STOPPED", "reason_code": "GRANT_ABSENT"} and not os.listdir(ledger)
-    grant_path.write_bytes(_grant(plan_sha, plan, expires_at="2001-01-01T00:00:00Z", issued_at="2000-12-31T23:00:00Z"))
-    assert run()["reason_code"] == "GRANT_EXPIRED" and not os.listdir(ledger)
-    grant_path.write_bytes(_grant(plan_sha, plan))
-    assert run() == {"status": "BLOCKED", "reason_code": "REAL_CREDENTIAL_BRIDGE_NOT_AUTHORIZED",
-                     "blocker": OP.REAL_BLOCKER, "grant_consumed": True, "worker_launches": 0,
-                     "real_provider_requests": 0, "credential_reads": 0}
-    record = json.loads((ledger / "w14b-grant-0001.attempt.json").read_bytes())
-    assert record["attempted"] == 1 and record["sent"] == record["completed"] == record["credential_reads"] == 0
-    assert run()["reason_code"] == "GRANT_REPLAYED" and not launched  # one use: never a second attempt
-    assert OP.main(["run-real", "--plan", str(plan_path), "--grant", str(grant_path), "--ledger-dir", str(ledger),
-                    "--pin-root", str(tmp_path)]) == 1
-    monkeypatch.undo()
+def test_w14b_transport_and_grant_bounds(seeded, tmp_path):
+    # The real admission that replaced the blocked stub is covered by the test_w14bc tests below.
     # Mock fixtures for every transport failure class are closed and bounded at the transport.
     nonce = "0123456789abcdef"
     for kind in DS.PROVIDER_KINDS:
@@ -390,18 +330,28 @@ def test_w14b_native_advisory_integration(provider_run, seeded, tmp_path):
 def test_w14b_evidence_and_authority(provider_run):
     assert DS.PROVIDER_EFFECTS["real_provider_requests"] == 0 and DS.PROVIDER_EFFECTS["credential_reads"] == 0
     assert DS.PROVIDER_EFFECTS["provider_cost"] == "UNKNOWN" and DS.PROVIDER_EFFECTS["order_effects"] == 0
-    assert OP.CONDITIONS["REAL_PROVIDER"] == "BLOCKED_PROTECTED_CREDENTIAL_BRIDGE_AMENDMENT_REQUIRED"
+    assert OP.CONDITIONS["REAL_PROVIDER"] == "PROTECTED_CUSTODY_LANE_PRESENT_SEPARATE_OWNER_GRANT_REQUIRED"
     assert OP.CONDITIONS["TE"] == "DISABLED_NOT_RECOMMENDED" and OP.CONDITIONS["STAGE_B"] == "UNCHANGED_NOT_AUTHORIZED"
     assert set(W13.AUTHORITY.values()) == {True} and "no_execution_authority" in W13.AUTHORITY
-    # Neither the operator nor the shared worker module imports or names any credential, OAuth, order or venue code.
-    for path in (Path(OP.__file__), Path(DS.__file__)):
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-        names = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
-        names |= {n.module or "" for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
-        assert not {m for m in names - {"secrets"} if any(w in m for w in (  # stdlib nonce source only
-            "oauth", "credential", "secret", "keyring", "execution", "order", "wallet", "requests", "socket", "httpx"))}
+    # The shared worker module imports no credential, OAuth, order or venue code. In the operator exactly one function
+    # does, it is reached only from the two real-lane entries, and no mock, plan-check or cold-verify function names it.
+    banned = ("oauth", "credential", "secret", "keyring", "execution", "order", "wallet", "requests", "socket", "httpx")
+
+    def imported(node):
+        names = {a.name for n in ast.walk(node) if isinstance(n, ast.Import) for a in n.names}
+        for n in ast.walk(node):
+            if isinstance(n, ast.ImportFrom):
+                names |= {n.module or ""} | {a.name for a in n.names}
+        return {m for m in names - {"secrets"} if any(w in m for w in banned)}  # stdlib nonce source only
+    assert not imported(ast.parse(Path(DS.__file__).read_text(encoding="utf-8")))
+    tree = ast.parse(Path(OP.__file__).read_text(encoding="utf-8"))
+    functions = {f.name: f for f in ast.walk(tree) if isinstance(f, ast.FunctionDef)}
+    assert {name for name, f in functions.items() if imported(f)} == {"_custody"}
+    assert imported(tree) == imported(functions["_custody"]) == {"oauth_plan_stage_b"}
+    assert {name for name, f in functions.items() if any(isinstance(n, ast.Name) and n.id == "_custody" for n in ast.walk(f))} \
+        == {"plan_real", "run_real"}
     source = Path(OP.__file__).read_text(encoding="utf-8") + Path(DS.__file__).read_text(encoding="utf-8")
-    assert "auth.json" not in source and "OPENAI_API_KEY" not in source and "import oauth" not in source
+    assert "auth.json" not in source and "OPENAI_API_KEY" not in source and source.count("import oauth") == 1  # _custody
     _need_pin()
     core = provider_run["receipt"]["core"]
     assert core["evidence_planes"]["provider"] == "NOT_CONTACTED" and core["effects"] == DS.PROVIDER_EFFECTS
@@ -432,11 +382,609 @@ def test_w14b_release_and_replay(provider_run, seeded, tmp_path, capsys):
         change(copy)
         verdict = _verify(copy, registry)
         assert verdict["status"] in ("TAMPER_DETECTED", "STOPPED"), name
-    # The exact offline operator plan is written for a separate grant; the software state stays BLOCKED.
-    planned = OP.run_safe(_args("plan-real", case=provider_run["case"], grounding_scratch=seeded["scratch"],
-                                scratch_dir=(tmp_path / "plan").resolve(), pin_root=Path(APPROVED), work_root=Path(WORK)))
-    assert planned["status"] == "PLAN_WRITTEN" and planned["software_terminal_state"] == "BLOCKED"
-    plan = json.loads((tmp_path / "plan" / "operator_plan.json").read_bytes())
-    assert plan["code_identity"] == identity and plan["profile_id"] in DS.approved_profile_ids()
-    assert plan["route"] == DS.PROVIDER_ROUTE and plan["bounds"] == OP.real_bounds()
-    assert plan["blocker"] == OP.REAL_BLOCKER and str(Path.home()) not in json.dumps(plan)
+
+
+# ============================================================================ S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01
+# Synthetic credential, in-memory provider, every socket denied. The owner side is the SpecialistWorld of the Stage B tests.
+
+SYNTHETIC = DS.CUSTODY_SYNTHETIC
+ANSWERS = (_claims("f1", "p1", "FOR", "cpi-pro", PRO), _claims("x1", "p2", "AGAINST", "cpi-con", CON))
+
+
+def _need_custody():
+    if sys.platform != "linux" or not (APPROVED and WORK):
+        pytest.skip("protected custody runs only on Linux with the approved-profile pin and a neutral work root")
+
+
+def _real_case(seeded, **change):
+    case = _case(seeded)
+    del case["scripted_children"]
+    return dict(case, schema_id=OP.REAL_CASE_SCHEMA, control_plane_refresh=1,
+                rights_statement="Synthetic briefing text written for this test; no third-party rights.", **change)
+
+
+def _stream(text, *, role=0, model=None, usage=(1500, 500, 2000), terminal="response.completed", response_id=None, items=None,
+            final_text=None, deltas=True, status="completed", error=None, event_names=True):
+    """A realistic official Responses stream: reasoning with opaque content, one message, many small deltas."""
+    events = []
+
+    def add(kind, **fields):
+        events.append((kind, dict(type=kind, sequence_number=len(events), **fields)))
+    response_id = response_id if response_id is not None else f"resp_synthetic_{role}"
+    base = dict(id=response_id, object="response", status="in_progress", error=None, incomplete_details=None,
+                model=model or DS.PROVIDER_ROUTE["model"], output=[], usage=None)
+    reasoning = dict(id=f"rs_{role}", type="reasoning", encrypted_content="gAAAA" + "b" * 2000,
+                     summary=[dict(type="summary_text", text="Weighing both briefings.")])
+    message = dict(id=f"msg_{role}", type="message", status="completed", role="assistant",
+                   content=[dict(type="output_text", text=text if final_text is None else final_text, annotations=[])])
+    add("response.created", response=base)
+    add("response.output_item.added", output_index=0, item=dict(reasoning, summary=[]))
+    add("response.output_item.done", output_index=0, item=reasoning)
+    add("response.output_item.added", output_index=1, item=dict(message, status="in_progress", content=[]))
+    for at in range(0, len(text) if deltas else 0, 24):
+        add("response.output_text.delta", item_id=message["id"], output_index=1, content_index=0, delta=text[at:at + 24])
+    add("response.output_item.done", output_index=1, item=message)
+    for kind in [terminal] if isinstance(terminal, str) else terminal:
+        add(kind, response=dict(base, status=status, error=error, output=[reasoning, message] if items is None else items,
+                                usage=None if usage is None else dict(zip(("input_tokens", "output_tokens", "total_tokens"), usage))))
+    return [(f"event: {kind}\n" if event_names else "") + f"data: {json.dumps(value)}\n\n" for kind, value in events]
+
+
+def _reply(role, **change):
+    return dict(status=200, chunks=_stream(ANSWERS[role], role=role, **change))
+
+
+def _bytes(chunks):
+    return "".join(chunks).encode("utf-8")
+
+
+class _Campaign:
+    """One owner world plus one exact operator plan over the frozen synthetic grounding."""
+
+    def __init__(self, seeded, directory, tmp_path, **world):
+        self.seeded, self.tmp = seeded, Path(tmp_path).resolve()
+        self.world = STAGE_B.SpecialistWorld(directory, pin=APPROVED,
+                                             release=STAGE_B.specialist_release(STAGE_B.LINUX_PROFILE), **world)
+        self.registry, self.case = _registry_copy(seeded, self.tmp), _write_case(self.tmp, _real_case(seeded), "real-case.json")
+        self.rows, self.runs = _rows(self.registry), 0
+
+    def plan(self):
+        self.runs += 1
+        scratch = self.tmp / f"plan-{self.runs}"
+        result = OP.plan_real(self.case, self.seeded["scratch"], scratch, Path(APPROVED), Path(WORK), self.world.selection,
+                              mode=SYNTHETIC)
+        assert result["status"] == "PLAN_WRITTEN", result
+        return scratch / "operator_plan.json", result
+
+    def run(self, plan, *specialist, mock=None, **files):
+        self.runs += 1
+        scratch, raw = self.tmp / f"run-{self.runs}", Path(plan).read_bytes()
+        owner = self.world.owner_files(raw, **files)
+        result = OP.run_real(plan, owner["grant_path"], owner["selection_path"], owner["preflight_record"],
+                             owner["specialist_record"], self.case, self.seeded["scratch"], self.registry, scratch,
+                             Path(APPROVED), Path(WORK), mode=SYNTHETIC,
+                             mock=self.world.mock(*(specialist or (_reply(0), _reply(1))), **(mock or {})))
+        text = json.dumps(result)
+        private = json.loads(self.world.selection.read_bytes())
+        assert not [v for k, v in private.items() if k != "schema_id" and v in text] and str(self.tmp) not in text
+        if result["status"] != "RUN_COMPLETE":  # no append and no receipt on any refusal
+            assert _rows(self.registry) == self.rows and not (scratch / "receipt.json").exists(), result
+        return result, scratch
+
+
+@pytest.fixture(scope="module")
+def custody_run(seeded, tmp_path_factory):
+    """The one genuine positive: synthetic custody -> pinned delegate_task -> commitments -> advisory episode."""
+    if sys.platform != "linux" or not (APPROVED and WORK):
+        yield None
+        return
+    work = tmp_path_factory.mktemp("w14bc_run")
+    with STAGE_B.siwc_posix_root() as directory:
+        with pytest.MonkeyPatch.context() as patch:
+            assert STAGE_B.specialist_fixture_hooks(patch, APPROVED) == STAGE_B.LINUX_PROFILE
+            campaign = _Campaign(seeded, directory, work, life=60)
+            shutil.copyfile(campaign.registry, work / "registry-before.sqlite3")
+            plan, planned = campaign.plan()
+            result, scratch = campaign.run(plan)
+            assert result["status"] == "RUN_COMPLETE", result
+        yield dict(campaign=campaign, plan=plan, planned=planned, result=result, scratch=scratch,
+                   receipt=json.loads((scratch / "receipt.json").read_bytes()), counts=campaign.world.counts())
+
+
+# ============================================================================ R002
+
+
+def test_w14bc_campaign_admission(custody_run, seeded, tmp_path, monkeypatch):
+    if sys.platform != "linux":
+        _need_custody()
+    world_of = STAGE_B.SpecialistWorld
+    release = STAGE_B.specialist_release(STAGE_B.LINUX_PROFILE)
+    # Host admission alone (real private storage, no pin): every mismatch refuses with zero effects.
+    with monkeypatch.context() as patch, STAGE_B.siwc_posix_root() as directory:
+        patch.setattr(SIWC, "_specialist_release", lambda root: dict(source_commit=release[0], profile=release[1]))
+        world = world_of(directory, pin=tmp_path, release=release)
+        plan, other = world.plan(), world.plan()
+        now, before = time.time_ns(), world.tree()
+        second, second_host = world.make_slot("second")
+        record, dispatch = world.record, "specialist-dispatch"
+        identity = dict(selected_client_id="other-client", selected_subject="other-subject",
+                        destination_host_id="other-host", approved_storage_root="/elsewhere")
+        cases = [("SPECIALIST_BINDING_INVALID", dict(preflight_record=record(plan, **{k: v}))) for k, v in identity.items()]
+        cases += [("SPECIALIST_BINDING_INVALID", dict(specialist_record=record(plan, dispatch, **{k: v})))
+                  for k, v in identity.items()]
+        cases += [("OPERATOR_BINDING_INVALID", dict(preflight_record=record(plan, **change))) for change in (
+            dict(expected_source_commit="c" * 40), dict(expected_runtime_profile_sha256="c" * 64),
+            dict(valid_from_ns=now - 2 * 10**11, valid_until_ns=now - 10**11), dict(attestation=None))]
+        cases += [("OPERATOR_BINDING_INVALID", dict(specialist_record=record(plan, dispatch, refresh_allowed=True))),
+                  ("OPERATOR_BINDING_INVALID", dict(preflight_record=record(plan, dispatch))),
+                  ("SPECIALIST_BINDING_INVALID", dict(preflight_record=record(plan, refresh_allowed=False))),
+                  ("SPECIALIST_BINDING_INVALID", dict(preflight_record=record(plan, operation_alias="other-alias"))),
+                  ("SPECIALIST_BINDING_INVALID", dict(preflight_record=record(other))),
+                  ("SPECIALIST_BINDING_INVALID", dict(specialist_record=record(other, dispatch))),
+                  ("SPECIALIST_SELECTION_MISMATCH", dict(selection_path=world.select())),
+                  ("SPECIALIST_SELECTION_MISMATCH", dict(selection_path=world.select(second, second_host))),
+                  ("SPECIALIST_GRANT_MISMATCH", dict(grant_path=world.grant(other))),
+                  ("SPECIALIST_GRANT_MISMATCH", dict(grant_path=world.grant(plan, code_identity="code:sha256:other"))),
+                  ("SPECIALIST_GRANT_INVALID", dict(grant_path=world.grant(plan, rubric_commitment=""))),
+                  ("SPECIALIST_GRANT_INVALID", dict(grant_path=world.grant(plan, max_campaigns=2))),
+                  ("SPECIALIST_GRANT_EXPIRED", dict(grant_path=world.grant(plan, valid_from_ns=now - 2 * 10**11,
+                                                                           valid_until_ns=now - 10**11))),
+                  ("SPECIALIST_VALIDITY_TOO_SHORT", dict(grant_path=world.grant(plan, valid_until_ns=now + 2 * 10**11))),
+                  ("SPECIALIST_VALIDITY_TOO_SHORT", dict(specialist_record=record(plan, dispatch, valid_until_ns=now + 2 * 10**11)))]
+        for code, files in cases:
+            got, custody, _ = world.run(plan, **files)
+            assert got == code and custody.effects == STAGE_B.NO_EFFECTS, (code, got, sorted(files))
+        for change in (dict(route=dict(H1.ROUTE)), dict(hermes_commit="0" * 40), dict(code_identity="code:sha256:old"),
+                       dict(worker_sha256="0" * 64)):
+            wrong = world.h["siwc_bytes"](dict(json.loads(plan), **change))
+            got, custody, _ = world.run(wrong)
+            assert got == "SPECIALIST_RELEASE_MISMATCH" and custody.effects == STAGE_B.NO_EFFECTS, change
+        assert world.tree() == before and world.counts() == (0, 0, 0)
+    _need_custody()
+    assert STAGE_B.specialist_fixture_hooks(monkeypatch, APPROVED) == STAGE_B.LINUX_PROFILE
+
+    def expect(world, plan, code, counts, **kwargs):
+        got, custody, _ = world.run(plan, **kwargs)
+        assert (got, world.counts()) == (code, counts), (got, world.counts(), code, counts)
+        return custody
+    used = "PUBLICATION_AMBIGUOUS"
+    with STAGE_B.siwc_posix_root() as directory:  # a plan is consumed once, whatever fresh records or grants follow
+        world = world_of(directory, pin=APPROVED, release=release, life=60)
+        plan = world.plan()
+        expect(world, plan, "DONE", (1, 1, 2))
+        replay = expect(world, plan, used, (1, 1, 2))
+        assert replay.effects == dict(STAGE_B.NO_EFFECTS, preflight_children=1, credential_reads=1)
+        expect(world, plan, "SPECIALIST_BINDING_INVALID", (1, 1, 2), preflight_record=world.record(plan, operation_alias="fresh"))
+        expect(world, world.plan(), "DONE", (1, 2, 4))  # a new plan and a new owner grant is a new authorization
+    for life, mock, first, counts, second in (
+            (7200, dict(models=dict(status=500, body={})), None, (0, 1, 0), used),
+            (7200, dict(models=dict(status=200, body=dict(models=[]))), None, (0, 1, 0), used),
+            (60, dict(token=dict(status=400)), "PREFLIGHT_REFUSED", (1, 0, 0), "SLOT_PENDING"),
+            (60, dict(crash="refresh"), "PREFLIGHT_CHILD_LOST", (1, 0, 0), "SLOT_PENDING"),
+            (7200, dict(crash="catalogue"), "PREFLIGHT_CHILD_LOST", (0, 1, 0), used),
+            (7200, dict(crash="generation"), "SPECIALIST_CHILD_LOST", (0, 1, 1), used)):
+        with STAGE_B.siwc_posix_root() as directory:
+            world = world_of(directory, pin=APPROVED, release=release, life=life)
+            plan = world.plan()
+            got, custody, _ = world.run(plan, mock=world.mock(**mock))
+            assert got != "DONE" and first in (None, got) and world.counts() == counts, (mock, got, world.counts())
+            if "crash" in mock:  # in-flight effects of a killed child are UNKNOWN, never zero
+                lost = "reserved" if mock["crash"] == "generation" else mock["crash"]
+                assert custody.effects[lost] == "UNKNOWN" == custody.effects["credential_reads"]
+            else:
+                assert all(custody.effects[k] == 0 for k in STAGE_B.NO_GENERATION)
+            expect(world, plan, second, counts)
+    with STAGE_B.siwc_posix_root() as directory:  # the host died between the phases
+        world = world_of(directory, pin=APPROVED, release=release)
+        plan = world.plan()
+
+        def die():
+            raise KeyboardInterrupt
+        with pytest.raises(KeyboardInterrupt):
+            world.run(plan, after_preflight=die)
+        assert world.counts() == (0, 1, 0)
+        expect(world, plan, used, (0, 1, 0))
+
+        # The slot changed between the phases, even with an equal generation number.
+        def interleave():
+            with world.open_slot() as slot:
+                credential = json.loads(slot.read("credential.json"))
+                slot.replace_credential(json.dumps(dict(credential, saved_at=credential["saved_at"] - 1)).encode())
+        changed = expect(world, world.plan(), "SPECIALIST_SLOT_CHANGED", (0, 2, 0), after_preflight=interleave)
+        assert all(changed.effects[k] == 0 for k in STAGE_B.NO_GENERATION)
+        # Stale eligibility never launches the specialist child.
+        real_time = time.time_ns
+        stale = expect(world, world.plan(), "PLAN_ELIGIBILITY_STALE", (0, 3, 0), after_preflight=lambda: monkeypatch.setattr(
+            time, "time_ns", lambda: real_time() + SIWC.MAX_ELIGIBILITY_AGE_NS + 10**9))
+        monkeypatch.setattr(time, "time_ns", real_time)
+        assert stale.effects["reserved"] == 0 and stale.effects["credential_reads"] == 1
+    with STAGE_B.siwc_posix_root() as directory:  # another valid slot moved to the bound path keeps its own host id
+        world = world_of(directory, pin=APPROVED, release=release)
+        plan = world.plan()
+        world.make_slot("second")
+        world.slot.rename(world.root / "parked")
+        (world.root / "second").rename(world.slot)
+        expect(world, plan, "OPERATOR_BINDING_INVALID", (0, 0, 0))
+    with STAGE_B.siwc_posix_root() as directory:  # two concurrent callers of one plan: exactly one campaign
+        world = world_of(directory, pin=APPROVED, release=release)
+        plan, results = world.plan(), []
+        owners = [world.owner_files(plan) for _ in range(2)]
+        threads = [threading.Thread(target=lambda files=files: results.append(world.run(plan, **files)[0])) for files in owners]
+        for thread in threads:
+            thread.start()
+            time.sleep(0.2)
+        for thread in threads:
+            thread.join()
+        assert sorted(results).count("DONE") == 1 and len(results) == 2 and world.counts() == (0, 1, 2), results
+
+    # F02: the preflight record is replaced after every host check and before the child reads it, for a fresh and a used plan.
+    with STAGE_B.siwc_posix_root() as fresh_dir, STAGE_B.siwc_posix_root() as used_dir:
+        fresh, spent = (world_of(d, pin=APPROVED, release=release, life=life) for d, life in ((fresh_dir, 60), (used_dir, 7200)))
+        spent_plan = spent.plan()
+        expect(spent, spent_plan, "DONE", (0, 1, 2))
+        for world, plan, counts in ((fresh, fresh.plan(), (0, 0, 0)), (spent, spent_plan, (0, 1, 2))):
+            now = time.time_ns()
+            for change, code in ((dict(operation_alias="legacy-swap"), None), (dict(other=True), None),
+                                 (dict(refresh_allowed=False), None), (dict(selected_subject="other-subject"), None),
+                                 (dict(valid_from_ns=now - 2 * 10**11, valid_until_ns=now - 10**11), "OPERATOR_BINDING_INVALID")):
+                bound = world.record(plan)
+                swap = world.record(world.plan()) if change.pop("other", None) else world.record(plan, **change)
+                before = world.tree()
+                refused = expect(world, plan, code or "SPECIALIST_BINDING_INVALID", counts, preflight_record=bound,
+                                 after_admit=lambda swap=swap, bound=bound: os.replace(swap, bound))
+                assert world.tree() == before and refused.effects == dict(STAGE_B.NO_EFFECTS, preflight_children=1)
+            # A grant that expires at the handoff, and a bound record used without its admission.
+            custody = SIWC.SpecialistCustody(APPROVED, plan=plan, worker_source=STAGE_B.SPECIALIST_STUB, mode="mock",
+                                             code_identity="code:sha256:stub", mock=world.mock(), **world.owner_files(plan))
+            custody.admit()
+            custody._admission["preflight-only"]["grant_valid_until_ns"] = now
+            with pytest.raises(SIWC.SpecialistRefused, match="^SPECIALIST_BINDING_INVALID$"):
+                custody.preflight()
+
+            def direct(operation, phase, extra=None, world=world, plan=plan):
+                return SIWC.OAuthPlanTransport(APPROVED, world.slot, mode="mock", mock=world.mock(), operator_record_path=str(
+                    world.record(plan, operation)))._run_child(phase, extra or {}, 60)
+            before = world.tree()
+            assert direct("preflight-only", "preflight")["reason_code"] == "SPECIALIST_BINDING_INVALID"
+            assert direct("specialist-dispatch", "specialist-dispatch")["reason_code"] == "SPECIALIST_BINDING_INVALID"
+            assert world.counts() == counts and world.tree() == before
+        expect(fresh, fresh.plan(), "DONE", (1, 1, 2))  # the refusals consumed nothing on the fresh slot
+        # A valid specialist child without its consumed preflight marker, started directly with a correct admission.
+        plan = fresh.plan()
+        custody = SIWC.SpecialistCustody(APPROVED, plan=plan, worker_source=STAGE_B.SPECIALIST_STUB, mode="mock",
+                                         code_identity="code:sha256:stub", mock=fresh.mock(), **fresh.owner_files(plan))
+        custody.admit()
+        report = custody._child("specialist-dispatch", "specialist-dispatch", dict(
+            plan=plan.decode(), selection_path=custody._paths["selection"], grant_path=custody._paths["grant"],
+            worker_source=STAGE_B.SPECIALIST_STUB.decode(), slot_observation="0" * 64), 60)
+        assert report["reason_code"] == "SPECIALIST_PREFLIGHT_NOT_CONSUMED" and fresh.counts() == (1, 1, 2)
+
+
+# ============================================================================ R003
+
+
+def test_w14bc_real_transport_boundary(custody_run, seeded, tmp_path, monkeypatch):
+    # Pure gate: the W14B checks plus the custody bounds; nothing is sent by any of these.
+    tasks, nonce = _tasks(), "0123456789abcdef"
+    long_goal = [dict(tasks[0], goal=tasks[0]["goal"] + " x" * 1100), tasks[1]]
+    assert DS.custody_body_refusal(0, tasks, "", nonce, _body(0, tasks)) is None
+    assert DS.custody_body_refusal(0, long_goal, "", nonce, _body(0, long_goal)) == "PROVIDER_INPUT_ITEM_OVERSIZE"
+    assert DS.custody_body_refusal(0, tasks, "", nonce, _body(0, tasks, store=True)) == "WIRE_REQUEST_FIELDS_NOT_ALLOWED"
+    assert DS.custody_body_refusal(0, tasks, "", nonce, _body(0, tasks, max_output_tokens=5)) == "WIRE_REQUEST_FIELDS_NOT_ALLOWED"
+    gate = dict(canaries=[], tasks=tasks, outputs={0: "", 1: ""}, bounds=DS.CUSTODY_BOUNDS, nonce=nonce, admitted=[],
+                caller_role=0, method="POST", url=DS.PROVIDER_URL, body=_body(0, tasks), elapsed=0.0)
+    assert DS.provider_gate(**gate) == (0, None)
+    for code, change in (("WIRE_REQUEST_OVERSIZE", dict(body=b"x" * 16385)), ("WIRE_DEADLINE_EXCEEDED", dict(elapsed=60.5)),
+                         ("WIRE_ROUTE_NOT_ALLOWED", dict(method="PUT")),
+                         ("WIRE_ROUTE_NOT_ALLOWED", dict(url=DS.PROVIDER_URL.replace("https", "http"))),
+                         ("WIRE_ROUTE_NOT_ALLOWED", dict(url="https://api.openai.com:444/v1/responses")),
+                         ("WIRE_ROUTE_NOT_ALLOWED", dict(url="https://api.openai.com.evil.test/v1/responses"))):
+        assert DS.provider_gate(**dict(gate, **change))[1] == code
+    with pytest.raises(TypeError, match="CUSTODY_MODE_REQUIRED"):
+        DS.CustodySpecialistsPolicy(DelegatedSpecialistsPolicy(), DS.PROVIDER_MODE)
+    policies = {OP._custody_policy(m).policy_id for m in DS.CUSTODY_LANES} | {OP.policy().policy_id}
+    assert len(policies) == 3 and len({lane["prefix"] for lane in DS.CUSTODY_LANES.values()} | {DS.PROVIDER_WITNESS_PREFIX}) == 3
+    _need_custody()
+    core, wire = custody_run["receipt"]["core"], custody_run["scratch"] / "wire"
+    body, counts = core["witness_body"], custody_run["counts"]
+    assert counts == (1, 1, 2) and custody_run["result"]["effects"] == dict(
+        STAGE_B.FULL_GENERATION, preflight_children=1, credential_reads=2, refresh=1, catalogue=1)
+    assert DS.wire_events_ok(body["wire"]["events"]) and all(c["effective_tools"] == [] for c in body["children"])
+    assert len({c["session_id"] for c in body["children"]} | {body["parent_session_id"]}) == 3
+    for i in (0, 1):
+        sent = (wire / f"request-{i}.json").read_bytes()
+        assert len(sent) <= 16384 and set(json.loads(sent)) == SIWC.BODY_ALLOWED and "tools" not in json.loads(sent)
+        assert DS.task_marker(1 - i, body["wire"]["nonce"]).encode() not in sent
+    private = [v.encode() for v in custody_run["campaign"].world.secrets] + [
+        v.encode() for k, v in json.loads(custody_run["campaign"].world.selection.read_bytes()).items() if k != "schema_id"]
+    for path in [p for root in (custody_run["scratch"], custody_run["plan"].parent) for p in root.rglob("*") if p.is_file()]:
+        assert not [v for v in private if v in path.read_bytes()], path.name
+    assert list(Path(WORK).iterdir()) == []  # the sterile home is gone with the campaign
+
+    # Transport faults at the forwarder, with the stub worker: exact effects and one closed code each.
+    assert STAGE_B.specialist_fixture_hooks(monkeypatch, APPROVED) == STAGE_B.LINUX_PROFILE
+    ok = STAGE_B.SPECIALIST_OK
+    with STAGE_B.siwc_posix_root() as directory:
+        world = STAGE_B.SpecialistWorld(directory, pin=APPROVED, release=STAGE_B.specialist_release(STAGE_B.LINUX_PROFILE))
+        one = STAGE_B.SPECIALIST_SENDS[:1]
+        for reply, code, sent, answered in (
+                ({"raise": "ConnectError"}, "PROVIDER_CONNECT_FAILED", 0, 0),
+                ({"raise": "ConnectTimeout"}, "PROVIDER_CONNECT_FAILED", 0, 0),
+                ({"raise": "ReadTimeout"}, "PROVIDER_TRANSPORT_FAILED", 1, 0),
+                ({"raise": "RemoteProtocolError"}, "PROVIDER_TRANSPORT_FAILED", 1, 0),
+                (dict(ok, seconds=2.5), "PROVIDER_SEND_TIMEOUT", 1, 1),
+                (dict(ok, status=429), "PROVIDER_HTTP_ERROR", 1, 1),
+                (dict(ok, status=307, headers={"location": "https://auth.openai.com/x"}), "PROVIDER_HTTP_ERROR", 1, 1),
+                (dict(ok, headers={"content-type": "application/json"}), "PROVIDER_CONTENT_TYPE_INVALID", 1, 1),
+                (dict(ok, headers={"content-encoding": "gzip"}), "PROVIDER_ENCODING_INVALID", 1, 1),
+                (dict(ok, chunks=["x" * 1500] * 4), "WIRE_RESPONSE_OVERSIZE", 1, 1),
+                (dict(ok, chunks=["a\n", "\n"] * 9), "PROVIDER_STREAM_EVENT_CAP", 1, 1)):
+            before = world.counts()[2]
+            got, custody, steps = world.run(world.plan(), steps=one, mock=world.mock(reply, ok))
+            assert got == "DONE" or got == "WORKER_FAILED", got
+            assert steps[0][2] == code and steps[0][1] <= 4096 and world.counts()[2] == before + 1, (code, steps)
+            assert (custody.effects["reserved"], custody.effects["sent"], custody.effects["answered"],
+                    custody.effects["completed"]) == (1, sent, answered, 0), code
+        # A second send of one role dies at its exclusive record, before the bearer or the transport.
+        before = world.counts()[2]
+        got, custody, _ = world.run(world.plan(), steps=(one[0], one[0]))
+        assert got != "DONE" and custody.effects["reserved"] == 1 and world.counts()[2] == before + 1
+
+        # The real-mode egress window with a recorded resolver and connector: only the approved host on 443, only in a send.
+        child, log = SIWC._CHILD_SOURCE, world.root / "egress.log"
+        fake = ("def _log(*row):\n    open(%r,'a').write(json.dumps(row)+'\\n')\n"
+                "def _getaddrinfo(host,port,*a,**k):\n    sys.audit('socket.getaddrinfo',host,port,0,0,0); _log('resolve',host,port)\n"
+                "    return [(socket.AF_INET,socket.SOCK_STREAM,6,'',('192.0.2.7',port))]\n"
+                "def _connect(self,address,*a,**k):\n    sys.audit('socket.connect',self,address); _log('connect',*address)\n"
+                "    raise ConnectionRefusedError('refused')\n" % str(log))
+        for old, new in (("_getaddrinfo, _connect = socket.getaddrinfo, socket.socket.connect\n", fake),
+                         ('MODE, PHASE = spec["mode"], spec["phase"]\n', 'MODE, PHASE = spec["mode"], spec["phase"]\n'
+                          'if PHASE == "specialist-dispatch": MODE = "real"\n')):
+            assert child.count(old) == 1
+            child = child.replace(old, new)
+        with monkeypatch.context() as patch:
+            patch.setattr(SIWC, "_CHILD_SOURCE", child)
+            got, custody, steps = world.run(world.plan(), steps=(("connect", SIWC.API_HOST), one[0], ("connect", SIWC.API_HOST),
+                                                                 ("egress",)))
+            assert [steps[0], steps[2], steps[3]] == ["network denied", "network denied", False]
+            assert steps[1][2] == "PROVIDER_CONNECT_FAILED" and got == "SPECIALIST_EGRESS_VIOLATION"
+            assert [json.loads(line) for line in log.read_text().splitlines()] == [
+                ["resolve", SIWC.API_HOST, 443], ["connect", "192.0.2.7", 443]]
+            assert custody.effects["reserved"] == 1 and custody.effects["sent"] == 0
+            # The genuine worker keeps its own audit hook: the approved host is the only destination either child resolves.
+            log.unlink()
+            (world.root / "full").mkdir(mode=0o700)
+            campaign = _Campaign(seeded, world.root / "full", tmp_path)
+            result, _ = campaign.run(campaign.plan()[0])
+            rows = [json.loads(line) for line in log.read_text().splitlines()]
+            assert result["status"] == "STOPPED" and result["effects"]["sent"] == 0 and rows
+            assert {tuple(r) for r in rows} == {("resolve", SIWC.API_HOST, 443), ("connect", "192.0.2.7", 443)}
+            assert 1 <= result["effects"]["reserved"] <= 2 and result["effects"]["completed"] == 0
+
+
+# ============================================================================ R004
+
+
+def test_w14bc_budget_and_provenance(custody_run, seeded, tmp_path, monkeypatch):
+    ok = _bytes(_stream(ANSWERS[0]))
+    parsed = DS.custody_response(ok)
+    assert parsed == {"response_id": "resp_synthetic_0", "text": ANSWERS[0], "usage": {"input": 1500, "output": 500}}
+    assert DS.custody_response(ok.replace(b"\n", b"\r\n")) == parsed == DS.custody_response(b": keep-alive\n\n" + ok)
+    assert DS.custody_response(_bytes(_stream(ANSWERS[0], event_names=False))) == parsed
+    message = dict(type="message", role="assistant", status="completed", content=[dict(type="output_text", text="t")])
+    stream = lambda text="t", **k: _bytes(_stream(text, **k))  # noqa: E731
+    refusal_part = dict(message, content=[dict(type="refusal", refusal="no")])
+    matrix = [
+        ("PROVIDER_STREAM_TRUNCATED", ok[:-1]), ("PROVIDER_STREAM_TRUNCATED", ok[:len(ok) // 2]),
+        ("PROVIDER_STREAM_EVENT_CAP", b"data: {}\n\n" * 4097), ("PROVIDER_STREAM_MALFORMED", b"data: [1\n\n"),
+        ("PROVIDER_STREAM_MALFORMED", b"\xff\n\n"), ("PROVIDER_STREAM_MALFORMED", b'data: {"type":"a","type":"b"}\n\n'),
+        ("PROVIDER_STREAM_MALFORMED", ok.replace(b"event: response.created", b"event: response.other")),
+        ("PROVIDER_STREAM_MALFORMED", ok.replace(b'"input_tokens": 1500', b'"input_tokens": NaN')),
+        ("PROVIDER_STREAM_MALFORMED", b"data: " + b"[" * 100000 + b"\n\n"),
+        ("PROVIDER_STREAM_TERMINAL_INVALID", b""), ("PROVIDER_STREAM_TERMINAL_INVALID", stream(terminal=[])),
+        ("PROVIDER_STREAM_TERMINAL_INVALID", stream(terminal=["response.completed"] * 2)),
+        ("PROVIDER_STREAM_TERMINAL_INVALID", stream(terminal=["response.failed", "response.completed"])),
+        ("PROVIDER_STREAM_TERMINAL_INVALID", ok + b'data: {"type":"response.in_progress"}\n\n'),
+        ("PROVIDER_RESPONSE_NOT_COMPLETED_OTHER", stream(terminal="response.incomplete", status="incomplete")),
+        ("PROVIDER_RESPONSE_NOT_COMPLETED_OTHER", stream(terminal="response.failed", error=dict(code="private /path text"))),
+        ("PROVIDER_RESPONSE_NOT_COMPLETED_USAGE_LIMIT_REACHED",
+         stream(terminal="response.failed", error=dict(code="usage_limit_reached", message="private"))),
+        ("PROVIDER_RESPONSE_NOT_COMPLETED_SERVER_ERROR", b'data: {"type":"error","code":"server_error","message":"x"}\n\n'),
+        ("PROVIDER_RESPONSE_ID_INVALID", stream(response_id="")),
+        ("PROVIDER_RESPONSE_ID_INVALID", ok.replace(b'"id": "resp_synthetic_0"', b'"id": "resp_other"', 1)),
+        ("PROVIDER_MODEL_MISMATCH", stream(model="gpt-other")),
+        ("PROVIDER_OUTPUT_INVALID", stream(status="incomplete")), ("PROVIDER_OUTPUT_INVALID", stream(items=[])),
+        ("PROVIDER_OUTPUT_INVALID", stream(items=[message, message])), ("PROVIDER_OUTPUT_INVALID", stream(items=[refusal_part])),
+        ("PROVIDER_OUTPUT_INVALID", stream(items=[message, dict(type="function_call", name="x", arguments="{}")])),
+        ("PROVIDER_OUTPUT_INVALID", ok.replace(b'"type": "reasoning"', b'"type": "web_search_call"', 1)),
+        ("PROVIDER_STREAM_TEXT_MISMATCH", stream(final_text="other")), ("PROVIDER_STREAM_TEXT_MISMATCH", stream(deltas=False)),
+        ("PROVIDER_OUTPUT_TEXT_INVALID", stream("  ")), ("PROVIDER_OUTPUT_TEXT_INVALID", stream("y" * 16385)),
+        ("PROVIDER_USAGE_INVALID", stream(usage=None)), ("PROVIDER_USAGE_INVALID", stream(usage=(1, 1, 3))),
+        ("PROVIDER_USAGE_INVALID", stream(usage=(True, 1, 2))), ("PROVIDER_USAGE_INVALID", stream(usage=(-1, 2, 1))),
+        ("PROVIDER_USAGE_INVALID", stream(usage=(1.0, 1, 2))), ("PROVIDER_USAGE_INVALID", stream(usage=(1, 1))),
+        ("PROVIDER_USAGE_OVER_THRESHOLD", stream(usage=(1, 6001, 6002))),
+        ("PROVIDER_USAGE_OVER_THRESHOLD", stream(usage=(2001, 6000, 8001)))]
+    for code, data in matrix:
+        with pytest.raises(DS.DelegationRefusal) as refused:
+            DS.custody_response(data)
+        assert refused.value.code == code, (code, refused.value.code, data[:80])
+    assert DS.custody_response(stream(usage=(2000, 6000, 8000)))["usage"] == {"input": 2000, "output": 6000}
+    for raw, label in ((b'{"error":{"code":"insufficient_quota","message":"private"}}', "INSUFFICIENT_QUOTA"),
+                       (b'{"error":{"code":"private text"}}', "OTHER"), (b"<html>", "OTHER"), (b'{"error":"x"}', "OTHER")):
+        assert DS.custody_error_label(raw) == label
+    _need_custody()
+    core = custody_run["receipt"]["core"]
+    roles = core["witness_body"]["wire"]["roles"]
+    assert [r["provider_reported_usage"] for r in roles] == [{"input": 1500, "output": 500}] * 2 and core["cost"] == "UNKNOWN"
+    assert [r["provider_response_id"] for r in roles] == ["resp_synthetic_0", "resp_synthetic_1"]
+    assert core["custody"]["effects"]["sent"] == 2 and core["custody"]["campaign_seconds"] <= 120
+    assert core["provider_invocations"] == DS.PROVIDER_INVOCATIONS and "SYNTHETIC" in core["evidence_class"]
+    # Through the genuine upstream path: a refused first answer or a bad second one appends nothing and never retries.
+    assert STAGE_B.specialist_fixture_hooks(monkeypatch, APPROVED) == STAGE_B.LINUX_PROFILE
+    with STAGE_B.siwc_posix_root() as directory:
+        campaign = _Campaign(seeded, directory, tmp_path)
+        for bad, code in ((_reply(1, usage=None), "PROVIDER_USAGE_INVALID"),
+                          (_reply(1, model="gpt-other"), "PROVIDER_MODEL_MISMATCH"),
+                          (_reply(1, response_id="resp_synthetic_0"), "PROVIDER_RESPONSE_ID_DUPLICATE"),
+                          (_reply(1, terminal="response.failed", error=dict(code="rate_limit_exceeded", message="private")),
+                           "PROVIDER_RESPONSE_NOT_COMPLETED_RATE_LIMIT_EXCEEDED"),
+                          (dict(status=429, chunks=['{"error":{"code":"usage_limit_reached","message":"private"}}']),
+                           "PROVIDER_HTTP_ERROR")):
+            before = campaign.world.counts()[2]
+            result, scratch = campaign.run(campaign.plan()[0], _reply(0), bad)
+            assert result["status"] == "STOPPED" and code in result["reason_code"], (code, result)
+            effects = result["effects"]
+            assert effects["reserved"] == effects["sent"] == campaign.world.counts()[2] - before <= 2, result
+            assert effects["completed"] < 2 and "private" not in json.dumps(result)
+
+
+# ============================================================================ R005
+
+
+def test_w14bc_real_advisory_and_cold_verify(custody_run, seeded, tmp_path):
+    # The real case has no answer field and needs an explicit rights statement and refresh budget.
+    case = _real_case(seeded)
+    encode = lambda value: json.dumps(value).encode("utf-8")  # noqa: E731
+    assert OP.parse_real_case(encode(case)) == case and "scripted_children" not in OP.REAL_CASE_KEYS
+    for wrong in (dict(case, scripted_children=_case(seeded)["scripted_children"]), dict(case, expected_answer="YES"),
+                  dict(case, rights_statement="api_key=sk-" + "a" * 40), dict(case, rights_statement=" "), dict(case, rights_statement=None), dict(case, control_plane_refresh=2),
+                  dict(case, control_plane_refresh=True), dict(case, schema_id=W13.CASE_SCHEMA), _case(seeded),
+                  {k: v for k, v in case.items() if k != "rights_statement"}, [case]):
+        with pytest.raises(SG.GroundingStop):
+            OP.parse_real_case(encode(wrong))
+    registry = _registry_copy(seeded, tmp_path, "cold.sqlite3")
+    assert OP.run_safe(_args("verify-real", scratch_dir=(tmp_path / "nothing").resolve(), registry=registry))["status"] \
+        in ("STOPPED", "TAMPER_DETECTED")
+    _need_custody()
+    campaign, scratch, core = custody_run["campaign"], custody_run["scratch"], custody_run["receipt"]["core"]
+    entries = AFR.load_and_verify_alpha_factory_registry(campaign.registry).snapshot.entries
+    added = entries[campaign.rows:]
+    assert [e.record_kind for e in added] == ["RESEARCH_EPISODE"] and added[0].record_id == core["episode_id"]
+    episode = added[0].record
+    assert episode.result_state == "DATA_INSUFFICIENT" and episode.human_review_required is True
+    assert episode.creation_provenance == "offline_protected_custody_synthetic_test_only"
+    assert core["cooperation"]["cooperation"]["outcome"] == "CITATIONS_VERIFIED_REVIEW_REQUIRED"
+    assert {c["status"] for c in core["cooperation"]["cooperation"]["claims"]} == {HC.SUPPORTED}
+
+    def verify(directory, book=campaign.registry, mode=SYNTHETIC):
+        try:
+            return OP.verify_real(Path(directory).resolve(), book, mode=mode)
+        except SG.GroundingStop as stop:
+            return {"status": "STOPPED", "reason_code": str(stop)}
+    good = verify(scratch)
+    assert good["status"] == OP.REAL_GRADE == "CONSISTENT_AS_RECORDED" and good["limits"] == list(OP.REAL_LIMITS)
+    assert _rows(campaign.registry) == campaign.rows + 1 and verify(scratch) == good  # read-only and repeatable
+    # A synthetic receipt is never a real one, on any verifier; nor is a relabelled copy.
+    assert verify(scratch, mode=DS.CUSTODY_REAL)["status"] != OP.REAL_GRADE
+    assert _verify(scratch, campaign.registry)["status"] in ("TAMPER_DETECTED", "STOPPED")
+    assert verify(scratch, _registry_copy(seeded, tmp_path, "other.sqlite3"))["status"] != OP.REAL_GRADE
+
+    def edit(name, old, new, count=-1):
+        def change(copy):
+            data = (copy / name).read_bytes()
+            assert old in data, (name, old)
+            (copy / name).write_bytes(data.replace(old, new, count))
+        return change
+
+    def relabel(copy):  # consistent relabelling of mode, prefixes and receipt id
+        data = (copy / "receipt.json").read_text(encoding="utf-8").replace(SYNTHETIC, DS.CUSTODY_REAL).replace(
+            "hermescustodysynthetic", "hermescustodyreal")
+        receipt = json.loads(data)
+        (copy / "receipt.json").write_text(json.dumps(OP._finalize(receipt["core"], OP.CUSTODY_LANES[DS.CUSTODY_REAL]),
+                                                      sort_keys=True, indent=1, ensure_ascii=False), encoding="utf-8")
+
+    def reseal(mutate):  # an attacker who recomputes the receipt id still contradicts the frozen bytes
+        def change(copy):
+            receipt = json.loads((copy / "receipt.json").read_bytes())
+            mutate(receipt["core"])
+            (copy / "receipt.json").write_text(json.dumps(OP._finalize(receipt["core"], OP.CUSTODY_LANES[SYNTHETIC]),
+                                                          sort_keys=True, indent=1, ensure_ascii=False), encoding="utf-8")
+        return change
+    tampered = dict(
+        request=edit("wire/request-1.json", b'"store":false', b'"store":true '),
+        response=edit("wire/response-0.json", b'"output_tokens": 500', b'"output_tokens": 501'),
+        commitment=edit("wire/commitment-0.json", b'"task_index":0', b'"task_index":1'),
+        plan=edit("wire/plan.json", b'"refresh":1', b'"refresh":0'), case=edit("inputs/case.json", b"Synthetic", b"Licensed!"),
+        missing=lambda c: (c / "wire" / "response-1.json").unlink(), extra=lambda c: (c / "wire" / "x.json").write_bytes(b"{}"),
+        effects=reseal(lambda c: c["custody"]["effects"].update(sent=1)),
+        unknown=reseal(lambda c: c["custody"]["effects"].update(refresh="UNKNOWN")),
+        eligibility=reseal(lambda c: c["custody"]["eligibility"].update(verdict="PLAN_USAGE_ELIGIBLE")),
+        retry=reseal(lambda c: c["delegation_receipt"]["wire_attempts"].append(dict(c["delegation_receipt"]["wire_attempts"][0]))),
+        usage=reseal(lambda c: c["witness_body"]["wire"]["roles"][0]["provider_reported_usage"].update(output=1)), relabel=relabel)
+    for name, change in tampered.items():
+        copy = tmp_path / f"t-{name}"
+        shutil.copytree(scratch, copy)
+        change(copy)
+        for mode in DS.CUSTODY_LANES:
+            assert verify(copy, mode=mode)["status"] in ("TAMPER_DETECTED", "STOPPED"), (name, mode)
+    # One campaign per source binding and registry, refused before any owner authorization is consumed.
+    world = campaign.world
+    before = world.tree(), world.counts()
+    plan = custody_run["plan"].read_bytes()
+    owner = world.owner_files(plan)
+    again = OP.run_real(custody_run["plan"], *(owner[k] for k in ("grant_path", "selection_path", "preflight_record",
+                                                                  "specialist_record")), campaign.case, seeded["scratch"],
+                        campaign.registry, tmp_path / "again", Path(APPROVED), Path(WORK), mode=SYNTHETIC, mock=world.mock())
+    assert again["reason_code"] == "PROVIDER_SOURCE_BINDING_ALREADY_RECORDED" and again["effects"] == STAGE_B.NO_EFFECTS
+    assert (world.tree(), world.counts()) == before and _rows(campaign.registry) == campaign.rows + 1
+
+
+# ============================================================================ R006
+
+
+def test_w14bc_operator_handoff_and_authority(custody_run, seeded, tmp_path, capsys):
+    assert OP.CONDITIONS["REAL_PROVIDER"] == "PROTECTED_CUSTODY_LANE_PRESENT_SEPARATE_OWNER_GRANT_REQUIRED"
+    assert set(W13.AUTHORITY.values()) == {True}
+    # The command line cannot choose a mode, mock, URL, model, key, bound, slot or force.
+    flags = {name: OP.COMMANDS[name] for name in ("plan-real", "run-real", "verify-real")}
+    assert flags["run-real"] == ("--plan", "--grant", "--selection", "--preflight-record", "--specialist-record", "--case",
+                                 "--grounding-scratch", "--registry", "--scratch-dir", "--pin-root", "--work-root")
+    for word in ("mode", "mock", "url", "model", "key", "force", "slot", "token", "bound"):
+        assert not [f for names in flags.values() for f in names if word in f]
+        with pytest.raises(SystemExit):
+            OP.main(["verify-real", "--scratch-dir", "x", "--registry", "y", f"--{word}", "z"])
+    capsys.readouterr()
+    # The plan states what every outcome consumes; only a host refusal leaves the plan reusable without a condition.
+    assert [row[0] for row in OP.OUTCOME_TABLE if row[3] != "REFUSED"] == [
+        "REFUSED_BY_HOST_CHECKS", "REFUSED_BY_PREFLIGHT_CHILD_BEFORE_BARRIER"]
+    # Shipped entry, absent inputs: a stable code, honest zero counters and no path or exception text.
+    absent = tmp_path / "private-name"
+    code = OP.main(["run-real", *(a for flag in flags["run-real"] for a in (flag, str(absent / flag.strip("-"))))])
+    printed = capsys.readouterr().out
+    assert code == 1 and "private-name" not in printed and "Traceback" not in printed
+    refused = json.loads(printed)
+    assert refused["status"] == "STOPPED" and refused["effects"] == STAGE_B.NO_EFFECTS and refused["mode"] == DS.CUSTODY_REAL
+    code = OP.main(["plan-real", *(a for flag in flags["plan-real"] for a in (flag, str(absent / flag.strip("-"))))])
+    printed = capsys.readouterr().out
+    assert code == 1 and "private-name" not in printed and not absent.exists()
+    if sys.platform != "linux":
+        assert json.loads(printed) == {"status": "STOPPED", "reason_code": "PLATFORM_UNSUPPORTED"}
+    # Mode and mock belong together: the real lane takes no mock and the synthetic lane needs one.
+    args = [absent] * 11
+    for mode, mock in ((DS.CUSTODY_REAL, {}), (SYNTHETIC, None)):
+        assert OP.run_real(*args, mode=mode, mock=mock)["reason_code"] == "CUSTODY_MODE_INVALID"
+    _need_custody()
+    campaign, planned = custody_run["campaign"], custody_run["planned"]
+    plan = json.loads(custody_run["plan"].read_bytes())
+    sha = SG.sha256_hex(custody_run["plan"].read_bytes())
+    assert (planned["plan_sha256"], planned["preflight_alias"], planned["specialist_alias"]) == (
+        sha, f"sp-{sha[:32]}-p", f"sp-{sha[:32]}-g")
+    assert plan["outcome_table"] == [list(r) for r in OP.OUTCOME_TABLE] and plan["bounds"] == DS.CUSTODY_BOUNDS
+    assert plan["mode"] == SYNTHETIC and plan["code_identity"] == OP.code_identity(OP.REAL_CODE_FILES)
+    selection = json.loads(campaign.world.selection.read_bytes())
+    assert not [v for k, v in selection.items() if k != "schema_id" and v in json.dumps([plan, planned])]
+    # A case, registry or scratch that differs from the plan refuses before any authorization is consumed.
+    with pytest.MonkeyPatch.context() as patch, STAGE_B.siwc_posix_root() as directory:
+        assert STAGE_B.specialist_fixture_hooks(patch, APPROVED) == STAGE_B.LINUX_PROFILE
+        fresh = _Campaign(seeded, directory, tmp_path)
+        path, _ = fresh.plan()
+        before = fresh.world.tree()
+        good_case = fresh.case
+        fresh.case = _write_case(tmp_path, _real_case(seeded, research_question="Another question?"), "other-case.json")
+        assert fresh.run(path)[0]["reason_code"] == "PLAN_MISMATCH"
+        fresh.case = good_case
+        edited = tmp_path / "edited-plan.json"
+        edited.write_bytes(DS._canonical(dict(json.loads(path.read_bytes()), cost="FREE")))
+        result, _ = fresh.run(edited)
+        assert result["reason_code"] == "PLAN_MISMATCH" and result["effects"] == STAGE_B.NO_EFFECTS
+        assert fresh.world.tree() == before and fresh.world.counts() == (0, 0, 0)
