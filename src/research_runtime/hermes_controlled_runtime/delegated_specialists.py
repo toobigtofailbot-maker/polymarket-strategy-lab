@@ -90,6 +90,38 @@ WIRE_FILES = ("commitment-0.json", "commitment-1.json", "plan.json", "request-0.
 WIRE_KINDS = ("reply", "no_usage", "bad_usage", "status_429", "status_500", "redirect", "read_timeout", "connect_error",
               "malformed", "empty_choices", "tool_call", "length", "wrong_model", "oversize", "hang")
 
+# W14B provider route (S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE): the approved SIWC Responses route shape,
+# exercised only against an in-memory mock. Equal to oauth_plan_stage_b.ROUTE; asserted by the W14B tests.
+PROVIDER_WP_ID = "S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE"
+PROVIDER_MODE = "PROVIDER_ROUTE_SDK_MOCK"
+PROVIDER_PLAN_SCHEMA = "s10-hermes-provider-plan-v3"
+PROVIDER_COMMITMENT_SCHEMA = "s10-hermes-provider-commitment-v3"
+PROVIDER_SEALED_SCHEMA = "s10-hermes-provider-sealed-witness-v3"
+PROVIDER_WITNESS_PREFIX = "hermesproviderwitness:sha256:"
+PROVIDER_BINDING_PREFIX = "hermesproviderbinding:sha256:"
+PROVIDER_POLICY_PREFIX = "hermesproviderpolicy:sha256:"
+PROVIDER_EVIDENCE_CLASS = "OFFLINE_NATIVE_DELEGATION_PROVIDER_ROUTE_MOCK_TEST_ONLY"
+PROVIDER_ORIGIN_CLASS = "PRE_REVEAL_COMMITTED_OFFLINE_PROVIDER_ROUTE_CHILD_PATH"
+PROVIDER_ACCEPTANCE_STATUS = "PROVIDER_ROUTE_MOCK_ONLY_REAL_ACCEPTANCE_BLOCKED"
+PROVIDER_PROFILE_STATUS = "PROFILE_MATCH"
+PROVIDER_ROUTE = {"provider": "custom", "api_mode": "codex_responses", "base_url": "https://api.openai.com/v1",
+                  "model": "gpt-6.1-sol"}
+PROVIDER_URL = PROVIDER_ROUTE["base_url"] + "/responses"
+PROVIDER_SDK = {"python": "3.12.3", "openai": "2.24.0", "httpx": "0.28.1"}
+# Fixed body values; the only free keys are input, instructions and prompt_cache_key (all checked below).
+PROVIDER_BODY = {"include": ["reasoning.encrypted_content"], "model": PROVIDER_ROUTE["model"],
+                 "reasoning": {"effort": "medium", "summary": "auto"}, "store": False, "stream": True}
+PROVIDER_BOUNDS = {"max_requests": 2, "max_requests_per_role": 1, "max_request_bytes": 256 << 10,
+                   "max_response_bytes": 64 << 10, "max_sse_events": 32, "deadline_seconds": 60}
+PROVIDER_PARENT_TOOLSETS, PROVIDER_PARENT_TOOLS, PROVIDER_CHILD_TOOLS = ("delegation",), ("delegate_task",), ()
+PROVIDER_KINDS = ("reply", "no_usage", "bad_usage", "status_429", "status_500", "redirect", "read_timeout",
+                  "connect_error", "malformed", "no_completed", "failed", "tool_call", "wrong_model", "oversize",
+                  "event_flood", "hang")
+PROVIDER_EFFECTS = dict(WIRE_EFFECTS, credential_reads=0, pricing_lookups="SUPPRESSED_COST_UNKNOWN")
+# Neutral home config: the route's own model block (no metadata lookup) and a fixed UTC clock for the prompt.
+PROVIDER_HOME_CONFIG = (b"model:\n  provider: custom\n  default: gpt-6.1-sol\n  base_url: https://api.openai.com/v1\n"
+                        b"  context_length: 128000\ntimezone: UTC\nsecurity:\n  allow_lazy_installs: false\n")
+
 # LF-normalized SHA-256 of the exact pinned upstream seam files (tag v2026.9.14).
 PIN_SEAM_SHA256 = {
     "tools/delegate_tool.py": "8d2d684eda36dfa2b8371da814522d9b08c686105969eef366d265ae6f9e50f2",
@@ -217,6 +249,92 @@ def wire_gate(*, tasks: list, outputs: dict, bounds: dict, nonce: str, admitted:
     return caller_role, wire_body_refusal(caller_role, tasks, outputs[1 - caller_role], nonce, body)
 
 
+def provider_response(index: int, fixture: dict, nonce: str) -> tuple[int, bytes]:
+    """The exact (status, SSE bytes) the provider-route mock answers with; recomputable by the cold verifier."""
+    kind = fixture["kind"]
+    if kind in ("status_429", "status_500"):
+        return int(kind[-3:]), _canonical({"error": {"message": "offline fixture"}})
+    if kind == "redirect":
+        return 307, b""
+    if kind == "malformed":
+        return 200, b'event: response.created\ndata: {"truncated\n\n'
+    text = "x" * (PROVIDER_BOUNDS["max_response_bytes"] + 1) if kind == "oversize" else fixture["content"]
+    item: dict = {"id": f"msg_{index}_{nonce}", "type": "message", "role": "assistant", "status": "completed",
+                  "content": [{"type": "output_text", "text": text, "annotations": []}]}
+    if kind == "tool_call":
+        item = {"id": f"fc_{index}_{nonce}", "type": "function_call", "status": "completed", "call_id": "call_1",
+                "name": "web_search", "arguments": '{"query": "x"}'}
+    base = {"id": f"resp_mock_{index}_{nonce}", "object": "response", "created_at": 0, "status": "in_progress",
+            "model": "other-model" if kind == "wrong_model" else PROVIDER_ROUTE["model"], "output": []}
+    final = dict(base, status="failed" if kind == "failed" else "completed", output=[item])
+    if kind != "no_usage":
+        prompt, completion = fixture["prompt_tokens"], fixture["completion_tokens"]
+        final["usage"] = {"input_tokens": prompt, "output_tokens": completion,
+                          "total_tokens": prompt + completion + (1 if kind == "bad_usage" else 0),
+                          "input_tokens_details": {"cached_tokens": 0}, "output_tokens_details": {"reasoning_tokens": 0}}
+    events = [("response.created", {"response": base})]
+    if kind == "event_flood":
+        events += [("response.in_progress", {"response": base})] * PROVIDER_BOUNDS["max_sse_events"]
+    events.append(("response.output_item.done", {"output_index": 0, "item": item}))
+    if kind != "no_completed":
+        events.append(("response.failed" if kind == "failed" else "response.completed", {"response": final}))
+    return 200, b"".join(b"event: " + name.encode() + b"\ndata: "
+                         + _canonical(dict(data, type=name, sequence_number=n)) + b"\n\n"
+                         for n, (name, data) in enumerate(events))
+
+
+def _strings(value: object) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [s for v in value.values() for s in _strings(v)]
+    return [s for v in value for s in _strings(v)] if isinstance(value, list) else []
+
+
+def provider_body_refusal(index: int, tasks: list, peer_output: str, nonce: str, body: bytes,
+                          canaries: list | tuple = ()) -> str | None:
+    """Closed refusal for one exact Responses request: fixed route body, own frozen task only, nothing of the peer,
+    no host-private canary (user name, home, repository, host) anywhere in the model-visible strings."""
+    try:
+        parsed = _strict_loads(body)
+        instructions, cache_key = parsed["instructions"], parsed["prompt_cache_key"]
+        text = json.dumps(parsed, ensure_ascii=False)
+    except (ValueError, KeyError, TypeError, RecursionError):
+        return "WIRE_REQUEST_MALFORMED"
+    if set(parsed) != set(PROVIDER_BODY) | {"input", "instructions", "prompt_cache_key"} \
+            or any(parsed[k] != v or type(parsed[k]) is not type(v) for k, v in PROVIDER_BODY.items()) \
+            or type(cache_key) is not str or not cache_key.startswith("pck_"):
+        return "WIRE_REQUEST_FIELDS_NOT_ALLOWED"
+    own, peer = tasks[index], tasks[1 - index]
+    marker = task_marker(1 - index, nonce)
+    if marker in text or _escaped(peer["goal"].removeprefix(marker).strip()) in text \
+            or (peer_output and _escaped(peer_output) in text):
+        return "WIRE_PEER_CONTENT_VISIBLE"
+    if parsed["input"] != [{"role": "user", "content": own["goal"]}] or type(instructions) is not str \
+            or instructions.count(f"YOUR TASK:\n{own['goal']}\n\nCONTEXT:\n{own['context']}\n") != 1:
+        return "WIRE_FIRST_PASS_CONTEXT_INVALID"
+    visible = "\n".join(_strings(parsed)).replace("\\", "/").casefold()
+    if any(c.replace("\\", "/").casefold() in visible for c in canaries):
+        return "PROVIDER_PRIVATE_CONTEXT_VISIBLE"
+    return None
+
+
+def provider_gate(*, canaries: list, tasks: list, outputs: dict, bounds: dict, nonce: str, admitted: list,
+                  caller_role: object, method: str, url: str, body: bytes, elapsed: float) -> tuple[int | None, str | None]:
+    """The W13 atomic pre-send decision on the approved route URL, with the Responses body check."""
+    if elapsed > bounds["deadline_seconds"]:
+        return None, "WIRE_DEADLINE_EXCEEDED"
+    if method != "POST" or url != PROVIDER_URL:
+        return None, "WIRE_ROUTE_NOT_ALLOWED"
+    if len(body) > bounds["max_request_bytes"]:
+        return None, "WIRE_REQUEST_OVERSIZE"
+    if task_marker(caller_role, nonce) not in body.decode("utf-8", "replace"):
+        return None, "UNROUTED_MODEL_REQUEST"
+    if caller_role in admitted or len(admitted) >= bounds["max_requests"]:
+        return caller_role, "WIRE_ATTEMPT_CAP_EXCEEDED"
+    return caller_role, provider_body_refusal(caller_role, tasks, outputs[1 - caller_role], nonce, body, canaries)
+
+
 def _write_once(path: Path, data: bytes) -> None:
     with open(path, "xb") as handle:
         handle.write(data)
@@ -232,6 +350,8 @@ def _write_once(path: Path, data: bytes) -> None:
 
 class _WireBoundary:
     """Worker-side SDK_MOCK_ONLY boundary: genuine SDK client -> atomic gate -> in-memory mock HTTP transport."""
+
+    base_url, deadline = SENTINEL_BASE_URL, WIRE_BOUNDS["deadline_seconds"]
 
     def __init__(self, request: dict, witness: dict, lock: threading.Lock):
         import contextvars
@@ -249,6 +369,7 @@ class _WireBoundary:
         self.admitted: list[int] = []
         self.sent: dict[int, tuple[str, str]] = {}
         self.started = time.monotonic()
+        self.sdk_expected, self.mode_expected, self.commitment_schema = PIN_SDK, WIRE_MODE, WIRE_COMMITMENT_SCHEMA
         # facts of the interpreter and SDK that actually run, not of any approved profile
         self.log: dict = {"mode": self.wire["mode"], "events": [], "attempts": [], "sdk_creates": 0, "sdk_clients": 0,
                           "runtime": {"python": platform.python_version(), "openai": openai.__version__,
@@ -262,9 +383,9 @@ class _WireBoundary:
         self.log["plan_sha256"] = _sha(plan)
         self.event("PLAN_FROZEN", None)
         return (all(Path(m.__file__).resolve().is_relative_to(venv) for m in (self.openai, self.httpx))
-                and self.log["runtime"] == PIN_SDK and self.log["plan_sha256"] == self.wire["plan_sha256"]
+                and self.log["runtime"] == self.sdk_expected and self.log["plan_sha256"] == self.wire["plan_sha256"]
                 and _strict_loads(plan)["tasks"] == self.tasks and not self.log["provider_env_names"]
-                and self.wire["mode"] == WIRE_MODE)
+                and self.wire["mode"] == self.mode_expected)
 
     def event(self, name: str, index: int | None) -> None:
         self.log["events"].append([name, index])
@@ -289,21 +410,33 @@ class _WireBoundary:
 
     def client(self, **kwargs):
         with self.lock:
-            if kwargs.get("base_url") != SENTINEL_BASE_URL or kwargs.get("api_key") != SENTINEL_KEY:
+            if kwargs.get("base_url") != self.base_url or kwargs.get("api_key") != SENTINEL_KEY:
                 raise self.refuse("WIRE_ROUTE_NOT_ALLOWED")
             self.log["sdk_clients"] += 1
         # every value the SDK would otherwise read from the environment is passed explicitly
         return self.openai.OpenAI(
-            api_key=SENTINEL_KEY, base_url=SENTINEL_BASE_URL, organization="", project="", webhook_secret="",
-            max_retries=0, timeout=float(WIRE_BOUNDS["deadline_seconds"]),
+            api_key=SENTINEL_KEY, base_url=self.base_url, organization="", project="", webhook_secret="",
+            max_retries=0, timeout=float(self.deadline),
             http_client=self.httpx.Client(transport=self.httpx.MockTransport(self.send), trust_env=False,
                                           follow_redirects=False))
+
+    def gate(self, **kwargs) -> tuple[int | None, str | None]:
+        return wire_gate(**kwargs)
+
+    def respond(self, index: int, fixture: dict) -> tuple[int, bytes]:
+        return wire_response(index, fixture, self.nonce)
+
+    def tools_of(self, body: bytes) -> list:
+        return sorted(t["function"]["name"] for t in json.loads(body)["tools"])
+
+    def response_refusal(self, data: bytes) -> str | None:
+        return "WIRE_RESPONSE_OVERSIZE" if len(data) > WIRE_BOUNDS["max_response_bytes"] else None
 
     def send(self, http_request):
         body = http_request.read()
         started = time.monotonic()
         with self.lock:  # atomic: decide, admit and persist the exact request before anything is answered
-            index, code = wire_gate(tasks=self.tasks, outputs={i: f["content"] for i, f in self.fixtures.items()},
+            index, code = self.gate(tasks=self.tasks, outputs={i: f["content"] for i, f in self.fixtures.items()},
                                     bounds=self.wire["bounds"], nonce=self.nonce, admitted=self.admitted,
                                     caller_role=self.role.get(), method=http_request.method, url=str(http_request.url),
                                     body=body, elapsed=started - self.started)
@@ -318,8 +451,7 @@ class _WireBoundary:
             self.admitted.append(index)
             _write_once(self.dir / f"request-{index}.json", body)
             self.event("REQUEST_ADMITTED", index)
-            self.witness["model_requests"].append(
-                {"task_index": index, "tools": sorted(t["function"]["name"] for t in json.loads(body)["tools"])})
+            self.witness["model_requests"].append({"task_index": index, "tools": self.tools_of(body)})
         fixture = self.fixtures[index]
         if fixture["kind"] == "hang":
             time.sleep(600)
@@ -327,19 +459,21 @@ class _WireBoundary:
             raise self.httpx.ReadTimeout("offline fixture", request=http_request)
         if fixture["kind"] == "connect_error":
             raise self.httpx.ConnectError("offline fixture", request=http_request)
-        status, data = wire_response(index, fixture, self.nonce)
+        status, data = self.respond(index, fixture)
         request_id = f"mockhttp-{index}-{self.nonce}"
         with self.lock:
-            if len(data) > WIRE_BOUNDS["max_response_bytes"]:
-                raise self.refuse("WIRE_RESPONSE_OVERSIZE")
+            refusal = self.response_refusal(data)
+            if refusal:
+                raise self.refuse(refusal)
             _write_once(self.dir / f"response-{index}.json", data)
             self.sent[index] = (row["request_sha256"], _sha(data))
             row.update(outcome=f"HTTP_{status}", synthetic_request_id=request_id,
                        latency_seconds=round(time.monotonic() - started, 6))
             self.event("RESPONSE_RETURNED", index)
-            if b'"tool_calls"' in data:
+            if b'"tool_calls"' in data or b'"function_call"' in data:
                 raise self.refuse("WIRE_TOOL_CALL_REFUSED")  # no archive tool exists here; a tool is never executed
-        headers = {"content-type": "application/json", "x-request-id": request_id}
+        headers = {"content-type": "text/event-stream" if data.startswith(b"event: ") else "application/json",
+                   "x-request-id": request_id}
         if status == 307:
             headers["location"] = SENTINEL_BASE_URL + "/elsewhere"
         return self.httpx.Response(status, content=data, headers=headers)
@@ -349,7 +483,7 @@ class _WireBoundary:
         if entry.get("status") != "completed" or index not in self.sent or not isinstance(entry.get("summary"), str):
             return
         request_sha, response_sha = self.sent[index]
-        body = {"schema_id": WIRE_COMMITMENT_SCHEMA, "task_index": index, "role": ROLE_BY_INDEX[index],
+        body = {"schema_id": self.commitment_schema, "task_index": index, "role": ROLE_BY_INDEX[index],
                 "session_id": getattr(child, "session_id", None), "subagent_id": getattr(child, "_subagent_id", None),
                 "plan_sha256": self.log["plan_sha256"], "request_sha256": request_sha, "response_sha256": response_sha,
                 "synthetic_request_id": f"mockhttp-{index}-{self.nonce}",
@@ -358,6 +492,37 @@ class _WireBoundary:
             _write_once(self.dir / f"commitment-{index}.json", _canonical(body))
             self.event("FIRST_PASS_COMMITTED", index)
 
+
+
+class _ProviderBoundary(_WireBoundary):
+    """Worker-side W14B boundary: the genuine pinned codex_responses path and SDK Responses client -> the same atomic
+    gate -> an in-memory SSE mock transport. Only the approved route URL is admitted and nothing can reach it."""
+
+    base_url, deadline = PROVIDER_ROUTE["base_url"], PROVIDER_BOUNDS["deadline_seconds"]
+
+    def __init__(self, request: dict, witness: dict, lock: threading.Lock):
+        super().__init__(request, witness, lock)
+        from openai.resources.responses import Responses
+
+        self.completions, self.original_create = Responses, Responses.create
+        self.sdk_expected, self.mode_expected = PROVIDER_SDK, PROVIDER_MODE
+        self.commitment_schema = PROVIDER_COMMITMENT_SCHEMA
+        self.canaries = list(request["provider"]["canaries"])
+        self.log["privacy_canaries_checked"] = len(self.canaries)
+
+    def gate(self, **kwargs) -> tuple[int | None, str | None]:
+        return provider_gate(canaries=self.canaries, **kwargs)
+
+    def respond(self, index: int, fixture: dict) -> tuple[int, bytes]:
+        return provider_response(index, fixture, self.nonce)
+
+    def tools_of(self, body: bytes) -> list:
+        return sorted(str(t.get("name")) for t in json.loads(body).get("tools") or [])
+
+    def response_refusal(self, data: bytes) -> str | None:
+        if len(data) > PROVIDER_BOUNDS["max_response_bytes"]:
+            return "WIRE_RESPONSE_OVERSIZE"
+        return "PROVIDER_STREAM_EVENT_CAP" if data.count(b"\n\n") > PROVIDER_BOUNDS["max_sse_events"] else None
 
 
 def _worker(pin_root: str, request_path: str) -> int:
@@ -443,9 +608,12 @@ def _worker(pin_root: str, request_path: str) -> int:
         def close(self):
             return None
 
+    provider = request.get("provider")
+    parent_tools = list(request.get("parent_tools", PARENT_TOOLS))
+    child_tools = list(request.get("child_tools", CHILD_TOOLS))
     wire = None
     if request.get("wire"):
-        wire = _WireBoundary(request, witness, lock)
+        wire = (_ProviderBoundary if provider else _WireBoundary)(request, witness, lock)
         if not wire.ready(pin_root):
             return refuse("WIRE_RUNTIME_MISMATCH")
     process_bootstrap.OpenAI = wire.client if wire else _OfflineScriptedClient  # provider boundary only
@@ -464,15 +632,30 @@ def _worker(pin_root: str, request_path: str) -> int:
             or not 1 <= int(witness["knobs"]["max_concurrent_children"] or 0) <= 2:
         return refuse("CONFIG_KNOB_MISMATCH")
 
+    pricing = None
+    if provider:  # upstream's post-response price lookup would GET <base_url>/models: refused and counted, cost UNKNOWN
+        from agent import model_metadata, usage_pricing
+
+        def no_pricing_lookup(*args, **kwargs) -> dict:
+            with lock:
+                witness["pricing_lookups_suppressed"] += 1
+            return {}
+
+        witness["pricing_lookups_suppressed"] = 0
+        pricing = (model_metadata, usage_pricing, model_metadata.fetch_endpoint_model_metadata)
+        model_metadata.fetch_endpoint_model_metadata = usage_pricing.fetch_endpoint_model_metadata = no_pricing_lookup
+        route = {"base_url": PROVIDER_ROUTE["base_url"], "provider": PROVIDER_ROUTE["provider"],
+                 "api_mode": PROVIDER_ROUTE["api_mode"], "model": PROVIDER_ROUTE["model"]}
+    else:
+        route = {"base_url": SENTINEL_BASE_URL, "provider": "custom", "model": SENTINEL_MODEL,
+                 **({"max_tokens": WIRE_BOUNDS["max_tokens"]} if wire else {})}
     from run_agent import AIAgent
-    parent = AIAgent(base_url=SENTINEL_BASE_URL, api_key=SENTINEL_KEY, provider="custom",
-                     model=SENTINEL_MODEL, quiet_mode=True, skip_context_files=True, skip_memory=True,
-                     enabled_toolsets=list(request["parent_toolsets"]), max_iterations=1,
-                     **({"max_tokens": WIRE_BOUNDS["max_tokens"]} if wire else {}))
+    parent = AIAgent(api_key=SENTINEL_KEY, quiet_mode=True, skip_context_files=True, skip_memory=True,
+                     enabled_toolsets=list(request["parent_toolsets"]), max_iterations=1, **route)
     witness["parent"] = {"session_id": parent.session_id, "valid_tools": sorted(parent.valid_tool_names or ()),
                          "schema_tools": sorted(t["function"]["name"] for t in (parent.tools or [])),
                          "enabled_toolsets": list(parent.enabled_toolsets or [])}
-    if witness["parent"]["valid_tools"] != list(PARENT_TOOLS) or witness["parent"]["schema_tools"] != list(PARENT_TOOLS):
+    if witness["parent"]["valid_tools"] != parent_tools or witness["parent"]["schema_tools"] != parent_tools:
         witness["refusals"].append("PARENT_TOOLS_NOT_ALLOWED")
         if request.get("defense_probe") != "SKIP_PARENT_GATE":
             return emit(3)
@@ -495,14 +678,19 @@ def _worker(pin_root: str, request_path: str) -> int:
             if index not in (0, 1) or kwargs.get("goal") != goals[index] \
                     or any(b["task_index"] == index for b in witness["builds"]) or len(witness["builds"]) >= 2:
                 row["problems"].append("TASK_IDENTITY_INVALID")
-            if row["valid_tools"] != list(CHILD_TOOLS) or row["schema_tools"] != list(CHILD_TOOLS):
+            if row["valid_tools"] != child_tools or row["schema_tools"] != child_tools:
                 row["problems"].append("CHILD_TOOLS_NOT_ALLOWED")
             if row["depth"] != 1 or row["delegate_role"] != "leaf":
                 row["problems"].append("CHILD_NOT_LEAF")
             if row["parent_session_id"] != parent.session_id or row["session_id"] in (None, parent.session_id):
                 row["problems"].append("CHILD_LINEAGE_INVALID")
-            if wire:
+            if wire and not provider:
                 child._disable_streaming = True  # upstream's own switch: its stream path re-sends on its own
+            if provider:
+                row["route"] = {k: str(getattr(child, k, None)) for k in ("provider", "api_mode", "base_url", "model")}
+                if row["route"] != PROVIDER_ROUTE:
+                    row["problems"].append("CHILD_ROUTE_INVALID")
+            if wire:
                 row["isolation"] = {"memory_store_absent": getattr(child, "_memory_store", "missing") is None,
                                     "session_db_absent": getattr(child, "_session_db", "missing") is None,
                                     "fallback_chain_empty": not getattr(child, "_fallback_chain", "missing")}
@@ -548,6 +736,8 @@ def _worker(pin_root: str, request_path: str) -> int:
         finished.set()
         dt._build_child_agent, dt._run_single_child = original_build, original_run
         witness["restored"] = dt._build_child_agent is original_build and dt._run_single_child is original_run
+        if pricing:
+            pricing[0].fetch_endpoint_model_metadata = pricing[1].fetch_endpoint_model_metadata = pricing[2]
         if wire:
             witness["restored"] = wire.restore() and witness["restored"]
             with lock:
@@ -644,18 +834,24 @@ def prepare_request(policy, *, request_id: str, source_binding_sha256: str, goal
 
 
 def execute_worker(policy, pin_root: object, request: dict, *, managed_config_bytes: bytes | None = None,
-                   timeout_seconds: float | None = None) -> tuple[object, dict | None]:
-    """One bounded worker process in an ephemeral home outside the repo; returns (outcome, raw witness or None)."""
+                   timeout_seconds: float | None = None, work_root: Path | None = None,
+                   home_config_bytes: bytes | None = None) -> tuple[object, dict | None]:
+    """One bounded worker process in an ephemeral home outside the repo; returns (outcome, raw witness or None).
+
+    ``work_root`` (W14B) places that ephemeral home under a caller-checked neutral directory instead of the host
+    temp directory, because upstream renders its home and working paths into every model-facing prompt."""
     from src.research_runtime.hermes_controlled_runtime.runner import run_pinned_python_worker
 
     root = Path(str(pin_root))
-    work = Path(tempfile.mkdtemp(prefix="w01-delegation-"))
+    work = Path(tempfile.mkdtemp(prefix="w01-delegation-", dir=work_root))
     try:
         home, managed, cwd, out = (work / name for name in ("home", "managed", "cwd", "out"))
         for directory in (home, managed, cwd, out):
             directory.mkdir()
         (managed / "config.yaml").write_bytes(managed_config_bytes if managed_config_bytes is not None
                                               else policy.managed_config_bytes())
+        if home_config_bytes is not None:
+            (home / "config.yaml").write_bytes(home_config_bytes)
         body = dict(request, witness_path=str(out / "witness.json"))
         (work / "request.json").write_bytes(_canonical(body))
         env = {"HERMES_HOME": str(home), "HOME": str(home), "USERPROFILE": str(home), "APPDATA": str(home),
@@ -984,18 +1180,19 @@ def wire_events_ok(events: object) -> bool:
         and all(r == ["REQUEST_ADMITTED", "RESPONSE_RETURNED", "FIRST_PASS_COMMITTED"] for r in per_role)
 
 
-def validate_wire(raw: dict, section: dict | None, children: list | None) -> list[str]:
+def validate_wire(raw: dict, section: dict | None, children: list | None, *, mode: str = WIRE_MODE,
+                  sdk: dict = PIN_SDK) -> list[str]:
     """Closed wire codes over the worker's own counters, joined to the recomputed frozen bytes."""
     wire = raw.get("wire") or {}
     attempts = wire.get("attempts") or []
     codes = []
-    if wire.get("mode") != WIRE_MODE or wire.get("runtime") != PIN_SDK or wire.get("provider_env_names") != []:
+    if wire.get("mode") != mode or wire.get("runtime") != sdk or wire.get("provider_env_names") != []:
         codes.append("WIRE_RUNTIME_MISMATCH")
     if not wire_events_ok(wire.get("events")):
         codes.append("WIRE_COMMITMENT_ORDER_INVALID")
     if sorted(str(a.get("task_index")) for a in attempts) != ["0", "1"] or wire.get("sdk_creates") != 2 \
             or any(a.get("refusal") or a.get("outcome") != "HTTP_200" or a.get("sdk_retry_count") != "0"
-                   or a.get("sdk_version") != PIN_SDK["openai"] for a in attempts):
+                   or a.get("sdk_version") != sdk["openai"] for a in attempts):
         codes.append("WIRE_ATTEMPTS_INVALID")
     if any(set((b.get("isolation") or {}).values()) != {True} for b in raw.get("builds", [])):
         codes.append("CHILD_SHARED_STATE")
@@ -1019,35 +1216,44 @@ def validate_wire(raw: dict, section: dict | None, children: list | None) -> lis
     return sorted(set(codes))
 
 
-def seal_wire(policy, request: dict, raw: dict, section: dict) -> DelegationWitness:
+# Sealed-body constants per lane: v2 SDK_MOCK_ONLY (W13) and v3 provider route (W14B).
+_WIRE_LANE = {"prefix": WIRE_WITNESS_PREFIX, "sdk": PIN_SDK, "deadline": WIRE_BOUNDS["deadline_seconds"],
+              "constants": {"schema_id": WIRE_SEALED_SCHEMA, "wp_id": WIRE_WP_ID, "transport": WIRE_MODE,
+                            "evidence_class": WIRE_EVIDENCE_CLASS, "origin_class": WIRE_ORIGIN_CLASS,
+                            "acceptance_status": WIRE_ACCEPTANCE_STATUS, "profile_status": WIRE_PROFILE_STATUS,
+                            "effects": WIRE_EFFECTS}}
+_PROVIDER_LANE = {"prefix": PROVIDER_WITNESS_PREFIX, "sdk": PROVIDER_SDK, "deadline": PROVIDER_BOUNDS["deadline_seconds"],
+                  "constants": {"schema_id": PROVIDER_SEALED_SCHEMA, "wp_id": PROVIDER_WP_ID, "transport": PROVIDER_MODE,
+                                "evidence_class": PROVIDER_EVIDENCE_CLASS, "origin_class": PROVIDER_ORIGIN_CLASS,
+                                "acceptance_status": PROVIDER_ACCEPTANCE_STATUS,
+                                "profile_status": PROVIDER_PROFILE_STATUS, "effects": PROVIDER_EFFECTS,
+                                "route": PROVIDER_ROUTE}}
+
+
+def seal_wire(policy, request: dict, raw: dict, section: dict, lane: dict = _WIRE_LANE) -> DelegationWitness:
     wire = raw["wire"]
     latency = [a["latency_seconds"] for a in sorted(wire["attempts"], key=lambda a: a["task_index"])]
-    body = dict(_child_body(policy, request, raw), schema_id=WIRE_SEALED_SCHEMA, wp_id=WIRE_WP_ID, transport=WIRE_MODE,
-                evidence_class=WIRE_EVIDENCE_CLASS, origin_class=WIRE_ORIGIN_CLASS,
-                acceptance_status=WIRE_ACCEPTANCE_STATUS, profile_status=WIRE_PROFILE_STATUS, effects=dict(WIRE_EFFECTS),
+    body = dict(_child_body(policy, request, raw), **json.loads(_canonical(lane["constants"])),
                 wire=dict(section, runtime=wire["runtime"], events=wire["events"], sdk_creates=wire["sdk_creates"],
                           attempts=len(wire["attempts"]), admitted=len(section["roles"]), latency_seconds=latency))
-    return _issue(WIRE_WITNESS_PREFIX, body)
+    return _issue(lane["prefix"], body)
 
 
 def wire_witness_refusal(policy, body: dict, section: dict, children: list, source_binding_sha256: str,
-                         request_id: str) -> str | None:
-    """Cold content check of one v2 body against the recomputed frozen evidence; None when it holds."""
-    constants = {"schema_id": WIRE_SEALED_SCHEMA, "wp_id": WIRE_WP_ID, "policy_id": policy.policy_id,
-                 "pin_commit": PIN_COMMIT, "transport": WIRE_MODE, "evidence_class": WIRE_EVIDENCE_CLASS,
-                 "origin_class": WIRE_ORIGIN_CLASS, "acceptance_status": WIRE_ACCEPTANCE_STATUS,
-                 "provider_invocations": PROVIDER_INVOCATIONS, "profile_status": WIRE_PROFILE_STATUS,
-                 "effects": WIRE_EFFECTS, "source_binding_sha256": source_binding_sha256, "request_id": request_id,
-                 "parent_tools": list(policy.parent_tools), "knobs": expected_knobs(policy),
-                 "upstream_calls_observed": UPSTREAM_CALLS}
+                         request_id: str, lane: dict = _WIRE_LANE) -> str | None:
+    """Cold content check of one v2 (or v3) body against the recomputed frozen evidence; None when it holds."""
+    constants = dict(lane["constants"], policy_id=policy.policy_id, pin_commit=PIN_COMMIT,
+                     provider_invocations=PROVIDER_INVOCATIONS, source_binding_sha256=source_binding_sha256,
+                     request_id=request_id, parent_tools=list(policy.parent_tools), knobs=expected_knobs(policy),
+                     upstream_calls_observed=UPSTREAM_CALLS)
     if set(body) != set(constants) | {"parent_session_id", "children", "stable_binding", "wire"} \
             or any(_canonical(body[k]) != _canonical(v) for k, v in constants.items()):
         return "WIRE_WITNESS_BODY_INVALID"
-    wire, facts = body["wire"], dict(section, runtime=PIN_SDK, sdk_creates=2, attempts=2, admitted=2)
+    wire, facts = body["wire"], dict(section, runtime=lane["sdk"], sdk_creates=2, attempts=2, admitted=2)
     if not isinstance(wire, dict) or set(wire) != set(facts) | {"events", "latency_seconds"} \
             or any(_canonical(wire[k]) != _canonical(v) for k, v in facts.items()) or not wire_events_ok(wire["events"]) \
             or not isinstance(wire["latency_seconds"], list) or len(wire["latency_seconds"]) != 2 \
-            or not all(type(x) is float and 0 <= x <= WIRE_BOUNDS["deadline_seconds"] for x in wire["latency_seconds"]):
+            or not all(type(x) is float and 0 <= x <= lane["deadline"] for x in wire["latency_seconds"]):
         return "WIRE_WITNESS_EVIDENCE_MISMATCH"
     parent = body["parent_session_id"]
     expected = [dict(child, task_index=i, role=ROLE_BY_INDEX[i], parent_session_id=parent, depth=1, delegate_role="leaf",
@@ -1110,6 +1316,256 @@ def run_wire_specialists(policy, pin_root: object, *, wire_dir: Path, request_id
     if codes:
         return DelegationResult("REFUSED", tuple(codes), None, receipt)
     witness = seal_wire(policy, request, raw, section)
+    return DelegationResult("WITNESSED", (), witness, dict(receipt, witness_id=witness.witness_id))
+
+
+
+# =====================================================================================
+# W14B provider-route host side (explicit opt-in; the v1 and v2 entrypoints never use it)
+# =====================================================================================
+
+
+@dataclasses.dataclass(frozen=True)
+class ProviderSpecialistsPolicy:
+    """The unchanged delegated knobs and caps of ``base`` with the fixed delegation-only parent and tool-free leaves."""
+
+    base: object
+    parent_toolsets = PROVIDER_PARENT_TOOLSETS
+    parent_tools = PROVIDER_PARENT_TOOLS
+    child_tools = PROVIDER_CHILD_TOOLS
+    transport = PROVIDER_MODE
+
+    def __post_init__(self) -> None:
+        from src.research_runtime.hermes_controlled_runtime.policy import DelegatedSpecialistsPolicy
+
+        if type(self.base) is not DelegatedSpecialistsPolicy:
+            raise TypeError("DELEGATED_POLICY_REQUIRED")
+
+    def __getattr__(self, name: str):
+        if name.startswith("__") or name == "base":
+            raise AttributeError(name)
+        return getattr(self.base, name)  # knobs, caps and managed config stay those of the validated base policy
+
+    @property
+    def policy_id(self) -> str:
+        return PROVIDER_POLICY_PREFIX + _sha(_canonical({
+            "base_policy_id": self.base.policy_id, "parent_toolsets": list(self.parent_toolsets),
+            "parent_tools": list(self.parent_tools), "child_tools": list(self.child_tools), "transport": self.transport,
+            "route": PROVIDER_ROUTE, "body": PROVIDER_BODY, "bounds": PROVIDER_BOUNDS,
+            "home_config_sha256": _sha(PROVIDER_HOME_CONFIG)}))
+
+
+def private_canaries() -> list[str]:
+    """Host-private strings that must never reach a model: user names, home, repository root and host name."""
+    import getpass
+    import platform
+
+    values = {str(Path.home()), str(Path(__file__).resolve().parents[3]), platform.node()}
+    try:
+        values.add(getpass.getuser())
+    except (OSError, KeyError, ImportError):
+        pass
+    return sorted(v for v in values if len(v) >= 3)
+
+
+def work_root_refusal(work_root: object, canaries: list) -> str | None:
+    """A neutral work root is an existing real directory outside the repository that names nothing private."""
+    try:
+        root = Path(str(work_root))
+        info = os.lstat(root)
+        resolved = root.resolve()
+    except (OSError, TypeError, ValueError):
+        return "PROVIDER_WORK_ROOT_NOT_NEUTRAL"
+    text = str(resolved).replace("\\", "/").casefold()
+    if not root.is_absolute() or not stat.S_ISDIR(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400 \
+            or resolved != root.absolute() or any(c.replace("\\", "/").casefold() in text for c in canaries):
+        return "PROVIDER_WORK_ROOT_NOT_NEUTRAL"
+    return None
+
+
+def approved_profile_ids() -> set[str]:
+    """Digests of the hash-bound approved runtime profiles, in the form ``verify_runtime_profile`` returns."""
+    from src.research_runtime.hermes_controlled_runtime import tool_free_stage_b
+
+    return {entry["profile_id"].removeprefix("hermes-profile:sha256:") for entry in tool_free_stage_b._profile_entries()}
+
+
+def provider_profile(pin_root: object) -> tuple[str | None, str]:
+    """(approved profile id, PROFILE_MATCH) from the unmodified native verifier, or (None, its closed code)."""
+    from src.research_runtime.hermes_controlled_runtime.tool_free_stage_b import verify_runtime_profile
+
+    try:
+        return verify_runtime_profile(pin_root), PROVIDER_PROFILE_STATUS
+    except ValueError as refusal:
+        return None, str(refusal)
+
+
+def provider_plan(policy, *, request_id: str, source_binding_sha256: str, scope: dict, tasks: list, nonce: str,
+                  fixtures: dict, profile_id: str, work_root: str, canaries_checked: int) -> dict:
+    """The complete frozen v3 plan; written before the worker starts and recomputed by every verifier."""
+    return {"schema_id": PROVIDER_PLAN_SCHEMA, "wp_id": PROVIDER_WP_ID, "mode": PROVIDER_MODE, "request_id": request_id,
+            "policy_id": policy.policy_id, "pin_commit": PIN_COMMIT, "sdk": dict(PROVIDER_SDK),
+            "profile_status": PROVIDER_PROFILE_STATUS, "profile_id": profile_id, "route": dict(PROVIDER_ROUTE),
+            "url": PROVIDER_URL, "body": dict(PROVIDER_BODY), "source_binding_sha256": source_binding_sha256,
+            "scope": scope, "nonce": nonce, "roles": list(ROLE_BY_INDEX), "tasks": tasks,
+            "parent_tools": list(PROVIDER_PARENT_TOOLS), "child_tools": list(PROVIDER_CHILD_TOOLS),
+            "bounds": dict(PROVIDER_BOUNDS), "home_config_sha256": _sha(PROVIDER_HOME_CONFIG), "work_root": work_root,
+            "privacy_canaries_checked": canaries_checked,
+            "mock_response_sha256": [_sha(provider_response(i, fixtures[i], nonce)[1]) for i in (0, 1)]}
+
+
+def _sse_final(response: bytes) -> dict:
+    """The terminal ``response`` object of one exact recomputed SSE stream (the last event)."""
+    chunks = [c for c in response.split(b"\n\n") if c]
+    name, data = chunks[-1].split(b"\n", 1)
+    event = _strict_loads(data.removeprefix(b"data: "))
+    if name != b"event: response.completed" or event["type"] != "response.completed":
+        raise DelegationRefusal("PROVIDER_STREAM_NOT_COMPLETED")
+    return event["response"]
+
+
+def provider_evidence(policy, evidence_dir: Path, *, request_id: str, source_binding_sha256: str, scope: dict,
+                      goals: tuple[str, str], context: str, fixtures: dict) -> tuple[dict, list[dict]]:
+    """Recompute the whole v3 pre-reveal commitment from frozen bytes: (wire section, committed children) or refuse."""
+    data = _wire_bytes(Path(evidence_dir))
+    try:
+        recorded = _strict_loads(data["plan.json"])
+        nonce = recorded["nonce"]
+        if type(nonce) is not str or len(nonce) != 16 or set(nonce) - set("0123456789abcdef") \
+                or recorded["profile_id"] not in approved_profile_ids() or type(recorded["work_root"]) is not str \
+                or type(recorded["privacy_canaries_checked"]) is not int or recorded["privacy_canaries_checked"] < 1:
+            raise DelegationRefusal("WIRE_PLAN_MISMATCH")
+        tasks = wire_tasks(goals, context, nonce)
+        plan = provider_plan(policy, request_id=request_id, source_binding_sha256=source_binding_sha256, scope=scope,
+                             tasks=tasks, nonce=nonce, fixtures=fixtures, profile_id=recorded["profile_id"],
+                             work_root=recorded["work_root"], canaries_checked=recorded["privacy_canaries_checked"])
+        if data["plan.json"] != _canonical(plan):
+            raise DelegationRefusal("WIRE_PLAN_MISMATCH")
+        roles, children, shared = [], [], []
+        for i in (0, 1):
+            request, response = data[f"request-{i}.json"], data[f"response-{i}.json"]
+            code = "WIRE_REQUEST_OVERSIZE" if len(request) > PROVIDER_BOUNDS["max_request_bytes"] \
+                else provider_body_refusal(i, tasks, fixtures[1 - i]["content"], nonce, request)
+            if code:
+                raise DelegationRefusal(code)
+            if (200, response) != provider_response(i, fixtures[i], nonce) \
+                    or len(response) > PROVIDER_BOUNDS["max_response_bytes"]:
+                raise DelegationRefusal("WIRE_RESPONSE_MISMATCH")
+            final = _sse_final(response)
+            usage, output = final.get("usage"), final["output"]
+            if usage is None:
+                raise DelegationRefusal("WIRE_USAGE_UNKNOWN")
+            if final["model"] != PROVIDER_ROUTE["model"] or final["status"] != "completed" or len(output) != 1 \
+                    or output[0]["type"] != "message" or len(output[0]["content"]) != 1:
+                raise DelegationRefusal("WIRE_RESPONSE_MISMATCH")
+            if usage["total_tokens"] != usage["input_tokens"] + usage["output_tokens"]:
+                raise DelegationRefusal("WIRE_USAGE_MISMATCH")
+            summary = output[0]["content"][0]["text"].strip()
+            committed = _strict_loads(data[f"commitment-{i}.json"])
+            expected = {"schema_id": PROVIDER_COMMITMENT_SCHEMA, "task_index": i, "role": ROLE_BY_INDEX[i],
+                        "session_id": committed["session_id"], "subagent_id": committed["subagent_id"],
+                        "plan_sha256": _sha(data["plan.json"]), "request_sha256": _sha(request),
+                        "response_sha256": _sha(response), "synthetic_request_id": f"mockhttp-{i}-{nonce}",
+                        "summary_sha256": _sha(summary.encode("utf-8"))}
+            if data[f"commitment-{i}.json"] != _canonical(expected) \
+                    or not all(type(expected[k]) is str and expected[k] for k in ("session_id", "subagent_id")):
+                raise DelegationRefusal("WIRE_COMMITMENT_MISMATCH")
+            roles.append({"task_index": i, "role": ROLE_BY_INDEX[i], "request_sha256": _sha(request),
+                          "request_bytes": len(request), "response_sha256": _sha(response),
+                          "commitment_sha256": _sha(data[f"commitment-{i}.json"]),
+                          "synthetic_request_id": expected["synthetic_request_id"],
+                          "synthetic_response_id": final["id"],
+                          "synthetic_usage": {"input": usage["input_tokens"], "output": usage["output_tokens"]}})
+            children.append({"session_id": expected["session_id"], "subagent_id": expected["subagent_id"],
+                             "summary": summary, "summary_sha256": expected["summary_sha256"]})
+            parsed = _strict_loads(request)
+            goal = tasks[i]["goal"]
+            del parsed["prompt_cache_key"]  # upstream-derived per child; format checked above
+            shared.append(dict(parsed, instructions=parsed["instructions"].replace(goal, ""),
+                               input=[dict(m, content=m["content"].replace(goal, "")) for m in parsed["input"]]))
+        if shared[0] != shared[1]:  # with each role's own goal removed, both first-pass requests are identical
+            raise DelegationRefusal("WIRE_FIRST_PASS_ASYMMETRIC")
+        if any(children[0][k] == children[1][k] for k in ("session_id", "subagent_id")):
+            raise DelegationRefusal("CHILD_IDENTITY_DUPLICATE_OR_MISSING")
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError, RecursionError):
+        raise DelegationRefusal("WIRE_EVIDENCE_MALFORMED") from None
+    section = {"plan_sha256": _sha(data["plan.json"]), "nonce": nonce, "roles": roles}
+    section["commitment"] = PROVIDER_BINDING_PREFIX + _sha(_canonical(section))
+    return section, children
+
+
+def provider_witness_refusal(policy, body: dict, section: dict, children: list, source_binding_sha256: str,
+                             request_id: str) -> str | None:
+    return wire_witness_refusal(policy, body, section, children, source_binding_sha256, request_id, lane=_PROVIDER_LANE)
+
+
+def run_provider_specialists(policy, pin_root: object, *, evidence_dir: Path, work_root: Path, request_id: str,
+                             source_binding_sha256: str, scope: dict, goals: tuple[str, str], context: str,
+                             fixtures: dict, timeout_seconds: float | None = None) -> DelegationResult:
+    """Explicit W14B opt-in: approved profile, neutral roots, one frozen plan, one native batch, at most two sends
+    on the approved route shape into an in-memory mock, no retry. A real provider is never reachable from here."""
+    if type(policy) is not ProviderSpecialistsPolicy:
+        return DelegationResult("REFUSED", ("PROVIDER_POLICY_REQUIRED",), None, {})
+    pin_refusal = verify_pin(pin_root)
+    if pin_refusal:
+        return DelegationResult("REFUSED", (pin_refusal,), None, {})
+    if set(fixtures) != {0, 1} or any(set(f) != set(wire_fixture("")) or f["kind"] not in PROVIDER_KINDS
+                                      for f in fixtures.values()):
+        return DelegationResult("REFUSED", ("WIRE_FIXTURE_INVALID",), None, {})
+    profile_id, profile_status = provider_profile(pin_root)
+    if profile_id is None:
+        return DelegationResult("REFUSED", ("PROVIDER_PROFILE_" + profile_status,), None, {})
+    canaries = private_canaries()
+    root_refusal = work_root_refusal(work_root, canaries)
+    if root_refusal:
+        return DelegationResult("REFUSED", (root_refusal,), None, {})
+    request = prepare_request(policy, request_id=request_id, source_binding_sha256=source_binding_sha256, goals=goals,
+                              contexts=(context, context), scripted=fixtures)
+    plan = _canonical(provider_plan(policy, request_id=request_id, source_binding_sha256=source_binding_sha256,
+                                    scope=scope, tasks=request["tasks"], nonce=request["nonce"], fixtures=fixtures,
+                                    profile_id=profile_id, work_root=str(Path(str(work_root)).resolve()),
+                                    canaries_checked=len(canaries)))
+    evidence_dir = Path(evidence_dir)
+    evidence_dir.mkdir(parents=True)  # never reused: an existing directory is a partial or ambiguous attempt
+    _write_once(evidence_dir / "plan.json", plan)
+    request.update(parent_tools=list(PROVIDER_PARENT_TOOLS), child_tools=list(PROVIDER_CHILD_TOOLS),
+                   provider={"canaries": canaries},
+                   wire={"mode": PROVIDER_MODE, "dir": str(evidence_dir.resolve()), "plan_sha256": _sha(plan),
+                         "bounds": dict(PROVIDER_BOUNDS)})
+    outcome, raw = execute_worker(policy, pin_root, request, timeout_seconds=timeout_seconds,
+                                  work_root=Path(str(work_root)), home_config_bytes=PROVIDER_HOME_CONFIG)
+    codes = validate_witness(policy, request, outcome, raw)
+    section = children = None
+    if raw is not None:
+        try:
+            section, children = provider_evidence(policy, evidence_dir, request_id=request_id, scope=scope, goals=goals,
+                                                  source_binding_sha256=source_binding_sha256, context=context,
+                                                  fixtures=fixtures)
+        except DelegationRefusal as refusal:
+            codes.append(refusal.code)
+        codes += validate_wire(raw, section, children, mode=PROVIDER_MODE, sdk=PROVIDER_SDK)
+        if raw.get("network_attempts") != []:
+            codes.append("OFFLINE_BOUNDARY_VIOLATION")  # not even the loopback sentinel exists on this route
+        if any(b.get("route") != PROVIDER_ROUTE for b in raw.get("builds", [])):
+            codes.append("CHILD_ROUTE_INVALID")
+        if (raw.get("wire") or {}).get("privacy_canaries_checked") != len(canaries):
+            codes.append("PROVIDER_PRIVACY_CHECK_MISSING")
+        codes = sorted(set(codes))
+    wire = (raw or {}).get("wire") or {}
+    receipt = {"request_id": request_id, "policy_id": policy.policy_id, "pin_commit": PIN_COMMIT, "mode": PROVIDER_MODE,
+               "profile_id": profile_id, "worker_exit_code": getattr(outcome, "exit_code", None),
+               "worker_timed_out": getattr(outcome, "timed_out", None),
+               # a killed or silent worker leaves its counters UNKNOWN, never zero
+               "network_attempts_denied": "UNKNOWN" if raw is None else len(raw.get("network_attempts", [])),
+               "subprocess_attempts_denied": "UNKNOWN" if raw is None else raw.get("subprocess_attempts", 0),
+               "pricing_lookups_suppressed": "UNKNOWN" if raw is None else raw.get("pricing_lookups_suppressed", "UNKNOWN"),
+               "sdk_creates": wire.get("sdk_creates", "UNKNOWN"), "sdk_clients": wire.get("sdk_clients", "UNKNOWN"),
+               "wire_attempts": wire.get("attempts", "UNKNOWN"), "real_provider_requests": 0, "refusal_codes": codes,
+               "synthetic_usage": "UNKNOWN" if section is None else [r["synthetic_usage"] for r in section["roles"]],
+               "evidence_class": PROVIDER_EVIDENCE_CLASS, "provider_invocations": PROVIDER_INVOCATIONS}
+    if codes:
+        return DelegationResult("REFUSED", tuple(codes), None, receipt)
+    witness = seal_wire(policy, request, raw, section, lane=_PROVIDER_LANE)
     return DelegationResult("WITNESSED", (), witness, dict(receipt, witness_id=witness.witness_id))
 
 

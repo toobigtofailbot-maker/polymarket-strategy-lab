@@ -174,3 +174,47 @@ Independence means independent first-pass inputs and committed outputs. It is no
 - D001: the unmodified `verify_runtime_profile` returns `PROFILE_MISMATCH` for this pin. The mode requires exactly that outcome, and it is never an acceptance.
 - `R3-05` and `R3-05-CITATIONS` are closure candidates only. Real provider acceptance, all Stage B gates and all 36 capability rows are unchanged.
 - The assembled system prompt contains the local home and working directory paths of the run. Any real provider run must fix this before model-visible bytes leave the machine.
+
+## 8. Provider-route mode (S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE, W14B)
+
+A third explicit opt-in, `run_provider_specialists`, with its operator `tools/alpha/run_hermes_provider_specialists.py`. v1 and v2 behave exactly as before; v1, v2 and v3 refuse each other's policies, witnesses and receipts.
+
+### 8.1 Profile and route
+
+- The worker runs on the approved runtime profile. The unmodified `verify_runtime_profile` must return an approved profile digest; that digest is frozen in the plan. The approved Windows environment was rebuilt offline from the approved pinned checkout and the checksum-verified official CPython 3.12.3 build, in an external workspace. No pin, lock, allowlist or profile file changed. The approved Linux profile has never been installed or probed.
+- The admitted route is the approved official ChatGPT-plan route, unchanged from `oauth_plan_stage_b.ROUTE`: provider `custom`, API mode `codex_responses`, base URL `https://api.openai.com/v1`, model `gpt-6.1-sol`, one streamed `POST /v1/responses` per role with `store` false. The fixed body keys are `include`, `model`, `reasoning`, `store` and `stream`; the only free keys are `input`, `instructions` and `prompt_cache_key`. Together they equal `BODY_ALLOWED`.
+- The historical H1 `openai-codex` route is not admissible (`PROFILE_OR_ROUTE_BLOCKED`).
+- The parent has only `delegate_task`. Both leaf children are tool-free and run upstream's own codex_responses streaming path through the genuine SDK `Responses` client. The transport is an in-memory SSE mock behind the same atomic gate as v2: one send per role, two in total. Every retry, redirect or continuation counts as an attempt and is refused before send. The gate also enforces byte, SSE event and deadline caps.
+- The worker replaces upstream's post-response price lookup (a `GET <base_url>/models` with the client credential) with a counted refusal. Cost stays `UNKNOWN`.
+
+### 8.2 Model-visible bytes
+
+Upstream renders its home, working and profile paths and the local time zone into every prompt. In this mode:
+- the worker's home and working directory sit under a caller-supplied neutral work root;
+- a fixed home configuration pins the route's model block and `timezone: UTC`;
+- the gate refuses any request whose model-visible strings contain a host-private canary: user names, home, repository root or host name.
+
+The cold verifier cannot re-check host-private canaries. It re-checks the body structure and the peer-blind first pass. The sanitized request bytes are in the evidence for direct review.
+
+### 8.3 Evidence and consumer
+
+The plan, requests, SSE responses and commitments use the v2 layout (`plan.json` binds profile, route, body, bounds, work root and canary count). Each part is recomputed before the claim, before the append, before the seal and by every cold verification.
+
+Upstream accepts a `response.failed` or unterminated stream as a completed child. The host recomputation refuses it (`PROVIDER_STREAM_NOT_COMPLETED`).
+
+The consumer chain is v2's, with its own prefixes (`hermesprovider*`). It produces one advisory `DATA_INSUFFICIENT` episode. Evidence class: `OFFLINE_NATIVE_DELEGATION_PROVIDER_ROUTE_MOCK_TEST_ONLY`; acceptance status: `PROVIDER_ROUTE_MOCK_ONLY_REAL_ACCEPTANCE_BLOCKED`.
+
+### 8.4 Real lane (separately gated, currently BLOCKED)
+
+`plan-real` writes the exact offline operator plan. It binds:
+- code identity, pin and profile digest, route, body and bounds;
+- case, grounding and source binding;
+- the credential custody statement.
+
+`run-real` checks a one-use owner grant against that plan. An absent, malformed, expired, over-long, replayed or mismatched grant (plan, release, profile, route, budget), a missing Side27 rubric commitment or any secret-looking material refuses first. A valid grant is then durably consumed by a write-once attempt record, and the command refuses with `REAL_CREDENTIAL_BRIDGE_NOT_AUTHORIZED`.
+
+Delegated children inherit the parent's credential. A real run therefore needs a bridge from the PROTECTED OAuth custody path into the worker, and that bridge is new credential handling outside RUNTIME authority. The software terminal state is `BLOCKED` on `PROTECTED_CREDENTIAL_BRIDGE_AMENDMENT_REQUIRED`. Further limits:
+- No request body can bound output tokens on this route; the bound is applied after the response.
+- Subscription quota cost is unknown.
+
+No path of this mode reads a credential, launches a real-lane worker or contacts a provider.

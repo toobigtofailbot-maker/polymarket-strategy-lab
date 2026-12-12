@@ -2434,3 +2434,19 @@ Approved exact-ten-path RUNTIME/Risk3 wire-compatibility repair on merged PR265 
 - **Tests.** tests/tools/alpha/test_evaluate_adaptive_workflow.py (seven nodes R001-R007; the R004 and R005 positives need POLYMARKET_HERMES_PIN_ROOT). F01 corrective follow-up: the same seven nodes carry the Side27 negative matrices; no global test-module substitution. F02: the R002, R005 and R006 parts also cover claimed-actual usage provenance, declaration-before-measurement ordering, unproven isolation labels and the context work-directory guard. F03: frozen prompt re-frozen whitespace-only (`0e68649db7f0e70b89be45e6ebb156bfac3a90765ad98cb88c0eb08272d264f1`, three trailing spaces removed by Karl's authorization), spec unchanged; D010 resolved.
 - **Docs.** Startup step: docs/ai/codex/README.md. Stable evidence: docs/status_entries/S10-ADAPTIVE-WORKFLOW-EVALUATION-01.md.
 - **Boundaries.** src/, workflows, configuration, locks, dependencies, policies, active skills and the roadmap archive are byte-unchanged. Spec Kit, TokenEconomizer and SkillOpt live only in external developer environments; their evidence stays outside the repository. LIVE DISABLED.
+
+## S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE
+
+- **Package.** Exact ten-path L/RUNTIME/Risk 3 package on merged PR #292 (merge 1d44c494501b0f6c471a2f987616fb1f2b67e91c). The frozen prompt and spec are in docs/wp_specs/S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE/. The implementation PR is pending Side27 independent review and Karl's merge decision.
+- **Source.** src/research_runtime/hermes_controlled_runtime/delegated_specialists.py:
+  - `ProviderSpecialistsPolicy`, `run_provider_specialists`, `provider_evidence`, `provider_body_refusal` and `provider_gate`;
+  - the worker's `_ProviderBoundary`;
+  - shared v2/v3 sealing and cold checks by lane.
+  tools/alpha/run_hermes_provider_specialists.py adds `run-provider-mock`, `verify-provider-mock`, `plan-real` and `run-real`, reusing the W13 operator unchanged.
+- **Tests.** tests/tools/alpha/test_hermes_provider_specialists.py has seven nodes, R001-R007. The pinned positives need POLYMARKET_HERMES_APPROVED_PIN_ROOT and POLYMARKET_HERMES_NEUTRAL_WORK_ROOT.
+- **Docs.** Contract section 8: docs/hermes_delegated_specialists_contract.md. Stable evidence: docs/status_entries/S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE.md.
+- **Boundaries.** Byte-unchanged:
+  - policy, runner, profile verifier, OAuth custody and Stage B modules;
+  - workflows, configuration, locks, dependencies and active skills;
+  - the W01/W13 operator.
+  Real provider requests: 0. LIVE DISABLED.
