@@ -57,6 +57,18 @@ STANDARD_NETWORK_WORDING = (
 
 _NO_NETWORK_PATTERN = re.compile(r"no network was used", re.IGNORECASE)
 
+# Structured alternative for a WP whose code can reach a network but did not (or did, under an owner grant).
+# One line per field; the state is the first word and any detail follows it.
+NETWORK_FIELDS = {
+    "Workflow network": ("USED", "NONE"),
+    "Actual runtime/product/provider/account network effects": ("NONE", "OCCURRED"),
+    "Network-capable code": ("NONE", "DORMANT", "ACTIVATED"),
+    "Network authority": ("NONE_GRANTED", "OWNER_GRANT"),
+}
+_WORKFLOW_TRAFFIC_PATTERN = re.compile(
+    r"Remote Main Sync Gate|git (?:fetch|pull|push)|PR (?:push|publication)|gh pr ", re.IGNORECASE
+)
+
 # ── Test count line pattern ───────────────────────────────────────────────────
 # Matches lines like: 68 passed, 0 failed, 0 errors
 #                     1583 passed, 0 failed, 0 errors, 1 warning
@@ -360,6 +372,52 @@ def check_test_counts(
     return errors
 
 
+def network_declaration(text: str) -> tuple[dict[str, str], list[str]]:
+    """Read the structured network declaration. No field at all returns ({}, []): the text uses another form."""
+    found: dict[str, str] = {}
+    errors: list[str] = []
+    seen = 0
+    for name, states in NETWORK_FIELDS.items():
+        lines = re.findall(rf"^[ \t>*-]*{re.escape(name)}:[ \t]*(.*)$", text, re.MULTILINE)
+        seen += len(lines)
+        if len(lines) != 1:
+            errors.append(f"field {name!r} must appear exactly once, found {len(lines)}")
+            continue
+        state = re.match(r"[A-Z_]+", lines[0])
+        if state is None or state.group() not in states:
+            errors.append(f"field {name!r} must start with one of {list(states)}")
+            continue
+        found[name] = lines[0].strip()
+    if not seen:
+        return {}, []
+    if errors:
+        return found, errors
+    workflow, effects, code, authority = (found[name] for name in NETWORK_FIELDS)
+    if workflow.startswith("NONE") and _WORKFLOW_TRAFFIC_PATTERN.search(text):
+        errors.append("workflow network is NONE but the same text reports git or PR traffic")
+    if effects.startswith("OCCURRED"):
+        if not re.search(r"\bevidence:\s*\S+", effects):
+            errors.append("effects OCCURRED without an 'evidence: <reference>'")
+        if not re.match(r"OWNER_GRANT:?\s+\S+", authority):
+            errors.append("effects OCCURRED without an OWNER_GRANT reference")
+        if not code.startswith("ACTIVATED"):
+            errors.append("effects OCCURRED but the network-capable code is not ACTIVATED")
+    elif code.startswith("ACTIVATED"):
+        errors.append("network-capable code is ACTIVATED but no effect is reported")
+    return found, errors
+
+
+def network_claim_errors(text: str) -> list[str]:
+    """Contradictions inside one surface, for either accepted form."""
+    declared, errors = network_declaration(text)
+    if _NO_NETWORK_PATTERN.search(text) and STANDARD_NETWORK_WORDING not in text:
+        if not declared.get("Workflow network", "").startswith("NONE"):
+            errors.append("'No network was used' contradicts the reported workflow network use")
+    if STANDARD_NETWORK_WORDING in text and not declared.get("Network-capable code", "NONE").startswith("NONE"):
+        errors.append("the legacy wording (no runtime network behavior) contradicts the declared network-capable code")
+    return errors
+
+
 def check_network_wording(
     pr_body: str,
     final_comment: str,
@@ -368,24 +426,25 @@ def check_network_wording(
     if not require_standard:
         return []
     errors = []
-    body_has_standard = STANDARD_NETWORK_WORDING in pr_body
+    declared, _ = network_declaration(pr_body)
 
-    if not body_has_standard:
+    if STANDARD_NETWORK_WORDING not in pr_body and not declared:
         errors.append(
             "[G] Standard network wording missing from the canonical PR body.\n"
-            f"    Expected: {STANDARD_NETWORK_WORDING!r}"
+            f"    Expected: {STANDARD_NETWORK_WORDING!r}\n"
+            f"    or one line for each field: {list(NETWORK_FIELDS)}"
         )
 
     # Detect "no network was used" when standard wording is required. This remains a
     # per-surface contradiction check: a supplied comment need not repeat the standard
     # wording, but must not assert conflicting "no network was used" wording.
     for label, text in [("PR body", pr_body), ("final comment", final_comment)]:
-        if _NO_NETWORK_PATTERN.search(text) and not STANDARD_NETWORK_WORDING in text:
-            errors.append(
-                f"[G] 'No network was used' wording found in {label} but standard "
-                f"network workflow wording is required. Replace with the standard "
-                f"wording that acknowledges git/PR network use."
-            )
+        errors.extend(f"[G] {label}: {error}" for error in network_claim_errors(text))
+
+    commented, _ = network_declaration(final_comment)
+    for name, value in commented.items():
+        if name in declared and re.match(r"[A-Z_]+", declared[name]).group() != re.match(r"[A-Z_]+", value).group():
+            errors.append(f"[G] PR body and final comment disagree on {name!r}.")
 
     return errors
 
@@ -806,8 +865,8 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         default=False,
         help=(
-            "Require the standard network wording to appear in both files: "
-            f"{STANDARD_NETWORK_WORDING!r}"
+            "Require truthful network wording in the PR body: the legacy sentence "
+            f"{STANDARD_NETWORK_WORDING!r} or one line for each of {list(NETWORK_FIELDS)}"
         ),
     )
     p.add_argument(

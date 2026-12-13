@@ -24,7 +24,9 @@ Exit codes:
 """
 
 import argparse
+import importlib.util
 import json
+import pathlib
 import re
 import sys
 import urllib.error
@@ -32,6 +34,13 @@ import urllib.request
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
+
+# The local guard owns the network-declaration rules; loaded by path so this file stays a standalone script.
+_GUARD_SPEC = importlib.util.spec_from_file_location(
+    "pr_evidence_consistency_guard", pathlib.Path(__file__).with_name("pr_evidence_consistency_guard.py")
+)
+_GUARD = importlib.util.module_from_spec(_GUARD_SPEC)
+_GUARD_SPEC.loader.exec_module(_GUARD)
 
 GITHUB_API = "https://api.github.com"
 CURRENT_FINAL_MARKER = "CURRENT FINAL WP EVIDENCE"
@@ -113,6 +122,10 @@ def _contains_ready_yes(text: str) -> bool:
 
 
 def _contains_standard_network_wording(text: str) -> bool:
+    if _GUARD.network_claim_errors(text):
+        return False
+    if _GUARD.network_declaration(text)[0]:
+        return True
     network_indicators = [
         "Remote Main Sync Gate",
         "git remote synchronization",
@@ -220,6 +233,11 @@ def verify(args: VerifierArgs) -> VerifierResult:
 
     # B: PR body checks
     pr_body_errors: List[str] = []
+    if args.expected_head and result.pr_head_sha != args.expected_head:
+        pr_body_errors.append(
+            f"[B] Live PR head SHA {result.pr_head_sha or 'missing'} does not match "
+            f"expected head SHA: {args.expected_head}"
+        )
     if not pr_body:
         pr_body_errors.append("[B] PR body is empty.")
     else:
@@ -264,9 +282,6 @@ def verify(args: VerifierArgs) -> VerifierResult:
             checked_categories=checked, exit_code=3,
         )
 
-    if not all_comments:
-        errors.append("[C] No comments found on this PR.")
-
     # D: Current-final marker
     cf_comments = _find_current_final_comments(all_comments)
     if args.require_current_final_marker and not cf_comments:
@@ -276,6 +291,9 @@ def verify(args: VerifierArgs) -> VerifierResult:
 
     latest_cf = _latest_comment(cf_comments)
     latest_cf_body = (latest_cf.get("body") or "") if latest_cf else ""
+    # Final comments are optional after WP91: without one the PR body (checked in B) carries the evidence, unless
+    # the legacy marker mode is requested. A current-final comment that does exist is always checked.
+    body_only = latest_cf is None and not args.require_current_final_marker
     result.latest_current_final_url = (latest_cf.get("html_url") or "") if latest_cf else ""
 
     # E: Head SHA in latest current-final comment
@@ -292,36 +310,36 @@ def verify(args: VerifierArgs) -> VerifierResult:
 
     # F: Guard result in latest current-final comment
     if args.require_guard_result:
-        if latest_cf and _contains_guard_result(latest_cf_body):
+        if _contains_guard_result(pr_body if body_only else latest_cf_body):
             checked.append("F:guard_result")
         elif latest_cf:
             errors.append(
                 "[F] Latest current-final comment does not contain required guard result "
                 "(PASS + Checked categories + exit 0)."
             )
-        else:
+        elif not body_only:
             errors.append("[F] No current-final comment found to check guard result.")
 
     # G: Ready YES in latest current-final comment
     if args.require_ready_yes:
-        if latest_cf and _contains_ready_yes(latest_cf_body):
+        if _contains_ready_yes(pr_body if body_only else latest_cf_body):
             checked.append("G:ready_status")
         elif latest_cf:
             errors.append(
                 "[G] Latest current-final comment does not contain 'Ready for review: YES'."
             )
-        else:
+        elif not body_only:
             errors.append("[G] No current-final comment found to check ready status.")
 
     # H: Standard network wording
     if args.require_standard_network_wording:
-        if latest_cf and _contains_standard_network_wording(latest_cf_body):
+        if _contains_standard_network_wording(pr_body if body_only else latest_cf_body):
             checked.append("H:network_wording")
         elif latest_cf:
             errors.append(
                 "[H] Latest current-final comment does not contain standard network wording."
             )
-        else:
+        elif not body_only:
             errors.append("[H] No current-final comment found to check network wording.")
 
     # I: Placeholder tokens
@@ -334,7 +352,7 @@ def verify(args: VerifierArgs) -> VerifierResult:
 
     # J: Guard input source
     if args.require_guard_input_source:
-        cf_has_source = latest_cf and _contains_guard_input_source(latest_cf_body)
+        cf_has_source = body_only or _contains_guard_input_source(latest_cf_body)
         pr_has_source = _contains_guard_input_source(pr_body)
         if cf_has_source and pr_has_source:
             checked.append("J:guard_input_source")
@@ -413,7 +431,7 @@ def verify(args: VerifierArgs) -> VerifierResult:
                     "[M] Latest current-final comment does not contain "
                     "'Posted GitHub evidence verifier: PASS' and 'exit 0'."
                 )
-        else:
+        elif not body_only:
             m_errors.append(
                 "[M] No current-final comment found to check posted verifier result."
             )
@@ -435,7 +453,7 @@ def verify(args: VerifierArgs) -> VerifierResult:
                     "[N] Latest current-final comment does not contain "
                     "'Follow-up correction required:'."
                 )
-        else:
+        elif not body_only:
             n_errors.append(
                 "[N] No current-final comment found to check follow-up classification."
             )
@@ -461,7 +479,7 @@ def verify(args: VerifierArgs) -> VerifierResult:
                         "[O] Latest current-final comment does not contain a parseable "
                         "'Changed files: N' count."
                     )
-            else:
+            elif not body_only:
                 o_errors.append(
                     "[O] No current-final comment found to check file count."
                 )

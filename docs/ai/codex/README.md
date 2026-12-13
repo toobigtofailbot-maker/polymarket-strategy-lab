@@ -32,6 +32,34 @@ Spec Kit projection that differs from them is refused (`tools/alpha/evaluate_ada
 TokenEconomizer stays disabled (`TE_DISABLE=1`) unless a named mechanism is independently accepted; no optimization
 may trim startup, skills, reasoned checks, guard or receipt evidence, or required tests.
 
+## Permanent Delivery Policy (S10-CAP-INTEGRATED-RESEARCH-QUAL-01)
+
+Binding on every later WP and follow-up. The skill-first step above stays first.
+
+1. **Bundle.** Put related, dependency-ready work in one coherent package: one branch, one PR, one combined final
+   validation. Independent workstreams may run in parallel locally. No separate administration or planning WP unless it is
+   genuinely necessary. The prefreeze exact scope, readiness gate and safety gates stay.
+2. **Agent autonomy.** Choose the smallest sound implementation, fix related in-scope defects, refactor and test without
+   asking. `FAST` and `RUNTIME` corrections use the bounded path in the state machine. Escalate only a genuine blocker, a
+   material scope or protected change, an owner decision on operations or capital, or independent acceptance. Stop at
+   independent review; only the owner merges.
+3. **Skills.** Account individually for every project skill and installed extra, and apply every applicable one. This is
+   not a quota, and no second specification authority competes with the native frozen pair.
+4. **Context budget.** Read the exact relevant sources and summarize logs. Targeted effect-boundary tests and adjacent
+   variants run while editing; the consolidated full suite, security checks, pinned positives, readiness `--check-diff`
+   and exact-head CI run once per stable head. No repeated full suite on an unstable candidate, no duplicated narrative,
+   no artificial proof counts. Report evidence, not ceremony.
+5. **Exactly one return ZIP**, `SIDE27_[WP_ID]_CC_RETURN.zip` (suffix `F01`, `F02` and so on for follow-ups), with:
+   `00_REPORT_BACK.md`, `01_SPECIFICATION/`, `02_IMPLEMENTATION/`, `03_VALIDATION/`, `04_REVIEW/`, `05_RUNTIME_EVIDENCE/` if
+   applicable, `MANIFEST.sha256` (every file except itself) and `DIRECTORIES.txt` (every file and directory, empty ones
+   included). One flat archive: no nested duplicate and no separate report, evidence or checksum attachment. Verify a
+   clean extraction against both lists. Chat carries the PR link, exact head, verdict, concise blocker and outer SHA-256.
+   No secret, bearer, hidden rubric, private operator record, unredacted provider payload or private path. The PR body
+   and the stable status fragment stay canonical; the ZIP complements them.
+6. **Truthful network wording.** Use the legacy sentence only when the WP adds no network-capable code. Otherwise use the
+   structured declaration in `PR_EVIDENCE_REPORTING_DISCIPLINE.md` Rule 3.
+7. **Final comments are optional.** No rule, tool or checklist may require one after WP91.
+
 ## Operating Modes
 
 ### Ask Mode
@@ -40,7 +68,7 @@ Use Ask Mode for planning, triage, and recommendations. Inspect repo truth befor
 
 ### Code Mode
 
-Use Code Mode for one locked work package on one branch. Confirm preflight gates, keep the changed-file set narrow, run required validation, publish one PR, and post the required final report comment.
+Use Code Mode for one locked work package on one branch. Confirm preflight gates, keep the changed-file set narrow, run required validation, publish one PR, and keep its body as the canonical report (a final comment is optional).
 
 ### Review Mode
 

@@ -586,6 +586,8 @@ def test_w13_refuses_and_never_retries(wired, tmp_path):
     covered = {k for row in W13_FAILURES for k in row[:2]} | {"hang"}
     assert covered == set(DS.WIRE_KINDS)  # no transport fixture is left unexercised
     _need_pin()
+    issued = dict(DS._ISSUED)  # process-wide: another module in the same process may have issued witnesses already
+    assert wired[1].witness.witness_id in issued
     for number, (kind0, kind1, expected) in enumerate(W13_FAILURES):
         wire_dir, result = _wire(tmp_path, f"case-{number}", fixtures=_fixtures(kind0, kind1))
         label = (kind0, kind1, result.refusal_codes)
@@ -602,8 +604,7 @@ def test_w13_refuses_and_never_retries(wired, tmp_path):
         assert len(list(wire_dir.glob("request-*.json"))) == 2 and "witness_id" not in receipt, label
         failed = [i for i, kind in enumerate((kind0, kind1)) if kind not in ("reply", "no_usage", "bad_usage", "wrong_model")]
         assert not any((wire_dir / f"commitment-{i}.json").exists() for i in failed), label
-        for key in (k for k, v in DS._ISSUED.items() if k.startswith(DS.WIRE_WITNESS_PREFIX)):
-            assert key == wired[1].witness.witness_id, label  # no failing run issued anything claimable
+        assert DS._ISSUED == issued, label  # no failing run issued anything claimable
     # An unanswered (ambiguous) send: the bounded worker tree is killed, nothing is published and nothing is re-sent.
     wire_dir, result = _wire(tmp_path, "hang", fixtures=_fixtures("hang"), timeout=25)
     assert result.refusal_codes == ("WORKER_TIMEOUT",) and result.receipt["worker_timed_out"] is True
