@@ -1306,7 +1306,8 @@ def siwc_read_private_file(path, excluded, limit):
             else: os.close(handle)
         storage.close()
 
-def siwc_generation(slot):
+def siwc_generation(slot, credential=None):
+    """``credential`` is the caller's snapshot of credential.json; without it the file is read here."""
     commits = sorted((int(n[16:-5]),n) for n in slot.names()
                      if re.fullmatch(r"mutation-commit-[1-9][0-9]{0,18}\.json",n))
     if not commits: return 0
@@ -1325,7 +1326,7 @@ def siwc_generation(slot):
     if (set(record) != {"schema_id","generation","credential_digest","registration_digest","validated_login_identity"}
             or record["schema_id"] != "siwc-mutation-commit" or type(record["generation"]) is not int
             or record["generation"] != generation or record["validated_login_identity"] is not True
-            or record["credential_digest"] != hashlib.sha256(slot.read("credential.json")).hexdigest()
+            or record["credential_digest"] != hashlib.sha256(slot.read("credential.json") if credential is None else credential).hexdigest()
             or record["registration_digest"] != hashlib.sha256(slot.read("registration.json",16384)).hexdigest()):
         raise SIWCBlocked("SLOT_PENDING")
     return generation
@@ -1423,10 +1424,12 @@ def specialist_admission(raw):
             or hashlib.sha256(raw).hexdigest() != need["operator_record_sha256"]
             or time.time_ns() > need["grant_valid_until_ns"]):
         raise SIWCBlocked("SPECIALIST_BINDING_INVALID")
+    private = lambda name: siwc_specialist_private(spec[name],binding["approved_storage_root"],CRED,spec["excluded_roots"],16384)
+    # Both phases consume the exact grant the host accepted, so the journal and the receipt name one authorization.
+    grant_raw = private("grant_path")
+    if hashlib.sha256(grant_raw).hexdigest() != spec["grant_sha256"]: raise SIWCBlocked("SPECIALIST_BINDING_INVALID")
     if PHASE == "preflight": return
-    plan_raw = spec["plan"].encode("utf-8")
-    selection_raw, grant_raw = (siwc_specialist_private(spec[k],binding["approved_storage_root"],CRED,
-                                spec["excluded_roots"],16384) for k in ("selection_path","grant_path"))
+    plan_raw, selection_raw = spec["plan"].encode("utf-8"), private("selection_path")
     release = dict(now_ns=time.time_ns(),source_commit=spec["source_commit"],profile=spec["runtime_profile_sha256"])
     plan, selection, grant = siwc_specialist_documents(plan_raw,selection_raw,grant_raw,mode=spec["plan_mode"],**release)
     siwc_specialist_operator(raw,plan,selection,need["plan_sha256"],operation="specialist-dispatch",**release)
@@ -1435,8 +1438,25 @@ def specialist_admission(raw):
             or plan["hermes_commit"] != spec["hermes_commit"]
             or hashlib.sha256(spec["worker_source"].encode("utf-8")).hexdigest() != plan["worker_sha256"]):
         raise SIWCBlocked("SPECIALIST_BINDING_INVALID")
-    spec.update(plan_document=plan,private_values=[v for k,v in selection.items() if k != "schema_id"],
-                grant_sha256=hashlib.sha256(grant_raw).hexdigest())
+    spec.update(plan_document=plan,private_values=[v for k,v in selection.items() if k != "schema_id"])
+
+def admit_credential(credential):
+    """The registration, destination host and issued access token agree with the admitted operator record."""
+    registration = read("registration.json")
+    host = read("host_id.json")
+    if (type(registration) is not dict or set(registration) != {"client_id","subject"}
+            or registration != {"client_id":binding["selected_client_id"],"subject":binding["selected_subject"]}
+            or credential.get("client_id") != registration["client_id"]
+            or credential.get("subject") != registration["subject"]
+            or credential.get("issuer") != C["issuer"] or type(host) is not dict
+            or set(host) != {"ext_agent_host_id"}
+            or credential.get("ext_agent_host_id") != host["ext_agent_host_id"]
+            or (PHASE != "source-export" and host["ext_agent_host_id"] != binding["destination_host_id"])):
+        raise SIWCBlocked("OPERATOR_BINDING_INVALID")
+    claims = siwc_jwt_payload(credential.get("id_token"))
+    if claims.get("iss") != C["issuer"] or claims.get("aud") != registration["client_id"] or claims.get("sub") != registration["subject"]:
+        raise SIWCBlocked("TRANSFER_INVALID")
+    validate_issued_access(credential)
 
 def admit_slot():
     global slot, binding
@@ -1464,23 +1484,9 @@ def admit_slot():
         siwc_login_selection(slot,binding)
     elif PHASE not in {"prepare-vm-host","import-selected"}:
         siwc_slot_usable(slot)
-        siwc_generation(slot)
-        credential = load_credential()
-        registration = read("registration.json")
-        host = read("host_id.json")
-        if (type(registration) is not dict or set(registration) != {"client_id","subject"}
-                or registration != {"client_id":binding["selected_client_id"],"subject":binding["selected_subject"]}
-                or credential.get("client_id") != registration["client_id"]
-                or credential.get("subject") != registration["subject"]
-                or credential.get("issuer") != C["issuer"] or type(host) is not dict
-                or set(host) != {"ext_agent_host_id"}
-                or credential.get("ext_agent_host_id") != host["ext_agent_host_id"]
-                or (PHASE != "source-export" and host["ext_agent_host_id"] != binding["destination_host_id"])):
-            raise SIWCBlocked("OPERATOR_BINDING_INVALID")
-        claims = siwc_jwt_payload(credential.get("id_token"))
-        if claims.get("iss") != C["issuer"] or claims.get("aud") != registration["client_id"] or claims.get("sub") != registration["subject"]:
-            raise SIWCBlocked("TRANSFER_INVALID")
-        validate_issued_access(credential)
+        if PHASE != "specialist-dispatch":  # that phase admits its campaign before it reads the credential
+            siwc_generation(slot)
+            admit_credential(load_credential())
     if PHASE == "dispatch" and not spec.get("dispatch_admission"):
         raise SIWCBlocked("OPERATOR_BINDING_INVALID")
     if PHASE == "preflight":
@@ -1809,10 +1815,13 @@ def phase_login(report):
     report.update(scopes_granted=sorted(scopes & set(C["scopes"])), id_token_valid=True,
                   client_id_sha256=sha(issued.encode("utf-8")))
 def observe_slot():
-    """Identity and content of the admitted slot; crosses only host memory, never a log, receipt or file."""
+    """Identity and content of the admitted slot plus the one credential snapshot behind them.
+    The observation crosses only host memory, never a log, receipt or file; the snapshot never leaves this child."""
     report["credential_read"] = True
-    digests = [sha(slot.read(n)) for n in ("credential.json","registration.json","host_id.json")]
-    return sha(siwc_bytes([slot.target_binding("credential.json"),siwc_generation(slot),digests]))
+    raw = slot.read("credential.json")
+    if raw is None: raise Blocked("CREDENTIAL_MISSING")
+    digests = [sha(v) for v in (raw,slot.read("registration.json"),slot.read("host_id.json"))]
+    return sha(siwc_bytes([slot.target_binding("credential.json"),siwc_generation(slot,raw),digests])), raw
 def secret_patterns(values):
     """Each secret raw and in the three byte alignments of both base64 alphabets."""
     found = set()
@@ -1836,8 +1845,10 @@ def phase_specialist(report):
     if slot.read("preflight-used-%s.json" % alias,16384) != siwc_bytes(dict(schema_id="siwc-preflight-consumed",
                                                                             operation_alias=alias)):
         raise SIWCBlocked("SPECIALIST_PREFLIGHT_NOT_CONSUMED")
-    if observe_slot() != spec["slot_observation"]: raise SIWCBlocked("SPECIALIST_SLOT_CHANGED")
-    record = load_credential()  # the one bearer read, after every admission check
+    observation, raw = observe_slot()  # the one bearer read, after the campaign and preflight-marker checks
+    if observation != spec["slot_observation"]: raise SIWCBlocked("SPECIALIST_SLOT_CHANGED")
+    record = load_credential(raw)
+    admit_credential(record)
     if record["expires_at"]-time.time() < spec["min_token_seconds"]: raise Blocked("TOKEN_NEAR_EXPIRY")
     worker = types.ModuleType("delegated_worker")
     sys.modules["delegated_worker"] = worker
@@ -1942,9 +1953,9 @@ def phase_specialist(report):
         journal("terminal",outcome=outcome,**{k:effects[k] for k in ("reserved","sent","answered","completed")})
         watchdog.cancel()
         if exposed: raise SIWCBlocked(outcome)
-def load_credential():
+def load_credential(raw=None):
     if spec.get("specialist_admission"): report["credential_read"] = True
-    record = read("credential.json")
+    record = read("credential.json") if raw is None else siwc_json(raw,262144)
     if (type(record) is not dict or set(record) != {"issuer","subject","client_id","id_token","ext_agent_host_id",
             "access_token","refresh_token","token_type","expires_at","scopes","saved_at"}
             or not all(siwc_text(record.get(k),65536) for k in ("access_token","refresh_token","id_token"))
@@ -2021,7 +2032,7 @@ def phase_preflight(report):
         target = [m for m in models if type(m) is dict and m.get("slug") == spec["model"]]
         report.update(models_count=len(models), target_listed=len(target) == 1,
                       target_visibility=label(target[0].get("visibility")) if len(target) == 1 else None)
-    if spec.get("specialist_admission"): report["slot_observation"] = observe_slot()
+    if spec.get("specialist_admission"): report["slot_observation"] = observe_slot()[0]
 def phase_dispatch(report):
     record = load_credential()
     access_facts(report, record)
@@ -2872,6 +2883,7 @@ class SpecialistCustody:
         transport = OAuthPlanTransport(self._pin_root, self._slot_path, mode=self._mode, mock=self._mock,
                                        operator_record_path=self._paths[operation])
         return transport._run_child(phase, dict(extra, specialist_admission=self._admission[operation],
+                                                grant_path=self._paths["grant"], grant_sha256=self.grant_sha256,
                                                 runtime_profile_sha256=self._profile), timeout_s, **launch)
 
     def preflight(self) -> None:
@@ -2917,9 +2929,8 @@ class SpecialistCustody:
         reads = self.effects["credential_reads"]
         self.effects.update(dict.fromkeys(_GENERATION_EFFECTS, "UNKNOWN"), credential_reads="UNKNOWN")
         extra = dict(plan=self._plan.decode("utf-8"), selection_path=self._paths["selection"],
-                     grant_path=self._paths["grant"], worker_source=self._worker_source.decode("utf-8"),
-                     worker_pin_root=args[1], worker_request=args[2], slot_observation=self._observation,
-                     min_token_seconds=SPECIALIST_MARGIN_S)
+                     worker_source=self._worker_source.decode("utf-8"), worker_pin_root=args[1],
+                     worker_request=args[2], slot_observation=self._observation, min_token_seconds=SPECIALIST_MARGIN_S)
         self.reason_code = "SPECIALIST_CHILD_LOST"
         try:
             report = self._child("specialist-dispatch", "specialist-dispatch", extra, timeout_seconds, launch=(env, cwd))

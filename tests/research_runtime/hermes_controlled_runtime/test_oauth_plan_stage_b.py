@@ -1918,6 +1918,16 @@ class SpecialistWorld:
         seen = self.counter.read_text(encoding="utf-8").split()
         return tuple(seen.count(kind) for kind in ("refresh", "catalogue", "generation"))
 
+    def reads(self):
+        """(preflight, generation) physical reads of credential.json by the children; not the public per-phase indicator."""
+        seen = self.counter.read_text(encoding="utf-8").split()
+        return tuple(seen.count("read:" + phase) for phase in ("preflight", "specialist-dispatch"))
+
+    def campaign_grant(self, plan):
+        """The grant digest in this plan's campaign record, or None without one."""
+        record = self.slot / f"specialist-{hashlib.sha256(plan).hexdigest()[:32]}-campaign.json"
+        return json.loads(record.read_bytes())["grant_sha256"] if record.is_file() else None
+
     def tree(self):
         return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in self.slot.iterdir()}
 
@@ -1947,10 +1957,18 @@ class SpecialistWorld:
 
 
 def specialist_fixture_hooks(monkeypatch, pin=None):
-    """Test-only: count every in-memory request in the child and allow a kill inside one. Verifies the pin once for real."""
+    """Test-only: count every in-memory request and credential-file read in the child and allow a kill inside a request.
+    Verifies the pin once for real."""
     handler = "def mock_handler(request):\n    host, path = request.url.host, request.url.path\n"
     assert op._CHILD_SOURCE.count(handler) == 1
-    monkeypatch.setattr(op, "_CHILD_SOURCE", op._CHILD_SOURCE.replace(handler, handler + (
+    reader = (
+        "_slot_read = SIWCPosixSlot.read\n"
+        "def _counted_read(self, name, *args, **kwargs):\n"
+        "    if name == 'credential.json' and (spec.get('mock') or {}).get('counter'):\n"
+        "        with open(spec['mock']['counter'],'a') as log: log.write('read:'+PHASE+'\\n')\n"
+        "    return _slot_read(self, name, *args, **kwargs)\n"
+        "SIWCPosixSlot.read = _counted_read\n")
+    monkeypatch.setattr(op, "_CHILD_SOURCE", op._CHILD_SOURCE.replace(handler, reader + handler + (
         "    kind = {'/api/accounts/oauth/token':'refresh',C['models_path']:'catalogue',C['responses_path']:'generation'}.get(path)\n"
         "    if kind and mock.get('counter'):\n"
         "        with open(mock['counter'],'a') as log: log.write(kind+'\\n')\n"
@@ -2098,8 +2116,11 @@ def test_w14bc_protected_custody(monkeypatch, tmp_path):
     assert specialist_fixture_hooks(monkeypatch, pin) == LINUX_PROFILE
     with siwc_posix_root() as directory:
         world = SpecialistWorld(directory, pin=pin, release=release, life=60)
-        code, custody, steps = world.run(world.plan())
+        first = world.plan()
+        code, custody, steps = world.run(first)
         assert code == "DONE" and world.counts() == (1, 1, 2), (code, custody.effects)
+        # One physical read of the bearer-bearing file serves observation, native checks and forwarding, also after a refresh.
+        assert world.reads()[1] == 1 and world.campaign_grant(first) == custody.grant_sha256
         assert custody.effects == dict(FULL_GENERATION, preflight_children=1, credential_reads=2, refresh=1, catalogue=1)
         assert [s[:3] for s in steps] == [[200, 18, None]] * 2 and custody.eligibility["verdict"] == "SYNTHETIC_NOT_ELIGIBLE"
         names = sorted(n[-13:] for n in world.tree() if n.startswith("specialist-"))

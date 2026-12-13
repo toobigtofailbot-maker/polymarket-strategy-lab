@@ -60,6 +60,15 @@ Changed files (required == allowed):
   read-only cold verification with best grade `CONSISTENT_AS_RECORDED`.
 - R006: `plan-real`, `run-real` and `verify-real` with a closed outcome table and no mock, URL, model or force flag.
 
+## Side27 F01 correction
+
+- F1 (R001, R002): both children now require the exact grant bytes the host accepted, through the private launch
+  payload; the certified three-key admission object is unchanged. Before, a different valid grant with the same expiry
+  could replace the accepted one, and the campaign record and the receipt could name different grants.
+- F2 (R001, R002): the generation child checks the campaign and the preflight marker before it reads the credential, and
+  uses one snapshot for the observation, the native checks and the forwarder. Before, it read the file three to five times.
+- The regressions are part of the R001 and R002 nodes and count physical reads with a test-only wrapper.
+
 ## Requirement-to-evidence traceability
 
 | Req | Node |
@@ -85,7 +94,8 @@ S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01.
 
 ## Skill ledger
 
-The 55-skill ledger plus the Spec Kit row is in the external report-back (SIDE27_W14B_PROTECTED_CC_REPORT_BACK.md).
+The 55-skill ledger plus the Spec Kit row is in the external report-back (SIDE27_W14B_PROTECTED_CC_REPORT_BACK.md, and
+SIDE27_W14B_PROTECTED_CC_REPORT_BACK_F01.md for the correction).
 
 ## Canonical Truth Impact
 

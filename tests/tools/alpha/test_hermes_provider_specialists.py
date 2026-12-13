@@ -12,6 +12,7 @@ them they skip and only the unpinned checks run.
 from __future__ import annotations
 
 import ast
+import base64
 import json
 import os
 from pathlib import Path
@@ -651,14 +652,102 @@ def test_w14bc_campaign_admission(custody_run, seeded, tmp_path, monkeypatch):
             assert world.counts() == counts and world.tree() == before
         expect(fresh, fresh.plan(), "DONE", (1, 1, 2))  # the refusals consumed nothing on the fresh slot
         # A valid specialist child without its consumed preflight marker, started directly with a correct admission.
-        plan = fresh.plan()
-        custody = SIWC.SpecialistCustody(APPROVED, plan=plan, worker_source=STAGE_B.SPECIALIST_STUB, mode="mock",
-                                         code_identity="code:sha256:stub", mock=fresh.mock(), **fresh.owner_files(plan))
-        custody.admit()
-        report = custody._child("specialist-dispatch", "specialist-dispatch", dict(
-            plan=plan.decode(), selection_path=custody._paths["selection"], grant_path=custody._paths["grant"],
-            worker_source=STAGE_B.SPECIALIST_STUB.decode(), slot_observation="0" * 64), 60)
-        assert report["reason_code"] == "SPECIALIST_PREFLIGHT_NOT_CONSUMED" and fresh.counts() == (1, 1, 2)
+        # Neither it nor a child of an already consumed campaign reads the credential.
+        def generation(world, plan, observation="0" * 64, preflight=None):
+            custody = SIWC.SpecialistCustody(APPROVED, plan=plan, worker_source=STAGE_B.SPECIALIST_STUB, mode="mock",
+                                             code_identity="code:sha256:stub", mock=world.mock(), **world.owner_files(plan))
+            custody.admit()
+            if preflight:
+                custody.preflight()
+                observation = preflight()
+            before = world.counts(), world.reads()[1]
+            report = custody._child("specialist-dispatch", "specialist-dispatch", dict(
+                plan=plan.decode(), selection_path=custody._paths["selection"], min_token_seconds=300,
+                worker_source=STAGE_B.SPECIALIST_STUB.decode(), slot_observation=observation), 60)
+            assert world.counts() == before[0] and "effects" not in report
+            return report["reason_code"], world.reads()[1] - before[1], report.get("credential_read", False)
+        assert generation(fresh, fresh.plan()) == ("SPECIALIST_PREFLIGHT_NOT_CONSUMED", 0, False)
+        assert generation(spent, spent_plan) == ("SPECIALIST_CAMPAIGN_CONSUMED", 0, False)
+        assert fresh.counts() == (1, 1, 2) and spent.counts() == (0, 1, 2)
+        # With every campaign check met, the snapshot still has to pass the native observation and credential checks.
+        original = (spent.slot / "credential.json").read_bytes()
+
+        def stored(**change):
+            def tamper():
+                with spent.open_slot() as slot:
+                    raw = json.dumps(dict(json.loads(original), **change)).encode()
+                    slot.replace_credential(raw)
+                    digests = [spent.h["hashlib"].sha256(slot.read(n)).hexdigest()
+                               for n in ("credential.json", "registration.json", "host_id.json")]
+                    return spent.h["hashlib"].sha256(spent.h["siwc_bytes"]([
+                        slot.target_binding("credential.json"), spent.h["siwc_generation"](slot), digests])).hexdigest()
+            return tamper
+        claims = base64.urlsafe_b64encode(json.dumps(dict(iss="https://other.invalid")).encode()).decode().rstrip("=")
+        foreign = f"synthetic.{claims}.x"
+        for change, code in ((dict(subject="other-subject"), "OPERATOR_BINDING_INVALID"),
+                             (dict(ext_agent_host_id="other-host"), "OPERATOR_BINDING_INVALID"),
+                             (dict(id_token=foreign), "TRANSFER_INVALID"), (dict(access_token=foreign), "ACCESS_TOKEN_BINDING_INVALID"),
+                             (dict(access_token=""), "CREDENTIAL_MISSING"),
+                             (dict(expires_at=int(time.time()) + 200), "TOKEN_NEAR_EXPIRY")):
+            assert generation(spent, spent.plan(), preflight=stored(**change)) == (code, 1, True), change
+            stored()()
+        assert generation(spent, spent.plan(), preflight=lambda: stored(saved_at=1)() and "0" * 64) == (
+            "SPECIALIST_SLOT_CHANGED", 1, True)
+
+    # F01: an independently valid grant for the same plan replaces the accepted one between the host and either child.
+    with STAGE_B.siwc_posix_root() as directory:
+        world = world_of(directory, pin=APPROVED, release=release)
+        swaps = (dict(rubric_commitment="sha256:" + "e" * 64), dict(grant_id="grant-other-01"), dict(approved_by="other label"),
+                 dict(rubric_commitment="sha256:" + "e" * 64, grant_id="grant-other-01"), dict(longer=True), None)
+        for stage, seen in (("after_admit", (0, 0, 0)), ("after_preflight", (0, 1, 0))):
+            for change in swaps:
+                plan = world.plan()
+                bound = world.grant(plan)
+                accepted = json.loads(bound.read_bytes())
+                change = dict(valid_until_ns=accepted["valid_until_ns"] + 1) if change == dict(longer=True) else change
+                other = change and world.put(dict(accepted, **change))
+                if other:  # the replacement alone would be admitted, so only its identity can refuse it
+                    alone = SIWC.SpecialistCustody(APPROVED, plan=plan, worker_source=STAGE_B.SPECIALIST_STUB, mode="mock",
+                                                   code_identity="code:sha256:stub", mock={},
+                                                   **world.owner_files(plan, grant_path=other))
+                    alone.admit()
+                before, counts, reads = world.tree(), world.counts(), world.reads()
+                refused = expect(world, plan, "SPECIALIST_BINDING_INVALID" if other else "STORAGE_UNSAFE",
+                                 tuple(a + b for a, b in zip(counts, seen)), grant_path=bound,
+                                 **{stage: lambda: os.replace(other, bound) if other else bound.unlink()})
+                marker = {n for n in world.tree() if n not in before}
+                assert world.campaign_grant(plan) is None and world.reads()[1] == reads[1]
+                assert all(refused.effects[k] == 0 for k in STAGE_B.NO_GENERATION)
+                if stage == "after_admit":
+                    assert not marker and world.tree() == before and world.reads() == reads
+                    assert refused.effects == dict(STAGE_B.NO_EFFECTS, preflight_children=1)
+                else:
+                    assert len(marker) == 1 and marker.pop().endswith("-p.json") and refused.effects["catalogue"] == 1
+                    bound.unlink(missing_ok=True)  # the accepted grant back in place reopens nothing
+                    expect(world, plan, used, world.counts(), grant_path=world.put(accepted))
+                    assert world.campaign_grant(plan) is None and world.reads()[1] == reads[1]
+    # The same two swaps against the operator: no receipt and no registry append (asserted in ``run`` on every refusal).
+    with STAGE_B.siwc_posix_root() as directory:
+        campaign = _Campaign(seeded, directory, tmp_path)
+        for method, requests in (("admit", (0, 0, 0)), ("preflight", (0, 1, 0))):
+            plan, _ = campaign.plan()
+            grant = campaign.world.grant(plan.read_bytes())
+            other = campaign.world.put(dict(json.loads(grant.read_bytes()), rubric_commitment="sha256:" + "e" * 64))
+            original_method, before = getattr(SIWC.SpecialistCustody, method), campaign.world.counts()
+
+            def swapped(custody, call=original_method, other=other, grant=grant):
+                call(custody)
+                os.replace(other, grant)
+            with monkeypatch.context() as patch:
+                patch.setattr(SIWC.SpecialistCustody, method, swapped)
+                result, _ = campaign.run(plan, grant_path=grant)
+            assert "SPECIALIST_BINDING_INVALID" in json.dumps(result), result
+            assert campaign.world.counts() == tuple(a + b for a, b in zip(before, requests))
+    # The genuine positive: one grant in the owner file, the campaign record and the public receipt.
+    receipt, world = custody_run["receipt"], custody_run["campaign"].world
+    grant_sha256, rubric = receipt["core"]["custody"]["grant_sha256"], receipt["core"]["custody"]["rubric_commitment"]
+    assert world.campaign_grant(Path(custody_run["plan"]).read_bytes()) == grant_sha256 and world.reads()[1] == 1
+    assert rubric == "sha256:" + "d" * 64
 
 
 # ============================================================================ R003
