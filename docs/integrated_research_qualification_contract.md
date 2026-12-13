@@ -14,7 +14,7 @@ call, fresh market data, real Alpha research, a paper or live order, or capital.
 | Command | Native work it calls | Result |
 |---|---|---|
 | `run` | Alpha universe, comparison, triage, queue, discovery registry; B1-A (A1 to A4); B2 (A5, A6); B3 (A7); B4 | one sealed campaign for the market that discovery selected |
-| `learn` | B5-A (A8), A9, the cockpit projection export | a second finite cycle, a routing outcome and a pending proposal |
+| `learn` | B5-A (A8), A9, the A9 proposal intake, the cockpit projection export | a second finite cycle, a routing outcome, a pending proposal and its intake record |
 | `qualify` | WP170 membership, WP172 and WP173 facts from B3, optional 03A preview | an economic statement with every blocker |
 | `intake` | W14B `verify-real`, then the next native discovery pass | one advisory specialist overlay |
 | `readiness` | cold checks of the sealed results, the frozen 36-row matrix | 36 dispositions and 12 gates |
@@ -23,6 +23,22 @@ call, fresh market data, real Alpha research, a paper or live order, or capital.
 Each command takes a new scratch directory. Inputs are copied into it and re-hashed, and the caller's files are never
 changed. A refused or interrupted run leaves no receipt. It is uncertain evidence: it is never verified, resumed or
 retried in place. `verify` checks the exact file and directory set, then recomputes the whole receipt.
+
+**One source per fact.** For the evidence below, the copy that the native stage froze, verified and consumed is the
+source. The second copy must match it, or `verify` refuses. The other package members (`rel/`, `wallet/`, the replay file
+and the case templates) are run inputs only: the receipt states nothing from them, and only the witness covers them.
+
+| Evidence | Source | Refusal |
+|---|---|---|
+| Methods, outcomes, routing | the B5-A inputs; the methods identity comes from the B5-A receipt | `LEARNING_COPY_MISMATCH` |
+| Engineering packet | the A9 inputs | `LEARNING_COPY_MISMATCH` |
+| Discovery store and Alpha registry | the frozen grounding and registry inputs | `DISCOVERY_COPY_MISMATCH` |
+| The B2 run under A7 | the B2 run that A5 and A6 sealed | `B3_NESTED_B2_MISMATCH` |
+| Cockpit projection | rebuilt by the native builder from the sealed B4, B5-A, A9 and intake records | `PROJECTION_NOT_FROM_THIS_EVIDENCE` |
+
+`learn` records the A9 proposal once through the native A9 `intake` command, in `stages/a9_intake.json`. The record stays
+`PENDING_SIDE27_REVIEW`, names no reviewer and authorizes `NOTHING`. `verify` compares its bytes with the record that the
+sealed A9 receipt implies. The readiness receipt repeats its id and status.
 
 ## 2. Discovery to research
 

@@ -33,6 +33,7 @@ from tests.tools.alpha import test_discovery_learning_proof as D3
 from tests.tools.alpha import test_forecast_wp170_binding as WPT
 from tests.tools.alpha import test_hermes_provider_specialists as W14
 from tests.tools.alpha import test_run_bot_improvement as A9T
+from tests.tools.alpha import test_run_forecast_methods_integration as MR
 from tests.tools.alpha import test_run_learning_routing as LRT
 from tests.tools.alpha import test_run_nine_role_coordination as B4T
 from tests.tools.alpha.test_forecast_evaluation import baseline, world  # noqa: F401
@@ -167,6 +168,24 @@ def learned(request) -> dict:
         assert result["status"] == "RUN_COMPLETE", result
         _STATE["learned"] = {"result": result, "scratch": c["base"] / "learning", "core": _core(c["base"] / "learning"), "args": args}
     return _STATE["learned"]
+
+
+def forge(source: Path, target: Path, change) -> dict:
+    """The strongest outsider edit: change a sealed copy, then recompute its witness and its receipt id, and verify it cold."""
+    shutil.copytree(source, target)
+    receipt = _jread(target / "receipt.json")
+    change(target, receipt["core"])
+    tree = CLI._tree(target)
+    del tree["files"]["receipt.json"]
+    receipt["witness"] = tree
+    body = {k: receipt[k] for k in ("kind", "core", "measured", "witness")}
+    receipt["receipt_id"] = CLI.PREFIX[receipt["kind"]] + IC.sha_json(body)
+    _put(target / "receipt.json", receipt)
+    return _cli("verify", scratch_dir=target)
+
+
+def _put(path: Path, value) -> None:
+    path.write_bytes(CLI.SG.canonical_bytes(value))
 
 
 def protocol(tmp_path: Path, **costs) -> Path:
@@ -317,6 +336,20 @@ def test_integrated_nine_roles_and_independence(tmp_path, request, monkeypatch):
     def failing(value):
         value["scripted_children"]["FALSIFIER"]["mode"] = "error"
     assert refused(tmp_path, "failed-child", variant(tmp_path, "failed-child", spine=failing))
+    # A7 must have run on the very relation and wallet evidence A5 and A6 sealed, not on another valid native B2 run
+    real_b3 = CLI.B3.run
+
+    def other_b2(source, case, replay, target):
+        work = Path(target).parents[1]
+        changed = CLI._write(work / "wallet" / "other.json", dict(_jread(work / "wallet" / "b2.json"), delay_seconds=["1"]))
+        b2 = CLI.B2.run(work / "spine", work / "alpha_registry.sqlite3", work.parent / "inputs" / "rel", work / "wallet" / CLI.LEDGER,
+                        changed, tmp_path / "other-b2")
+        assert b2["status"] == "RUN_COMPLETE" and b2["receipt_id"] != _jread(case)["b2_receipt_id"], b2
+        return real_b3(tmp_path / "other-b2", CLI._write(work / "cases" / "other-b3.json", dict(_jread(case), b2_receipt_id=b2["receipt_id"])),
+                       replay, target)
+    monkeypatch.setattr(CLI.B3, "run", other_b2)
+    assert refused(tmp_path, "other-b2-run", package()["root"]) == "B3_NESTED_B2_MISMATCH"
+    monkeypatch.undo()
 
 
 # ------------------------------------------------------------------ R004
@@ -369,6 +402,10 @@ def test_integrated_provider_receipt_handoff(tmp_path, specialist):
     before = c["core"]["discovery"]["summary"]
     assert (used["queue_id"], used["alpha_registry_head"]) != (before["queue_id"], before["alpha_registry_head"])
     assert c["core"]["discovery"]["target"]["matched_research_episode_ids"] == []
+
+    def unread_registry(root, _core_):  # the triage may only read the registry that came with the receipt
+        shutil.copyfile(root / "inputs" / "campaign" / "inputs" / "registry.sqlite3", root / "stages" / "discovery" / "alpha_registry.sqlite3")
+    assert forge(tmp_path / "intake", tmp_path / "forged-intake", unread_registry)["failures"] == ["RECOMPUTE_REFUSED:DISCOVERY_COPY_MISMATCH"]
 
     def bad(name: str, code: str, **over) -> None:
         real = over.pop("real", False)
@@ -482,6 +519,64 @@ def test_integrated_learning_and_recovery(tmp_path, request, monkeypatch):
     # the Control Center reads the sealed evidence through its own closed schema, and only reads
     projection = CLI.A9.AGENT_OPS.validate_projection((done["scratch"] / "stages" / "control_center.json").read_bytes())
     assert projection["projection_id"] == core["control_center"]["projection_id"]
+    # A9's proposal has one native intake record; it decides nothing, and the cockpit shows that exact record
+    work, taken = done["scratch"] / "stages", core["a9"]["intake"]
+    record, a9 = _jread(work / CLI.A9_INTAKE), _jread(work / "a9" / "receipt.json")
+    assert (record["a9_receipt_id"], record["proposal_id"]) == (core["receipts"]["a9"], core["a9"]["proposal_id"])
+    assert taken == {"intake_id": record["intake_id"], "status": "PENDING_SIDE27_REVIEW", "reviewer": None, "authorizes": "NOTHING"}
+    assert (projection["proposal"]["intake_id"], projection["proposal"]["intake_status"]) == (taken["intake_id"], taken["status"])
+    assert projection["lineage"]["a9_receipt_id"] == core["receipts"]["a9"] and not (work / "a9" / CLI.A9_INTAKE).exists()
+    # the methods evidence is the copy A8 verified and used; nothing outside it can stand in for it, even fully re-hashed
+    methods = "inputs/methods/receipt.json"
+    assert core["receipts"]["methods"] == _jread(work / "b5a" / methods)["receipt_id"] == _core(work / "b5a")["methods"]["methods_receipt_id"]
+    assert _core(work / "b5a")["methods"]["binding_status"] == "SEPARATE_FIXTURE_NOT_BOUND"
+    forecast = request.getfixturevalue("bound_forecast")
+    code, foreign_methods, foreign = MR._run(tmp_path, forecast[0], MR.methods_doc(forecast[1]["receipt_id"], case_label="foreign"))
+    assert code == 0 and foreign["receipt_id"] != core["receipts"]["methods"]  # a valid native receipt, but not the consumed one
+
+    def swap_id(root, sealed_core):
+        _put(root / methods, dict(_jread(root / methods), receipt_id="fcstmeth:sha256:" + "0" * 64))
+        sealed_core["receipts"]["methods"] = "fcstmeth:sha256:" + "0" * 64
+
+    def same_id(root, _sealed):
+        changed = _jread(root / methods)
+        changed["core"]["capability"] = {}
+        _put(root / methods, changed)
+
+    def other_run(root, sealed_core):
+        shutil.rmtree(root / "inputs" / "methods")
+        shutil.copytree(foreign_methods, root / "inputs" / "methods")
+        sealed_core["receipts"]["methods"] = foreign["receipt_id"]
+
+    def outcomes(root, _sealed):
+        _put(root / "inputs" / "outcomes.json", dict(_jread(root / "inputs" / "outcomes.json"), note="changed"))
+
+    def project(root, sealed_core, taken_):
+        built = CLI.A9.BI.build_projection(
+            release_head=a9["core"]["proposal"]["release_head_sha"], b4_receipts=[_jread(c["scratch"] / "stages" / "b4" / "receipt.json")],
+            b5a=_jread(work / "b5a" / "receipt.json"), a9_receipt=a9, intake=taken_, inspections=[], evidence_as_of=c["core"]["as_of"])
+        _put(root / "stages" / "control_center.json", built)
+        sealed_core["control_center"]["projection_id"] = built["projection_id"]
+
+    def retaken(root, sealed_core, receipt_id=a9["receipt_id"], **over):
+        changed = dict(CLI.A9.BI.build_intake(receipt_id, a9["core"]["proposal"]), **over)
+        changed["intake_id"] = CLI.A9.BI.ident("intake", {k: v for k, v in changed.items() if k != "intake_id"})
+        _put(root / "stages" / CLI.A9_INTAKE, changed)
+        sealed_core["a9"]["intake"] = {k: changed[k] for k in taken}
+        project(root, sealed_core, changed)
+    cases = (("control", lambda *_: None, None), ("methods-id", swap_id, "LEARNING_COPY_MISMATCH"), ("methods-bytes", same_id, "LEARNING_COPY_MISMATCH"),
+             ("methods-foreign", other_run, "LEARNING_COPY_MISMATCH"), ("outcomes", outcomes, "LEARNING_COPY_MISMATCH"),
+             ("intake-missing", lambda root, _: (root / "stages" / CLI.A9_INTAKE).unlink(), "A9_INTAKE_UNREADABLE"),
+             ("intake-approved", lambda *a: retaken(*a, status="APPROVED", reviewer="SIDE27"), "INTAKE_MISMATCH"),
+             ("intake-foreign", lambda *a: retaken(*a, receipt_id="a9receipt:sha256:" + "0" * 64), "INTAKE_MISMATCH"),
+             ("projection-without-intake", lambda *a: project(*a, None), "PROJECTION_NOT_FROM_THIS_EVIDENCE"))
+    for name, change, code in cases:
+        result = forge(done["scratch"], tmp_path / ("forged-" + name), change)
+        assert result["failures"] == ([] if code is None else ["RECOMPUTE_REFUSED:" + code]), (name, result)
+    # so a forged learning record cannot reach the capability accounting either
+    assert _cli("qualify", campaign=c["scratch"], protocol=protocol(tmp_path), opportunity=None, scratch_dir=tmp_path / "q")["status"] == "RUN_COMPLETE"
+    assert _stop(_cli("readiness", learn=tmp_path / "forged-methods-bytes", qualify=tmp_path / "q", intake=None,
+                      scratch_dir=tmp_path / "forged-ready")) == "NATIVE_STAGE_REFUSED:TAMPER_DETECTED"
     # a run that dies inside a native stage leaves an unsealed scratch and an untouched prior cycle
     prior = CLI._tree(c["scratch"])
 
@@ -519,6 +614,7 @@ def test_integrated_portable_readiness_and_authority(tmp_path, request, capsys):
     ready = _cli("readiness", learn=done["scratch"], qualify=tmp_path / "q", intake=None, scratch_dir=tmp_path / "ready")
     assert ready["status"] == "RUN_COMPLETE" and ready["full_system_state"] == "INTEGRATION_INCOMPLETE"
     core = _core(tmp_path / "ready")
+    assert core["a9_intake"] == done["core"]["a9"]["intake"] and core["a9_intake"]["authorizes"] == "NOTHING"
     assert core["roles_consumed"] == ["A%d" % i for i in range(1, 10)] and core["specialist"] == IC.SPECIALIST_PENDING
     rows = {r["capability_id"]: r for r in core["capabilities"]["rows"]}
     assert len(rows) == 36 and core["capabilities"]["change_counts"] == {"CONNECTED_BY_THIS_PACKAGE": 1, "REOBSERVED": 16, "UNCHANGED_OPEN": 19}
@@ -573,6 +669,18 @@ def test_integrated_portable_readiness_and_authority(tmp_path, request, capsys):
     tamper("registry", discovery_row)
     tamper("relabel", relabel, expect="RECEIPT_ID_MISMATCH")
     tamper("reseal", reseal, expect="CORE_MISMATCH")
+
+    def other_memory(root: Path, sealed: dict) -> None:  # discovery redone consistently, but over Alpha memory that was not the input
+        store = root / "stages" / "discovery"
+        shutil.copyfile(root / "stages" / "alpha_registry.sqlite3", store / "alpha_registry.sqlite3")
+        (store / "discovery_registry.sqlite3").unlink()
+        records = CLI._chosen(root, CLI._package(root / "inputs"), SP.load_grounding(root / "inputs" / "grounding"))[3]
+        assert ADR.initialize_alpha_discovery_registry(store / "discovery_registry.sqlite3").is_valid
+        assert ADR.append_alpha_discovery_records(store / "discovery_registry.sqlite3", records).status == "REGISTRY_APPEND_COMMITTED"
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(CLI, "_same", lambda *_: None, raising=False)
+            sealed.update(CLI._derive_campaign(root))
+    assert forge(c["scratch"], tmp_path / "forged-memory", other_memory)["failures"] == ["RECOMPUTE_REFUSED:DISCOVERY_COPY_MISMATCH"]
     # receipts of different campaigns cannot be combined, kinds cannot be swapped, and a sealed scratch is never reused
     assert _stop(_cli("readiness", learn=tmp_path / "q", qualify=tmp_path / "q", intake=None, scratch_dir=tmp_path / "swap")) == "RECEIPT_KIND_INVALID"
     assert _stop(_cli("qualify", campaign=c["scratch"], protocol=protocol(tmp_path), opportunity=None, scratch_dir=tmp_path / "q")) == "SCRATCH_NOT_EMPTY"

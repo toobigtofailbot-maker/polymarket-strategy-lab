@@ -61,6 +61,7 @@ PACKAGE_REQUIRED = {"campaign.json": False, "grounding": True, "registry.sqlite3
                     "forecast.json": False, "rel": True, "wallet": True, "b2.json": False}
 PACKAGE_OPTIONAL = {"b3.json": False, "replay.parquet": False, "wp170.sqlite3": False, "identity_vectors.json": False}
 LEDGER = "ledger.sqlite3"
+A9_INTAKE = "a9_intake.json"
 
 
 def code_identity() -> str:
@@ -108,6 +109,12 @@ def _copy(source: object, target: Path, scratch: Path, code: str) -> tuple:
     shutil.copyfile(path, target)
     IC._require(B2._sha(target) == digest, "INPUT_CHANGED_DURING_FREEZE")
     return lambda: B2._sha(path) == digest
+
+
+def _same(code: str, *pairs: tuple) -> None:
+    """A second copy counts only while it is byte-identical to the one a native stage consumed or verified."""
+    for copy, native in pairs:
+        IC._require((_tree(copy) == _tree(native)) if native.is_dir() else (B2._sha(copy) == B2._sha(native)), code)
 
 
 def _ok(result: dict, *statuses: str) -> dict:
@@ -272,6 +279,8 @@ def _run_stages(pin_root: Path):
 def _derive_campaign(scratch: Path) -> dict:
     inputs, work = scratch / "inputs", scratch / "stages"
     package, grounding = _package(inputs), SP.load_grounding(inputs / "grounding")
+    _same("DISCOVERY_COPY_MISMATCH", (work / "discovery" / "pit_store.sqlite3", grounding["inputs"] / "pit.sqlite3"),
+          (work / "discovery" / "alpha_registry.sqlite3", inputs / "registry.sqlite3"))
     found, selected, identity, records = _chosen(scratch, package, grounding)
     stored = ADR.load_and_verify_alpha_discovery_registry(work / "discovery" / "discovery_registry.sqlite3")
     IC._require(stored.is_valid, "DISCOVERY_REGISTRY_INVALID")
@@ -288,6 +297,7 @@ def _derive_campaign(scratch: Path) -> dict:
     first = views["case-01"]
     spine, b3 = first["spine"]["core"], views["case-02"]["b3"] if "case-02" in views else None
     IC._require(_core(work / "spine")["receipt_id"] == first["spine"]["receipt_id"], "SPINE_MISMATCH")
+    IC._require(all(view["b2"]["receipt_id"] == first["b2"]["receipt_id"] for view in views.values()), "B3_NESTED_B2_MISMATCH")
     target = {k: selected["target"][k] for k in spine["a1_scout"]["target"]}
     IC._require(spine["a1_scout"]["target"] == target and spine["a1_scout"]["grounding_receipt_id"] == grounding["receipt_id"]
                 and spine["a1_scout"]["alpha_universe_snapshot_id"] == found["summary"]["universe_id"], "DISCOVERED_TARGET_NOT_CONSUMED")
@@ -336,15 +346,20 @@ def learn(campaign, methods, outcomes, routing, expected_reviews, engineering, s
                           work / "b5a"), "RUN_COMPLETE")
         b4_id = source["core"]["receipts"]["b4"]
         a9 = _ok(A9.run(work / "b5a", inputs / "engineering", b5a["receipt_id"], b4_id, "case-01", work / "a9"), "RUN_COMPLETE")
-        _ok(A9.export([b4], [b4_id], work / "a9", a9["receipt_id"], None, None, [], [], [],
-                      _core(work / "a9")["core"]["proposal"]["release_head_sha"], work / "control_center.json"), "EXPORTED")
+        proposal = _core(work / "a9")["core"]["proposal"]
+        taken = _ok(A9.intake(work / "a9", a9["receipt_id"], proposal["proposal_id"], work / A9_INTAKE), "INTAKE_RECORDED")
+        _ok(A9.export([b4], [b4_id], work / "a9", a9["receipt_id"], work / A9_INTAKE, taken["intake_id"], [], [], [],
+                      proposal["release_head_sha"], work / "control_center.json"), "EXPORTED")
         return {}
     return _operate("learning", scratch_dir, {"campaign": campaign, "methods": methods, "outcomes.json": outcomes,
                                               "routing.json": routing, "engineering": engineering}, stages)
 
 
 def _derive_learning(scratch: Path) -> dict:
-    work, source = scratch / "stages", _nested_campaign(scratch)
+    inputs, work, source = scratch / "inputs", scratch / "stages", _nested_campaign(scratch)
+    consumed = work / "b5a" / "inputs"  # what A8 froze, verified and used; the outer copies are never a second source
+    _same("LEARNING_COPY_MISMATCH", *((inputs / name, consumed / name) for name in ("methods", "outcomes.json", "routing.json")),
+          (inputs / "engineering", work / "a9" / "inputs" / "engineering"))
     _ok(B5A.verify(work / "b5a"), "VERIFIED")
     _ok(A9.verify(work / "a9"), "VERIFIED")
     replayed = {name: _ok(module.resume(work / name), "SEALED_VERIFIED")["status"] for name, module in (("b5a", B5A), ("a9", A9))}
@@ -359,19 +374,26 @@ def _derive_learning(scratch: Path) -> dict:
     cycles += [{"cycle": 2, "campaign_id": d["campaign_id"], "b4_receipt_id": d["b4_receipt_id"]}
                for d in decisions if d["execution"] == "EXECUTED_NATIVE_B4"]
     IC._require(len({c["campaign_id"] for c in cycles}) == len(cycles) == 2, "LEARNING_CYCLES_NOT_DISTINCT")
-    projection = _json(work / "control_center.json", "PROJECTION_UNREADABLE")
-    A9.AGENT_OPS.validate_projection((work / "control_center.json").read_bytes())  # the cockpit's own closed schema
+    stated = _json(work / A9_INTAKE, "A9_INTAKE_UNREADABLE")
+    taken = A9._intake_record(work / A9_INTAKE, stated.get("intake_id"), a9)  # native: the exact bytes for this A9 receipt
+    projection = A9.BI.build_projection(
+        release_head=proposal["release_head_sha"], b4_receipts=[_core(inputs / "campaign" / "stages" / "b4")], b5a=b5a,
+        a9_receipt=a9, intake=taken, inspections=[], evidence_as_of=source["core"]["as_of"])
+    exported = (work / "control_center.json").read_bytes()
+    IC._require(exported == SG.canonical_bytes(projection), "PROJECTION_NOT_FROM_THIS_EVIDENCE")
+    A9.AGENT_OPS.validate_projection(exported)  # the cockpit's own closed schema
     plan = a9["core"]["evaluation_plan"]
     return {"schema_id": SCHEMA["learning"], "wp_id": IC.WP_ID, "code_identity": code_identity(), "authority": IC.AUTHORITY,
             "evidence_class": IC.EVIDENCE_CLASS, "campaign_receipt_id": source["receipt_id"],
             "receipts": {"b5a": b5a["receipt_id"], "a9": a9["receipt_id"],
-                         "methods": _core(scratch / "inputs" / "methods")["receipt_id"],
+                         "methods": b5a["core"]["methods"]["methods_receipt_id"],
                          "learning": b5a["core"]["learning"]["learning_receipt_id"]},
             "cycles": cycles, "decisions": decisions, "routing_outcome": b5a["core"]["policy"]["outcome"],
             "samples": b5a["core"]["accounting"]["samples"], "unknown": b5a["core"]["accounting"]["unknown"],
             "a9": {"proposal_id": proposal["proposal_id"], "status": proposal["status"], "applies_changes": proposal["applies_changes"],
                    "authorizes": proposal["authorizes"], "evaluation": {k: plan[k] for k in (
                        "plan_id", "baseline", "challenger", "held_out", "falsifier", "rollback_trigger")},
+                   "intake": {k: taken[k] for k in ("intake_id", "status", "reviewer", "authorizes")},
                    "role_context": a9["core"]["role_context"]},
             "replay": dict(replayed, new_dispatches=0, new_samples=0), "improvement_demonstrated": False,
             "control_center": {"projection_id": projection["projection_id"], "read_only": True}}
@@ -431,6 +453,9 @@ def _derive_intake(scratch: Path) -> dict:
     from tools.alpha import run_hermes_provider_specialists as W14B
     inputs, source = scratch / "inputs", _nested_campaign(scratch)
     asked, root = _json(inputs / "intake.json", "INTAKE_INVALID"), inputs / "specialist"
+    discovery = scratch / "stages" / "discovery"
+    _same("DISCOVERY_COPY_MISMATCH", (discovery / "alpha_registry.sqlite3", inputs / "specialist_registry.sqlite3"),
+          (discovery / "pit_store.sqlite3", inputs / "campaign" / "stages" / "discovery" / "pit_store.sqlite3"))
     IC._require(asked["mode"] in (W14B.DS.CUSTODY_REAL, W14B.DS.CUSTODY_SYNTHETIC), "INTAKE_INVALID")
     checked = W14B.verify_real(root, inputs / "specialist_registry.sqlite3", mode=asked["mode"])
     acceptance = inputs / "acceptance.json"
@@ -442,7 +467,7 @@ def _derive_intake(scratch: Path) -> dict:
         acceptance_id=asked["expected_acceptance"])
     nested = inputs / "campaign" / "inputs"
     package, grounding = _package(nested), SP.load_grounding(nested / "grounding")
-    found = _discover(scratch / "stages" / "discovery", package["campaign"]["discovery"], grounding["frozen"]["policy"], grounding["as_of"])
+    found = _discover(discovery, package["campaign"]["discovery"], grounding["frozen"]["policy"], grounding["as_of"])
     return {"schema_id": SCHEMA["intake"], "wp_id": IC.WP_ID, "code_identity": code_identity(), "authority": IC.AUTHORITY,
             "evidence_class": IC.EVIDENCE_CLASS, "campaign_receipt_id": source["receipt_id"], "specialist": joined,
             "consumed_by": IC.next_triage(found, source["core"]["discovery"]["target"]["market_id"], joined["episode_id"])}
@@ -474,7 +499,7 @@ def _derive_readiness(scratch: Path) -> dict:
     observed = IC.observe(
         spine=_core(work / "spine")["core"], w01=_core(work / "spine" / "w01")["core"], b2=_core(work / "evidence" / "case-01")["core"],
         b3=_core(b3)["core"] if b3.is_dir() else None, identity=campaign["discovery"]["identity"],
-        methods=_core(inputs / "learning" / "inputs" / "methods")["core"], a9=_core(inputs / "learning" / "stages" / "a9")["core"])
+        methods=_core(inputs / "learning" / "stages" / "b5a" / "inputs" / "methods")["core"], a9=_core(inputs / "learning" / "stages" / "a9")["core"])
     rows = IC.dispositions(_matrix(), observed)
     consumed = {r["role"] for case in campaign["roles"].values() for r in case if r["status"] == "COMPLETED_CONSUMED"}
     specialist = cores["intake"]["specialist"]["independent_acceptance"] if "intake" in cores else IC.SPECIALIST_PENDING
@@ -482,12 +507,13 @@ def _derive_readiness(scratch: Path) -> dict:
     ledger = IC.gate_ledger(
         roles=len(consumed | {"A8", "A9"}), wp170=economic["wp170"]["membership"] is not None,
         wp172=execution.get("wp172_status") is not None, wp173=execution.get("wp173_refusal") is not None,
-        cycles=len(learning["cycles"]), proposal=learning["a9"]["status"] == "PENDING_SIDE27_REVIEW",
+        cycles=len(learning["cycles"]), proposal=learning["a9"]["intake"]["status"] == "PENDING_SIDE27_REVIEW",
         recovery={learning["replay"][k] for k in ("b5a", "a9")} == {"SEALED_VERIFIED"}, specialist=specialist,
         corpus_class=campaign["rights"]["corpus_class"], unlinked=rows["unlinked"])
     return {"schema_id": SCHEMA["readiness"], "wp_id": IC.WP_ID, "code_identity": code_identity(), "authority": IC.AUTHORITY,
             "evidence_class": IC.EVIDENCE_CLASS, "campaign_receipt_id": learning["campaign_receipt_id"], "receipts": ids,
-            "roles_consumed": sorted(consumed | {"A8", "A9"}), "specialist": specialist, "capabilities": rows, "gates": ledger,
+            "roles_consumed": sorted(consumed | {"A8", "A9"}), "specialist": specialist,
+            "a9_intake": learning["a9"]["intake"], "capabilities": rows, "gates": ledger,
             "qualification": economic["decision"], "full_system_state": IC.decide(ledger, rows["rows"], [])}
 
 

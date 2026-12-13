@@ -15,6 +15,7 @@
 | S10-CAP-INTEGRATED-RESEARCH-QUAL-01-D009 | The twelve W12 gates stay open where Karl, Side27 or live operation owns them | OPEN | P0 | Independent acceptance and owner decisions | The operator refuses approvals and always reports `INTEGRATION_INCOMPLETE` |
 | S10-CAP-INTEGRATED-RESEARCH-QUAL-01-D010 | Two frozen test paths share one basename, which pytest's default import mode refuses | CONTAINED | P3 | Rename one file in the next package that touches it | Both files release their collected module name in `pytest_generate_tests`; both run in one process in either order |
 | S10-CAP-INTEGRATED-RESEARCH-QUAL-01-D011 | The Windows development host blocks one native replay library, and hosted CI has no pinned Hermes runtime | RECORDED_PROFILE_LIMITATION | P2 | None here | The full chain runs on the approved Linux profile; other profiles skip with the stated reason |
+| S10-CAP-INTEGRATED-RESEARCH-QUAL-01-D012 | The native chain cannot run on real data yet: B3 (`bind_snapshot`), A8 (`FORECAST_NOT_SYNTHETIC`, `OUTCOME_NOT_SYNTHETIC`) and A9 accept only `SANITIZED_SYNTHETIC`, `run` has no real A3/A4 lane, and no module executes or evaluates the prospective study | OPEN_ENGINEERING_DEPENDENCY | P0 | The next bundled package (with W19 to W21), in addition to the D003 and D007 authorizations | An owner approval alone does not make the chain operational; `qualify` keeps `PROSPECTIVE_PROTOCOL_NOT_EXECUTED` |
 
 ## S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01 deferred items
 

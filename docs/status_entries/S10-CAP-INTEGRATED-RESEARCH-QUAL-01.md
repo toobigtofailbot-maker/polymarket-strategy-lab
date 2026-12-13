@@ -57,9 +57,19 @@ Changed files (required == allowed):
 - R003: each role's native consumer is called with only that role's context and must reproduce the sealed projection.
 - R004: one W14B receipt joins as an advisory overlay and is consumed by the next native discovery pass.
 - R005: WP170, WP172 and WP173 facts, a net-edge statement with units, and a frozen prospective protocol.
-- R006: a second finite cycle, a pending A9 proposal, native recovery and zero new samples on replay.
+- R006: a second finite cycle, a pending A9 proposal with its native intake record, native recovery and zero new
+  samples on replay.
 - R007: 36 individual dispositions. R3-27 is connected; no row is accepted.
 - R008: portable cold verification, a tamper matrix and the twelve-gate ledger.
+
+## Follow-up F01 (Side27)
+
+- Consumed evidence: the methods identity and the capability observations now come only from the copy that B5-A verified
+  and used. Outer copies, discovery working copies, the B2 run under A7 and the cockpit projection must match their
+  native source. Before this, a fully re-hashed outer copy passed cold verification.
+- A9 intake: `learn` now calls the existing native intake once and exports the projection with it. The record stays
+  pending, names no reviewer and authorizes nothing.
+- No native module changed. The dispositions, gates and states are unchanged.
 
 ## Requirement-to-evidence traceability
 
