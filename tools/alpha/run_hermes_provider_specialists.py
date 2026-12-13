@@ -3,8 +3,12 @@
   run-provider-mock    --case CASE.json --grounding-scratch DIR --registry ALPHA.sqlite3 --scratch-dir DIR
                        --pin-root DIR --work-root DIR
   verify-provider-mock --scratch-dir DIR --registry ALPHA.sqlite3
-  plan-real            --case CASE.json --grounding-scratch DIR --scratch-dir DIR --pin-root DIR --work-root DIR
-  run-real             --plan PLAN.json --grant GRANT.json --ledger-dir DIR --pin-root DIR
+  plan-real            --case REALCASE.json --grounding-scratch DIR --scratch-dir DIR --pin-root DIR --work-root DIR
+                       --selection PRIVATE.json
+  run-real             --plan PLAN.json --grant PRIVATE.json --selection PRIVATE.json --preflight-record PRIVATE.json
+                       --specialist-record PRIVATE.json --case REALCASE.json --grounding-scratch DIR
+                       --registry ALPHA.sqlite3 --scratch-dir DIR --pin-root DIR --work-root DIR
+  verify-real          --scratch-dir DIR --registry ALPHA.sqlite3
 
 Call path (mock lane): the W13 freeze and native ``run_source_grounding`` cold verification ->
 ``research_cooperation.grounding_context`` -> ``delegated_specialists.run_provider_specialists`` (genuine pinned
@@ -13,21 +17,23 @@ SDK Responses client on the approved route shape, into an in-memory SSE mock beh
 recomputation of every frozen byte -> one-shot claim -> native ``assess_question`` -> ``build_research_episode`` ->
 ``append_alpha_factory_records`` -> cold read. Evidence class OFFLINE_NATIVE_DELEGATION_PROVIDER_ROUTE_MOCK_TEST_ONLY.
 
-Real lane: ``plan-real`` writes the exact offline operator plan; ``run-real`` checks a one-use owner grant against it
-(absent, malformed, expired, replayed or mismatched grants refuse first), durably records the attempt, and then
-refuses with REAL_CREDENTIAL_BRIDGE_NOT_AUTHORIZED: delegated children inherit the parent's credential, and no
-credential bridge from the PROTECTED OAuth custody path exists or is authorized. No worker is launched, nothing is
-sent and no credential is read on any path of this tool.
+Real lane (Linux target host only, S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01): ``plan-real`` writes one exact plan
+offline. ``run-real`` needs the owner's one-use grant, private selection and two operator records for that plan; the
+protected custody module then admits, preflights and runs the same worker inside its credential-holding child, where
+the bearer is attached to at most one request per role. This tool never sees a credential. ``verify-real`` is
+read-only and at best reports CONSISTENT_AS_RECORDED. Running the real lane needs a separate owner approval.
 
-Exit codes: 0 RUN_COMPLETE / VERIFIED / IDEMPOTENT_VERIFIED / PLAN_WRITTEN, 1 refusal, tamper or BLOCKED, 2 usage.
+Exit codes: 0 RUN_COMPLETE / VERIFIED / IDEMPOTENT_VERIFIED / PLAN_WRITTEN / CONSISTENT_AS_RECORDED, 1 refusal or
+tamper, 2 usage.
 """
 from __future__ import annotations
 
-import datetime
+import dataclasses
 import hashlib
 import json
 from pathlib import Path
 import re
+import secrets
 import sys
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -49,32 +55,42 @@ RECEIPT_PREFIX = "hermesproviderreceipt:sha256:"
 COOP_PREFIX = "hermesprovidercoop:sha256:"
 SOURCE_PREFIX = "hermesprovidersource:sha256:"
 PRODUCER_VERSION = "s10-hermes-delegated-specialists-real-acceptance"
-OPERATOR_PLAN_SCHEMA = "s10-hermes-w14b-operator-plan-v1"
-GRANT_SCHEMA = "s10-hermes-w14b-provider-grant-v1"
-GRANT_FIELDS = {"schema_id", "grant_id", "issued_by", "issued_at", "expires_at", "plan_sha256", "code_identity",
-                "profile_id", "route", "bounds", "max_attempts", "rubric_commitment"}
-MAX_GRANT_BYTES = 16 << 10
-MAX_GRANT_SECONDS = 24 * 3600
-REAL_BLOCKER = "PROTECTED_CREDENTIAL_BRIDGE_AMENDMENT_REQUIRED"
-OK_STATUSES = ("RUN_COMPLETE", "VERIFIED", "IDEMPOTENT_VERIFIED", "PLAN_WRITTEN")
+REAL_CASE_SCHEMA = "s10-hermes-specialist-real-case-v1"
+REAL_CASE_KEYS = (W13.CASE_KEYS - {"scripted_children"}) | {"rights_statement", "control_plane_refresh"}
+REAL_GRADE = "CONSISTENT_AS_RECORDED"
+REAL_LIMITS = ("ORIGIN_IS_PROVIDER_REPORTED_TRANSPORT_RECORDED_BY_CUSTODY_NOT_CRYPTOGRAPHICALLY_PROVEN",
+               "A_HOSTILE_OWNER_ACCOUNT_IS_OUTSIDE_THE_TRUST_BOUNDARY", "NOT_OPERATIONAL_OR_QUALITY_ACCEPTANCE",
+               "RAW_RESPONSES_STAY_IN_PROTECTED_LOCAL_EVIDENCE_THIS_RECEIPT_CARRIES_DIGESTS")
+# C4: outcome, what it consumed, refresh/catalogue/generation requests, whether the same plan may run again.
+OUTCOME_TABLE = (
+    ("REFUSED_BY_HOST_CHECKS", "NOTHING", "0/0/0", "ALLOWED_AFTER_OWNER_CORRECTION"),
+    ("REFUSED_BY_PREFLIGHT_CHILD_BEFORE_BARRIER", "NOTHING_NEW", "0/0/0", "ONLY_WHILE_PREFLIGHT_ALIAS_UNUSED"),
+    ("PREFLIGHT_ALIAS_RESERVED", "PREFLIGHT_AND_PLAN", "AT_MOST_1/1/0_UNKNOWN_IF_IN_FLIGHT_AT_A_CRASH", "REFUSED"),
+    ("REFUSED_BEFORE_CAMPAIGN_RECORD", "PREFLIGHT_AND_PLAN", "NO_GENERATION_REQUEST", "REFUSED"),
+    ("CAMPAIGN_RESERVED_NO_SEND", "PLAN_AND_CAMPAIGN", "0_GENERATION_REQUESTS", "REFUSED"),
+    ("ROLE_SEND_RESERVED", "PLAN_CAMPAIGN_AND_ROLE", "AT_MOST_1_PER_RESERVED_ROLE_UNKNOWN_IF_AMBIGUOUS", "REFUSED"),
+    ("TERMINAL_RECORDED_OR_AMBIGUOUS", "PLAN_AND_CAMPAIGN", "AS_RECORDED_OR_UNKNOWN", "REFUSED"))
+OK_STATUSES = ("RUN_COMPLETE", "VERIFIED", "IDEMPOTENT_VERIFIED", "PLAN_WRITTEN", REAL_GRADE)
 CONDITIONS = {
     "W12_D002_R3-05": "CLOSURE_CANDIDATE_REAL_PROVIDER_ACCEPTANCE_BLOCKED",
     "W12_D002_R3-05-CITATIONS": "CLOSURE_CANDIDATE_REAL_PROVIDER_ACCEPTANCE_BLOCKED",
-    "D001_RUNTIME_PROFILE": "APPROVED_WINDOWS_PROFILE_MATCH_LINUX_PROFILE_UNPROBED",
+    "D001_RUNTIME_PROFILE": "APPROVED_PROFILE_MATCH_REQUIRED_PER_RUN_TARGET_HOST_UNPROBED",
     "H1_OPENAI_CODEX_ROUTE": "PROFILE_OR_ROUTE_BLOCKED_NOT_ADMISSIBLE",
-    "REAL_PROVIDER": "BLOCKED_" + REAL_BLOCKER,
+    "REAL_PROVIDER": "PROTECTED_CUSTODY_LANE_PRESENT_SEPARATE_OWNER_GRANT_REQUIRED",
     "TE": "DISABLED_NOT_RECOMMENDED",
     "STAGE_B": "UNCHANGED_NOT_AUTHORIZED",
 }
 CODE_FILES = (Path(__file__), Path(W13.__file__), Path(DS.__file__), Path(HC.__file__), Path(SG.__file__),
               Path(AF.__file__), Path(AFR.__file__))
-_HEX64 = re.compile(r"[0-9a-f]{64}")
+_RUNTIME = REPO_ROOT / "src" / "research_runtime" / "hermes_controlled_runtime"
+REAL_CODE_FILES = (*CODE_FILES, Path(COOP.__file__), Path(SGCLI.__file__), *(_RUNTIME / name for name in (
+    "oauth_plan_stage_b.py", "tool_free_stage_b.py", "real_provider_stage_b.py", "runner.py", "policy.py")))
 _require, _sha_json = W13._require, W13._sha_json
 
 
-def code_identity() -> str:
+def code_identity(files: tuple = CODE_FILES) -> str:
     digest = hashlib.sha256()
-    for path in CODE_FILES:
+    for path in files:
         digest.update(path.resolve().read_bytes())
     return "code:sha256:" + digest.hexdigest()
 
@@ -86,6 +102,53 @@ def policy() -> DS.ProviderSpecialistsPolicy:
 def provider_inputs(case: dict, ctx: dict, binding: str) -> dict:
     """The frozen v3 inputs: the W13 admissible-evidence context and reply fixtures under a distinct request id."""
     return dict(W13.wire_inputs(case, ctx, binding), request_id="w14b-" + binding[:32])
+
+
+@dataclasses.dataclass(frozen=True)
+class _Lane:
+    """What differs between the advisory episodes and receipts of the mock and the two custody modes."""
+
+    witness_prefix: str
+    source_prefix: str
+    coop_prefix: str
+    receipt_schema: str
+    receipt_prefix: str
+    evidence_class: str
+    acceptance_status: str
+    provider_invocations: str
+    thesis: str
+    missing: str
+    limitation: str
+    provenance: str
+    producer_version: str
+
+
+MOCK_LANE = _Lane(DS.PROVIDER_WITNESS_PREFIX, SOURCE_PREFIX, COOP_PREFIX, RECEIPT_SCHEMA, RECEIPT_PREFIX,
+                  DS.PROVIDER_EVIDENCE_CLASS, DS.PROVIDER_ACCEPTANCE_STATUS, DS.PROVIDER_INVOCATIONS,
+                  "Two witnessed specialist children on the approved route shape produced grounded citations; "
+                  "the evidence remains insufficient.",
+                  "Real provider-backed specialist acceptance is pending a separate owner grant.",
+                  f"Evidence class {DS.PROVIDER_EVIDENCE_CLASS}: in-memory provider-route mock only.",
+                  "offline_native_delegation_provider_route_mock_test_only", PRODUCER_VERSION)
+
+
+def _custody_lane(mode: str) -> _Lane:
+    real, constants = mode == DS.CUSTODY_REAL, DS.CUSTODY_LANES[mode]["constants"]
+    name = "hermescustodyreal" if real else "hermescustodysynthetic"
+    return _Lane(DS.CUSTODY_LANES[mode]["prefix"], name + "source:sha256:", name + "coop:sha256:",
+                 "s10-hermes-custody-" + ("real" if real else "synthetic") + "-receipt-v1", name + "receipt:sha256:",
+                 constants["evidence_class"], constants["acceptance_status"], constants["provider_invocations"],
+                 "Two specialist children run through protected custody produced grounded citations; "
+                 "the evidence remains insufficient.",
+                 "Independent acceptance of this specialist run is pending." if real
+                 else "Real provider-backed specialist acceptance is pending a separate owner grant.",
+                 "Provider origin is as reported by the recorded transport and is not cryptographically proven." if real
+                 else "Synthetic credential and in-memory transport only; no provider was contacted.",
+                 "protected_custody_real_one_campaign" if real else "offline_protected_custody_synthetic_test_only",
+                 "s10-hermes-specialist-credential-bridge-01")
+
+
+CUSTODY_LANES = {mode: _custody_lane(mode) for mode in DS.CUSTODY_LANES}
 
 
 def check_provider(body: dict, evidence_dir: Path, inputs: dict) -> dict:
@@ -104,6 +167,11 @@ def derive(body: dict, case: dict, ctx: dict, grounding_receipt_id: str, evidenc
     """Native per-question cooperation over the witnessed v3 children, then the native advisory episode record."""
     binding = W13.source_binding(case, grounding_receipt_id)
     section = check_provider(body, evidence_dir, provider_inputs(case, ctx, binding))
+    return _episode(body, section, case, ctx, grounding_receipt_id, MOCK_LANE)
+
+
+def _episode(body: dict, section: dict, case: dict, ctx: dict, grounding_receipt_id: str, lane: _Lane) -> tuple[dict, object]:
+    """The native ``assess_question`` row and advisory episode of children whose frozen bytes were just recomputed."""
     question = dict(case["question"], labels={"counterevidence_in_corpus": False, "conflict_present": False},
                     submissions=[W13._submission(c, case) for c in body["children"]])
     row = HC.assess_question(0, question, ctx, set())
@@ -119,54 +187,53 @@ def derive(body: dict, case: dict, ctx: dict, grounding_receipt_id: str, evidenc
         "evidence_lanes": list(case["evidence_lanes"]),
         "exact_scope": {"question_id": scope["question_id"], "market_id": scope["market_id"],
                         "source_cutoff": scope["source_cutoff"]},
-        "evidence_regime": {"evidence_class": DS.PROVIDER_EVIDENCE_CLASS,
-                            "acceptance_status": DS.PROVIDER_ACCEPTANCE_STATUS,
-                            "provider_invocations": DS.PROVIDER_INVOCATIONS},
+        "evidence_regime": {"evidence_class": lane.evidence_class, "acceptance_status": lane.acceptance_status,
+                            "provider_invocations": lane.provider_invocations},
         "research_question": case["research_question"].strip(),
-        "thesis": "Two witnessed specialist children on the approved route shape produced grounded citations; "
-                  "the evidence remains insufficient.",
+        "thesis": lane.thesis,
         "tested_assumptions": ["Both specialists were witnessed native upstream leaf children bound by task index."],
         "evidence_for": [f"{c['role']} claim {c['claim_id']} cites a verified admitted quote" for c in claims
                          if c["status"] == HC.SUPPORTED and c["stance"] == "FOR"],
         "evidence_against": [f"{c['role']} claim {c['claim_id']} cites a verified admitted quote against the thesis"
                              for c in claims if c["status"] in (HC.SUPPORTED, HC.CONTRADICTED) and c["stance"] == "AGAINST"],
         "uncertainties": ["Citation integrity does not verify semantic truth of the cited sources."],
-        "known_missing_data": ["Real provider-backed specialist acceptance is blocked on a PROTECTED credential bridge.",
-                               "No independent semantic fact verification was performed."],
+        "known_missing_data": [lane.missing, "No independent semantic fact verification was performed."],
         "falsification_checks_performed": [
             f"FALSIFIER child citations checked by native research_cooperation: {cooperation['outcome']}."],
-        "limitations": [f"Evidence class {DS.PROVIDER_EVIDENCE_CLASS}: in-memory provider-route mock only."],
+        "limitations": [lane.limitation],
         "what_would_change_the_conclusion": ["A separately granted and independently reviewed real specialist run."],
         "suggested_next_research_steps": ["Human review of the cited excerpts."],
         "source_reference_ids": list(case["source_reference_ids"]),
-        "deterministic_evidence_refs": [grounding_receipt_id, COOP_PREFIX + _sha_json(cooperation),
-                                        body["stable_binding"], SOURCE_PREFIX + binding, section["commitment"]],
-        "material_change_basis": [], "producer_type": "OTHER_VALIDATED_ADVISORY", "producer_version": PRODUCER_VERSION,
+        "deterministic_evidence_refs": [grounding_receipt_id, lane.coop_prefix + _sha_json(cooperation),
+                                        body["stable_binding"], lane.source_prefix + body["source_binding_sha256"],
+                                        section["commitment"]],
+        "material_change_basis": [], "producer_type": "OTHER_VALIDATED_ADVISORY", "producer_version": lane.producer_version,
         "producer_receipt_ref": section["commitment"], "research_as_of": scope["source_cutoff"],
-        "creation_provenance": "offline_native_delegation_provider_route_mock_test_only", "human_review_required": True,
+        "creation_provenance": lane.provenance, "human_review_required": True,
     }
     built = AF.build_research_episode(mapping)
     _require(built.is_valid, "EPISODE_INVALID:" + ",".join(built.error_codes))
     return row, built.record
 
 
-def _require_unrecorded(snapshot: AFR.AlphaFactoryRegistrySnapshot, binding: str) -> None:
+def _require_unrecorded(snapshot: AFR.AlphaFactoryRegistrySnapshot, binding: str, lane: _Lane = MOCK_LANE) -> None:
     """One provider-route attempt per frozen source binding and registry: a recorded one is never re-dispatched."""
-    _require(not any(SOURCE_PREFIX + binding in e.record.deterministic_evidence_refs for e in snapshot.entries
+    _require(not any(lane.source_prefix + binding in e.record.deterministic_evidence_refs for e in snapshot.entries
                      if isinstance(e.record, AF.ResearchEpisode)), "PROVIDER_SOURCE_BINDING_ALREADY_RECORDED")
 
 
 def consume_witness(witness: object, case: dict, ctx: dict, grounding_receipt_id: str, registry: Path,
-                    frozen_registry: Path | None, evidence_dir: Path, verified: dict) -> dict:
+                    frozen_registry: Path | None, evidence_dir: Path, verified: dict, *, lane: _Lane = MOCK_LANE,
+                    deriver=None) -> dict:
     """Claim (one-shot), ground, check lineage, append one advisory episode and cold-reload. No append on any refusal."""
     _require(W13._snapshot(evidence_dir.parent) == verified, "WIRE_SNAPSHOT_CHANGED")
     try:
-        body = DS.claim_witness(witness, prefix=DS.PROVIDER_WITNESS_PREFIX)
+        body = DS.claim_witness(witness, prefix=lane.witness_prefix)
     except DS.DelegationRefusal as refusal:
         raise HC.CoopStop(refusal.code) from None
-    row, episode = derive(body, case, ctx, grounding_receipt_id, evidence_dir)
+    row, episode = (deriver or derive)(body, case, ctx, grounding_receipt_id, evidence_dir)
     before = W13._registry_lineage(registry, frozen_registry, case, ctx)
-    _require_unrecorded(before, W13.source_binding(case, grounding_receipt_id))
+    _require_unrecorded(before, W13.source_binding(case, grounding_receipt_id), lane)
     _require(W13._snapshot(evidence_dir.parent) == verified, "WIRE_SNAPSHOT_CHANGED")
     appended = AFR.append_alpha_factory_records(registry, [episode])
     _require(appended.is_valid, "REGISTRY_APPEND_REJECTED:" + ",".join(appended.error_codes))
@@ -178,8 +245,19 @@ def consume_witness(witness: object, case: dict, ctx: dict, grounding_receipt_id
             "registry_head_before": before.head_entry_hash, "registry_head_after": cold.snapshot.head_entry_hash}
 
 
-def _finalize(core: dict) -> dict:
-    return {"schema_id": RECEIPT_SCHEMA, "receipt_id": RECEIPT_PREFIX + _sha_json(core), "core": core}
+def _finalize(core: dict, lane: _Lane = MOCK_LANE) -> dict:
+    return {"schema_id": lane.receipt_schema, "receipt_id": lane.receipt_prefix + _sha_json(core), "core": core}
+
+
+def _seal(scratch: Path, core: dict, lane: _Lane, verified: dict, recheck) -> dict:
+    """Write the one receipt only if the frozen bytes still are the ones that were verified."""
+    receipt = _finalize(core, lane)
+    raw = json.dumps(receipt, sort_keys=True, indent=1, ensure_ascii=False).encode("utf-8")
+    _require(len(raw) <= W13.MAX_WIRE_RECEIPT_BYTES, "RECEIPT_TOO_LARGE")
+    recheck()  # exact bytes again, right before the seal
+    _require(W13._snapshot(scratch) == verified, "WIRE_SNAPSHOT_CHANGED")
+    DS._write_once(scratch / "receipt.json", raw)
+    return receipt
 
 
 def _core(*, files: dict, dirs: list, grounding_receipt_id: str, witness_id: str, body: dict, delegation: dict,
@@ -231,16 +309,12 @@ def run_provider_mock(case_path: Path, grounding_dir: Path, registry_path: Path,
         _require(consumed["append_status"] == "REGISTRY_APPEND_COMMITTED", "WIRE_APPEND_NOT_COMMITTED")
         with W13._committed(True):
             _require(not attempts, "NETWORK_ATTEMPT_BLOCKED")
-            receipt = _finalize(_core(
+            receipt = _seal(scratch, _core(
                 files=frozen["files"], dirs=frozen["dirs"], grounding_receipt_id=grounding_receipt_id,
                 witness_id=produced.witness.witness_id, body=consumed["body"], delegation=produced.receipt,
                 row=consumed["row"], episode_id=consumed["episode_id"], head_before=consumed["registry_head_before"],
-                head_after=consumed["registry_head_after"]))
-            raw = json.dumps(receipt, sort_keys=True, indent=1, ensure_ascii=False).encode("utf-8")
-            _require(len(raw) <= W13.MAX_WIRE_RECEIPT_BYTES, "RECEIPT_TOO_LARGE")
-            check_provider(consumed["body"], evidence_dir, inputs)  # exact bytes again, right before the seal
-            _require(W13._snapshot(scratch) == verified, "WIRE_SNAPSHOT_CHANGED")
-            DS._write_once(scratch / "receipt.json", raw)
+                head_after=consumed["registry_head_after"]), MOCK_LANE, verified,
+                lambda: check_provider(consumed["body"], evidence_dir, inputs))
     return {"status": "RUN_COMPLETE", "receipt_id": receipt["receipt_id"], "episode_id": consumed["episode_id"],
             "append_status": consumed["append_status"], "cooperation_outcome": consumed["row"]["cooperation"]["outcome"],
             "witness_id": produced.witness.witness_id, "evidence_class": DS.PROVIDER_EVIDENCE_CLASS,
@@ -270,8 +344,26 @@ def _delegation_receipt_ok(recorded: dict, body: dict, witness_id: str, profile_
         DS._canonical({k: v for k, v in recorded.items() if k not in measured}) == DS._canonical(expected)
 
 
+def _rebuild_mock(core: dict, scratch: Path, sealed: dict, failures: list) -> tuple:
+    """(episode, core builder) recomputed from the frozen mock scratch."""
+    case, ctx, grounding_receipt_id, _ = W13.ground(scratch)
+    body, witness_id = core["witness_body"], core["witness_id"]
+    row, episode = derive(body, case, ctx, grounding_receipt_id, scratch / "wire")
+    profile_id = DS._strict_loads((scratch / "wire" / "plan.json").read_bytes())["profile_id"]
+    if not _delegation_receipt_ok(core["delegation_receipt"], body, witness_id, profile_id):
+        failures.append("DELEGATION_RECEIPT_MISMATCH")
+    return episode, lambda before, after: _core(
+        files=sealed["files"], dirs=sealed["dirs"], grounding_receipt_id=grounding_receipt_id, witness_id=witness_id,
+        body=body, delegation=core["delegation_receipt"], row=row, episode_id=episode.research_episode_id,
+        head_before=before, head_after=after)
+
+
 def verify_provider_mock(scratch_dir: Path, registry_path: Path) -> dict:
     """Cold recomputation of the exact v3 receipt from frozen bytes and the native registry; nothing re-runs or appends."""
+    return _cold_verify(scratch_dir, registry_path, MOCK_LANE, _rebuild_mock)
+
+
+def _cold_verify(scratch_dir: Path, registry_path: Path, lane: _Lane, rebuild) -> dict:
     scratch = Path(scratch_dir)
     _require(scratch.is_absolute() and not COOP._unsafe_entry(scratch, directory=True)
              and not COOP._inside(scratch.resolve(), REPO_ROOT), "SCRATCH_INVALID")
@@ -283,15 +375,10 @@ def verify_provider_mock(scratch_dir: Path, registry_path: Path) -> dict:
             sealed = W13._snapshot(scratch, sealed=True)
             receipt = SGCLI._strict_json((scratch / "receipt.json").read_bytes(), "RECEIPT_UNREADABLE")
             core = receipt["core"]
-            _require(receipt["schema_id"] == RECEIPT_SCHEMA, "RECEIPT_SCHEMA_INVALID")
-            case, ctx, grounding_receipt_id, _ = W13.ground(scratch)
-            body, witness_id = core["witness_body"], core["witness_id"]
-            if witness_id != DS.PROVIDER_WITNESS_PREFIX + SG.sha256_hex(DS._canonical(body)):
+            _require(receipt["schema_id"] == lane.receipt_schema, "RECEIPT_SCHEMA_INVALID")
+            if core["witness_id"] != lane.witness_prefix + SG.sha256_hex(DS._canonical(core["witness_body"])):
                 failures.append("WITNESS_ID_MISMATCH")
-            row, episode = derive(body, case, ctx, grounding_receipt_id, scratch / "wire")
-            profile_id = DS._strict_loads((scratch / "wire" / "plan.json").read_bytes())["profile_id"]
-            if not _delegation_receipt_ok(core["delegation_receipt"], body, witness_id, profile_id):
-                failures.append("DELEGATION_RECEIPT_MISMATCH")
+            episode, build = rebuild(core, scratch, sealed, failures)
             loaded = AFR.load_and_verify_alpha_factory_registry(Path(registry_path))
             heads = [e.entry_hash for e in loaded.snapshot.entries] if loaded.is_valid else []
             at = [i for i, e in enumerate(loaded.snapshot.entries) if e.record_id == episode.research_episode_id] \
@@ -299,13 +386,10 @@ def verify_provider_mock(scratch_dir: Path, registry_path: Path) -> dict:
             if len(at) != 1 or at[0] == 0:
                 failures.append("EPISODE_NOT_IN_REGISTRY")
             else:
-                expected = _core(files=sealed["files"], dirs=sealed["dirs"], grounding_receipt_id=grounding_receipt_id,
-                                 witness_id=witness_id, body=body, delegation=core["delegation_receipt"], row=row,
-                                 episode_id=episode.research_episode_id, head_before=heads[at[0] - 1],
-                                 head_after=heads[at[0]])
+                expected = build(heads[at[0] - 1], heads[at[0]])
                 if SG.canonical_bytes(core) != SG.canonical_bytes(expected):
                     failures.append("RECEIPT_CORE_MISMATCH")
-                if receipt != _finalize(expected):
+                if receipt != _finalize(expected, lane):
                     failures.append("RECEIPT_ID_MISMATCH")
             _require(W13._snapshot(scratch, sealed=True) == sealed, "WIRE_SNAPSHOT_CHANGED")
         except SG.GroundingStop as stop:
@@ -318,102 +402,282 @@ def verify_provider_mock(scratch_dir: Path, registry_path: Path) -> dict:
             "witness_origin": W13.WITNESS_ORIGIN_COLD, "network_attempts": 0}
 
 
-# ------------------------------------------------------------------ real lane: exact plan and one-use grant gate
+# ------------------------------------------------------------------ real lane: exact plan, protected custody campaign
 
 
-def real_bounds() -> dict:
-    """The real campaign envelope a grant must restate exactly: one attempt, two sends, no retry, no tools."""
-    return dict(DS.PROVIDER_BOUNDS, max_attempts=1, automatic_retry=False, child_tools=[],
-                output_token_cap="UNENFORCEABLE_IN_BODY",
-                cost_cap="UNENFORCEABLE_SUBSCRIPTION_QUOTA_UNKNOWN")
+def _custody():
+    """The one import of the protected custody module; only ``plan_real`` and ``run_real`` call it."""
+    from src.research_runtime.hermes_controlled_runtime import oauth_plan_stage_b
+
+    return oauth_plan_stage_b
 
 
-def plan_real(case_path: Path, grounding_dir: Path, scratch_dir: Path, pin_root: Path, work_root: Path) -> dict:
-    """Offline: freeze and ground the case and write the exact operator plan a separate grant must bind. Sends nothing."""
-    scratch = COOP._check_scratch(Path(scratch_dir))
+def parse_real_case(raw: bytes) -> dict:
+    """The real case: the W13 question fields, a rights statement and the refresh budget; no answer field exists."""
+    _require(0 < len(raw) <= COOP.MAX_CASE_BYTES, "CASE_UNREADABLE")
+    _require(SG.SECRET_RE.search(raw.decode("utf-8", "replace")) is None, "SECRET_MATERIAL_REJECTED")
+    case = SGCLI._strict_json(raw, "CASE_JSON_INVALID")
+    _require(isinstance(case, dict) and set(case) == REAL_CASE_KEYS and case["schema_id"] == REAL_CASE_SCHEMA
+             and type(case["rights_statement"]) is str and 0 < len(case["rights_statement"].strip()) <= 1000
+             and type(case["control_plane_refresh"]) is int and case["control_plane_refresh"] in (0, 1),
+             "CASE_FIELDS_INVALID")
+    W13.parse_case(SG.canonical_bytes(_with_empty_script(case)))  # the unchanged question, secret and field checks
+    return case
+
+
+def _with_empty_script(case: dict) -> dict:
+    """The W13 view of a real case: the same question fields and an empty script that nothing ever sends or reads."""
+    script = {"mode": "reply", "content": "", "prompt_tokens": 0, "completion_tokens": 0, "seconds": 0}
+    return {**{k: v for k, v in case.items() if k in W13.CASE_KEYS}, "schema_id": W13.CASE_SCHEMA,
+            "scripted_children": {role: dict(script) for role in DS.ROLE_BY_INDEX}}
+
+
+def _ground_real(scratch: Path) -> tuple[dict, dict, str, Path | None]:
+    """``W13.ground`` for the real case schema."""
+    grounding_receipt_id, inputs = COOP._verify_grounding(scratch), scratch / "inputs"
+    frozen = SGCLI._strict_json((inputs / "grounding" / "frozen_case.json").read_bytes(), "GROUNDING_SCRATCH_INVALID")
+    registry = inputs / "grounding" / "inputs" / frozen["alpha_registry"] if frozen["alpha_registry"] else None
+    return (parse_real_case((inputs / "case.json").read_bytes()),
+            HC.grounding_context(frozen, inputs / "grounding" / "inputs"), grounding_receipt_id, registry)
+
+
+def _freeze_real(grounding_dir: Path, case_path: Path, scratch: Path) -> None:
+    grounding = COOP._caller_path(Path(grounding_dir), directory=True, scratch=scratch)
+    _require(grounding is not None, "GROUNDING_SCRATCH_UNUSABLE")
+    raw = COOP._read_case(COOP._caller_path(Path(case_path), directory=False, scratch=scratch))
+    parse_real_case(raw)
+    for path in COOP._grounding_files(grounding):
+        target = scratch / "inputs" / "grounding" / path.relative_to(grounding)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(path.read_bytes())
+    DS._write_once(scratch / "inputs" / "case.json", raw)
+
+
+def _custody_policy(mode: str) -> DS.CustodySpecialistsPolicy:
+    return DS.CustodySpecialistsPolicy(DelegatedSpecialistsPolicy(), mode)
+
+
+def _real_plan(scratch: Path, case: dict, ctx: dict, grounding_receipt_id: str, *, mode: str, nonce: str, source_commit: str,
+               runtime_profile_sha256: str, selection_sha256: str, work_root: str) -> tuple[bytes, list]:
+    """(canonical plan bytes, both tasks): pure over the frozen case, the grounding and the six recorded facts."""
+    binding = W13.source_binding(case, grounding_receipt_id)
+    inputs = W13.wire_inputs(_with_empty_script(case), ctx, binding)
+    tasks = DS.wire_tasks(inputs["goals"], inputs["context"], nonce)
+    plan = {"schema_id": DS.CUSTODY_PLAN_SCHEMA, "wp_id": DS.CUSTODY_WP_ID, "mode": mode, "nonce": nonce,
+            "request_id": "w14bc-" + binding[:32], "source_commit": source_commit,
+            "runtime_profile_sha256": runtime_profile_sha256, "hermes_commit": DS.PIN_COMMIT,
+            "code_identity": code_identity(REAL_CODE_FILES), "worker_sha256": SG.sha256_hex(Path(DS.__file__).read_bytes()),
+            "policy_id": _custody_policy(mode).policy_id, "route": dict(DS.PROVIDER_ROUTE), "url": DS.PROVIDER_URL,
+            "body": dict(DS.PROVIDER_BODY), "roles": list(DS.ROLE_BY_INDEX),
+            "case_sha256": SG.sha256_hex((scratch / "inputs" / "case.json").read_bytes()),
+            "corpus_sha256": SG.sha256_hex(inputs["context"].encode("utf-8")),
+            "grounding_receipt_id": grounding_receipt_id, "source_binding_sha256": binding,
+            "source_cutoff": case["question"]["source_cutoff"], "rights_statement": case["rights_statement"],
+            "task_sha256": [SG.sha256_hex(DS._canonical(t)) for t in tasks], "selection_sha256": selection_sha256,
+            "control_plane": {"preflight": 1, "refresh": case["control_plane_refresh"], "catalogue": 1},
+            "generation": {"campaigns": 1, "sends": 2, "sends_per_role": 1}, "bounds": dict(DS.CUSTODY_BOUNDS),
+            "work_root": work_root, "home_config_sha256": SG.sha256_hex(DS.PROVIDER_HOME_CONFIG),
+            "cost": "UNKNOWN_SUBSCRIPTION_QUOTA_NO_PROVIDER_SIDE_TOKEN_OR_MONEY_CAP",
+            "outcome_table": [list(row) for row in OUTCOME_TABLE], "authority": dict(W13.AUTHORITY)}
+    return DS._canonical(plan), tasks
+
+
+def _recorded_plan(plan_bytes: bytes, mode: str, scratch: Path, grounded: tuple) -> tuple[bytes, list]:
+    """Rebuild the plan from this scratch and the plan's own recorded facts; the caller compares the bytes."""
+    plan = SGCLI._strict_json(plan_bytes, "PLAN_UNREADABLE")
+    keys = {"nonce": 32, "source_commit": 40, "runtime_profile_sha256": 64, "selection_sha256": 64}
+    _require(isinstance(plan, dict) and all(type(plan.get(k)) is str and re.fullmatch("[0-9a-f]{%d}" % n, plan[k])
+                                            for k, n in keys.items()) and type(plan.get("work_root")) is str
+             and plan["runtime_profile_sha256"] in DS.approved_profile_ids(), "PLAN_INVALID")
+    case, ctx, grounding_receipt_id, _ = grounded
+    return _real_plan(scratch, case, ctx, grounding_receipt_id, mode=mode, work_root=plan["work_root"],
+                      **{k: plan[k] for k in keys})
+
+
+def plan_real(case_path: Path, grounding_dir: Path, scratch_dir: Path, pin_root: Path, work_root: Path,
+              selection_path: Path, *, mode: str = DS.CUSTODY_REAL) -> dict:
+    """Offline on the target host: freeze and ground the case and write the exact plan an owner grant must bind."""
+    custody, scratch = _custody(), COOP._check_scratch(Path(scratch_dir))
     _require(not (scratch.exists() and any(scratch.iterdir())), "SCRATCH_NOT_EMPTY")
     with SGCLI.no_network() as attempts:
-        W13.freeze(Path(grounding_dir), Path(case_path), scratch)
-        case, ctx, grounding_receipt_id, _ = W13.ground(scratch)
-        binding = W13.source_binding(case, grounding_receipt_id)
-        inputs = provider_inputs(case, ctx, binding)
-        profile_id, profile_status = DS.provider_profile(pin_root)
-        _require(profile_id is not None, "PROFILE_OR_ROUTE_BLOCKED:" + profile_status)
+        try:
+            facts = custody.specialist_plan_facts(selection_path, pin_root)
+        except custody.SpecialistRefused as refusal:
+            raise HC.CoopStop(str(refusal)) from None
         _require(DS.work_root_refusal(work_root, DS.private_canaries()) is None, "PROVIDER_WORK_ROOT_NOT_NEUTRAL")
+        _freeze_real(grounding_dir, case_path, scratch)
+        case, ctx, grounding_receipt_id, _ = _ground_real(scratch)
+        plan, _ = _real_plan(scratch, case, ctx, grounding_receipt_id, mode=mode, nonce=secrets.token_hex(16),
+                             work_root=str(Path(work_root).resolve()), **facts)
     _require(not attempts, "NETWORK_ATTEMPT_BLOCKED")
-    plan = {"schema_id": OPERATOR_PLAN_SCHEMA, "wp_id": DS.PROVIDER_WP_ID, "code_identity": code_identity(),
-            "pin_commit": DS.PIN_COMMIT, "profile_id": profile_id, "policy_id": policy().policy_id,
-            "route": dict(DS.PROVIDER_ROUTE), "url": DS.PROVIDER_URL, "body": dict(DS.PROVIDER_BODY),
-            "bounds": real_bounds(), "case_sha256": SG.sha256_hex((scratch / "inputs" / "case.json").read_bytes()),
-            "grounding_receipt_id": grounding_receipt_id, "source_binding_sha256": binding,
-            "request_id": "w14b-real-" + binding[:32], "goals": list(inputs["goals"]),
-            "context_sha256": SG.sha256_hex(inputs["context"].encode("utf-8")),
-            "credential_custody": "EXISTING_PROTECTED_OAUTH_CUSTODY_ONLY_BRIDGE_NOT_IMPLEMENTED",
-            "software_terminal_state": "BLOCKED", "blocker": REAL_BLOCKER, "authority": dict(W13.AUTHORITY)}
-    DS._write_once(scratch / "operator_plan.json", json.dumps(plan, sort_keys=True, indent=1).encode("utf-8"))
-    return {"status": "PLAN_WRITTEN", "plan_sha256": SG.sha256_hex((scratch / "operator_plan.json").read_bytes()),
-            "software_terminal_state": "BLOCKED", "blocker": REAL_BLOCKER, "network_attempts": 0}
+    DS._write_once(scratch / "operator_plan.json", plan)
+    digest = SG.sha256_hex(plan)
+    return {"status": "PLAN_WRITTEN", "mode": mode, "plan_sha256": digest, "key": digest[:32],
+            "preflight_alias": f"sp-{digest[:32]}-p", "specialist_alias": f"sp-{digest[:32]}-g",
+            "code_identity": code_identity(REAL_CODE_FILES), "control_plane_refresh": case["control_plane_refresh"],
+            **{k: facts[k] for k in ("source_commit", "runtime_profile_sha256")}, "network_attempts": 0}
 
 
-def _utc(value: object) -> datetime.datetime:
-    _require(type(value) is str and value.endswith("Z"), "GRANT_INVALID")
-    try:
-        return datetime.datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
-    except ValueError:
-        raise HC.CoopStop("GRANT_INVALID") from None
-
-
-def grant_refusal(grant_bytes: bytes | None, plan: dict, plan_sha256: str, ledger: Path, *, profile_id: str | None,
-                  now: datetime.datetime) -> str | None:
-    """Closed refusal for a one-use owner grant; None only for an exact, unexpired, unconsumed grant of this plan."""
-    if grant_bytes is None:
-        return "GRANT_ABSENT"
-    try:
-        _require(0 < len(grant_bytes) <= MAX_GRANT_BYTES, "GRANT_INVALID")
-        _require(SG.SECRET_RE.search(grant_bytes.decode("utf-8", "replace")) is None, "GRANT_SECRET_MATERIAL")
-        grant = SGCLI._strict_json(grant_bytes, "GRANT_INVALID")
-        _require(isinstance(grant, dict) and set(grant) == GRANT_FIELDS and grant["schema_id"] == GRANT_SCHEMA
-                 and type(grant["grant_id"]) is str and re.fullmatch(r"[a-z0-9-]{8,64}", grant["grant_id"])
-                 and grant["issued_by"] == "Karl" and grant["max_attempts"] == 1, "GRANT_INVALID")
-        issued, expires = _utc(grant["issued_at"]), _utc(grant["expires_at"])
-        _require(issued < expires and (expires - issued).total_seconds() <= MAX_GRANT_SECONDS, "GRANT_INVALID")
-        _require(issued <= now < expires, "GRANT_EXPIRED")
-        _require(grant["plan_sha256"] == plan_sha256, "GRANT_PLAN_MISMATCH")
-        _require(grant["code_identity"] == plan["code_identity"] == code_identity(), "GRANT_RELEASE_MISMATCH")
-        _require(grant["profile_id"] == plan["profile_id"] == profile_id, "GRANT_PROFILE_MISMATCH")
-        _require(grant["route"] == plan["route"] == DS.PROVIDER_ROUTE, "GRANT_ROUTE_MISMATCH")
-        _require(grant["bounds"] == plan["bounds"] == real_bounds(), "GRANT_BUDGET_MISMATCH")
-        _require(type(grant["rubric_commitment"]) is str and grant["rubric_commitment"].startswith("sha256:")
-                 and _HEX64.fullmatch(grant["rubric_commitment"][7:]), "GRANT_RUBRIC_COMMITMENT_MISSING")
-        _require(not (ledger / (grant["grant_id"] + ".attempt.json")).exists(), "GRANT_REPLAYED")
-    except SG.GroundingStop as stop:
-        return str(stop)
-    return None
-
-
-def run_real(plan_path: Path, grant_path: Path, ledger_dir: Path, pin_root: Path) -> dict:
-    """The separately gated real lane: grant first, durable attempt record, then the credential-bridge blocker.
-
-    No branch of this function launches a worker, opens a socket or reads a credential."""
-    with SGCLI.no_network() as attempts:
-        raw_plan = Path(plan_path).read_bytes() if Path(plan_path).is_file() else b""
-        plan = SGCLI._strict_json(raw_plan, "PLAN_UNREADABLE")
-        _require(isinstance(plan, dict) and plan.get("schema_id") == OPERATOR_PLAN_SCHEMA, "PLAN_INVALID")
-        ledger = Path(ledger_dir)
-        _require(ledger.is_absolute() and ledger.is_dir() and not COOP._inside(ledger.resolve(), REPO_ROOT),
-                 "LEDGER_INVALID")
-        grant_bytes = Path(grant_path).read_bytes() if Path(grant_path).is_file() else None
-        profile_id, _ = DS.provider_profile(pin_root)
-        code = grant_refusal(grant_bytes, plan, SG.sha256_hex(raw_plan), ledger, profile_id=profile_id,
-                             now=datetime.datetime.now(datetime.timezone.utc))
+def _derive_custody(mode: str, scratch: Path, grounded: tuple):
+    """A ``derive`` for one custody mode: exact plan, frozen bytes and witness body first, then the native episode."""
+    def derive_custody(body: dict, case: dict, ctx: dict, grounding_receipt_id: str, evidence_dir: Path) -> tuple[dict, object]:
+        policy_, plan_bytes = _custody_policy(mode), (evidence_dir / "plan.json").read_bytes()
+        expected, tasks = _recorded_plan(plan_bytes, mode, scratch, grounded)
+        _require(expected == plan_bytes, "PLAN_MISMATCH")
+        plan = json.loads(plan_bytes)
+        try:
+            section, children = DS.custody_evidence(policy_, evidence_dir, plan_bytes=plan_bytes, tasks=tasks)
+        except DS.DelegationRefusal as refusal:
+            raise HC.CoopStop(refusal.code) from None
+        code = DS.wire_witness_refusal(policy_, body, section, children, plan["source_binding_sha256"],
+                                       plan["request_id"], lane=DS.CUSTODY_LANES[mode])
         _require(code is None, str(code))
-        grant = json.loads(grant_bytes)
-        record = {"grant_id": grant["grant_id"], "plan_sha256": SG.sha256_hex(raw_plan), "attempted": 1, "sent": 0,
-                  "completed": 0, "worker_launches": 0, "credential_reads": 0, "outcome": "BLOCKED_" + REAL_BLOCKER}
-        DS._write_once(ledger / (grant["grant_id"] + ".attempt.json"), DS._canonical(record))  # the grant is consumed
-    _require(not attempts, "NETWORK_ATTEMPT_BLOCKED")
-    return {"status": "BLOCKED", "reason_code": "REAL_CREDENTIAL_BRIDGE_NOT_AUTHORIZED", "blocker": REAL_BLOCKER,
-            "grant_consumed": True, "worker_launches": 0, "real_provider_requests": 0, "credential_reads": 0}
+        return _episode(body, section, case, ctx, grounding_receipt_id, CUSTODY_LANES[mode])
+    return derive_custody
+
+
+def _real_core(*, mode: str, sealed: dict, grounding_receipt_id: str, witness_id: str, body: dict, delegation: dict,
+               custody: dict, row: dict, episode_id: str, head_before: str, head_after: str) -> dict:
+    lane = CUSTODY_LANES[mode]
+    return {"wp_id": DS.CUSTODY_WP_ID, "mode": mode, "code_identity": code_identity(REAL_CODE_FILES),
+            "input_sha256": sealed["files"], "input_dirs": sealed["dirs"], "grounding_receipt_id": grounding_receipt_id,
+            "witness_id": witness_id, "witness_body": body, "delegation_receipt": delegation, "custody": custody,
+            "cooperation": row, "episode_id": episode_id, "append_status": "REGISTRY_APPEND_COMMITTED",
+            "registry_head_before": head_before, "registry_head_after": head_after,
+            "evidence_class": lane.evidence_class, "acceptance_status": lane.acceptance_status,
+            "provider_invocations": lane.provider_invocations, "cost": "UNKNOWN", "limits": list(REAL_LIMITS),
+            "best_cold_grade": REAL_GRADE, "authority": dict(W13.AUTHORITY)}
+
+
+def run_real(plan_path: Path, grant_path: Path, selection_path: Path, preflight_record: Path, specialist_record: Path,
+             case_path: Path, grounding_dir: Path, registry_path: Path, scratch_dir: Path, pin_root: Path, work_root: Path,
+             *, mode: str = DS.CUSTODY_REAL, mock: dict | None = None) -> dict:
+    """One owner-approved campaign through protected custody. Every refusal reports honest counters; nothing retries.
+
+    ``mode`` and ``mock`` exist only for synthetic tests; the command line cannot set them."""
+    module, custody = _custody(), None
+    try:
+        _require((mode == DS.CUSTODY_SYNTHETIC) == (mock is not None), "CUSTODY_MODE_INVALID")
+        scratch = COOP._check_scratch(Path(scratch_dir))
+        _require(not (scratch.exists() and any(scratch.iterdir())), "SCRATCH_NOT_EMPTY")
+        registry = COOP._caller_path(Path(registry_path), directory=False, scratch=scratch)
+        _require(registry is not None, "REGISTRY_PATH_UNUSABLE")
+        plan_bytes = COOP._read_case(COOP._caller_path(Path(plan_path), directory=False, scratch=scratch))
+        custody = module.SpecialistCustody(
+            pin_root, plan=plan_bytes, selection_path=selection_path, grant_path=grant_path,
+            preflight_record=preflight_record, specialist_record=specialist_record,
+            worker_source=Path(DS.__file__).read_bytes(), code_identity=code_identity(REAL_CODE_FILES),
+            mode="real" if mode == DS.CUSTODY_REAL else "mock", mock=mock)
+        with SGCLI.no_network() as attempts:  # this process never connects; only the custody child may
+            custody.admit()
+            _freeze_real(grounding_dir, case_path, scratch)
+            frozen = W13._snapshot(scratch, wire=False)
+            grounded = case, ctx, grounding_receipt_id, frozen_registry = _ground_real(scratch)
+            expected, tasks = _recorded_plan(plan_bytes, mode, scratch, grounded)
+            _require(expected == plan_bytes, "PLAN_MISMATCH")
+            _require(DS.work_root_refusal(work_root, DS.private_canaries()) is None
+                     and str(Path(work_root).resolve()) == json.loads(plan_bytes)["work_root"],
+                     "PROVIDER_WORK_ROOT_NOT_NEUTRAL")
+            lane, evidence_dir = CUSTODY_LANES[mode], scratch / "wire"
+            _require_unrecorded(W13._registry_lineage(registry, frozen_registry, case, ctx),
+                                W13.source_binding(case, grounding_receipt_id), lane)
+            custody.preflight()
+            produced = DS.run_custody_specialists(_custody_policy(mode), pin_root, evidence_dir=evidence_dir,
+                                                  work_root=Path(work_root), plan_bytes=plan_bytes, tasks=tasks,
+                                                  launcher=custody.launch)
+            codes = [c for c in (custody.reason_code, *produced.refusal_codes) if c]
+            _require(produced.status == "WITNESSED" and not codes, "DELEGATION_REFUSED:" + ",".join(codes))
+            verified = W13._snapshot(scratch)
+            _require(verified == dict(frozen, wire=verified["wire"]), "INPUT_CHANGED_DURING_RUN")
+            facts = _custody_facts(custody)
+            _require(_custody_facts_ok(facts, json.loads(plan_bytes), mode), "CUSTODY_EFFECTS_INCONSISTENT")
+            derive_custody = _derive_custody(mode, scratch, grounded)
+            derive_custody(json.loads(produced.witness.body_json), case, ctx, grounding_receipt_id, evidence_dir)
+            _require(not attempts, "NETWORK_ATTEMPT_BLOCKED")
+            consumed = consume_witness(produced.witness, case, ctx, grounding_receipt_id, registry, frozen_registry,
+                                       evidence_dir, verified, lane=lane, deriver=derive_custody)
+            _require(consumed["append_status"] == "REGISTRY_APPEND_COMMITTED", "WIRE_APPEND_NOT_COMMITTED")
+            with W13._committed(True):
+                _require(not attempts, "NETWORK_ATTEMPT_BLOCKED")
+                receipt = _seal(scratch, _real_core(
+                    mode=mode, sealed=frozen, grounding_receipt_id=grounding_receipt_id,
+                    witness_id=produced.witness.witness_id, body=consumed["body"], delegation=produced.receipt,
+                    custody=facts, row=consumed["row"], episode_id=consumed["episode_id"],
+                    head_before=consumed["registry_head_before"], head_after=consumed["registry_head_after"]),
+                    lane, verified, lambda: derive_custody(consumed["body"], case, ctx, grounding_receipt_id, evidence_dir))
+    except Exception as stop:  # noqa: BLE001 - stable code and counters only; no path, value or exception text
+        closed = isinstance(stop, (SG.GroundingStop, module.SpecialistRefused))
+        code = str(stop) if closed else "WRITE_ONCE_CONFLICT" if isinstance(stop, FileExistsError) else "INTERNAL_REFUSAL"
+        return {"status": "STOPPED", "reason_code": code, "mode": mode, "sealed": False,
+                "committed_native_appends": int(code.startswith(W13.UNSEALED_PREFIX)),
+                "effects": dict(custody.effects) if custody else module.SpecialistCustody.no_effects()}
+    return {"status": "RUN_COMPLETE", "mode": mode, "receipt_id": receipt["receipt_id"],
+            "episode_id": consumed["episode_id"], "append_status": consumed["append_status"],
+            "cooperation_outcome": consumed["row"]["cooperation"]["outcome"], "witness_id": produced.witness.witness_id,
+            "evidence_class": lane.evidence_class, "acceptance_status": lane.acceptance_status, "effects": facts["effects"]}
+
+
+def _custody_facts(custody) -> dict:
+    """Digests, the eligibility verdict and age, and counters; never the native eligibility facts or the observation."""
+    return {"plan_sha256": custody.plan_sha256, "grant_sha256": custody.grant_sha256,
+            "rubric_commitment": custody.rubric_commitment, "eligibility": dict(custody.eligibility),
+            "effects": dict(custody.effects), "campaign_seconds": custody.campaign_seconds}
+
+
+def _custody_facts_ok(facts: dict, plan: dict, mode: str) -> bool:
+    """A completed run has exactly one preflight, one catalogue GET, at most the approved refresh and two of each send."""
+    effects, eligibility = dict(facts["effects"]), facts["eligibility"]
+    refresh = effects.pop("refresh")
+    verdict = "PLAN_USAGE_ELIGIBLE" if mode == DS.CUSTODY_REAL else "SYNTHETIC_NOT_ELIGIBLE"
+    return (set(facts) == {"plan_sha256", "grant_sha256", "rubric_commitment", "eligibility", "effects", "campaign_seconds"}
+            and DS._canonical(effects) == DS._canonical(dict(DS.CUSTODY_GENERATION_EFFECTS, preflight_children=1,
+                                                             credential_reads=2, catalogue=1))
+            and type(refresh) is int and 0 <= refresh <= plan["control_plane"]["refresh"]
+            and facts["plan_sha256"] == SG.sha256_hex(DS._canonical(plan))
+            and type(facts["grant_sha256"]) is str and re.fullmatch("[0-9a-f]{64}", facts["grant_sha256"]) is not None
+            and type(facts["rubric_commitment"]) is str
+            and re.fullmatch("sha256:[0-9a-f]{64}", facts["rubric_commitment"]) is not None
+            and set(eligibility) == {"verdict", "age_seconds"} and eligibility["verdict"] == verdict
+            and type(eligibility["age_seconds"]) is float and 0 <= eligibility["age_seconds"] <= 900
+            and type(facts["campaign_seconds"]) is float and 0 <= facts["campaign_seconds"] <= DS.CUSTODY_BOUNDS["campaign_seconds"])
+
+
+def _real_delegation_ok(recorded: dict, body: dict, witness_id: str, mode: str) -> bool:
+    """The custody counterpart of ``_delegation_receipt_ok``: counters must equal what the frozen bytes imply."""
+    roles, latency = {r["task_index"]: r for r in body["wire"]["roles"]}, body["wire"]["latency_seconds"]
+    order = [row["task_index"] for row in recorded["wire_attempts"]]
+    if sorted(order) != [0, 1] or order != [i for name, i in body["wire"]["events"] if name == "REQUEST_ADMITTED"]:
+        return False
+    keys = ("request_sha256", "request_bytes", "transport_request_id", "provider_response_id", "provider_request_id_sha256")
+    expected = {"request_id": body["request_id"], "policy_id": body["policy_id"], "pin_commit": DS.PIN_COMMIT, "mode": mode,
+                "worker_exit_code": 0, "worker_timed_out": False, "network_attempts_denied": 0, "sdk_creates": 2,
+                "refusal_codes": [], "witness_id": witness_id, "wire_attempts": [
+                    {"task_index": i, "refusal": None, "outcome": "HTTP_200", "sdk_retry_count": "0",
+                     "sdk_version": DS.PROVIDER_SDK["openai"], "latency_seconds": latency[i],
+                     **{k: roles[i][k] for k in keys}} for i in order]}
+    measured = ("subprocess_attempts_denied", "sdk_clients", "pricing_lookups_suppressed")
+    return all(type(recorded[k]) is int and recorded[k] >= 0 for k in measured) and \
+        DS._canonical({k: v for k, v in recorded.items() if k not in measured}) == DS._canonical(expected)
+
+
+def verify_real(scratch_dir: Path, registry_path: Path, *, mode: str = DS.CUSTODY_REAL) -> dict:
+    """Read-only and offline: opens no slot and reissues nothing. Its best grade is CONSISTENT_AS_RECORDED."""
+    def rebuild(core: dict, scratch: Path, sealed: dict, failures: list) -> tuple:
+        grounded = case, ctx, grounding_receipt_id, _ = _ground_real(scratch)
+        body, witness_id = core["witness_body"], core["witness_id"]
+        row, episode = _derive_custody(mode, scratch, grounded)(body, case, ctx, grounding_receipt_id, scratch / "wire")
+        if not _real_delegation_ok(core["delegation_receipt"], body, witness_id, mode):
+            failures.append("DELEGATION_RECEIPT_MISMATCH")
+        if not _custody_facts_ok(core["custody"], json.loads((scratch / "wire" / "plan.json").read_bytes()), mode):
+            failures.append("CUSTODY_EFFECTS_INCONSISTENT")
+        return episode, lambda before, after: _real_core(
+            mode=mode, sealed=sealed, grounding_receipt_id=grounding_receipt_id, witness_id=witness_id, body=body,
+            delegation=core["delegation_receipt"], custody=core["custody"], row=row,
+            episode_id=episode.research_episode_id, head_before=before, head_after=after)
+
+    result = _cold_verify(scratch_dir, registry_path, CUSTODY_LANES[mode], rebuild)
+    return dict(result, status=REAL_GRADE if result["status"] == "VERIFIED" else result["status"], mode=mode,
+                limits=list(REAL_LIMITS))
 
 
 # ------------------------------------------------------------------ operator
@@ -428,8 +692,12 @@ def run_safe(args) -> dict:
         if args.command == "verify-provider-mock":
             return verify_provider_mock(args.scratch_dir, args.registry)
         if args.command == "plan-real":
-            return plan_real(args.case, args.grounding_scratch, args.scratch_dir, args.pin_root, args.work_root)
-        return run_real(args.plan, args.grant, args.ledger_dir, args.pin_root)
+            return plan_real(args.case, args.grounding_scratch, args.scratch_dir, args.pin_root, args.work_root,
+                             args.selection)
+        if args.command == "verify-real":
+            return verify_real(args.scratch_dir, args.registry)
+        return run_real(args.plan, args.grant, args.selection, args.preflight_record, args.specialist_record, args.case,
+                        args.grounding_scratch, args.registry, args.scratch_dir, args.pin_root, args.work_root)
     except SG.GroundingStop as stop:
         known = {"committed_native_appends": 1, "sealed": False} if str(stop).startswith(W13.UNSEALED_PREFIX) else {}
         return {"status": "STOPPED", "reason_code": str(stop), **known}
@@ -439,15 +707,19 @@ def run_safe(args) -> dict:
         return {"status": "STOPPED", "reason_code": "INTERNAL_REFUSAL"}
 
 
+COMMANDS = {"run-provider-mock": ("--case", "--grounding-scratch", "--registry", "--scratch-dir", "--pin-root",
+                                  "--work-root"),
+            "verify-provider-mock": ("--scratch-dir", "--registry"),
+            "plan-real": ("--case", "--grounding-scratch", "--scratch-dir", "--pin-root", "--work-root", "--selection"),
+            "run-real": ("--plan", "--grant", "--selection", "--preflight-record", "--specialist-record", "--case",
+                         "--grounding-scratch", "--registry", "--scratch-dir", "--pin-root", "--work-root"),
+            "verify-real": ("--scratch-dir", "--registry")}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = W13._Parser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True, parser_class=W13._Parser)
-    flags = {"run-provider-mock": ("--case", "--grounding-scratch", "--registry", "--scratch-dir", "--pin-root",
-                                   "--work-root"),
-             "verify-provider-mock": ("--scratch-dir", "--registry"),
-             "plan-real": ("--case", "--grounding-scratch", "--scratch-dir", "--pin-root", "--work-root"),
-             "run-real": ("--plan", "--grant", "--ledger-dir", "--pin-root")}
-    for command, names in flags.items():
+    for command, names in COMMANDS.items():
         command_parser = sub.add_parser(command)
         for flag in names:
             command_parser.add_argument(flag, required=True, type=Path)

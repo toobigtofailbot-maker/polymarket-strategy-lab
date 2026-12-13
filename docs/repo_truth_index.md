@@ -2450,3 +2450,14 @@ Approved exact-ten-path RUNTIME/Risk3 wire-compatibility repair on merged PR265 
   - workflows, configuration, locks, dependencies and active skills;
   - the W01/W13 operator.
   Real provider requests: 0. LIVE DISABLED.
+
+## S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01
+
+- **Package.** Exact fifteen-path L/PROTECTED/Risk 4 package on merged PR #293 (merge 3351ee600e1e10c83a54ca7912e3200df47d5ccb). The certified prompt, spec and certificate are in docs/wp_specs/S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01/. The implementation PR is pending Side27 independent review and Karl's merge decision.
+- **Source.**
+  - src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py: `SpecialistCustody`, `specialist_plan_facts`, the `specialist-dispatch` child phase and its journal;
+  - src/research_runtime/hermes_controlled_runtime/delegated_specialists.py: `run_custody_specialists`, `custody_evidence`, `custody_response`, `CustodySpecialistsPolicy`, `CUSTODY_BOUNDS` and the worker's `_CustodyBoundary`;
+  - tools/alpha/run_hermes_provider_specialists.py: `plan-real`, `run-real`, `verify-real`.
+- **Tests.** R001 is `test_w14bc_protected_custody` in tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py; R002 to R006 are the `test_w14bc_*` nodes in tests/tools/alpha/test_hermes_provider_specialists.py. The child positives need Linux, POLYMARKET_HERMES_APPROVED_PIN_ROOT and POLYMARKET_HERMES_NEUTRAL_WORK_ROOT.
+- **Docs.** Contract section 9: docs/hermes_delegated_specialists_contract.md. Custody phase: docs/hermes_real_provider_stage_b_contract.md. Stable evidence: docs/status_entries/S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01.md.
+- **Boundaries.** Byte-unchanged: runner, policy, profile verifier, existing custody operations, the fixed single-dispatch lane, the W01/W13 operators, workflows, configuration, locks and dependencies. Real provider requests: 0. LIVE DISABLED.
