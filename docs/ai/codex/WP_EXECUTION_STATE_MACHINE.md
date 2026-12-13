@@ -249,7 +249,8 @@ Track minimums:
   full security/credential checks, full suite, exact-head CI, and required final
   independent review.
 
-All tracks require independent Side PR review. No track can convert a failed
+One consolidated final validation covers one stable head, and one package returns exactly one ZIP; see the Permanent
+Delivery Policy in `docs/ai/codex/README.md`. All tracks require independent Side PR review. No track can convert a failed
 required test, security check, or CI check into Ready for review: YES. Repeated
 broad suites on an unstable candidate are avoided, not waived.
 
@@ -318,7 +319,7 @@ If guard fails, Ready for review must be NO. Fix all failures before rerunning.
 
 ## Phase 9 — Posted/Private Evidence Mode Selection
 
-**Input:** PR body and evidence comment posted (or posting confirmed impossible).
+**Input:** PR body posted (or posting confirmed impossible); a final comment only if one was voluntarily posted.
 **Action:** Select exactly one evidence mode and document it completely.
 **Output:** Evidence mode declared; all required fields present.
 **Stop condition:** Required fields for the selected mode cannot be completed honestly.
@@ -334,7 +335,7 @@ BLOCKED_NOT_READY
 
 ### Mode A — PUBLIC_VERIFIER_PASS
 
-Allowed only when the public unauthenticated GitHub API or an approved future verifier can read the live PR body and comments and returns exit 0.
+Allowed only when the public unauthenticated GitHub API or an approved future verifier can read the live PR body and the comment list (which may be empty) and returns exit 0. The verifier also requires the live PR head to equal the expected head.
 
 Required fields in PR body (and optional final comment if posted):
 
@@ -357,7 +358,7 @@ Forbidden under this mode:
 
 ### Mode B — PRIVATE_REPO_MANUAL_VERIFIED
 
-Allowed when the public unauthenticated GitHub verifier cannot access the PR body/comments (private repo, access denied, rate limit, tool unavailable). This is the expected evidence mode for this repository.
+Allowed when the public unauthenticated GitHub verifier cannot access the PR body/comments (private repo, access denied, rate limit, tool unavailable). Use it only while the verifier is unavailable; the repository is public, so `PUBLIC_VERIFIER_PASS` is the expected mode.
 
 Required fields in PR body (and optional final comment if posted):
 
