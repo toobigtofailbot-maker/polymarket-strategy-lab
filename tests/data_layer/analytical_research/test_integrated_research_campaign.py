@@ -212,7 +212,9 @@ def test_net_edge_units_and_unknown_dominance():
     for doc, b3, verdict in ((protocol_doc(TARGET), b3_core(), "UNKNOWN_COST"), (known, b3_core(fee_upper_bound_usd=None), "UNKNOWN_EXECUTION"),
                              (known, b3_core(weighted_execution_price=None), "UNKNOWN_EXECUTION"),
                              (known, b3_core(visible_fill_shares="0"), "UNKNOWN_EXECUTION"),
-                             (known, b3_core(weighted_execution_price="0.48"), "NO_TRADE_ADVERSE_NET_EDGE")):
+                             (known, b3_core(weighted_execution_price="0.48"), "NO_TRADE_ADVERSE_NET_EDGE"),
+                             # net 0.0332: the 0.01 stress still clears the threshold, the 0.03 stress does not
+                             (known, b3_core(weighted_execution_price="0.45"), "NO_TRADE_ADVERSE_NET_EDGE")):
         assert IC.net_edges(METHODS, b3, doc)["base"]["verdict"] == verdict
     infeasible = b3_core()
     infeasible["point_mechanics"]["status"] = "REFUSED"
