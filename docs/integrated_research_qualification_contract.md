@@ -66,6 +66,9 @@ A recorded grade is not authenticated here and is never operational acceptance. 
 lane. The synthetic mode exists only as a Python test parameter. The native consumer is the next discovery pass: it
 reads the specialist episode from Alpha memory and triages the market again.
 
+An intake or readiness scratch holds a full copy of the specialist evidence, including raw responses. For real evidence
+it must stay on the protected host and never enter a pull request or a return archive.
+
 ## 5. Economic statement
 
 Net edge per share = selected-side forecast probability minus the native weighted execution price, minus (fee upper
@@ -115,4 +118,6 @@ operator refuses approvals, so its state is always `INTEGRATION_INCOMPLETE`.
 - All evidence in this package is synthetic or engineered offline. It proves wiring and refusals. It does not prove
   forecast quality, an edge, fee currentness, capacity or live readiness.
 - A receipt proves integrity and recomputation, not who made it. It is unsigned.
+- Receipts bind the code identity, so an old receipt verifies only on the release that made it. Stage times are measured
+  once and are not recomputed.
 - Rollback: revert the pull request. Do not reset any native journal or registry.
