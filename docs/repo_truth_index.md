@@ -2461,3 +2461,14 @@ Approved exact-ten-path RUNTIME/Risk3 wire-compatibility repair on merged PR265 
 - **Tests.** R001 is `test_w14bc_protected_custody` in tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py; R002 to R006 are the `test_w14bc_*` nodes in tests/tools/alpha/test_hermes_provider_specialists.py. The child positives need Linux, POLYMARKET_HERMES_APPROVED_PIN_ROOT and POLYMARKET_HERMES_NEUTRAL_WORK_ROOT.
 - **Docs.** Contract section 9: docs/hermes_delegated_specialists_contract.md. Custody phase: docs/hermes_real_provider_stage_b_contract.md. Stable evidence: docs/status_entries/S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01.md.
 - **Boundaries.** Byte-unchanged: runner, policy, profile verifier, existing custody operations, the fixed single-dispatch lane, the W01/W13 operators, workflows, configuration, locks and dependencies. Real provider requests: 0. LIVE DISABLED.
+
+## S10-CAP-INTEGRATED-RESEARCH-QUAL-01
+
+- **Package.** Exact eighteen-path L/RUNTIME/Risk 3 package on merged PR #294 (merge bd360436ca00937f6d4c2b7359a194633d56cb55). The frozen prompt and spec are in docs/wp_specs/S10-CAP-INTEGRATED-RESEARCH-QUAL-01/. The implementation PR is pending Side27 independent review and Karl's merge decision.
+- **Source.**
+  - src/data_layer/analytical_research/integrated_research_campaign.py: pure joins, protocol check, 36 dispositions, gate ledger;
+  - tools/alpha/run_integrated_research_campaign.py: `run`, `learn`, `qualify`, `intake`, `readiness`, `verify`;
+  - tools/git/posted_pr_evidence_verifier.py and tools/git/pr_evidence_consistency_guard.py: optional comments, live head check, structured network declaration.
+- **Tests.** R001 is in tests/tools/git/test_integrated_delivery_reporting.py; R002 to R006 and R008 are in tests/tools/alpha/test_integrated_research_campaign.py; R007 is in tests/data_layer/analytical_research/test_integrated_research_campaign.py. The campaign positives need POLYMARKET_HERMES_PIN_ROOT; the specialist custody positive also needs Linux, POLYMARKET_HERMES_APPROVED_PIN_ROOT and POLYMARKET_HERMES_NEUTRAL_WORK_ROOT.
+- **Docs.** Contract: docs/integrated_research_qualification_contract.md. Delivery policy: docs/ai/codex/README.md. Stable evidence: docs/status_entries/S10-CAP-INTEGRATED-RESEARCH-QUAL-01.md.
+- **Boundaries.** Byte-unchanged: every native discovery, forecast, relation, economics, coordination, learning and specialist module, the cockpit, workflows, configuration, locks and dependencies. Real provider requests: 0. LIVE DISABLED.
