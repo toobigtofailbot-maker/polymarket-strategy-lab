@@ -71,7 +71,7 @@ def seams(found: dict, page: object, at: str = GAMMA_AT, frames: tuple = ()) -> 
     async def socket(asset_ids, store, stop, *, limits=None, **_):
         session = "00000000-0000-4000-8000-000000000001"
         if frames:
-            store.mark_session(session, "STREAMING", "2026-12-10T11:59:59.000000Z")
+            store.mark_session(session, "STREAMING", at)
         ready: dict = {}
         for number, (received, body) in enumerate(frames):
             raw = MT.make_raw_envelope("WS", "polymarket:market-ws", f"ws:{session}:frame:{number}", received,
@@ -294,6 +294,20 @@ def test_small_study_is_inconclusive_and_never_proposes(world):
 @pytest.fixture(scope="module")
 def passed(tmp_path_factory):
     """One complete 223-event study on the real native path: capture, WP169 window, economics, WP170, settlement, verdict."""
+    return completed_study(tmp_path_factory)
+
+
+_COMPLETED: list = []
+
+
+def completed_study(tmp_path_factory) -> Study:
+    """Built once per test process; every requirement node that needs a finished study reads the same one."""
+    if not _COMPLETED:
+        _COMPLETED.append(_complete_study(tmp_path_factory))
+    return _COMPLETED[0]
+
+
+def _complete_study(tmp_path_factory) -> Study:
     patch = pytest.MonkeyPatch()
     world = World(tmp_path_factory.mktemp("passed").resolve(), patch)
     found = [market(i) for i in range(1, 224)]
@@ -308,6 +322,7 @@ def passed(tmp_path_factory):
     world.at(DUE)
     study.step("release", captures=settled)
     study.result = study.step("evaluate", captures=settled)
+    study.settled = settled
     patch.undo()
     return study
 

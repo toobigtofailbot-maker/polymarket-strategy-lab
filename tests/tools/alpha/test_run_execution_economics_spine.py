@@ -580,3 +580,59 @@ def test_b3_optional_replay_disposition_and_denominator(world, tmp_path, monkeyp
     (scratch / "inputs" / "replay.parquet").write_bytes(path.read_bytes()[:-8] + b"\0" * 8)
     with pytest.raises(XE.ExecutionEconomicsStop):  # tampered sealed replay bytes refuse (footer or digest), never ignored
         CLI.compute(scratch)
+
+
+# ------------------------------------------------------------------ S10-CAP-INTEGRATED-LIVE-OPS-01 R004: the real lane
+
+
+def test_operational_real_economics_continuity(tmp_path_factory, tmp_path, monkeypatch):
+    """One target from its captured book to an admitted WP173 binding, then the same numbers with an EXECUTION reading."""
+    from tests.tools.alpha import test_hermes_provider_specialists as W14
+    from tests.tools.alpha import test_operational_completion as OC
+    study = OC.completed_study(tmp_path_factory)
+    world, registry = study.world, study.dir / "registry.sqlite3"
+    world.patch = monkeypatch
+    monkeypatch.setattr(OC.OPS, "_release", lambda: OC.RELEASE)
+    experiment = OC.OPS._load_study(study.dir)[0]["closed"]["experiment_id"]
+    grounded = W14.grounded_world(tmp_path / "grounded")
+    found = grounded["market"]
+    folder = world.capture(found, OC.seams(found, OC.gamma(found), frames=OC.book(found)))
+    out, result = world.economics(found, folder, registry=registry, experiment_id=experiment)
+    assert (result["verdict"], result["reasons"], result["evidence_origin"]) == ("BOUND_FOR_PAPER", [], "CONTROLLED_FIXTURE")
+    receipt = json.loads((out / "receipt.json").read_bytes())
+    core = receipt["core"]
+    assert core["window"]["continuity_complete"] and core["wp172"]["status"] == "EXECUTABLE_EDGE_PASS" and core["wp173_binding_id"]
+    assert core["fill"] == {"filled": "10", "principal": "6", "fee": "0.072", "depth_at_limit": "40", "depth_for_size": True}
+    # chance 0.90 - (6 + 0.072 + 0.01) / 10 - adverse, all in USDC per share
+    assert core["net_edge_per_share_by_adverse"] == {"0": "0.2918", "0.01": "0.2818", "0.03": "0.2618"}
+    assert core["tradable"] is False and core["evidence_ceiling"] == "TECHNICAL_ONLY" and "execution_review" not in core
+    for name, over, reason in (("gap", {"window": {"start": OC.BOOK_AT, "end": "2026-12-10T12:30:00Z"}}, None),
+                               ("cost", {"costs": {"operating_usd": None}}, "OPERATING_OR_PROVIDER_COST_UNKNOWN"),
+                               ("edge", {"forecast": {"p_yes": "0.63"}}, "ADVERSE_NET_EDGE_BELOW_THRESHOLD")):
+        if reason:
+            _, refused = world.economics(found, folder, registry=registry, experiment_id=experiment, **over)
+            assert refused["verdict"] == "NOT_QUALIFIED" and reason in refused["reasons"], name
+    W14._need_custody()
+    facts = CLI.execution_facts(core, receipt["receipt_id"])
+    items = (tuple((i["id"], i["text"]) for i in W14.OP.native_items(facts)), ())
+    answers = (json.dumps({"notes": [{"fact_ids": ["depth_at_limit", "filled"], "text": "The visible depth covers the size once."}]}),
+               json.dumps({"diagnoses": []}))
+    batch, batch_registry, _ = W14.run_batch(grounded, tmp_path / "p4", W14.P4, items, answers)
+    case = out / "inputs" / "case.json"
+    reviewed = tmp_path / "reviewed"
+    again = CLI.run_real(folder, case, registry, reviewed, batch, batch_registry)
+    noted = json.loads((reviewed / "receipt.json").read_bytes())["core"]
+    review = noted.pop("execution_review")
+    assert again["verdict"] == "BOUND_FOR_PAPER" and noted == core  # every native number and verdict is unchanged
+    assert (review["status"], review["base_receipt_id"], review["notes"][0]["fact_ids"]) == ("ACCEPTED", receipt["receipt_id"], ["depth_at_limit", "filled"])
+    assert CLI.verify_real(reviewed)["status"] == "VERIFIED" and review["advisory_only"] and not review["numbers_changed"]
+    # a reading of other facts, another market or a claims-only receipt never joins, and a refused run leaves no receipt
+    other, _ = world.economics(found, folder, registry=registry, experiment_id=experiment, costs={"operating_usd": "0.02"})
+    for name, given in (("facts", (folder, other / "inputs" / "case.json", registry)), ("pair", (folder, case, None))):
+        with pytest.raises(CLI.STOPS) as stop:
+            CLI.run_real(*given, tmp_path / name, batch, batch_registry)
+        assert str(stop.value) == {"facts": "REVIEW_FACTS_MISMATCH", "pair": "REGISTRY_CASE_MISMATCH"}[name]
+        assert not (tmp_path / name / "receipt.json").exists()
+    with pytest.raises(CLI.STOPS) as stop:
+        CLI.run_real(folder, case, registry, tmp_path / "half", batch, None)
+    assert str(stop.value) == "INPUT_PATH_UNUSABLE"

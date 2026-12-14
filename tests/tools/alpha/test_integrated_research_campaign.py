@@ -686,3 +686,158 @@ def test_integrated_portable_readiness_and_authority(tmp_path, request, capsys):
     assert _stop(_cli("qualify", campaign=c["scratch"], protocol=protocol(tmp_path), opportunity=None, scratch_dir=tmp_path / "q")) == "SCRATCH_NOT_EMPTY"
     assert core["authority"] == IC.AUTHORITY and not any(core["authority"][k] for k in (
         "orders", "capital_usd", "live", "paper", "execution", "self_approval", "network_calls", "provider_calls"))
+
+
+# ------------------------------------------------------------------ S10-CAP-INTEGRATED-LIVE-OPS-01 R003: the real research hand-off
+
+
+def real_package(base: Path) -> dict:
+    """The native B1/B2 builders over the same markets, with the real class label; there is no synthetic-only B3 case."""
+    requests, build = T.rel_request, B1.build_world
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(T, "rel_request", lambda *a, **k: dict(requests(*a, **k), corpus_class="LOCAL_REAL_PIT"))
+        patch.setattr(B1, "build_world", lambda where, markets: W14.grounded_world(where, "LOCAL_REAL_PIT", build, markets=markets))
+        w = T.build_b2_world(base / "world")
+    g, ledger, root = w["world"], w["ledger"], base / "package"
+    shutil.copytree(g["grounding"], root / "grounding")
+    shutil.copytree(w["rel_scratch"], root / "rel")
+    shutil.copyfile(g["registry"], root / "registry.sqlite3")
+    (root / "wallet").mkdir()
+    for path in ledger["base"].iterdir():
+        shutil.copyfile(path, root / "wallet" / (CLI.LEDGER if path == Path(ledger["path"]) else path.name))
+    spine, b2 = B1.spine_case(g), T.b2_case("x", w["rel"]["receipt_id"], ledger)
+    for case, filled in ((spine, ("target_market_id",)), (b2, ("target_market_id", "spine_receipt_id"))):
+        for key in filled:
+            del case[key]
+    rights = {"corpus_class": "LOCAL_REAL_PIT", "owner_grant_reference": "test text, no grant exists", "statement": "Fixture text only."}
+    for name, value in (("campaign", ICT.campaign_doc(rights=rights)), ("spine", spine), ("b2", b2),
+                        ("forecast", dict(B1.forecast_cases(g, outcome=None), corpus_class="LOCAL_REAL_PIT"))):
+        (root / (name + ".json")).write_text(json.dumps(value), encoding="utf-8")
+    return {"root": root, "world": g}
+
+
+# the capture clocks of the operational tests, moved to the minute after this grounding's cutoff
+SAME_DAY = {"ENROL": "2026-06-01T12:00:10Z", "GAMMA_AT": "2026-06-01T12:00:20.000000Z", "BOOK_AT": "2026-06-01T12:00:30.000000Z",
+            "DECIDED": "2026-06-01T12:00:30Z", "DELTA_AT": "2026-06-01T12:00:31.000000Z", "WINDOW_END": "2026-06-01T12:00:32Z"}
+
+
+def test_operational_real_research_handoff(tmp_path, monkeypatch, request, specialist):
+    """Discovery, grounding, A1-A7 and one accepted probability for one market; the same numbers reach scoring and execution."""
+    from tests.tools.alpha import test_operational_completion as OC
+    # source-only: the command line cannot relax anything, and no fixture acceptance can be read as an independent one
+    with pytest.raises(SystemExit):
+        CLI.main(["research", "--fixture"])
+    assert IC.FIXTURE_ACCEPTANCE_SCHEMA != IC.ACCEPTANCE_SCHEMA and "REAL" not in IC.CEILINGS
+    W14._need_custody()
+    p = real_package(tmp_path / "built")
+    scratch = tmp_path / "campaign"
+    result = _cli("run", inputs=p["root"], pin_root=Path(PIN), scratch_dir=scratch)
+    assert result["status"] == "RUN_COMPLETE", result
+    core = _core(scratch)
+    assert core["rights"]["corpus_class"] == "LOCAL_REAL_PIT" and core["receipts"]["b3"] is None
+    a5 = _core(scratch / "stages" / "evidence" / "case-01")["a5_relations"]
+    assert a5["selected"] and not any(s["reason"] is None for s in a5["selected"])
+
+    claims = [json.loads(W14._claims("f1", "p1", "FOR", "cpi-pro", B1.PRO))["claims"], json.loads(W14._claims("x1", "p2", "AGAINST", "cpi-con", B1.CON))["claims"]]
+    answers = (json.dumps({"claims": claims[0], "p_yes": "0.62", "p_low": "0.5", "p_high": "0.7"}),
+               json.dumps({"claims": claims[1], "p_yes": "0.41", "p_low": "0.3", "p_high": "0.6"}))
+    batch, registry, plan = W14.run_batch(p["world"], tmp_path / "p2", W14.P2, ((), ()), answers)
+    read = W14.OP.read_batch(batch, registry, W14.P2, "CONTROLLED_FIXTURE")
+    for name, value in SAME_DAY.items():
+        monkeypatch.setattr(OC, name, value)
+    (tmp_path / "ops").mkdir()
+    world, found = OC.World(tmp_path / "ops", monkeypatch), p["world"]["market"]
+    files = world.files(found, {"starts_at": "2026-06-01T00:00:00Z"}, {"starts_at": "2026-06-01T00:00:00Z", "valid_from": "2026-06-01T00:00:00Z"})
+    capture = world.capture(found, OC.seams(found, OC.gamma(found), at=OC.GAMMA_AT, frames=OC.book(found)), files)
+    given = {"source_receipt_id": read["receipt_id"], "method_sha256": IC.specialist_method(read), "p_yes": "0.62", "cutoff": core["as_of"]}
+    economics, priced = world.economics(found, capture, forecast=given)
+    assert priced["status"] == "RUN_COMPLETE" and priced["evidence_origin"] == "CONTROLLED_FIXTURE"
+    record = {"schema_id": IC.FIXTURE_ACCEPTANCE_SCHEMA, "receipt_id": read["receipt_id"], "reviewer": "FIXTURE_ONLY", "decision": "ACCEPTED",
+              "rubric_commitment": read["core"]["custody"]["rubric_commitment"]}
+
+    def accept(name: str, value: dict) -> dict:
+        path = tmp_path / (name + "-acceptance.json")
+        path.write_text(json.dumps(value), encoding="utf-8")
+        return {"acceptance": path, "expected_acceptance": IC.sha_json(value)}
+    args = dict(campaign=scratch, economics=economics, specialist=batch, specialist_registry=registry, release=plan["source_commit"],
+                market_notes=None, market_registry=None, relation_notes=None, relation_registry=None, **accept("good", record))
+    done = _cli("research", scratch_dir=tmp_path / "bare", **args)
+    assert (done["status"], done.get("acceptance")) == ("RUN_COMPLETE", "FIXTURE_ACCEPTANCE_NOT_INDEPENDENT"), done
+    bare = _core(tmp_path / "bare")
+    assert (bare["evidence_origin"], bare["evidence_ceiling"], bare["tradable"]) == ("CONTROLLED_FIXTURE", "TECHNICAL_ONLY", False)
+    assert bare["forecast"]["p_yes"] == "0.62" and bare["forecast"]["falsifier"]["p_yes"] == "0.41" and bare["forecast"]["age_seconds"] == 30
+    assert set(bare["forecast"]["score"]["methods"]) == set(FE.METHODS) | {IC.SPECIALIST_METHOD}
+    assert bare["forecast"]["score"]["denominators"]["selected"] == 1 and bare["specialist"]["independent_acceptance"] == "SYNTHETIC_SEAM_ONLY"
+    assert bare["relations"] and all(r["reason"] for r in bare["relations"])  # A5 abstains on every model and A6/A7 still report
+    assert any("REAL_RULE_CONFIRMATION_ABSENT" in r["reason"] for r in bare["relations"]), bare["relations"]
+    assert bare["wallet"]["status"] and bare["economics"]["receipt_id"] == priced["receipt_id"] and bare["economics"]["verdict"] == "NOT_QUALIFIED"
+
+    # P1 and P3 over exactly the native facts of this campaign: they add a reading and change no number
+    package_, native = CLI._package(scratch / "inputs"), SP.load_grounding(scratch / "inputs" / "grounding")
+    rows = IC.triage_rows(CLI._chosen(scratch, package_, native)[0])
+    rel, b2 = _core(scratch / "inputs" / "rel"), _core(scratch / "stages" / "evidence" / "case-01")
+
+    def items(*facts):
+        return tuple(tuple((i["id"], i["text"]) for i in W14.OP.native_items(f)) for f in facts)
+    ranking = list(reversed(IC.triage_facts(rows)))
+    first = (json.dumps({"ranking": ranking, "why": "The later markets have the less clear rules."}), json.dumps({"claims": claims[0], "contradictions": []}))
+    p1, p1_registry, _ = W14.run_batch(p["world"], tmp_path / "p1", W14.P1, items(IC.triage_facts(rows), {}), first)
+    facts = IC.relation_facts(native["universe"], rel, b2["a6_wallet"])
+    assert b2["a6_wallet"]["status"] == "ADMITTED" and len(facts[0]) >= 2 and facts[1]
+    implied = next(r for r in rel["results"] if r["relation"] == "IMPLICATION" and r["disposition"] == "COUNTEREXAMPLE")
+    left, right = (m.rsplit(":", 1)[1] for m in implied["market_ids"])
+    second = (json.dumps({"relations": [{"left": left, "right": right, "kind": k, "why": "The rules look nested."} for k in ("IMPLIES", "EQUIVALENT")]}),
+              json.dumps({"reading": "INSUFFICIENT", "fact_ids": ["target_events"], "why": "One event is not a sample."}))
+    p3, p3_registry, _ = W14.run_batch(p["world"], tmp_path / "p3", W14.P3, items(*facts), second)
+    full = dict(args, market_notes=p1, market_registry=p1_registry, relation_notes=p3, relation_registry=p3_registry)
+    assert _cli("research", scratch_dir=tmp_path / "full", **full)["status"] == "RUN_COMPLETE"
+    noted = _core(tmp_path / "full")
+    market_notes, relation_notes = noted["notes"]["market_notes"], noted["notes"]["relation_notes"]
+    assert {k: v for k, v in noted.items() if k != "notes"} == {k: v for k, v in bare.items() if k != "notes"}
+    assert sorted(market_notes["native_order"]) == sorted(market_notes["order_for_attention"]) and market_notes["claims"] == claims[0]
+    assert [r["status"] for r in relation_notes["relations"]["rows"]] == ["NOT_SUPPORTED_BY_NATIVE_MODEL", "NO_NATIVE_MODEL"]
+    assert CLI.verify(tmp_path / "full")["status"] == "VERIFIED" and CLI.verify(tmp_path / "bare")["status"] == "VERIFIED"
+
+    def edited(_, sealed: dict) -> None:
+        sealed["forecast"]["p_yes"] = "0.70"
+    assert forge(tmp_path / "bare", tmp_path / "forged", edited)["failures"] == ["CORE_MISMATCH"]
+
+    def refuse(name: str, code: str, **over) -> None:
+        out = tmp_path / ("no-" + name)
+        assert _stop(_cli("research", scratch_dir=out, **dict(args, **over))).split(":")[0] == code, name
+        assert not (out / "receipt.json").exists()
+    other, _ = world.economics(found, capture, forecast=dict(given, p_yes="0.63"))
+    late = world.economics(found, capture, forecast=dict(given, cutoff="2026-06-01T11:00:00Z"))[0]
+    refuse("unaccepted", "SPECIALIST_NOT_ACCEPTED", acceptance=None)
+    refuse("forged", "FIXTURE_ACCEPTANCE_INVALID", **accept("forged", dict(record, schema_id=IC.ACCEPTANCE_SCHEMA, reviewer="SIDE27")))
+    refuse("rejected", "FIXTURE_ACCEPTANCE_INVALID", **accept("rejected", dict(record, decision="REJECTED")))
+    refuse("rubric", "FIXTURE_ACCEPTANCE_INVALID", **accept("rubric", dict(record, rubric_commitment="sha256:" + "0" * 64)))
+    refuse("anchor", "FIXTURE_ACCEPTANCE_INVALID", expected_acceptance="0" * 64)
+    refuse("release", "SPECIALIST_RELEASE_MISMATCH", release="0" * 40)
+    refuse("probability", "ECONOMICS_FORECAST_MISMATCH", economics=other)
+    refuse("cutoff", "ECONOMICS_FORECAST_MISMATCH", economics=late)
+    refuse("synthetic", "RESEARCH_NEEDS_REAL_CLASS_EVIDENCE", campaign=campaign()["scratch"])
+    refuse("claims-only", "CLAIMS_ONLY_RECEIPT", specialist=specialist["scratch"], specialist_registry=specialist["registry"])
+    refuse("half", "INPUT_PATH_UNUSABLE", market_notes=p1)
+    refuse("swapped", "ROLE_CONTRACT_INVALID", market_notes=p3, market_registry=p3_registry)
+    foreign, foreign_registry, _ = W14.run_batch(p["world"], tmp_path / "p1x", W14.P1, items({"1": "a", "2": "b"}, {}), (
+        json.dumps({"ranking": ["2", "1"], "why": "A guess."}), first[1]))
+    refuse("foreign-facts", "NOTES_FACTS_MISMATCH", market_notes=foreign, market_registry=foreign_registry)
+    with monkeypatch.context() as patch:  # the same folder read as a recorded capture: a synthetic run can never join it
+        real = CLI.B3.admitted_binding
+        patch.setattr(CLI.B3, "admitted_binding", lambda d: (dict(real(d)[0], evidence_origin="RECORDED_CAPTURE"), *real(d)[1:]))
+        refuse("origin", "EVIDENCE_ORIGIN_MIXED")
+
+    # the accounting over the sealed historical readiness and these receipts: linked, never promoted
+    learned_ = learned(request)
+    assert _cli("qualify", campaign=campaign()["scratch"], protocol=protocol(tmp_path), opportunity=None, scratch_dir=tmp_path / "q")["status"] == "RUN_COMPLETE"
+    assert _cli("readiness", learn=learned_["scratch"], qualify=tmp_path / "q", intake=None, scratch_dir=tmp_path / "ready")["status"] == "RUN_COMPLETE"
+    optional = dict.fromkeys(("study", "learning", "improvement", "paper"))
+    asked = dict(readiness=tmp_path / "ready", research=tmp_path / "full", **optional)
+    counted = _cli("account", scratch_dir=tmp_path / "account", **asked)
+    assert (counted["status"], counted["full_system_state"], counted["real_evidence"], counted["accepted"]) == ("RUN_COMPLETE", "INTEGRATION_INCOMPLETE", 0, 0), counted
+    table = {r["capability_id"]: r for r in _core(tmp_path / "account")["rows"]}
+    assert table["R3-05"]["technical_receipts"] == [_jread(tmp_path / "full" / "receipt.json")["receipt_id"]]
+    assert table["R3-03-FEES"]["technical_receipts"] == [priced["receipt_id"]] and table["R3-07"]["technical_receipts"] == []
+    assert CLI.verify(tmp_path / "account")["status"] == "VERIFIED"
+    assert _stop(_cli("account", scratch_dir=tmp_path / "no-paper", **dict(asked, paper=capture))) == "RECEIPT_KIND_INVALID"

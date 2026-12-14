@@ -577,8 +577,8 @@ def _freeze_real(grounding_dir: Path, case_path: Path, scratch: Path) -> None:
     DS._write_once(scratch / "inputs" / "case.json", raw)
 
 
-def _custody_policy(mode: str, case: dict) -> DS.CustodySpecialistsPolicy:
-    return DS.CustodySpecialistsPolicy(DelegatedSpecialistsPolicy(), mode, case.get("contract"))
+def _custody_policy(mode: str, case: dict | None = None) -> DS.CustodySpecialistsPolicy:
+    return DS.CustodySpecialistsPolicy(DelegatedSpecialistsPolicy(), mode, (case or {}).get("contract"))
 
 
 def _batch_inputs(case: dict, inputs: dict) -> dict:
@@ -825,6 +825,25 @@ def verify_real(scratch_dir: Path, registry_path: Path, *, mode: str = DS.CUSTOD
     result = _cold_verify(scratch_dir, registry_path, CUSTODY_LANES[mode], rebuild)
     return dict(result, status=REAL_GRADE if result["status"] == "VERIFIED" else result["status"], mode=mode,
                 limits=list(REAL_LIMITS))
+
+
+def native_items(facts: dict) -> list:
+    """Native facts as the closed items of a batch case; producer and consumer build them with this one function."""
+    return [{"id": key, "text": "unknown" if value is None else str(value)} for key, value in facts.items()]
+
+
+def read_batch(scratch_dir: Path, registry_path: Path, contract: str, origin: str) -> dict:
+    """One natively verified role batch for its deterministic consumer. Fixture evidence needs a synthetic run and the other way round."""
+    scratch, registry = Path(scratch_dir).resolve(), Path(registry_path).resolve()
+    core = SGCLI._strict_json((scratch / "receipt.json").read_bytes(), "ROLE_RECEIPT_UNREADABLE")["core"]
+    mode = {"CONTROLLED_FIXTURE": DS.CUSTODY_SYNTHETIC, "RECORDED_CAPTURE": DS.CUSTODY_REAL}.get(origin)
+    _require(mode is not None and core["mode"] == mode, "EVIDENCE_ORIGIN_MIXED")
+    checked = verify_real(scratch, registry, mode=mode)
+    _require(checked["status"] == REAL_GRADE, "ROLE_RECEIPT_NOT_CONSISTENT")
+    case, row = parse_real_case((scratch / "inputs" / "case.json").read_bytes()), core["cooperation"]
+    _require(case.get("contract") == contract, "ROLE_CONTRACT_INVALID" if "contract" in case else "CLAIMS_ONLY_RECEIPT")
+    return {"receipt_id": checked["receipt_id"], "checked": checked, "core": core, "case": case, "roles": row["roles"],
+            "cooperation": row["cooperation"], "plan": json.loads((scratch / "wire" / "plan.json").read_bytes())}
 
 
 # ------------------------------------------------------------------ operator

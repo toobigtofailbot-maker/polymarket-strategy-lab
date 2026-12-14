@@ -508,11 +508,16 @@ def study(step: str, study_dir: Path, input_path: Path | None = None, economics:
     return out
 
 
-def _result(root: Path, state: dict, captures: list[tuple]) -> dict:
+def _settlements(state: dict, captures: list[tuple]) -> dict:
     outcomes = {}
     for group, event in state["events"].items():
         committed = event["forecast"]["at"] if event["forecast"] else event["enrolled_at"]
         outcomes[group] = settlement([path for path, market in captures if market == event["market"]], event["market"], committed)
+    return outcomes
+
+
+def _result(root: Path, state: dict, captures: list[tuple]) -> dict:
+    outcomes = _settlements(state, captures)
     evaluation = PS.evaluate(state["protocol"], PS.study_events(state, outcomes), state["failures"])
     return {"settlements": outcomes, "evaluation": evaluation, "evidence_receipt_id": _record_evidence(root, state, evaluation)}
 

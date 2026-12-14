@@ -4,6 +4,9 @@
          --scratch-dir DIR
   resume --scratch-dir DIR
   verify --scratch-dir DIR
+  run-real    --study DIR [--champion-study DIR] --capture DIR... --acceptance FILE --expected-acceptance ID
+              [--prior FILE]... [--review DIR --review-registry FILE] --scratch-dir DIR
+  verify-real --scratch-dir DIR [--capture DIR]...
 
 One finite, manual, offline pass over caller-named sealed native trees: a sealed B4 v1 campaign scratch, a sealed
 B1-B methods scratch, a LEARN-01 outcomes packet and a closed routing file (selection + v1/v2/v3 route policies +
@@ -14,6 +17,10 @@ unmodified LEARN-01 ``run`` once, verifies it strictly, plans every decision wit
 approved candidate once through the unmodified B4 ``run`` (rollback is planning only), and seals one write-once
 receipt. Any failure after the intent quarantines; ``resume`` never repeats an attempt (it only quarantines or
 verifies) and ``verify`` is read-only. Every socket entry point is blocked; caller files are never written.
+
+``run-real`` is the separate real lane: one finished prospective study against the market price, or against a second
+study of the same cases. Every settlement is derived again from the archived capture bytes, repeated events earn no
+credit, and the result is a PENDING proposal or no change. ``verify-real`` recomputes the sealed receipt.
 
 Exit codes: 0 RUN_COMPLETE / SEALED_VERIFIED / VERIFIED, 1 refusal, quarantine or tamper, 2 usage error.
 """
@@ -35,12 +42,14 @@ if str(REPO_ROOT) not in sys.path:
 from src.data_layer.analytical_research import learning_feedback as LF  # noqa: E402
 from src.data_layer.analytical_research import learning_routing as LR  # noqa: E402
 from src.data_layer.analytical_research import nine_role_coordination as NR  # noqa: E402
+from src.data_layer.analytical_research import prospective_study as PS  # noqa: E402
 from src.data_layer.analytical_research import source_grounding as SG  # noqa: E402
 from tools.alpha import run_execution_economics_spine as B3  # noqa: E402
 from tools.alpha import run_forecast_evaluation as FCLI  # noqa: E402
 from tools.alpha import run_forecast_methods_integration as FMICLI  # noqa: E402
 from tools.alpha import run_learning_feedback as LCLI  # noqa: E402
 from tools.alpha import run_nine_role_coordination as B4  # noqa: E402
+from tools.alpha import run_operational_completion as OPS  # noqa: E402
 from tools.alpha import run_related_market_alpha as REL  # noqa: E402
 from tools.alpha import run_relation_wallet_spine as B2  # noqa: E402
 from tools.alpha import run_source_grounding as SGCLI  # noqa: E402
@@ -49,7 +58,7 @@ MAX_JSON_BYTES = 1 << 20
 MAX_RECEIPT_BYTES = 16 << 20
 MAX_SCRATCH_BYTES = 6 << 30  # derived bound: B4 tree + methods tree + 3 case copies + JSON, checked before any copy
 OK_STATUSES = ("RUN_COMPLETE", "SEALED_VERIFIED", "VERIFIED")
-STOPS = (LR.RoutingStop,) + B4.STOPS
+STOPS = (LR.RoutingStop, PS.StudyStop) + B4.STOPS
 CHANGED = STOPS + (KeyError, TypeError, AttributeError, OSError, ValueError)
 SHAPE = (KeyError, TypeError, AttributeError, IndexError)
 LOCK, INTENT, QUARANTINE, RECEIPT = "active.lock", "intent.json", "quarantine.json", "receipt.json"
@@ -557,12 +566,127 @@ def verify(scratch_dir) -> dict:
             "network_attempts": 0}
 
 
+# ------------------------------------------------------------------ the real cohort lane (C8)
+
+REAL_LAYOUT = {"study": True, "acceptance.json": False, "expected_acceptance.json": False}
+REAL_OPTIONAL = {"champion": True, "prior": True, "review": True, "review_registry.sqlite3": False}
+
+
+def _study(root: Path, captures: dict | None) -> tuple[dict, dict]:
+    """One natively verified finished study; given its captures, every settlement is derived again from archived bytes."""
+    LR._require(OPS.verify_study(root)["phase"] == "COMPLETE", "STUDY_NOT_COMPLETE")
+    state, _ = OPS._load_study(root)
+    if captures is not None:
+        LR._require(sorted(captures) == state["released"]["captures"], "SETTLEMENT_CAPTURES_DIFFER")
+        again = OPS._settlements(state, list(captures.values()))
+        LR._require(again == state["result"]["settlements"], "SETTLEMENT_ORIGIN_UNVERIFIED")
+    method = {k: state["protocol"]["method"][k] for k in ("method_id", "method_sha256")}
+    sealed = PS.digest(_json(root / "study_receipt.json", MAX_RECEIPT_BYTES, "STUDY_RECEIPT_INVALID"))
+    return state, {"study_receipt_sha256": sealed, "captures": state["released"]["captures"], **method}
+
+
+def _real_core(scratch: Path, captures: list | None) -> dict:
+    inputs = scratch / "inputs"
+    names = {e.name for e in os.scandir(inputs)}
+    reviewed = "review" in names
+    B4._entries(inputs, {**REAL_LAYOUT, **{k: REAL_OPTIONAL[k] for k in names & set(REAL_OPTIONAL)}}, {}, "INPUT_LAYOUT_INVALID")
+    before = _hash_tree(inputs)[0]
+    state, study = _study(inputs / "study", None if captures is None else OPS._captures(captures, _origin(inputs / "study")))
+    origin, studies, champion, other = state["protocol"]["evidence_origin"], [study], LR.BASELINE, None
+    if "champion" in names:
+        old, found = _study(inputs / "champion", None if captures is None else OPS._captures(captures, origin))
+        LR._require(old["protocol"]["evidence_origin"] == origin, "MIXED_EVIDENCE_ORIGIN")
+        LR._require(found["method_sha256"] != study["method_sha256"], "CHAMPION_IS_CHALLENGER")
+        studies.append(found)
+        champion, other = {k: found[k] for k in LR.BASELINE}, LR.study_rows(old)
+    document = _strict(B4._read(inputs / "acceptance.json", MAX_JSON_BYTES, "ACCEPTANCE_INVALID"), "ACCEPTANCE_INVALID")
+    accepted = LR.check_acceptance(document, _json(inputs / "expected_acceptance.json", MAX_JSON_BYTES, "ACCEPTANCE_INVALID"), origin,
+                                   [s["study_receipt_sha256"] for s in studies])
+    seen, prior = set(), []
+    for path in sorted((inputs / "prior").iterdir()) if "prior" in names else []:
+        receipt = _json(path, MAX_RECEIPT_BYTES, "PRIOR_RECEIPT_INVALID")
+        LR._require(type(receipt) is dict and receipt.get("schema_id") == LR.REAL_SCHEMA and LR.finalize_real(receipt["core"]) == receipt
+                    and receipt["core"]["evidence_origin"] == origin, "PRIOR_RECEIPT_INVALID")
+        prior.append(receipt["receipt_id"])
+        seen |= {c[k] for c in receipt["core"]["comparison"]["cases"] for k in ("event_group", "market_id")}
+    LR._require(len(set(prior)) == len(prior), "PRIOR_RECEIPT_REPEATED")
+    core = LR.build_real(code_identity=code_identity(), origin=origin, studies=studies, acceptance=accepted, champion=champion,
+                         challenger={k: study[k] for k in LR.BASELINE}, compared=LR.compare(LR.study_rows(state), other, seen), prior=sorted(prior),
+                         inputs={k: v for k, v in before.items() if not k.startswith("review")})
+    if reviewed:  # joined to the finished core: no number above can depend on it
+        core["diagnosis"] = _diagnosis(inputs, core)
+    _same(lambda: _hash_tree(inputs)[0], before, "EVIDENCE_CHANGED_AFTER_CAPTURE")
+    return core
+
+
+def _origin(study: Path) -> str:
+    return OPS._load_study(study)[0]["protocol"]["evidence_origin"]
+
+
+def _diagnosis(inputs: Path, base: dict) -> dict:
+    """The A8 consumer: a verified P4 batch over exactly the worst cases of this receipt without any diagnosis."""
+    from tools.alpha import run_hermes_provider_specialists as W14B
+    base_id = LR.finalize_real(base)["receipt_id"]
+    batch = W14B.read_batch(inputs / "review", inputs / "review_registry.sqlite3", "role-output-p4-v1", base["evidence_origin"])
+    LR._require(batch["case"]["supplied"]["LEARNING"] == W14B.native_items(LR.diagnosis_facts(base, base_id)), "DIAGNOSIS_FACTS_MISMATCH")
+    role = batch["roles"][1]
+    return {"base_receipt_id": base_id, "role_receipt_id": batch["receipt_id"], "status": role["status"], "reason": role["reason"],
+            "diagnoses": role["output"]["diagnoses"] if role["output"] else [], "advisory_only": True, "numbers_changed": False}
+
+
+def run_real(study: Path, captures: list, acceptance: Path, expected_acceptance: str, scratch_dir: Path, champion: Path | None = None,
+             prior: list | None = None, review: Path | None = None, review_registry: Path | None = None) -> dict:
+    scratch = B3._scratch(scratch_dir)
+    LR._require(not (scratch.exists() and any(scratch.iterdir())), "SCRATCH_NOT_EMPTY")
+    LR._require(bool(captures), "SETTLEMENT_CAPTURES_MISSING")
+    given = [(study, True, "study"), (acceptance, False, "acceptance.json"), (champion, True, "champion"), (review, True, "review"),
+             (review_registry, False, "review_registry.sqlite3"),
+             *((p, False, f"prior/{i:03d}.json") for i, p in enumerate(prior or []))]
+    LR._require((review is None) == (review_registry is None), "INPUT_PATH_UNUSABLE")
+    with SGCLI.no_network() as attempts:
+        paths = [(REL._caller_path(str(p), directory=d, scratch=scratch), d, name) for p, d, name in given if p is not None]
+        LR._require(all(p is not None for p, _, _ in paths), "INPUT_PATH_UNUSABLE")
+        (scratch / "inputs").mkdir(parents=True)
+        for path, directory, name in paths:
+            target = scratch / "inputs" / name
+            target.parent.mkdir(exist_ok=True)
+            if directory:
+                B3._walk(path)
+                _copy(path, target)
+            else:
+                shutil.copyfile(path, target)
+        (scratch / "inputs" / "expected_acceptance.json").write_text(json.dumps(expected_acceptance), encoding="utf-8")
+        receipt = LR.finalize_real(_real_core(scratch, captures))
+        LR._require(not attempts, "NETWORK_ATTEMPT_BLOCKED")
+    OPS._seal(scratch / RECEIPT, receipt)
+    core = receipt["core"]
+    return {"status": "RUN_COMPLETE", "receipt_id": receipt["receipt_id"], "evidence_origin": core["evidence_origin"],
+            "decision": core["comparison"]["decision"], "reasons": core["comparison"]["reasons"], "network_attempts": 0}
+
+
+def verify_real(scratch_dir: Path, captures: list | None = None) -> dict:
+    """Recompute from the sealed inputs; settlements are re-derived only when their captures are supplied again."""
+    scratch = B3._scratch(scratch_dir)
+    B4._entries(scratch, {"inputs": True, RECEIPT: False}, {}, "SCRATCH_LAYOUT_INVALID")
+    raw = B4._read(scratch / RECEIPT, MAX_RECEIPT_BYTES, "RECEIPT_INVALID")
+    with SGCLI.no_network() as attempts:
+        receipt = json.loads(json.dumps(LR.finalize_real(_real_core(scratch, captures or None))))
+        LR._require(SGCLI._strict_json(raw, "RECEIPT_INVALID") == receipt and not attempts, "RECEIPT_CORE_MISMATCH")
+    return {"status": "VERIFIED", "receipt_id": receipt["receipt_id"], "core": receipt["core"], "network_attempts": 0,
+            "settlement_bytes": "RECHECKED" if captures else "NOT_SUPPLIED"}
+
+
 def run_safe(args) -> dict:
     """Closed result for every outcome; never echoes input text, paths, ids or tracebacks."""
     try:
         if args.command == "run":
             return run(args.b4_scratch, args.methods_scratch, args.outcomes, args.routing, args.expected_review,
                        args.scratch_dir)
+        if args.command == "run-real":
+            return run_real(args.study, args.capture, args.acceptance, args.expected_acceptance, args.scratch_dir, args.champion_study,
+                            args.prior, args.review, args.review_registry)
+        if args.command == "verify-real":
+            return {k: v for k, v in verify_real(args.scratch_dir, args.capture).items() if k != "core"}
         if args.command == "resume":
             return resume(args.scratch_dir)
         return verify(args.scratch_dir)
@@ -589,6 +713,16 @@ def main(argv: list[str] | None = None) -> int:
     first.add_argument("--expected-review", action="append", default=[])
     for name in ("resume", "verify"):
         sub.add_parser(name).add_argument("--scratch-dir", required=True, type=Path)
+    real = sub.add_parser("run-real")
+    for flag, kind in (("--study", Path), ("--acceptance", Path), ("--expected-acceptance", str), ("--scratch-dir", Path)):
+        real.add_argument(flag, required=True, type=kind)
+    for flag in ("--champion-study", "--review", "--review-registry"):
+        real.add_argument(flag, type=Path, default=None)
+    real.add_argument("--prior", action="append", type=Path, default=[])
+    check = sub.add_parser("verify-real")
+    check.add_argument("--scratch-dir", required=True, type=Path)
+    for one in (real, check):
+        one.add_argument("--capture", action="append", type=Path, default=[])
     result = run_safe(parser.parse_args(argv))
     print(json.dumps(result, sort_keys=True))
     return 0 if result["status"] in OK_STATUSES else 1

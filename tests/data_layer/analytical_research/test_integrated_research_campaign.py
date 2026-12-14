@@ -320,3 +320,81 @@ def test_gate_ledger_cannot_promote():
         assert stop_code(IC.decide, dict(ledger, SOURCE_RIGHTS=dict(ledger["SOURCE_RIGHTS"], **over)), rows, []) == "EVIDENCE_PROMOTION_REFUSED"
     assert stop_code(IC.decide, {k: ledger[k] for k in IC.GATES[1:]}, rows, []) == "EVIDENCE_PROMOTION_REFUSED"
     assert stop_code(IC.decide, ledger, [dict(rows[0], owner_disposition="ACCEPTED")] + rows[1:], []) == "OWNER_DISPOSITION_NOT_EXECUTOR_OWNED"
+
+
+# ------------------------------------------------------------------ S10-CAP-INTEGRATED-LIVE-OPS-01 R009
+
+
+def test_operational_36_capabilities_and_gates(tmp_path_factory, tmp_path, monkeypatch):
+    """Every original id and gate over real sealed study, learning, improvement and paper receipts, and the page that shows them."""
+    from src import operator_cockpit_agent_ops as AGENT_OPS
+    from tests.tools.alpha import test_operational_completion as OC
+    from tests.tools.alpha import test_run_bot_improvement as A9T
+    from tests.tools.alpha import test_run_learning_routing as LRT
+    from tests.tools.alpha import test_run_nine_role_coordination as B4T
+    study, learning, learned = LRT.real_learning(tmp_path_factory, monkeypatch)
+    improvement = tmp_path / "improvement"
+    improved = A9T._real((study, learning, learned), A9T.packet(tmp_path / "engineering"), improvement)
+    economics, limits = OC.bound(study, monkeypatch, 901)
+    paper = OC.OPS.cycle(economics, limits, tmp_path / "cycle")
+    receipts = [{"kind": kind, "receipt_id": done["receipt_id"], "evidence_origin": done["evidence_origin"]}
+                for kind, done in (("IMPROVEMENT", improved), ("LEARNING", learned), ("PAPER", paper))]
+    final = A9T._jread(study.dir / "study_receipt.json")
+    receipts.append({"kind": "STUDY", "receipt_id": "study:sha256:" + final["journal_head_sha256"], "evidence_origin": final["evidence_origin"]})
+    rows = matrix()
+    sealed = {"capabilities": IC.dispositions(rows, observed()), "gates": IC.gate_ledger(**facts())}
+    table = IC.account(rows, sealed, receipts)
+    by_id = {r["capability_id"]: r for r in table["rows"]}
+    assert len(by_id) == 36 and set(by_id) == set(IC.BASELINE) and tuple(table["gates"]) == IC.GATES
+    for key, row in by_id.items():  # five separate answers; pins and the historical grade are the frozen ones
+        frozen = next(m for m in rows if m["capability_id"] == key)
+        assert (row["pinned_commit"], row["historical_grade"]) == (frozen["pinned_commit"], IC.BASELINE[key][0])
+        assert (row["real_evidence_grade"], row["side27_acceptance"], row["owner_acceptance"]) == ("NONE", "PENDING", "PENDING")
+    spec = (REPO_ROOT / "docs/wp_specs/S10-CAP-INTEGRATED-LIVE-OPS-01/wp_prompt.txt").read_text(encoding="utf-8")
+    assert all(f"- {key}: {by_id[key]['side27_disposition']} " in spec for key in by_id)
+    assert {k for k, r in by_id.items() if r["side27_disposition"] == "REJECT"} == {"R3-18", "R3-24"}
+    assert by_id["R3-12"]["technical_receipts"] == [receipts[-1]["receipt_id"]] and by_id["R3-15"]["technical_receipts"] == []
+    gates = table["gates"]
+    assert gates["RISK_OMS_RECONCILIATION"]["technical_receipts"] == [paper["receipt_id"]]
+    assert gates["RISK_OMS_RECONCILIATION"]["offline_technical"] == "INCONCLUSIVE"  # a receipt never moves the sealed offline result
+    assert len(gates["LEARNING_AND_IMPROVEMENT"]["technical_receipts"]) == 2 and gates["INDEPENDENT_GOVERNANCE"]["technical_receipts"] == []
+    assert all((g["real_evidence_grade"], g["side27_acceptance"], g["owner_acceptance"]) == ("NONE", "PENDING", "PENDING") for g in gates.values())
+    assert (table["accepted"], table["real_evidence"], table["full_system_state"]) == (0, 0, "INTEGRATION_INCOMPLETE")
+    # recorded origin fills only the real-evidence field of linked rows, and still accepts nothing
+    recorded = IC.account(rows, sealed, [dict(r, evidence_origin="RECORDED_CAPTURE") for r in receipts])
+    assert recorded["real_evidence"] == 1 and recorded["accepted"] == 0
+    assert next(r for r in recorded["rows"] if r["capability_id"] == "R3-12")["real_evidence_grade"] == "CONSISTENT_AS_RECORDED"
+    for bad, code in ((receipts + receipts[:1], "REAL_RECEIPTS_INVALID"), ([dict(receipts[0], kind="GRANT")], "REAL_RECEIPTS_INVALID"),
+                      ([dict(receipts[0], accepted=True)], "REAL_RECEIPTS_INVALID"), ([dict(receipts[0], evidence_origin="LIVE")], "EVIDENCE_ORIGIN_MIXED"),
+                      ([receipts[0], dict(receipts[1], evidence_origin="RECORDED_CAPTURE")], "EVIDENCE_ORIGIN_MIXED")):
+        assert stop_code(IC.account, rows, sealed, bad) == code
+    assert stop_code(IC.account, rows[1:], sealed, receipts) == "CAPABILITY_ID_SET_INVALID"
+    promoted = changed(sealed, "gates.SOURCE_RIGHTS.technical", "ACCEPTED")
+    assert stop_code(IC.account, rows, promoted, receipts) == "EVIDENCE_PROMOTION_REFUSED"
+
+    # the Control Center file made by the native export: receipt ids and times, mode, cost, blockers and the kill switch
+    manifest, root, b4 = B4T._campaign(tmp_path / "b4", [(None, "B2", B4T.FAKE_B2, "SOURCE_REVIEW")])
+    case = B4T._run(manifest, root, b4)
+    state = tmp_path / "state"
+    state.mkdir()
+    asked = dict(command="export", b4_scratch=[b4], expected_b4_receipt=[case["receipt_id"]], a9_scratch=None, expected_a9_receipt=None,
+                 intake=None, expected_intake=None, inspection=[], expected_inspection=[], inspection_target=[],
+                 release_head=A9T.engineering()["release"], improvement=improvement, expected_improvement=improved["receipt_id"],
+                 paper=tmp_path / "cycle", state_root=state)
+    sections = {}
+    for kill in ("CLEAR", "ENGAGED"):
+        if kill == "ENGAGED":
+            (state / "PILOT_KILL").write_text("stop", encoding="utf-8")
+        out = tmp_path / (kill + ".json")
+        assert A9T.CLI.run_safe(A9T._args(**asked, out=out))["status"] == "EXPORTED"
+        raw = out.read_bytes()
+        sections[kill] = AGENT_OPS.validate_projection(raw)["operations"]
+        assert not any(text in raw.decode("utf-8") for text in (str(tmp_path), "instructions", "bearer", "strategy_version"))
+    shown = sections["CLEAR"]
+    assert (shown["mode"], shown["kill_state"], shown["live_orders"], shown["capital_usd"]) == ("PAPER", "CLEAR", 0, 0)
+    assert {r["receipt_id"] for r in shown["receipts"]} == {r["receipt_id"] for r in receipts} and "REAL_ORIGIN_UNVERIFIED" in shown["blockers"]
+    assert sections["ENGAGED"]["kill_state"] == "ENGAGED" and "KILL_SWITCH_ENGAGED" in sections["ENGAGED"]["blockers"]
+    asked.update(paper=None, state_root=None, out=tmp_path / "unknown.json")
+    assert A9T.CLI.run_safe(A9T._args(**asked))["status"] == "EXPORTED"
+    unknown = AGENT_OPS.validate_projection((tmp_path / "unknown.json").read_bytes())["operations"]
+    assert (unknown["mode"], unknown["kill_state"]) == ("OFFLINE", "UNKNOWN") and "KILL_SWITCH_UNKNOWN" in unknown["blockers"]

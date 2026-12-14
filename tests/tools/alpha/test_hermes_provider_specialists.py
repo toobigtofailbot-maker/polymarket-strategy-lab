@@ -1119,8 +1119,29 @@ def _batch_outputs(contract):
     return tuple(json.dumps(out) for out in pair[contract])
 
 
+def grounded_world(base, corpus_class="SANITIZED_SYNTHETIC", build=None, **kwargs):
+    """The native B1 grounding with numeric venue ids, in the shape of ``seeded``; its class label is written into the case."""
+    from src.data_layer.analytical_research import source_forecast_spine as SP
+    from tests.data_layer.analytical_research import test_source_forecast_spine as B1
+    original = B1.SGCLI.main
+
+    def labelled(argv):
+        path = Path(argv[argv.index("--case") + 1])
+        path.write_text(path.read_text(encoding="utf-8").replace("SANITIZED_SYNTHETIC", corpus_class), encoding="utf-8")
+        return original(argv)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(B1.SGCLI, "main", labelled)
+        world = (build or B1.build_world)(Path(base).resolve(), **kwargs)
+    target = SP.scout(SP.load_grounding(world["grounding"]), B1._mid(B1.TARGET))["target"]
+    question = {"question_id": "q-target", "source_allowlist": ["cpi-pro", "cpi-con"], "source_cutoff": B1.AS_OF,
+                **{k: target[k] for k in ("market_id", "candidate_id", "rule_sha256")}}
+    native = dict(market_id=B1.TARGET, condition_id=target["condition_id"], token_ids=[t.rsplit(":", 1)[1] for t in B1._tokens(B1.TARGET)][::-1])
+    return dict(world, scratch=world["grounding"], candidate=target["candidate_id"], target=target, question=question, market=native)
+
+
 def _batch_case(seeded, contract, items=None, **change):
     roles = DS.ROLE_CONTRACTS[contract][0]
+    change = dict({"question": seeded["question"]} if "question" in seeded else {}, **change)
     facts = {role: [dict(id=i, text=t) for i, t in rows] for role, rows in zip(roles, items or BATCH_ITEMS[contract])}
     return dict(_real_case(seeded), schema_id=OP.BATCH_CASE_SCHEMA, contract=contract, supplied=facts, **change)
 
@@ -1128,6 +1149,19 @@ def _batch_case(seeded, contract, items=None, **change):
 def _contract_campaign(campaign, seeded, contract, **change):
     campaign.case = _write_case(campaign.tmp, _batch_case(seeded, contract, **change), f"batch-{contract}-{campaign.runs}.json")
     return campaign.plan()
+
+
+def run_batch(world, base, contract, items, answers=None):
+    """One complete role batch through synthetic custody and the pinned delegate -> (receipt folder, its registry, the plan)."""
+    Path(base).mkdir(parents=True)
+    with pytest.MonkeyPatch.context() as patch, STAGE_B.siwc_posix_root() as directory:
+        assert STAGE_B.specialist_fixture_hooks(patch, APPROVED) == STAGE_B.LINUX_PROFILE
+        campaign = _Campaign(world, directory, base, life=60)
+        path, _ = _contract_campaign(campaign, world, contract, items=items)
+        result, scratch = campaign.run(path, *(dict(status=200, chunks=_stream(a, role=i))
+                                               for i, a in enumerate(answers or _batch_outputs(contract))))
+        assert result["status"] == "RUN_COMPLETE", result
+    return scratch, campaign.registry, json.loads(path.read_bytes())
 
 
 @pytest.fixture

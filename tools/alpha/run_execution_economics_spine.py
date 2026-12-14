@@ -2,7 +2,7 @@
 
   run    --b2-scratch DIR --case FILE [--replay-file FILE] --scratch-dir DIR
   verify --scratch-dir DIR
-  run-real    --capture DIR --case FILE [--registry FILE] --scratch-dir DIR
+  run-real    --capture DIR --case FILE [--registry FILE] [--review DIR --review-registry FILE] --scratch-dir DIR
   verify-real --scratch-dir DIR
 
 One finite, manual, offline pass over caller-named local copies only. Every entry (run and verify) first checks the
@@ -17,6 +17,7 @@ blocked; caller files are never written.
 ``run-real`` (S10-CAP-INTEGRATED-LIVE-OPS-01) uses one verified capture folder instead of the B2 relation path: one
 target token, its archived market page, one native continuity-proven window and, when an operator names the study's
 registry, the native WP170 first look, WP172 and WP173. Its receipt has its own schema and inherits the capture's origin.
+``--review`` adds one verified EXECUTION reading of exactly these facts; every number and the verdict stay the same.
 
 Exit codes: 0 RUN_COMPLETE / VERIFIED, 1 refusal or tamper, 2 usage error.
 """
@@ -311,11 +312,38 @@ def _first_look(path: Path, experiment_id: object) -> tuple:
     return found[0], evidence[0]
 
 
+def execution_facts(core: dict, receipt_id: str) -> dict:
+    """What an EXECUTION reader may see of one sealed receipt: its native feasibility facts, never a forecast or a verdict."""
+    fill = core["fill"] or dict.fromkeys(("filled", "principal", "fee", "depth_at_limit", "depth_for_size"))
+    window, fees = core["window"], core["market_facts"]
+    return {"receipt": receipt_id, "outcome": core["outcome_label"], "shares": core["decision"]["shares"],
+            "limit_price": core["decision"]["limit_price"], "depth_at_limit": fill["depth_at_limit"], "filled": fill["filled"],
+            "principal_usdc": fill["principal"], "fee_usdc": fill["fee"], "event_cost_usdc": core["event_cost_usd"],
+            "fee_schedule": f"enabled {fees['fees_enabled']} rate {fees['fee_rate']} exponent {fees['fee_exponent']}",
+            "book": f"{window['events']} events, continuous {window['continuity_complete']}"}
+
+
+def _execution_review(inputs: Path, base: dict) -> dict:
+    """The A7 consumer: a verified P4 batch over exactly the facts of this receipt without any review."""
+    from tools.alpha import run_hermes_provider_specialists as W14B
+    base_id = XE.finalize_real(base)["receipt_id"]
+    batch = W14B.read_batch(inputs / "review", inputs / "review_registry.sqlite3", "role-output-p4-v1", base["evidence_origin"])
+    XE._require(batch["case"]["supplied"]["EXECUTION"] == W14B.native_items(execution_facts(base, base_id)), "REVIEW_FACTS_MISMATCH")
+    XE._require(batch["case"]["question"]["market_id"].rsplit(":", 1)[-1] == base["market"]["market_id"], "REVIEW_MARKET_MISMATCH")
+    role = batch["roles"][0]
+    return {"base_receipt_id": base_id, "role_receipt_id": batch["receipt_id"], "status": role["status"], "reason": role["reason"],
+            "notes": role["output"]["notes"] if role["output"] else [], "advisory_only": True, "numbers_changed": False}
+
+
+REVIEW_FILES = {"review": True, "review_registry.sqlite3": False}
+
+
 def _real_compute(scratch: Path, sealed: bool) -> tuple[dict, dict | None]:
     ops = _ops()
     _entries(scratch, {"inputs": True, **({"receipt.json": False} if sealed else {})}, {})
     inputs = scratch / "inputs"
-    _entries(inputs, {"capture": True, "case.json": False}, {"registry.sqlite3": False})
+    reviewed = (inputs / "review").exists()
+    _entries(inputs, {"capture": True, "case.json": False, **(REVIEW_FILES if reviewed else {})}, {"registry.sqlite3": False})
     before = ops._tree(inputs)
     captured, capture_id = ops.open_capture(inputs / "capture")
     raw = REL._read_capped(inputs / "case.json", MAX_CASE_BYTES)
@@ -331,23 +359,34 @@ def _real_compute(scratch: Path, sealed: bool) -> tuple[dict, dict | None]:
     XE._require(ops._tree(inputs) == before, "FROZEN_INPUT_CHANGED")
     core = {"wp_id": XE.PS.WP_ID, "code_identity": code_identity(), "corpus_class": captured["corpus_class"],
             "evidence_origin": captured["evidence_origin"], "evidence_ceiling": captured["evidence_ceiling"],
-            "capture_receipt_id": capture_id, "input_sha256": before, **facts}
+            "capture_receipt_id": capture_id,
+            "input_sha256": {k: v for k, v in before.items() if not k.startswith("review")}, **facts}
+    if reviewed:  # the reading is joined to the finished core: no number above can depend on it
+        core["execution_review"] = dict(_execution_review(inputs, core), input_sha256={k: v for k, v in before.items() if k.startswith("review")})
+        XE._require(ops._tree(inputs) == before, "FROZEN_INPUT_CHANGED")
     return core, native
 
 
-def run_real(capture: Path, case_path: Path, registry: Path | None, scratch_dir: Path) -> dict:
+def run_real(capture: Path, case_path: Path, registry: Path | None, scratch_dir: Path, review: Path | None = None,
+             review_registry: Path | None = None) -> dict:
     scratch = _scratch(scratch_dir)
     XE._require(not (scratch.exists() and any(scratch.iterdir())), "SCRATCH_NOT_EMPTY")
     with SGCLI.no_network() as attempts:
-        source, case, look = (None if v is None else REL._caller_path(str(v), directory=d, scratch=scratch)
-                              for v, d in ((capture, True), (case_path, False), (registry, False)))
-        XE._require(source is not None and case is not None and (look is None) == (registry is None), "INPUT_PATH_UNUSABLE")
+        given = ((capture, True), (case_path, False), (registry, False), (review, True), (review_registry, False))
+        paths = [None if v is None else REL._caller_path(str(v), directory=d, scratch=scratch) for v, d in given]
+        source, case, look, notes, notes_registry = paths
+        XE._require(source is not None and case is not None and (notes is None) == (notes_registry is None)
+                    and all((p is None) == (v is None) for p, (v, _) in zip(paths, given)), "INPUT_PATH_UNUSABLE")
         _walk(source)
         (scratch / "inputs").mkdir(parents=True)
         shutil.copytree(source, scratch / "inputs" / "capture")
         shutil.copyfile(case, scratch / "inputs" / "case.json")
         if look is not None:
             shutil.copyfile(look, scratch / "inputs" / "registry.sqlite3")
+        if notes is not None:
+            _walk(notes)
+            shutil.copytree(notes, scratch / "inputs" / "review")
+            shutil.copyfile(notes_registry, scratch / "inputs" / "review_registry.sqlite3")
         core, _ = _real_compute(scratch, sealed=False)
     XE._require(not attempts, "NETWORK_ATTEMPT_BLOCKED")
     receipt = XE.finalize_real(core)
@@ -392,7 +431,7 @@ def run_safe(args) -> dict:
     """Closed result for every outcome; never echoes input text, paths, ids or tracebacks."""
     try:
         if args.command == "run-real":
-            return run_real(args.capture, args.case, args.registry, args.scratch_dir)
+            return run_real(args.capture, args.case, args.registry, args.scratch_dir, args.review, args.review_registry)
         if args.command == "verify-real":
             return verify_real(args.scratch_dir)
         if args.command == "run":
@@ -423,7 +462,8 @@ def main(argv: list[str] | None = None) -> int:
     real = sub.add_parser("run-real")
     for flag in ("--capture", "--case", "--scratch-dir"):
         real.add_argument(flag, required=True, type=Path)
-    real.add_argument("--registry", type=Path, default=None)
+    for flag in ("--registry", "--review", "--review-registry"):
+        real.add_argument(flag, type=Path, default=None)
     sub.add_parser("verify-real").add_argument("--scratch-dir", required=True, type=Path)
     result = run_safe(parser.parse_args(argv))
     print(json.dumps(result, sort_keys=True))

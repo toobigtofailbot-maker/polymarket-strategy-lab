@@ -1124,3 +1124,77 @@ def test_native_replay_and_compatibility(tmp_path, request, monkeypatch):
     assert (a9["state"], a9["overlay"]["status"]) == ("SKIPPED", "PENDING_SIDE27_REVIEW")
     assert _tree(pos["scratch"]) == sealed["b5a_tree"] == pos["tree"] and _tree(sealed["scratch"]) == sealed["tree"]
     assert b5a_receipt["core"]["a8_return"]["b4_receipt_id"] == b4_receipt["receipt_id"]
+
+
+# ------------------------------------------------------------------ S10-CAP-INTEGRATED-LIVE-OPS-01 R007: the real improvement lane
+
+
+def test_network_quarantine_is_accepted_without_the_pin():
+    """The regression guard that the sealed proposal asked for: it fails on the historical blob (``PROBE``) and needs no pin."""
+    NR._check_terminal("ROLE_QUARANTINED", {"reason": NR.NETWORK_QUARANTINE_REASON}, {}, {})
+    NR._check_terminal("ROLE_QUARANTINED", {"reason": NR.QUARANTINE_REASON}, {}, {})
+    with pytest.raises(NR.CoordinationStop, match="JOURNAL_PAYLOAD_INVALID"):
+        NR._check_terminal("ROLE_QUARANTINED", {"reason": "SOMETHING_ELSE"}, {}, {})
+
+
+def _real(learning: tuple, engineered: Path, scratch: Path, **over) -> dict:
+    return CLI.run_safe(_args(**{**dict(command="run-real", learning=learning[1], expected_learning=learning[2]["receipt_id"],
+                                        engineering=engineered, scratch_dir=scratch, finding=None, finding_registry=None), **over}))
+
+
+def test_operational_real_improvement_loop(tmp_path_factory, tmp_path, monkeypatch):
+    """Real learning receipt + real engineering evidence -> native triage -> one pending proposal, or an explicit no-change."""
+    from tests.tools.alpha import test_hermes_provider_specialists as W14
+    learning = LRT.real_learning(tmp_path_factory, monkeypatch)
+    engineered = packet(tmp_path / "eng")
+    run = tmp_path / "run"
+    result = _real(learning, engineered, run)
+    assert (result["status"], result["outcome"], result["blockers"]) == ("RUN_COMPLETE", "PROPOSAL", []), result
+    core = _jread(run / "receipt.json")["core"]
+    proposal, learned = core["proposal"], core["learning"]
+    assert proposal["candidate_decision"]["kind"] == "UNPINNED_REGRESSION_GUARD" and set(proposal["lane_outcomes"]) == set(BI.LANES)
+    top = proposal["findings"][0]
+    assert top["localization"]["function"] == "_check_terminal" and top["rollback"] == "REMOVE_ADDED_TEST_ONLY_NO_RUNTIME_EFFECT"
+    assert (proposal["status"], proposal["authorizes"], proposal["applies_changes"]) == ("PENDING_SIDE27_REVIEW", "NOTHING", False)
+    assert learned["learning_receipt_id"] == learning[2]["receipt_id"] and learned["decision"] == "PROPOSE_CHALLENGER"
+    assert learned["rollback_policy_sha256"] == learned["policy_sha256"] and proposal["evidence_ceiling"] == "TECHNICAL_ONLY"
+    assert CLI.run_safe(_args(command="verify-real", scratch_dir=run))["status"] == "VERIFIED"
+    # the predeclared native comparison: right kind wins, a wrong one triggers the rollback
+    case, kind = core["evaluation_plan"]["cases"][0], proposal["candidate_decision"]["kind"]
+    better = BI.evaluate(core["evaluation_plan"], {case: kind}, {case: kind})
+    wrong = BI.evaluate(core["evaluation_plan"], {case: kind}, {case: None})
+    assert not better["falsified"] and not better["rollback_triggered"] and wrong["falsified"] and wrong["rollback_triggered"]
+    # one intake record for one proposal
+    record = tmp_path / "intake.json"
+    asked = _args(command="intake-real", a9_scratch=run, expected_receipt=result["receipt_id"], expected_proposal=result["proposal_id"], out=record)
+    assert CLI.run_safe(asked)["review_status"] == "PENDING_SIDE27_REVIEW" and _jread(record)["authorizes"] == "NOTHING"
+    assert CLI.run_safe(asked)["status"] == "STOPPED"
+
+    # only the passing release evidence: an explicit no-change, never an invented finding
+    quiet = packet(tmp_path / "quiet", [_row("log-release-probe"), _row("source-release")])
+    silent = _real(learning, quiet, tmp_path / "no change")
+    assert (silent["outcome"], silent["blockers"]) == ("NO_CHANGE", ["NO_GROUNDED_CANDIDATE"])
+    for name, over, code in (("learning", {"expected_learning": "x"}, "LEARNING_RECEIPT_ID_MISMATCH"),
+                             ("digest", {"engineering": packet(tmp_path / "changed", raw_over={"log-hist-probe": b"1 passed"})}, "EVIDENCE_DIGEST_MISMATCH"),
+                             ("half", {"finding": run}, "INPUT_PATH_UNUSABLE")):
+        refused = _real(learning, engineered, tmp_path / ("no " + name), **over)
+        assert refused == {"status": "STOPPED", "reason_code": code} and not (tmp_path / ("no " + name) / "receipt.json").exists()
+
+    # P5: the finding is attached to the native one, and the challenger can only take the proposal away
+    W14._need_custody()
+    grounded = W14.grounded_world(tmp_path / "grounded")
+    items = tuple((i["id"], i["text"]) for i in W14.OP.native_items(BI.improvement_facts(
+        [dict(i, at_release=i["head_sha"] == engineering()["release"]) for i in _items()], learned)))
+    cited = ["log-hist-probe"]
+    finding = json.dumps({"finding": "One refusal path is guarded only when the pin is present.", "check": "Add the same check without the pin.",
+                          "evidence_ids": cited})
+    outcomes = {}
+    for verdict in ("NO_OBJECTION", "BLOCKER"):
+        challenge = json.dumps({"verdict": verdict, "reason": "The evidence names one historical failure.", "evidence_ids": cited})
+        batch, registry, _ = W14.run_batch(grounded, tmp_path / verdict, W14.P5, (items, items), (finding, challenge))
+        outcomes[verdict] = _real(learning, engineered, tmp_path / ("with " + verdict), finding=batch, finding_registry=registry)
+    assert (outcomes["NO_OBJECTION"]["outcome"], outcomes["BLOCKER"]["outcome"]) == ("PROPOSAL", "NO_CHANGE"), outcomes
+    assert outcomes["BLOCKER"]["blockers"] == ["INDEPENDENT_CHALLENGE_BLOCKER"]
+    noted = _jread(tmp_path / "with NO_OBJECTION" / "receipt.json")["core"]
+    assert noted["proposal"]["model_note"]["grounded_in_selected_finding"] and noted["triage"] == core["triage"]
+    assert _real(learning, quiet, tmp_path / "foreign", finding=batch, finding_registry=registry)["reason_code"] == "FINDING_FACTS_MISMATCH"
