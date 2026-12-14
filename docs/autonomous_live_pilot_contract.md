@@ -3,6 +3,8 @@
 S10-HERMES-LIVE-INTEGRATED-01, PROTECTED/Risk4/XL. The exact execution contract is
 the independently certified prompt/spec under `docs/wp_specs/S10-HERMES-LIVE-INTEGRATED-01/`.
 This document describes implemented capability, not a trading permit.
+The sections below are in historical order. The current state of the order hand-off is the last section,
+`S10-CAP-INTEGRATED-LIVE-OPS-01 dormant unattended hand-off`. The accepted-edge table is still empty and LIVE is DISABLED.
 
 ## Capability and explicit limit
 
@@ -227,3 +229,69 @@ Gate C/gateway/risk/session behavior and empty production allowlists remain.
 The new offline checkpoint marks host/account/canary NOT_OBSERVED. Windows public
 research is not production-host qualification. The original5USD first attended
 canary and dormant10USD profile remain separate. Karl-only merge; LIVE DISABLED.
+
+## S10-CAP-INTEGRATED-LIVE-OPS-01 dormant unattended hand-off
+
+The finite cycle can now call the existing one-shot pilot `run_hunter_cycle_once` once, for one verified Hunter
+operation. The code path exists and is tested with the synthetic venue. It cannot run in the merged release, because
+`PRODUCTION_METHODS` in `src/live_pilot/edge_qualifier.py` ships empty. The gateway, the one-shot pilot, risk, custody
+and `docs/live_trading_authorization.md` are unchanged.
+
+### What an accepted edge is
+
+`PRODUCTION_METHODS` maps a method id to one record with exactly these keys.
+
+| Key | Meaning |
+|---|---|
+| `method_sha256` | the exact forecast method |
+| `corpus_proof_sha256` | the study receipt, which names the pipeline digest it measured |
+| `acceptance_sha256` | the independent acceptance document |
+| `decision_rule_sha256` | the strategy rule without its edge marker |
+| `pipeline_sha256` | the code and owner values that produced forecast, price, fee and size |
+| `min_price`, `max_price` | strictly between 0 and 1 |
+| `min_shares`, `max_shares` | above zero, and at most the studied size |
+| `valid_until_ns` | end of the edge |
+
+Only a separately certified code change may add a record, after a passed study on recorded capture and independent
+acceptance. No file, flag, environment value or study result can add one.
+
+### Checks before the hand-off
+
+- Mode `LIVE`, policy version 2.0.0 with the owner activation, one BUY allowed in the cycle, and room in the rolling
+  24-hour limit. That limit counts every session, and it counts unclear results as sent.
+- The cycle reads the pilot's own candidate list. Every listed candidate needs exactly one qualified, unexpired forecast
+  with the same strategy version, market, condition, token, method and lower payout bound. One gap refuses the whole
+  hand-off. Nothing is filtered or ranked again.
+- The proven set is bound for this one call only. A direct call of the pilot has no bound set, so it refuses.
+
+### Checks inside the wallet lock
+
+`require_native_edge` needs a BUY, the record's method, study and rule digests, the bound pipeline digest equal to the
+record, price and shares inside the record, and the actual intent in the bound set. It reads the gateway's own clock
+object: not earlier than the binding or the information cutoff, before the forecast ends, and at least 60 seconds before
+the edge ends. Everything else is `CALIBRATION_NOT_VERIFIED`.
+
+A changed pipeline file needs a new study, because the digest changes. `PIPELINE_FILES` is closed in the source, and a
+test fails if the Hunter or the pilot gains a direct import that is on neither list. A specialist probability and the
+Hunter NBA or rain estimate come from different producers, so a specialist study cannot qualify a Hunter BUY.
+
+### Results and restart
+
+The journal reserves the cycle before the hand-off. The episode id appears only in the closing entry.
+
+| Native result | Journal reason | Counts as a sent order |
+|---|---|---|
+| an order was transmitted | `NATIVE_RESULT` with the episode id | yes |
+| stored `NO_TRADE` or `NO_NEW_EXPOSURE`, or `BLOCKED` with zero transmits | `GATE_REJECTED` | no |
+| anything else, including a crash or a lost result | `ORDER_OUTCOME_UNKNOWN` | yes |
+
+The invocation ends after any hand-off and nothing is sent again. Native reconciliation must clear an unclear result
+before another hand-off.
+
+### Limits that are easy to miss
+
+- Only NBA moneyline and US daily rain can use this path, because the Hunter supports only those.
+- The forecast lives 30 seconds. That includes the Hunter provider step and every native check. Whether they fit has not
+  been measured. If they take longer, the path refuses.
+- A refused hand-off runs no exit. The operator's direct pilot call for exits stays as it was.
+- Existing limits stay: at most 4 cycles and 7,200 seconds per policy, one wallet, and the existing capital profile.

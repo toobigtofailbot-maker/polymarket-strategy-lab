@@ -375,7 +375,7 @@ def specialist(tmp_path_factory):
         plan, _ = one.plan()
         result, scratch = one.run(plan)
         assert result["status"] == "RUN_COMPLETE", result
-        yield {"scratch": scratch, "registry": one.registry, "result": result, "plan": _jread(plan)}
+    yield {"scratch": scratch, "registry": one.registry, "result": result, "plan": _jread(plan)}  # the seam is closed again here
 
 
 def test_integrated_provider_receipt_handoff(tmp_path, specialist):
@@ -747,7 +747,7 @@ def test_operational_real_research_handoff(tmp_path, monkeypatch, request, speci
         monkeypatch.setattr(OC, name, value)
     (tmp_path / "ops").mkdir()
     world, found = OC.World(tmp_path / "ops", monkeypatch), p["world"]["market"]
-    files = world.files(found, {"starts_at": "2026-06-01T00:00:00Z"}, {"starts_at": "2026-06-01T00:00:00Z", "valid_from": "2026-06-01T00:00:00Z"})
+    files = world.files(found, {"starts_at": "2026-06-01T00:00:00Z"}, {"valid_from": "2026-06-01T00:00:00Z"})
     capture = world.capture(found, OC.seams(found, OC.gamma(found), at=OC.GAMMA_AT, frames=OC.book(found)), files)
     given = {"source_receipt_id": read["receipt_id"], "method_sha256": IC.specialist_method(read), "p_yes": "0.62", "cutoff": core["as_of"]}
     economics, priced = world.economics(found, capture, forecast=given)

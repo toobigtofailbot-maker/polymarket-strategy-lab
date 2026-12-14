@@ -14,7 +14,6 @@ import json
 import math
 import os
 from pathlib import Path
-import sqlite3
 import sys
 
 import pytest
@@ -24,7 +23,6 @@ from src.data_layer.polymarket import market_truth as MT
 from src.research_runtime import executable_edge as EE
 from tools.alpha import run_execution_economics_spine as B3
 from tools.alpha import run_operational_completion as OPS
-from tools.alpha import run_source_grounding as SGCLI
 
 RELEASE = "a" * 40
 METHOD, RULE, PIPELINE, POLICY = ("1" * 64, "2" * 64, "3" * 64, "4" * 64)
@@ -477,8 +475,10 @@ def test_changed_tree_is_not_the_named_release(world, monkeypatch, tmp_path):
     import subprocess
     repo = tmp_path / "repo"
     repo.mkdir()
-    git = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *a], cwd=repo, check=True,
-                                    capture_output=True, text=True).stdout.strip()
+
+    def git(*a):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *a], cwd=repo, check=True,
+                              capture_output=True, text=True).stdout.strip()
     git("init", "-q")
     (repo / "a").write_text("1")
     git("add", "a")
@@ -741,6 +741,13 @@ def test_crash_around_release_and_evaluation_never_gives_a_second_look(world, mo
     assert len(found["evidence"]) == 1 and found["evidence"][0].oos_exposure_ordinal == 1 and len(found["lifecycle"]) == 5
     from src.data_layer import analytical_research as AR
     assert found["evidence"][0].uncertainty_state == "INCONCLUSIVE"
+    sealed = (study.dir / "study_receipt.json").read_bytes()
+    (study.dir / "study_receipt.json").unlink()  # the process died after the last journal entry
+    assert stopped(OPS.verify_study, study.dir) == "STUDY_RECEIPT_INVALID"
+    again = study.step("evaluate", captures=settled)
+    assert again["phase"] == "COMPLETE" and (study.dir / "study_receipt.json").read_bytes() == sealed
+    assert OPS.verify_study(study.dir)["entries"] == again["entries"] == len(list((study.dir / "journal").iterdir()))
+    assert stopped(study.step, "evaluate", captures=settled) == "STUDY_ORDER_INVALID"
     changed = dict(state["result"]["evaluation"], statistic="0.5")  # any other number is a second look
     assert stopped(OPS._record_evidence, study.dir, state, changed) in ("WP170_EVIDENCE_REFUSED", "STUDY_HOLDOUT_ALREADY_USED")
     assert AR.load_and_verify_experiment_registry(study.dir / "registry.sqlite3").is_valid

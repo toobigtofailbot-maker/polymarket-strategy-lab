@@ -1215,10 +1215,11 @@ def _stable_binding(policy, request: dict, children: list[dict]) -> str:
 
 def _child_body(policy, request: dict, raw: dict) -> dict:
     builds = {b["task_index"]: b for b in raw["builds"]}
-    children = []
+    contract, children = getattr(policy, "contract", None), []
+    roles = ROLE_BY_INDEX if contract is None else ROLE_CONTRACTS[contract][0]
     for run in sorted(raw["runs"], key=lambda r: r["task_index"]):
         build = builds[run["task_index"]]
-        children.append({"task_index": run["task_index"], "role": task_contract(request["tasks"])[1][run["task_index"]],
+        children.append({"task_index": run["task_index"], "role": roles[run["task_index"]],
                          "session_id": build["session_id"], "parent_session_id": build["parent_session_id"],
                          "subagent_id": build["subagent_id"], "depth": build["depth"],
                          "delegate_role": build["delegate_role"], "effective_tools": build["valid_tools"],

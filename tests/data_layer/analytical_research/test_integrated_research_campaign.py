@@ -381,12 +381,15 @@ def test_operational_36_capabilities_and_gates(tmp_path_factory, tmp_path, monke
                  intake=None, expected_intake=None, inspection=[], expected_inspection=[], inspection_target=[],
                  release_head=A9T.engineering()["release"], improvement=improvement, expected_improvement=improved["receipt_id"],
                  paper=tmp_path / "cycle", state_root=state)
+    study.world.patch = monkeypatch
+    study.world.at(OC.OPS._load_study(study.dir)[0]["result"]["at"])  # the fixture study ends on its own clock
     sections = {}
     for kill in ("CLEAR", "ENGAGED"):
         if kill == "ENGAGED":
             (state / "PILOT_KILL").write_text("stop", encoding="utf-8")
         out = tmp_path / (kill + ".json")
-        assert A9T.CLI.run_safe(A9T._args(**asked, out=out))["status"] == "EXPORTED"
+        exported = A9T.CLI.run_safe(A9T._args(**asked, out=out))
+        assert exported["status"] == "EXPORTED", exported
         raw = out.read_bytes()
         sections[kill] = AGENT_OPS.validate_projection(raw)["operations"]
         assert not any(text in raw.decode("utf-8") for text in (str(tmp_path), "instructions", "bearer", "strategy_version"))
@@ -394,7 +397,11 @@ def test_operational_36_capabilities_and_gates(tmp_path_factory, tmp_path, monke
     assert (shown["mode"], shown["kill_state"], shown["live_orders"], shown["capital_usd"]) == ("PAPER", "CLEAR", 0, 0)
     assert {r["receipt_id"] for r in shown["receipts"]} == {r["receipt_id"] for r in receipts} and "REAL_ORIGIN_UNVERIFIED" in shown["blockers"]
     assert sections["ENGAGED"]["kill_state"] == "ENGAGED" and "KILL_SWITCH_ENGAGED" in sections["ENGAGED"]["blockers"]
-    asked.update(paper=None, state_root=None, out=tmp_path / "unknown.json")
+    asked.update(paper=None, state_root=None, out=tmp_path / "early.json")
+    study.world.at(OC.ENROL)  # a receipt from after this moment cannot be shown as current
+    assert A9T.CLI.run_safe(A9T._args(**asked))["reason_code"] == "PROJECTION_SCHEMA_REFUSED" and not asked["out"].exists()
+    study.world.at(OC.OPS._load_study(study.dir)[0]["result"]["at"])
+    asked["out"] = tmp_path / "unknown.json"
     assert A9T.CLI.run_safe(A9T._args(**asked))["status"] == "EXPORTED"
     unknown = AGENT_OPS.validate_projection((tmp_path / "unknown.json").read_bytes())["operations"]
     assert (unknown["mode"], unknown["kill_state"]) == ("OFFLINE", "UNKNOWN") and "KILL_SWITCH_UNKNOWN" in unknown["blockers"]

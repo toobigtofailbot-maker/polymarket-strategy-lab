@@ -57,15 +57,16 @@ PROBE = (b"from src.data_layer.analytical_research import nine_role_coordination
          b"    NR._check_terminal(\"ROLE_QUARANTINED\", {\"reason\": NR.NETWORK_QUARANTINE_REASON}, {}, {})\n")
 NATIVE_SOURCES = (
     "src/data_layer/analytical_research/nine_role_coordination.py",
-    "src/data_layer/analytical_research/learning_routing.py",
     "src/data_layer/analytical_research/learning_feedback.py",
     "src/data_layer/analytical_research/source_grounding.py",
-    "tools/alpha/run_nine_role_coordination.py", "tools/alpha/run_learning_routing.py",
+    "tools/alpha/run_nine_role_coordination.py",
     "tools/alpha/run_learning_feedback.py", "tools/alpha/run_source_grounding.py",
     "tools/git/diff_scope_summary.py", "tools/git/code_blast_radius.py", "tools/git/status_snapshot.py",
     "tools/validation/validation_output_summary.py")
+# learning routing gained its real lane in S10-CAP-INTEGRATED-LIVE-OPS-01: pinned by identity below, no longer by base bytes
+ROUTING_SOURCES = ("src/data_layer/analytical_research/learning_routing.py", "tools/alpha/run_learning_routing.py")
 NATIVE_IDS = {B4: "code:sha256:2b2c657c0be39cfa016a11ad400afb5e7fb90de255da17642f8e722662f7a116",
-              LRCLI: "code:sha256:d933425425cd58d1379c6050746345ca3b47803659a5bb3a9269f95e7e27d59e"}
+              LRCLI: "code:sha256:95dde202415766e9bd972c753ab98e152578f8bff1bcdb89546c1497aa165872"}
 _ENG: dict = {}
 _A9: dict = {}
 
@@ -1041,6 +1042,8 @@ def test_native_replay_and_compatibility(tmp_path, request, monkeypatch):
     # every native source this WP consumes is byte-identical to merged main and never imports the A9 runner
     for rel in NATIVE_SOURCES:
         assert (REPO_ROOT / rel).read_bytes().replace(b"\r\n", b"\n") == _git("show", BASE_COMMIT + ":" + rel), rel
+        assert b"bot_improvement" not in (REPO_ROOT / rel).read_bytes(), rel
+    for rel in ROUTING_SOURCES:
         assert b"bot_improvement" not in (REPO_ROOT / rel).read_bytes(), rel
     for module, identity in NATIVE_IDS.items():
         assert module.code_identity() == identity

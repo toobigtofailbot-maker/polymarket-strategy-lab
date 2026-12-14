@@ -1,5 +1,22 @@
 # Deferred Items Log
 
+## S10-CAP-INTEGRATED-LIVE-OPS-01 deferred items
+
+| ID | Issue | Status | Priority | Required closure | Evidence/containment |
+|---|---|---|---|---|---|
+| S10-CAP-INTEGRATED-LIVE-OPS-01-D001 | The bundled software (R001 to R010) | IMPLEMENTED_PENDING_INDEPENDENT_REVIEW_AND_MERGE | P0 | Side27 review and Karl's merge decision | Offline fixtures only; every receipt has ceiling `TECHNICAL_ONLY` |
+| S10-CAP-INTEGRATED-LIVE-OPS-01-D002 | S10-CAP-INTEGRATED-RESEARCH-QUAL-01-D012: the native chain could not run on real data | SOFTWARE_CLOSED_OPERATION_SEPARATELY_GATED | P0 | The operating steps D003 to D007 below | Real lanes with new schemas exist for economics, specialists, research, study, learning and improvement |
+| S10-CAP-INTEGRATED-LIVE-OPS-01-D003 | Real specialist runs. Five role contracts exist and none has been run. P2 (probability) goes first | SEPARATELY_GATED | P0 | Merged release, target host, rights-cleared case, committed rubric, current provider terms, owner acceptance of unknown provider cost, one grant per batch, then Side27's grade | Synthetic custody and an in-memory provider only |
+| S10-CAP-INTEGRATED-LIVE-OPS-01-D004 | Real public capture and the prospective study | SEPARATELY_GATED | P0 | Source terms, jurisdiction, retention rights, operating cost and one approval record per run | Default-off; the native limit of 1,000 requests ends one run after roughly 30 to 45 minutes, so the number of runs must be planned first |
+| S10-CAP-INTEGRATED-LIVE-OPS-01-D005 | No accepted edge exists. The Hunter forecast lives 30 seconds, including its provider step and all native checks | OPEN_EVIDENCE_DEPENDENCY | P0 | A passed study on recorded capture of the exact Hunter pipeline, independent acceptance and one certified code change; measure the time on the target host first | The table ships empty; every edge BUY refuses |
+| S10-CAP-INTEGRATED-LIVE-OPS-01-D006 | A specialist probability, or a market family other than NBA and rain, cannot qualify a BUY | SUCCESSOR_ENGINEERING | P1 | S10-LIVE-CANARY-OPS-01 with the files listed in section 13 of the frozen prompt | The pipeline digest makes a study of another producer unusable |
+| S10-CAP-INTEGRATED-LIVE-OPS-01-D007 | Paper operation, attended canary, supervised and unattended leases | SEPARATELY_GATED | P0 | Separate records, host, account, limits and capital decisions by Karl | LIVE DISABLED; no default amount exists |
+| S10-CAP-INTEGRATED-LIVE-OPS-01-D008 | The Oracle3 rule confirmation for related markets is absent on real data, so A5 abstains | OPEN_SOURCE_DEPENDENCY | P2 | An approved resolver source | A6 and A7 continue and record the abstention; one-market economics does not need a relation |
+| S10-CAP-INTEGRATED-LIVE-OPS-01-D009 | S10-CAP-BOT-IMPROVEMENT-01-D002: the network-quarantine rule was guarded only by a pinned test | RESOLVED_IN_THIS_WP | P2 | None | `test_network_quarantine_is_accepted_without_the_pin` runs on every profile |
+| S10-CAP-INTEGRATED-LIVE-OPS-01-D010 | The cockpit page does not show the new `operations` section | DEFERRED | P2 | A small frontend change in the next package that owns `src/operator_cockpit_frontend` | The projection file and its closed validator contain it |
+| S10-CAP-INTEGRATED-LIVE-OPS-01-D011 | A fixed WP170 text and list limit allows one cohort sample per role, and operator state roots and omitted `--prior` receipts cannot be detected | RECORDED_LIMITATION | P3 | None here | Stated in the contract, section 9 |
+| S10-CAP-INTEGRATED-LIVE-OPS-01-D012 | Hosted CI has no pinned Hermes runtime, and the Windows host blocks one native replay library | RECORDED_PROFILE_LIMITATION | P2 | None here | R002 and R003 run on the approved Linux profile and skip elsewhere with the reason |
+
 ## S10-CAP-INTEGRATED-RESEARCH-QUAL-01 deferred items
 
 | ID | Issue | Status | Priority | Required closure | Evidence/containment |

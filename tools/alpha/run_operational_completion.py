@@ -471,6 +471,8 @@ def study(step: str, study_dir: Path, input_path: Path | None = None, economics:
     PS.require((root / "journal").is_dir(), "STUDY_NOT_FOUND")
     state, entries = _load_study(root)
     kind, at, protocol = STEPS[step], _now(), state["protocol"]
+    if step == "evaluate" and state["phase"] == "COMPLETE" and not (root / "study_receipt.json").exists():
+        return _finish(root, state, entries)  # a crash came after the last entry: only its two derived files are missing
     if step == "freeze":
         pass
     elif input_path is not None:
@@ -498,14 +500,20 @@ def study(step: str, study_dir: Path, input_path: Path | None = None, economics:
         body = _result(root, state, list(found.values()))
     state = PS.apply(state, kind, body, at)
     head = _append(root, entries, kind, body, at)
-    out = {"status": "STEP_RECORDED", "step": step, "entries": len(entries) + 1, "phase": state["phase"], "head_sha256": head}
     if kind == "RESULT":
-        final, planned = _study_receipt(state, head)
-        if planned is not None:
-            _seal(root / "proposal.json", planned)
-        _seal(root / "study_receipt.json", final)
-        out.update(result=body["evaluation"]["status"], blockers=body["evaluation"]["blockers"], proposal=planned is not None)
-    return out
+        return _finish(root, *_load_study(root))
+    return {"status": "STEP_RECORDED", "step": step, "entries": len(entries) + 1, "phase": state["phase"], "head_sha256": head}
+
+
+def _finish(root: Path, state: dict, entries: list) -> dict:
+    head, found = PS.digest(entries[-1]), state["result"]["evaluation"]
+    final, planned = _study_receipt(state, head)
+    (root / "proposal.json").unlink(missing_ok=True)  # without a receipt nothing referred to it
+    if planned is not None:
+        _seal(root / "proposal.json", planned)
+    _seal(root / "study_receipt.json", final)
+    return {"status": "STEP_RECORDED", "step": "evaluate", "entries": len(entries), "phase": state["phase"], "head_sha256": head,
+            "result": found["status"], "blockers": found["blockers"], "proposal": planned is not None}
 
 
 def _settlements(state: dict, captures: list[tuple]) -> dict:
