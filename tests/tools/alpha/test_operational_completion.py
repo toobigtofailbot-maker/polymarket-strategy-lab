@@ -103,6 +103,8 @@ def resolved_frame(found: dict, winner: int, **over) -> tuple:
 @contextmanager
 def terminal(text: str):
     """A real pseudo-terminal: the product has no test switch for the typed digest."""
+    if sys.platform != "linux":
+        pytest.skip("the approved capture runs only on Linux: its digest is typed at a terminal")
     import pty
     master, slave = pty.openpty()
     os.write(master, text.encode() + b"\n")
@@ -301,12 +303,12 @@ _COMPLETED: list = []
 def completed_study(tmp_path_factory) -> Study:
     """Built once per test process; every requirement node that needs a finished study reads the same one."""
     if not _COMPLETED:
-        _COMPLETED.append(_complete_study(tmp_path_factory))
+        with pytest.MonkeyPatch.context() as patch:  # undone also when the study skips half way
+            _COMPLETED.append(_complete_study(tmp_path_factory, patch))
     return _COMPLETED[0]
 
 
-def _complete_study(tmp_path_factory) -> Study:
-    patch = pytest.MonkeyPatch()
+def _complete_study(tmp_path_factory, patch) -> Study:
     world = World(tmp_path_factory.mktemp("passed").resolve(), patch)
     found = [market(i) for i in range(1, 224)]
     study, settled = Study(world, found), []
@@ -321,7 +323,6 @@ def _complete_study(tmp_path_factory) -> Study:
     study.step("release", captures=settled)
     study.result = study.step("evaluate", captures=settled)
     study.settled = settled
-    patch.undo()
     return study
 
 

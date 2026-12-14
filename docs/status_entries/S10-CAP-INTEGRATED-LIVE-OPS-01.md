@@ -96,7 +96,8 @@ Changed files (required == allowed):
 | R010 | tests/tools/alpha/test_operational_completion.py::test_operational_end_to_end_authority |
 
 R002, R003, R004, R006 and R007 need Linux and the approved Hermes pin to run to the end; without it they skip with the
-reason. The other nodes run on every Linux profile.
+reason. The other nodes run on every Linux profile. On Windows R009 checks the accounting on constructed
+receipts only.
 
 ## Open before real operation
 

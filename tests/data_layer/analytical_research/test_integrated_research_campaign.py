@@ -326,26 +326,43 @@ def test_gate_ledger_cannot_promote():
 # ------------------------------------------------------------------ S10-CAP-INTEGRATED-LIVE-OPS-01 R009
 
 
-def test_operational_36_capabilities_and_gates(tmp_path_factory, tmp_path, monkeypatch):
-    """Every original id and gate over real sealed study, learning, improvement and paper receipts, and the page that shows them."""
-    from src import operator_cockpit_agent_ops as AGENT_OPS
+def _linked(tmp_path_factory, tmp_path, monkeypatch) -> dict:
+    """Receipts sealed by the native producers. The approved capture needs a Linux terminal and a Linux file lock."""
     from tests.tools.alpha import test_operational_completion as OC
     from tests.tools.alpha import test_run_bot_improvement as A9T
     from tests.tools.alpha import test_run_learning_routing as LRT
-    from tests.tools.alpha import test_run_nine_role_coordination as B4T
     study, learning, learned = LRT.real_learning(tmp_path_factory, monkeypatch)
     improvement = tmp_path / "improvement"
     improved = A9T._real((study, learning, learned), A9T.packet(tmp_path / "engineering"), improvement)
     economics, limits = OC.bound(study, monkeypatch, 901)
-    paper = OC.OPS.cycle(economics, limits, tmp_path / "cycle")
+    return {"study": study, "improvement": improvement, "final": A9T._jread(study.dir / "study_receipt.json"),
+            "learned": A9T._jread(learning / "receipt.json"), "improved": A9T._jread(improvement / "receipt.json"),
+            "done": (improved, learned, OC.OPS.cycle(economics, limits, tmp_path / "cycle"))}
+
+
+def _constructed() -> dict:
+    """Other platforms may not skip here, so the same accounting checks read the smallest closed receipts instead."""
+    final = {"journal_head_sha256": "1" * 64, "evidence_origin": "CONTROLLED_FIXTURE"}
+    learned = {"receipt_id": "learningcohort:sha256:" + "2" * 64, "core": {"studies": [{"study_receipt_sha256": IC.sha_json(final)}]}}
+    improved = {"receipt_id": "improvement:sha256:" + "3" * 64, "core": {"learning": {"learning_receipt_id": learned["receipt_id"]}}}
+    ids = (improved["receipt_id"], learned["receipt_id"], "papercycle:sha256:" + "4" * 64)
+    return {"final": final, "learned": learned, "improved": improved,
+            "done": tuple({"receipt_id": i, "evidence_origin": "CONTROLLED_FIXTURE"} for i in ids)}
+
+
+def test_operational_36_capabilities_and_gates(tmp_path_factory, tmp_path, monkeypatch):
+    """Every original id and gate over real sealed study, learning, improvement and paper receipts, and the page that shows them."""
+    native = sys.platform == "linux"
+    made = _linked(tmp_path_factory, tmp_path, monkeypatch) if native else _constructed()
+    improved, learned, paper = made["done"]
+    final = made["final"]
     receipts = [{"kind": kind, "receipt_id": done["receipt_id"], "evidence_origin": done["evidence_origin"]}
                 for kind, done in (("IMPROVEMENT", improved), ("LEARNING", learned), ("PAPER", paper))]
-    final = A9T._jread(study.dir / "study_receipt.json")
     receipts.append({"kind": "STUDY", "receipt_id": "study:sha256:" + final["journal_head_sha256"], "evidence_origin": final["evidence_origin"]})
     rows = matrix()
     sealed = {"capabilities": IC.dispositions(rows, observed()), "gates": IC.gate_ledger(**facts())}
     sealed = json.loads(json.dumps(sealed, sort_keys=True))  # as a sealed receipt stores it
-    learned_receipt, improved_receipt = (A9T._jread(d / "receipt.json") for d in (learning, improvement))
+    learned_receipt, improved_receipt = made["learned"], made["improved"]
     chain = (IC.sha_json(final), learned_receipt, improved_receipt)
     IC.one_chain(*chain)
     IC.one_chain(None, None, improved_receipt)
@@ -380,6 +397,13 @@ def test_operational_36_capabilities_and_gates(tmp_path_factory, tmp_path, monke
     promoted = changed(sealed, "gates.SOURCE_RIGHTS.technical", "ACCEPTED")
     assert stop_code(IC.account, rows, promoted, receipts) == "EVIDENCE_PROMOTION_REFUSED"
 
+    if not native:
+        return  # the rest exports the native receipt folders, which only the Linux producers can seal
+    from src import operator_cockpit_agent_ops as AGENT_OPS
+    from tests.tools.alpha import test_operational_completion as OC
+    from tests.tools.alpha import test_run_bot_improvement as A9T
+    from tests.tools.alpha import test_run_nine_role_coordination as B4T
+    study, improvement = made["study"], made["improvement"]
     # the Control Center file made by the native export: receipt ids and times, mode, cost, blockers and the kill switch
     manifest, root, b4 = B4T._campaign(tmp_path / "b4", [(None, "B2", B4T.FAKE_B2, "SOURCE_REVIEW")])
     case = B4T._run(manifest, root, b4)
