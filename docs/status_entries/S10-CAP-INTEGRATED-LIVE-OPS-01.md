@@ -95,7 +95,8 @@ Changed files (required == allowed):
 | R009 | tests/data_layer/analytical_research/test_integrated_research_campaign.py::test_operational_36_capabilities_and_gates |
 | R010 | tests/tools/alpha/test_operational_completion.py::test_operational_end_to_end_authority |
 
-R002 and R003 need Linux and the approved Hermes pin. The other nodes run on every Linux profile.
+R002, R003, R004, R006 and R007 need Linux and the approved Hermes pin to run to the end; without it they skip with the
+reason. The other nodes run on every Linux profile.
 
 ## Open before real operation
 
