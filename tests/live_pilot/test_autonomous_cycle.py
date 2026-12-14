@@ -593,7 +593,7 @@ def test_every_candidate_qualified_once_is_allowed_and_a_duplicate_is_not(tmp_pa
     assert A.run(**s.args)['code'] == 'NATIVE_RESULT' and len(s.posts) == 1
 
 
-@pytest.mark.parametrize('when', ['edge_ended', 'forecast_ended', 'clock_back'])
+@pytest.mark.parametrize('when', ['edge_ended', 'forecast_ended', 'clock_back', 'before_binding'])
 def test_admission_uses_the_current_time_inside_the_lock(tmp_path, monkeypatch, when):
     s = live(tmp_path, monkeypatch)
     E = accept(monkeypatch, s, **(dict(valid_until_ns=X.AT+100*A.NS) if when == 'edge_ended' else {}))
@@ -607,7 +607,10 @@ def test_admission_uses_the_current_time_inside_the_lock(tmp_path, monkeypatch, 
     real, seen = E.require_native_edge, []
 
     def locked(version, intent, *, required=False):
-        now = {'edge_ended': X.AT+41*A.NS, 'forecast_ended': X.AT+30*A.NS, 'clock_back': intent.information_cutoff_ns-1}[when]
+        now = {'edge_ended': X.AT+41*A.NS, 'forecast_ended': X.AT+30*A.NS, 'clock_back': intent.information_cutoff_ns-1,
+               'before_binding': intent.information_cutoff_ns+1}[when]
+        if when == 'before_binding':  # fresh against the snapshot, yet earlier than the moment the plan was bound
+            E._PLAN.get()['bound_ns'] = now+1
         E._PLAN.get()['clock_ns'] = lambda: now
         seen.append(intent.information_cutoff_ns < X.AT+100*A.NS)
         return real(version, intent, required=required)

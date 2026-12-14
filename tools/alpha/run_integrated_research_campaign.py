@@ -589,7 +589,7 @@ def account(readiness_dir, scratch_dir, **receipts) -> dict:
 
 def _derive_account(scratch: Path) -> dict:
     """Each supplied receipt passes its own cold verifier first; only its kind, id and origin reach the accounting."""
-    inputs, OPS, studied, learned = scratch / "inputs", A9.OPS, None, None
+    inputs, OPS, studied, linked = scratch / "inputs", A9.OPS, None, {}
     _ok(verify(inputs / "readiness", kind="readiness"), "VERIFIED")
     sealed, found = _core(inputs / "readiness"), []
 
@@ -608,14 +608,9 @@ def _derive_account(scratch: Path) -> dict:
     for name, checked in (("learning", B5A.verify_real), ("improvement", A9.verify_real), ("paper", OPS.verify)):
         if (inputs / name).exists():
             IC._require(_ok(checked(inputs / name), "VERIFIED").get("kind", name) in (name, "cycle"), "RECEIPT_KIND_INVALID")
-            receipt = _core(inputs / name)
-            core = receipt["core"]
-            if name == "learning":
-                learned = receipt["receipt_id"]
-                IC._require(studied is None or studied in [s["study_receipt_sha256"] for s in core["studies"]], "RECEIPTS_NOT_ONE_CHAIN")
-            if name == "improvement":
-                IC._require(learned is None or learned == core["learning"]["learning_receipt_id"], "RECEIPTS_NOT_ONE_CHAIN")
-            link(name.upper(), receipt["receipt_id"], core["evidence_origin"])
+            receipt = linked[name] = _core(inputs / name)
+            link(name.upper(), receipt["receipt_id"], receipt["core"]["evidence_origin"])
+    IC.one_chain(studied, linked.get("learning"), linked.get("improvement"))
     return {"schema_id": SCHEMA["account"], "wp_id": IC.LIVE_OPS_WP_ID, "code_identity": code_identity(), "authority": IC.AUTHORITY,
             "readiness_receipt_id": sealed["receipt_id"], "receipts": found, **IC.account(_matrix(), sealed["core"], found)}
 

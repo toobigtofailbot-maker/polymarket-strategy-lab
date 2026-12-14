@@ -689,6 +689,14 @@ REAL_LANES = {
     "IMPROVEMENT": ((), ("LEARNING_AND_IMPROVEMENT",)), "PAPER": ((), ("RISK_OMS_RECONCILIATION",))}
 
 
+def one_chain(study_sha256: str | None, learning: dict | None, improvement: dict | None) -> None:
+    """Receipts that are counted together must have read each other, not only share an origin."""
+    _require(None in (study_sha256, learning) or study_sha256 in [s["study_receipt_sha256"] for s in learning["core"]["studies"]],
+             "RECEIPTS_NOT_ONE_CHAIN")
+    _require(None in (learning, improvement) or improvement["core"]["learning"]["learning_receipt_id"] == learning["receipt_id"],
+             "RECEIPTS_NOT_ONE_CHAIN")
+
+
 def account(matrix: list, historical: dict, receipts: list) -> dict:
     """Every original id and gate with five separate answers. A fixture can never fill the real-evidence field.
 
@@ -696,7 +704,8 @@ def account(matrix: list, historical: dict, receipts: list) -> dict:
     {kind, receipt_id, evidence_origin}. Nothing here can accept anything: both acceptance fields are constants."""
     rows, gates = historical["capabilities"]["rows"], historical["gates"]
     _require([r["capability_id"] for r in rows] == [m["capability_id"] for m in matrix] and len(rows) == 36
-             and {r["capability_id"] for r in rows} == set(SIDE27) == set(BASELINE) and tuple(gates) == GATES, "CAPABILITY_ID_SET_INVALID")
+             and {r["capability_id"] for r in rows} == set(SIDE27) == set(BASELINE) and set(gates) == set(GATES), "CAPABILITY_ID_SET_INVALID")
+    gates = {g: gates[g] for g in GATES}  # a sealed receipt stores its keys sorted
     decide(gates, rows, [])  # the native promotion checks on the sealed rows and gates
     _require(all(type(r) is dict and set(r) == {"kind", "receipt_id", "evidence_origin"} and r["kind"] in REAL_LANES
                  and _text(r["receipt_id"]) for r in receipts) and len({r["kind"] for r in receipts}) == len(receipts), "REAL_RECEIPTS_INVALID")

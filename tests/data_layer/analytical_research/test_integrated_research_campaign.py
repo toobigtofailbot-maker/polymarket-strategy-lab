@@ -5,6 +5,7 @@ import copy
 import csv
 import hashlib
 import io
+import json
 from pathlib import Path
 import sys
 
@@ -343,6 +344,13 @@ def test_operational_36_capabilities_and_gates(tmp_path_factory, tmp_path, monke
     receipts.append({"kind": "STUDY", "receipt_id": "study:sha256:" + final["journal_head_sha256"], "evidence_origin": final["evidence_origin"]})
     rows = matrix()
     sealed = {"capabilities": IC.dispositions(rows, observed()), "gates": IC.gate_ledger(**facts())}
+    sealed = json.loads(json.dumps(sealed, sort_keys=True))  # as a sealed receipt stores it
+    learned_receipt, improved_receipt = (A9T._jread(d / "receipt.json") for d in (learning, improvement))
+    chain = (IC.sha_json(final), learned_receipt, improved_receipt)
+    IC.one_chain(*chain)
+    IC.one_chain(None, None, improved_receipt)
+    for foreign in (("0" * 64, *chain[1:]), (*chain[:2], changed(improved_receipt, "core.learning.learning_receipt_id", "another"))):
+        assert stop_code(IC.one_chain, *foreign) == "RECEIPTS_NOT_ONE_CHAIN"
     table = IC.account(rows, sealed, receipts)
     by_id = {r["capability_id"]: r for r in table["rows"]}
     assert len(by_id) == 36 and set(by_id) == set(IC.BASELINE) and tuple(table["gates"]) == IC.GATES

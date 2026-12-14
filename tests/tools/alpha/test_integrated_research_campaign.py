@@ -835,6 +835,7 @@ def test_operational_real_research_handoff(tmp_path, monkeypatch, request, speci
     optional = dict.fromkeys(("study", "learning", "improvement", "paper"))
     asked = dict(readiness=tmp_path / "ready", research=tmp_path / "full", **optional)
     counted = _cli("account", scratch_dir=tmp_path / "account", **asked)
+    assert counted["status"] == "RUN_COMPLETE", counted
     assert (counted["status"], counted["full_system_state"], counted["real_evidence"], counted["accepted"]) == ("RUN_COMPLETE", "INTEGRATION_INCOMPLETE", 0, 0), counted
     table = {r["capability_id"]: r for r in _core(tmp_path / "account")["rows"]}
     assert table["R3-05"]["technical_receipts"] == [_jread(tmp_path / "full" / "receipt.json")["receipt_id"]]
