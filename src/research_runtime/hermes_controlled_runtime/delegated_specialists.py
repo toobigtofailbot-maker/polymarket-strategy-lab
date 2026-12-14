@@ -45,6 +45,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 
 WP_ID = "S10-HERMES-DELEGATED-SPECIALISTS-01"
 REQUEST_SCHEMA = "s10-hermes-delegated-request-v1"
@@ -169,6 +170,63 @@ def _lf_sha(path: Path) -> str | None:
         return _sha(path.read_bytes().replace(b"\r\n", b"\n"))
     except OSError:
         return None
+
+
+# Closed and immutable: the plan binds it through task_sha256, policy_id, roles and worker_sha256.
+# id -> (both roles, both instructions, both exact output key sets). Every id a role may name is supplied in its context.
+_ESTIMATE = (' Return one JSON object with exactly these keys: "claims" (1 to 8, as described below, each quoting an admitted '
+             'source word for word), "p_yes", "p_low", "p_high" (decimal text strictly between "0" and "1", p_low <= p_yes <= '
+             'p_high, the range you would defend). Do not use or guess a market price.')
+ROLE_CONTRACTS = types.MappingProxyType({
+    "role-output-p1-v1": (("SCOUT", "RESEARCHER"), (
+        'Order the supplied markets by how much careful research could change an informed estimate. Weigh ambiguous rules, fresh '
+        'evidence and time left. Return one JSON object with exactly "ranking" (every SCOUT id once, best first) and "why" '
+        '(at most 400 characters).',
+        'Extract what the admitted sources really say about the question, for and against, and name contradictions. Return one '
+        'JSON object with exactly "claims" (1 to 8, as described below, each quoting an admitted source word for word) and '
+        '"contradictions" (pairs of your own claim_id values, or []).'),
+        (("ranking", "why"), ("claims", "contradictions"))),
+    "role-output-p2-v1": (("FORECASTER", "FALSIFIER"), (
+        'Estimate the probability that the market resolves YES under its exact rule. Start from a base rate, then adjust for the '
+        'admitted evidence.' + _ESTIMATE,
+        'Work alone against the most natural answer: find the strongest admitted reasons and rule details that make it wrong, '
+        'then give your own probability of YES.' + _ESTIMATE),
+        (("claims", "p_high", "p_low", "p_yes"), ("claims", "p_high", "p_low", "p_yes"))),
+    "role-output-p3-v1": (("RELATIONS", "WALLET"), (
+        'Propose logical relations between supplied markets that their rules would force, never mere correlation. Return one JSON '
+        'object with exactly "relations" (0 to 8 objects with "left", "right" (RELATIONS ids), "kind" (IMPLIES, EXCLUDES or '
+        'EQUIVALENT) and "why").',
+        'Judge whether the supplied wallet facts show a skill that another trader could copy after delay, spread and fees. Return '
+        'one JSON object with exactly "reading" (COPYABLE_HYPOTHESIS, NOT_COPYABLE or INSUFFICIENT), "fact_ids" (WALLET ids that '
+        'decide it) and "why".'),
+        (("relations",), ("fact_ids", "reading", "why"))),
+    "role-output-p4-v1": (("EXECUTION", "LEARNING"), (
+        'Read the supplied execution facts of one decision and say what most threatens a real fill at that price. Never restate '
+        'or correct a number. Return one JSON object with exactly "notes" (1 to 6 objects with "fact_ids" (EXECUTION ids) and '
+        '"text").',
+        'Explain the supplied scored cases: what kind of mistake, or only chance, fits them best. Return one JSON object with '
+        'exactly "diagnoses" (1 to 6 objects with "case_ids" (LEARNING ids), "cause" (EVIDENCE, RULE_READING, CALIBRATION, '
+        'TIMING, COST or CHANCE) and "text").'),
+        (("notes",), ("diagnoses",))),
+    "role-output-p5-v1": (("IMPROVEMENT", "IMPROVEMENT_REVIEWER"), (
+        'Name the one most likely shared cause behind the supplied failed items and the smallest check that would prove it. Return '
+        'one JSON object with exactly "finding", "check" and "evidence_ids" (IMPROVEMENT ids).',
+        'Independently look for a reason to change nothing yet: thin evidence, a wrong cause or a risky fix. Return one JSON '
+        'object with exactly "verdict" (NO_OBJECTION, BLOCKER or NO_CHANGE), "reason" and "evidence_ids" (IMPROVEMENT_REVIEWER '
+        'ids).'),
+        (("check", "evidence_ids", "finding"), ("evidence_ids", "reason", "verdict")))})
+
+
+def task_contract(tasks: list) -> tuple[str | None, tuple[str, str]]:
+    """(contract id or None for the historical claims lane, both roles) from the exact hash-bound goals, or refuse."""
+    found = [re.fullmatch(r"\[W01-TASK-[01]-[0-9a-f]+\] ([A-Z_]+): (?:\[(role-output-p[1-5]-v1)\] )?.*", t["goal"], re.S)
+             for t in tasks]
+    if len(found) != 2 or None in found or found[0][2] != found[1][2]:
+        raise DelegationRefusal("ROLE_CONTRACT_INVALID")
+    contract, roles = found[0][2], (found[0][1], found[1][1])
+    if roles != (ROLE_BY_INDEX if contract is None else ROLE_CONTRACTS[contract][0]):
+        raise DelegationRefusal("ROLE_CONTRACT_INVALID")
+    return contract, roles
 
 
 def task_marker(index: int, nonce: str) -> str:
@@ -582,7 +640,7 @@ class _WireBoundary:
         if entry.get("status") != "completed" or index not in self.sent or not isinstance(entry.get("summary"), str):
             return
         request_sha, response_sha = self.sent[index]
-        body = {"schema_id": self.commitment_schema, "task_index": index, "role": ROLE_BY_INDEX[index],
+        body = {"schema_id": self.commitment_schema, "task_index": index, "role": task_contract(self.tasks)[1][index],
                 "session_id": getattr(child, "session_id", None), "subagent_id": getattr(child, "_subagent_id", None),
                 "plan_sha256": self.log["plan_sha256"], "request_sha256": request_sha, "response_sha256": response_sha,
                 **self.identity(index), "summary_sha256": _sha(entry["summary"].encode("utf-8"))}
@@ -632,12 +690,15 @@ class _CustodyBoundary(_ProviderBoundary):
 
     def __init__(self, request: dict, witness: dict, lock: threading.Lock, custody):
         super().__init__(request, witness, lock)
+        self.policy_id = request["policy_id"]
         self.custody, self.started, self.mode_expected = custody, custody.started, custody.mode
         self.commitment_schema, self.failed = CUSTODY_COMMITMENT_SCHEMA, False
         self.answers: dict[int, dict] = {}
 
     def plan_binds_tasks(self, plan: dict) -> bool:
-        return plan["task_sha256"] == [_sha(_canonical(t)) for t in self.tasks] and \
+        contract, roles = task_contract(self.tasks)
+        return plan["task_sha256"] == [_sha(_canonical(t)) for t in self.tasks] and plan["roles"] == list(roles) and \
+            plan["policy_id"] == self.policy_id and \
             self.log["plan_sha256"] == self.custody.plan_sha256
 
     def identity(self, index: int) -> dict:
@@ -1157,7 +1218,7 @@ def _child_body(policy, request: dict, raw: dict) -> dict:
     children = []
     for run in sorted(raw["runs"], key=lambda r: r["task_index"]):
         build = builds[run["task_index"]]
-        children.append({"task_index": run["task_index"], "role": ROLE_BY_INDEX[run["task_index"]],
+        children.append({"task_index": run["task_index"], "role": task_contract(request["tasks"])[1][run["task_index"]],
                          "session_id": build["session_id"], "parent_session_id": build["parent_session_id"],
                          "subagent_id": build["subagent_id"], "depth": build["depth"],
                          "delegate_role": build["delegate_role"], "effective_tools": build["valid_tools"],
@@ -1249,9 +1310,10 @@ def wire_profile_status(pin_root: object) -> str:
     return "PROFILE_MATCH"
 
 
-def wire_tasks(goals: tuple[str, str], context: str, nonce: str) -> list[dict]:
+def wire_tasks(goals: tuple[str, str], context: str, nonce: str, contract: str | None = None) -> list[dict]:
     """The tasks ``prepare_request`` builds for this nonce when both roles get the identical evidence context."""
-    return [{"goal": f"{task_marker(i, nonce)} {ROLE_BY_INDEX[i]}: {goals[i]}", "context": context} for i in (0, 1)]
+    roles, tag = (ROLE_BY_INDEX, "") if contract is None else (ROLE_CONTRACTS[contract][0], f"[{contract}] ")
+    return [{"goal": f"{task_marker(i, nonce)} {roles[i]}: {tag}{goals[i]}", "context": context} for i in (0, 1)]
 
 
 def wire_plan(policy, *, request_id: str, source_binding_sha256: str, scope: dict, tasks: list, nonce: str,
@@ -1454,7 +1516,7 @@ def wire_witness_refusal(policy, body: dict, section: dict, children: list, sour
             or not all(type(x) is float and 0 <= x <= lane["deadline"] for x in wire["latency_seconds"]):
         return "WIRE_WITNESS_EVIDENCE_MISMATCH"
     parent = body["parent_session_id"]
-    expected = [dict(child, task_index=i, role=ROLE_BY_INDEX[i], parent_session_id=parent, depth=1, delegate_role="leaf",
+    expected = [dict(child, task_index=i, role=section["roles"][i]["role"], parent_session_id=parent, depth=1, delegate_role="leaf",
                      effective_tools=list(policy.child_tools), status="completed", api_calls=1,
                      tokens=_role_usage(section["roles"][i]), cost="UNKNOWN") for i, child in enumerate(children)]
     if type(parent) is not str or not parent or parent in {c["session_id"] for c in children} \
@@ -1633,14 +1695,14 @@ def _role_evidence(data: dict, tasks: list, nonce: str, answer, *, refusal, outp
             raise DelegationRefusal(code)
         summary, identity, facts = answer(i, response)
         committed = _strict_loads(data[f"commitment-{i}.json"])
-        expected = {"schema_id": schema, "task_index": i, "role": ROLE_BY_INDEX[i],
+        expected = {"schema_id": schema, "task_index": i, "role": task_contract(tasks)[1][i],
                     "session_id": committed["session_id"], "subagent_id": committed["subagent_id"],
                     "plan_sha256": _sha(data["plan.json"]), "request_sha256": _sha(request),
                     "response_sha256": _sha(response), **identity, "summary_sha256": _sha(summary.encode("utf-8"))}
         if data[f"commitment-{i}.json"] != _canonical(expected) \
                 or not all(type(expected[k]) is str and expected[k] for k in ("session_id", "subagent_id")):
             raise DelegationRefusal("WIRE_COMMITMENT_MISMATCH")
-        roles.append({"task_index": i, "role": ROLE_BY_INDEX[i], "request_sha256": _sha(request),
+        roles.append({"task_index": i, "role": task_contract(tasks)[1][i], "request_sha256": _sha(request),
                       "request_bytes": len(request), "response_sha256": _sha(response),
                       "commitment_sha256": _sha(data[f"commitment-{i}.json"]), **identity, **facts})
         children.append({"session_id": expected["session_id"], "subagent_id": expected["subagent_id"],
@@ -1786,15 +1848,30 @@ class CustodySpecialistsPolicy(ProviderSpecialistsPolicy):
     """The W14B provider policy with a custody transport mode and the C9 bounds in its identity."""
 
     transport: str = CUSTODY_REAL
+    contract: str | None = None
 
     def __post_init__(self) -> None:
         super().__post_init__()
+        if self.contract is not None and self.contract not in ROLE_CONTRACTS:
+            raise TypeError("ROLE_CONTRACT_REQUIRED")
         if self.transport not in CUSTODY_LANES:
             raise TypeError("CUSTODY_MODE_REQUIRED")
 
     @property
     def policy_id(self) -> str:
-        return PROVIDER_POLICY_PREFIX + _sha(_canonical({"provider_policy_id": super().policy_id, "bounds": CUSTODY_BOUNDS}))
+        bound = {} if self.contract is None else {"role_contract": [self.contract, *ROLE_CONTRACTS[self.contract][0]]}
+        return PROVIDER_POLICY_PREFIX + _sha(_canonical(
+            {"provider_policy_id": super().policy_id, "bounds": CUSTODY_BOUNDS, **bound}))
+
+
+def plan_contract_refusal(policy, plan: dict, tasks: list) -> str | None:
+    """Host check before any custody child: plan roles, policy and both exact tasks name one role contract."""
+    try:
+        contract, roles = task_contract(tasks)
+    except DelegationRefusal as refusal:
+        return refusal.code
+    return None if (contract, list(roles), policy.policy_id, [_sha(_canonical(t)) for t in tasks]) == (
+        policy.contract, plan["roles"], plan["policy_id"], plan["task_sha256"]) else "ROLE_CONTRACT_INVALID"
 
 
 def custody_evidence(policy, evidence_dir: Path, *, plan_bytes: bytes, tasks: list) -> tuple[dict, list[dict]]:

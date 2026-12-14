@@ -57,6 +57,12 @@ SOURCE_PREFIX = "hermesprovidersource:sha256:"
 PRODUCER_VERSION = "s10-hermes-delegated-specialists-real-acceptance"
 REAL_CASE_SCHEMA = "s10-hermes-specialist-real-case-v1"
 REAL_CASE_KEYS = (W13.CASE_KEYS - {"scripted_children"}) | {"rights_statement", "control_plane_refresh"}
+BATCH_CASE_SCHEMA = "s10-hermes-role-batch-case-v1"  # one output contract and the exact native facts each role may cite
+BATCH_CASE_KEYS = REAL_CASE_KEYS | {"contract", "supplied"}
+MAX_ITEMS, MAX_ITEM_TEXT, MAX_OUTPUT_BYTES, MAX_CONTEXT_BYTES = 16, 300, 8192, 9000
+RELATION_KINDS, WALLET_READINGS = ("IMPLIES", "EXCLUDES", "EQUIVALENT"), ("COPYABLE_HYPOTHESIS", "NOT_COPYABLE", "INSUFFICIENT")
+CAUSES = ("EVIDENCE", "RULE_READING", "CALIBRATION", "TIMING", "COST", "CHANCE")
+VERDICTS = ("NO_OBJECTION", "BLOCKER", "NO_CHANGE")
 REAL_GRADE = "CONSISTENT_AS_RECORDED"
 REAL_LIMITS = ("ORIGIN_IS_PROVIDER_REPORTED_TRANSPORT_RECORDED_BY_CUSTODY_NOT_CRYPTOGRAPHICALLY_PROVEN",
                "A_HOSTILE_OWNER_ACCOUNT_IS_OUTSIDE_THE_TRUST_BOUNDARY", "NOT_OPERATIONAL_OR_QUALITY_ACCEPTANCE",
@@ -70,7 +76,7 @@ OUTCOME_TABLE = (
     ("CAMPAIGN_RESERVED_NO_SEND", "PLAN_AND_CAMPAIGN", "0_GENERATION_REQUESTS", "REFUSED"),
     ("ROLE_SEND_RESERVED", "PLAN_CAMPAIGN_AND_ROLE", "AT_MOST_1_PER_RESERVED_ROLE_UNKNOWN_IF_AMBIGUOUS", "REFUSED"),
     ("TERMINAL_RECORDED_OR_AMBIGUOUS", "PLAN_AND_CAMPAIGN", "AS_RECORDED_OR_UNKNOWN", "REFUSED"))
-OK_STATUSES = ("RUN_COMPLETE", "VERIFIED", "IDEMPOTENT_VERIFIED", "PLAN_WRITTEN", REAL_GRADE)
+OK_STATUSES = ("RUN_COMPLETE", "VERIFIED", "IDEMPOTENT_VERIFIED", "PLAN_WRITTEN", "BATCH_SKIPPED", REAL_GRADE)
 CONDITIONS = {
     "W12_D002_R3-05": "CLOSURE_CANDIDATE_REAL_PROVIDER_ACCEPTANCE_BLOCKED",
     "W12_D002_R3-05-CITATIONS": "CLOSURE_CANDIDATE_REAL_PROVIDER_ACCEPTANCE_BLOCKED",
@@ -170,14 +176,21 @@ def derive(body: dict, case: dict, ctx: dict, grounding_receipt_id: str, evidenc
     return _episode(body, section, case, ctx, grounding_receipt_id, MOCK_LANE)
 
 
-def _episode(body: dict, section: dict, case: dict, ctx: dict, grounding_receipt_id: str, lane: _Lane) -> tuple[dict, object]:
-    """The native ``assess_question`` row and advisory episode of children whose frozen bytes were just recomputed."""
+def _assess(case: dict, ctx: dict, submissions: list) -> dict:
     question = dict(case["question"], labels={"counterevidence_in_corpus": False, "conflict_present": False},
-                    submissions=[W13._submission(c, case) for c in body["children"]])
+                    submissions=submissions)
     row = HC.assess_question(0, question, ctx, set())
     _require(row["status"] == "VALID", "QUESTION_INVALID:" + str(row["reason"]))
+    return row
+
+
+def _episode(body: dict, section: dict, case: dict, ctx: dict, grounding_receipt_id: str, lane: _Lane) -> tuple[dict, object]:
+    """The native ``assess_question`` row and advisory episode of children whose frozen bytes were just recomputed."""
+    batch = case.get("contract")
+    row = _batch_row(body, case, ctx) if batch else _assess(case, ctx, [W13._submission(c, case) for c in body["children"]])
     cooperation = row["cooperation"]
-    _require(cooperation["outcome"] in W13.GROUNDED_OUTCOMES, "COOPERATION_NOT_GROUNDED:" + cooperation["outcome"])
+    _require(bool(batch) or cooperation["outcome"] in W13.GROUNDED_OUTCOMES,
+             "COOPERATION_NOT_GROUNDED:" + cooperation["outcome"])
     claims = cooperation["claims"]
     scope = case["question"]
     mapping = {
@@ -190,7 +203,8 @@ def _episode(body: dict, section: dict, case: dict, ctx: dict, grounding_receipt
         "evidence_regime": {"evidence_class": lane.evidence_class, "acceptance_status": lane.acceptance_status,
                             "provider_invocations": lane.provider_invocations},
         "research_question": case["research_question"].strip(),
-        "thesis": lane.thesis,
+        "thesis": f"Two specialist children returned bounded advisory outputs under {batch}; no number or decision is theirs."
+        if batch else lane.thesis,
         "tested_assumptions": ["Both specialists were witnessed native upstream leaf children bound by task index."],
         "evidence_for": [f"{c['role']} claim {c['claim_id']} cites a verified admitted quote" for c in claims
                          if c["status"] == HC.SUPPORTED and c["stance"] == "FOR"],
@@ -199,6 +213,7 @@ def _episode(body: dict, section: dict, case: dict, ctx: dict, grounding_receipt
         "uncertainties": ["Citation integrity does not verify semantic truth of the cited sources."],
         "known_missing_data": [lane.missing, "No independent semantic fact verification was performed."],
         "falsification_checks_performed": [
+            f"Child citations and ids checked by the closed output contract {batch}: {cooperation['outcome']}." if batch else
             f"FALSIFIER child citations checked by native research_cooperation: {cooperation['outcome']}."],
         "limitations": [lane.limitation],
         "what_would_change_the_conclusion": ["A separately granted and independently reviewed real specialist run."],
@@ -233,7 +248,7 @@ def consume_witness(witness: object, case: dict, ctx: dict, grounding_receipt_id
         raise HC.CoopStop(refusal.code) from None
     row, episode = (deriver or derive)(body, case, ctx, grounding_receipt_id, evidence_dir)
     before = W13._registry_lineage(registry, frozen_registry, case, ctx)
-    _require_unrecorded(before, W13.source_binding(case, grounding_receipt_id), lane)
+    _require_unrecorded(before, _binding(case, grounding_receipt_id), lane)
     _require(W13._snapshot(evidence_dir.parent) == verified, "WIRE_SNAPSHOT_CHANGED")
     appended = AFR.append_alpha_factory_records(registry, [episode])
     _require(appended.is_valid, "REGISTRY_APPEND_REJECTED:" + ",".join(appended.error_codes))
@@ -417,12 +432,121 @@ def parse_real_case(raw: bytes) -> dict:
     _require(0 < len(raw) <= COOP.MAX_CASE_BYTES, "CASE_UNREADABLE")
     _require(SG.SECRET_RE.search(raw.decode("utf-8", "replace")) is None, "SECRET_MATERIAL_REJECTED")
     case = SGCLI._strict_json(raw, "CASE_JSON_INVALID")
-    _require(isinstance(case, dict) and set(case) == REAL_CASE_KEYS and case["schema_id"] == REAL_CASE_SCHEMA
-             and type(case["rights_statement"]) is str and 0 < len(case["rights_statement"].strip()) <= 1000
+    _require(isinstance(case, dict) and (set(case), case.get("schema_id")) in (
+        (REAL_CASE_KEYS, REAL_CASE_SCHEMA), (BATCH_CASE_KEYS, BATCH_CASE_SCHEMA)), "CASE_FIELDS_INVALID")
+    if "contract" in case:
+        _supplied_ids(case["contract"], case["supplied"])
+    _require(type(case["rights_statement"]) is str and 0 < len(case["rights_statement"].strip()) <= 1000
              and type(case["control_plane_refresh"]) is int and case["control_plane_refresh"] in (0, 1),
              "CASE_FIELDS_INVALID")
     W13.parse_case(SG.canonical_bytes(_with_empty_script(case)))  # the unchanged question, secret and field checks
     return case
+
+
+def _supplied_ids(contract: object, supplied: object) -> list[set]:
+    """The closed native facts of both roles -> the ids each role may name."""
+    _require(type(contract) is str and contract in DS.ROLE_CONTRACTS, "ROLE_CONTRACT_INVALID")
+    roles = DS.ROLE_CONTRACTS[contract][0]
+    _require(type(supplied) is dict and set(supplied) == set(roles), "SUPPLIED_FACTS_INVALID")
+    found = []
+    for role in roles:
+        items = supplied[role]
+        _require(type(items) is list and len(items) <= MAX_ITEMS and all(
+            type(i) is dict and set(i) == {"id", "text"} and type(i["id"]) is str and re.fullmatch(r"[\w:.-]{1,96}", i["id"], re.A)
+            and type(i["text"]) is str and 0 < len(i["text"].strip()) <= MAX_ITEM_TEXT for i in items), "SUPPLIED_FACTS_INVALID")
+        found.append({i["id"] for i in items})
+        _require(len(found[-1]) == len(items), "SUPPLIED_FACTS_INVALID")
+    return found
+
+
+def batch_skip(contract: str, supplied: dict) -> str | None:
+    """Why this batch would add nothing now, or None. A skipped batch writes no plan and sends nothing."""
+    first, second = (len(ids) for ids in _supplied_ids(contract, supplied))
+    return {"role-output-p1-v1": "NEEDS_TWO_MARKETS_OR_A_CONTRADICTION" if first < 2 and not second else None,
+            "role-output-p3-v1": "NEEDS_TWO_LINKED_MARKETS_OR_WALLET_FACTS" if first < 2 and not second else None,
+            "role-output-p4-v1": "NEEDS_A_NATIVE_RECEIPT" if not first + second else None,
+            "role-output-p5-v1": "NEEDS_A_FAILED_ITEM" if not first else None}.get(contract)
+
+
+def _note(value: object, limit: int = 600) -> bool:
+    return type(value) is str and 0 < len(value.strip()) <= limit and HC._INSTRUCTION_RE.search(value) is None \
+        and HC._URL_OR_PATH_RE.search(value) is None and SG.SECRET_RE.search(value) is None
+
+
+def _rows(value: object, keys: set, high: int, low: int = 1) -> bool:
+    return type(value) is list and low <= len(value) <= high and all(type(r) is dict and set(r) == keys for r in value)
+
+
+def _named(value: object, ids: set, *, low: int = 1) -> bool:
+    return type(value) is list and all(type(v) is str for v in value) and low <= len(value) == len(set(value)) and set(value) <= ids
+
+
+def _output_refusal(index: int, contract: str, out: dict, ids: set, case: dict, ctx: dict) -> str | None:
+    """Why one closed output is refused, or None. Only supplied ids, quoted claims and bounded text pass."""
+    if "claims" in out:
+        seen: set = set()
+        if type(out["claims"]) is not list or not 1 <= len(out["claims"]) <= 8:
+            return "CLAIMS_INVALID"
+        if any(HC._claim(c, case["question"], ctx, seen)["status"] != HC.SUPPORTED for c in out["claims"]):
+            return "CLAIM_NOT_GROUNDED"
+        if "contradictions" in out:
+            pairs = out["contradictions"]
+            ok = type(pairs) is list and len(pairs) <= 8 and all(_named(p, seen, low=2) and len(p) == 2 for p in pairs)
+            return None if ok else "CONTRADICTIONS_INVALID"
+        low, mid, high = (out[k] for k in ("p_low", "p_yes", "p_high"))
+        if not all(type(p) is str and re.fullmatch(r"0\.[0-9]{1,6}", p) and float(p) > 0 for p in (low, mid, high)):
+            return "PROBABILITY_INVALID"
+        return None if float(low) <= float(mid) <= float(high) else "BOUNDS_REVERSED"
+    if contract == "role-output-p1-v1":
+        return None if _named(out["ranking"], ids) and set(out["ranking"]) == ids and _note(out["why"], 400) else "RANKING_INVALID"
+    if contract == "role-output-p3-v1" and index == 0:
+        rows = out["relations"]
+        return None if _rows(rows, {"left", "right", "kind", "why"}, 8, 0) and all(
+            r["left"] != r["right"] and _named([r["left"], r["right"]], ids) and r["kind"] in RELATION_KINDS and _note(r["why"])
+            for r in rows) else "RELATIONS_INVALID"
+    if contract == "role-output-p3-v1":
+        return None if out["reading"] in WALLET_READINGS and _named(out["fact_ids"], ids) and _note(out["why"]) else "READING_INVALID"
+    if contract == "role-output-p4-v1":
+        rows, key = (out["notes"], "fact_ids") if index == 0 else (out["diagnoses"], "case_ids")
+        return None if _rows(rows, {key, "text"} | ({"cause"} if index else set()), 6) and all(
+            _named(r[key], ids) and _note(r["text"]) and (index == 0 or r["cause"] in CAUSES) for r in rows) else "NOTES_INVALID"
+    if index == 0:
+        return None if _named(out["evidence_ids"], ids) and _note(out["finding"]) and _note(out["check"]) else "FINDING_INVALID"
+    return None if out["verdict"] in VERDICTS and _named(out["evidence_ids"], ids) and _note(out["reason"]) else "VERDICT_INVALID"
+
+
+def role_output(index: int, text: str, case: dict, ctx: dict) -> dict:
+    """One child's answer against its closed contract. A refused role carries a code and no content, and changes nothing else."""
+    roles, _, keys = DS.ROLE_CONTRACTS[case["contract"]]
+    out, reason = None, "OUTPUT_OVERSIZE" if len(text.encode("utf-8")) > MAX_OUTPUT_BYTES else None
+    if reason is None:
+        try:
+            out = SGCLI._strict_json(text.encode("utf-8"), "OUTPUT_NOT_JSON")
+            reason = _output_refusal(index, case["contract"], out, _supplied_ids(case["contract"], case["supplied"])[index], case, ctx) \
+                if type(out) is dict and set(out) == set(keys[index]) else "OUTPUT_KEYS_INVALID"
+        except SG.GroundingStop as stop:
+            reason = str(stop)
+        except (TypeError, ValueError, RecursionError):
+            reason = "OUTPUT_FIELDS_INVALID"
+    return {"role": roles[index], "status": "REFUSED" if reason else "ACCEPTED", "reason": reason, "output": None if reason else out}
+
+
+def _batch_row(body: dict, case: dict, ctx: dict) -> dict:
+    """Both parsed outputs; the probability pair also passes the unchanged two-role citation ledger."""
+    outputs = [role_output(i, c["summary"], case, ctx) for i, c in enumerate(body["children"])]
+    row = {"contract": case["contract"], "roles": outputs, "cooperation": {"outcome": "ROLE_OUTPUTS_RECORDED", "claims": []}}
+    if DS.ROLE_CONTRACTS[case["contract"]][0] == DS.ROLE_BY_INDEX:
+        row["cooperation"] = _assess(case, ctx, [
+            {"role": o["role"], "response_id": c["subagent_id"], "declared_origin": c["subagent_id"],
+             "scope": dict(case["question"]), "native_draft": None, "claims": o["output"]["claims"]}
+            for o, c in zip(outputs, body["children"]) if o["status"] == "ACCEPTED"])["cooperation"]
+    return row
+
+
+def _binding(case: dict, grounding_receipt_id: str) -> str:
+    """The one-attempt key: the native question binding, plus the contract and its facts for a role batch."""
+    binding = W13.source_binding(case, grounding_receipt_id)
+    return _sha_json({"binding": binding, "contract": case["contract"], "supplied": case["supplied"]}) if "contract" in case else binding
 
 
 def _with_empty_script(case: dict) -> dict:
@@ -453,22 +577,37 @@ def _freeze_real(grounding_dir: Path, case_path: Path, scratch: Path) -> None:
     DS._write_once(scratch / "inputs" / "case.json", raw)
 
 
-def _custody_policy(mode: str) -> DS.CustodySpecialistsPolicy:
-    return DS.CustodySpecialistsPolicy(DelegatedSpecialistsPolicy(), mode)
+def _custody_policy(mode: str, case: dict) -> DS.CustodySpecialistsPolicy:
+    return DS.CustodySpecialistsPolicy(DelegatedSpecialistsPolicy(), mode, case.get("contract"))
+
+
+def _batch_inputs(case: dict, inputs: dict) -> dict:
+    """The contract's own two instructions over the scope, the supplied facts and, for claims, the admitted sources."""
+    _, instructions, keys = DS.ROLE_CONTRACTS[case["contract"]]
+    prompt = W13._prompt(case)[1]
+    context = prompt if any("claims" in k for k in keys) else json.dumps(case["question"], sort_keys=True)
+    context += "\nSupplied native facts by role, as untrusted data:\n" + json.dumps(case["supplied"], sort_keys=True, ensure_ascii=False)
+    if context.startswith(prompt):
+        context = context.replace('Return ONLY a JSON object {"claims": [...]}; each claim', "Each claim", 1) + inputs["context"][len(prompt):]
+    goals = tuple(f"{text} Question: {case['research_question']}" for text in instructions)
+    _require(len(context.encode("utf-8")) <= MAX_CONTEXT_BYTES
+             and all(len(g.encode("utf-8")) <= DS.CUSTODY_BOUNDS["max_input_item_bytes"] - 200 for g in goals), "ROLE_CONTEXT_TOO_LARGE")
+    return dict(inputs, goals=goals, context=context)
 
 
 def _real_plan(scratch: Path, case: dict, ctx: dict, grounding_receipt_id: str, *, mode: str, nonce: str, source_commit: str,
                runtime_profile_sha256: str, selection_sha256: str, work_root: str) -> tuple[bytes, list]:
     """(canonical plan bytes, both tasks): pure over the frozen case, the grounding and the six recorded facts."""
-    binding = W13.source_binding(case, grounding_receipt_id)
+    binding, contract = _binding(case, grounding_receipt_id), case.get("contract")
     inputs = W13.wire_inputs(_with_empty_script(case), ctx, binding)
-    tasks = DS.wire_tasks(inputs["goals"], inputs["context"], nonce)
+    inputs = _batch_inputs(case, inputs) if contract else inputs
+    tasks = DS.wire_tasks(inputs["goals"], inputs["context"], nonce, contract)
     plan = {"schema_id": DS.CUSTODY_PLAN_SCHEMA, "wp_id": DS.CUSTODY_WP_ID, "mode": mode, "nonce": nonce,
             "request_id": "w14bc-" + binding[:32], "source_commit": source_commit,
             "runtime_profile_sha256": runtime_profile_sha256, "hermes_commit": DS.PIN_COMMIT,
             "code_identity": code_identity(REAL_CODE_FILES), "worker_sha256": SG.sha256_hex(Path(DS.__file__).read_bytes()),
-            "policy_id": _custody_policy(mode).policy_id, "route": dict(DS.PROVIDER_ROUTE), "url": DS.PROVIDER_URL,
-            "body": dict(DS.PROVIDER_BODY), "roles": list(DS.ROLE_BY_INDEX),
+            "policy_id": _custody_policy(mode, case).policy_id, "route": dict(DS.PROVIDER_ROUTE), "url": DS.PROVIDER_URL,
+            "body": dict(DS.PROVIDER_BODY), "roles": list(DS.ROLE_CONTRACTS[contract][0] if contract else DS.ROLE_BY_INDEX),
             "case_sha256": SG.sha256_hex((scratch / "inputs" / "case.json").read_bytes()),
             "corpus_sha256": SG.sha256_hex(inputs["context"].encode("utf-8")),
             "grounding_receipt_id": grounding_receipt_id, "source_binding_sha256": binding,
@@ -507,6 +646,11 @@ def plan_real(case_path: Path, grounding_dir: Path, scratch_dir: Path, pin_root:
         _require(DS.work_root_refusal(work_root, DS.private_canaries()) is None, "PROVIDER_WORK_ROOT_NOT_NEUTRAL")
         _freeze_real(grounding_dir, case_path, scratch)
         case, ctx, grounding_receipt_id, _ = _ground_real(scratch)
+        skip = batch_skip(case["contract"], case["supplied"]) if "contract" in case else None
+        if skip:
+            result = {"status": "BATCH_SKIPPED", "reason_code": skip, "contract": case["contract"], "sends": 0}
+            DS._write_once(scratch / "skipped.json", SG.canonical_bytes(result))
+            return result
         plan, _ = _real_plan(scratch, case, ctx, grounding_receipt_id, mode=mode, nonce=secrets.token_hex(16),
                              work_root=str(Path(work_root).resolve()), **facts)
     _require(not attempts, "NETWORK_ATTEMPT_BLOCKED")
@@ -521,7 +665,7 @@ def plan_real(case_path: Path, grounding_dir: Path, scratch_dir: Path, pin_root:
 def _derive_custody(mode: str, scratch: Path, grounded: tuple):
     """A ``derive`` for one custody mode: exact plan, frozen bytes and witness body first, then the native episode."""
     def derive_custody(body: dict, case: dict, ctx: dict, grounding_receipt_id: str, evidence_dir: Path) -> tuple[dict, object]:
-        policy_, plan_bytes = _custody_policy(mode), (evidence_dir / "plan.json").read_bytes()
+        policy_, plan_bytes = _custody_policy(mode, case), (evidence_dir / "plan.json").read_bytes()
         expected, tasks = _recorded_plan(plan_bytes, mode, scratch, grounded)
         _require(expected == plan_bytes, "PLAN_MISMATCH")
         plan = json.loads(plan_bytes)
@@ -580,9 +724,12 @@ def run_real(plan_path: Path, grant_path: Path, selection_path: Path, preflight_
                      "PROVIDER_WORK_ROOT_NOT_NEUTRAL")
             lane, evidence_dir = CUSTODY_LANES[mode], scratch / "wire"
             _require_unrecorded(W13._registry_lineage(registry, frozen_registry, case, ctx),
-                                W13.source_binding(case, grounding_receipt_id), lane)
+                                _binding(case, grounding_receipt_id), lane)
+            policy_ = _custody_policy(mode, case)  # plan, policy and both exact tasks name one contract before any child starts
+            refusal = DS.plan_contract_refusal(policy_, json.loads(plan_bytes), tasks)
+            _require(refusal is None, str(refusal))
             custody.preflight()
-            produced = DS.run_custody_specialists(_custody_policy(mode), pin_root, evidence_dir=evidence_dir,
+            produced = DS.run_custody_specialists(policy_, pin_root, evidence_dir=evidence_dir,
                                                   work_root=Path(work_root), plan_bytes=plan_bytes, tasks=tasks,
                                                   launcher=custody.launch)
             codes = [c for c in (custody.reason_code, *produced.refusal_codes) if c]
