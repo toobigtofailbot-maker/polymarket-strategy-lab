@@ -1183,6 +1183,11 @@ def test_operational_real_improvement_loop(tmp_path_factory, tmp_path, monkeypat
         refused = _real(learning, engineered, tmp_path / ("no " + name), **over)
         assert refused == {"status": "STOPPED", "reason_code": code} and not (tmp_path / ("no " + name) / "receipt.json").exists()
 
+    # a challenger that never answered is not a silent yes
+    refused_role = {"status": "REFUSED", "reason": "OUTPUT_INVALID", "output": None}
+    unchallenged = BI.build_real_proposal(proposal["release_head_sha"], learned, core["triage"], proposal["evaluation_plan_id"], [refused_role] * 2)
+    assert (unchallenged["outcome"], unchallenged["blockers"]) == ("NO_CHANGE", ["INDEPENDENT_CHALLENGE_MISSING"])
+
     # P5: the finding is attached to the native one, and the challenger can only take the proposal away
     W14._need_custody()
     grounded = W14.grounded_world(tmp_path / "grounded")

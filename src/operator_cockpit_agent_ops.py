@@ -14,7 +14,6 @@ execution, provider, Alpha or approval authority.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -73,7 +72,8 @@ OPERATIONS_KEYS = {"schema_id", "generated_at", "mode", "evidence_origin", "evid
 CEILINGS = {"CONTROLLED_FIXTURE": "TECHNICAL_ONLY", "RECORDED_CAPTURE": "CONSISTENT_AS_RECORDED"}
 RECEIPT_KINDS = {"IMPROVEMENT": "s10-improvement-receipt-v1", "LEARNING": "s10-learning-cohort-receipt-v1", "STUDY": "study",
                  "PAPER": "s10-paper-cycle-receipt-v1"}
-STALE_AFTER_SECONDS = 86400
+# One spelling, so text order is time order. The loader reads no clock: the page shows the recorded time, not an age.
+MOMENT_RE = re.compile(r"20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z")
 
 _HEX = "[0-9a-f]{64}"
 ID = {name: re.compile(re.escape(prefix) + _HEX) for name, prefix in (
@@ -232,30 +232,23 @@ def _summaries(cases: list) -> dict:
     return out
 
 
-def _moment(value: str) -> datetime:
-    try:
-        return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-    except ValueError:
-        raise AgentOpsUnavailable() from None
-
-
 def _operations(section: object) -> None:
     """The optional operations section: closed codes, ids, times and one cost; never a payload, a path or an authority."""
     _keys(section, OPERATIONS_KEYS)
-    _need(section["schema_id"] == "s10-operations-section-v1" and _is(section["generated_at"], UTC_RE)
+    _need(section["schema_id"] == "s10-operations-section-v1" and _is(section["generated_at"], MOMENT_RE)
           and _enum(section["mode"], ("OFFLINE", "PAPER")) and _enum(section["evidence_origin"], CEILINGS)
           and section["evidence_ceiling"] == CEILINGS[section["evidence_origin"]]
           and _enum(section["kill_state"], ("ENGAGED", "CLEAR", "UNKNOWN"))
           and _opt(section["cost_per_event_usd"], re.compile(r"[0-9]{1,9}\.[0-9]{12}"))
           and type(section["live_orders"]) is int and type(section["capital_usd"]) is int
           and section["live_orders"] == section["capital_usd"] == 0)
-    made, receipts, blockers = _moment(section["generated_at"]), section["receipts"], section["blockers"]
+    receipts, blockers = section["receipts"], section["blockers"]
     _need(type(receipts) is list and len(receipts) <= len(RECEIPT_KINDS))
     for item in receipts:
         _keys(item, {"kind", "receipt_id", "recorded_at"})
         _need(_enum(item["kind"], RECEIPT_KINDS)
               and _is(item["receipt_id"], re.compile(re.escape(RECEIPT_KINDS[item["kind"]]) + ":sha256:" + _HEX))
-              and _opt(item["recorded_at"], UTC_RE) and (item["recorded_at"] is None or _moment(item["recorded_at"]) <= made))
+              and _opt(item["recorded_at"], MOMENT_RE) and (item["recorded_at"] or "") <= section["generated_at"])
     _need([item["kind"] for item in receipts] == sorted(k for k in RECEIPT_KINDS if k != "PAPER" or section["mode"] == "PAPER"))
     _need(type(blockers) is list and 1 <= len(blockers) <= 64 and all(_is(b, CODE_RE) for b in blockers)
           and blockers == sorted(set(blockers)) and "INTEGRATION_INCOMPLETE" in blockers
@@ -337,10 +330,4 @@ def load_projection(path: Path, expected_sha256: str) -> dict:
     raw = _read(path)
     digest = hashlib.sha256(raw).hexdigest()
     _need(digest == expected_sha256)
-    data = validate_projection(raw)
-    out = {"projection": data, "projection_sha256": digest, "label": LABEL}
-    if "operations" in data:  # judged at reading time, never stored
-        age = int((datetime.now(timezone.utc) - _moment(data["operations"]["generated_at"])).total_seconds())
-        out["operations_currentness"] = {"age_seconds": age, "state": "UNKNOWN_CLOCK" if age < 0 else
-                                         "STALE" if age > STALE_AFTER_SECONDS else "RECORDED_WITHIN_ONE_DAY"}
-    return out
+    return {"projection": validate_projection(raw), "projection_sha256": digest, "label": LABEL}

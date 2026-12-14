@@ -1210,17 +1210,12 @@ def operations_body(paper: bool = True, kill: str = "CLEAR", made: str = "2026-1
 
 
 def test_operations_section_shows_time_mode_cost_blockers_and_kill_state(tmp_path) -> None:
-    from datetime import datetime, timedelta, timezone
-
     base = json.loads(_agent_world()["data"])
-    now = datetime.now(timezone.utc)
-    for age, state in ((0, "RECORDED_WITHIN_ONE_DAY"), (2, "STALE"), (-2, "UNKNOWN_CLOCK")):
-        made = (now - timedelta(days=age)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        path, digest = _agent_file(tmp_path, f"ops{age}.json", _rehash(dict(base, operations=dict(operations_body(kill="ENGAGED"), generated_at=made,
-                                   receipts=[dict(r, recorded_at=None) for r in operations_body()["receipts"]]))))
-        status, body = _get(_agent_app(path, digest), AGENT_ROUTE)
-        assert status == 200 and body["operations_currentness"]["state"] == state
+    path, digest = _agent_file(tmp_path, "ops.json", _rehash(dict(base, operations=operations_body(kill="ENGAGED"))))
+    status, body = _get(_agent_app(path, digest), AGENT_ROUTE)
+    assert status == 200 and body["projection"]["currentness"] == "RECORDED_OFFLINE_NOT_A_FRESH_HOST_PROVIDER_OR_ACCOUNT_CHECK"
     section = body["projection"]["operations"]
+    assert section["generated_at"] == "2026-12-14T00:00:00Z" and section["receipts"][-1]["recorded_at"] == "2026-12-13T00:00:00Z"
     assert (section["mode"], section["kill_state"], section["cost_per_event_usd"]) == ("PAPER", "ENGAGED", None)
     assert section["blockers"] == ["COST_UNKNOWN", "INTEGRATION_INCOMPLETE", "KILL_SWITCH_ENGAGED", "NO_GROUNDED_CANDIDATE", "REAL_ORIGIN_UNVERIFIED"]
     assert section["live_orders"] == section["capital_usd"] == 0

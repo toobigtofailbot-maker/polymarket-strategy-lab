@@ -1296,6 +1296,9 @@ def test_operational_real_learning_cohort(tmp_path_factory, tmp_path, monkeypatc
             ("one capture less", (study.dir, study.settled[1:], document, expected), "SETTLEMENT_CAPTURES_DIFFER")):
         assert _refused(*args, tmp_path / name) == reason, name
         assert not (tmp_path / name / "receipt.json").exists()
+    with monkeypatch.context() as patch:  # the archived bytes settle differently from the journal
+        patch.setattr(CLI.OPS, "_settlements", lambda *_: [])
+        assert _refused(study.dir, study.settled, document, expected, tmp_path / "other outcome") == "SETTLEMENT_ORIGIN_UNVERIFIED"
     altered = tmp_path / "altered"
     shutil.copytree(run, altered)
     raw = (altered / "receipt.json").read_bytes()

@@ -249,4 +249,6 @@ disposition or acceptance, and owner acceptance. Only a recorded capture can fil
 the rows that it is linked to. The command accepts nothing and always reports `INTEGRATION_INCOMPLETE`.
 
 The cockpit projection file has an `operations` section: receipt ids and times, mode, cost, blockers and the kill
-switch. An unobserved time or switch is shown as unknown. The current cockpit page does not show this section yet.
+switch. An unobserved time or switch is shown as unknown. The cockpit loader reads no
+clock: it passes on the recorded time and the fixed label that the projection is not a fresh check. The current cockpit
+page does not show this section yet.

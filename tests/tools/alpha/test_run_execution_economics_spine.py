@@ -606,12 +606,15 @@ def test_operational_real_economics_continuity(tmp_path_factory, tmp_path, monke
     # chance 0.90 - (6 + 0.072 + 0.01) / 10 - adverse, all in USDC per share
     assert core["net_edge_per_share_by_adverse"] == {"0": "0.2918", "0.01": "0.2818", "0.03": "0.2618"}
     assert core["tradable"] is False and core["evidence_ceiling"] == "TECHNICAL_ONLY" and "execution_review" not in core
-    for name, over, reason in (("gap", {"window": {"start": OC.BOOK_AT, "end": "2026-12-10T12:30:00Z"}}, None),
+    for name, over, reason in (("gap", {"window": {"start": "2026-12-10T11:00:00Z", "end": OC.WINDOW_END}}, "BOOK_GAPPED_STALE_OR_ONE_SIDED"),
                                ("cost", {"costs": {"operating_usd": None}}, "OPERATING_OR_PROVIDER_COST_UNKNOWN"),
                                ("edge", {"forecast": {"p_yes": "0.63"}}, "ADVERSE_NET_EDGE_BELOW_THRESHOLD")):
-        if reason:
-            _, refused = world.economics(found, folder, registry=registry, experiment_id=experiment, **over)
-            assert refused["verdict"] == "NOT_QUALIFIED" and reason in refused["reasons"], name
+        _, refused = world.economics(found, folder, registry=registry, experiment_id=experiment, **over)
+        assert refused["verdict"] == "NOT_QUALIFIED" and reason in refused["reasons"], (name, refused)
+    # the venue now charges more than the study's committed cost model covers: 0.12 against 0.09
+    dearer = world.capture(found, OC.seams(found, OC.gamma(found, feeSchedule={"exponent": 1, "rate": 0.05, "takerOnly": True, "rebateRate": 0}),
+                                           frames=OC.book(found)))
+    assert world.economics(found, dearer, registry=registry, experiment_id=experiment)[1]["reasons"] == ["WP172_MODEL_UNDERSTATES_FEE_OR_LIMIT"]
     W14._need_custody()
     facts = CLI.execution_facts(core, receipt["receipt_id"])
     items = (tuple((i["id"], i["text"]) for i in W14.OP.native_items(facts)), ())

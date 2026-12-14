@@ -69,7 +69,7 @@ def seams(found: dict, page: object, at: str = GAMMA_AT, frames: tuple = ()) -> 
     async def socket(asset_ids, store, stop, *, limits=None, **_):
         session = "00000000-0000-4000-8000-000000000001"
         if frames:
-            store.mark_session(session, "STREAMING", at)
+            store.mark_session(session, "STREAMING", min(at, frames[0][0]))  # a stream opens before its first message
         ready: dict = {}
         for number, (received, body) in enumerate(frames):
             raw = MT.make_raw_envelope("WS", "polymarket:market-ws", f"ws:{session}:frame:{number}", received,
@@ -709,6 +709,14 @@ def test_journal_order_and_identity_refusals(world):
     assert stopped(OPS.verify_study, study.dir) == "STUDY_JOURNAL_INVALID"
     entry.unlink()
     assert stopped(OPS.verify_study, study.dir) == "STUDY_JOURNAL_INVALID"
+
+
+def test_a_study_never_mixes_fixture_and_recorded_evidence(world):
+    folder = settle_capture(world, market(), 0)
+    assert stopped(OPS._captures, [folder], "RECORDED_CAPTURE") == "MIXED_EVIDENCE_ORIGIN"
+    waiting = {"forecast": {"decision": "TRADE"}, "execution": None}
+    assert stopped(PS._execution, {"evidence_origin": "RECORDED_CAPTURE"}, waiting, {"evidence_origin": "CONTROLLED_FIXTURE"},
+                   None) == "MIXED_EVIDENCE_ORIGIN"
 
 
 def test_stop_after_repeated_capture_failures(world):
