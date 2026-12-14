@@ -1,0 +1,606 @@
+{
+  "schema_id": "polymarket-work-package-spec",
+  "schema_version": "1.0.0",
+  "identity": {
+    "wp_id": "S10-CAP-INTEGRATED-LIVE-OPS-01",
+    "title": "W19–W21 + D012 — Operational Completion & Economic Execution",
+    "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
+    "package_class": "INTEGRATED_OPERATIONAL_COMPLETION",
+    "package_size_class": "XL",
+    "risk_level": 4,
+    "base_branch": "main",
+    "suggested_branch": "claude/s10-cap-integrated-live-ops-01",
+    "required_predecessor": {
+      "pr_number": 295,
+      "head_sha": "e105227ec25eaf42c2f9f7b406aa8c0462f2a5f3",
+      "merge_sha": "035c08ffefdf78ef9a1c42bc2bafb41c345558c5"
+    },
+    "objective": "Close D012 and W19-W21 dormant software integration, genuine specialist role paths, real-data and prospective qualification readiness, native controlled operation; no actual external effects or capital authority.",
+    "capital_at_risk_usd": 0,
+    "xl_explicit_authorization": true,
+    "xl_authorization_basis": "Karl 2026-12-13 explicitly authorizes maximum bundled remaining W19–W21 + D012 development in one major package; 35 exact paths, at the native XL ceiling of 35."
+  },
+  "scope": {
+    "required_changed_files": [
+      "docs/autonomous_live_pilot_contract.md",
+      "docs/deferred_items_log.md",
+      "docs/integrated_research_qualification_contract.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/status_entries/S10-CAP-INTEGRATED-LIVE-OPS-01.md",
+      "docs/wp_specs/S10-CAP-INTEGRATED-LIVE-OPS-01/draftability_certificate.json",
+      "docs/wp_specs/S10-CAP-INTEGRATED-LIVE-OPS-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-INTEGRATED-LIVE-OPS-01/wp_spec.json",
+      "src/data_layer/analytical_research/bot_improvement.py",
+      "src/data_layer/analytical_research/execution_economics_spine.py",
+      "src/data_layer/analytical_research/integrated_research_campaign.py",
+      "src/data_layer/analytical_research/learning_routing.py",
+      "src/data_layer/analytical_research/prospective_study.py",
+      "src/live_pilot/autonomous_cycle.py",
+      "src/live_pilot/edge_qualifier.py",
+      "src/operator_cockpit_agent_ops.py",
+      "src/research_runtime/hermes_controlled_runtime/delegated_specialists.py",
+      "tests/data_layer/analytical_research/test_integrated_research_campaign.py",
+      "tests/live_pilot/test_autonomous_cycle.py",
+      "tests/live_pilot/test_edge_qualifier.py",
+      "tests/test_operator_cockpit_ops.py",
+      "tests/tools/alpha/test_hermes_provider_specialists.py",
+      "tests/tools/alpha/test_integrated_research_campaign.py",
+      "tests/tools/alpha/test_operational_completion.py",
+      "tests/tools/alpha/test_run_bot_improvement.py",
+      "tests/tools/alpha/test_run_execution_economics_spine.py",
+      "tests/tools/alpha/test_run_learning_routing.py",
+      "tests/tools/alpha/test_run_nine_role_coordination.py",
+      "tools/alpha/run_bot_improvement.py",
+      "tools/alpha/run_execution_economics_spine.py",
+      "tools/alpha/run_hermes_provider_specialists.py",
+      "tools/alpha/run_integrated_research_campaign.py",
+      "tools/alpha/run_learning_routing.py",
+      "tools/alpha/run_operational_completion.py"
+    ],
+    "allowed_changed_files": [
+      "docs/autonomous_live_pilot_contract.md",
+      "docs/deferred_items_log.md",
+      "docs/integrated_research_qualification_contract.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/status_entries/S10-CAP-INTEGRATED-LIVE-OPS-01.md",
+      "docs/wp_specs/S10-CAP-INTEGRATED-LIVE-OPS-01/draftability_certificate.json",
+      "docs/wp_specs/S10-CAP-INTEGRATED-LIVE-OPS-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-INTEGRATED-LIVE-OPS-01/wp_spec.json",
+      "src/data_layer/analytical_research/bot_improvement.py",
+      "src/data_layer/analytical_research/execution_economics_spine.py",
+      "src/data_layer/analytical_research/integrated_research_campaign.py",
+      "src/data_layer/analytical_research/learning_routing.py",
+      "src/data_layer/analytical_research/prospective_study.py",
+      "src/live_pilot/autonomous_cycle.py",
+      "src/live_pilot/edge_qualifier.py",
+      "src/operator_cockpit_agent_ops.py",
+      "src/research_runtime/hermes_controlled_runtime/delegated_specialists.py",
+      "tests/data_layer/analytical_research/test_integrated_research_campaign.py",
+      "tests/live_pilot/test_autonomous_cycle.py",
+      "tests/live_pilot/test_edge_qualifier.py",
+      "tests/test_operator_cockpit_ops.py",
+      "tests/tools/alpha/test_hermes_provider_specialists.py",
+      "tests/tools/alpha/test_integrated_research_campaign.py",
+      "tests/tools/alpha/test_operational_completion.py",
+      "tests/tools/alpha/test_run_bot_improvement.py",
+      "tests/tools/alpha/test_run_execution_economics_spine.py",
+      "tests/tools/alpha/test_run_learning_routing.py",
+      "tests/tools/alpha/test_run_nine_role_coordination.py",
+      "tools/alpha/run_bot_improvement.py",
+      "tools/alpha/run_execution_economics_spine.py",
+      "tools/alpha/run_hermes_provider_specialists.py",
+      "tools/alpha/run_integrated_research_campaign.py",
+      "tools/alpha/run_learning_routing.py",
+      "tools/alpha/run_operational_completion.py"
+    ],
+    "forbidden_prefixes": [
+      ".github/",
+      "config/",
+      "credentials/",
+      "secrets/",
+      "local_data/",
+      "agent_memory/",
+      "agent_runtime/",
+      "tools/hermes/",
+      "tools/deployment/",
+      "docs/roadmaps/"
+    ],
+    "max_changed_files": 35,
+    "exact_scope_required": true,
+    "historical_compatibility_edits": [],
+    "rollback_surface": "Revert certified exact software changes; preserve historical releases, receipts, journals, owner records, credential custody and native ledgers. No real operations to undo.",
+    "mode_boundaries": [
+      {
+        "boundary": "workflow_governance",
+        "crossed": false
+      },
+      {
+        "boundary": "local_offline_tooling",
+        "crossed": true
+      },
+      {
+        "boundary": "canonical_evidence_policy",
+        "crossed": true
+      },
+      {
+        "boundary": "docs",
+        "crossed": true
+      },
+      {
+        "boundary": "tests",
+        "crossed": true
+      },
+      {
+        "boundary": "source_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "workflow_files",
+        "crossed": false
+      },
+      {
+        "boundary": "dependencies",
+        "crossed": false
+      },
+      {
+        "boundary": "network",
+        "crossed": true
+      },
+      {
+        "boundary": "credentials",
+        "crossed": true
+      },
+      {
+        "boundary": "scheduler",
+        "crossed": false
+      },
+      {
+        "boundary": "hermes_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "strategy",
+        "crossed": true
+      },
+      {
+        "boundary": "paper",
+        "crossed": true
+      },
+      {
+        "boundary": "execution",
+        "crossed": true
+      },
+      {
+        "boundary": "live",
+        "crossed": true
+      }
+    ]
+  },
+  "authority": {
+    "workflow_governance": false,
+    "local_offline_tooling": true,
+    "canonical_evidence_policy": true,
+    "docs": true,
+    "tests": true,
+    "source_runtime": true,
+    "workflow_files": false,
+    "dependencies": false,
+    "network": true,
+    "credentials": true,
+    "scheduler": false,
+    "hermes_runtime": true,
+    "strategy": true,
+    "paper": true,
+    "execution": true,
+    "live": true
+  },
+  "api_matrix": {
+    "applicable": true,
+    "reason": "Interfaces checked against the merged base with unmodified native code; see section 3 of the prompt.",
+    "items": [
+      {
+        "surface": "execution_economics_spine real lane",
+        "before": "Synthetic B2 leg and diagnostic replay only.",
+        "after": "Added one-market real lane over a native continuity-proven window to WP172 and WP173.",
+        "change_authorized": true,
+        "compatibility_requirement": "Synthetic receipts and defaults unchanged.",
+        "authority": "PROTECTED_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "learning_routing and bot_improvement real lanes",
+        "before": "One synthetic case; synthetic A8 only.",
+        "after": "Added multi-case real cohort and real classified A9 evidence under new schemas.",
+        "change_authorized": true,
+        "compatibility_requirement": "Historical schemas, digests and one-time intake unchanged.",
+        "authority": "PROTECTED_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "delegated_specialists role pair",
+        "before": "One fixed FORECASTER/FALSIFIER pair; claims only.",
+        "after": "One bound role pair and versioned output contract per plan inside the existing v1 custody envelope; P2 adds a bounded probability.",
+        "change_authorized": true,
+        "compatibility_requirement": "Default pair, schema, two-send bound, custody file and historical replay byte-identical.",
+        "authority": "PROTECTED_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "integrated_research_campaign real run",
+        "before": "Accepted specialist output is an overlay; study thresholds never evaluated.",
+        "after": "Accepted P2 probability enters the native scorer; capability and gate grades recomputed.",
+        "change_authorized": true,
+        "compatibility_requirement": "Synthetic campaign and existing acceptance document unchanged.",
+        "authority": "PROTECTED_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "prospective_study module",
+        "before": "No evaluator.",
+        "after": "Pure settlement decoding, cohort accounting and frozen-study evaluation.",
+        "change_authorized": true,
+        "compatibility_requirement": "No gateway, paper or network import.",
+        "authority": "PROTECTED_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "run_operational_completion command",
+        "before": "No joined operator.",
+        "after": "Finite default-off capture with a separate typed-digest approval record, study, cycle and verify commands over native interfaces.",
+        "change_authorized": true,
+        "compatibility_requirement": "No authenticated client, order-creating call, loop or daemon.",
+        "authority": "PROTECTED_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "edge_qualifier and autonomous_cycle",
+        "before": "Every edge refuses; no hand-off exists.",
+        "after": "Exact accepted-edge admission for every BUY the pilot could select, rechecked in the wallet lock at admission time, and one default-off hand-off to the existing one-shot pilot; accepted table ships empty.",
+        "change_authorized": true,
+        "compatibility_requirement": "Default result unchanged: CALIBRATION_NOT_VERIFIED and zero orders; gateway, pilot, limits and profiles byte-identical.",
+        "authority": "PROTECTED_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "operator_cockpit_agent_ops projection",
+        "before": "Synthetic labels only.",
+        "after": "Read-only currentness, mode, cost, blocker and kill fields.",
+        "change_authorized": true,
+        "compatibility_requirement": "Existing projection still loads; no raw provider payload.",
+        "authority": "PROTECTED_SOFTWARE_ONLY"
+      }
+    ]
+  },
+  "semantic_fields": {
+    "applicable": true,
+    "reason": "Ten outcome-oriented normative requirements; exact nodes reconciled before freeze.",
+    "items": [
+      {
+        "path": "requirements.r001",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Use native WP169/PIT source capture and replay with a finite, explicitly granted adapter, default off. Bind source rights, request/window limits, market/rule/token orientation, event/receive/availability clocks, raw bytes, current fees, snapshots and gap/reconnect continuity. Show production-path controlled replay of real-shaped observations, missing/stale/future/cross-market/gapped data refusal and correct complete denominators. No external calls in development; never label fixtures real.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Use native WP169/PIT source capture and replay with a finite, explicitly granted adapter, default off. Bind source rights, request/window limits, market/rule/token orientation, event/receive/availability clocks, raw bytes, current fees, snapshots and gap/reconnect continuity. Show production-path controlled replay of real-shaped observations, missing/stale/future/cross-market/gapped data refusal and correct complete denominators. No external calls in development; never label fixtures real.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete evidence; zero unauthorized effects.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r002",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Provide meaningful role-specific model reasoning paths for all nine roles, conditional invocation and deterministic native consumers. Reuse genuine pinned upstream delegation and existing protected custody, separate model grants for each allowed role/phase and exact case, tools, context and budget; no reuse or expansion of the two-call W14B grant. Prove actual isolated native children via SDK-mock, distinct IDs, pre-reveal A3/A4, role-specific permissions, bounded structured outputs and downstream native consumption. Native calculations and authority remain deterministic; real usefulness requires independent later evidence.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Provide meaningful role-specific model reasoning paths for all nine roles, conditional invocation and deterministic native consumers. Reuse genuine pinned upstream delegation and existing protected custody, separate model grants for each allowed role/phase and exact case, tools, context and budget; no reuse or expansion of the two-call W14B grant. Prove actual isolated native children via SDK-mock, distinct IDs, pre-reveal A3/A4, role-specific permissions, bounded structured outputs and downstream native consumption. Native calculations and authority remain deterministic; real usefulness requires independent later evidence.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete evidence; zero unauthorized effects.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r003",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Close D012 accepted forecast lane: actual integrated discovery-to-native A1–A7 case, exact release/market/rule/cutoff/grounding and independently accepted specialist forecast, separate real/synthetic schema/evidence, no overlay-only claim. Verify source/citation truth and forbid unaccepted, foreign, stale or mismatched outputs. Native A5/A6/A7 consumers use the same evidence and preserve abstention. Demonstrate legitimate same-case positive with controlled fixtures, native receipts and fail-closed negative.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Close D012 accepted forecast lane: actual integrated discovery-to-native A1–A7 case, exact release/market/rule/cutoff/grounding and independently accepted specialist forecast, separate real/synthetic schema/evidence, no overlay-only claim. Verify source/citation truth and forbid unaccepted, foreign, stale or mismatched outputs. Native A5/A6/A7 consumers use the same evidence and preserve abstention. Demonstrate legitimate same-case positive with controlled fixtures, native receipts and fail-closed negative.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete evidence; zero unauthorized effects.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r004",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Close D012 B3 real snapshot and replay path with rights-bound provenance, verified two-sided book, receive-time continuity, actual dated fees and native WP172/WP173 bindings. Evaluate selected-side net edge, visible depth/partial fills, fees, operating/provider cost, latency/TTL, adverse slippage and capacity using Decimal/native units. Unknown inputs, invalid orientation, stale/gapped book, negative stress, insufficient fill or unavailable Lane B maker calibration cannot qualify. Show native offline positive and corresponding negatives; preserve historical synthetic behavior.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Close D012 B3 real snapshot and replay path with rights-bound provenance, verified two-sided book, receive-time continuity, actual dated fees and native WP172/WP173 bindings. Evaluate selected-side net edge, visible depth/partial fills, fees, operating/provider cost, latency/TTL, adverse slippage and capacity using Decimal/native units. Unknown inputs, invalid orientation, stale/gapped book, negative stress, insufficient fill or unavailable Lane B maker calibration cannot qualify. Show native offline positive and corresponding negatives; preserve historical synthetic behavior.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete evidence; zero unauthorized effects.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r005",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Implement executable frozen WP170 cohort/first-look OOS study and native qualification using preregistered grouped event split, embargo, complete denominator, point-in-time forecasts and settled outcome origin, price-only baseline, Brier/log score/calibration, after-cost returns, uncertainty and stressed capacity. Holdout consumed once, no leakage or post-hoc tuning, no repeated sample credit. Insufficient data or unknown cost yields NOT_QUALIFIED/INCONCLUSIVE; a controlled fixture positive may pass technical evaluator only, never authorize real exposure.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Implement executable frozen WP170 cohort/first-look OOS study and native qualification using preregistered grouped event split, embargo, complete denominator, point-in-time forecasts and settled outcome origin, price-only baseline, Brier/log score/calibration, after-cost returns, uncertainty and stressed capacity. Holdout consumed once, no leakage or post-hoc tuning, no repeated sample credit. Insufficient data or unknown cost yields NOT_QUALIFIED/INCONCLUSIVE; a controlled fixture positive may pass technical evaluator only, never authorize real exposure.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete evidence; zero unauthorized effects.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r006",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Close D012 A8 real forecast and outcome bindings and multi-case cohort; actual native verifier and registry consumption, independently accepted forecast, verified settlement origin and time after commitment, unresolved/refused and repeated event denominator. Compare fixed champion/challenger on same cases, with resource costs and uncertainty, measured benefit/noninferiority threshold and deterministic rollback. Preserve pre-outcome isolation and immutable history. Synthetic receipt cannot establish real improvement.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Close D012 A8 real forecast and outcome bindings and multi-case cohort; actual native verifier and registry consumption, independently accepted forecast, verified settlement origin and time after commitment, unresolved/refused and repeated event denominator. Compare fixed champion/challenger on same cases, with resource costs and uncertainty, measured benefit/noninferiority threshold and deterministic rollback. Preserve pre-outcome isolation and immutable history. Synthetic receipt cannot establish real improvement.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete evidence; zero unauthorized effects.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r007",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Close D012 A9 real classified operating/engineering evidence, reusable native triage and one-time intake, six lanes, causal evidence, bounded A8 feedback and independent adoption. Include previously substantiated pin-independent regression guard in existing relevant tests. No self-approval, arbitrary shell/code changes, policy writes or unreviewed deployment. Demonstrate actual native proposal, no-change/refusal, comparison and rollback with exact provenance.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Close D012 A9 real classified operating/engineering evidence, reusable native triage and one-time intake, six lanes, causal evidence, bounded A8 feedback and independent adoption. Include previously substantiated pin-independent regression guard in existing relevant tests. No self-approval, arbitrary shell/code changes, policy writes or unreviewed deployment. Demonstrate actual native proposal, no-change/refusal, comparison and rollback with exact provenance.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete evidence; zero unauthorized effects.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r008",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Compose existing qualification, strategy admission, paper, risk, gateway, OMS/reconciliation, canary and supervision interfaces. Default-off finite cycle; only separately approved real qualified intent may approach native authority gate. Exercise existing actual native paper/gateway fixture paths, risk allow/deny, unknown exposure, partial fill/reconcile, restart, stale/duplicate intent, kill switch, transport failure, bounded scheduler and no resend after uncertain effect. No real orders, credentials, host or capital in development; do not implement a second engine or bypass attended canary. Every BUY the native pilot could select must carry its own currently qualified forecast from the exact studied pipeline, checked again inside the wallet lock at the trusted admission time; otherwise the whole hand-off refuses.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Compose existing qualification, strategy admission, paper, risk, gateway, OMS/reconciliation, canary and supervision interfaces. Default-off finite cycle; only separately approved real qualified intent may approach native authority gate. Exercise existing actual native paper/gateway fixture paths, risk allow/deny, unknown exposure, partial fill/reconcile, restart, stale/duplicate intent, kill switch, transport failure, bounded scheduler and no resend after uncertain effect. No real orders, credentials, host or capital in development; do not implement a second engine or bypass attended canary. Every BUY the native pilot could select must carry its own currently qualified forecast from the exact studied pipeline, checked again inside the wallet lock at the trusted admission time; otherwise the whole hand-off refuses.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete evidence; zero unauthorized effects.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r009",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Recompute all original 36 rows and twelve gates from exact linked native producer, consumer and call evidence, preserve original pins and historical grades. Apply delegated Side27 strategic dispositions separately from real acceptance; justify substitutes, rejection and conditional deferrals, preserve W07/Lane B ownership. Technical/offline vs real/operational grades separate; no self-certified gate or claim that a missing external source is accepted. Control Center reflects actual receipt/currentness, mode, costs, blockers and kill state, no secret or raw private payload.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Recompute all original 36 rows and twelve gates from exact linked native producer, consumer and call evidence, preserve original pins and historical grades. Apply delegated Side27 strategic dispositions separately from real acceptance; justify substitutes, rejection and conditional deferrals, preserve W07/Lane B ownership. Technical/offline vs real/operational grades separate; no self-certified gate or claim that a missing external source is accepted. Control Center reflects actual receipt/currentness, mode, costs, blockers and kill state, no secret or raw private payload.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete evidence; zero unauthorized effects.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r010",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "One native integrated cold-verifiable campaign from capture through reasoning, qualification, learning, risk and simulated execution/reconciliation, plus refusal and recovery cases. Prove cross-release migration through exact original release verifiers rather than rewriting receipts. No forged evidence, duplicate campaign/sample/attempt, late input swap or unauthorized effects; actual positive and negative, independent holdout evidence distinct from fixtures. Preserve all existing gates and legacy schemas; operational grants external and explicit; software ready is not live or profitable. Show that a better-ranked unqualified candidate, an ended edge or a missing native zero-send proof cannot produce or hide a BUY.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "One native integrated cold-verifiable campaign from capture through reasoning, qualification, learning, risk and simulated execution/reconciliation, plus refusal and recovery cases. Prove cross-release migration through exact original release verifiers rather than rewriting receipts. No forged evidence, duplicate campaign/sample/attempt, late input swap or unauthorized effects; actual positive and negative, independent holdout evidence distinct from fixtures. Preserve all existing gates and legacy schemas; operational grants external and explicit; software ready is not live or profitable. Show that a better-ranked unqualified candidate, an ended edge or a missing native zero-send proof cannot produce or hide a BUY.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete evidence; zero unauthorized effects.",
+        "derivation_rule_id": null
+      }
+    ]
+  },
+  "identity_derivations": {
+    "applicable": false,
+    "reason": "Reuse existing native hashes and receipt identities; no separate canonical store or new spec hash algorithm.",
+    "items": []
+  },
+  "state_transitions": {
+    "applicable": true,
+    "reason": "Protected native certification precedes product edits; real operation separately authorized.",
+    "items": [
+      {
+        "from_state": "LOCAL_DRAFT",
+        "to_state": "DRAFTABILITY_PASS",
+        "condition": "Exact frozen prompt/spec and independent twelve-lens protected certificate pass native readiness on verified predecessor.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "DRAFTABILITY_PASS",
+        "to_state": "AUTHORIZED",
+        "condition": "Karl standing bounded software authorization and independent certificate; no actual external effects.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "AUTHORIZED",
+        "to_state": "IMPLEMENTED_LOCAL",
+        "condition": "All ten requirements and final native validation on exact candidate, honest remaining operational gates.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      }
+    ]
+  },
+  "failure_precedence": {
+    "applicable": true,
+    "reason": "Unchanged native spec guard diagnostic order.",
+    "items": [
+      {
+        "condition_id": "file_unreadable",
+        "category": "FILE_READ_ERROR",
+        "priority": 10
+      },
+      {
+        "condition_id": "json_invalid",
+        "category": "JSON_PARSE_INVALID",
+        "priority": 20
+      },
+      {
+        "condition_id": "schema_unsupported",
+        "category": "SCHEMA_UNSUPPORTED",
+        "priority": 30
+      },
+      {
+        "condition_id": "unknown_field",
+        "category": "UNKNOWN_FIELD",
+        "priority": 40
+      },
+      {
+        "condition_id": "field_missing",
+        "category": "FIELD_MISSING",
+        "priority": 50
+      },
+      {
+        "condition_id": "field_type_invalid",
+        "category": "FIELD_TYPE_INVALID",
+        "priority": 60
+      },
+      {
+        "condition_id": "field_value_invalid",
+        "category": "FIELD_VALUE_INVALID",
+        "priority": 70
+      },
+      {
+        "condition_id": "certificate_hash_mismatch",
+        "category": "CERTIFICATE_HASH_MISMATCH",
+        "priority": 80
+      },
+      {
+        "condition_id": "draftability_incomplete",
+        "category": "DRAFTABILITY_INCOMPLETE",
+        "priority": 90
+      },
+      {
+        "condition_id": "scope_policy_invalid",
+        "category": "SCOPE_POLICY_INVALID",
+        "priority": 100
+      },
+      {
+        "condition_id": "authority_contradiction",
+        "category": "AUTHORITY_CONTRADICTION",
+        "priority": 110
+      },
+      {
+        "condition_id": "semantic_contradiction",
+        "category": "SEMANTIC_CONTRADICTION",
+        "priority": 120
+      },
+      {
+        "condition_id": "identity_derivation_invalid",
+        "category": "IDENTITY_DERIVATION_INVALID",
+        "priority": 130
+      },
+      {
+        "condition_id": "failure_precedence_invalid",
+        "category": "FAILURE_PRECEDENCE_INVALID",
+        "priority": 140
+      },
+      {
+        "condition_id": "example_truth_invalid",
+        "category": "EXAMPLE_TRUTH_INVALID",
+        "priority": 150
+      }
+    ]
+  },
+  "examples": {
+    "applicable": false,
+    "reason": "Actual native positive and adversarial tests, not illustrative fabricated receipts.",
+    "items": []
+  },
+  "evidence_plan": {
+    "applicable": true,
+    "reason": "Ten actual native evidence families plus final authoritative validation.",
+    "items": [
+      {
+        "requirement_id": "R001",
+        "source": "pytest",
+        "test": "test_operational_real_capture_and_pit",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_operational_completion.py::test_operational_real_capture_and_pit",
+        "expected_result": "Use native WP169/PIT source capture and replay with a finite, explicitly granted adapter, default off. Bind source rights, request/window limits, market/rule/token orientation, event/receive/availability clocks, raw bytes, current fees, snapshots and gap/reconnect continuity. Show production-path controlled replay of real-shaped observations, missing/stale/future/cross-market/gapped data refusal and correct complete denominators. No external calls in development; never label fixtures real."
+      },
+      {
+        "requirement_id": "R002",
+        "source": "pytest",
+        "test": "test_operational_nine_role_reasoning",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hermes_provider_specialists.py::test_operational_nine_role_reasoning",
+        "expected_result": "Provide meaningful role-specific model reasoning paths for all nine roles, conditional invocation and deterministic native consumers. Reuse genuine pinned upstream delegation and existing protected custody, separate model grants for each allowed role/phase and exact case, tools, context and budget; no reuse or expansion of the two-call W14B grant. Prove actual isolated native children via SDK-mock, distinct IDs, pre-reveal A3/A4, role-specific permissions, bounded structured outputs and downstream native consumption. Native calculations and authority remain deterministic; real usefulness requires independent later evidence."
+      },
+      {
+        "requirement_id": "R003",
+        "source": "pytest",
+        "test": "test_operational_real_research_handoff",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_integrated_research_campaign.py::test_operational_real_research_handoff",
+        "expected_result": "Close D012 accepted forecast lane: actual integrated discovery-to-native A1–A7 case, exact release/market/rule/cutoff/grounding and independently accepted specialist forecast, separate real/synthetic schema/evidence, no overlay-only claim. Verify source/citation truth and forbid unaccepted, foreign, stale or mismatched outputs. Native A5/A6/A7 consumers use the same evidence and preserve abstention. Demonstrate legitimate same-case positive with controlled fixtures, native receipts and fail-closed negative."
+      },
+      {
+        "requirement_id": "R004",
+        "source": "pytest",
+        "test": "test_operational_real_economics_continuity",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_run_execution_economics_spine.py::test_operational_real_economics_continuity",
+        "expected_result": "Close D012 B3 real snapshot and replay path with rights-bound provenance, verified two-sided book, receive-time continuity, actual dated fees and native WP172/WP173 bindings. Evaluate selected-side net edge, visible depth/partial fills, fees, operating/provider cost, latency/TTL, adverse slippage and capacity using Decimal/native units. Unknown inputs, invalid orientation, stale/gapped book, negative stress, insufficient fill or unavailable Lane B maker calibration cannot qualify. Show native offline positive and corresponding negatives; preserve historical synthetic behavior."
+      },
+      {
+        "requirement_id": "R005",
+        "source": "pytest",
+        "test": "test_operational_prospective_qualification",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_operational_completion.py::test_operational_prospective_qualification",
+        "expected_result": "Implement executable frozen WP170 cohort/first-look OOS study and native qualification using preregistered grouped event split, embargo, complete denominator, point-in-time forecasts and settled outcome origin, price-only baseline, Brier/log score/calibration, after-cost returns, uncertainty and stressed capacity. Holdout consumed once, no leakage or post-hoc tuning, no repeated sample credit. Insufficient data or unknown cost yields NOT_QUALIFIED/INCONCLUSIVE; a controlled fixture positive may pass technical evaluator only, never authorize real exposure."
+      },
+      {
+        "requirement_id": "R006",
+        "source": "pytest",
+        "test": "test_operational_real_learning_cohort",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_run_learning_routing.py::test_operational_real_learning_cohort",
+        "expected_result": "Close D012 A8 real forecast and outcome bindings and multi-case cohort; actual native verifier and registry consumption, independently accepted forecast, verified settlement origin and time after commitment, unresolved/refused and repeated event denominator. Compare fixed champion/challenger on same cases, with resource costs and uncertainty, measured benefit/noninferiority threshold and deterministic rollback. Preserve pre-outcome isolation and immutable history. Synthetic receipt cannot establish real improvement."
+      },
+      {
+        "requirement_id": "R007",
+        "source": "pytest",
+        "test": "test_operational_real_improvement_loop",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_run_bot_improvement.py::test_operational_real_improvement_loop",
+        "expected_result": "Close D012 A9 real classified operating/engineering evidence, reusable native triage and one-time intake, six lanes, causal evidence, bounded A8 feedback and independent adoption. Include previously substantiated pin-independent regression guard in existing relevant tests. No self-approval, arbitrary shell/code changes, policy writes or unreviewed deployment. Demonstrate actual native proposal, no-change/refusal, comparison and rollback with exact provenance."
+      },
+      {
+        "requirement_id": "R008",
+        "source": "pytest",
+        "test": "test_operational_risk_oms_and_recovery",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_operational_completion.py::test_operational_risk_oms_and_recovery",
+        "expected_result": "Compose existing qualification, strategy admission, paper, risk, gateway, OMS/reconciliation, canary and supervision interfaces. Default-off finite cycle; only separately approved real qualified intent may approach native authority gate. Exercise existing actual native paper/gateway fixture paths, risk allow/deny, unknown exposure, partial fill/reconcile, restart, stale/duplicate intent, kill switch, transport failure, bounded scheduler and no resend after uncertain effect. No real orders, credentials, host or capital in development; do not implement a second engine or bypass attended canary. Every BUY the native pilot could select must carry its own currently qualified forecast from the exact studied pipeline, checked again inside the wallet lock at the trusted admission time; otherwise the whole hand-off refuses."
+      },
+      {
+        "requirement_id": "R009",
+        "source": "pytest",
+        "test": "test_operational_36_capabilities_and_gates",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/data_layer/analytical_research/test_integrated_research_campaign.py::test_operational_36_capabilities_and_gates",
+        "expected_result": "Recompute all original 36 rows and twelve gates from exact linked native producer, consumer and call evidence, preserve original pins and historical grades. Apply delegated Side27 strategic dispositions separately from real acceptance; justify substitutes, rejection and conditional deferrals, preserve W07/Lane B ownership. Technical/offline vs real/operational grades separate; no self-certified gate or claim that a missing external source is accepted. Control Center reflects actual receipt/currentness, mode, costs, blockers and kill state, no secret or raw private payload."
+      },
+      {
+        "requirement_id": "R010",
+        "source": "pytest",
+        "test": "test_operational_end_to_end_authority",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_operational_completion.py::test_operational_end_to_end_authority",
+        "expected_result": "One native integrated cold-verifiable campaign from capture through reasoning, qualification, learning, risk and simulated execution/reconciliation, plus refusal and recovery cases. Prove cross-release migration through exact original release verifiers rather than rewriting receipts. No forged evidence, duplicate campaign/sample/attempt, late input swap or unauthorized effects; actual positive and negative, independent holdout evidence distinct from fixtures. Preserve all existing gates and legacy schemas; operational grants external and explicit; software ready is not live or profitable. Show that a better-ranked unqualified candidate, an ended edge or a missing native zero-send proof cannot produce or hide a BUY."
+      }
+    ]
+  },
+  "successor_boundary": {
+    "next_wp": "S10-LIVE-CANARY-OPS-01",
+    "next_title": "Separately authorized actual specialist, prospective qualification and progressive operational acceptance; split engineering only if necessary",
+    "separately_gated": true,
+    "feature_validator_moved_to": "S10-CAP-INTEGRATED-LIVE-OPS-01",
+    "forbidden_in_this_wp": [
+      "No real provider, credential, account, host, public capture, prospective operational study, paper/live effect or capital authorization.",
+      "No self-certification, merge, owner-record fabrication, unsupported operational promotion, PR268 takeover or Lane B authority expansion."
+    ]
+  }
+}

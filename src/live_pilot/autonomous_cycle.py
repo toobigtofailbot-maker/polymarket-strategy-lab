@@ -1,7 +1,7 @@
-"""Finite native research composition; no calibrated method or economic authority.
+"""Finite native research composition with one dormant hand-off to the one-shot pilot.
 
-Hermes proposes research. Original native sources can establish source bounds,
-never calibration. This release has no reachable CREATE, SELL or CANCEL path.
+Hermes proposes research. Original native sources can establish source bounds, never
+calibration. Nothing is handed off while the accepted-edge table is empty, as shipped.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from tools.alpha import run_alpha_hunter as hunter
 from tools.alpha import run_near_term_market_screener as scanner
 
 NS = 10**9
-CALIBRATED_METHODS = frozenset()  # No independently calibrated native verifier on this base.
+CALIBRATED_METHODS = frozenset()  # Source bounds never calibrate; accepted edges live in edge_qualifier.
 METHODS = {'SPORTS_NBA_MONEYLINE': 'NBA_ESPN_V1', 'WEATHER_US_DAILY_RAIN': 'RAIN_NWS_V1'}
 COUNTS = ('REJECTED', 'SOURCE_BOUND_ONLY', 'QUALIFIED_FOR_ADMISSION')
 POLICY_KEYS = frozenset(('schema_id schema_version mode public_wallet public_signer state_root release_sha '
@@ -42,7 +42,7 @@ CODES = frozenset(('POLICY_INVALID LOCKED_BY_OTHER JOURNAL_UNVERIFIED KILLED CUS
     'FORECAST_METHOD_UNSUPPORTED CALIBRATION_NOT_VERIFIED FORECAST_STALE RULE_UNVERIFIED '
     'FEE_UNKNOWN_OR_EXPIRED MINIMUM_UNSATISFIABLE GATE_REJECTED CANARY_APPROVAL_MISSING '
     'ORDER_OUTCOME_UNKNOWN OFF OWNER_SETUP_REQUIRED RESEARCH_COMPLETE INPUT_INVALID STATE_UNAVAILABLE '
-    'NO_CANDIDATES NO_TRADE').split())
+    'NO_CANDIDATES NO_TRADE NATIVE_RESULT').split())
 SESSION_KEYS = frozenset(('activation_id activation_ledger_head previous_session_sha256').split())
 
 
@@ -291,7 +291,7 @@ def replay_journal(root, p, policy_hash):
             require(set(e) == JOURNAL_KEYS and e == seal(e, 'entry_sha256'), 'JOURNAL_UNVERIFIED')
             require((e['schema_id'], e['schema_version']) == ('autonomous-cycle-journal', p['schema_version']), 'JOURNAL_UNVERIFIED')
             require(e['sequence'] == index and type(e['sequence']) is int and e['previous_sha256'] == (entries[-1]['entry_sha256'] if entries else None)
-                    and e['policy_sha256'] == policy_hash and e['economic_mutation_id'] is None, 'JOURNAL_UNVERIFIED')
+                    and e['policy_sha256'] == policy_hash, 'JOURNAL_UNVERIFIED')
             integer(e['cycle_index'], 0, p['max_cycles']-1, 'JOURNAL_UNVERIFIED')
             require(e['cycle_id'] == cycle_id(p, policy_hash, e['cycle_index']), 'JOURNAL_UNVERIFIED')
             integer(e['started_ns'], p['valid_from_ns'], p['valid_until_ns']-1, 'JOURNAL_UNVERIFIED')
@@ -303,7 +303,8 @@ def replay_journal(root, p, policy_hash):
             for key in ('scanner_sha256', 'hunter_sha256'):
                 require(e[key] is None or type(e[key]) is str and re.fullmatch(r'[0-9a-f]{64}', e[key]), 'JOURNAL_UNVERIFIED')
             if e['phase'] == 'RESERVED':
-                require(pending is None and e['cycle_index'] == len(entries)//2 and e['reason'] is None
+                require(pending is None and e['economic_mutation_id'] is None
+                    and e['cycle_index'] == len(entries)//2 and e['reason'] is None
                     and e['ended_ns'] is None and e['actual_gets'] == e['actual_provider_calls'] == 0
                     and e['scanner_sha256'] is e['hunter_sha256'] is None, 'JOURNAL_UNVERIFIED')
                 require(not entries or e['started_ns'] >= entries[-1]['ended_ns'], 'JOURNAL_UNVERIFIED')
@@ -312,6 +313,10 @@ def replay_journal(root, p, policy_hash):
                 require(e['phase'] == 'TERMINAL' and pending is not None and e['reason'] in CODES, 'JOURNAL_UNVERIFIED')
                 for key in ('cycle_id', 'cycle_index', 'started_ns', 'reserved_gets', 'reserved_provider_calls', 'reserved_cost_usd'):
                     require(e[key] == pending[key], 'JOURNAL_UNVERIFIED')
+                mutated = e['economic_mutation_id']
+                require((mutated is not None) == (e['reason'] == 'NATIVE_RESULT') and (mutated is None
+                    or p['schema_version'] == '2.0.0' and type(mutated) is str
+                    and re.fullmatch(r'liveorchepisode:sha256:[0-9a-f]{64}', mutated)), 'JOURNAL_UNVERIFIED')
                 integer(e['ended_ns'], e['started_ns'], 2**63-1, 'JOURNAL_UNVERIFIED')
                 pending = None
             entries.append(e)
@@ -349,7 +354,7 @@ def terminal(code, entries=(), counts=None):
         scanner_sha256=done[-1]['scanner_sha256'] if done else None,
         hunter_sha256=done[-1]['hunter_sha256'] if done else None,
         forecast_counts=dict.fromkeys(COUNTS, 0) if counts is None else counts,
-        economic_mutation_id=None, live_active=False)
+        economic_mutation_id=done[-1]['economic_mutation_id'] if done else None, live_active=False)
     result['public_gets'] += sum(e['reserved_gets'] for e in ambiguous)
     if code in ('JOURNAL_UNVERIFIED', 'STATE_UNAVAILABLE'):
         for key in ('cycles_completed', 'public_gets', 'provider_calls', 'reserved_provider_cost_usd'):
@@ -369,7 +374,7 @@ class AutonomousDependencies:
 def run(*, policy_path, native_policy_path=None, owner_record_path=None, owner_record_sha256=None,
         hunter_scratch_dir=None, alpha_registry_path=None, budget_path=None, executable=None, home=None,
         dependencies=None):
-    """Finite opt-in research; never invokes a native economic method."""
+    """Finite opt-in research; a fully qualified LIVE cycle may call the native one-shot pilot once."""
     entries = []
     try:
         deps = dependencies or AutonomousDependencies()
@@ -383,11 +388,11 @@ def run(*, policy_path, native_policy_path=None, owner_record_path=None, owner_r
         with common._run_lock(root):
             state_root = root
             kill_id = p.get('activation_id', policy_hash)
-            prior_reservations = []
+            prior_reservations, prior_mutations = [], []
             if p['schema_version'] == '2.0.0':
                 # Authorize before persisting any renewal or provider reservation.
                 account(p, native_policy_path, owner_record_path, owner_record_sha256, deps.native)
-                root, prior_reservations = session_root(root, p, policy_hash, owner_record_sha256, deps.native.clock_ns())
+                root, prior_reservations, prior_mutations = session_root(root, p, policy_hash, owner_record_sha256, deps.native.clock_ns())
             suspension = state_root / f'custody-suspended-{owner_record_sha256}.json'
             require(not suspension.exists() and not suspension.is_symlink(), 'CUSTODY_SUSPENDED')
             binding = dict(schema_id='autonomous-state-binding', schema_version='1.0.0', public_wallet=p['public_wallet'],
@@ -499,7 +504,7 @@ def run(*, policy_path, native_policy_path=None, owner_record_path=None, owner_r
                         require(not killed(state_root, kill_id), 'KILLED')
                         return result
 
-                reason, scanner_sha, hunter_sha = 'NO_CANDIDATES', None, None
+                reason, scanner_sha, hunter_sha, mutation = 'NO_CANDIDATES', None, None, None
                 try:
                     capture = root / f'research-{index:02d}'
                     wide = {'all_horizons': True} if p['schema_version'] == '2.0.0' else {}
@@ -528,18 +533,39 @@ def run(*, policy_path, native_policy_path=None, owner_record_path=None, owner_r
                     operation = operations[-1].stem.removeprefix('index-')
                     hunter_sha = outcome['manifest_sha256']
                     forecasts = replay_forecasts(scratch, operation, np, deps.native.clock_ns())
-                    from src.live_pilot.edge_qualifier import qualify_candidate
                     # This invokes the independent admission boundary, never a model badge.
-                    for forecast in forecasts:
-                        require(qualify_candidate(forecast)['production_eligible'] is False, 'GATE_REJECTED')
+                    from src.live_pilot import edge_qualifier as edge
+                    eligible = [f for f in forecasts if edge.qualify_candidate(f)['production_eligible'] is True]
                     for forecast in forecasts[:p['max_market_candidates_per_cycle']]:
                         counts[forecast['qualification_state']] += 1
                     reason = 'CALIBRATION_NOT_VERIFIED' if forecasts else 'NO_CANDIDATES'
+                    if eligible and p['mode'] == 'LIVE' and p['schema_version'] == '2.0.0' and p['max_buy_mutations_per_cycle'] == 1:
+                        check_runtime()
+                        day = [ended for ended in prior_mutations + mutations(entries)
+                               if deps.native.clock_ns() - ended < 86400*NS]
+                        require(len(day) < p['max_buy_mutations_rolling24h'], 'BUDGET_EXHAUSTED')
+                        rows, abstains = pilot.hunter_candidates(scratch, operation, np, deps.native.clock_ns())
+                        plan = edge.qualified_plan(forecasts, rows, abstains, np, deps.native.clock_ns)
+                        reason = 'ORDER_OUTCOME_UNKNOWN'  # stays unless the native terminal proves otherwise
+                        with edge.bound_plan(plan):
+                            handed = pilot.run_hunter_cycle_once(
+                                policy_path=native_policy_path, owner_record_path=owner_record_path,
+                                owner_record_sha256=owner_record_sha256, state_root=state_root, hunter_scratch_dir=scratch,
+                                hunter_operation=operation, dependencies=pilot.HunterCycleDependencies(native=deps.native))
+                        mutation = handed.get('episode_id') if handed.get('create_transmits') else None
+                        if mutation:
+                            reason = 'NATIVE_RESULT'
+                        elif handed.get('create_transmits') == 0 and handed.get('terminal_persisted') is not False and (
+                                handed.get('status') in ('NO_TRADE', 'NO_NEW_EXPOSURE')
+                                or (handed.get('native_result') or {}).get('status') == 'BLOCKED'):
+                            reason = 'GATE_REJECTED'  # the native result itself proves zero sends
                 except Exception as error:
-                    reason = error.code if isinstance(error, GatewayError) and error.code in CODES else 'SOURCE_INDEPENDENCE_UNPROVEN'
+                    if reason != 'ORDER_OUTCOME_UNKNOWN':
+                        reason = error.code if isinstance(error, GatewayError) and error.code in CODES else 'SOURCE_INDEPENDENCE_UNPROVEN'
                 end = seal(dict(claim, sequence=len(entries)+1, previous_sha256=entries[-1]['entry_sha256'],
                     phase='TERMINAL', ended_ns=deps.native.clock_ns(), actual_gets=actual_gets,
-                    actual_provider_calls=actual_provider_calls, reason=reason, scanner_sha256=scanner_sha, hunter_sha256=hunter_sha), 'entry_sha256')
+                    actual_provider_calls=actual_provider_calls, reason=reason, scanner_sha256=scanner_sha, hunter_sha256=hunter_sha,
+                    economic_mutation_id=mutation), 'entry_sha256')
                 write(root / f'journal-{end["sequence"]:06d}.json', end)
                 entries.append(end)
                 if reason not in ('CALIBRATION_NOT_VERIFIED', 'NO_CANDIDATES') or index+1 >= p['max_cycles']:
@@ -607,13 +633,14 @@ def session_root(root, p, policy_hash, owner_hash, now):
         histories.append((old['valid_from_ns'], old, entries))
     histories.sort(key=lambda row: (row[0], row[2][-1]['entry_sha256']))
     previous = None
-    reservations = []
+    reservations, mutated = [], []
     ended = 0
     for _, old, entries in histories:
         require(old['previous_session_sha256'] == previous and entries[0]['started_ns'] >= ended, 'JOURNAL_UNVERIFIED')
         previous = entries[-1]['entry_sha256']
         ended = entries[-1]['ended_ns']
         reservations.extend(provider_reservations(entries))
+        mutated.extend(mutations(entries))
     require(p['previous_session_sha256'] == previous and ended <= now, 'JOURNAL_UNVERIFIED')
     directory = common._path(root/('session-'+policy_hash))
     if not directory.exists():
@@ -622,7 +649,13 @@ def session_root(root, p, policy_hash, owner_hash, now):
         write(directory/'policy-snapshot.json', p)
     else:
         require(read(directory/'policy-snapshot.json') == p, 'JOURNAL_UNVERIFIED')
-    return directory, reservations
+    return directory, reservations, mutated
+
+
+def mutations(entries):
+    """End times of hand-offs that sent, or may have sent, an order."""
+    return [e['ended_ns'] for e in entries if e['phase'] == 'TERMINAL'
+            and e['reason'] in ('NATIVE_RESULT', 'ORDER_OUTCOME_UNKNOWN')]
 
 
 def provider_reservations(entries):

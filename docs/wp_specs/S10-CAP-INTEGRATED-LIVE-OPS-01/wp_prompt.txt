@@ -1,0 +1,413 @@
+Package Identity:
+  WP ID: S10-CAP-INTEGRATED-LIVE-OPS-01
+  Title: W19–W21 + D012 — Operational Completion & Economic Execution
+  Repository: toobigtofailbot-maker/polymarket-strategy-lab
+  Base branch: main
+  Suggested branch: claude/s10-cap-integrated-live-ops-01
+  Package class: INTEGRATED_OPERATIONAL_COMPLETION
+  Package size class: XL
+  Evidence mode expected: PUBLIC_VERIFIER_PASS
+  Runtime impact: default-off real-data and bounded operational software; fixture-only execution
+  Product impact: research through gated operation
+  Network impact: conditional bounded product transport software; actual workflow Git/CI only
+  Credential impact: protected software only, synthetic credentials in tests
+  Dependency impact: NONE in proposed scope
+  Trading impact: no actual orders or capital
+  Governance track expected: PROTECTED
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 4
+workflow_governance: false
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: true
+workflow_files: false
+dependencies: false
+network: true
+credentials: true
+scheduler: false
+hermes_runtime: true
+strategy: true
+paper: true
+execution: true
+live: true
+END_GOVERNANCE_AUTHORITY_V1
+
+# W19–W21 + D012 — Operational Completion & Economic Execution
+WP: `S10-CAP-INTEGRATED-LIVE-OPS-01` | Repository: `toobigtofailbot-maker/polymarket-strategy-lab` | 13 Dec 2026
+
+# 0. Owner authorization and delivery
+Karl authorizes completion of the remaining project, delegation to CC, technical decisions/refactors, proactive related fixes, normal debugging and scoped amendments. Goal: genuine intelligent research with repeatable positive **net** economics, then controlled and fully unattended operation. Use maximum meaningful bundling. Risk 4 / PROTECTED / XL candidate; 35-file native ceiling, zero capital at risk during development. This grants software development, not operational effects. No routine owner escalation; independent protected certification and Karl-only merge remain mandatory. No circumvention of terms/geography/eligibility, source rights or provider accounting. Keep actual credentials, signing, private account access, external spending, orders, host activation and live capital outside development. Explicit operating records are in 03; pending values cannot authorize an effect.
+
+### Baseline and concrete closure
+Verified #295 final head `e105227ec25eaf42c2f9f7b406aa8c0462f2a5f3`, merged `035c08ffefdf78ef9a1c42bc2bafb41c345558c5` and main identical; sync again. #294 release `bd360436ca00937f6d4c2b7359a194633d56cb55` is approved first real specialist lane. #295 software accepted, integrated campaign remains `INTEGRATION_INCOMPLETE`, 4/12 offline gate passes, 17/36 linked offline, 0 operationally accepted; no real specialist quality, profitability or live operation proven. PR268 separate, do not modify its branch or take over Lane B. Read current truth, D012 in deferred log, integrated research contract, full-system acceptance contract, native WP170/172/173 and live canary contracts/status; use current actual APIs, not guessed interfaces.
+
+D012 exact gaps: (1) B3 `bind_snapshot` rejects non-synthetic, (2) B3 real replay/continuity absent, (3) A8 `bind_forecast` rejects real, (4) A8 outcomes synthetic and single-case, (5) A9 synthetic binding, (6) integrated run uses offline A3/A4 and real evidence only overlay, (7) prospective study thresholds never evaluated. Close all seven, not just change corpus strings. Existing code identities tie receipts to release; validate historical artifacts on originating release, use exact native verified handoff. Do not rewrite previous evidence or weaken native gates.
+
+### Delivery architecture and CC freedom
+Use native market truth WP169, PIT/source grounding, Alpha discovery/factory/registry, B1A/B2/B3/B4, W14B delegated specialists, WP170, WP172, WP173, learning B5A, A9 intake, Control Center, existing execution gateway/risk/OMS/Gate B/C/live canary. Map actual calls and authority. Reuse native implementations; no duplicate scheduler, credential store, OMS, registry, model framework or gateway. Introduce only minimal adapter/composition when missing. Refactor freely in certified scope; prefer simple native interfaces, bounded state and observability. Avoid nine always-on paid loops: provide genuine distinct reasoning roles and conditional activation; A1 opportunity prioritization, A2 evidence/contradictions, A3 forecast, A4 independent challenge, A5 cross-market hypotheses, A6 wallet relevance/copyability, A7 interpretation of feasibility (native math), A8 evaluate learning/routing, A9 diagnose improvements. All model reasoning remains advisory with explicit role, structured output and deterministic consumer. Parallelize independent reads/reasoning, preserve blind commitments and deterministic join. Use existing custody with role-specific new grants, not broaden old W14B one-use grant. Cost/latency/tokens measured where available, unknown never zero. No automatic SkillOpt/TE adoption or alternative context infrastructure; TE_DISABLE=1.
+
+Three workstreams in parallel: (A) prepare the bounded first real specialist campaign, now the P2 contract of this WP instead of the claims-only #294 run, hidden rubric independent Side27; (B) complete bundled engineering and actual native offline proofs; (C) prepare rights-cleared real capture and prospective study, begin real activity only with applicable explicit records. Neither A nor C blocks unrelated B work. No new planning-only WP.
+
+# 1. Objective, authority / non-authority posture and boundaries
+Objective: turn the merged research, economics, learning, paper and gateway interfaces into one connected, evidence-bound path from real market capture to a controlled execution decision, so that genuine specialist reasoning can be tested for repeatable positive net economics. Nothing in this WP proves profitability.
+
+Authority: software development only, under Karl's standing authorization in section 0. Non-authority: no credential, provider, host, venue, account, public-capture, paper-session, order or capital effect; no self-certification, no merge. Centralized boundary groups in `docs/ai/codex/PROTECTED_PATHS.md`:
+
+| Boundary group | This WP |
+|---|---|
+| credentials/secrets | Not read in development. The custody source stays byte-identical; new role plans pass its existing host and child validators with synthetic values |
+| authenticated clients, wallet/account behavior | No client or account file edited. The dormant hand-off only passes the existing native dependencies to the existing one-shot pilot |
+| order placement/cancel, execution gateway | Gateway files not edited. `src/live_pilot/autonomous_cycle.py` gains one default-off hand-off to the existing one-shot native pilot, and `src/live_pilot/edge_qualifier.py` gains exact admission of an accepted edge. The accepted table ships empty, so no order can be created by the merged release |
+| paper engine | Files not edited. The existing engine is called on fixture storage |
+| scheduler/bot loop, runtime/daemon | None added. Each command is one finite foreground run |
+| dashboard/deployment | Only the read-only projection builder `src/operator_cockpit_agent_ops.py`; no deployment |
+| dependency/lock changes, external code copying, generated artifacts | None |
+
+Authority flags reflect code this WP adds or composes, never permission to operate: network is true because a default-off capture command can reach existing public transport when explicitly allowed; credentials is true because role plans extend code that shares a module with the custody lane; live is true because the dormant hand-off composes existing live interfaces; scheduler is false because the finite cycle keeps its existing bounds and no job or daemon is added. `docs/live_trading_authorization.md` is not edited and stays DISABLED.
+
+# 2. Required predecessor, hard merge gate and context budget
+Required predecessor: PR 295, head e105227ec25eaf42c2f9f7b406aa8c0462f2a5f3, merged as 035c08ffefdf78ef9a1c42bc2bafb41c345558c5. Before the branch is created, local main must equal origin/main, be clean and contain that merge. If main has moved, re-run the scope check against the new main; a changed target file needs a fresh review of this pair. Context budget: startup documents, the files in section 4 and the native modules named in section 3; no repository-wide rescans.
+
+# 3. Verified facts (2026-12-13, base 035c08f)
+- V1 The native capture store gives proven continuity to WP172, WP172 returns EXECUTABLE_EDGE_PASS and WP173 creates a binding, all on unmodified code. Gap, unknown fee, missed threshold and missed capacity never bind.
+- V2 The native runtime records `market_resolved`, but its normalized payload keeps no winner. The exact winning-asset bytes survive in the raw archive. Settlement must therefore be decoded from archived bytes.
+- V3 The WP170 registry gives ordinal 1 to the first holdout look, treats an identical retry as idempotent, and marks any second look as reused and diagnostic.
+- V4 Five separate two-child batches, one per role pair, run through the pinned delegate with one constant changed. Each batch has two distinct native sessions and no peer output in either request.
+- V5 EIGHTH GAP: with real data the Oracle3 bridge always abstains `REAL_RULE_CONFIRMATION_ABSENT`, so no related-market model can be admitted and the current B3 stops at `MODEL_NOT_ADMITTED` before its own class check.
+- V6 NINTH GAP: the merged #294 specialist output is claims and citations only. It carries no probability, so accepting that output cannot by itself supply a scorable A3 forecast.
+- V7 The native capture runtime can contact five public hosts (Gamma, CLOB, Data API, the CLOB market websocket and one Polygon RPC). It has bounded limits and injectable transports for offline tests.
+- V8 `src/live_pilot/autonomous_cycle.py` deliberately has no reachable order-creating path and an empty calibrated-method set. `edge_qualifier.py` refuses every edge, including a well-formed one. The cycle and the one-shot pilot use different run locks, and a scratch change reached the mock venue exactly once with an injected edge and never without it.
+- V9 The candidate file `src/research_runtime/operational_completion.py` is outside the source families accepted by `tests/test_architecture_boundaries.py`. The new pure module is placed in the already accepted analytical family instead; the guard is not edited.
+- V10 The custody validator fixes the plan schema and its exact keys, so a new schema id or key refuses. It already binds roles, policy, both task digests and the worker source through the plan digest. In a scratch copy with the custody file unchanged, P2 and P5 contracts passed the real host and child validators and the protected mock dispatch; every substitution refused before a credential read.
+- V11 The one-shot pilot lists its own candidates from the sealed Hunter operation and buys the best-ranked one. It never receives the cycle's qualified forecast. With the R2 design a scratch run bought a better-ranked candidate that had no qualified forecast, and sent an order after the accepted edge had ended. With the C14 rules below both runs sent nothing, and the valid cases still sent exactly one.
+
+# 4. Exact changed-file set
+required == allowed == max == 35. No other path may change.
+- docs/autonomous_live_pilot_contract.md
+- docs/deferred_items_log.md
+- docs/integrated_research_qualification_contract.md
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/status_entries/S10-CAP-INTEGRATED-LIVE-OPS-01.md
+- docs/wp_specs/S10-CAP-INTEGRATED-LIVE-OPS-01/draftability_certificate.json
+- docs/wp_specs/S10-CAP-INTEGRATED-LIVE-OPS-01/wp_prompt.txt
+- docs/wp_specs/S10-CAP-INTEGRATED-LIVE-OPS-01/wp_spec.json
+- src/data_layer/analytical_research/bot_improvement.py
+- src/data_layer/analytical_research/execution_economics_spine.py
+- src/data_layer/analytical_research/integrated_research_campaign.py
+- src/data_layer/analytical_research/learning_routing.py
+- src/data_layer/analytical_research/prospective_study.py
+- src/live_pilot/autonomous_cycle.py
+- src/live_pilot/edge_qualifier.py
+- src/operator_cockpit_agent_ops.py
+- src/research_runtime/hermes_controlled_runtime/delegated_specialists.py
+- tests/data_layer/analytical_research/test_integrated_research_campaign.py
+- tests/live_pilot/test_autonomous_cycle.py
+- tests/live_pilot/test_edge_qualifier.py
+- tests/test_operator_cockpit_ops.py
+- tests/tools/alpha/test_hermes_provider_specialists.py
+- tests/tools/alpha/test_integrated_research_campaign.py
+- tests/tools/alpha/test_operational_completion.py
+- tests/tools/alpha/test_run_bot_improvement.py
+- tests/tools/alpha/test_run_execution_economics_spine.py
+- tests/tools/alpha/test_run_learning_routing.py
+- tests/tools/alpha/test_run_nine_role_coordination.py
+- tools/alpha/run_bot_improvement.py
+- tools/alpha/run_execution_economics_spine.py
+- tools/alpha/run_hermes_provider_specialists.py
+- tools/alpha/run_integrated_research_campaign.py
+- tools/alpha/run_learning_routing.py
+- tools/alpha/run_operational_completion.py
+
+Not in scope, because probes show no change is needed: both source-forecast and relation-wallet files, the nine-role source, the OAuth custody module and its test, the delegated-specialist unit test (its nodes are covered in `test_hermes_provider_specialists.py`), and the proposed research-runtime file. In the nine-role test only the pinned B3 identity and what depends on it may change. The scope is exactly the native ceiling; another path is a hard stop, not an amendment.
+
+# 5. Exact contract
+C1 Classes. Historical synthetic schemas, receipts and defaults stay byte-identical. Real lanes use new schema ids and class `LOCAL_REAL_PIT`, plus a mandatory `evidence_origin`: `CONTROLLED_FIXTURE` or `RECORDED_CAPTURE`. `RECORDED_CAPTURE` is allowed only with a matching capture receipt; otherwise the run refuses. Origin propagates to every child receipt and mixed origins refuse. A controlled fixture has ceiling `TECHNICAL_ONLY`. A recorded capture has ceiling `CONSISTENT_AS_RECORDED`. Independent acceptance is always an external document, and a hash is never described as proof of identity.
+
+C2 Capture. `run_operational_completion.py capture` needs two different files: a plan and an approval record.
+- Plan: exact release, named markets, conditions and tokens, rights statement with its source, the hosts this run will contact, start and end, and request, byte, row, reconnect, retry and runtime ceilings. The ceilings pass through the native `AcquisitionLimits`; a value above a native limit refuses.
+- Approval record: closed keys, schema `s10-capture-approval-v1`. It holds record id, approver name, operation `PUBLIC_CAPTURE`, plan digest, release, rights-statement digest, the same hosts, markets and ceilings, an absolute state root, validity window, one attempt, cost ceiling, and a cumulative budget id with total requests, bytes and seconds.
+- Separation: the record must lie outside the repository, the plan folder and the scratch folder. The operator types the record digest at an interactive terminal. There is no flag, environment variable or file for that digest, and a non-interactive run refuses `OPERATOR_TERMINAL_REQUIRED`. The command never writes a record. This is a trusted-operator hand-off: a digest shows which bytes were approved, not who approved them, and a person with full control of the host can defeat it.
+- Admission order, all before any store or connection: parse both; compare the typed digest; compare every shared field and the exact release; check clock and window; compare hosts with the five in V7 that the native run contacts (a run that would contact an unnamed host refuses); check the remaining cumulative budget; then write and fsync one attempt marker that reserves the full ceilings. `--allow-network` is also required and is never sufficient.
+- The marker is keyed by plan digest and by record digest in the approved state root, so neither can be used twice, even with a new partner. A crash, timeout or unclear result stays consumed at its full reservation. Nothing retries beyond the native bounds in the same attempt.
+- Every ceiling is a positive integer; zero, negative, boolean, missing or text values refuse. A cost ceiling of 0 means no paid source may be used. One record covers one native run of at most 86,400 s, so a longer study needs one approved record per run, each counted against the same cumulative budget. Budget use is counted from the markers in the state root; moving that root is the operator's act and cannot be detected here.
+- Tests reach the digest prompt through a pseudo-terminal. No test switch exists in product code.
+- The admitted plan is the only source of native configuration and limits. The run stops at the earlier of plan end and record end.
+- Injected transports always yield `CONTROLLED_FIXTURE`, decided by the code path and never by a label. The receipt binds plan and record digests, store digest, raw, accepted, quarantined and gap counts, and first and last receive times.
+
+C3 Settlement. Read only archived raw bytes: `market_resolved` with exactly one winning asset of this condition, or a closed, resolved Gamma market with exactly one full payout. Bind event, resolve and receive times. Conflict, unknown asset, missing payout or a time not after the forecast commitment gives `UNRESOLVED` or a refusal, never a label. `learning_feedback.py` and its historical `settlement_origin_verified: false` are unchanged; the new section records the stronger check.
+
+C4 Specialists. The existing worker takes one role pair per plan. Each batch remains two isolated, tool-free children with one request each. A plan binds its own pair, output contract, case, source release, budget and digest, so each batch needs its own separate grant; no grant is reused.
+
+Envelope and contract. Plans keep the existing custody envelope `s10-hermes-specialist-plan-v1` and grant v2 without a new key. A closed, immutable table in the worker source names five contracts, `role-output-p1-v1` to `role-output-p5-v1`, each with its exact pair, instructions and output keys. A plan binds its contract four ways: `roles` is the pair, `policy_id` includes the contract, both task texts name it and are fixed by `task_sha256`, and `worker_sha256` fixes the table. The grant and both operator records bind the digest of that plan. The host rebuilds the plan and checks the contract before the preflight child; the existing host and child validators check plan, grant and records before the credential is read; the worker checks the contract again before the first send. A role, contract, task or grant substitution therefore refuses before any effect. Roles travel with the tasks; no module value is changed at run time. The historical claims-only A3/A4 plan has no contract tag and keeps its exact tasks and policy identity. Two sends, one per role, stay fixed, with one campaign, no retry and no fallback. Each input item is at most 2,048 bytes and each request at most 16,384 bytes. Provider-side token and cost caps do not exist here: they are recorded as UNKNOWN, and the native grant refuses unless the owner explicitly accepts that.
+
+| Batch | Roles | Structured output | Native consumer | Runs when |
+|---|---|---|---|---|
+| P1 | A1 SCOUT, A2 RESEARCHER | ranking over supplied market ids; claims with exact citations and contradictions | native queue order as a bounded tie-break; citation ledger | at least two eligible markets or one contradiction |
+| P2 | A3 FORECASTER, A4 FALSIFIER | claims plus p_yes with lower and upper bound; independent counter-claims plus own p_yes | citation ledger; native candidate scoring | a target is selected |
+| P3 | A5 RELATIONS, A6 WALLET | typed relation hypotheses over supplied markets; copyability reading over supplied ledger facts | related-market model validator; wallet profile facts | at least two linked markets or an admitted wallet profile |
+| P4 | A7 EXECUTION, A8 LEARNING | reading of native feasibility facts; diagnosis of scored cases | A7: the execution review section of the economics receipt. A8: the diagnosis section of the routing receipt, and an evidence item for P5 | a native economics or learning receipt exists |
+| P5 | A9 IMPROVEMENT, IMPROVEMENT_REVIEWER | one finding bound to supplied evidence items; an independent challenge | A9: the finding for native six-lane triage and one-time intake. Reviewer: may add a blocker or force no-change, never promote | at least one failed evidence item |
+
+Each output has closed keys, bounded size and only ids supplied in its own context. A foreign id, an uncited claim, a probability outside (0,1), reversed bounds or extra keys refuse that role without changing native numbers. A model never supplies a price, fee, size, settlement, score or decision. A3 and A4 commitments are sealed before either is revealed. The merged default A3/A4 plan, its schema and its historical replay stay byte-identical; the P2 probability output is contract `role-output-p2-v1` in the same envelope. Each output is consumed, or recorded as explicit advisory, no-change or refusal. Every native number and verdict must be identical with and without the P4 notes. A skipped batch records its reason and sends nothing. Missing usage or cost stays unknown.
+
+C5 Research hand-off. In the real lane the campaign runs native discovery, grounding and A1-A7 for one market. The A3 input is an independently accepted P2 receipt bound to the exact release, market, rule, cutoff, grounding and rubric. Its p_yes becomes the named external candidate in the existing native scorer, next to the four native methods. A claims-only receipt, an unaccepted, foreign, stale or synthetic one refuses the forecast hand-off. Under `CONTROLLED_FIXTURE` origin only, a fixture acceptance marked as a fixture exercises the same path with ceiling `TECHNICAL_ONLY`; it is never counted as independent acceptance, and the native `SYNTHETIC_CANNOT_BE_ACCEPTED` rule for the existing document stays. A5 keeps its real abstention (V5); A6 and A7 continue and record it.
+
+C6 Economics. The real lane binds the target token directly to the native continuity-proven window, because a one-market forecast edge needs no related-market model. The existing relation-leg path stays for synthetic receipts. It requires a two-sided book, dated fee evidence for that market, exact outcome orientation, known operating and provider cost, and then native WP172 and WP173. Maker mode refuses until accepted Lane B calibration exists.
+
+C7 Study. Order is fixed: freeze protocol and cohort; commit every forecast before its outcome; close selection; release the holdout in the WP170 registry; only then read outcomes; evaluate; record evidence once. A crash after release resumes the same evaluation and never selects again.
+- Universe. The frozen discovery policy, event grouping, window, forecast method identity, decision rule digest and size rule define it. Every event group that the policy selects in the window is enrolled once, with one market, before any specialist or price decision. Enrolment never changes afterwards. Selected, forecast, refused, unfilled, partly filled, unresolved and scored counts must add up.
+- Intended size. One constant Q for the whole study, at least 10 shares, with Q times the limit price at most 100 USDC. Native live sizing is smaller and depends on the order cap, so Q is also the largest size an accepted edge may allow. Its smallest size must be one at which the decision statistic still passes when each event's unchanged `cost_i` is spread over that smaller size, at the same per-share fill results.
+- Decision measure, named `net_usdc_per_intended_share`. For event i: `R_i = (payout of filled shares - executable principal - fee - adverse * filled shares - cost_i) / Q`. Principal is the sum of filled shares times executable price, so spread and depth are already in it and are not subtracted again. `cost_i` is the cost attributable to the event plus the fixed study cost (capture, host, provider, operation) divided by the number of enrolled events.
+- No free non-trades. A refusal or no-fill has zero payout, principal and fee but still pays `cost_i`. An event with a fill that is unresolved at the evaluation time has payout zero. An unknown cost or fee makes the study INCONCLUSIVE; it is never set to zero.
+- Worked examples with Q = 10, limit 0.60, adverse 0.01, cost 0.05 per event:
+
+| Event | Filled | Fee | Payout | R_i |
+|---|---:|---:|---:|---:|
+| full fill, wins | 10 | 0.12 | 10 | 0.373 |
+| partial fill, loses | 4 | 0.048 | 0 | -0.2538 |
+| refused or no fill | 0 | 0 | 0 | -0.005 |
+| full fill, unresolved | 10 | 0.12 | 0 | -0.627 |
+
+- Statistic. Mean of R_i over all N enrolled events, minus 1.6448536269514722 times the sample standard deviation (N - 1) divided by the square root of N. It is computed for adverse 0.01 and 0.03; the lower result decides. Zero variance is INCONCLUSIVE. Decimal throughout.
+- Reported beside it, never used to pass: total net USDC, net per filled share, fill rate and return on principal.
+- Sample size, fixed before the holdout opens: `n = max(200, ceil(((1.6448536269514722 + 0.8416212335729143) * s / (d - 0.01))^2))`. `d` is the preregistered meaningful true mean of the same measure, above 0.01. `s` is its standard deviation over at least 30 independent development events, or 0.50 per share if there are fewer. A protocol whose window cannot supply n is not frozen. The 200 is a minimum, not a claim of sufficiency; a universal 3,130 is not required.
+- Stop. Enrolment ends at a fixed event target of at least n divided by 0.90, or at the window end if sooner. The evaluation time is the window end plus the longest outcome horizon plus a fixed grace period. There is one evaluation at that time, no interim look, no extension and no replacement of events. An early window end below n is INCONCLUSIVE.
+- Forecast quality. Model and market baseline are scored on the same enrolled events that have a committed forecast, a committed market price strictly between 0 and 1 at the same cutoff, and a verified outcome, whether or not a trade filled. Brier, log score, ten fixed calibration bins, the paired difference with its 95% interval, and coverage are reported apart from trading return.
+- PASS needs all of: at least n scored events and at least 90% of enrolled events scored; decision statistic at or above 0.01; mean model Brier no worse than the market on the same events; visible depth at the limit for Q at the decision time in at least 90% of intended trades; every cost and fee known. Otherwise NOT_QUALIFIED or INCONCLUSIVE, with every blocker listed.
+- Frozen starting values: embargo at least 7 days and never shorter than the longest outcome horizon, 300 s cadence, stop after 5 capture failures. A protocol may be stricter, never weaker.
+- Planning figures use a normal mean and an assumed deviation of 0.45: n = 200 passes with 80% probability only near a true mean of 0.089, and 0.03 needs about 3,130 events. They are approximations, not expected results. The measure is per intended share, so a method that rarely trades is diluted on purpose.
+
+C8 Learning. One immutable champion and one challenger on the same cases, at least 30 independent event groups scored for both, counted once per event group, for any routing proposal, paired score difference with an interval, measured or explicitly unknown cost, and the frozen margin. Unknown cost, too few events or an interval crossing the margin keeps the champion. Rollback restores the exact previous policy digest. Repeated events and repeated outcome packets earn no sample credit.
+
+C9 Improvement. The existing closed evidence packet, six lanes and one-time intake are reused. A real lane accepts a C8 receipt and engineering evidence with its raw digest. Output is one proposal or one explicit no-change result, always PENDING with independent review required. It never edits code, policy or deployment.
+
+C10 Operations. `run_operational_completion.py` offers capture, study, cycle and verify. Its cycle is finite and default-off: admitted WP173 binding, native paper engine on its own journal, then the existing non-executing live preflight. It imports no authenticated client and has no order-creating call. Order, partial-fill, ambiguous-create, restart, kill-switch and no-resend behavior run through the existing gateway with its synthetic dependencies. A failed or uncertain step stops the cycle; nothing is sent again.
+
+C11 Capabilities. The 36 original ids and 12 gates are recomputed from linked receipts. Historical grade, offline grade, real-evidence grade, Side27 disposition and owner acceptance are separate fields. No gate can accept itself. The cockpit projection adds receipt time and currentness, mode, cost, blockers and kill state, and contains no raw provider payload.
+
+C12 Receipts. Write once with the existing canonical encoder, a file witness and a cold verifier that recomputes content. Receipts from an earlier release are verified by that release's own verifier from a separate checkout; the result is linked by id, never rewritten.
+
+C13 Refusals. Closed reason codes only; input values are never echoed. Any refusal leaves no receipt and no partial promotion.
+
+C14 Dormant unattended path. The existing finite autonomous cycle may hand one verified Hunter operation to the existing `run_hunter_cycle_once`, which keeps its own reconcile, loss, kill, permit, owner-record, first-canary and gateway checks.
+- Admission. `PRODUCTION_METHODS` becomes a table from method id to one accepted-edge record: method digest, study receipt digest (which records the pipeline digest used), acceptance document digest, decision-rule digest, pipeline digest, minimum and maximum price, minimum and maximum shares, and end time. Prices lie strictly between 0 and 1, the minimum size is above zero and the maximum is at most the studied Q. It ships empty. Only a separately certified code change may add an entry, after a C7 PASS on recorded capture and independent acceptance. A file, flag, environment value or study result cannot add one. The study command can write a proposal, always PENDING.
+- `qualify_candidate` is positive only for a forecast whose exact method has an entry that ends no earlier than the forecast.
+- Same pipeline. The pipeline digest covers source files and owner values. The files are the Hunter source, the one-shot pilot source and every repository module that supplies a forecast, price, fee, size or feasibility value to them. That list is closed in the source, and a test fails if either of the two files gains a direct repository import that is on neither this list nor a named list of safety-only imports. The values are schema, categories, order type, margin, order limits and evidence ages. Strategy version ids are left out on purpose: an accepted strategy contains the study digest, so including them would be circular; the marker-free decision-rule digest covers the strategy. The accepted study must have taken its forecasts and decisions from that same digest, including its fee and cost assumptions, and then measured them at Q under C7. The P2 specialist probability and the Hunter NBA or rain estimate are different producers. A P2 study, a method name, a source hash or a price range cannot qualify a Hunter BUY.
+- Every possible BUY. Before the hand-off the cycle calls the pilot's own `hunter_candidates` on the sealed operation. Each listed candidate needs exactly one qualified, unexpired forecast with the same strategy version, market, condition, token, method and lower payout bound. If one candidate has none, if two match, if the list is empty or if a row is outside its time window, the whole hand-off refuses. Nothing is filtered, changed or re-ranked; the native choice stands.
+- Inside the wallet lock. The cycle binds that proven set for this one hand-off only. `require_native_edge` then needs all of: a BUY; the strategy marker, method, study and decision-rule digests of the entry; the bound pipeline digest equal to the entry; price and shares inside the entry; and the actual intent in the bound set by strategy version, market, condition and token. The binding can only narrow. Without it, or with it but no accepted entry, every edge BUY refuses, also when the pilot is called directly.
+- Time. That check reads the same clock object that the gateway uses. The time may not be earlier than the binding or the information cutoff, must be before the forecast end, and must leave at least 60 s before the edge end to cover the remaining steps to the send. An information cutoff before the edge end is not enough.
+- Everything else keeps `CALIBRATION_NOT_VERIFIED`.
+- Hand-off needs mode LIVE, the renewed session policy with the existing owner activation, a complete proof for every possible BUY, one mutation allowed in this cycle, and room in the rolling 24-hour limit counted over all sessions. The journal reserves the cycle first. The native episode id may appear only in the closing journal entry. Only an explicit native result proves zero sends: a stored NO_TRADE or NO_NEW_EXPOSURE, or a native BLOCKED result with zero transmits. A fallback REFUSED record with a default zero is not proof. Every hand-off without that proof counts as a mutation, in this session and in later ones. After any hand-off the invocation ends; a lost or unclear result is `ORDER_OUTCOME_UNKNOWN`, and the native reconcile must clear it before another.
+- Lease. Existing limits stay: at most 4 cycles and 7,200 s per policy, one wallet, the edge capital profile and its lifetime loss cap. No existing limit, gate, capital profile or exit rule changes. A native reduce-only exit inside a hand-off keeps its own authority and never passes the edge check; if it sends, it still uses the mutation allowance. A refused hand-off runs no exit, so exits by the operator's direct pilot call stay available as today.
+- Coverage. Only the two methods that Hunter already supports (NBA moneyline and US daily rain) can use it. Another market family, and any P2 probability method, needs the successor change in section 13. The forecast freshness of 30 s includes the Hunter provider step and all native checks. If they take longer, the path refuses; whether they fit is not yet measured.
+
+# 6. Negative test matrix
+Required. Each family runs against the real native path and must fail when its guard is removed.
+
+| Family | Cases |
+|---|---|
+| Shape | missing field, null, wrong type, empty value, extra key, malformed JSON, duplicate id |
+| Time | stale, future, outcome before commitment, wrong cutoff, embargo breach |
+| Identity | foreign market, condition, token, rule, release, grounding, study or cohort |
+| Origin | fixture presented as capture, mixed origins, claims-only receipt as forecast, forged acceptance |
+| Book and fee | gap, reconnect, one-sided book, wrong orientation, unknown or undated fee, thin depth |
+| Statistics | repeated event, dropped refusal, second holdout look, late threshold or size change, unfilled event without cost, unresolved event dropped, early stop, coverage under 90%, 29 and 199 events, lower bound just under the limit |
+| Roles | wrong pair, contract, task or policy, reused or foreign grant, peer text in a request, foreign id, probability 0 or 1, reversed bounds, oversized output |
+| Capture approval | flag and plan only, missing, foreign, expired or early record, wrong typed digest, non-interactive run, record inside the plan folder, changed plan, host, market or ceiling, replay with a new plan or record, budget exhausted; each with zero transport calls |
+| Unattended path | better-ranked candidate without a qualified forecast, one of two unqualified, duplicate forecast, changed pipeline value or source, direct pilot call without a binding, edge or forecast ended at admission although the cutoff was earlier, clock moved back, lost native record after a send, empty table, missing marker, wrong method, study, rule, price, shares or expiry, RESEARCH mode, daily limit across sessions, kill before hand-off, lost result, second invocation; each with zero orders or no second order |
+| Effects | second capture attempt, crash after release, duplicate intent, ambiguous create, partial fill, kill switch, no network flag |
+| Wording | credential-like key refused; ordinary research text accepted |
+
+# 7. Acceptance requirements and evidence plan
+Each requirement maps to exactly one pytest node. Section 5 gives the exact contract; where a general sentence below could be read more loosely, section 5 applies.
+### R001 — real capture
+Use native WP169/PIT source capture and replay with a finite, explicitly granted adapter, default off. Bind source rights, request/window limits, market/rule/token orientation, event/receive/availability clocks, raw bytes, current fees, snapshots and gap/reconnect continuity. Show production-path controlled replay of real-shaped observations, missing/stale/future/cross-market/gapped data refusal and correct complete denominators. No external calls in development; never label fixtures real.
+Evidence: `tests/tools/alpha/test_operational_completion.py::test_operational_real_capture_and_pit`.
+
+### R002 — specialists
+Provide meaningful role-specific model reasoning paths for all nine roles, conditional invocation and deterministic native consumers. Reuse genuine pinned upstream delegation and existing protected custody, separate model grants for each allowed role/phase and exact case, tools, context and budget; no reuse or expansion of the two-call W14B grant. Prove actual isolated native children via SDK-mock, distinct IDs, pre-reveal A3/A4, role-specific permissions, bounded structured outputs and downstream native consumption. Native calculations and authority remain deterministic; real usefulness requires independent later evidence.
+Evidence: `tests/tools/alpha/test_hermes_provider_specialists.py::test_operational_nine_role_reasoning`.
+
+### R003 — research
+Close D012 accepted forecast lane: actual integrated discovery-to-native A1–A7 case, exact release/market/rule/cutoff/grounding and independently accepted specialist forecast, separate real/synthetic schema/evidence, no overlay-only claim. Verify source/citation truth and forbid unaccepted, foreign, stale or mismatched outputs. Native A5/A6/A7 consumers use the same evidence and preserve abstention. Demonstrate legitimate same-case positive with controlled fixtures, native receipts and fail-closed negative.
+Evidence: `tests/tools/alpha/test_integrated_research_campaign.py::test_operational_real_research_handoff`.
+
+### R004 — economics
+Close D012 B3 real snapshot and replay path with rights-bound provenance, verified two-sided book, receive-time continuity, actual dated fees and native WP172/WP173 bindings. Evaluate selected-side net edge, visible depth/partial fills, fees, operating/provider cost, latency/TTL, adverse slippage and capacity using Decimal/native units. Unknown inputs, invalid orientation, stale/gapped book, negative stress, insufficient fill or unavailable Lane B maker calibration cannot qualify. Show native offline positive and corresponding negatives; preserve historical synthetic behavior.
+Evidence: `tests/tools/alpha/test_run_execution_economics_spine.py::test_operational_real_economics_continuity`.
+
+### R005 — prospective
+Implement executable frozen WP170 cohort/first-look OOS study and native qualification using preregistered grouped event split, embargo, complete denominator, point-in-time forecasts and settled outcome origin, price-only baseline, Brier/log score/calibration, after-cost returns, uncertainty and stressed capacity. Holdout consumed once, no leakage or post-hoc tuning, no repeated sample credit. Insufficient data or unknown cost yields NOT_QUALIFIED/INCONCLUSIVE; a controlled fixture positive may pass technical evaluator only, never authorize real exposure.
+Evidence: `tests/tools/alpha/test_operational_completion.py::test_operational_prospective_qualification`.
+
+### R006 — learning
+Close D012 A8 real forecast and outcome bindings and multi-case cohort; actual native verifier and registry consumption, independently accepted forecast, verified settlement origin and time after commitment, unresolved/refused and repeated event denominator. Compare fixed champion/challenger on same cases, with resource costs and uncertainty, measured benefit/noninferiority threshold and deterministic rollback. Preserve pre-outcome isolation and immutable history. Synthetic receipt cannot establish real improvement.
+Evidence: `tests/tools/alpha/test_run_learning_routing.py::test_operational_real_learning_cohort`.
+
+### R007 — improvement
+Close D012 A9 real classified operating/engineering evidence, reusable native triage and one-time intake, six lanes, causal evidence, bounded A8 feedback and independent adoption. Include previously substantiated pin-independent regression guard in existing relevant tests. No self-approval, arbitrary shell/code changes, policy writes or unreviewed deployment. Demonstrate actual native proposal, no-change/refusal, comparison and rollback with exact provenance.
+Evidence: `tests/tools/alpha/test_run_bot_improvement.py::test_operational_real_improvement_loop`.
+
+### R008 — operations
+Compose existing qualification, strategy admission, paper, risk, gateway, OMS/reconciliation, canary and supervision interfaces. Default-off finite cycle; only separately approved real qualified intent may approach native authority gate. Exercise existing actual native paper/gateway fixture paths, risk allow/deny, unknown exposure, partial fill/reconcile, restart, stale/duplicate intent, kill switch, transport failure, bounded scheduler and no resend after uncertain effect. No real orders, credentials, host or capital in development; do not implement a second engine or bypass attended canary. Every BUY the native pilot could select must carry its own currently qualified forecast from the exact studied pipeline, checked again inside the wallet lock at the trusted admission time; otherwise the whole hand-off refuses.
+Evidence: `tests/tools/alpha/test_operational_completion.py::test_operational_risk_oms_and_recovery`.
+
+### R009 — capabilities
+Recompute all original 36 rows and twelve gates from exact linked native producer, consumer and call evidence, preserve original pins and historical grades. Apply delegated Side27 strategic dispositions separately from real acceptance; justify substitutes, rejection and conditional deferrals, preserve W07/Lane B ownership. Technical/offline vs real/operational grades separate; no self-certified gate or claim that a missing external source is accepted. Control Center reflects actual receipt/currentness, mode, costs, blockers and kill state, no secret or raw private payload.
+Evidence: `tests/data_layer/analytical_research/test_integrated_research_campaign.py::test_operational_36_capabilities_and_gates`.
+
+### R010 — acceptance
+One native integrated cold-verifiable campaign from capture through reasoning, qualification, learning, risk and simulated execution/reconciliation, plus refusal and recovery cases. Prove cross-release migration through exact original release verifiers rather than rewriting receipts. No forged evidence, duplicate campaign/sample/attempt, late input swap or unauthorized effects; actual positive and negative, independent holdout evidence distinct from fixtures. Preserve all existing gates and legacy schemas; operational grants external and explicit; software ready is not live or profitable. Show that a better-ranked unqualified candidate, an ended edge or a missing native zero-send proof cannot produce or hide a BUY.
+Evidence: `tests/tools/alpha/test_operational_completion.py::test_operational_end_to_end_authority`.
+
+# 8. CC discipline
+Read mandatory startup docs and source truth; discover installed skills. First actual invocation Ponytail LITE, immediately second Spec Kit audited pin `902ee5facce8791560e8e5a5eafbe9dee37cd2ea`. If truly unavailable record and apply manual equivalent in sequence. Actually execute every mandatory/applicable installed skill with observable evidence, read relevant skill source, no fabricated invocation, no external review calls or install merely to satisfy count. Individually account 55 below and extras. Minimize duplication, use targeted tests during edits, one stable candidate full final validation. No broad research, unnecessary abstract frameworks, unrelated cleanup or bureaucracy.
+
+1. `wp-predraft-inspector`
+2. `wp-minimum-test-plan`
+3. `wp-one-shot-review`
+4. `wp-readiness-preflight`
+5. `prompt-optimizer`
+6. `session-handoff-compact`
+7. `pr-evidence-reconcile`
+8. `verification-before-completion`
+9. `doc-coauthoring`
+10. `ponytail`
+11. `ponytail-audit`
+12. `ponytail-debt`
+13. `ponytail-gain`
+14. `ponytail-help`
+15. `ponytail-review`
+16. `code-simplifier`
+17. `modern-python`
+18. `post-patch-validation`
+19. `systematic-debugging`
+20. `property-based-testing`
+21. `mutation-testing`
+22. `find-bugs`
+23. `fp-check`
+24. `sharp-edges`
+25. `variant-analysis`
+26. `differential-review`
+27. `canonical-evidence-audit`
+28. `spec-to-code-compliance`
+29. `hermes-alpha-reuse-check`
+30. `cpw-migration-parity-review`
+31. `financial-invariant-check`
+32. `dimensional-analysis`
+33. `runtime-authority-boundary-review`
+34. `codeql`
+35. `gha-security-review`
+36. `insecure-defaults`
+37. `sarif-parsing`
+38. `second-opinion`
+39. `secret-serialization`
+40. `security-review`
+41. `semgrep`
+42. `supply-chain-risk-auditor`
+43. `trailmark`
+44. `apple-design`
+45. `awesome-design`
+46. `design-taste-frontend`
+47. `frontend-design`
+48. `high-end-visual-design`
+49. `image-to-code`
+50. `impeccable`
+51. `playwright-cli`
+52. `redesign-existing-projects`
+53. `ui-data-truth-check`
+54. `vercel-react-best-practices`
+55. `web-design-guidelines`
+
+# 9. Validation, delivery and report-back
+Before product edits: native readiness with independently issued certificate, preflight remote main, exact scope, Spec Kit projection consistent with frozen native pair. During implementation use actual targeted native positives/negatives, focused red/green and mutation checks of material effect gates, not gratuitous exhaustive permutations. One final stable exact-head pinned Linux run with approved Hermes profile and all requirement nodes unskipped, adjacent native predecessor/compatibility checks, full offline Linux suite (no deselection, network none, proper nonroot HOME, correct main LF), lint/security/dependency checks applicable to actual changes, generated-artifact/diff guards. Hosted exact-head required CI and posted-body native guard/verifier; record true skips, do not claim hosted Hermes positives if unavailable. Keep draft until final local pass; mark ready for exact-head CI. No CC merge. Real-run evidence not required for software-ready if exact operational blockers retained. Report honestly: SOFTWARE_READY_FOR_SIDE27_REVIEW or BLOCKED_NOT_READY, full system INTEGRATION_INCOMPLETE until actual independent gates accepted.
+
+Exactly ONE ZIP per handoff: 00_REPORT_BACK.md; 01_SPECIFICATION (frozen pair/certificate/readiness/scope/Spec Kit); 02_IMPLEMENTATION (base/head/diff/actual interfaces); 03_VALIDATION (native raw results, CI/posted evidence, exact commands/skips); 04_REVIEW (55 ledger plus extras, 36 dispositions, 12 gates, ADOPT LOOP, INTEGRATION_DELTA_REVIEW, residuals); 05_RUNTIME_EVIDENCE (only safe non-secret fixture/native receipts and manifest/layout, no private raw provider response); MANIFEST.sha256 all payloads; outer checksum in chat only. Include actual operating gate sheets, exact dependency/rollback and proposed next bounded run records, no secret, hidden rubric, token or raw protected payload. No duplicate archives. Independent acceptance by Side27; Karl merges.
+
+ADOPT LOOP: KEEP existing native safety, proven provider bridge and reporting; CONNECT real evidence and all native consumers; ADAPT synthetic-only boundaries, real learning, capability decisions and operational composition; DEFER unproven optimizers and rights-blocked sources/unsupported Lane B; REJECT duplicate infrastructure, self-approval and artificial profitability claims. INTEGRATION_DELTA_REVIEW must show each changed producer→consumer, prior/current exact evidence, acceptance grade, effect boundary, benefit/cost/unknown, remaining blockers and rollback.
+
+# 10. Operating gates (prepared here, never opened by this WP)
+# Separate operating gates — one coordinated preparation, not additional engineering WPs
+
+Karl's standing software mandate does not itself authorize external effects. CC prepares native records, Side27 independently reviews exact limits, Karl/authorized operator supplies consequential operating records under existing native policy. No raw private material in review ZIP. Use native format, never invent a grant schema (the one exception is the capture approval record defined in C2, which this WP certifies) or claim identity authentication from hash alone. Missing limits mean disabled.
+
+A — First real specialist run. Priority decided by Side27: after this WP merges, the first two sends go to the P2 probability contract (C4) on that new exact release; the claims-only #294 run is not spent just to show transport. The limits below apply to P2 with its own release, grant and records. The earlier #294 preparation stays valid but deferred: already merged #294 exact release, approved Linux host/profile and pinned runtime, rights-cleared closed case, native grounding and registry, independent hidden rubric committed before request, verified current official provider terms/plan eligibility and correct endpoint/model. Original hard limits: one catalogue request, zero or one refresh, two generation sends (A3/A4), no retries/fallback, no trading/account effects, $0 capital. Provider-side quota and marginal cost unknown; Karl must explicitly accept this bounded unknown exposure. Exact one-use plan digest, grant, two operator records, release, time window, host, profile, custody selection (private), case and rubric digest. Use native plan-real/run-real/verify-real; consistent-as-recorded is not intelligence PASS. If provider terms prohibit automation or plan cannot enforce agreed limits, stop and propose compliant route, no bypass. Prepare only now. Later new role grants bind individual tasks, cap requests/tokens/time/cost, model and allowed tools, and never inherit this A3/A4 grant. Evaluate factual/citation accuracy, probabilistic calibration, independence, uncertainty and useful native downstream result. One case cannot establish economic lift.
+
+B — Public market capture/discovery/study: verify current official venue/source terms, jurisdiction and provider/data retention rights; no authenticated account, wallet or private queries. Bind allowed endpoints/sources, symbols/categories, capture start/end, max requests and bytes, rate/concurrency, retry/backoff/stop, retention, cost ceiling and operator. Use native public data plane and verified PIT clocks; source rights distinct from code licences. Proposed 300s cadence and five-failure stop only after source-specific limits and actual cohort size check; total requests computed from endpoint schedule/window, explicit hard cap (not unspecified unlimited). Freeze separate discovery policy, cohort and study IDs, outcome horizon, fee/cost sources, exclusion and no-trade rules, holdout digest and evaluation authorization. Real prospective evidence after frozen cutoff; no retrofitting sample. CC can prepare capture plan during software work; execution requires exact valid record and technical readiness.
+
+C — Paper, canary, supervised and unattended: use existing native paper/risk/OMS/Gate B/C and attended live canary sequence. Fixture-only in WP. For actual paper require rights-cleared real data, qualified strategy and distinct simulated balances/order IDs, explicit finite paper policy; paper cannot sign/send. For live require independent real qualification, eligible host/account/venue and geoblock/terms check, current market/fees and risk, existing authenticated path and separate capital authorization. Native stage A/B, reconcile pre-existing orders/positions and available capital before effects; explicit per-order, gross/net exposure, per-market/event concentration, cumulative notional, maximum loss/drawdown, open orders, rate, TTL, session duration, permitted strategies/markets, stop conditions and kill-switch operator; exact amounts and account/host not assumed. First canary limited to native approved attended bounds, no auto-repeat; separate authorization after independent review for supervised and unattended stages. No automatic transition due to profitable fixture or elapsed time. Continuous operation requires bounded lease/budget, staleness/loss/rate stop, reconcile-before-resume, audit and monitoring, native cancellation policy and manual escalation for ambiguous effect. No redeploy/self-modify without independently approved release. If genuine edge fails, halt activation, preserve evidence, adjust development cohort only and preregister new independent evaluation.
+
+Acceptance ledger: retain original twelve gates NINE_REAL_ROLES, HERMES_A3_A4, MARKET_SOURCE_PIT, MULTI_SOURCE_SPECIALISTS, FORECAST_WP170_INTERFACE, WP172_WP173_READ_ECONOMICS, RISK_OMS_RECONCILIATION, LEARNING_AND_IMPROVEMENT, COORDINATOR_RECOVERY, CONTROL_CENTER_HOST, SOURCE_RIGHTS, INDEPENDENT_GOVERNANCE. Real evidence and independent acceptance are separate from fixture PASS. Show remaining technical vs operational blockers, cost/benefit and next specific gate; no invented completion.
+
+# 11. Delegated capability dispositions
+- R3-01: ADAPT — Native independent forecasting and grounded provider-backed reasoning first; original ForecastBot optional only if measured incremental value; no dependency install merely for parity.
+- R3-02: KEEP/ADAPT — Native retrieval/source grounding; evaluate labelled retrieval quality and contradiction handling.
+- R3-03: KEEP/CONNECT — Reuse executed Oracle3 parity and deterministic rule/relations consumer; real resolver-backed case.
+- R3-04: DEFER/SUBSTITUTE — Use admissible native settlement sources; Kairos only if rights and incremental value established.
+- R3-05: KEEP/CONNECT — Existing pinned Hermes delegate and protected provider bridge; independent real child evidence.
+- R3-06: ADAPT — Native parity accepted as implementation choice; no LGPL vendoring or obligatory upstream execution.
+- R3-07: DEFER/SUBSTITUTE — Native point-in-time market truth first; PMXT only with documented entitlement and gap.
+- R3-08: DEFER — Use approved native sources; optional channel expansion only for demonstrated coverage gap and rights.
+- R3-09: DEFER/SUBSTITUTE — W07 source rights separate; native capture continuity first, Synpath only if licensed and valuable.
+- R3-10: DEFER — Exogenous odds source only after rights, coverage and incremental OOS value; no paid data without grant.
+- R3-11: ADAPT/CONNECT — Native conditional implications and counterexamples; model hypotheses advisory, deterministic validation.
+- R3-12: KEEP/CONNECT — Pinned sampler parity, real frozen event-group cohort.
+- R3-13: DEFER — Macro source only with first-release PIT coverage, licence and measured benefit.
+- R3-14: DEFER/SUBSTITUTE — Rights-cleared native trade history first; historical trade source not L2 depth.
+- R3-15: CONNECT WHEN AVAILABLE — Reuse accepted Lane B calibration; otherwise conservative taker-only qualification; no maker claim.
+- R3-16: CONNECT WHEN AVAILABLE — Reuse accepted Lane B queue/latency calibration; otherwise maker blocked.
+- R3-17: CONNECT WHEN AVAILABLE — Reuse accepted Lane B inventory/quoting evidence; no unsupported market-making.
+- R3-18: REJECT — No declared licence and no demonstrated necessary incremental value; preserve historical row, no copy or install.
+- R3-19: ADAPT — Native tri-state matching; keep uncertainty/refusal and real candidate validation.
+- R3-20: KEEP — Adopt recorded metric parity, not a new external provider or operational performance claim.
+- R3-21: ADAPT CONCEPT ONLY — Reuse native tool contracts; no second MCP server merely to satisfy inventory.
+- R3-22: KEEP — Adopt recorded metric parity; no GPL code vendoring; prospective native metrics required.
+- R3-23: KEEP/CONNECT — Existing typed official client; public page evidence only under approved source grant.
+- R3-24: REJECT — No demonstrated need for parallel TypeScript SDK; existing native client preferred.
+- R3-25: ADAPT — Native market stream continuity/heartbeat/reconnect semantics; actual gap/replay evidence, no extra websocket stack.
+- R3-26: CONNECT WHEN AVAILABLE — Accepted Lane B replay only; no duplicate engine or unverified replay advantage.
+- R3-27: ADAPT/CONNECT — Read-only identity conversion; validate actual vectors and outcome orientation separately.
+- R3-28: DEFER — Kalshi cross-venue optional only with terms, rights and genuine economic value.
+- R3-29: ADAPT CONCEPT ONLY — Request taxonomy via existing typed native boundaries; no imported enum requirement.
+- R3-01-SOURCE_ARCHIVE: KEEP/CONNECT — Rights-cleared archived source bytes with publication/availability times and hashes.
+- R3-03-FEES: KEEP/CONNECT — Current dated venue fees through native calculation, no fee-free assumption.
+- R3-05-CITATIONS: KEEP/CONNECT — Validate actual model citations against available supporting/contradicting evidence.
+- R3-07-ROUTER: DEFER/SUBSTITUTE — Native source selection first; PMXT Router only if entitlement and material gap.
+- R3-09-BOOK_GAPS: DEFER/SUBSTITUTE — Native real stream continuity and gap detection first; W07 remains separately rights-gated.
+- R3-10-WANG: ADAPT — Native Wang/baseline comparison under grouped OOS evidence; no missing dependency for cosmetic parity.
+- R3-12-SAMPLER: KEEP/CONNECT — Pinned sampling method; exact real frozen cohort, no selection leakage.
+
+# 12. Hard stops
+Stop and report before continuing if: main no longer contains the predecessor or a target file changed upstream; readiness or the exact-scope check does not pass; a needed change falls outside section 4, weakens a native gate, adds an accepted-edge entry, or edits the gateway, one-shot pilot, risk, paper engine, custody or live-authorization files; a historical receipt or default lane would change bytes; a real credential, provider, host, venue or order effect would be needed; or a requirement node cannot run in the approved offline Linux profile. Ordinary defects inside the scope are fixed without asking. A material change to a protected meaning needs a fresh independent certificate.
+
+# 13. Successor boundary
+`S10-LIVE-CANARY-OPS-01` is separately gated. The unattended order path itself is built here, so the remaining engineering is small but real; it is not only operating approval.
+
+| Remaining engineering | Files | Needs first |
+|---|---|---|
+| Add one accepted Hunter edge | `src/live_pilot/edge_qualifier.py`, its test, status and WP files | C7 PASS on recorded capture whose forecasts and decisions came from the exact Hunter pipeline digest, and independent acceptance |
+| Use the P2 specialist probability for a BUY | `tools/alpha/run_alpha_hunter.py`, `src/live_pilot/hunter_cycle.py`, `src/live_pilot/autonomous_cycle.py`, their tests, the pilot contract document | A native P2 method that produces the same sealed rows as it did in its study. A table entry alone cannot enable it |
+| Add a market family beyond NBA and rain, if the accepted method is one | `src/live_pilot/hunter_cycle.py`, `src/live_pilot/autonomous_cycle.py`, `tests/live_pilot/test_hunter_cycle.py`, `tests/live_pilot/test_autonomous_cycle.py`, the pilot contract document | The accepted method's exact market family, sources, fee rule and event-start rule |
+
+None can be written now without inventing a study or a method, and the last two would exceed 35 files. Its acceptance is: exactly one mock order for the accepted edge, zero for every changed field, and all existing gateway tests unchanged. It can be drafted as soon as the study names the method.
+
+Operating steps owned by the successor, each with its own records: real specialist runs (P2 first), real capture, the prospective study, paper operation, the attended canary, and supervised and unattended leases. Real-rule confirmation for related markets (V5) stays open until an approved resolver source exists. This WP enables none of them.
+
+# 14. Normative rule matrix
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|integration|real_capture|authorized_offline|REQUIRE|verified_or_refused|requirements.r001|R001
+NR002|integration|specialists|authorized_offline|REQUIRE|verified_or_refused|requirements.r002|R002
+NR003|integration|research|authorized_offline|REQUIRE|verified_or_refused|requirements.r003|R003
+NR004|integration|economics|authorized_offline|REQUIRE|verified_or_refused|requirements.r004|R004
+NR005|integration|prospective|authorized_offline|REQUIRE|verified_or_refused|requirements.r005|R005
+NR006|integration|learning|authorized_offline|REQUIRE|verified_or_refused|requirements.r006|R006
+NR007|integration|improvement|authorized_offline|REQUIRE|verified_or_refused|requirements.r007|R007
+NR008|integration|operations|authorized_offline|REQUIRE|verified_or_refused|requirements.r008|R008
+NR009|integration|capabilities|authorized_offline|REQUIRE|verified_or_refused|requirements.r009|R009
+NR010|integration|acceptance|authorized_offline|REQUIRE|verified_or_refused|requirements.r010|R010
+END_NORMATIVE_RULE_MATRIX_V1
