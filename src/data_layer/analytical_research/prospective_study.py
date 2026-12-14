@@ -1,0 +1,633 @@
+"""Pure rules of one approved public capture, its settlement and one prospective study (S10-CAP-INTEGRATED-LIVE-OPS-01).
+
+* Capture: a plan and a separate approval record must agree exactly before anything is contacted.
+* Settlement: a winner is read only from archived raw bytes; every doubt stays ``UNRESOLVED``.
+* Study: one frozen protocol, one ordered journal, one evaluation of ``net_usdc_per_intended_share``.
+
+No file, clock, network, registry or store is touched here: the operator command supplies bytes and times. A digest shows
+which bytes were used, never who approved them. Nothing here accepts a study, a method or an edge.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, InvalidOperation, localcontext
+import hashlib
+import json
+import re
+
+from src.data_layer.analytical_research import forecast_evaluation as FE
+from src.data_layer.analytical_research import source_grounding as SG
+
+WP_ID = "S10-CAP-INTEGRATED-LIVE-OPS-01"
+CORPUS_CLASS = "LOCAL_REAL_PIT"
+FIXTURE, CAPTURED = "CONTROLLED_FIXTURE", "RECORDED_CAPTURE"
+CEILING = {FIXTURE: "TECHNICAL_ONLY", CAPTURED: "CONSISTENT_AS_RECORDED"}
+
+PLAN_SCHEMA = "s10-capture-plan-v1"
+APPROVAL_SCHEMA = "s10-capture-approval-v1"
+HOSTS = ("clob.polymarket.com", "data-api.polymarket.com", "gamma-api.polymarket.com", "polygon.drpc.org",
+         "ws-subscriptions-clob.polymarket.com")  # the five public hosts one native run contacts
+CEILINGS = {"requests": "max_network_calls", "bytes": "max_store_bytes", "rows": "max_store_rows",
+            "reconnects": "max_reconnect_attempts", "retries": "max_retries", "runtime_seconds": "max_runtime_seconds"}
+
+PROTOCOL_SCHEMA = "s10-prospective-study-protocol-v1"
+JOURNAL_SCHEMA = "s10-prospective-study-journal-v1"
+MEASURE = "net_usdc_per_intended_share"
+Z_95 = Decimal("1.6448536269514722")
+Z_80 = Decimal("0.8416212335729143")
+Z_TWO_SIDED = Decimal("1.9599639845400545")
+ADVERSE = (Decimal("0.01"), Decimal("0.03"))
+HURDLE = Decimal("0.01")
+COVERAGE = Decimal("0.90")
+MIN_EVENTS, MAX_EVENTS = 200, 4000
+MIN_EMBARGO, MAX_CADENCE, MAX_FAILURES = 7 * 86400, 300, 5
+DEFAULT_SD, MIN_SD_EVENTS = Decimal("0.50"), 30
+
+_SHA_RE = re.compile(r"[0-9a-f]{64}")
+_RELEASE_RE = re.compile(r"[0-9a-f]{40}")
+_CONDITION_RE = re.compile(r"0x[0-9a-f]{64}")
+_TOKEN_RE = re.compile(r"[1-9][0-9]{0,77}")
+_MARKET_RE = re.compile(r"[1-9][0-9]{0,18}")
+_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}")
+_COST_MODEL_RE = re.compile(r"costmodel:sha256:[0-9a-f]{64}")
+_TIME_RE = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{6})?Z")
+_DECIMAL_RE = re.compile(r"-?(0|[1-9][0-9]{0,11})(\.[0-9]{1,30})?")
+
+
+class StudyStop(SG.GroundingStop):
+    """Closed refusal with a stable code; never echoes input."""
+
+
+def require(condition: bool, code: str) -> None:
+    if not condition:
+        raise StudyStop(code)
+
+
+def digest(value: object) -> str:
+    return hashlib.sha256(SG.canonical_bytes(value)).hexdigest()
+
+
+def when(value: object, code: str = "TIMESTAMP_INVALID") -> datetime:
+    require(type(value) is str and _TIME_RE.fullmatch(value) is not None, code)
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        raise StudyStop(code) from None
+
+
+def number(value: object, code: str, low: str | None = "0", high: str | None = None) -> Decimal:
+    require(type(value) is str and _DECIMAL_RE.fullmatch(value) is not None, code)
+    result = Decimal(value)
+    require((low is None or result >= Decimal(low)) and (high is None or result <= Decimal(high)), code)
+    return result
+
+
+def count(value: object, code: str, low: int = 1, high: int = 2**63 - 1) -> int:
+    require(type(value) is int and low <= value <= high, code)
+    return value
+
+
+def _match(pattern: re.Pattern, value: object, code: str) -> str:
+    require(type(value) is str and pattern.fullmatch(value) is not None, code)
+    return value
+
+
+def _fields(value: object, keys: str, code: str) -> dict:
+    require(type(value) is dict and set(value) == set(keys.split()), code)
+    return value
+
+
+def validate_market(value: object, code: str) -> dict:
+    market = _fields(value, "market_id condition_id token_ids", code)
+    _match(_MARKET_RE, market["market_id"], code)
+    _match(_CONDITION_RE, market["condition_id"], code)
+    tokens = market["token_ids"]
+    require(type(tokens) is list and len(tokens) == 2 and tokens[0] != tokens[1], code)
+    for token in tokens:
+        _match(_TOKEN_RE, token, code)
+    return market
+
+
+# ------------------------------------------------------------------ capture plan, approval record, admission
+
+SHARED = ("release", "hosts", "markets", "ceilings")
+
+
+def _shared(value: dict, code: str) -> None:
+    _match(_RELEASE_RE, value["release"], code)
+    require(value["hosts"] == list(HOSTS), "CAPTURE_HOSTS_MISMATCH")  # a run never contacts an unnamed host
+    # one native run follows one condition, so one plan names exactly one market
+    require(type(value["markets"]) is list and len(value["markets"]) == 1, code)
+    validate_market(value["markets"][0], code)
+    for limit in _fields(value["ceilings"], " ".join(CEILINGS), code).values():
+        count(limit, "CAPTURE_CEILING_INVALID")
+
+
+def validate_plan(value: object) -> dict:
+    code = "CAPTURE_PLAN_INVALID"
+    plan = _fields(value, "schema_id release markets rights hosts starts_at ends_at ceilings", code)
+    require(plan["schema_id"] == PLAN_SCHEMA, code)
+    _shared(plan, code)
+    rights = _fields(plan["rights"], "statement source", "CAPTURE_RIGHTS_MISSING")
+    require(all(type(v) is str and 0 < len(v.strip()) <= 2000 for v in rights.values()), "CAPTURE_RIGHTS_MISSING")
+    require(when(plan["starts_at"], code) < when(plan["ends_at"], code), code)
+    return plan
+
+
+def validate_approval(value: object) -> dict:
+    code = "CAPTURE_APPROVAL_INVALID"
+    record = _fields(value, "schema_id record_id approver operation plan_sha256 release rights_sha256 hosts markets ceilings "
+                            "state_root valid_from valid_until attempts cost_ceiling_usd budget", code)
+    require(record["schema_id"] == APPROVAL_SCHEMA and record["operation"] == "PUBLIC_CAPTURE", code)
+    _match(_NAME_RE, record["record_id"], code)
+    require(type(record["approver"]) is str and 0 < len(record["approver"].strip()) <= 200, code)
+    _shared(record, code)
+    for key in ("plan_sha256", "rights_sha256"):
+        _match(_SHA_RE, record[key], code)
+    require(type(record["state_root"]) is str and 0 < len(record["state_root"]) <= 1024, code)
+    require(when(record["valid_from"], code) < when(record["valid_until"], code), code)
+    require(type(record["attempts"]) is int and record["attempts"] == 1, code)
+    require(type(record["cost_ceiling_usd"]) is int and record["cost_ceiling_usd"] == 0, "CAPTURE_PAID_SOURCE_REFUSED")
+    budget = _fields(record["budget"], "budget_id total_requests total_bytes total_seconds", code)
+    _match(_NAME_RE, budget["budget_id"], code)
+    for key in ("total_requests", "total_bytes", "total_seconds"):
+        count(budget[key], "CAPTURE_CEILING_INVALID")
+    return record
+
+
+def admit(plan: dict, plan_sha256: str, record: dict, record_sha256: str, typed_digest: str, release: str, now: datetime) -> int:
+    """Seconds this run may last, after every shared field, the exact release and both windows agree."""
+    require(typed_digest == record_sha256, "CAPTURE_DIGEST_MISMATCH")
+    require(record["plan_sha256"] == plan_sha256 and record["rights_sha256"] == digest(plan["rights"])
+            and all(record[k] == plan[k] for k in SHARED), "CAPTURE_APPROVAL_MISMATCH")
+    require(plan["release"] == release, "CAPTURE_RELEASE_MISMATCH")
+    require(when(plan["starts_at"]) <= now and when(record["valid_from"]) <= now, "CAPTURE_WINDOW_NOT_OPEN")
+    seconds = int((min(when(plan["ends_at"]), when(record["valid_until"])) - now).total_seconds())
+    require(seconds >= 1, "CAPTURE_WINDOW_CLOSED")
+    return min(seconds, plan["ceilings"]["runtime_seconds"])
+
+
+def reserve(record: dict, record_sha256: str, markers: list[dict], now: str) -> dict:
+    """The one attempt marker: it reserves the full ceilings, whatever the run later uses."""
+    budget, ceilings = record["budget"], record["ceilings"]
+    used = {"requests": 0, "bytes": 0, "runtime_seconds": 0}
+    for marker in markers:
+        marker = _fields(marker, "plan_sha256 record_sha256 budget reserved at", "CAPTURE_LEDGER_INVALID")
+        require(marker["plan_sha256"] != record["plan_sha256"] and marker["record_sha256"] != record_sha256,
+                "CAPTURE_ATTEMPT_CONSUMED")
+        require(type(marker["budget"]) is dict and type(marker["reserved"]) is dict, "CAPTURE_LEDGER_INVALID")
+        if marker["budget"].get("budget_id") == budget["budget_id"]:
+            require(marker["budget"] == budget, "CAPTURE_BUDGET_MISMATCH")  # one id has one total
+            for key in used:
+                used[key] += count(marker["reserved"].get(key), "CAPTURE_LEDGER_INVALID")
+    for key, total in (("requests", "total_requests"), ("bytes", "total_bytes"), ("runtime_seconds", "total_seconds")):
+        require(used[key] + ceilings[key] <= budget[total], "CAPTURE_BUDGET_EXHAUSTED")
+    return {"plan_sha256": record["plan_sha256"], "record_sha256": record_sha256, "budget": budget, "reserved": ceilings, "at": now}
+
+
+# ------------------------------------------------------------------ settlement from archived raw bytes
+
+
+def _loads(body: bytes) -> object:
+    def unique(pairs):
+        require(len({k for k, _ in pairs}) == len(pairs), "SETTLEMENT_BYTES_INVALID")
+        return dict(pairs)
+    try:
+        return json.loads(body.decode("utf-8"), object_pairs_hook=unique)
+    except (UnicodeDecodeError, ValueError, RecursionError):
+        raise StudyStop("SETTLEMENT_BYTES_INVALID") from None
+
+
+def _listed(value: object) -> list:
+    """Gamma sends some arrays as JSON text."""
+    if type(value) is str:
+        value = _loads(value.encode("utf-8"))
+    require(type(value) is list, "SETTLEMENT_BYTES_INVALID")
+    return value
+
+
+def _venue_time(value: object) -> datetime:
+    """Venue spellings: epoch milliseconds, ``...Z`` or ``YYYY-MM-DD HH:MM:SS+00``."""
+    try:
+        if type(value) is int or (type(value) is str and value.isdigit()):
+            return datetime.fromisoformat("1970-01-01T00:00:00+00:00") + timedelta(milliseconds=int(value))
+        found = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        require(found.tzinfo is not None, "SETTLEMENT_TIME_MISSING")
+        return found
+    except (ValueError, AttributeError, OverflowError):
+        raise StudyStop("SETTLEMENT_TIME_MISSING") from None
+
+
+def _signals(market: dict, row: dict) -> list[tuple[str, datetime]]:
+    """(winning token, venue time) for every final message of this exact condition in one archived row."""
+    tokens, out = market["token_ids"], []
+    document = _loads(row["body"])
+    if row["source_kind"] == "WS":
+        for message in document if type(document) is list else [document]:
+            if type(message) is not dict or message.get("event_type") != "market_resolved" \
+                    or message.get("market") != market["condition_id"]:
+                continue
+            if "assets_ids" in message:
+                require(sorted(map(str, _listed(message["assets_ids"]))) == sorted(tokens), "SETTLEMENT_ASSET_UNKNOWN")
+            require(message.get("winning_asset_id") in tokens, "SETTLEMENT_ASSET_UNKNOWN")
+            out.append((message["winning_asset_id"], _venue_time(message.get("timestamp"))))
+    elif row["source_kind"] == "GAMMA" and type(document) is dict and document.get("conditionId") == market["condition_id"]:
+        final = str(document.get("umaResolutionStatus") or "").lower() == "resolved" or document.get("automaticallyResolved") is True
+        if document.get("closed") is True and final:
+            require(str(document.get("id")) == market["market_id"] and sorted(_listed(document.get("clobTokenIds"))) == sorted(tokens),
+                    "SETTLEMENT_ASSET_UNKNOWN")
+            try:
+                payouts = [Decimal(str(p)) for p in _listed(document.get("outcomePrices"))]
+            except InvalidOperation:
+                raise StudyStop("SETTLEMENT_PAYOUT_NOT_FULL") from None
+            require(sorted(payouts) == [0, 1], "SETTLEMENT_PAYOUT_NOT_FULL")
+            winner = _listed(document["clobTokenIds"])[payouts.index(Decimal(1))]
+            out.append((winner, _venue_time(document.get("closedTime") or document.get("umaEndDate"))))
+    return out
+
+
+def settle(market: dict, rows: list[dict], committed_at: str) -> dict:
+    """One label from archived bytes, or UNRESOLVED with the reason. ``rows`` are all candidate raw occurrences."""
+    committed, found = when(committed_at), []
+    try:
+        for row in rows:
+            for winner, resolved in _signals(market, row):
+                require(resolved <= when(row["received_at"]), "SETTLEMENT_CLOCK_INCONSISTENT")
+                require(resolved > committed, "SETTLEMENT_NOT_AFTER_COMMITMENT")
+                found.append((winner, resolved, row["received_at"], row["occurrence_id"]))
+        require(bool(found), "SETTLEMENT_NOT_OBSERVED")
+        require(len({f[0] for f in found}) == 1, "SETTLEMENT_CONFLICT")
+    except StudyStop as stop:
+        return {"status": "UNRESOLVED", "reason": str(stop), "winning_token_id": None, "resolved_at": None,
+                "received_at": None, "raw_occurrence_ids": []}
+    return {"status": "SETTLED", "reason": None, "winning_token_id": found[0][0],
+            "resolved_at": min(f[1] for f in found).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
+            "received_at": min(f[2] for f in found), "raw_occurrence_ids": sorted({f[3] for f in found})}
+
+
+# ------------------------------------------------------------------ study protocol and sample size
+
+
+def _moments(values: list[Decimal]) -> tuple[Decimal, Decimal]:
+    """Mean and sample standard deviation (N - 1)."""
+    mean = sum(values, Decimal(0)) / len(values)
+    return mean, (sum(((v - mean) ** 2 for v in values), Decimal(0)) / (len(values) - 1)).sqrt()
+
+
+def required_events(target_mean: Decimal, deviation: Decimal) -> int:
+    with localcontext() as ctx:
+        ctx.prec = 50
+        size = ((Z_95 + Z_80) * deviation / (target_mean - HURDLE)) ** 2
+        return max(MIN_EVENTS, int(size.to_integral_value(rounding=ROUND_CEILING)))
+
+
+def development_deviation(protocol: dict) -> Decimal:
+    """Deviation of the measure over independent development events, or the stated 0.50 when there are too few."""
+    values = [Decimal(e["net_usdc_per_intended_share"]) for e in protocol["development"]]
+    if len(values) < MIN_SD_EVENTS:
+        return DEFAULT_SD
+    with localcontext() as ctx:
+        ctx.prec = 50
+        deviation = _moments(values)[1]
+    require(deviation > 0, "PROTOCOL_DEVELOPMENT_INVALID")
+    return deviation
+
+
+def validate_protocol(value: object) -> dict:
+    code = "PROTOCOL_FIELDS_INVALID"
+    p = _fields(value, "schema_id study_label release corpus_class evidence_origin method pipeline_sha256 decision_rule_sha256 "
+                       "discovery_policy_sha256 event_group_key measure window split development size target_mean "
+                       "enrolment_target expected_events cadence_seconds max_capture_failures fixed_study_cost_usd "
+                       "cost_model_id", code)
+    require(p["schema_id"] == PROTOCOL_SCHEMA and p["corpus_class"] == CORPUS_CLASS and p["evidence_origin"] in CEILING
+            and p["event_group_key"] == "event_id" and p["measure"] == MEASURE, code)
+    _match(_NAME_RE, p["study_label"], code)
+    _match(_RELEASE_RE, p["release"], code)
+    _match(_COST_MODEL_RE, p["cost_model_id"], code)  # the one native cost model of every execution and of the later first look
+    method = _fields(p["method"], "method_id method_sha256", code)
+    _match(_NAME_RE, method["method_id"], code)
+    for found in (method["method_sha256"], p["pipeline_sha256"], p["decision_rule_sha256"], p["discovery_policy_sha256"]):
+        _match(_SHA_RE, found, code)
+    window = _fields(p["window"], "starts_at ends_at longest_horizon_seconds grace_seconds", code)
+    start, end = when(window["starts_at"]), when(window["ends_at"])
+    horizon = count(window["longest_horizon_seconds"], code, 1, 366 * 86400)
+    count(window["grace_seconds"], code, 0, 90 * 86400)
+    split = _fields(p["split"], "development_start selection_start development_end embargo_seconds", "PROTOCOL_SPLIT_INVALID")
+    opened, selection, closed = (when(split[k]) for k in ("development_start", "selection_start", "development_end"))
+    embargo = count(split["embargo_seconds"], "PROTOCOL_SPLIT_INVALID", 1, 366 * 86400)
+    require(opened < selection < closed and start < end, "PROTOCOL_SPLIT_INVALID")
+    require(embargo >= max(MIN_EMBARGO, horizon) and start >= closed + timedelta(seconds=embargo), "PROTOCOL_EMBARGO_INVALID")
+    events, roles = p["development"], set()
+    require(type(events) is list and 2 <= len(events) <= MAX_EVENTS, "PROTOCOL_DEVELOPMENT_INVALID")
+    for event in events:
+        event = _fields(event, "event_group market_id decided_at known_at net_usdc_per_intended_share", "PROTOCOL_DEVELOPMENT_INVALID")
+        for key in ("event_group", "market_id"):
+            _match(_NAME_RE, event[key], "PROTOCOL_DEVELOPMENT_INVALID")
+        decided, known = when(event["decided_at"]), when(event["known_at"])
+        boundary = selection if decided < selection else closed
+        require(opened <= decided < known < boundary, "PROTOCOL_DEVELOPMENT_INVALID")  # nothing crosses its own boundary
+        require(boundary == selection or decided >= selection + timedelta(seconds=embargo), "PROTOCOL_EMBARGO_INVALID")
+        roles.add(boundary)
+        number(event["net_usdc_per_intended_share"], "PROTOCOL_DEVELOPMENT_INVALID", None)
+    require(len({e["event_group"] for e in events}) == len({e["market_id"] for e in events}) == len(events) and len(roles) == 2,
+            "PROTOCOL_DEVELOPMENT_INVALID")
+    size = _fields(p["size"], "shares min_price max_price", "PROTOCOL_SIZE_INVALID")
+    shares = count(size["shares"], "PROTOCOL_SIZE_INVALID", 10, 1_000_000)
+    low, high = (number(size[k], "PROTOCOL_SIZE_INVALID") for k in ("min_price", "max_price"))
+    require(0 < low <= high < 1 and shares * high <= 100, "PROTOCOL_SIZE_INVALID")
+    count(p["cadence_seconds"], "PROTOCOL_STOP_INVALID", 1, MAX_CADENCE)
+    count(p["max_capture_failures"], "PROTOCOL_STOP_INVALID", 1, MAX_FAILURES)
+    if p["fixed_study_cost_usd"] is not None:  # null is an honest unknown: the study can then only be inconclusive
+        number(p["fixed_study_cost_usd"], "PROTOCOL_COST_INVALID")
+    target_mean = number(p["target_mean"], "PROTOCOL_POWER_INVALID", None, "1")
+    require(target_mean > HURDLE, "PROTOCOL_POWER_INVALID")
+    needed = required_events(target_mean, development_deviation(p))
+    target = count(p["enrolment_target"], "PROTOCOL_POWER_INVALID", 1, MAX_EVENTS)
+    require(target * COVERAGE >= needed and count(p["expected_events"], "PROTOCOL_POWER_INVALID") >= target, "PROTOCOL_POWER_INVALID")
+    return p
+
+
+def evaluation_at(protocol: dict) -> datetime:
+    window = protocol["window"]
+    return when(window["ends_at"]) + timedelta(seconds=window["longest_horizon_seconds"] + window["grace_seconds"])
+
+
+# ------------------------------------------------------------------ ordered study journal
+
+KINDS = {"FREEZE": "protocol", "ENROL": "as_of discovery_policy_sha256 selection_sha256 events",
+         "FORECAST": "event_group decision reason p_yes market_p_yes cutoff decided_at token_id limit_price method_sha256 source_sha256 "
+                     "cost_usd",
+         "EXECUTION": "event_group economics_receipt_id evidence_origin market token_id decided_at shares limit_price filled principal "
+                      "fee depth_for_size p_yes market_p_yes cost_usd method_sha256 cost_model_id",
+         "CAPTURE_FAILURE": "reason_code", "CLOSE": "experiment_id membership_sha256", "RELEASE": "experiment_id captures",
+         "RESULT": "settlements evaluation evidence_receipt_id"}
+
+
+def new_state() -> dict:
+    return {"protocol": None, "phase": "NEW", "last_at": None, "events": {}, "failures": 0, "frozen_at": None, "closed": None, "released": None,
+            "result": None}
+
+
+def _probability(value: object, code: str) -> Decimal:
+    result = number(value, code)
+    require(0 < result < 1, code)
+    return result
+
+
+def apply(state: dict, kind: str, body: object, at: str) -> dict:
+    """One journal step. The same function admits a new entry and re-reads an old journal."""
+    require(type(kind) is str and kind in KINDS, "STUDY_ENTRY_INVALID")
+    body = _fields(body, KINDS[kind], "STUDY_ENTRY_INVALID")
+    moment, p = when(at), state["protocol"]
+    require(state["last_at"] is None or moment >= when(state["last_at"]), "STUDY_CLOCK_REVERSED")
+    allowed = {"FREEZE": ("NEW",), "ENROL": ("OPEN",), "FORECAST": ("OPEN",), "CAPTURE_FAILURE": ("OPEN",), "CLOSE": ("OPEN",),
+               "EXECUTION": ("OPEN", "CLOSED"), "RELEASE": ("CLOSED",), "RESULT": ("RELEASED",)}
+    require(state["phase"] in allowed[kind], "STUDY_ORDER_INVALID")
+    state = dict(state, last_at=at, events=dict(state["events"]))
+    if kind == "FREEZE":
+        validate_protocol(body["protocol"])
+        require(moment < when(body["protocol"]["window"]["starts_at"]), "STUDY_NOT_PROSPECTIVE")
+        return dict(state, protocol=body["protocol"], phase="OPEN", frozen_at=at)
+    if kind == "ENROL":
+        window = p["window"]
+        require(when(window["starts_at"]) <= moment < when(window["ends_at"]), "STUDY_WINDOW_CLOSED")
+        require(state["failures"] < p["max_capture_failures"], "STUDY_STOPPED_CAPTURE_FAILURES")
+        require(body["discovery_policy_sha256"] == p["discovery_policy_sha256"] and when(body["as_of"]) <= moment, "STUDY_POLICY_MISMATCH")
+        _match(_SHA_RE, body["selection_sha256"], "STUDY_ENTRY_INVALID")
+        require(type(body["events"]) is list and len(body["events"]) > 0, "STUDY_ENTRY_INVALID")
+        used = {e["event_group"] for e in p["development"]} | set(state["events"])
+        markets = {e["market_id"] for e in p["development"]} | {e["market"]["market_id"] for e in state["events"].values()}
+        for event in body["events"]:
+            event = _fields(event, "event_group market yes_token_id horizon_ends_at", "STUDY_ENTRY_INVALID")
+            _match(_NAME_RE, event["event_group"], "STUDY_ENTRY_INVALID")
+            market = validate_market(event["market"], "STUDY_ENTRY_INVALID")
+            require(event["event_group"] not in used and market["market_id"] not in markets, "STUDY_EVENT_REPEATED")
+            require(event["yes_token_id"] in market["token_ids"], "STUDY_ENTRY_INVALID")
+            longest = moment + timedelta(seconds=window["longest_horizon_seconds"])
+            require(moment < when(event["horizon_ends_at"]) <= longest, "STUDY_HORIZON_INVALID")
+            used.add(event["event_group"])
+            markets.add(market["market_id"])
+            state["events"][event["event_group"]] = {**event, "enrolled_at": at, "forecast": None, "execution": None}
+        require(len(state["events"]) <= p["enrolment_target"], "STUDY_TARGET_EXCEEDED")
+        return state
+    if kind in ("FORECAST", "EXECUTION"):
+        event = state["events"].get(body["event_group"]) if type(body["event_group"]) is str else None
+        require(event is not None, "STUDY_EVENT_NOT_ENROLLED")
+        if body["cost_usd"] is not None:
+            number(body["cost_usd"], "STUDY_ENTRY_INVALID")
+        entry = {k: v for k, v in body.items() if k != "event_group"}
+        check = _forecast if kind == "FORECAST" else _execution
+        check(p, event, entry, moment)
+        state["events"][body["event_group"]] = dict(event, **{kind.lower(): dict(entry, at=at)})
+        return state
+    if kind == "CAPTURE_FAILURE":
+        _match(_NAME_RE, body["reason_code"], "STUDY_ENTRY_INVALID")
+        return dict(state, failures=state["failures"] + 1)
+    if kind == "CLOSE":
+        done = len(state["events"]) == p["enrolment_target"] or state["failures"] >= p["max_capture_failures"]
+        require(done or moment >= when(p["window"]["ends_at"]), "STUDY_WINDOW_OPEN")
+        require(len(state["events"]) > 0, "STUDY_EMPTY")
+        require(body["membership_sha256"] == membership_sha256(state), "STUDY_MEMBERSHIP_MISMATCH")
+        return dict(state, phase="CLOSED", closed=dict(body, at=at))
+    if kind == "RELEASE":
+        require(moment >= evaluation_at(p), "STUDY_EVALUATION_NOT_DUE")
+        require(body["experiment_id"] == state["closed"]["experiment_id"], "STUDY_EXPERIMENT_MISMATCH")
+        require(type(body["captures"]) is list and all(type(c) is str for c in body["captures"])
+                and body["captures"] == sorted(set(body["captures"])), "STUDY_ENTRY_INVALID")
+        return dict(state, phase="RELEASED", released=dict(body, at=at))
+    require(type(body["settlements"]) is dict and set(body["settlements"]) == set(state["events"]), "STUDY_SETTLEMENT_INCOMPLETE")
+    require(body["evaluation"] == evaluate(p, study_events(state, body["settlements"]), state["failures"]), "STUDY_RESULT_MISMATCH")
+    return dict(state, phase="COMPLETE", result=dict(body, at=at))
+
+
+def _forecast(p: dict, event: dict, body: dict, moment: datetime) -> None:
+    code = "STUDY_FORECAST_INVALID"
+    require(event["forecast"] is None, "STUDY_FORECAST_REPEATED")
+    decided = when(body["decided_at"])
+    require(when(event["enrolled_at"]) <= decided and when(body["cutoff"]) <= decided, "STUDY_CUTOFF_INVALID")
+    require(decided <= moment <= decided + timedelta(seconds=p["cadence_seconds"]), "STUDY_COMMITMENT_LATE")
+    require(moment < when(event["horizon_ends_at"]), "STUDY_COMMITMENT_LATE")
+    require(body["method_sha256"] == p["method"]["method_sha256"], "STUDY_METHOD_MISMATCH")
+    _match(_SHA_RE, body["source_sha256"], code)
+    for key in ("p_yes", "market_p_yes"):
+        if body[key] is not None:
+            _probability(body[key], code)
+    if body["decision"] == "TRADE":
+        require(body["reason"] is None and body["p_yes"] is not None and body["token_id"] in event["market"]["token_ids"], code)
+        limit, size = number(body["limit_price"], code), p["size"]
+        require(Decimal(size["min_price"]) <= limit <= Decimal(size["max_price"]), "STUDY_PRICE_OUTSIDE_PROTOCOL")
+    else:
+        require(body["decision"] == "REFUSED" and type(body["reason"]) is str and _NAME_RE.fullmatch(body["reason"]) is not None
+                and body["token_id"] is None and body["limit_price"] is None, code)
+
+
+def _execution(p: dict, event: dict, body: dict, moment: datetime) -> None:
+    code, forecast = "STUDY_EXECUTION_INVALID", event["forecast"]
+    require(forecast is not None and forecast["decision"] == "TRADE", "STUDY_EXECUTION_WITHOUT_DECISION")
+    require(event["execution"] is None, "STUDY_EXECUTION_REPEATED")
+    require(body["evidence_origin"] == p["evidence_origin"], "MIXED_EVIDENCE_ORIGIN")
+    require(body["market"] == event["market"] and all(body[k] == forecast[k] for k in (
+        "token_id", "limit_price", "decided_at", "p_yes", "market_p_yes", "cost_usd", "method_sha256")), "STUDY_EXECUTION_MISMATCH")
+    require(body["cost_model_id"] == p["cost_model_id"], "STUDY_COST_MODEL_MISMATCH")
+    shares, limit = p["size"]["shares"], Decimal(forecast["limit_price"])
+    require(body["shares"] == str(shares), "STUDY_SIZE_CHANGED")
+    filled, principal = (number(body[k], code) for k in ("filled", "principal"))
+    require(filled <= shares and principal <= filled * limit and (filled > 0) == (principal > 0), code)
+    if body["fee"] is not None:
+        number(body["fee"], code)
+    require(type(body["depth_for_size"]) is bool and type(body["economics_receipt_id"]) is str, code)
+
+
+def membership_sha256(state: dict) -> str:
+    """Exactly which event groups and markets the holdout contains."""
+    return digest(sorted([g, e["market"]["market_id"], e["enrolled_at"]] for g, e in state["events"].items()))
+
+
+def study_events(state: dict, settlements: dict) -> list[dict]:
+    """One evaluation row for every enrolled event, traded or not."""
+    rows, due = [], evaluation_at(state["protocol"])
+    for group, event in sorted(state["events"].items()):
+        forecast, execution, outcome = event["forecast"], event["execution"], settlements[group]
+        settled = outcome["status"] == "SETTLED" and when(outcome["resolved_at"]) <= due  # a later outcome stays unresolved
+        if settled and forecast is not None:
+            require(outcome["winning_token_id"] in event["market"]["token_ids"]
+                    and when(outcome["resolved_at"]) > when(forecast["at"]), "STUDY_SETTLEMENT_INVALID")
+        traded = forecast is not None and forecast["decision"] == "TRADE"
+        rows.append({
+            "event_group": group, "decision": "MISSING" if forecast is None else forecast["decision"],
+            "p_yes": forecast and forecast["p_yes"], "market_p_yes": forecast and forecast["market_p_yes"],
+            "yes": int(outcome["winning_token_id"] == event["yes_token_id"]) if settled else None,
+            "payout_per_share": int(outcome["winning_token_id"] == forecast["token_id"]) if settled and traded else None,
+            "cost_usd": forecast and forecast["cost_usd"],
+            **{k: execution and execution[k] for k in ("filled", "principal", "fee", "depth_for_size")}})
+    return rows
+
+
+# ------------------------------------------------------------------ the one evaluation
+
+
+def event_return(row: dict, shares: int, adverse: Decimal, cost: Decimal) -> Decimal:
+    """R_i. Spread and depth are already inside the executable principal, so they are never subtracted again."""
+    if row["decision"] != "TRADE" or Decimal(row["filled"]) == 0:
+        return -cost / shares  # a refusal or no-fill is never free
+    filled = Decimal(row["filled"])
+    payout = filled * (row["payout_per_share"] or 0)  # a fill that is still unresolved pays nothing
+    return (payout - Decimal(row["principal"]) - Decimal(row["fee"]) - adverse * filled - cost) / shares
+
+
+def _statistic(returns: list[Decimal]) -> Decimal | None:
+    if len(returns) < 2:
+        return None
+    mean, deviation = _moments(returns)
+    if deviation == 0:
+        return None
+    # rounded down once, so the recorded number and the compared number are the same
+    return (mean - Z_95 * deviation / Decimal(len(returns)).sqrt()).quantize(Decimal("1e-12"), rounding=ROUND_FLOOR)
+
+
+def _quality(rows: list[dict]) -> dict:
+    """Model against market on the same events, scored by the native scorer and kept apart from trading return."""
+    scores = {k: [FE.score_one(Decimal(r[k]), r["yes"]) for r in rows] for k in ("p_yes", "market_p_yes")}
+    bins = [{"bin": i, "n": 0, "mean_p": Decimal(0), "yes": 0} for i in range(10)]
+    for row in rows:
+        target = bins[min(9, int(Decimal(row["p_yes"]) * 10))]
+        target.update(n=target["n"] + 1, mean_p=target["mean_p"] + Decimal(row["p_yes"]), yes=target["yes"] + row["yes"])
+    for item in bins:
+        item["mean_p"] = text(item["mean_p"] / item["n"]) if item["n"] else None
+    out = {"scored": len(rows), "calibration_bins": bins, "paired_brier_difference": None}
+    for name, key in (("model", "p_yes"), ("market", "market_p_yes")):
+        out[name] = {k: text(sum((s[k] for s in scores[key]), Decimal(0)) / len(rows)) if rows else None for k in ("brier", "log_loss")}
+    if len(rows) >= 2:
+        mean, deviation = _moments([m["brier"] - b["brier"] for m, b in zip(scores["p_yes"], scores["market_p_yes"])])
+        margin = Z_TWO_SIDED * deviation / Decimal(len(rows)).sqrt()
+        out["paired_brier_difference"] = {"mean": text(mean), "low": text(mean - margin), "high": text(mean + margin)}
+    return out
+
+
+def text(value: Decimal | None) -> str | None:
+    return None if value is None else format(value.quantize(Decimal("1e-12")), "f")
+
+
+def evaluate(protocol: dict, rows: list[dict], failures: int = 0) -> dict:
+    """Every enrolled event once, both adverse cases, all blockers. PASS here is a measurement, never an acceptance."""
+    shares, total = protocol["size"]["shares"], len(rows)
+    require(total > 0 and len({r["event_group"] for r in rows}) == total, "STUDY_EVENT_REPEATED")
+    traded = [r for r in rows if r["decision"] == "TRADE"]
+    scored = [r for r in rows if None not in (r["p_yes"], r["market_p_yes"], r["yes"])]
+    needed = required_events(Decimal(protocol["target_mean"]), development_deviation(protocol))
+    unclear, negative = [], []
+    with localcontext() as ctx:
+        ctx.prec = 50
+        known = protocol["fixed_study_cost_usd"] is not None and all(r["cost_usd"] is not None for r in rows)
+        executed = all(None not in (r["filled"], r["principal"], r["fee"]) for r in traded)
+        for flag, code in ((not known, "COST_UNKNOWN"), (not executed, "FILL_OR_FEE_UNKNOWN"),
+                           (any(r["decision"] == "MISSING" for r in rows), "DECISION_MISSING"),
+                           (failures >= protocol["max_capture_failures"], "CAPTURE_FAILURES"),
+                           (len(scored) < needed, "SCORED_EVENTS_BELOW_REQUIRED"),
+                           (len(scored) < COVERAGE * total, "SCORED_COVERAGE_BELOW_90_PERCENT")):
+            if flag:
+                unclear.append(code)
+        cases, smallest = {str(a): None for a in ADVERSE}, None
+        statistic, money = None, None
+        if known and executed:
+            fixed = Decimal(protocol["fixed_study_cost_usd"]) / total
+            costs = [Decimal(r["cost_usd"]) + fixed for r in rows]
+            returns = {a: [event_return(r, shares, a, c) for r, c in zip(rows, costs)] for a in ADVERSE}
+            cases = {str(a): _statistic(v) for a, v in returns.items()}
+            if None in cases.values():
+                unclear.append("ZERO_VARIANCE")
+            else:
+                statistic = min(cases.values())
+                if statistic < HURDLE:
+                    negative.append("STATISTIC_BELOW_HURDLE")
+                else:
+                    smallest = _smallest_size(returns, costs, shares)
+            filled = sum((Decimal(r["filled"]) for r in traded), Decimal(0))
+            principal = sum((Decimal(r["principal"]) for r in traded), Decimal(0))
+            net = sum(returns[ADVERSE[0]], Decimal(0)) * shares
+            money = {"total_net_usdc": text(net), "net_per_filled_share": text(net / filled) if filled else None,
+                     "fill_rate": text(filled / (shares * len(traded))) if traded else None,
+                     "return_on_principal": text(net / principal) if principal else None}
+        quality = _quality(scored)
+        if scored and Decimal(quality["model"]["brier"]) > Decimal(quality["market"]["brier"]):
+            negative.append("MODEL_BRIER_WORSE_THAN_MARKET")
+        if not traded or sum(r["depth_for_size"] is True for r in traded) < COVERAGE * len(traded):
+            negative.append("DEPTH_FOR_SIZE_BELOW_90_PERCENT")
+        counts = {"enrolled": total, "forecast": sum(r["p_yes"] is not None for r in rows), "traded": len(traded),
+                  "refused": sum(r["decision"] == "REFUSED" for r in rows), "missing": sum(r["decision"] == "MISSING" for r in rows),
+                  "unresolved": sum(r["yes"] is None for r in rows), "scored": len(scored), "required": needed}
+        for name, test in (("unfilled", lambda f: f == 0), ("partly_filled", lambda f: 0 < f < shares), ("filled", lambda f: f == shares)):
+            counts[name] = sum(r["filled"] is not None and test(Decimal(r["filled"])) for r in traded)
+        counts["fill_unknown"] = sum(r["filled"] is None for r in traded)
+        status = "INCONCLUSIVE" if unclear else "NOT_QUALIFIED" if negative else "PASS"
+        return {"measure": MEASURE, "status": status, "blockers": unclear + negative, "shares": str(shares), "counts": counts,
+                "statistic": text(statistic), "statistic_by_adverse": {k: text(v) for k, v in cases.items()}, "hurdle": str(HURDLE),
+                "smallest_passing_shares": None if smallest is None else str(smallest), "reported_only": money, "quality": quality,
+                "profitability_claim": False, "self_accepted": False}
+
+
+def _smallest_size(returns: dict, costs: list[Decimal], shares: int) -> int:
+    """Smallest whole size at which the statistic still passes with each event's unchanged cost spread over it.
+
+    The statistic is concave in 1/size, so the passing sizes below the studied one are one unbroken range."""
+    def passes(size: int) -> bool:
+        shift = Decimal(1) / size - Decimal(1) / shares
+        found = [_statistic([r - c * shift for r, c in zip(values, costs)]) for values in returns.values()]
+        return None not in found and min(found) >= HURDLE
+    low, high = 1, shares
+    while low < high:
+        middle = (low + high) // 2
+        low, high = (low, middle) if passes(middle) else (middle + 1, high)
+    return high
+
+
+def proposal(protocol: dict, evaluation: dict, study_receipt_sha256: str) -> dict | None:
+    """What a separately certified change could later review. It is always PENDING and no code reads it as authority."""
+    if evaluation["status"] != "PASS":
+        return None
+    return {"status": "PENDING", "independent_review_required": True, "evidence_ceiling": CEILING[protocol["evidence_origin"]],
+            "method_id": protocol["method"]["method_id"], "method_sha256": protocol["method"]["method_sha256"],
+            "corpus_proof_sha256": study_receipt_sha256, "acceptance_sha256": None,
+            "decision_rule_sha256": protocol["decision_rule_sha256"], "pipeline_sha256": protocol["pipeline_sha256"],
+            "min_price": protocol["size"]["min_price"], "max_price": protocol["size"]["max_price"],
+            "min_shares": evaluation["smallest_passing_shares"], "max_shares": evaluation["shares"], "valid_until_ns": None}

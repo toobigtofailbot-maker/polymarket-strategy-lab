@@ -2,6 +2,8 @@
 
   run    --b2-scratch DIR --case FILE [--replay-file FILE] --scratch-dir DIR
   verify --scratch-dir DIR
+  run-real    --capture DIR --case FILE [--registry FILE] --scratch-dir DIR
+  verify-real --scratch-dir DIR
 
 One finite, manual, offline pass over caller-named local copies only. Every entry (run and verify) first checks the
 closed scratch layout (inputs/{b2/,case.json[,replay.parquet]} [+ receipt.json once sealed]; anything else refuses),
@@ -11,6 +13,10 @@ native REL ``_venue_snapshots`` over the frozen REL bytes -> native ``assess_exe
 WP167/168/172 replay diagnostic + WP173 refusal -> one write-once ``b3research:sha256:`` receipt. ``verify`` only
 reads: it cold-verifies B2 again and recomputes the whole core from the frozen copies. Every socket entry point is
 blocked; caller files are never written.
+
+``run-real`` (S10-CAP-INTEGRATED-LIVE-OPS-01) uses one verified capture folder instead of the B2 relation path: one
+target token, its archived market page, one native continuity-proven window and, when an operator names the study's
+registry, the native WP170 first look, WP172 and WP173. Its receipt has its own schema and inherits the capture's origin.
 
 Exit codes: 0 RUN_COMPLETE / VERIFIED, 1 refusal or tamper, 2 usage error.
 """
@@ -284,9 +290,111 @@ def verify(scratch_dir) -> dict:
             "network_attempts": 0}
 
 
+# ------------------------------------------------------------------ real lane
+
+
+def _ops():
+    """The capture reader lives in the operator command, which itself imports this module: resolved at call time."""
+    from tools.alpha import run_operational_completion as OPS
+    return OPS
+
+
+def _first_look(path: Path, experiment_id: object) -> tuple:
+    """The named experiment and its only evidence receipt, read by the native registry loader."""
+    from src.data_layer import analytical_research as AR
+    loaded = AR.load_and_verify_experiment_registry(path)
+    XE._require(loaded.is_valid, "WP170_REGISTRY_INVALID")
+    records = [entry.record for entry in loaded.snapshot.entries]
+    found = [r for r in records if type(r) is AR.PreregisteredExperiment and r.experiment_id == experiment_id]
+    evidence = [r for r in records if type(r) is AR.RunEvidenceReceipt and r.experiment_id == experiment_id]
+    XE._require(len(found) == len(evidence) == 1, "WP170_FIRST_LOOK_MISSING")
+    return found[0], evidence[0]
+
+
+def _real_compute(scratch: Path, sealed: bool) -> tuple[dict, dict | None]:
+    ops = _ops()
+    _entries(scratch, {"inputs": True, **({"receipt.json": False} if sealed else {})}, {})
+    inputs = scratch / "inputs"
+    _entries(inputs, {"capture": True, "case.json": False}, {"registry.sqlite3": False})
+    before = ops._tree(inputs)
+    captured, capture_id = ops.open_capture(inputs / "capture")
+    raw = REL._read_capped(inputs / "case.json", MAX_CASE_BYTES)
+    case = SGCLI._strict_json(raw, "CASE_JSON_INVALID")
+    XE._require(SG.SECRET_RE.search(json.dumps(_masked(case), ensure_ascii=False)) is None, "SECRET_MATERIAL_REJECTED")
+    XE.validate_real_case(case)
+    XE._require(case["capture_receipt_id"] == capture_id and case["market"] == captured["market"], "CAPTURE_NOT_THE_NAMED_ONE")
+    registry = inputs / "registry.sqlite3"
+    XE._require((case["experiment_id"] is not None) == registry.exists(), "REGISTRY_CASE_MISMATCH")
+    looked = _first_look(registry, case["experiment_id"]) if registry.exists() else (None, None)
+    window = ops.native_window(inputs / "capture", case["token_id"], case["window"]["start"], case["window"]["end"])
+    facts, native = XE.real_economics(case, ops.raw_rows(inputs / "capture"), window, *looked)
+    XE._require(ops._tree(inputs) == before, "FROZEN_INPUT_CHANGED")
+    core = {"wp_id": XE.PS.WP_ID, "code_identity": code_identity(), "corpus_class": captured["corpus_class"],
+            "evidence_origin": captured["evidence_origin"], "evidence_ceiling": captured["evidence_ceiling"],
+            "capture_receipt_id": capture_id, "input_sha256": before, **facts}
+    return core, native
+
+
+def run_real(capture: Path, case_path: Path, registry: Path | None, scratch_dir: Path) -> dict:
+    scratch = _scratch(scratch_dir)
+    XE._require(not (scratch.exists() and any(scratch.iterdir())), "SCRATCH_NOT_EMPTY")
+    with SGCLI.no_network() as attempts:
+        source, case, look = (None if v is None else REL._caller_path(str(v), directory=d, scratch=scratch)
+                              for v, d in ((capture, True), (case_path, False), (registry, False)))
+        XE._require(source is not None and case is not None and (look is None) == (registry is None), "INPUT_PATH_UNUSABLE")
+        _walk(source)
+        (scratch / "inputs").mkdir(parents=True)
+        shutil.copytree(source, scratch / "inputs" / "capture")
+        shutil.copyfile(case, scratch / "inputs" / "case.json")
+        if look is not None:
+            shutil.copyfile(look, scratch / "inputs" / "registry.sqlite3")
+        core, _ = _real_compute(scratch, sealed=False)
+    XE._require(not attempts, "NETWORK_ATTEMPT_BLOCKED")
+    receipt = XE.finalize_real(core)
+    with open(scratch / "receipt.json", "xb") as handle:
+        handle.write(SG.canonical_bytes(receipt))
+    return {"status": "RUN_COMPLETE", "receipt_id": receipt["receipt_id"], "verdict": core["verdict"], "reasons": core["reasons"],
+            "evidence_origin": core["evidence_origin"], "network_attempts": 0}
+
+
+def admitted_binding(directory: Path) -> tuple[dict, str, dict | None]:
+    """Cold check of one real receipt folder -> (core, receipt id, rebuilt native objects or None)."""
+    raw = REL._read_capped(directory / "receipt.json", MAX_RECEIPT_BYTES)
+    core, native = _real_compute(directory, sealed=True)
+    receipt = XE.finalize_real(core)
+    XE._require(SG.canonical_bytes(receipt) == raw, "REAL_RECEIPT_INVALID")
+    return core, receipt["receipt_id"], native
+
+
+def study_execution(directory: Path) -> dict:
+    """What one real receipt measured, in the closed shape of a study journal entry."""
+    path = REL._caller_path(str(directory), directory=True, scratch=None)
+    XE._require(path is not None, "INPUT_PATH_UNUSABLE")
+    core, receipt_id, _ = admitted_binding(path)
+    fill = core["fill"] or {"filled": None, "principal": None, "fee": None, "depth_for_size": False}
+    return {"economics_receipt_id": receipt_id, "evidence_origin": core["evidence_origin"], "market": core["market"],
+            "token_id": core["token_id"], "decided_at": core["decision"]["decided_at"], "shares": core["decision"]["shares"],
+            "limit_price": core["decision"]["limit_price"], "p_yes": core["forecast"]["p_yes"],
+            "market_p_yes": core["forecast"]["market_p_yes"], "cost_usd": core["event_cost_usd"],
+            "method_sha256": core["forecast"]["method_sha256"], "cost_model_id": core["cost_model_id"],
+            **{k: fill[k] for k in ("filled", "principal", "fee", "depth_for_size")}}
+
+
+def verify_real(scratch_dir: Path) -> dict:
+    with SGCLI.no_network() as attempts:
+        core, receipt_id, _ = admitted_binding(_scratch(scratch_dir))
+    XE._require(not attempts, "NETWORK_ATTEMPT_BLOCKED")
+    return {"status": "VERIFIED", "receipt_id": receipt_id, "verdict": core["verdict"], "evidence_origin": core["evidence_origin"],
+            "network_attempts": 0}
+
+
 def run_safe(args) -> dict:
     """Closed result for every outcome; never echoes input text, paths, ids or tracebacks."""
     try:
+        if args.command == "run-real":
+            return run_real(args.capture, args.case, args.registry, args.scratch_dir)
+        if args.command == "verify-real":
+            return verify_real(args.scratch_dir)
         if args.command == "run":
             return run(args.b2_scratch, args.case, args.replay_file, args.scratch_dir)
         return verify(args.scratch_dir)
@@ -312,6 +420,11 @@ def main(argv: list[str] | None = None) -> int:
         first.add_argument(flag, required=True, type=Path)
     first.add_argument("--replay-file", type=Path, default=None)
     sub.add_parser("verify").add_argument("--scratch-dir", required=True, type=Path)
+    real = sub.add_parser("run-real")
+    for flag in ("--capture", "--case", "--scratch-dir"):
+        real.add_argument(flag, required=True, type=Path)
+    real.add_argument("--registry", type=Path, default=None)
+    sub.add_parser("verify-real").add_argument("--scratch-dir", required=True, type=Path)
     result = run_safe(parser.parse_args(argv))
     print(json.dumps(result, sort_keys=True))
     return 0 if result["status"] in OK_STATUSES else 1
