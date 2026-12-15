@@ -66,7 +66,7 @@ NATIVE_SOURCES = (
 # learning routing gained its real lane in S10-CAP-INTEGRATED-LIVE-OPS-01: pinned by identity below, no longer by base bytes
 ROUTING_SOURCES = ("src/data_layer/analytical_research/learning_routing.py", "tools/alpha/run_learning_routing.py")
 NATIVE_IDS = {B4: "code:sha256:2b2c657c0be39cfa016a11ad400afb5e7fb90de255da17642f8e722662f7a116",
-              LRCLI: "code:sha256:95dde202415766e9bd972c753ab98e152578f8bff1bcdb89546c1497aa165872"}
+              LRCLI: "code:sha256:edbdcd6a0ec36fa8d8290f4fac85afe29413c002acb33dda65283c0f2a3537dd"}
 _ENG: dict = {}
 _A9: dict = {}
 

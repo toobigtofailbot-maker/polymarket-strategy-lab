@@ -36,7 +36,7 @@ HISTORICAL = os.environ.get("POLYMARKET_B4_HISTORICAL_ROOT")  # optional: base-b
 REPO_ROOT = Path(__file__).resolve().parents[3]
 # native code identities at merged base 5666a33 (this WP edits none of them)
 B2_CODE_IDENTITY_AT_BASE = "code:sha256:9ccd7b6c003293fb74b3bcb4d88c90cdf3f38770e09d49cb8428630486fade0a"
-B3_CODE_IDENTITY_AT_BASE = "code:sha256:2cad0f6e6204f7a8efe74b4d4b2ee9ed417611edb551221037ec08d42f23ae9e"  # since S10-CAP-INTEGRATED-LIVE-OPS-01
+B3_CODE_IDENTITY_AT_BASE = "code:sha256:7fdb1567164d8be0d61a466bd200f99932f0d755696da2953236b626fd456ddb"  # since S10-CAP-INTEGRATED-LIVE-OPS-01
 FAKE_B2 = "b2research:sha256:" + "a" * 64
 WP_PATHS = {
     "src/data_layer/analytical_research/nine_role_coordination.py", "tools/alpha/run_nine_role_coordination.py",
