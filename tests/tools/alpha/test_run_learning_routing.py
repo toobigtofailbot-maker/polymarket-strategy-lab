@@ -1314,6 +1314,23 @@ def test_operational_real_learning_cohort(tmp_path_factory, tmp_path, monkeypatc
     with pytest.raises(CLI.STOPS):
         CLI.verify_real(altered)
 
+    # F02: a market that settled under amended resolution terms stays unresolved here too; learning scores only enrolled terms
+    from tests.tools.alpha import test_operational_completion as OC
+    (tmp_path / "terms").mkdir()
+    small = OC.small_study(OC.World(tmp_path / "terms", monkeypatch), 1, trades=1)
+    one = small.found[0]
+    small.world.at(OC.SETTLED_AT.replace(".000000", ""))
+    amended = small.world.capture(one, OC.seams(one, OC.gamma(one, 0, description="Resolves Yes under amended terms."), at=OC.SETTLED_AT))
+    small.world.at(OC.DUE)
+    small.step("release", captures=[amended])
+    small.step("evaluate")
+    settled = OC.OPS._load_study(small.dir)[0]["result"]["settlements"]
+    assert [(o["status"], o["reason"]) for o in settled.values()] == [("UNRESOLVED", "SETTLEMENT_RULE_CHANGED")]
+    taught_document, taught_expected = _accept(tmp_path / "terms.json", [small.dir])
+    taught = CLI.run_real(small.dir, [amended], taught_document, taught_expected, tmp_path / "terms-run")
+    counts = json.loads((tmp_path / "terms-run" / "receipt.json").read_bytes())["core"]["comparison"]["counts"]
+    assert (counts["unresolved"], counts["scored_for_both"], taught["decision"]) == (1, 0, "KEEP_CHAMPION")
+
     # an A8 reading joins exactly this receipt's worst cases and changes no number
     W14._need_custody()
     grounded = W14.grounded_world(tmp_path / "grounded")

@@ -282,11 +282,12 @@ def native_window(directory: Path, token_id: str, start: str, end: str):
             raise PS.StudyStop("CAPTURE_WINDOW_INVALID") from None
 
 
-def settlement(captures: dict, market: dict, committed_at: str, due=None) -> dict:
-    """The outcome of one market from every archived settlement row of these captures ({receipt id: folder})."""
+def settlement(captures: dict, market: dict, committed_at: str, due=None, terms: str | None = None) -> dict:
+    """The outcome of one market from every archived settlement row of these captures ({receipt id: folder}); with
+    ``terms`` only under the enrolled resolution terms."""
     rows = [row for path in captures.values() for kind, text in (("WS", "market_resolved"), ("GAMMA", ""))
             for row in raw_rows(path, kind, text)]
-    return dict(PS.settle(market, rows, committed_at, due), captures=sorted(captures))
+    return dict(PS.settle(market, rows, committed_at, due, terms), captures=sorted(captures))
 
 
 # ------------------------------------------------------------------ study: write-once journal, one registry look
@@ -538,6 +539,9 @@ def _gamma_event(path: Path, market: dict, at: str, longest: int) -> tuple:
         return "EVENT_ID_MISSING", None
     if type(question) is not str or not question:
         return "QUESTION_MISSING", None
+    terms = PS.rule_terms(document)
+    if terms is None:
+        return "RULE_TEXT_MISSING", None  # a market without stated terms cannot be matched to its research or settlement
     try:
         ends = PS.when(document.get("endDate"))
     except PS.StudyStop:
@@ -546,12 +550,13 @@ def _gamma_event(path: Path, market: dict, at: str, longest: int) -> tuple:
         return "HORIZON_OUTSIDE_PROTOCOL", None
     return None, {"event_group": "event:" + str(event_id), "market": market, "yes_token_id": tokens[labels.index("Yes")],
                   "horizon_ends_at": document["endDate"], "question_sha256": hashlib.sha256(question.encode("utf-8")).hexdigest(),
-                  "rule_sha256": PS.digest({k: document.get(k) for k in ("question", "description", "resolutionSource")})}
+                  **terms}
 
 
 def _enrolment(state: dict, found: dict, at: str) -> dict:
     """The selection from the captured markets alone: event group, orientation, question, rule and horizon come from the
-    archived Gamma bytes; a market that cannot be enrolled is refused with its reason and stays in the denominator."""
+    archived Gamma bytes; a market that cannot be enrolled is refused with its reason and stays in the denominator.
+    The journal refuses a capture of a market that the frozen policy does not name."""
     p, events, refused, seen = state["protocol"], [], [], []
     groups = {e["event_group"] for e in p["development"]} | set(state["events"])
     markets = {e["market_id"] for e in p["development"]} | {e["market"]["market_id"] for e in state["events"].values()}
@@ -598,15 +603,33 @@ def _researched(state: dict, path: Path) -> dict:
     market = state["events"][group]["market"]
     PS.require((target["market_id"].rsplit(":", 1)[-1], target["condition_id"], sorted(t.rsplit(":", 1)[-1] for t in target["token_ids"]))
                == (market["market_id"], market["condition_id"], sorted(market["token_ids"])), "STUDY_PRODUCER_MARKET_MISMATCH")
-    decision = economics["decision"]
-    return {"event_group": group, "decision": "TRADE", "reason": None, "p_yes": forecast["p_yes"],
+    decision, event, p = economics["decision"], state["events"][group], state["protocol"]
+    # the decision is the frozen rule's over the verified probability and the book; the B3 receipt must have priced exactly it
+    rule = PS.decide(p, forecast["p_yes"], economics["market_p_yes_at_decision"])
+    token = None if rule["side"] is None else event["yes_token_id"] if rule["side"] == "YES" \
+        else next(t for t in market["token_ids"] if t != event["yes_token_id"])
+    if rule["decision"] == "TRADE":
+        PS.require(economics["token_id"] == token and PS.Decimal(decision["limit_price"]) == PS.Decimal(rule["limit_price"])
+                   and PS.Decimal(decision["shares"]) == p["size"]["shares"], "STUDY_DECISION_RULE_MISMATCH")
+    return {"event_group": group, "decision": rule["decision"], "reason": rule["reason"], "p_yes": forecast["p_yes"],
             "market_p_yes": economics["market_p_yes_at_decision"], "cutoff": core["as_of"], "decided_at": decision["decided_at"],
-            "token_id": economics["token_id"], "limit_price": decision["limit_price"], "method_sha256": forecast["method_sha256"],
+            "token_id": token, "limit_price": decision["limit_price"] if token else None, "method_sha256": forecast["method_sha256"],
             "cost_usd": economics["event_cost_usd"],
             "producer": {"kind": "RESEARCH", "receipt_id": checked["receipt_id"], "economics_receipt_id": economics_id,
                          "source_receipt_id": economics["forecast"]["source_receipt_id"],
                          "acceptance": core["specialist"]["forecast_acceptance"], "evidence_origin": core["evidence_origin"],
-                         "pipeline_sha256": core["code_identity"].rsplit(":", 1)[-1], "question_sha256": target["question_sha256"]}}
+                         "pipeline_sha256": core["code_identity"].rsplit(":", 1)[-1], "question_sha256": target["question_sha256"],
+                         "rule_sha256": target["rule_sha256"], "terms_sha256": _decision_terms(path / "inputs" / "economics", economics),
+                         "decision_rule_sha256": PS.digest(p["decision_rule"])}}
+
+
+def _decision_terms(folder: Path, economics: dict) -> str:
+    """The resolution terms of the exact Gamma row the B3 receipt read at decision time."""
+    rows = [r for r in raw_rows(folder / "inputs" / "capture", "GAMMA") if r["occurrence_id"] == economics["market_facts"]["raw_occurrence_id"]]
+    PS.require(len(rows) == 1, "STUDY_RULE_MISMATCH")
+    terms = PS.rule_terms(PS._loads(rows[0]["body"]))
+    PS.require(terms is not None, "STUDY_RULE_MISMATCH")
+    return terms["rule_sha256"]
 
 
 def _declared(body: object) -> dict:
@@ -743,7 +766,7 @@ def _settlements(state: dict, captures: dict) -> dict:
     for group, event in state["events"].items():
         committed = event["forecast"]["at"] if event["forecast"] else event["enrolled_at"]
         mine = {rid: path for rid, (path, core) in captures.items() if core["market"] == event["market"]}
-        outcomes[group] = settlement(mine, event["market"], committed, due)
+        outcomes[group] = settlement(mine, event["market"], committed, due, event["rule_sha256"])
     return outcomes
 
 

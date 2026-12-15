@@ -27,7 +27,8 @@ from tools.alpha import run_execution_economics_spine as B3
 from tools.alpha import run_operational_completion as OPS
 
 RELEASE = "a" * 40
-METHOD, RULE, PIPELINE, POLICY = ("1" * 64, "2" * 64, "3" * 64, "4" * 64)
+METHOD, PIPELINE = "1" * 64, "3" * 64
+DECISION_RULE = {"schema_id": PS.RULE_SCHEMA, "rule": PS.DECISION, "min_edge": "0.02", "tick": "0.01"}
 ENROL, GAMMA_AT, DECIDED = "2026-12-10T11:59:40Z", "2026-12-10T11:59:50.000000Z", "2026-12-10T12:00:00Z"
 BOOK_AT, DELTA_AT, WINDOW_END = "2026-12-10T12:00:00.000000Z", "2026-12-10T12:00:01.000000Z", "2026-12-10T12:00:02Z"
 COMMIT, RESOLVED, SETTLED_AT, DUE = ("2026-12-10T12:00:30Z", "2026-12-12T00:00:00Z", "2026-12-12T01:00:00.000000Z", "2027-02-10T00:00:00Z")
@@ -216,12 +217,20 @@ def test_operational_real_capture_and_pit(world):
 # ------------------------------------------------------------------ R005 one prospective study
 
 
-def protocol(**over) -> dict:
+def policy(ids: list) -> dict:
+    """A frozen finite discovery policy: the candidate markets and the one implemented selection rule."""
+    return {"schema_id": PS.POLICY_SCHEMA, "selection": PS.SELECTION, "universe": sorted(set(ids), key=int)}
+
+
+def protocol(universe: list | None = None, **over) -> dict:
+    """``universe`` defaults to every fixture market id this module uses."""
+    found = policy(universe or [market(i)["market_id"] for i in range(1, 300)])
     development = [{"event_group": f"dev-{i}", "market_id": str(100 + i), "decided_at": f"2026-0{1 + 2 * i}-10T00:00:00Z",
                     "known_at": f"2026-0{1 + 2 * i}-20T00:00:00Z", "net_usdc_per_intended_share": "0.1"} for i in range(2)]
     value = {"schema_id": PS.PROTOCOL_SCHEMA, "study_label": "fixture-study", "release": RELEASE, "corpus_class": "LOCAL_REAL_PIT",
              "evidence_origin": "CONTROLLED_FIXTURE", "method": {"method_id": "fixture-method", "method_sha256": METHOD},
-             "pipeline_sha256": PIPELINE, "decision_rule_sha256": RULE, "discovery_policy_sha256": POLICY, "event_group_key": "event_id",
+             "pipeline_sha256": PIPELINE, "decision_rule": DECISION_RULE, "decision_rule_sha256": PS.digest(DECISION_RULE),
+             "discovery_policy": found, "discovery_policy_sha256": PS.digest(found), "event_group_key": "event_id",
              "measure": PS.MEASURE, "window": {"starts_at": "2026-12-10T00:00:00Z", "ends_at": "2027-01-10T00:00:00Z",
                                                "longest_horizon_seconds": 30 * 86400, "grace_seconds": 86400},
              "split": {"development_start": "2026-01-01T00:00:00Z", "selection_start": "2026-02-01T00:00:00Z",
@@ -239,7 +248,7 @@ class Study:
     def __init__(self, world: World, found: list, **over):
         self.world, self.found, self.dir = world, found, world.root / f"study-{len(list(world.root.glob('study-*')))}"
         world.at(FROZEN_AT)
-        self.step("freeze", protocol(**over))
+        self.step("freeze", protocol(**{"universe": [m["market_id"] for m in found], **over}))
         world.at(ENROL)
         self.enrol(found)
 
@@ -340,7 +349,7 @@ def test_operational_prospective_qualification(passed, world, tmp_path):
     found = receipt["evaluation"]
     assert found["counts"] == {"enrolled": 223, "forecast": 223, "traded": 223, "refused": 0, "missing": 0, "unresolved": 0, "scored": 223,
                                "required": 200, "unfilled": 0, "partly_filled": 0, "filled": 223, "fill_unknown": 0}
-    assert receipt["enrolment"] == {"observed": 223, "enrolled": 223, "refused": {}}
+    assert receipt["enrolment"] == {"universe": 223, "observed": 223, "enrolled": 223, "refused": {}, "not_reached": 0, "undisposed": 0}
     # the same statistic from plain arithmetic: ask 0.60, fee 0.0072 a share, adverse 0.03, cost (0.01 + 0.01) / 10
     wins = 223 - sum(i % 20 == 0 for i in range(223))
     values = [1 - 0.6392] * wins + [-0.6392] * (223 - wins)
@@ -355,6 +364,7 @@ def test_operational_prospective_qualification(passed, world, tmp_path):
     from src.live_pilot import edge_qualifier
     assert edge_qualifier.PRODUCTION_METHODS == {}  # a PASS changes nothing by itself
     _enrolment_comes_from_captured_bytes(world)
+    _policy_rule_and_terms_are_frozen(world)
     _decisions_bind_to_their_producer(world)
     _settlements_are_fixed_as_of_due_and_verified_cold(world, tmp_path)
 
@@ -378,8 +388,9 @@ def _enrolment_comes_from_captured_bytes(world) -> None:
     assert stopped(study.step, "enrol", captures=[later]) == "STUDY_ENROLMENT_CAPTURE_NOT_COMPLETE"
     study.step("enrol", captures=captures)
     state, entries = OPS._load_study(study.dir)
-    assert PS.enrolment(state) == {"observed": 7, "enrolled": 2, "refused": {
-        "EVENT_GROUP_REPEATED": 1, "EVENT_ID_MISSING": 1, "HORIZON_OUTSIDE_PROTOCOL": 1, "MARKET_NOT_OPEN": 1, "NOT_A_YES_NO_MARKET": 1}}
+    assert PS.enrolment(state) == {"universe": 299, "observed": 7, "enrolled": 2, "refused": {
+        "EVENT_GROUP_REPEATED": 1, "EVENT_ID_MISSING": 1, "HORIZON_OUTSIDE_PROTOCOL": 1, "MARKET_NOT_OPEN": 1, "NOT_A_YES_NO_MARKET": 1},
+        "not_reached": 0, "undisposed": 292}  # the target is not full: every other named market still needs a disposition
     events = {e["market"]["market_id"]: e for e in state["events"].values()}
     assert events[one["market_id"]]["event_group"] == "event:9" + one["market_id"] and events[one["market_id"]]["yes_token_id"] == one["token_ids"][0]
     assert events[flipped["market_id"]]["yes_token_id"] == flipped["token_ids"][1]  # orientation from the archived labels
@@ -391,6 +402,98 @@ def _enrolment_comes_from_captured_bytes(world) -> None:
     dropped = dict(copy.deepcopy(body), refused=body["refused"][1:])
     assert stopped(PS.apply, opened, "ENROL", dropped, entries[1]["at"]) == "STUDY_SELECTION_INCOMPLETE"
     assert OPS.verify_study(study.dir)["status"] == "VERIFIED"
+
+
+def _research_body(state: dict, producer: dict | None = None, **over) -> dict:
+    """A RESEARCH forecast as the cold-verified P2 hand-off commits it: 0.62 against a 0.59 book."""
+    p = state["protocol"]
+    group, event = next(iter(state["events"].items()))
+    found = {"kind": "RESEARCH", "receipt_id": "integratedresearch:sha256:" + "a" * 64, "economics_receipt_id": "b3real:sha256:" + "b" * 64,
+             "source_receipt_id": "integratedreview:sha256:" + "c" * 64, "acceptance": PS.INDEPENDENT, "evidence_origin": p["evidence_origin"],
+             "pipeline_sha256": p["pipeline_sha256"], "question_sha256": event["question_sha256"], "rule_sha256": event["rule_text_sha256"],
+             "terms_sha256": event["rule_sha256"], "decision_rule_sha256": p["decision_rule_sha256"], **(producer or {})}
+    return {"event_group": group, "decision": "TRADE", "reason": None, "p_yes": "0.62", "market_p_yes": "0.59", "cutoff": GAMMA_AT,
+            "decided_at": DECIDED, "token_id": event["yes_token_id"], "limit_price": "0.6", "method_sha256": METHOD, "cost_usd": "0.01",
+            "producer": found, **over}
+
+
+def _policy_rule_and_terms_are_frozen(world) -> None:
+    """F02: the frozen policy names the candidates, the frozen rule makes each decision, and the enrolled terms bind it."""
+    # the policy and the rule are frozen bytes: their digests are computed, never copied
+    frozen = protocol()
+    assert stopped(PS.validate_protocol, dict(frozen, discovery_policy_sha256="9" * 64)) == "PROTOCOL_POLICY_DIGEST_MISMATCH"
+    assert stopped(PS.validate_protocol, dict(frozen, decision_rule_sha256="9" * 64)) == "PROTOCOL_DECISION_RULE_DIGEST_MISMATCH"
+    for bad in ({"selection": "ANY"}, {"universe": ["5002", "5001"]}, {"universe": ["5001", "5001"]}, {"universe": []}, {"universe": ["x"]}):
+        changed = dict(frozen["discovery_policy"], **bad)
+        assert stopped(PS.validate_protocol, protocol(discovery_policy=changed, discovery_policy_sha256=PS.digest(changed))) == "PROTOCOL_POLICY_INVALID"
+    for bad in ({"rule": "ANY"}, {"min_edge": "0"}, {"tick": "1"}, {"extra": 1}):
+        changed = dict(DECISION_RULE, **bad)
+        assert stopped(PS.validate_protocol, protocol(decision_rule=changed, decision_rule_sha256=PS.digest(changed))) == "PROTOCOL_DECISION_RULE_INVALID"
+    # the rule: Yes, No, too small an edge, no book, or a limit the size rule forbids
+    assert PS.decide(frozen, "0.62", "0.59") == {"decision": "TRADE", "reason": None, "side": "YES", "limit_price": "0.6"}
+    assert PS.decide(frozen, "0.3", "0.59") == {"decision": "TRADE", "reason": None, "side": "NO", "limit_price": "0.68"}
+    assert PS.decide(frozen, "0.6", "0.59")["reason"] == "EDGE_BELOW_RULE" and PS.decide(frozen, "0.61", "0.59")["side"] == "YES"
+    assert PS.decide(frozen, "0.629", "0.59")["limit_price"] == "0.6"  # 0.609 rounds down to the tick, never up
+    assert PS.decide(frozen, "0.62", None)["reason"] == "BOOK_PRICE_UNKNOWN"
+    assert PS.decide(frozen, "0.99", "0.5")["reason"] == "LIMIT_OUTSIDE_PROTOCOL"
+    # a capture of a market the policy never named stops the enrolment; an unnamed refusal cannot be typed in either
+    one, other = market(41), market(42)
+    outside = Study.__new__(Study)
+    outside.world, outside.found, outside.dir = world, [one], world.root / "study-outside"
+    world.at(FROZEN_AT)
+    outside.step("freeze", protocol(universe=[one["market_id"]]))
+    world.at(ENROL)
+    assert stopped(outside.enrol, [one, other]) == "STUDY_CAPTURE_OUTSIDE_POLICY"
+    # a page that states no rule text cannot be matched to research or settlement: refused, and kept in the denominator
+    bare = Study.__new__(Study)
+    bare.world, bare.found, bare.dir = world, [market(43)], world.root / "study-no-rule"
+    world.at(FROZEN_AT)
+    bare.step("freeze", protocol(universe=[market(43)["market_id"]]))
+    world.at(ENROL)
+    bare.enrol([market(43)], description="")
+    assert PS.enrolment(OPS._load_study(bare.dir)[0])["refused"] == {"RULE_TEXT_MISSING": 1}
+    # a named market nobody disposed of blocks qualification until the target is full
+    study = Study(world, [one], universe=[one["market_id"], other["market_id"]])
+    state, entries = OPS._load_study(study.dir)
+    assert PS.enrolment(state)["undisposed"] == 1 and "SELECTION_UNIVERSE_NOT_DISPOSED" in PS.qualification(state)
+    opened = PS.apply(PS.new_state(), "FREEZE", entries[0]["body"], entries[0]["at"])
+    stranger = copy.deepcopy(entries[1]["body"])
+    stranger["refused"] = [{"capture_receipt_id": "f" * 64, "market_id": "4999", "reason": "MARKET_NOT_OPEN"}]
+    assert stopped(PS.apply, opened, "ENROL", stranger, entries[1]["at"]) == "STUDY_CAPTURE_OUTSIDE_POLICY"
+    narrow = dict(entries[0]["body"]["protocol"], discovery_policy=policy([other["market_id"]]))
+    narrow["discovery_policy_sha256"] = PS.digest(narrow["discovery_policy"])
+    narrowed = PS.apply(PS.new_state(), "FREEZE", {"protocol": narrow}, entries[0]["at"])
+    claimed = dict(entries[1]["body"], discovery_policy_sha256=narrow["discovery_policy_sha256"])
+    assert stopped(PS.apply, narrowed, "ENROL", claimed, entries[1]["at"]) == "STUDY_CAPTURE_OUTSIDE_POLICY"  # an enrolled market
+    full = dict(state, protocol=dict(state["protocol"], enrolment_target=1))
+    assert (PS.enrolment(full)["not_reached"], PS.enrolment(full)["undisposed"]) == (1, 0) and "SELECTION_UNIVERSE_NOT_DISPOSED" not in PS.qualification(full)
+    # a research decision is the rule's, about the enrolled terms
+    event = next(iter(state["events"].values()))
+    assert event["rule_text_sha256"] == hashlib.sha256(gamma(one)["description"].encode()).hexdigest()
+    assert PS.apply(state, "FORECAST", _research_body(state), COMMIT)["events"]
+    no_token = one["token_ids"][1]
+    for producer, over, code in (({"rule_sha256": "e" * 64}, {}, "STUDY_RULE_MISMATCH"), ({"terms_sha256": "e" * 64}, {}, "STUDY_RULE_MISMATCH"),
+                                 ({"decision_rule_sha256": "9" * 64}, {}, "STUDY_DECISION_RULE_MISMATCH"),
+                                 ({}, {"token_id": no_token}, "STUDY_DECISION_RULE_MISMATCH"),
+                                 ({}, {"limit_price": "0.59"}, "STUDY_DECISION_RULE_MISMATCH"),
+                                 ({}, {"p_yes": "0.6"}, "STUDY_DECISION_RULE_MISMATCH"),  # the rule refuses this edge
+                                 ({}, {"decision": "REFUSED", "reason": "NO_EDGE", "token_id": None, "limit_price": None}, "STUDY_DECISION_RULE_MISMATCH")):
+        assert stopped(PS.apply, state, "FORECAST", _research_body(state, producer, **over), COMMIT) == code, (producer, over)
+    refused = _research_body(state, p_yes="0.6", decision="REFUSED", reason="EDGE_BELOW_RULE", token_id=None, limit_price=None)
+    assert next(iter(PS.apply(state, "FORECAST", refused, COMMIT)["events"].values()))["forecast"]["decision"] == "REFUSED"
+    sold = PS.apply(state, "FORECAST", _research_body(state, p_yes="0.3", token_id=no_token, limit_price="0.68"), COMMIT)  # the No side
+    assert next(iter(sold["events"].values()))["forecast"]["token_id"] == no_token
+    # settlement under other terms, or under terms nobody stated, leaves the market unresolved
+    world.at(SETTLED_AT.replace(".000000", ""))
+    for page, reason in (({"description": "Resolves Yes under amended terms."}, "SETTLEMENT_RULE_CHANGED"),
+                         ({"question": "Will another event happen?"}, "SETTLEMENT_RULE_CHANGED"), ({"description": ""}, "SETTLEMENT_RULE_UNPROVEN")):
+        folder = world.capture(one, seams(one, gamma(one, 0, **page), at=SETTLED_AT))
+        core, receipt_id = OPS.open_capture(folder)
+        outcome = next(iter(OPS._settlements(state, {receipt_id: (folder, core)}).values()))
+        assert (outcome["status"], outcome["reason"]) == ("UNRESOLVED", reason), page
+    folder = world.capture(one, seams(one, gamma(one, 0), at=SETTLED_AT))
+    core, receipt_id = OPS.open_capture(folder)
+    assert next(iter(OPS._settlements(state, {receipt_id: (folder, core)}).values()))["status"] == "SETTLED"
 
 
 def _decisions_bind_to_their_producer(world) -> None:
@@ -873,7 +976,7 @@ def test_a_study_never_mixes_fixture_and_recorded_evidence(world):
 
 
 def test_stop_after_repeated_capture_failures(world):
-    study = Study(world, [market()], max_capture_failures=2)
+    study = Study(world, [market()], max_capture_failures=2, universe=[market(i)["market_id"] for i in (1, 2)])
     for _ in range(2):
         study.step("capture-failure", {"reason_code": "NETWORK_TIMEOUT"})
     assert stopped(study.enrol, [market(2)]) == "STUDY_STOPPED_CAPTURE_FAILURES"
@@ -1016,6 +1119,13 @@ def test_operational_end_to_end_authority(passed, tmp_path, monkeypatch):
     sealed = json.loads((passed.dir / "study_receipt.json").read_text())
     assert sealed["evaluation"]["status"] == "PASS" and sealed["qualification_blockers"] and not (passed.dir / "proposal.json").exists()
     assert edge_qualifier.PRODUCTION_METHODS == {}
+    # F02: a proposal can only name the rule the study froze as bytes and applied; an undisposed universe withholds it
+    frozen = OPS._load_study(passed.dir)[0]["protocol"]
+    assert PS.proposal(frozen, sealed["evaluation"], "0" * 64, [])["decision_rule_sha256"] == PS.digest(frozen["decision_rule"])
+    assert PS.proposal(frozen, sealed["evaluation"], "0" * 64, ["SELECTION_UNIVERSE_NOT_DISPOSED"]) is None
+    (tmp_path / "forged-protocol.json").write_text(json.dumps(dict(protocol(), decision_rule=dict(DECISION_RULE, min_edge="0.001"))))
+    assert stopped(OPS.study, "freeze", tmp_path / "never", tmp_path / "forged-protocol.json") == "PROTOCOL_DECISION_RULE_DIGEST_MISMATCH"
+    assert not (tmp_path / "never" / "journal").exists()
     (tmp_path / "shipped").mkdir()
     shipped = auto.live(tmp_path / "shipped", monkeypatch)
     assert auto.A.run(**shipped.args)["code"] == "CALIBRATION_NOT_VERIFIED" and not shipped.posts

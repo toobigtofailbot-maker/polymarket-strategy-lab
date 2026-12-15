@@ -748,7 +748,11 @@ def test_operational_real_research_handoff(tmp_path, monkeypatch, request, speci
     (tmp_path / "ops").mkdir()
     world, found = OC.World(tmp_path / "ops", monkeypatch), p["world"]["market"]
     files = world.files(found, {"starts_at": "2026-06-01T00:00:00Z"}, {"valid_from": "2026-06-01T00:00:00Z"})
-    capture = world.capture(found, OC.seams(found, OC.gamma(found), at=OC.GAMMA_AT, frames=OC.book(found)), files)
+    grounded = SP.load_grounding(scratch / "inputs" / "grounding")
+    native_id = next(m.market_id for m in grounded["universe"].markets if m.market_id.rsplit(":", 1)[-1] == found["market_id"])
+    asked = next(m.question_text for m in grounded["universe"].markets if m.market_id == native_id)
+    terms = {"question": asked, "description": grounded["rules"][native_id]["text"]}  # the archived page states the grounded rule
+    capture = world.capture(found, OC.seams(found, OC.gamma(found, **terms), at=OC.GAMMA_AT, frames=OC.book(found)), files)
     given = {"source_receipt_id": read["receipt_id"], "method_sha256": IC.specialist_method(read), "p_yes": "0.62", "cutoff": core["as_of"]}
     economics, priced = world.economics(found, capture, forecast=given)
     assert priced["status"] == "RUN_COMPLETE" and priced["evidence_origin"] == "CONTROLLED_FIXTURE"
@@ -781,22 +785,20 @@ def test_operational_real_research_handoff(tmp_path, monkeypatch, request, speci
                 window={"starts_at": "2026-06-01T00:00:00Z", "ends_at": "2026-07-01T00:00:00Z", "longest_horizon_seconds": 30 * 86400,
                         "grace_seconds": 86400})
 
-    universe = SP.load_grounding(scratch / "inputs" / "grounding")["universe"]
-    asked = next(m.question_text for m in universe.markets if m.market_id.rsplit(":", 1)[-1] == found["market_id"])
-
-    def opened(target: dict) -> OC.Study:
+    def opened(target: dict, name: str | None = None, page: dict | None = None, rule: dict | None = None) -> OC.Study:
         """A June study enrolled from one Gamma capture taken under a June plan."""
         one = OC.Study.__new__(OC.Study)
-        one.world, one.found, one.dir = world, [target], world.root / f"study-{target['market_id']}"
+        one.world, one.found, one.dir = world, [target], world.root / f"study-{name or target['market_id']}"
         world.at(OC.FROZEN_AT)
-        one.step("freeze", OC.protocol(**june))
+        frozen = dict(june, universe=[target["market_id"]], **({} if rule is None else {"decision_rule": rule, "decision_rule_sha256": OC.PS.digest(rule)}))
+        one.step("freeze", OC.protocol(**frozen))
         world.at(OC.ENROL)
         june_files = world.files(target, {"starts_at": "2026-06-01T00:00:00Z"}, {"valid_from": "2026-06-01T00:00:00Z"})
-        page = OC.gamma(target, question=asked) if target == found else OC.gamma(target)  # the archived question of this market
+        page = page or (OC.gamma(target, **terms) if target == found else OC.gamma(target))  # the archived terms of this market
         one.step("enrol", captures=[world.capture(target, OC.seams(target, page, at=OC.ENROL_SEEN), june_files)])
+        world.at(OC.COMMIT)
         return one
     study, stranger = opened(found), opened(OC.market(77))
-    world.at(OC.COMMIT)
     edited = tmp_path / "bare-edited"
     shutil.copytree(tmp_path / "bare", edited)
     (edited / "receipt.json").write_bytes((edited / "receipt.json").read_bytes().replace(b'"0.62"', b'"0.63"', 1))
@@ -813,6 +815,40 @@ def test_operational_real_research_handoff(tmp_path, monkeypatch, request, speci
     assert OC.stopped(study.step, "execution", economics=dearer) == "STUDY_EXECUTION_MISMATCH"  # another probability, same market
     study.step("execution", economics=economics)
     assert OC.OPS.verify_study(study.dir)["status"] == "VERIFIED"
+    assert committed["producer"]["decision_rule_sha256"] == OC.PS.digest(OC.DECISION_RULE)  # 0.62 against 0.59: Yes at 0.60
+    assert (committed["decision"], committed["token_id"], committed["limit_price"]) == ("TRADE", found["token_ids"][0], "0.6")
+
+    # F02: the frozen decision rule and the exact resolution terms decide what one research hand-off may commit
+    amended = opened(found, "amended", page=OC.gamma(found, **dict(terms, description=terms["description"] + " Amended.")))
+    assert OC.stopped(amended.step, "forecast", research=tmp_path / "bare") == "STUDY_RULE_MISMATCH"  # same id and question
+    loose = opened(found, "loose", rule=dict(OC.DECISION_RULE, min_edge="0.01"))
+    assert OC.stopped(loose.step, "forecast", research=tmp_path / "bare") == "STUDY_DECISION_RULE_MISMATCH"  # its rule buys at 0.61
+    real = OC.OPS.B3.admitted_binding
+    for name, change in (("side", lambda core: dict(core, token_id=found["token_ids"][1])),
+                         ("size", lambda core: dict(core, decision=dict(core["decision"], shares="11")))):
+        with monkeypatch.context() as patch:  # a B3 receipt that priced another side or size than the frozen rule chose
+            patch.setattr(OC.OPS.B3, "admitted_binding", lambda path: (change(real(path)[0]), *real(path)[1:]))
+            assert OC.stopped(opened(found, name).step, "forecast", research=tmp_path / "bare") == "STUDY_DECISION_RULE_MISMATCH", name
+    with monkeypatch.context() as patch:  # the page B3 read at decision time states other terms than the enrolment
+        patch.setattr(OC.OPS, "_decision_terms", lambda folder, economics: "e" * 64)
+        assert OC.stopped(opened(found, "decision-terms").step, "forecast", research=tmp_path / "bare") == "STUDY_RULE_MISMATCH"
+    strict = opened(found, "strict", rule=dict(OC.DECISION_RULE, min_edge="0.05"))
+    strict.step("forecast", research=tmp_path / "bare")
+    state, _ = OC.OPS._load_study(strict.dir)
+    kept = next(iter(state["events"].values()))["forecast"]
+    assert (kept["decision"], kept["reason"], kept["token_id"], kept["p_yes"], kept["cost_usd"]) == (
+        "REFUSED", "EDGE_BELOW_RULE", None, "0.62", committed["cost_usd"])  # refused, still counted with its cost
+    assert OC.stopped(strict.step, "execution", economics=economics) == "STUDY_EXECUTION_WITHOUT_DECISION"
+    assert OC.OPS.verify_study(strict.dir)["status"] == "VERIFIED"
+    again = opened(found, "again")
+    again.step("forecast", research=tmp_path / "bare")
+    forged = tmp_path / "forged-study"
+    shutil.copytree(again.dir, forged)
+    last = sorted((forged / "journal").iterdir())[-1]
+    entry = json.loads(last.read_text())
+    entry["body"] = dict(entry["body"], p_yes="0.7", limit_price="0.68")  # obeys the rule, but no evidence ever produced it
+    last.write_bytes(OC.SG.canonical_bytes(entry))
+    assert OC.OPS._load_study(forged)[0]["events"] and OC.stopped(OC.OPS.verify_study, forged) == "STUDY_EVIDENCE_MISMATCH"
 
     # P1 and P3 over exactly the native facts of this campaign: they add a reading and change no number
     package_, native = CLI._package(scratch / "inputs"), SP.load_grounding(scratch / "inputs" / "grounding")

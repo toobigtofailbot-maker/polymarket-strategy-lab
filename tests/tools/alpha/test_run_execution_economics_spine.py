@@ -641,3 +641,10 @@ def test_operational_real_economics_continuity(tmp_path_factory, tmp_path, monke
     with pytest.raises(CLI.STOPS) as stop:
         CLI.run_real(folder, case, registry, tmp_path / "half", batch, None)
     assert str(stop.value) == "INPUT_PATH_UNUSABLE"
+
+    # F02: a study reads the resolution terms of the exact Gamma row this receipt priced from, not of the market id or question
+    changed = {"description": "Resolves Yes under amended terms."}
+    amended = world.economics(found, world.capture(found, OC.seams(found, OC.gamma(found, **changed), frames=OC.book(found))))[0]
+    terms = OC.OPS._decision_terms(amended, CLI.admitted_binding(amended)[0])
+    assert terms == OC.PS.rule_terms(OC.gamma(found, **changed))["rule_sha256"] != OC.PS.rule_terms(OC.gamma(found))["rule_sha256"]
+    assert OC.OPS._decision_terms(out, core) == OC.PS.rule_terms(OC.gamma(found))["rule_sha256"]  # the unchanged page

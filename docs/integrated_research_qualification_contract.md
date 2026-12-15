@@ -214,19 +214,40 @@ The order is fixed: freeze, enrol, forecast, execution, close, release, evaluate
 registry gives the first holdout look, and a second look is refused. An interrupted evaluation continues with the same
 inputs and never selects again.
 
+The frozen protocol carries two objects as bytes, and their digests are computed from those bytes, never copied:
+
+- **Discovery policy** (`s10-study-discovery-policy-v1`): a finite, sorted list of candidate market ids and the one
+  selection the operator implements, one market per event group, lowest market id first. A capture of a market outside
+  this list stops the enrolment (`STUDY_CAPTURE_OUTSIDE_POLICY`).
+- **Decision rule** (`s10-study-decision-rule-v1`): buy the side the forecast prices at least `min_edge` above the
+  decision-time book, at its chance minus `min_edge` rounded down to `tick`, for the protocol's shares. A smaller edge,
+  a missing book price or a limit outside the size rule is a refusal with its reason.
+
 Every entry is bound to the receipt that produced it, never to typed values:
 
 - **Enrol** takes completed captures only. The event group, the Yes token, the question, the rule and the horizon come
   from the archived Gamma row at or before the enrolment. A market that cannot join is refused with its reason, and both
-  the enrolled and the refused markets stay in the denominator. One market per event group.
+  the enrolled and the refused markets stay in the denominator. One market per event group. The enrolment records two
+  identities of the resolution terms: `rule_sha256` over question, rule text and resolution source, and
+  `rule_text_sha256`, the sha256 of the rule text bytes, which is how the native grounding names a rule
+  (`rule_content_sha256`). A page without rule text is refused (`RULE_TEXT_MISSING`). Each policy market ends enrolled,
+  refused, or not reached because the target was full; any other market is undisposed and blocks qualification
+  (`SELECTION_UNIVERSE_NOT_DISPOSED`).
 - **Forecast** has two producers. `--research DIR` takes one cold-verified research receipt: the accepted P2 hand-off,
   its method and pipeline digests, market, question, cutoff and the native B3 receipt it priced. A typed file is kept as
   `DECLARED` and can never qualify. The Hunter pilot seals no per-decision forecast receipt, so it is not a producer yet.
+  For a research forecast the study derives the decision itself from the verified probability and the B3 book price
+  under the frozen rule. The B3 receipt must have priced exactly that side, limit and size, or the forecast is refused
+  (`STUDY_DECISION_RULE_MISMATCH`); a rule refusal is committed as `REFUSED` with its cost and stays in the denominator.
+  The specialist's grounded rule must equal the enrolled rule text, and the Gamma row that B3 read at decision time must
+  state the enrolled terms (`STUDY_RULE_MISMATCH`).
 - **Execution** must be the native B3 receipt of that same producer and source, with the same token, orientation,
   probability, cutoff, cost and the market baseline that B3 reads from the decision-time book. Equal numbers from
   another receipt are refused.
 - **Settlement** counts only rows received at or before the due time. A later row leaves the event unresolved
-  (`SETTLEMENT_RECEIVED_AFTER_DUE`); unresolved is never scored as zero for the forecast.
+  (`SETTLEMENT_RECEIVED_AFTER_DUE`); unresolved is never scored as zero for the forecast. Every archived Gamma page of
+  the market must still state the enrolled terms: a changed rule gives `SETTLEMENT_RULE_CHANGED`, a page without rule
+  text `SETTLEMENT_RULE_UNPROVEN`.
 
 The study keeps a copy of every receipt it used under `evidence/`, named by digest. `verify` needs only that folder: it
 derives every entry again from those bytes and refuses a missing, changed, extra or foreign copy. A fixture origin, a

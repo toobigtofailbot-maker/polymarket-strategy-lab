@@ -77,7 +77,10 @@ Changed files (required == allowed):
   every enrolment, forecast, execution and settlement is bound to its native receipt, kept under `evidence/` and derived
   again by `verify`; settlement counts only rows received by the due time. The fixture cohort is a technical PASS with
   qualification blockers and writes no proposal. The P2 research hand-off is the one accepted producer (shown in R003);
-  Hunter is not a producer yet (D013).
+  Hunter is not a producer yet (D013). Since Side27 F02 the protocol freezes the discovery policy and the decision rule
+  as bytes with computed digests; a research decision is derived by the frozen rule and must be what B3 priced; the
+  research rule, the B3 decision-time page and every settlement page must state the enrolled resolution terms; an
+  undisposed policy market blocks qualification (D014 defers batching and a native discovery adapter).
 - R006: champion against challenger on the same cases, with exact rollback.
 - R007: one pending improvement proposal or a no-change result, with an independent challenge.
 - R008: one finite paper cycle, and the gateway's partial-fill, lost-response, restart and kill behavior.

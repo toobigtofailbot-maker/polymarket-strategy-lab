@@ -31,6 +31,10 @@ CEILINGS = {"requests": "max_network_calls", "bytes": "max_store_bytes", "rows":
             "reconnects": "max_reconnect_attempts", "retries": "max_retries", "runtime_seconds": "max_runtime_seconds"}
 
 PROTOCOL_SCHEMA = "s10-prospective-study-protocol-v1"
+POLICY_SCHEMA, RULE_SCHEMA = "s10-study-discovery-policy-v1", "s10-study-decision-rule-v1"
+SELECTION = "ONE_MARKET_PER_EVENT_GROUP_LOWEST_MARKET_ID_FIRST"  # the one selection that _enrolment implements
+DECISION = "BUY_THE_UNDERPRICED_OUTCOME_AT_CHANCE_MINUS_EDGE"  # the one rule that decide() implements
+MAX_UNIVERSE = 20_000
 JOURNAL_SCHEMA = "s10-prospective-study-journal-v1"
 MEASURE = "net_usdc_per_intended_share"
 Z_95 = Decimal("1.6448536269514722")
@@ -246,22 +250,42 @@ def _signals(market: dict, row: dict) -> list[tuple[str, datetime]]:
     return out
 
 
-def settle(market: dict, rows: list[dict], committed_at: str, due: datetime | None = None) -> dict:
+def rule_terms(document: object) -> dict | None:
+    """The material resolution terms of one Gamma market page, or None when it states no rule text.
+
+    ``rule_sha256`` covers question, rule text and resolution source. ``rule_text_sha256`` is the sha256 of the rule text
+    bytes (Gamma ``description``), the same representation as the native ``rule_content_sha256`` of a grounded rule file."""
+    if type(document) is not dict or type(document.get("description")) is not str or not document["description"]:
+        return None
+    return {"rule_sha256": digest({k: document.get(k) for k in ("question", "description", "resolutionSource")}),
+            "rule_text_sha256": hashlib.sha256(document["description"].encode("utf-8")).hexdigest()}
+
+
+def settle(market: dict, rows: list[dict], committed_at: str, due: datetime | None = None, terms: str | None = None) -> dict:
     """One label from archived bytes, or UNRESOLVED with the reason. ``rows`` are all candidate raw occurrences.
 
-    With ``due``, a row received after it does not exist yet: the label is fixed as of the evaluation time."""
-    committed, found, late = when(committed_at), [], False
+    With ``due``, a row received after it does not exist yet: the label is fixed as of the evaluation time. With ``terms``
+    (the enrolled ``rule_sha256``) every archived Gamma page of this market must still state them: a changed or unprovable
+    rule leaves the market unresolved."""
+    committed, found, late, pages = when(committed_at), [], False, []
     try:
         for row in rows:
             if due is not None and when(row["received_at"]) > due:
                 late = True
                 continue
+            if terms is not None and row["source_kind"] == "GAMMA":
+                document = _loads(row["body"])
+                if type(document) is dict and document.get("conditionId") == market["condition_id"]:
+                    pages.append(rule_terms(document))
             for winner, resolved in _signals(market, row):
                 require(resolved <= when(row["received_at"]), "SETTLEMENT_CLOCK_INCONSISTENT")
                 require(resolved > committed, "SETTLEMENT_NOT_AFTER_COMMITMENT")
                 found.append((winner, resolved, row["received_at"], row["occurrence_id"]))
         require(bool(found), "SETTLEMENT_RECEIVED_AFTER_DUE" if late else "SETTLEMENT_NOT_OBSERVED")
         require(len({f[0] for f in found}) == 1, "SETTLEMENT_CONFLICT")
+        if terms is not None:
+            require(bool(pages) and None not in pages, "SETTLEMENT_RULE_UNPROVEN")
+            require(all(t["rule_sha256"] == terms for t in pages), "SETTLEMENT_RULE_CHANGED")
     except StudyStop as stop:
         return {"status": "UNRESOLVED", "reason": str(stop), "winning_token_id": None, "resolved_at": None,
                 "received_at": None, "raw_occurrence_ids": []}
@@ -300,8 +324,9 @@ def development_deviation(protocol: dict) -> Decimal:
 
 def validate_protocol(value: object) -> dict:
     code = "PROTOCOL_FIELDS_INVALID"
-    p = _fields(value, "schema_id study_label release corpus_class evidence_origin method pipeline_sha256 decision_rule_sha256 "
-                       "discovery_policy_sha256 event_group_key measure window split development size target_mean "
+    p = _fields(value, "schema_id study_label release corpus_class evidence_origin method pipeline_sha256 decision_rule "
+                       "decision_rule_sha256 discovery_policy discovery_policy_sha256 event_group_key measure window split development "
+                       "size target_mean "
                        "enrolment_target expected_events cadence_seconds max_capture_failures fixed_study_cost_usd "
                        "cost_model_id", code)
     require(p["schema_id"] == PROTOCOL_SCHEMA and p["corpus_class"] == CORPUS_CLASS and p["evidence_origin"] in CEILING
@@ -313,6 +338,17 @@ def validate_protocol(value: object) -> dict:
     _match(_NAME_RE, method["method_id"], code)
     for found in (method["method_sha256"], p["pipeline_sha256"], p["decision_rule_sha256"], p["discovery_policy_sha256"]):
         _match(_SHA_RE, found, code)
+    policy = _fields(p["discovery_policy"], "schema_id selection universe", "PROTOCOL_POLICY_INVALID")
+    universe = policy["universe"]
+    require(policy["schema_id"] == POLICY_SCHEMA and policy["selection"] == SELECTION and type(universe) is list
+            and 0 < len(universe) <= MAX_UNIVERSE and all(type(m) is str and _MARKET_RE.fullmatch(m) for m in universe)
+            and universe == sorted(set(universe), key=int), "PROTOCOL_POLICY_INVALID")
+    require(digest(policy) == p["discovery_policy_sha256"], "PROTOCOL_POLICY_DIGEST_MISMATCH")
+    rule = _fields(p["decision_rule"], "schema_id rule min_edge tick", "PROTOCOL_DECISION_RULE_INVALID")
+    require(rule["schema_id"] == RULE_SCHEMA and rule["rule"] == DECISION, "PROTOCOL_DECISION_RULE_INVALID")
+    number(rule["min_edge"], "PROTOCOL_DECISION_RULE_INVALID", "0.001", "0.5")
+    number(rule["tick"], "PROTOCOL_DECISION_RULE_INVALID", "0.0001", "0.1")
+    require(digest(rule) == p["decision_rule_sha256"], "PROTOCOL_DECISION_RULE_DIGEST_MISMATCH")
     window = _fields(p["window"], "starts_at ends_at longest_horizon_seconds grace_seconds", code)
     start, end = when(window["starts_at"]), when(window["ends_at"])
     horizon = count(window["longest_horizon_seconds"], code, 1, 366 * 86400)
@@ -350,6 +386,27 @@ def validate_protocol(value: object) -> dict:
     target = count(p["enrolment_target"], "PROTOCOL_POWER_INVALID", 1, MAX_EVENTS)
     require(target * COVERAGE >= needed and count(p["expected_events"], "PROTOCOL_POWER_INVALID") >= target, "PROTOCOL_POWER_INVALID")
     return p
+
+
+def decide(protocol: dict, p_yes: str, market_p_yes: str | None) -> dict:
+    """The frozen decision rule over one verified probability and the decision-time book's Yes price.
+
+    Buy the side the forecast prices at least ``min_edge`` above the book, at its chance minus ``min_edge`` rounded down to
+    ``tick``, for the protocol's shares; otherwise REFUSED with the reason. No book price is no decision."""
+    rule, size = protocol["decision_rule"], protocol["size"]
+    if market_p_yes is None:
+        return {"decision": "REFUSED", "reason": "BOOK_PRICE_UNKNOWN", "side": None, "limit_price": None}
+    edge, gap, tick = Decimal(rule["min_edge"]), Decimal(p_yes) - Decimal(market_p_yes), Decimal(rule["tick"])
+    if gap >= edge:
+        side, chance = "YES", Decimal(p_yes)
+    elif -gap >= edge:
+        side, chance = "NO", 1 - Decimal(p_yes)
+    else:
+        return {"decision": "REFUSED", "reason": "EDGE_BELOW_RULE", "side": None, "limit_price": None}
+    limit = ((chance - edge) / tick).to_integral_value(rounding=ROUND_FLOOR) * tick
+    if not Decimal(size["min_price"]) <= limit <= Decimal(size["max_price"]):
+        return {"decision": "REFUSED", "reason": "LIMIT_OUTSIDE_PROTOCOL", "side": None, "limit_price": None}
+    return {"decision": "TRADE", "reason": None, "side": side, "limit_price": format(limit.normalize(), "f")}
 
 
 def evaluation_at(protocol: dict) -> datetime:
@@ -399,12 +456,13 @@ def apply(state: dict, kind: str, body: object, at: str) -> dict:
         require(when(window["starts_at"]) <= moment < when(window["ends_at"]), "STUDY_WINDOW_CLOSED")
         require(state["failures"] < p["max_capture_failures"], "STUDY_STOPPED_CAPTURE_FAILURES")
         require(body["discovery_policy_sha256"] == p["discovery_policy_sha256"] and when(body["as_of"]) <= moment, "STUDY_POLICY_MISMATCH")
-        captures, refused = body["captures"], body["refused"]
+        captures, refused, universe = body["captures"], body["refused"], set(p["discovery_policy"]["universe"])
         require(type(body["events"]) is list and type(refused) is list and type(captures) is list and len(captures) > 0
                 and all(type(c) is str for c in captures) and captures == sorted(set(captures)), "STUDY_ENTRY_INVALID")
         for item in refused:
             item = _fields(item, "capture_receipt_id market_id reason", "STUDY_ENTRY_INVALID")
             _match(_NAME_RE, item["reason"], "STUDY_ENTRY_INVALID")
+            require(item["market_id"] in universe, "STUDY_CAPTURE_OUTSIDE_POLICY")
         disposed = sorted([e["capture_receipt_id"] for e in body["events"] if type(e) is dict] + [r["capture_receipt_id"] for r in refused])
         require(disposed == captures, "STUDY_SELECTION_INCOMPLETE")  # every captured market enrolled or refused, once
         require(body["selection_sha256"] == digest({k: body[k] for k in ("captures", "events", "refused")}), "STUDY_SELECTION_MISMATCH")
@@ -412,12 +470,13 @@ def apply(state: dict, kind: str, body: object, at: str) -> dict:
         markets = {e["market_id"] for e in p["development"]} | {e["market"]["market_id"] for e in state["events"].values()}
         state["refused"] = state["refused"] + refused
         for event in body["events"]:
-            event = _fields(event, "event_group market yes_token_id horizon_ends_at question_sha256 rule_sha256 capture_receipt_id",
-                            "STUDY_ENTRY_INVALID")
+            event = _fields(event, "event_group market yes_token_id horizon_ends_at question_sha256 rule_sha256 rule_text_sha256 "
+                                   "capture_receipt_id", "STUDY_ENTRY_INVALID")
             _match(_NAME_RE, event["event_group"], "STUDY_ENTRY_INVALID")
-            for key in ("question_sha256", "rule_sha256"):
+            for key in ("question_sha256", "rule_sha256", "rule_text_sha256"):
                 _match(_SHA_RE, event[key], "STUDY_ENTRY_INVALID")
             market = validate_market(event["market"], "STUDY_ENTRY_INVALID")
+            require(market["market_id"] in universe, "STUDY_CAPTURE_OUTSIDE_POLICY")
             require(event["event_group"] not in used and market["market_id"] not in markets, "STUDY_EVENT_REPEATED")
             require(event["yes_token_id"] in market["token_ids"], "STUDY_ENTRY_INVALID")
             longest = moment + timedelta(seconds=window["longest_horizon_seconds"])
@@ -471,6 +530,14 @@ def _forecast(p: dict, event: dict, body: dict, moment: datetime) -> None:
     for key in ("p_yes", "market_p_yes"):
         if body[key] is not None:
             _probability(body[key], code)
+    if body["producer"]["kind"] == "RESEARCH":  # derived from the verified probability and the book, never chosen by a caller
+        require(body["p_yes"] is not None, code)
+        rule = decide(p, body["p_yes"], body["market_p_yes"])
+        side = None if body["token_id"] is None else "YES" if body["token_id"] == event["yes_token_id"] else "NO"
+        require((body["decision"], body["reason"], side) == (rule["decision"], rule["reason"], rule["side"])
+                and (body["limit_price"] is None) == (rule["limit_price"] is None)
+                and (rule["limit_price"] is None or number(body["limit_price"], code) == Decimal(rule["limit_price"])),
+                "STUDY_DECISION_RULE_MISMATCH")
     if body["decision"] == "TRADE":
         require(body["reason"] is None and body["p_yes"] is not None and body["token_id"] in event["market"]["token_ids"], code)
         limit, size = number(body["limit_price"], code), p["size"]
@@ -481,7 +548,8 @@ def _forecast(p: dict, event: dict, body: dict, moment: datetime) -> None:
 
 
 PRODUCERS = {"DECLARED": "kind source_receipt_id",
-             "RESEARCH": "kind receipt_id economics_receipt_id source_receipt_id acceptance evidence_origin pipeline_sha256 question_sha256"}
+             "RESEARCH": "kind receipt_id economics_receipt_id source_receipt_id acceptance evidence_origin pipeline_sha256 question_sha256 "
+                         "rule_sha256 terms_sha256 decision_rule_sha256"}
 INDEPENDENT = "INDEPENDENTLY_ACCEPTED_AS_RECORDED"
 
 
@@ -496,6 +564,9 @@ def _producer(p: dict, event: dict, body: dict) -> None:
         require(found["evidence_origin"] == p["evidence_origin"], "MIXED_EVIDENCE_ORIGIN")
         require(found["pipeline_sha256"] == p["pipeline_sha256"], "STUDY_PIPELINE_MISMATCH")
         require(found["question_sha256"] == event["question_sha256"], "STUDY_PRODUCER_MARKET_MISMATCH")
+        # the specialist's grounded rule and the B3 decision-time page state the enrolled resolution terms
+        require(found["rule_sha256"] == event["rule_text_sha256"] and found["terms_sha256"] == event["rule_sha256"], "STUDY_RULE_MISMATCH")
+        require(found["decision_rule_sha256"] == p["decision_rule_sha256"], "STUDY_DECISION_RULE_MISMATCH")
 
 
 def _execution(p: dict, event: dict, body: dict, moment: datetime) -> None:
@@ -687,14 +758,20 @@ def qualification(state: dict) -> list[str]:
         blockers.append("FORECAST_PRODUCER_DECLARED")
     if any(x["kind"] == "RESEARCH" and x["acceptance"] != INDEPENDENT for x in producers):
         blockers.append("FORECAST_NOT_INDEPENDENTLY_ACCEPTED")
+    if enrolment(state)["undisposed"]:
+        blockers.append("SELECTION_UNIVERSE_NOT_DISPOSED")
     return blockers
 
 
 def enrolment(state: dict) -> dict:
     """The full denominator of the selection: every captured market, enrolled or refused with its reason."""
-    reasons = sorted({r["reason"] for r in state["refused"]})
-    return {"observed": len(state["events"]) + len(state["refused"]), "enrolled": len(state["events"]),
-            "refused": {r: sum(x["reason"] == r for x in state["refused"]) for r in reasons}}
+    reasons, p = sorted({r["reason"] for r in state["refused"]}), state["protocol"]
+    rest = len(set(p["discovery_policy"]["universe"]) - {e["market"]["market_id"] for e in state["events"].values()}
+               - {r["market_id"] for r in state["refused"]})
+    full = len(state["events"]) >= p["enrolment_target"]  # the rest was never reached; otherwise nobody disposed of it
+    return {"universe": len(p["discovery_policy"]["universe"]), "observed": len(state["events"]) + len(state["refused"]),
+            "enrolled": len(state["events"]), "refused": {r: sum(x["reason"] == r for x in state["refused"]) for r in reasons},
+            "not_reached": rest if full else 0, "undisposed": 0 if full else rest}
 
 
 def proposal(protocol: dict, evaluation: dict, study_receipt_sha256: str, blockers: list) -> dict | None:
