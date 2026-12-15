@@ -578,7 +578,7 @@ def _study(root: Path, captures: dict | None) -> tuple[dict, dict]:
     state, _ = OPS._load_study(root)
     if captures is not None:
         LR._require(sorted(captures) == state["released"]["captures"], "SETTLEMENT_CAPTURES_DIFFER")
-        again = OPS._settlements(state, list(captures.values()))
+        again = OPS._settlements(state, captures)
         LR._require(again == state["result"]["settlements"], "SETTLEMENT_ORIGIN_UNVERIFIED")
     method = {k: state["protocol"]["method"][k] for k in ("method_id", "method_sha256")}
     sealed = PS.digest(_json(root / "study_receipt.json", MAX_RECEIPT_BYTES, "STUDY_RECEIPT_INVALID"))

@@ -772,6 +772,48 @@ def test_operational_real_research_handoff(tmp_path, monkeypatch, request, speci
     assert any("REAL_RULE_CONFIRMATION_ABSENT" in r["reason"] for r in bare["relations"]), bare["relations"]
     assert bare["wallet"]["status"] and bare["economics"]["receipt_id"] == priced["receipt_id"] and bare["economics"]["verdict"] == "NOT_QUALIFIED"
 
+    # the accepted P2 hand-off is the one producer a study can bind a forecast to; the fixture ceiling keeps it from qualifying
+    for name, value in (("FROZEN_AT", "2026-05-31T00:00:00Z"), ("ENROL_SEEN", "2026-06-01T12:00:05.000000Z"),
+                        ("HORIZON", "2026-06-20T00:00:00Z"), ("COMMIT", "2026-06-01T12:01:00Z")):
+        monkeypatch.setattr(OC, name, value)
+    june = dict(method={"method_id": "p2-specialist", "method_sha256": IC.specialist_method(read)},
+                pipeline_sha256=bare["code_identity"].rsplit(":", 1)[-1],
+                window={"starts_at": "2026-06-01T00:00:00Z", "ends_at": "2026-07-01T00:00:00Z", "longest_horizon_seconds": 30 * 86400,
+                        "grace_seconds": 86400})
+
+    universe = SP.load_grounding(scratch / "inputs" / "grounding")["universe"]
+    asked = next(m.question_text for m in universe.markets if m.market_id.rsplit(":", 1)[-1] == found["market_id"])
+
+    def opened(target: dict) -> OC.Study:
+        """A June study enrolled from one Gamma capture taken under a June plan."""
+        one = OC.Study.__new__(OC.Study)
+        one.world, one.found, one.dir = world, [target], world.root / f"study-{target['market_id']}"
+        world.at(OC.FROZEN_AT)
+        one.step("freeze", OC.protocol(**june))
+        world.at(OC.ENROL)
+        june_files = world.files(target, {"starts_at": "2026-06-01T00:00:00Z"}, {"valid_from": "2026-06-01T00:00:00Z"})
+        page = OC.gamma(target, question=asked) if target == found else OC.gamma(target)  # the archived question of this market
+        one.step("enrol", captures=[world.capture(target, OC.seams(target, page, at=OC.ENROL_SEEN), june_files)])
+        return one
+    study, stranger = opened(found), opened(OC.market(77))
+    world.at(OC.COMMIT)
+    edited = tmp_path / "bare-edited"
+    shutil.copytree(tmp_path / "bare", edited)
+    (edited / "receipt.json").write_bytes((edited / "receipt.json").read_bytes().replace(b'"0.62"', b'"0.63"', 1))
+    assert OC.stopped(study.step, "forecast", research=edited) == "STUDY_PRODUCER_UNVERIFIED"
+    assert OC.stopped(study.step, "forecast", research=economics) == "STUDY_PRODUCER_UNVERIFIED"  # not a research receipt
+    assert OC.stopped(stranger.step, "forecast", research=tmp_path / "bare") == "STUDY_EVENT_NOT_ENROLLED"
+    study.step("forecast", research=tmp_path / "bare")
+    state, _ = OC.OPS._load_study(study.dir)
+    committed = next(iter(state["events"].values()))["forecast"]
+    assert (committed["p_yes"], committed["market_p_yes"], committed["producer"]["kind"]) == ("0.62", "0.59", "RESEARCH")
+    assert committed["producer"]["receipt_id"] == done["receipt_id"] and committed["producer"]["economics_receipt_id"] == priced["receipt_id"]
+    assert OC.PS.qualification(state) == ["CONTROLLED_FIXTURE_ORIGIN", "FORECAST_NOT_INDEPENDENTLY_ACCEPTED"]
+    dearer = world.economics(found, capture, forecast=dict(given, p_yes="0.63"))[0]
+    assert OC.stopped(study.step, "execution", economics=dearer) == "STUDY_EXECUTION_MISMATCH"  # another probability, same market
+    study.step("execution", economics=economics)
+    assert OC.OPS.verify_study(study.dir)["status"] == "VERIFIED"
+
     # P1 and P3 over exactly the native facts of this campaign: they add a reading and change no number
     package_, native = CLI._package(scratch / "inputs"), SP.load_grounding(scratch / "inputs" / "grounding")
     rows = IC.triage_rows(CLI._chosen(scratch, package_, native)[0])

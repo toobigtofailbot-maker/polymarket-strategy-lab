@@ -16,6 +16,7 @@
 | S10-CAP-INTEGRATED-LIVE-OPS-01-D010 | The cockpit page does not show the new `operations` section | DEFERRED | P2 | A small frontend change in the next package that owns `src/operator_cockpit_frontend` | The projection file and its closed validator contain it |
 | S10-CAP-INTEGRATED-LIVE-OPS-01-D011 | A fixed WP170 text and list limit allows one cohort sample per role, and operator state roots and omitted `--prior` receipts cannot be detected | RECORDED_LIMITATION | P3 | None here | Stated in the contract, section 9 |
 | S10-CAP-INTEGRATED-LIVE-OPS-01-D012 | Hosted CI has no pinned Hermes runtime, and the Windows host blocks one native replay library | RECORDED_PROFILE_LIMITATION | P2 | None here | R002, R003, R004, R006 and R007 run to the end on the approved Linux profile and skip elsewhere with the reason. On hosted Windows R009 checks the accounting on constructed receipts only; the native receipt chain and its export need Linux |
+| S10-CAP-INTEGRATED-LIVE-OPS-01-D013 | Hunter cannot be a study producer: the one-shot pilot seals no per-decision forecast receipt | SUCCESSOR_ENGINEERING | P1 | `hunter_cycle` writes a sealed forecast receipt (market, condition, token, rule digest, p_yes, method and pipeline digests, cutoff, decided_at, book baseline) with a cold verifier, and the study accepts it as a third producer kind | The study accepts only `RESEARCH` and `DECLARED`; `DECLARED` never qualifies; no Hunter study is claimed |
 
 ## S10-CAP-INTEGRATED-RESEARCH-QUAL-01 deferred items
 

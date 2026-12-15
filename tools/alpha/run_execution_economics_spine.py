@@ -411,11 +411,14 @@ def study_execution(directory: Path) -> dict:
     XE._require(path is not None, "INPUT_PATH_UNUSABLE")
     core, receipt_id, _ = admitted_binding(path)
     fill = core["fill"] or {"filled": None, "principal": None, "fee": None, "depth_for_size": False}
+    forecast = core["forecast"]
     return {"economics_receipt_id": receipt_id, "evidence_origin": core["evidence_origin"], "market": core["market"],
-            "token_id": core["token_id"], "decided_at": core["decision"]["decided_at"], "shares": core["decision"]["shares"],
-            "limit_price": core["decision"]["limit_price"], "p_yes": core["forecast"]["p_yes"],
-            "market_p_yes": core["forecast"]["market_p_yes"], "cost_usd": core["event_cost_usd"],
-            "method_sha256": core["forecast"]["method_sha256"], "cost_model_id": core["cost_model_id"],
+            "capture_receipt_id": core["capture_receipt_id"], "token_id": core["token_id"], "outcome_label": core["outcome_label"],
+            "yes_label": core["yes_label"], "decided_at": core["decision"]["decided_at"], "shares": core["decision"]["shares"],
+            "limit_price": core["decision"]["limit_price"], "p_yes": forecast["p_yes"], "cutoff": forecast["cutoff"],
+            "source_receipt_id": forecast["source_receipt_id"],
+            "market_p_yes": core["market_p_yes_at_decision"],  # from the archived book, never from the case
+            "cost_usd": core["event_cost_usd"], "method_sha256": forecast["method_sha256"], "cost_model_id": core["cost_model_id"],
             **{k: fill[k] for k in ("filled", "principal", "fee", "depth_for_size")}}
 
 

@@ -14,11 +14,13 @@ import json
 import math
 import os
 from pathlib import Path
+import shutil
 import sys
 
 import pytest
 
 from src.data_layer.analytical_research import prospective_study as PS
+from src.data_layer.analytical_research import source_grounding as SG
 from src.data_layer.polymarket import market_truth as MT
 from src.research_runtime import executable_edge as EE
 from tools.alpha import run_execution_economics_spine as B3
@@ -29,6 +31,7 @@ METHOD, RULE, PIPELINE, POLICY = ("1" * 64, "2" * 64, "3" * 64, "4" * 64)
 ENROL, GAMMA_AT, DECIDED = "2026-12-10T11:59:40Z", "2026-12-10T11:59:50.000000Z", "2026-12-10T12:00:00Z"
 BOOK_AT, DELTA_AT, WINDOW_END = "2026-12-10T12:00:00.000000Z", "2026-12-10T12:00:01.000000Z", "2026-12-10T12:00:02Z"
 COMMIT, RESOLVED, SETTLED_AT, DUE = ("2026-12-10T12:00:30Z", "2026-12-12T00:00:00Z", "2026-12-12T01:00:00.000000Z", "2027-02-10T00:00:00Z")
+FROZEN_AT, ENROL_SEEN, HORIZON = "2026-12-01T00:00:00Z", "2026-12-10T11:59:30.000000Z", "2026-12-20T00:00:00Z"
 COST_MODEL = dict(model_version="s10/1", execution_mode="AGGRESSIVE_TAKER", fee_schedule_reference="gamma:feeSchedule", fee_rate_bps="150",
                   latency_ns=10, order_ttl_ns=None, size_grid=["10"], queue_ahead_multiplier="1", markout_horizon_ns=20,
                   net_edge_threshold="0.01", minimum_fill_ratio="0.8", minimum_capacity_quantity="10", max_data_age_ns=2_000_000_000)
@@ -45,6 +48,7 @@ def market(index: int = 1) -> dict:
 def gamma(found: dict, winner: int | None = None, **over) -> dict:
     page = {"id": found["market_id"], "conditionId": found["condition_id"], "clobTokenIds": json.dumps(found["token_ids"]),
             "outcomes": json.dumps(["Yes", "No"]), "question": "Will the fixture event happen?", "active": True, "closed": False,
+            "events": [{"id": "9" + found["market_id"]}], "endDate": HORIZON, "description": "Resolves Yes if the fixture event happens.",
             "acceptingOrders": True, "enableOrderBook": True, "feesEnabled": True, "orderPriceMinTickSize": 0.01, "orderMinSize": 5,
             "feeSchedule": {"exponent": 1, "rate": 0.03, "takerOnly": True, "rebateRate": 0}}
     if winner is not None:
@@ -234,7 +238,7 @@ class Study:
 
     def __init__(self, world: World, found: list, **over):
         self.world, self.found, self.dir = world, found, world.root / f"study-{len(list(world.root.glob('study-*')))}"
-        world.at("2026-12-01T00:00:00Z")
+        world.at(FROZEN_AT)
         self.step("freeze", protocol(**over))
         world.at(ENROL)
         self.enrol(found)
@@ -246,17 +250,17 @@ class Study:
             kwargs["input_path"] = path
         return OPS.study(name, self.dir, **kwargs)
 
-    def enrol(self, found: list, **over) -> dict:
-        events = [{"event_group": f"event-{m['market_id']}", "market": m, "yes_token_id": m["token_ids"][0],
-                   "horizon_ends_at": "2026-12-20T00:00:00Z"} for m in found]
-        return self.step("enrol", {"as_of": ENROL, "discovery_policy_sha256": POLICY, "selection_sha256": "5" * 64, "events": events, **over})
+    def enrol(self, found: list, at: str | None = None, **page) -> dict:
+        """The selection comes from captured Gamma rows only: one capture per market, taken before the enrolment."""
+        captures = [self.world.capture(m, seams(m, gamma(m, **page), at=at or ENROL_SEEN)) for m in found]
+        return self.step("enrol", captures=captures)
 
     def forecast(self, found: dict, **over) -> dict:
         self.world.at(COMMIT)
         return self.step("forecast", {
-            "event_group": f"event-{found['market_id']}", "decision": "TRADE", "reason": None, "p_yes": "0.9", "market_p_yes": "0.59",
+            "event_group": f"event:9{found['market_id']}", "decision": "TRADE", "reason": None, "p_yes": "0.9", "market_p_yes": "0.59",
             "cutoff": GAMMA_AT, "decided_at": DECIDED, "token_id": found["token_ids"][0], "limit_price": "0.6", "method_sha256": METHOD,
-            "source_sha256": "6" * 64, "cost_usd": "0.01", **over})
+            "source_receipt_id": "fixture:forecast", "cost_usd": "0.01", **over})
 
 
 def settle_capture(world: World, found: dict, winner: int) -> Path:
@@ -326,14 +330,17 @@ def _complete_study(tmp_path_factory, patch) -> Study:
     return study
 
 
-def test_operational_prospective_qualification(passed):
-    assert passed.result["result"] == "PASS" and passed.result["blockers"] == [] and passed.result["proposal"]
+def test_operational_prospective_qualification(passed, world, tmp_path):
+    assert passed.result["result"] == "PASS" and passed.result["blockers"] == [] and not passed.result["proposal"]
+    # a measured technical pass: typed forecasts on fixture captures can never become evidence for an edge
+    assert passed.result["qualification_blockers"] == ["CONTROLLED_FIXTURE_ORIGIN", "FORECAST_PRODUCER_DECLARED"]
     verified = OPS.verify_study(passed.dir)
     assert (verified["phase"], verified["result"], verified["entries"]) == ("COMPLETE", "PASS", 2 + 223 * 2 + 3)
     receipt = json.loads((passed.dir / "study_receipt.json").read_text())
     found = receipt["evaluation"]
     assert found["counts"] == {"enrolled": 223, "forecast": 223, "traded": 223, "refused": 0, "missing": 0, "unresolved": 0, "scored": 223,
                                "required": 200, "unfilled": 0, "partly_filled": 0, "filled": 223, "fill_unknown": 0}
+    assert receipt["enrolment"] == {"observed": 223, "enrolled": 223, "refused": {}}
     # the same statistic from plain arithmetic: ask 0.60, fee 0.0072 a share, adverse 0.03, cost (0.01 + 0.01) / 10
     wins = 223 - sum(i % 20 == 0 for i in range(223))
     values = [1 - 0.6392] * wins + [-0.6392] * (223 - wins)
@@ -341,10 +348,150 @@ def test_operational_prospective_qualification(passed):
     deviation = math.sqrt(sum((v - mean) ** 2 for v in values) / 222)
     assert float(found["statistic"]) == pytest.approx(mean - 1.6448536269514722 * deviation / math.sqrt(223), abs=1e-9)
     assert found["statistic"] == found["statistic_by_adverse"]["0.03"] and not found["profitability_claim"] and not found["self_accepted"]
-    proposal = json.loads((passed.dir / "proposal.json").read_text())
-    assert proposal["status"] == "PENDING" and proposal["evidence_ceiling"] == "TECHNICAL_ONLY" and proposal["acceptance_sha256"] is None
+    assert not (passed.dir / "proposal.json").exists()
+    state, _ = OPS._load_study(passed.dir)
+    planned = PS.proposal(state["protocol"], found, "0" * 64, [])  # what nothing blocked would leave for review: still PENDING
+    assert planned["status"] == "PENDING" and planned["evidence_ceiling"] == "TECHNICAL_ONLY" and planned["acceptance_sha256"] is None
     from src.live_pilot import edge_qualifier
     assert edge_qualifier.PRODUCTION_METHODS == {}  # a PASS changes nothing by itself
+    _enrolment_comes_from_captured_bytes(world)
+    _decisions_bind_to_their_producer(world)
+    _settlements_are_fixed_as_of_due_and_verified_cold(world, tmp_path)
+
+
+def _enrolment_comes_from_captured_bytes(world) -> None:
+    """F1: the event group, Yes token, question, rule and horizon are read from archived Gamma rows; nothing is typed."""
+    one, twin, bare, other, shut, far, flipped = (market(i) for i in range(11, 18))
+    world.at(FROZEN_AT)
+    study = Study.__new__(Study)
+    study.world, study.found, study.dir = world, [], world.root / "study-enrol"
+    study.step("freeze", protocol())
+    world.at(ENROL)
+    pages = [(one, {}), (twin, {"events": [{"id": "9" + one["market_id"]}]}), (bare, {"events": []}),
+             (other, {"outcomes": json.dumps(["Up", "Down"])}), (shut, {"closed": True}), (far, {"endDate": "2027-03-01T00:00:00Z"}),
+             (flipped, {"outcomes": json.dumps(["No", "Yes"])})]
+    captures = [world.capture(m, seams(m, gamma(m, **page), at=ENROL_SEEN)) for m, page in pages]
+    typed = world.root / "typed.json"
+    typed.write_text("{}", encoding="utf-8")
+    assert stopped(OPS.study, "enrol", study.dir, typed) == "STUDY_INPUT_INVALID"  # an enrolment cannot be typed any more
+    later = world.capture(one, seams(one, gamma(one), at=GAMMA_AT))
+    assert stopped(study.step, "enrol", captures=[later]) == "STUDY_ENROLMENT_CAPTURE_NOT_COMPLETE"
+    study.step("enrol", captures=captures)
+    state, entries = OPS._load_study(study.dir)
+    assert PS.enrolment(state) == {"observed": 7, "enrolled": 2, "refused": {
+        "EVENT_GROUP_REPEATED": 1, "EVENT_ID_MISSING": 1, "HORIZON_OUTSIDE_PROTOCOL": 1, "MARKET_NOT_OPEN": 1, "NOT_A_YES_NO_MARKET": 1}}
+    events = {e["market"]["market_id"]: e for e in state["events"].values()}
+    assert events[one["market_id"]]["event_group"] == "event:9" + one["market_id"] and events[one["market_id"]]["yes_token_id"] == one["token_ids"][0]
+    assert events[flipped["market_id"]]["yes_token_id"] == flipped["token_ids"][1]  # orientation from the archived labels
+    body = entries[1]["body"]
+    opened = PS.apply(PS.new_state(), "FREEZE", entries[0]["body"], entries[0]["at"])
+    swapped = copy.deepcopy(body)
+    swapped["events"][0]["yes_token_id"] = swapped["events"][0]["market"]["token_ids"][1]
+    assert stopped(PS.apply, opened, "ENROL", swapped, entries[1]["at"]) == "STUDY_SELECTION_MISMATCH"
+    dropped = dict(copy.deepcopy(body), refused=body["refused"][1:])
+    assert stopped(PS.apply, opened, "ENROL", dropped, entries[1]["at"]) == "STUDY_SELECTION_INCOMPLETE"
+    assert OPS.verify_study(study.dir)["status"] == "VERIFIED"
+
+
+def _decisions_bind_to_their_producer(world) -> None:
+    """F1: a typed forecast is DECLARED; an execution must be the producer's own receipt with the book's own baseline."""
+    found = market(21)
+    study = Study(world, [found])
+    group = f"event:9{found['market_id']}"
+    folder = world.capture(found, seams(found, gamma(found), frames=book(found)))
+    priced, _ = world.economics(found, folder)
+    stranger, _ = world.economics(found, folder, forecast={"source_receipt_id": "other:forecast"})
+    swapped = world.root / "swapped"
+    shutil.copytree(priced, swapped)
+    shutil.rmtree(swapped / "inputs" / "capture")
+    shutil.copytree(world.capture(found, seams(found, gamma(found), frames=book(found, ask="0.61"))), swapped / "inputs" / "capture")
+    assert stopped(study.step, "execution", economics=swapped) in ("CAPTURE_NOT_THE_NAMED_ONE", "REAL_RECEIPT_INVALID")
+    assert stopped(study.forecast, found, producer={"kind": "RESEARCH"}) == "STUDY_INPUT_INVALID"
+    assert stopped(study.step, "forecast", research=priced) == "STUDY_PRODUCER_UNVERIFIED"  # not a research receipt
+    study.forecast(found, source_receipt_id="b" * 64, p_yes="0.99")  # Side27: any source and any probability are only DECLARED
+    state, entries = OPS._load_study(study.dir)
+    assert state["events"][group]["forecast"]["producer"] == {"kind": "DECLARED", "source_receipt_id": "b" * 64}
+    assert PS.qualification(state) == ["CONTROLLED_FIXTURE_ORIGIN", "FORECAST_PRODUCER_DECLARED"]
+    assert stopped(study.step, "execution", economics=priced) == "STUDY_EXECUTION_MISMATCH"  # 0.99 was never priced
+    other = Study(world, [market(22)])
+    other.forecast(market(22))
+    receipt, _ = world.economics(market(22), world.capture(market(22), seams(market(22), gamma(market(22)), frames=book(market(22)))),
+                                 forecast={"source_receipt_id": "other:forecast"})
+    assert stopped(other.step, "execution", economics=receipt) == "STUDY_EXECUTION_NOT_THE_PRODUCERS"  # equal numbers, other producer
+    assert stopped(study.step, "execution", economics=stranger) == "STUDY_EXECUTION_MISMATCH"
+    third = Study(world, [market(23)])
+    third.forecast(market(23), market_p_yes="0.70")  # a baseline the decision-time book (0.58 / 0.60) never showed
+    book_priced, result = world.economics(market(23), world.capture(market(23), seams(market(23), gamma(market(23)), frames=book(market(23)))),
+                                          forecast={"market_p_yes": "0.70"})
+    assert "MARKET_BASELINE_NOT_THE_BOOK" in result["reasons"] and B3.study_execution(book_priced)["market_p_yes"] == "0.59"
+    assert stopped(third.step, "execution", economics=book_priced) == "STUDY_EXECUTION_MISMATCH"
+    forecast = dict(state["events"][group]["forecast"])
+    waiting = {**state["events"][group], "forecast": dict(forecast, p_yes="0.9", producer={"kind": "DECLARED", "source_receipt_id": "fixture:forecast"})}
+    executed = B3.study_execution(priced)
+    assert stopped(PS._execution, state["protocol"], waiting, dict(executed, outcome_label="No"), None) == "STUDY_ORIENTATION_MISMATCH"
+    fresh = Study(world, [market(24)])
+    body = dict(entries[-1]["body"], event_group=f"event:9{market(24)['market_id']}", producer={"kind": "HUNTER", "receipt_id": "x"})
+    assert stopped(PS.apply, OPS._load_study(fresh.dir)[0], "FORECAST", body, COMMIT) == "STUDY_PRODUCER_UNSUPPORTED"  # no such producer yet
+
+
+def _settlements_are_fixed_as_of_due_and_verified_cold(world, tmp_path) -> None:
+    """F2: only labels received by the due time count, and verify derives every entry again from the study's own copies."""
+    early, late = market(31), market(32)
+    study = Study(world, [early, late])
+    for one in (early, late):
+        study.forecast(one)
+        study.step("execution", economics=world.economics(one, world.capture(one, seams(one, gamma(one), frames=book(one))))[0])
+    world.at("2027-01-10T00:00:00Z")
+    study.step("close")
+    in_time = settle_capture(world, early, 0)
+    world.at("2027-02-12T00:00:00Z")  # resolved on 12 December, but this host first received it after the due time
+    after_due = world.capture(late, seams(late, gamma(late, 0), at="2027-02-12T00:00:00.000000Z"))
+    world.at("2027-02-13T00:00:00Z")
+    study.step("release", captures=[in_time, after_due])
+    result = study.step("evaluate")  # no capture argument: the released copies are the only input
+    state, entries = OPS._load_study(study.dir)
+    outcomes = state["result"]["settlements"]
+    assert outcomes[f"event:9{early['market_id']}"]["status"] == "SETTLED" and outcomes[f"event:9{early['market_id']}"]["raw_occurrence_ids"]
+    assert (outcomes[f"event:9{late['market_id']}"]["status"], outcomes[f"event:9{late['market_id']}"]["reason"]) == (
+        "UNRESOLVED", "SETTLEMENT_RECEIVED_AFTER_DUE")
+    assert state["result"]["evaluation"]["counts"]["unresolved"] == 1 and result["result"] == "INCONCLUSIVE"
+    assert stopped(study.step, "evaluate") == "STUDY_ORDER_INVALID"  # one evaluation
+    moved = tmp_path / "moved" / "study"
+    shutil.copytree(study.dir, moved)
+    shutil.rmtree(in_time)
+    shutil.rmtree(after_due)
+    assert OPS.verify_study(moved)["status"] == "VERIFIED"  # portable: only the study's own relative copies are read
+
+    def broken(change) -> str:
+        target = tmp_path / f"case-{len(list(tmp_path.glob('case-*')))}"
+        shutil.copytree(moved, target)
+        change(target)
+        return stopped(OPS.verify_study, target)
+    held = sorted((moved / "evidence" / "settlement").iterdir())
+    assert broken(lambda t: shutil.rmtree(t / "evidence" / "enrolment" / sorted(p.name for p in (moved / "evidence" / "enrolment").iterdir())[0])) \
+        == "STUDY_EVIDENCE_EXTRA_OR_MISSING"
+    assert broken(lambda t: shutil.copytree(t / "evidence" / "settlement" / held[0].name, t / "evidence" / "settlement" / ("f" * 64))) \
+        == "STUDY_EVIDENCE_EXTRA_OR_MISSING"
+
+    def flip(target: Path) -> None:
+        store = target / "evidence" / "settlement" / held[0].name / OPS.STORE
+        raw = store.read_bytes()
+        store.write_bytes(raw[:-1] + bytes([raw[-1] ^ 1]))
+    assert broken(flip) in ("RECEIPT_CORE_MISMATCH", "CAPTURE_STORE_INVALID", "RECEIPT_INVALID")
+
+    def reseal(target: Path) -> None:
+        """Everything a forger can rewrite: the outcome, the evaluation, the journal entry and the receipt."""
+        entry = json.loads((target / "journal" / f"{len(entries) - 1:05d}.json").read_text())
+        changed = copy.deepcopy(entry["body"]["settlements"])
+        changed[f"event:9{late['market_id']}"] = dict(changed[f"event:9{early['market_id']}"], winning_token_id=late["token_ids"][0],
+                                                       captures=changed[f"event:9{late['market_id']}"]["captures"])
+        rows = PS.study_events(OPS._load_study(target)[0], changed)
+        entry["body"] = dict(entry["body"], settlements=changed, evaluation=PS.evaluate(state["protocol"], rows, state["failures"]))
+        (target / "journal" / f"{len(entries) - 1:05d}.json").write_bytes(SG.canonical_bytes(entry))
+        again, _ = OPS._load_study(target)
+        final, _ = OPS._study_receipt(again, PS.digest(entry))
+        (target / "study_receipt.json").write_bytes(SG.canonical_bytes(final))
+    assert broken(reseal) == "STUDY_EVIDENCE_MISMATCH"
 
 
 # ------------------------------------------------------------------ capture approval: each refusal before any transport call
@@ -503,10 +650,13 @@ def test_settlement_reads_both_archived_sources(world):
     found = market()
     world.at("2026-12-12T01:00:00Z")
     folder = world.capture(found, seams(found, gamma(found, 1), at=SETTLED_AT, frames=(resolved_frame(found, 1),)))
-    label = OPS.settlement([folder], found, COMMIT)
+    label = OPS.settlement({"capture": folder}, found, COMMIT)
     assert label["status"] == "SETTLED" and label["winning_token_id"] == found["token_ids"][1] and len(label["raw_occurrence_ids"]) == 2
     assert label["resolved_at"] == "2026-12-12T00:00:00.000000Z" and label["received_at"] == SETTLED_AT
-    assert OPS.settlement([folder], market(2), COMMIT)["reason"] == "SETTLEMENT_NOT_OBSERVED"
+    assert OPS.settlement({"capture": folder}, market(2), COMMIT)["reason"] == "SETTLEMENT_NOT_OBSERVED"
+    assert label["captures"] == ["capture"]
+    late = OPS.settlement({"capture": folder}, found, COMMIT, PS.when("2026-12-12T00:30:00Z"))  # due before it arrived
+    assert (late["status"], late["reason"]) == ("UNRESOLVED", "SETTLEMENT_RECEIVED_AFTER_DUE")
 
 
 FOUND = market()
@@ -678,8 +828,9 @@ def test_missing_null_and_extra_protocol_fields_refuse():
 def test_journal_order_and_identity_refusals(world):
     found = [market(1), market(2)]
     study = Study(world, found)
-    assert stopped(study.enrol, [market(1)]) == "STUDY_EVENT_REPEATED"
-    assert stopped(study.enrol, [market(3)], discovery_policy_sha256="0" * 64) == "STUDY_POLICY_MISMATCH"
+    study.enrol([market(1)])  # captured again: refused with its reason and kept in the denominator, never a second event
+    state, _ = OPS._load_study(study.dir)
+    assert [r["reason"] for r in state["refused"]] == ["MARKET_REPEATED"] and len(state["events"]) == 2
     assert stopped(study.forecast, market(3)) == "STUDY_EVENT_NOT_ENROLLED"
     for over, code in (({"method_sha256": "0" * 64}, "STUDY_METHOD_MISMATCH"), ({"p_yes": "1"}, "STUDY_FORECAST_INVALID"),
                        ({"p_yes": "0"}, "STUDY_FORECAST_INVALID"), ({"limit_price": "0.96"}, "STUDY_PRICE_OUTSIDE_PROTOCOL"),
@@ -701,10 +852,11 @@ def test_journal_order_and_identity_refusals(world):
     assert stopped(study.step, "execution", economics=out) == "STUDY_EXECUTION_REPEATED"
     assert stopped(study.step, "close") == "STUDY_WINDOW_OPEN" and stopped(study.step, "release") == "STUDY_ORDER_INVALID"
     world.at("2026-12-10T12:06:00Z")
-    late = {"event_group": "event-5002", "decision": "REFUSED", "reason": "NO_EDGE", "p_yes": None, "market_p_yes": None, "cutoff": GAMMA_AT,
-            "decided_at": DECIDED, "token_id": None, "limit_price": None, "method_sha256": METHOD, "source_sha256": "6" * 64, "cost_usd": None}
+    late = {"event_group": "event:95002", "decision": "REFUSED", "reason": "NO_EDGE", "p_yes": None, "market_p_yes": None, "cutoff": GAMMA_AT,
+            "decided_at": DECIDED, "token_id": None, "limit_price": None, "method_sha256": METHOD, "source_receipt_id": "fixture:forecast",
+            "cost_usd": None}
     assert stopped(study.step, "forecast", late) == "STUDY_COMMITMENT_LATE"
-    entry = study.dir / "journal" / "00002.json"
+    entry = study.dir / "journal" / "00003.json"
     raw = entry.read_bytes()
     entry.write_bytes(raw.replace(b'"0.9"', b'"0.8"'))
     assert stopped(OPS.verify_study, study.dir) == "STUDY_JOURNAL_INVALID"
@@ -859,7 +1011,10 @@ def test_operational_end_to_end_authority(passed, tmp_path, monkeypatch):
         patch.setattr(B3, "code_identity", lambda: "code:sha256:" + "0" * 64)
         assert stopped(B3.admitted_binding, economics) == "REAL_RECEIPT_INVALID"
 
-    # A passed study, its PENDING proposal and this binding still leave the unattended path closed.
+    # A fixture study passes only technically: declared forecasts on fixture captures leave no proposal, and with this
+    # binding the unattended path stays closed.
+    sealed = json.loads((passed.dir / "study_receipt.json").read_text())
+    assert sealed["evaluation"]["status"] == "PASS" and sealed["qualification_blockers"] and not (passed.dir / "proposal.json").exists()
     assert edge_qualifier.PRODUCTION_METHODS == {}
     (tmp_path / "shipped").mkdir()
     shipped = auto.live(tmp_path / "shipped", monkeypatch)
@@ -921,7 +1076,7 @@ def test_no_side_uses_the_complement_and_ordinary_text_is_accepted(world):
     """A NO token is judged with 1 - p_yes; words like token or key in an ordinary label are not a credential."""
     page = gamma(FOUND, outcomes=json.dumps(["Secret Service token key", "Yes"]))
     folder = world.capture(FOUND, seams(FOUND, page, frames=book(FOUND)))
-    out, result = world.economics(FOUND, folder, outcome_label="Secret Service token key", forecast={"p_yes": "0.1", "market_p_yes": "0.4"})
+    out, result = world.economics(FOUND, folder, outcome_label="Secret Service token key", forecast={"p_yes": "0.1", "market_p_yes": "0.41"})  # 1 - mid 0.59
     assert result["reasons"] == ["WP170_FIRST_LOOK_NOT_SUPPLIED"]
     assert json.loads((out / "receipt.json").read_text())["core"]["chance_of_token"] == "0.9"
 

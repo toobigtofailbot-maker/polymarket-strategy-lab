@@ -73,7 +73,11 @@ Changed files (required == allowed):
 - R002: five closed role contracts in the existing specialist custody envelope, one pair per batch.
 - R003: one accepted specialist probability through native scoring and economics for the same market.
 - R004: native WP172 and WP173 economics for one market without a related-market model.
-- R005: one preregistered study, one holdout look, one evaluation of `net_usdc_per_intended_share`.
+- R005: one preregistered study, one holdout look, one evaluation of `net_usdc_per_intended_share`. Since Side27 F01
+  every enrolment, forecast, execution and settlement is bound to its native receipt, kept under `evidence/` and derived
+  again by `verify`; settlement counts only rows received by the due time. The fixture cohort is a technical PASS with
+  qualification blockers and writes no proposal. The P2 research hand-off is the one accepted producer (shown in R003);
+  Hunter is not a producer yet (D013).
 - R006: champion against challenger on the same cases, with exact rollback.
 - R007: one pending improvement proposal or a no-change result, with an independent challenge.
 - R008: one finite paper cycle, and the gateway's partial-fill, lost-response, restart and kill behavior.

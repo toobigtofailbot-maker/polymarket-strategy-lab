@@ -1,14 +1,15 @@
 """Operational completion operator (S10-CAP-INTEGRATED-LIVE-OPS-01).
 
   capture  --plan FILE --approval FILE --scratch-dir DIR [--allow-network]
-  study    --step STEP --study-dir DIR [--input FILE] [--economics DIR] [--capture DIR ...]
+  study    --step STEP --study-dir DIR [--input FILE] [--research DIR] [--economics DIR] [--capture DIR ...]
   cycle    --economics DIR --limits FILE --scratch-dir DIR
   verify   --scratch-dir DIR | --study-dir DIR
 
 ``capture`` is default-off. It needs a plan, a separate approval record and the record digest typed at an interactive
 terminal, then one durable attempt marker, and only then makes one native bounded public read-only run.
 ``study`` appends one step to a write-once journal: freeze, enrol, forecast, execution, capture-failure, close, release,
-evaluate. ``cycle`` replays one admitted WP173 binding through the native paper engine on its own new journal, asks the
+evaluate. Enrolment, a research forecast, an execution and the settlement read only verified receipts, and the study
+keeps a copy of each under ``evidence/`` so that ``verify`` can derive every entry again from those bytes alone. ``cycle`` replays one admitted WP173 binding through the native paper engine on its own new journal, asks the
 existing non-executing live preflight, and stops: it has no client and no order call. ``verify`` only reads and recomputes.
 
 Nothing here grants an approval, accepts a study or adds an edge. A digest shows which bytes were approved, not who
@@ -281,17 +282,19 @@ def native_window(directory: Path, token_id: str, start: str, end: str):
             raise PS.StudyStop("CAPTURE_WINDOW_INVALID") from None
 
 
-def settlement(captures: list[Path], market: dict, committed_at: str) -> dict:
-    """The outcome of one market from every archived settlement row of these captures."""
-    rows = [row for path in captures for kind, text in (("WS", "market_resolved"), ("GAMMA", "")) for row in raw_rows(path, kind, text)]
-    return PS.settle(market, rows, committed_at)
+def settlement(captures: dict, market: dict, committed_at: str, due=None) -> dict:
+    """The outcome of one market from every archived settlement row of these captures ({receipt id: folder})."""
+    rows = [row for path in captures.values() for kind, text in (("WS", "market_resolved"), ("GAMMA", ""))
+            for row in raw_rows(path, kind, text)]
+    return dict(PS.settle(market, rows, committed_at, due), captures=sorted(captures))
 
 
 # ------------------------------------------------------------------ study: write-once journal, one registry look
 
 STEPS = {"freeze": "FREEZE", "enrol": "ENROL", "forecast": "FORECAST", "execution": "EXECUTION",
          "capture-failure": "CAPTURE_FAILURE", "close": "CLOSE", "release": "RELEASE", "evaluate": "RESULT"}
-FROM_FILE = ("freeze", "enrol", "forecast", "capture-failure")
+FROM_FILE = ("freeze", "forecast", "capture-failure")
+EVIDENCE = ("enrolment", "research", "economics", "settlement")
 
 
 def _load_study(root: Path) -> tuple[dict, list[dict]]:
@@ -454,14 +457,207 @@ def _captures(paths: list | None, origin: str) -> dict:
         PS.require(path is not None, "INPUT_PATH_UNUSABLE")
         core, receipt_id = open_capture(path)
         PS.require(core["evidence_origin"] == origin, "MIXED_EVIDENCE_ORIGIN")
-        out[receipt_id] = (path, core["market"])
+        out[receipt_id] = (path, core)
     return out
 
 
-def study(step: str, study_dir: Path, input_path: Path | None = None, economics: Path | None = None, captures: list | None = None) -> dict:
+# ------------------------------------------------------------------ study evidence: copies, derivations, cold re-derivation
+
+
+def _held(root: Path, kind: str, receipt_id: str) -> Path:
+    """The study's own copy of one receipt folder, named by the digest in its id: a relative, portable locator."""
+    name = receipt_id.rsplit(":", 1)[-1]
+    PS.require(kind in EVIDENCE and PS._SHA_RE.fullmatch(name) is not None, "STUDY_EVIDENCE_INVALID")
+    return root / "evidence" / kind / name
+
+
+def _full_tree(root: Path) -> dict:
+    return {rel: B3.B2._sha(path) for rel, path in sorted(B3._walk(root).items())}
+
+
+def _keep(root: Path, kind: str, receipt_id: str, source: Path) -> Path:
+    """Copy once; the same receipt again must be byte-identical. A torn copy from a crash is replaced, never trusted."""
+    target, before = _held(root, kind, receipt_id), _full_tree(source)
+    if target.exists():
+        PS.require(_full_tree(target) == before, "STUDY_EVIDENCE_CHANGED")
+        return target
+    draft = target.with_name(target.name + ".part")
+    shutil.rmtree(draft, ignore_errors=True)
+    shutil.copytree(source, draft)
+    PS.require(_full_tree(draft) == before, "STUDY_EVIDENCE_CHANGED")
+    os.replace(draft, target)
+    return target
+
+
+def _referenced(entries: list) -> set:
+    """Every evidence folder the journal names."""
+    out = set()
+    for entry in entries:
+        body, kind = entry["body"], entry["kind"]
+        if kind == "ENROL":
+            out |= {("enrolment", c) for c in body["captures"]}
+        elif kind == "FORECAST" and body["producer"]["kind"] == "RESEARCH":
+            out.add(("research", body["producer"]["receipt_id"]))
+        elif kind == "EXECUTION":
+            out.add(("economics", body["economics_receipt_id"]))
+        elif kind == "RELEASE":
+            out |= {("settlement", c) for c in body["captures"]}
+    return out
+
+
+def _prune(root: Path, entries: list) -> None:
+    """Before a new step: drop a copy that a crash left without its journal entry."""
+    keep = {_held(root, kind, rid) for kind, rid in _referenced(entries)}
+    for kind in EVIDENCE:
+        for path in sorted((root / "evidence" / kind).glob("*")) if (root / "evidence" / kind).is_dir() else []:
+            if path not in keep:
+                shutil.rmtree(path)
+
+
+def _gamma_event(path: Path, market: dict, at: str, longest: int) -> tuple:
+    """(refusal reason, None) or (None, enrolled event) from the latest archived Gamma row of this exact market."""
+    rows = [r for r in raw_rows(path, "GAMMA", market["condition_id"]) if PS.when(r["received_at"]) <= PS.when(at)]
+    try:
+        documents = [d for d in (PS._loads(r["body"]) for r in rows) if type(d) is dict
+                     and d.get("conditionId") == market["condition_id"] and str(d.get("id")) == market["market_id"]]
+        if not documents:
+            return "GAMMA_ROW_MISSING", None
+        document = documents[-1]
+        tokens, labels = [str(t) for t in PS._listed(document.get("clobTokenIds"))], PS._listed(document.get("outcomes"))
+    except PS.StudyStop:
+        return "GAMMA_ROW_INVALID", None
+    events, question = document.get("events"), document.get("question")
+    if sorted(tokens) != sorted(market["token_ids"]):
+        return "TOKENS_MISMATCH", None
+    if sorted(labels) != ["No", "Yes"]:
+        return "NOT_A_YES_NO_MARKET", None
+    if document.get("closed") is not False or document.get("active") is not True:
+        return "MARKET_NOT_OPEN", None
+    event_id = events[0].get("id") if type(events) is list and len(events) == 1 and type(events[0]) is dict else None
+    if event_id in (None, "") or PS._NAME_RE.fullmatch("event:" + str(event_id)) is None:
+        return "EVENT_ID_MISSING", None
+    if type(question) is not str or not question:
+        return "QUESTION_MISSING", None
+    try:
+        ends = PS.when(document.get("endDate"))
+    except PS.StudyStop:
+        return "HORIZON_UNKNOWN", None
+    if not PS.when(at) < ends <= PS.when(at) + PS.timedelta(seconds=longest):
+        return "HORIZON_OUTSIDE_PROTOCOL", None
+    return None, {"event_group": "event:" + str(event_id), "market": market, "yes_token_id": tokens[labels.index("Yes")],
+                  "horizon_ends_at": document["endDate"], "question_sha256": hashlib.sha256(question.encode("utf-8")).hexdigest(),
+                  "rule_sha256": PS.digest({k: document.get(k) for k in ("question", "description", "resolutionSource")})}
+
+
+def _enrolment(state: dict, found: dict, at: str) -> dict:
+    """The selection from the captured markets alone: event group, orientation, question, rule and horizon come from the
+    archived Gamma bytes; a market that cannot be enrolled is refused with its reason and stays in the denominator."""
+    p, events, refused, seen = state["protocol"], [], [], []
+    groups = {e["event_group"] for e in p["development"]} | set(state["events"])
+    markets = {e["market_id"] for e in p["development"]} | {e["market"]["market_id"] for e in state["events"].values()}
+    for receipt_id, (path, core) in sorted(found.items(), key=lambda item: (int(item[1][1]["market"]["market_id"]), item[0])):
+        PS.require(core["last_received_at"] is not None and PS.when(core["last_received_at"]) <= PS.when(at),
+                   "STUDY_ENROLMENT_CAPTURE_NOT_COMPLETE")  # nothing seen after the enrolment can have chosen it
+        seen.append(PS.when(core["last_received_at"]))
+        market = core["market"]
+        reason, event = _gamma_event(path, market, at, p["window"]["longest_horizon_seconds"])
+        if reason is None and market["market_id"] in markets:
+            reason = "MARKET_REPEATED"
+        if reason is None and event["event_group"] in groups:
+            reason = "EVENT_GROUP_REPEATED"  # one market per event group: the first captured market in id order
+        if reason is not None:
+            refused.append({"capture_receipt_id": receipt_id, "market_id": market["market_id"], "reason": reason})
+            continue
+        groups.add(event["event_group"])
+        markets.add(market["market_id"])
+        events.append(dict(event, capture_receipt_id=receipt_id))
+    chosen = {"captures": sorted(found), "events": events, "refused": refused}
+    return {"as_of": max(seen).strftime("%Y-%m-%dT%H:%M:%S.%fZ"), "discovery_policy_sha256": p["discovery_policy_sha256"],
+            "selection_sha256": PS.digest(chosen), **chosen}
+
+
+def _event_of(state: dict, market: dict) -> str:
+    groups = [g for g, e in state["events"].items() if e["market"] == market]
+    PS.require(len(groups) == 1, "STUDY_EVENT_NOT_ENROLLED")
+    return groups[0]
+
+
+def _researched(state: dict, path: Path) -> dict:
+    """A forecast whose producer is one cold-verified integrated research receipt: the accepted P2 hand-off, its method,
+    pipeline, market and question, its cutoff, and the native B3 receipt it priced, with the book's own baseline."""
+    from tools.alpha import run_integrated_research_campaign as IRC  # lazy: that command imports this one
+    try:
+        checked = IRC.verify(path, kind="research")
+        PS.require(checked["status"] == "VERIFIED", "STUDY_PRODUCER_UNVERIFIED")
+        core = IRC._core(path)["core"]
+    except IRC.STOPS:
+        raise PS.StudyStop("STUDY_PRODUCER_UNVERIFIED") from None
+    economics, economics_id, _ = B3.admitted_binding(path / "inputs" / "economics")
+    PS.require(economics_id == core["economics"]["receipt_id"], "STUDY_PRODUCER_UNVERIFIED")
+    group, target, forecast = _event_of(state, economics["market"]), core["target"], core["forecast"]
+    market = state["events"][group]["market"]
+    PS.require((target["market_id"].rsplit(":", 1)[-1], target["condition_id"], sorted(t.rsplit(":", 1)[-1] for t in target["token_ids"]))
+               == (market["market_id"], market["condition_id"], sorted(market["token_ids"])), "STUDY_PRODUCER_MARKET_MISMATCH")
+    decision = economics["decision"]
+    return {"event_group": group, "decision": "TRADE", "reason": None, "p_yes": forecast["p_yes"],
+            "market_p_yes": economics["market_p_yes_at_decision"], "cutoff": core["as_of"], "decided_at": decision["decided_at"],
+            "token_id": economics["token_id"], "limit_price": decision["limit_price"], "method_sha256": forecast["method_sha256"],
+            "cost_usd": economics["event_cost_usd"],
+            "producer": {"kind": "RESEARCH", "receipt_id": checked["receipt_id"], "economics_receipt_id": economics_id,
+                         "source_receipt_id": economics["forecast"]["source_receipt_id"],
+                         "acceptance": core["specialist"]["forecast_acceptance"], "evidence_origin": core["evidence_origin"],
+                         "pipeline_sha256": core["code_identity"].rsplit(":", 1)[-1], "question_sha256": target["question_sha256"]}}
+
+
+def _declared(body: object) -> dict:
+    """A typed forecast file: kept as a diagnostic, recorded as DECLARED, and never able to qualify."""
+    PS.require(type(body) is dict and "producer" not in body and "source_receipt_id" in body, "STUDY_INPUT_INVALID")
+    rest = {k: v for k, v in body.items() if k != "source_receipt_id"}
+    return dict(rest, producer={"kind": "DECLARED", "source_receipt_id": body["source_receipt_id"]})
+
+
+def _executed(state: dict, path: Path) -> dict:
+    body = B3.study_execution(path)
+    body["event_group"] = _event_of(state, body["market"])
+    return body
+
+
+def _rederive(root: Path, state: dict, entry: dict) -> None:
+    """Cold: the entry again from the study's own evidence copies, or a refusal."""
+    kind, body, at = entry["kind"], entry["body"], entry["at"]
+    if kind == "ENROL":
+        found = {}
+        for receipt_id in body["captures"]:
+            core, opened = open_capture(_held(root, "enrolment", receipt_id))
+            PS.require(opened == receipt_id and core["evidence_origin"] == state["protocol"]["evidence_origin"], "STUDY_EVIDENCE_MISMATCH")
+            found[receipt_id] = (_held(root, "enrolment", receipt_id), core)
+        PS.require(_enrolment(state, found, at) == body, "STUDY_EVIDENCE_MISMATCH")
+    elif kind == "FORECAST" and body["producer"]["kind"] == "RESEARCH":
+        PS.require(_researched(state, _held(root, "research", body["producer"]["receipt_id"])) == body, "STUDY_EVIDENCE_MISMATCH")
+    elif kind == "EXECUTION":
+        PS.require(_executed(state, _held(root, "economics", body["economics_receipt_id"])) == body, "STUDY_EVIDENCE_MISMATCH")
+    elif kind == "RELEASE":
+        for receipt_id in body["captures"]:
+            core, opened = open_capture(_held(root, "settlement", receipt_id))
+            PS.require(opened == receipt_id and core["evidence_origin"] == state["protocol"]["evidence_origin"], "STUDY_EVIDENCE_MISMATCH")
+    elif kind == "RESULT":
+        held = {c: (_held(root, "settlement", c), open_capture(_held(root, "settlement", c))[0]) for c in state["released"]["captures"]}
+        PS.require(_settlements(state, held) == body["settlements"], "STUDY_EVIDENCE_MISMATCH")
+
+
+def _source(value: object) -> Path:
+    path = REL._caller_path(str(value), directory=True, scratch=None)
+    PS.require(path is not None, "INPUT_PATH_UNUSABLE")
+    return path
+
+
+def study(step: str, study_dir: Path, input_path: Path | None = None, economics: Path | None = None, captures: list | None = None,
+          research: Path | None = None) -> dict:
     """Append exactly one step. Time comes from this host's clock, never from an input."""
-    PS.require((input_path is not None) == (step in FROM_FILE) and (economics is not None) == (step == "execution")
-               and (not captures or step in ("release", "evaluate")), "STUDY_INPUT_INVALID")
+    PS.require(((input_path is not None) + (research is not None) == 1 if step == "forecast" else
+                (input_path is not None) == (step in FROM_FILE) and research is None)
+               and (economics is not None) == (step == "execution")
+               and (bool(captures) if step == "enrol" else not captures or step in ("release", "evaluate")), "STUDY_INPUT_INVALID")
     if step == "freeze":
         root = _new(study_dir)
         body = {"protocol": PS.validate_protocol(_json(Path(input_path), "STUDY_INPUT_INVALID"))}
@@ -473,15 +669,30 @@ def study(step: str, study_dir: Path, input_path: Path | None = None, economics:
     kind, at, protocol = STEPS[step], _now(), state["protocol"]
     if step == "evaluate" and state["phase"] == "COMPLETE" and not (root / "study_receipt.json").exists():
         return _finish(root, state, entries)  # a crash came after the last entry: only its two derived files are missing
+    _prune(root, entries)
     if step == "freeze":
         pass
+    elif step == "enrol":
+        PS.require(state["phase"] == "OPEN", "STUDY_ORDER_INVALID")
+        found = _captures(captures, protocol["evidence_origin"])
+        body = _enrolment(state, found, at)
+        PS.apply(state, kind, body, at)
+        for receipt_id, (path, _) in found.items():
+            _keep(root, "enrolment", receipt_id, path)
+    elif step == "forecast" and research is not None:
+        source = _source(research)
+        body = _researched(state, source)
+        PS.apply(state, kind, body, at)
+        _keep(root, "research", body["producer"]["receipt_id"], source)
     elif input_path is not None:
         body = _json(Path(input_path), "STUDY_INPUT_INVALID")
+        if step == "forecast":
+            body = _declared(body)
     elif step == "execution":
-        body = B3.study_execution(Path(economics))
-        groups = [g for g, e in state["events"].items() if e["market"] == body["market"]]
-        PS.require(len(groups) == 1, "STUDY_EVENT_NOT_ENROLLED")
-        body["event_group"] = groups[0]
+        source = _source(economics)
+        body = _executed(state, source)
+        PS.apply(state, kind, body, at)
+        _keep(root, "economics", body["economics_receipt_id"], source)
     elif step == "close":
         body = {"experiment_id": None, "membership_sha256": PS.membership_sha256(state)}
         PS.apply(state, kind, body, at)  # the journal must allow it before a registry exists
@@ -490,14 +701,23 @@ def study(step: str, study_dir: Path, input_path: Path | None = None, economics:
         body["experiment_id"] = _registered(root, state)["experiment"].experiment_id
     elif step == "release":
         PS.require(state["phase"] == "CLOSED", "STUDY_ORDER_INVALID")
-        body = {"experiment_id": state["closed"]["experiment_id"], "captures": sorted(_captures(captures, protocol["evidence_origin"]))}
+        found = _captures(captures, protocol["evidence_origin"])
+        body = {"experiment_id": state["closed"]["experiment_id"], "captures": sorted(found)}
         PS.apply(state, kind, body, at)
+        for receipt_id, (path, _) in found.items():  # the outcome evidence is fixed here, before the holdout opens
+            _keep(root, "settlement", receipt_id, path)
         _release_holdout(root, state, at)
     else:
         PS.require(state["phase"] == "RELEASED", "STUDY_ORDER_INVALID")
-        found = _captures(captures, protocol["evidence_origin"])
-        PS.require(sorted(found) == state["released"]["captures"], "STUDY_SETTLEMENT_INPUT_CHANGED")  # fixed at release
-        body = _result(root, state, list(found.values()))
+        if captures:
+            PS.require(sorted(_captures(captures, protocol["evidence_origin"])) == state["released"]["captures"],
+                       "STUDY_SETTLEMENT_INPUT_CHANGED")  # fixed at release
+        held = {}
+        for receipt_id in state["released"]["captures"]:  # only the study's own copies: a recovery reads the same bytes
+            core, opened = open_capture(_held(root, "settlement", receipt_id))
+            PS.require(opened == receipt_id, "STUDY_EVIDENCE_MISMATCH")
+            held[receipt_id] = (_held(root, "settlement", receipt_id), core)
+        body = _result(root, state, held)
     state = PS.apply(state, kind, body, at)
     head = _append(root, entries, kind, body, at)
     if kind == "RESULT":
@@ -513,18 +733,21 @@ def _finish(root: Path, state: dict, entries: list) -> dict:
         _seal(root / "proposal.json", planned)
     _seal(root / "study_receipt.json", final)
     return {"status": "STEP_RECORDED", "step": "evaluate", "entries": len(entries), "phase": state["phase"], "head_sha256": head,
-            "result": found["status"], "blockers": found["blockers"], "proposal": planned is not None}
+            "result": found["status"], "blockers": found["blockers"], "proposal": planned is not None,
+            "qualification_blockers": final["qualification_blockers"]}
 
 
-def _settlements(state: dict, captures: list[tuple]) -> dict:
-    outcomes = {}
+def _settlements(state: dict, captures: dict) -> dict:
+    """Every outcome as of the due time from the named captures ({receipt id: (folder, core)})."""
+    outcomes, due = {}, PS.evaluation_at(state["protocol"])
     for group, event in state["events"].items():
         committed = event["forecast"]["at"] if event["forecast"] else event["enrolled_at"]
-        outcomes[group] = settlement([path for path, market in captures if market == event["market"]], event["market"], committed)
+        mine = {rid: path for rid, (path, core) in captures.items() if core["market"] == event["market"]}
+        outcomes[group] = settlement(mine, event["market"], committed, due)
     return outcomes
 
 
-def _result(root: Path, state: dict, captures: list[tuple]) -> dict:
+def _result(root: Path, state: dict, captures: dict) -> dict:
     outcomes = _settlements(state, captures)
     evaluation = PS.evaluate(state["protocol"], PS.study_events(state, outcomes), state["failures"])
     return {"settlements": outcomes, "evaluation": evaluation, "evidence_receipt_id": _record_evidence(root, state, evaluation)}
@@ -534,14 +757,26 @@ def _study_receipt(state: dict, head: str) -> tuple[dict, dict | None]:
     p, result = state["protocol"], state["result"]
     final = {"schema_id": STUDY_SCHEMA, "journal_head_sha256": head, "protocol_sha256": PS.digest(p), "evidence_origin": p["evidence_origin"],
              "evidence_ceiling": PS.CEILING[p["evidence_origin"]], "evaluation": result["evaluation"],
-             "evidence_receipt_id": result["evidence_receipt_id"], "code_identity": code_identity(), "accepted": False}
-    return final, PS.proposal(p, result["evaluation"], PS.digest(final))
+             "evidence_receipt_id": result["evidence_receipt_id"], "enrolment": PS.enrolment(state),
+             "qualification_blockers": PS.qualification(state), "code_identity": code_identity(), "accepted": False}
+    return final, PS.proposal(p, result["evaluation"], PS.digest(final), final["qualification_blockers"])
 
 
 def verify_study(study_dir: Path) -> dict:
+    """Cold and portable: the journal chain, then every entry derived again from the study's own evidence copies, the
+    one registry look, and the receipt. A missing, changed, extra or foreign copy refuses."""
     root = B3._scratch(study_dir)
     PS.require((root / "journal").is_dir(), "STUDY_NOT_FOUND")
     state, entries = _load_study(root)
+    wanted = {_held(root, kind, rid) for kind, rid in _referenced(entries)}
+    present = {path for path in (root / "evidence").glob("*/*")} if (root / "evidence").is_dir() else set()
+    PS.require(present == wanted and all(p.is_dir() for p in present)
+               and (not (root / "evidence").is_dir() or {p.name for p in (root / "evidence").iterdir()} <= set(EVIDENCE)),
+               "STUDY_EVIDENCE_EXTRA_OR_MISSING")
+    replay = PS.new_state()
+    for entry in entries:
+        _rederive(root, replay, entry)
+        replay = PS.apply(replay, entry["kind"], entry["body"], entry["at"])
     if state["closed"] is not None:
         found = _registered(root, state)
         PS.require([r.run_evidence_receipt_id for r in found["evidence"]] == ([state["result"]["evidence_receipt_id"]] if state["result"] else [])
@@ -634,7 +869,7 @@ def run_safe(args) -> dict:
             return capture(args.plan, args.approval, args.scratch_dir, args.allow_network)
         with SGCLI.no_network() as attempts:
             if args.command == "study":
-                result = study(args.step, args.study_dir, args.input, args.economics, args.capture)
+                result = study(args.step, args.study_dir, args.input, args.economics, args.capture, args.research)
             elif args.command == "cycle":
                 result = cycle(args.economics, args.limits, args.scratch_dir)
             else:
@@ -659,7 +894,7 @@ def main(argv: list[str] | None = None) -> int:
     one = sub.add_parser("study")
     one.add_argument("--step", required=True, choices=tuple(STEPS))
     one.add_argument("--study-dir", required=True, type=Path)
-    for flag in ("--input", "--economics"):
+    for flag in ("--input", "--economics", "--research"):
         one.add_argument(flag, type=Path)
     one.add_argument("--capture", type=Path, action="append")
     one = sub.add_parser("cycle")

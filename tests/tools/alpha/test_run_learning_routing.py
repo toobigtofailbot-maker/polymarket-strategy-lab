@@ -1297,8 +1297,16 @@ def test_operational_real_learning_cohort(tmp_path_factory, tmp_path, monkeypatc
         assert _refused(*args, tmp_path / name) == reason, name
         assert not (tmp_path / name / "receipt.json").exists()
     with monkeypatch.context() as patch:  # the archived bytes settle differently from the journal
-        patch.setattr(CLI.OPS, "_settlements", lambda *_: [])
+        real = CLI.OPS._settlements  # the study's own copies still settle as journaled; only the caller's captures differ
+        patch.setattr(CLI.OPS, "_settlements", lambda state, found: real(state, found) if all(
+            "evidence" in Path(path).parts for path, _ in found.values()) else [])
         assert _refused(study.dir, study.settled, document, expected, tmp_path / "other outcome") == "SETTLEMENT_ORIGIN_UNVERIFIED"
+    # a study whose own settlement copy was changed is no longer a verified study, so it cannot teach anything
+    changed = tmp_path / "changed-study"
+    shutil.copytree(study.dir, changed)
+    store = sorted((changed / "evidence" / "settlement").iterdir())[0] / CLI.OPS.STORE
+    store.write_bytes(store.read_bytes()[:-1] + bytes([store.read_bytes()[-1] ^ 1]))
+    assert _refused(changed, study.settled, document, expected, tmp_path / "changed") and not (tmp_path / "changed" / "receipt.json").exists()
     altered = tmp_path / "altered"
     shutil.copytree(run, altered)
     raw = (altered / "receipt.json").read_bytes()

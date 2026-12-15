@@ -606,9 +606,11 @@ def test_operational_real_economics_continuity(tmp_path_factory, tmp_path, monke
     # chance 0.90 - (6 + 0.072 + 0.01) / 10 - adverse, all in USDC per share
     assert core["net_edge_per_share_by_adverse"] == {"0": "0.2918", "0.01": "0.2818", "0.03": "0.2618"}
     assert core["tradable"] is False and core["evidence_ceiling"] == "TECHNICAL_ONLY" and "execution_review" not in core
+    assert core["market_p_yes_at_decision"] == "0.59"  # the decision-time book's mid (0.58 / 0.60), never the caller's number
     for name, over, reason in (("gap", {"window": {"start": "2026-12-10T11:00:00Z", "end": OC.WINDOW_END}}, "BOOK_GAPPED_STALE_OR_ONE_SIDED"),
                                ("cost", {"costs": {"operating_usd": None}}, "OPERATING_OR_PROVIDER_COST_UNKNOWN"),
-                               ("edge", {"forecast": {"p_yes": "0.63"}}, "ADVERSE_NET_EDGE_BELOW_THRESHOLD")):
+                               ("edge", {"forecast": {"p_yes": "0.63"}}, "ADVERSE_NET_EDGE_BELOW_THRESHOLD"),
+                               ("baseline", {"forecast": {"market_p_yes": "0.70"}}, "MARKET_BASELINE_NOT_THE_BOOK")):
         _, refused = world.economics(found, folder, registry=registry, experiment_id=experiment, **over)
         assert refused["verdict"] == "NOT_QUALIFIED" and reason in refused["reasons"], (name, refused)
     # the venue now charges more than the study's committed cost model covers: 0.12 against 0.09

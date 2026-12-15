@@ -214,6 +214,25 @@ The order is fixed: freeze, enrol, forecast, execution, close, release, evaluate
 registry gives the first holdout look, and a second look is refused. An interrupted evaluation continues with the same
 inputs and never selects again.
 
+Every entry is bound to the receipt that produced it, never to typed values:
+
+- **Enrol** takes completed captures only. The event group, the Yes token, the question, the rule and the horizon come
+  from the archived Gamma row at or before the enrolment. A market that cannot join is refused with its reason, and both
+  the enrolled and the refused markets stay in the denominator. One market per event group.
+- **Forecast** has two producers. `--research DIR` takes one cold-verified research receipt: the accepted P2 hand-off,
+  its method and pipeline digests, market, question, cutoff and the native B3 receipt it priced. A typed file is kept as
+  `DECLARED` and can never qualify. The Hunter pilot seals no per-decision forecast receipt, so it is not a producer yet.
+- **Execution** must be the native B3 receipt of that same producer and source, with the same token, orientation,
+  probability, cutoff, cost and the market baseline that B3 reads from the decision-time book. Equal numbers from
+  another receipt are refused.
+- **Settlement** counts only rows received at or before the due time. A later row leaves the event unresolved
+  (`SETTLEMENT_RECEIVED_AFTER_DUE`); unresolved is never scored as zero for the forecast.
+
+The study keeps a copy of every receipt it used under `evidence/`, named by digest. `verify` needs only that folder: it
+derives every entry again from those bytes and refuses a missing, changed, extra or foreign copy. A fixture origin, a
+`DECLARED` producer or a forecast without independent acceptance is a qualification blocker: the result is still
+reported, but no proposal is written.
+
 The measure is `net_usdc_per_intended_share`:
 
 `R_i = (payout of filled shares - principal - fee - adverse * filled shares - cost_i) / Q`
@@ -223,7 +242,7 @@ The measure is `net_usdc_per_intended_share`:
 - The sample size is fixed before the holdout opens and is at least 200. The worked examples are tests.
 - A pass also needs 90% of events scored, a Brier score no worse than the market on the same events, depth for Q in 90%
   of intended trades, and every fee and cost known. Otherwise the result is `NOT_QUALIFIED` or `INCONCLUSIVE`.
-- A pass writes one proposal with status PENDING. It adds no edge and accepts nothing.
+- A pass with no qualification blocker writes one proposal with status PENDING. It adds no edge and accepts nothing.
 
 ### 9.7 Learning and improvement
 

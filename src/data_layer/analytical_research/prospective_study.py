@@ -246,16 +246,21 @@ def _signals(market: dict, row: dict) -> list[tuple[str, datetime]]:
     return out
 
 
-def settle(market: dict, rows: list[dict], committed_at: str) -> dict:
-    """One label from archived bytes, or UNRESOLVED with the reason. ``rows`` are all candidate raw occurrences."""
-    committed, found = when(committed_at), []
+def settle(market: dict, rows: list[dict], committed_at: str, due: datetime | None = None) -> dict:
+    """One label from archived bytes, or UNRESOLVED with the reason. ``rows`` are all candidate raw occurrences.
+
+    With ``due``, a row received after it does not exist yet: the label is fixed as of the evaluation time."""
+    committed, found, late = when(committed_at), [], False
     try:
         for row in rows:
+            if due is not None and when(row["received_at"]) > due:
+                late = True
+                continue
             for winner, resolved in _signals(market, row):
                 require(resolved <= when(row["received_at"]), "SETTLEMENT_CLOCK_INCONSISTENT")
                 require(resolved > committed, "SETTLEMENT_NOT_AFTER_COMMITMENT")
                 found.append((winner, resolved, row["received_at"], row["occurrence_id"]))
-        require(bool(found), "SETTLEMENT_NOT_OBSERVED")
+        require(bool(found), "SETTLEMENT_RECEIVED_AFTER_DUE" if late else "SETTLEMENT_NOT_OBSERVED")
         require(len({f[0] for f in found}) == 1, "SETTLEMENT_CONFLICT")
     except StudyStop as stop:
         return {"status": "UNRESOLVED", "reason": str(stop), "winning_token_id": None, "resolved_at": None,
@@ -354,18 +359,19 @@ def evaluation_at(protocol: dict) -> datetime:
 
 # ------------------------------------------------------------------ ordered study journal
 
-KINDS = {"FREEZE": "protocol", "ENROL": "as_of discovery_policy_sha256 selection_sha256 events",
-         "FORECAST": "event_group decision reason p_yes market_p_yes cutoff decided_at token_id limit_price method_sha256 source_sha256 "
+KINDS = {"FREEZE": "protocol", "ENROL": "as_of discovery_policy_sha256 selection_sha256 captures events refused",
+         "FORECAST": "event_group decision reason p_yes market_p_yes cutoff decided_at token_id limit_price method_sha256 producer "
                      "cost_usd",
-         "EXECUTION": "event_group economics_receipt_id evidence_origin market token_id decided_at shares limit_price filled principal "
-                      "fee depth_for_size p_yes market_p_yes cost_usd method_sha256 cost_model_id",
+         "EXECUTION": "event_group economics_receipt_id evidence_origin market capture_receipt_id token_id outcome_label yes_label "
+                      "decided_at shares limit_price filled principal fee depth_for_size p_yes cutoff source_receipt_id market_p_yes "
+                      "cost_usd method_sha256 cost_model_id",
          "CAPTURE_FAILURE": "reason_code", "CLOSE": "experiment_id membership_sha256", "RELEASE": "experiment_id captures",
          "RESULT": "settlements evaluation evidence_receipt_id"}
 
 
 def new_state() -> dict:
-    return {"protocol": None, "phase": "NEW", "last_at": None, "events": {}, "failures": 0, "frozen_at": None, "closed": None, "released": None,
-            "result": None}
+    return {"protocol": None, "phase": "NEW", "last_at": None, "events": {}, "refused": [], "failures": 0, "frozen_at": None, "closed": None,
+            "released": None, "result": None}
 
 
 def _probability(value: object, code: str) -> Decimal:
@@ -393,13 +399,24 @@ def apply(state: dict, kind: str, body: object, at: str) -> dict:
         require(when(window["starts_at"]) <= moment < when(window["ends_at"]), "STUDY_WINDOW_CLOSED")
         require(state["failures"] < p["max_capture_failures"], "STUDY_STOPPED_CAPTURE_FAILURES")
         require(body["discovery_policy_sha256"] == p["discovery_policy_sha256"] and when(body["as_of"]) <= moment, "STUDY_POLICY_MISMATCH")
-        _match(_SHA_RE, body["selection_sha256"], "STUDY_ENTRY_INVALID")
-        require(type(body["events"]) is list and len(body["events"]) > 0, "STUDY_ENTRY_INVALID")
+        captures, refused = body["captures"], body["refused"]
+        require(type(body["events"]) is list and type(refused) is list and type(captures) is list and len(captures) > 0
+                and all(type(c) is str for c in captures) and captures == sorted(set(captures)), "STUDY_ENTRY_INVALID")
+        for item in refused:
+            item = _fields(item, "capture_receipt_id market_id reason", "STUDY_ENTRY_INVALID")
+            _match(_NAME_RE, item["reason"], "STUDY_ENTRY_INVALID")
+        disposed = sorted([e["capture_receipt_id"] for e in body["events"] if type(e) is dict] + [r["capture_receipt_id"] for r in refused])
+        require(disposed == captures, "STUDY_SELECTION_INCOMPLETE")  # every captured market enrolled or refused, once
+        require(body["selection_sha256"] == digest({k: body[k] for k in ("captures", "events", "refused")}), "STUDY_SELECTION_MISMATCH")
         used = {e["event_group"] for e in p["development"]} | set(state["events"])
         markets = {e["market_id"] for e in p["development"]} | {e["market"]["market_id"] for e in state["events"].values()}
+        state["refused"] = state["refused"] + refused
         for event in body["events"]:
-            event = _fields(event, "event_group market yes_token_id horizon_ends_at", "STUDY_ENTRY_INVALID")
+            event = _fields(event, "event_group market yes_token_id horizon_ends_at question_sha256 rule_sha256 capture_receipt_id",
+                            "STUDY_ENTRY_INVALID")
             _match(_NAME_RE, event["event_group"], "STUDY_ENTRY_INVALID")
+            for key in ("question_sha256", "rule_sha256"):
+                _match(_SHA_RE, event[key], "STUDY_ENTRY_INVALID")
             market = validate_market(event["market"], "STUDY_ENTRY_INVALID")
             require(event["event_group"] not in used and market["market_id"] not in markets, "STUDY_EVENT_REPEATED")
             require(event["yes_token_id"] in market["token_ids"], "STUDY_ENTRY_INVALID")
@@ -436,6 +453,8 @@ def apply(state: dict, kind: str, body: object, at: str) -> dict:
                 and body["captures"] == sorted(set(body["captures"])), "STUDY_ENTRY_INVALID")
         return dict(state, phase="RELEASED", released=dict(body, at=at))
     require(type(body["settlements"]) is dict and set(body["settlements"]) == set(state["events"]), "STUDY_SETTLEMENT_INCOMPLETE")
+    for group, outcome in body["settlements"].items():
+        _settlement(state, state["events"][group], outcome)
     require(body["evaluation"] == evaluate(p, study_events(state, body["settlements"]), state["failures"]), "STUDY_RESULT_MISMATCH")
     return dict(state, phase="COMPLETE", result=dict(body, at=at))
 
@@ -448,7 +467,7 @@ def _forecast(p: dict, event: dict, body: dict, moment: datetime) -> None:
     require(decided <= moment <= decided + timedelta(seconds=p["cadence_seconds"]), "STUDY_COMMITMENT_LATE")
     require(moment < when(event["horizon_ends_at"]), "STUDY_COMMITMENT_LATE")
     require(body["method_sha256"] == p["method"]["method_sha256"], "STUDY_METHOD_MISMATCH")
-    _match(_SHA_RE, body["source_sha256"], code)
+    _producer(p, event, body)
     for key in ("p_yes", "market_p_yes"):
         if body[key] is not None:
             _probability(body[key], code)
@@ -461,13 +480,36 @@ def _forecast(p: dict, event: dict, body: dict, moment: datetime) -> None:
                 and body["token_id"] is None and body["limit_price"] is None, code)
 
 
+PRODUCERS = {"DECLARED": "kind source_receipt_id",
+             "RESEARCH": "kind receipt_id economics_receipt_id source_receipt_id acceptance evidence_origin pipeline_sha256 question_sha256"}
+INDEPENDENT = "INDEPENDENTLY_ACCEPTED_AS_RECORDED"
+
+
+def _producer(p: dict, event: dict, body: dict) -> None:
+    """Who made this decision. RESEARCH is a cold-verified research receipt; DECLARED is a typed file and never qualifies."""
+    found = body["producer"]
+    require(type(found) is dict and found.get("kind") in PRODUCERS, "STUDY_PRODUCER_UNSUPPORTED")
+    found = _fields(found, PRODUCERS[found["kind"]], "STUDY_PRODUCER_INVALID")
+    for key in set(found) - {"kind"}:
+        require(type(found[key]) is str and 0 < len(found[key]) <= 200, "STUDY_PRODUCER_INVALID")
+    if found["kind"] == "RESEARCH":
+        require(found["evidence_origin"] == p["evidence_origin"], "MIXED_EVIDENCE_ORIGIN")
+        require(found["pipeline_sha256"] == p["pipeline_sha256"], "STUDY_PIPELINE_MISMATCH")
+        require(found["question_sha256"] == event["question_sha256"], "STUDY_PRODUCER_MARKET_MISMATCH")
+
+
 def _execution(p: dict, event: dict, body: dict, moment: datetime) -> None:
     code, forecast = "STUDY_EXECUTION_INVALID", event["forecast"]
     require(forecast is not None and forecast["decision"] == "TRADE", "STUDY_EXECUTION_WITHOUT_DECISION")
     require(event["execution"] is None, "STUDY_EXECUTION_REPEATED")
     require(body["evidence_origin"] == p["evidence_origin"], "MIXED_EVIDENCE_ORIGIN")
     require(body["market"] == event["market"] and all(body[k] == forecast[k] for k in (
-        "token_id", "limit_price", "decided_at", "p_yes", "market_p_yes", "cost_usd", "method_sha256")), "STUDY_EXECUTION_MISMATCH")
+        "token_id", "limit_price", "decided_at", "p_yes", "cutoff", "market_p_yes", "cost_usd", "method_sha256")), "STUDY_EXECUTION_MISMATCH")
+    producer = forecast["producer"]  # the very receipt the producer priced, not one with equal numbers
+    require(body["source_receipt_id"] == producer["source_receipt_id"]
+            and (producer["kind"] != "RESEARCH" or body["economics_receipt_id"] == producer["economics_receipt_id"]),
+            "STUDY_EXECUTION_NOT_THE_PRODUCERS")
+    require((body["token_id"] == event["yes_token_id"]) == (body["outcome_label"] == body["yes_label"]), "STUDY_ORIENTATION_MISMATCH")
     require(body["cost_model_id"] == p["cost_model_id"], "STUDY_COST_MODEL_MISMATCH")
     shares, limit = p["size"]["shares"], Decimal(forecast["limit_price"])
     require(body["shares"] == str(shares), "STUDY_SIZE_CHANGED")
@@ -483,12 +525,28 @@ def membership_sha256(state: dict) -> str:
     return digest(sorted([g, e["market"]["market_id"], e["enrolled_at"]] for g, e in state["events"].items()))
 
 
+def _settlement(state: dict, event: dict, outcome: object) -> None:
+    """One recorded outcome: a label needs its raw occurrences and captures, and must have arrived by the due time."""
+    code, due = "STUDY_SETTLEMENT_INVALID", evaluation_at(state["protocol"])
+    outcome = _fields(outcome, "status reason winning_token_id resolved_at received_at raw_occurrence_ids captures", code)
+    ids, captures = outcome["raw_occurrence_ids"], outcome["captures"]
+    require(type(ids) is list and type(captures) is list and all(type(c) is str for c in captures)
+            and set(captures) <= set(state["released"]["captures"]), code)
+    if outcome["status"] == "SETTLED":
+        require(outcome["reason"] is None and len(ids) > 0 and len(captures) > 0 and outcome["winning_token_id"] in event["market"]["token_ids"]
+                and when(outcome["resolved_at"]) <= when(outcome["received_at"]) <= due, code)
+    else:
+        require(outcome["status"] == "UNRESOLVED" and type(outcome["reason"]) is str and outcome["winning_token_id"] is None, code)
+
+
 def study_events(state: dict, settlements: dict) -> list[dict]:
     """One evaluation row for every enrolled event, traded or not."""
     rows, due = [], evaluation_at(state["protocol"])
     for group, event in sorted(state["events"].items()):
         forecast, execution, outcome = event["forecast"], event["execution"], settlements[group]
-        settled = outcome["status"] == "SETTLED" and when(outcome["resolved_at"]) <= due  # a later outcome stays unresolved
+        # a label resolved or received after the due time, or without raw evidence, stays unresolved
+        settled = outcome["status"] == "SETTLED" and bool(outcome["raw_occurrence_ids"]) \
+            and when(outcome["resolved_at"]) <= due and when(outcome["received_at"]) <= due
         if settled and forecast is not None:
             require(outcome["winning_token_id"] in event["market"]["token_ids"]
                     and when(outcome["resolved_at"]) > when(forecast["at"]), "STUDY_SETTLEMENT_INVALID")
@@ -621,9 +679,27 @@ def _smallest_size(returns: dict, costs: list[Decimal], shares: int) -> int:
     return high
 
 
-def proposal(protocol: dict, evaluation: dict, study_receipt_sha256: str) -> dict | None:
+def qualification(state: dict) -> list[str]:
+    """What keeps a measured PASS from being evidence for an edge, however good its numbers are."""
+    producers = [e["forecast"]["producer"] for e in state["events"].values() if e["forecast"] is not None]
+    blockers = ["CONTROLLED_FIXTURE_ORIGIN"] * (state["protocol"]["evidence_origin"] != CAPTURED)
+    if any(x["kind"] != "RESEARCH" for x in producers):
+        blockers.append("FORECAST_PRODUCER_DECLARED")
+    if any(x["kind"] == "RESEARCH" and x["acceptance"] != INDEPENDENT for x in producers):
+        blockers.append("FORECAST_NOT_INDEPENDENTLY_ACCEPTED")
+    return blockers
+
+
+def enrolment(state: dict) -> dict:
+    """The full denominator of the selection: every captured market, enrolled or refused with its reason."""
+    reasons = sorted({r["reason"] for r in state["refused"]})
+    return {"observed": len(state["events"]) + len(state["refused"]), "enrolled": len(state["events"]),
+            "refused": {r: sum(x["reason"] == r for x in state["refused"]) for r in reasons}}
+
+
+def proposal(protocol: dict, evaluation: dict, study_receipt_sha256: str, blockers: list) -> dict | None:
     """What a separately certified change could later review. It is always PENDING and no code reads it as authority."""
-    if evaluation["status"] != "PASS":
+    if evaluation["status"] != "PASS" or blockers:
         return None
     return {"status": "PENDING", "independent_review_required": True, "evidence_ceiling": CEILING[protocol["evidence_origin"]],
             "method_id": protocol["method"]["method_id"], "method_sha256": protocol["method"]["method_sha256"],

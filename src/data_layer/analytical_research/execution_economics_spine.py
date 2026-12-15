@@ -522,9 +522,15 @@ def real_economics(case: dict, rows: list, window, experiment=None, evidence=Non
     at_decision, at_arrival = EX._book_at(window.events, decided), EX._book_at(window.events, arrival)
     usable = window.continuity_complete and all(b is not None and EX._mid(b) is not None and t - b.receive_time_ns <= model.max_data_age_ns
                                                 for b, t in ((at_decision, decided), (at_arrival, arrival)))
+    baseline = None
     if not usable:
         reasons.append("BOOK_GAPPED_STALE_OR_ONE_SIDED")
     else:
+        # the market's own Yes price at the decision: the mid of the traded token's book, turned round for the No token
+        mid = EX._mid(at_decision)
+        baseline = mid if case["outcome_label"] == case["yes_label"] else 1 - mid
+        if Decimal(forecast["market_p_yes"]) != baseline:
+            reasons.append("MARKET_BASELINE_NOT_THE_BOOK")
         depth = sum((Decimal(s) for p, s in at_decision.asks if Decimal(p) <= limit), Decimal(0))
         fills = EV._sweep(at_arrival.asks, lambda p: p <= limit, shares)[0]
         filled = sum((q for _, q in fills), Decimal(0))
@@ -569,7 +575,7 @@ def real_economics(case: dict, rows: list, window, experiment=None, evidence=Non
     return json.loads(SG.canonical_bytes({
         "verdict": "BOUND_FOR_PAPER" if native else "NOT_QUALIFIED", "reasons": reasons, "market": case["market"],
         "token_id": case["token_id"], "outcome_label": case["outcome_label"], "yes_label": case["yes_label"], "forecast": forecast,
-        "decision": decision, "chance_of_token": _usdc(chance), "market_facts": facts, "fill": fill,
+        "decision": decision, "chance_of_token": _usdc(chance), "market_p_yes_at_decision": _usdc(baseline), "market_facts": facts, "fill": fill,
         "event_cost_usd": _usdc(cost), "net_edge_per_share_by_adverse": net, "cost_model_id": model.cost_model_id,
         "window": {"lineage_id": window.lineage_id, "continuity_complete": window.continuity_complete, "events": len(window.events)},
         "wp172": assessment, "wp173_binding_id": native["binding"].binding_id if native else None,
