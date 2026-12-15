@@ -247,7 +247,7 @@ Every entry is bound to the receipt that produced it, never to typed values:
 - **Settlement** counts only rows received at or before the due time. A later row leaves the event unresolved
   (`SETTLEMENT_RECEIVED_AFTER_DUE`); unresolved is never scored as zero for the forecast. Every archived Gamma page of
   the market must still state the enrolled terms: a changed rule gives `SETTLEMENT_RULE_CHANGED`, a page without rule
-  text `SETTLEMENT_RULE_UNPROVEN`.
+  text, or no archived page at all, `SETTLEMENT_RULE_UNPROVEN`.
 
 The study keeps a copy of every receipt it used under `evidence/`, named by digest. `verify` needs only that folder: it
 derives every entry again from those bytes and refuses a missing, changed, extra or foreign copy. A fixture origin, a
