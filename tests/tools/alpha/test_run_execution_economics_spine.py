@@ -580,3 +580,71 @@ def test_b3_optional_replay_disposition_and_denominator(world, tmp_path, monkeyp
     (scratch / "inputs" / "replay.parquet").write_bytes(path.read_bytes()[:-8] + b"\0" * 8)
     with pytest.raises(XE.ExecutionEconomicsStop):  # tampered sealed replay bytes refuse (footer or digest), never ignored
         CLI.compute(scratch)
+
+
+# ------------------------------------------------------------------ S10-CAP-INTEGRATED-LIVE-OPS-01 R004: the real lane
+
+
+def test_operational_real_economics_continuity(tmp_path_factory, tmp_path, monkeypatch):
+    """One target from its captured book to an admitted WP173 binding, then the same numbers with an EXECUTION reading."""
+    from tests.tools.alpha import test_hermes_provider_specialists as W14
+    from tests.tools.alpha import test_operational_completion as OC
+    study = OC.completed_study(tmp_path_factory)
+    world, registry = study.world, study.dir / "registry.sqlite3"
+    world.patch = monkeypatch
+    monkeypatch.setattr(OC.OPS, "_release", lambda: OC.RELEASE)
+    experiment = OC.OPS._load_study(study.dir)[0]["closed"]["experiment_id"]
+    grounded = W14.grounded_world(tmp_path / "grounded")
+    found = grounded["market"]
+    folder = world.capture(found, OC.seams(found, OC.gamma(found), frames=OC.book(found)))
+    out, result = world.economics(found, folder, registry=registry, experiment_id=experiment)
+    assert (result["verdict"], result["reasons"], result["evidence_origin"]) == ("BOUND_FOR_PAPER", [], "CONTROLLED_FIXTURE")
+    receipt = json.loads((out / "receipt.json").read_bytes())
+    core = receipt["core"]
+    assert core["window"]["continuity_complete"] and core["wp172"]["status"] == "EXECUTABLE_EDGE_PASS" and core["wp173_binding_id"]
+    assert core["fill"] == {"filled": "10", "principal": "6", "fee": "0.072", "depth_at_limit": "40", "depth_for_size": True}
+    # chance 0.90 - (6 + 0.072 + 0.01) / 10 - adverse, all in USDC per share
+    assert core["net_edge_per_share_by_adverse"] == {"0": "0.2918", "0.01": "0.2818", "0.03": "0.2618"}
+    assert core["tradable"] is False and core["evidence_ceiling"] == "TECHNICAL_ONLY" and "execution_review" not in core
+    assert core["market_p_yes_at_decision"] == "0.59"  # the decision-time book's mid (0.58 / 0.60), never the caller's number
+    for name, over, reason in (("gap", {"window": {"start": "2026-12-10T11:00:00Z", "end": OC.WINDOW_END}}, "BOOK_GAPPED_STALE_OR_ONE_SIDED"),
+                               ("cost", {"costs": {"operating_usd": None}}, "OPERATING_OR_PROVIDER_COST_UNKNOWN"),
+                               ("edge", {"forecast": {"p_yes": "0.63"}}, "ADVERSE_NET_EDGE_BELOW_THRESHOLD"),
+                               ("baseline", {"forecast": {"market_p_yes": "0.70"}}, "MARKET_BASELINE_NOT_THE_BOOK")):
+        _, refused = world.economics(found, folder, registry=registry, experiment_id=experiment, **over)
+        assert refused["verdict"] == "NOT_QUALIFIED" and reason in refused["reasons"], (name, refused)
+    # the venue now charges more than the study's committed cost model covers: 0.12 against 0.09
+    dearer = world.capture(found, OC.seams(found, OC.gamma(found, feeSchedule={"exponent": 1, "rate": 0.05, "takerOnly": True, "rebateRate": 0}),
+                                           frames=OC.book(found)))
+    assert world.economics(found, dearer, registry=registry, experiment_id=experiment)[1]["reasons"] == ["WP172_MODEL_UNDERSTATES_FEE_OR_LIMIT"]
+    W14._need_custody()
+    facts = CLI.execution_facts(core, receipt["receipt_id"])
+    items = (tuple((i["id"], i["text"]) for i in W14.OP.native_items(facts)), ())
+    answers = (json.dumps({"notes": [{"fact_ids": ["depth_at_limit", "filled"], "text": "The visible depth covers the size once."}]}),
+               json.dumps({"diagnoses": []}))
+    batch, batch_registry, _ = W14.run_batch(grounded, tmp_path / "p4", W14.P4, items, answers)
+    case = out / "inputs" / "case.json"
+    reviewed = tmp_path / "reviewed"
+    again = CLI.run_real(folder, case, registry, reviewed, batch, batch_registry)
+    noted = json.loads((reviewed / "receipt.json").read_bytes())["core"]
+    review = noted.pop("execution_review")
+    assert again["verdict"] == "BOUND_FOR_PAPER" and noted == core  # every native number and verdict is unchanged
+    assert (review["status"], review["base_receipt_id"], review["notes"][0]["fact_ids"]) == ("ACCEPTED", receipt["receipt_id"], ["depth_at_limit", "filled"])
+    assert CLI.verify_real(reviewed)["status"] == "VERIFIED" and review["advisory_only"] and not review["numbers_changed"]
+    # a reading of other facts, another market or a claims-only receipt never joins, and a refused run leaves no receipt
+    other, _ = world.economics(found, folder, registry=registry, experiment_id=experiment, costs={"operating_usd": "0.02"})
+    for name, given in (("facts", (folder, other / "inputs" / "case.json", registry)), ("pair", (folder, case, None))):
+        with pytest.raises(CLI.STOPS) as stop:
+            CLI.run_real(*given, tmp_path / name, batch, batch_registry)
+        assert str(stop.value) == {"facts": "REVIEW_FACTS_MISMATCH", "pair": "REGISTRY_CASE_MISMATCH"}[name]
+        assert not (tmp_path / name / "receipt.json").exists()
+    with pytest.raises(CLI.STOPS) as stop:
+        CLI.run_real(folder, case, registry, tmp_path / "half", batch, None)
+    assert str(stop.value) == "INPUT_PATH_UNUSABLE"
+
+    # F02: a study reads the resolution terms of the exact Gamma row this receipt priced from, not of the market id or question
+    changed = {"description": "Resolves Yes under amended terms."}
+    amended = world.economics(found, world.capture(found, OC.seams(found, OC.gamma(found, **changed), frames=OC.book(found))))[0]
+    terms = OC.OPS._decision_terms(amended, CLI.admitted_binding(amended)[0])
+    assert terms == OC.PS.rule_terms(OC.gamma(found, **changed))["rule_sha256"] != OC.PS.rule_terms(OC.gamma(found))["rule_sha256"]
+    assert OC.OPS._decision_terms(out, core) == OC.PS.rule_terms(OC.gamma(found))["rule_sha256"]  # the unchanged page

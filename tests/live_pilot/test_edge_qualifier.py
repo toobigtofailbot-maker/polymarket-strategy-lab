@@ -108,3 +108,33 @@ def test_profile_risk_pilot_and_legacy_canary_unchanged():
     test_owner_pilot_cap_and_minimum_fee_inclusive()
     test_gains_never_reset_lifetime_losses_and_reserves_count_once()
     test_closed_v1_first_canary_loss_cannot_disappear()
+
+
+def test_every_producer_import_is_digested_or_named_safety_only():
+    """A new value-supplying import of either producer must join the pipeline digest."""
+    import ast
+    files = {name.removesuffix('.py').removesuffix('/__init__').replace('/', '.') for name in E.PIPELINE_FILES}
+    assert all((E.ROOT/name).is_file() for name in E.PIPELINE_FILES)
+    for producer in ('src/live_pilot/hunter_cycle.py', 'tools/alpha/run_alpha_hunter.py'):
+        assert producer in E.PIPELINE_FILES
+        for node in ast.walk(ast.parse((E.ROOT/producer).read_text(encoding='utf-8'))):
+            if isinstance(node, ast.Import):
+                assert not [a.name for a in node.names if a.name.split('.')[0] in ('src', 'tools')]
+            if isinstance(node, ast.ImportFrom) and (node.level or node.module.split('.')[0] in ('src', 'tools')):
+                assert not node.level
+                for alias in node.names:
+                    names = {node.module, f'{node.module}.{alias.name}'}
+                    assert names & (files | E.SAFETY_ONLY_IMPORTS), names
+
+
+def test_accepted_record_shape_is_closed(monkeypatch):
+    record = source_record()
+    good = dict(method_sha256='4'*64, corpus_proof_sha256='b'*64, acceptance_sha256='c'*64, decision_rule_sha256='d'*64,
+                pipeline_sha256='e'*64, min_price='0.1', max_price='0.9', min_shares='1', max_shares='10', valid_until_ns=10**9)
+    monkeypatch.setitem(E.PRODUCTION_METHODS, 'NBA_ESPN_V1', good)
+    assert E.qualify_candidate(record)['production_eligible'] is True
+    for bad in (dict(good, extra=1), {k: v for k, v in good.items() if k != 'pipeline_sha256'}, dict(good, min_price='0'),
+                dict(good, max_price='1'), dict(good, min_shares='0'), dict(good, max_shares='0.5'), dict(good, valid_until_ns=11),
+                dict(good, method_sha256='f'*64), dict(good, min_price=0.1)):
+        monkeypatch.setitem(E.PRODUCTION_METHODS, 'NBA_ESPN_V1', bad)
+        assert E.qualify_candidate(record)['production_eligible'] is False

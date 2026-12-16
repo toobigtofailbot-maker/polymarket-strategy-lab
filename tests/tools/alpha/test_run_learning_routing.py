@@ -1223,3 +1223,168 @@ SKILLS = (
     "image-to-code", "impeccable", "playwright-cli", "redesign-existing-projects", "ui-data-truth-check",
     "vercel-react-best-practices", "web-design-guidelines")
 assert len(SKILLS) == 55 == len(set(SKILLS))
+
+
+# ------------------------------------------------------------------ S10-CAP-INTEGRATED-LIVE-OPS-01 R006: the real cohort lane
+
+
+def _accept(path, studies, reviewer="EXTERNAL_TEST_FIXTURE", decision="ACCEPTED"):
+    """A fixture acceptance: it exercises the path and is never an independent one."""
+    from src.data_layer.analytical_research import prospective_study as PS
+    document = {"schema_id": LR.REAL_ACCEPTANCE_SCHEMA, "reviewer": reviewer, "decision": decision,
+                "study_receipt_sha256": [PS.digest(json.loads((s / "study_receipt.json").read_bytes())) for s in studies]}
+    path.write_text(json.dumps(document), encoding="utf-8")
+    return path, LR.sha_json(document)
+
+
+_REAL: list = []
+
+
+def real_learning(tmp_path_factory, monkeypatch) -> tuple:
+    """One sealed real-lane learning receipt over the shared finished study: (study, folder, result)."""
+    from tests.tools.alpha import test_operational_completion as OC
+    study = OC.completed_study(tmp_path_factory)
+    study.world.patch = monkeypatch
+    monkeypatch.setattr(OC.OPS, "_release", lambda: OC.RELEASE)
+    if not _REAL:
+        base = tmp_path_factory.mktemp("learning").resolve()
+        document, expected = _accept(base / "acceptance.json", [study.dir])
+        _REAL.append((base / "run", CLI.run_real(study.dir, study.settled, document, expected, base / "run")))
+    return study, *_REAL[0]
+
+
+def _refused(*args, **kwargs):
+    with pytest.raises(CLI.STOPS) as stop:
+        CLI.run_real(*args, **kwargs)
+    return str(stop.value)
+
+
+def test_operational_real_learning_cohort(tmp_path_factory, tmp_path, monkeypatch):
+    """Verified study -> settlements derived again -> paired comparison -> PENDING route, exact rollback, no repeated credit."""
+    from tests.tools.alpha import test_hermes_provider_specialists as W14
+    study, run, result = real_learning(tmp_path_factory, monkeypatch)
+    document, expected = _accept(tmp_path / "acceptance.json", [study.dir])
+    assert (result["decision"], result["reasons"], result["evidence_origin"]) == ("PROPOSE_CHALLENGER", [], "CONTROLLED_FIXTURE")
+    receipt = json.loads((run / "receipt.json").read_bytes())
+    core, compared = receipt["core"], receipt["core"]["comparison"]
+    assert compared["counts"] == {"enrolled": 223, "repeated_without_credit": 0, "scored_for_both": 223, "refused": 0, "missing": 0,
+                                  "unresolved": 0, "not_scored": 0, "required": 30}
+    losses = sum(c["yes"] == 0 for c in compared["cases"])  # 0.9 against a market price of 0.59
+    mean = ((223 - losses) * (0.1 ** 2 - 0.41 ** 2) + losses * (0.9 ** 2 - 0.59 ** 2)) / 223
+    assert 0 < losses < 30 and float(compared["paired_brier_difference"]["mean"]) == pytest.approx(mean, abs=1e-9)
+    assert float(compared["paired_brier_difference"]["high"]) < -0.005 and compared["cost_per_event_usd"]["champion"] == "0.000000000000"
+    policies = core["policies"]
+    assert policies["status"] == "PENDING_INDEPENDENT_REVIEW" and core["rollback"] == policies["current"]
+    assert LR.sha_json(core["rollback"]) == policies["proposed"]["prior_policy_sha256"] == policies["current_sha256"]
+    assert core["evidence_ceiling"] == "TECHNICAL_ONLY" and not core["acceptance"]["independent"] and not core["real_improvement_established"]
+    assert CLI.verify_real(run)["settlement_bytes"] == "NOT_SUPPLIED" and CLI.verify_real(run, study.settled)["settlement_bytes"] == "RECHECKED"
+
+    # the same outcomes again earn nothing and keep the champion
+    again = CLI.run_real(study.dir, study.settled, document, expected, tmp_path / "again", prior=[run / "receipt.json"])
+    assert again["decision"] == "KEEP_CHAMPION" and "TOO_FEW_INDEPENDENT_EVENTS" in again["reasons"]
+    assert json.loads((tmp_path / "again" / "receipt.json").read_bytes())["core"]["comparison"]["counts"]["repeated_without_credit"] == 223
+
+    # every missing proof refuses and leaves no receipt
+    foreign = "0" * 64
+    other, other_id = _accept(tmp_path / "other.json", [study.dir], reviewer="SIDE27")
+    rejected, rejected_id = _accept(tmp_path / "rejected.json", [study.dir], decision="REJECTED")
+    for name, args, reason in (
+            ("unbound", (study.dir, study.settled, document, foreign), "ACCEPTANCE_NOT_BOUND"),
+            ("pretended", (study.dir, study.settled, other, other_id), "ACCEPTANCE_REVIEWER_INVALID"),
+            ("rejected", (study.dir, study.settled, rejected, rejected_id), "FORECASTS_NOT_ACCEPTED"),
+            ("no captures", (study.dir, [], document, expected), "SETTLEMENT_CAPTURES_MISSING"),
+            ("one capture less", (study.dir, study.settled[1:], document, expected), "SETTLEMENT_CAPTURES_DIFFER")):
+        assert _refused(*args, tmp_path / name) == reason, name
+        assert not (tmp_path / name / "receipt.json").exists()
+    with monkeypatch.context() as patch:  # the archived bytes settle differently from the journal
+        real = CLI.OPS._settlements  # the study's own copies still settle as journaled; only the caller's captures differ
+        patch.setattr(CLI.OPS, "_settlements", lambda state, found: real(state, found) if all(
+            "evidence" in Path(path).parts for path, _ in found.values()) else [])
+        assert _refused(study.dir, study.settled, document, expected, tmp_path / "other outcome") == "SETTLEMENT_ORIGIN_UNVERIFIED"
+    # a study whose own settlement copy was changed is no longer a verified study, so it cannot teach anything
+    changed = tmp_path / "changed-study"
+    shutil.copytree(study.dir, changed)
+    store = sorted((changed / "evidence" / "settlement").iterdir())[0] / CLI.OPS.STORE
+    store.write_bytes(store.read_bytes()[:-1] + bytes([store.read_bytes()[-1] ^ 1]))
+    assert _refused(changed, study.settled, document, expected, tmp_path / "changed") and not (tmp_path / "changed" / "receipt.json").exists()
+    altered = tmp_path / "altered"
+    shutil.copytree(run, altered)
+    raw = (altered / "receipt.json").read_bytes()
+    (altered / "receipt.json").write_bytes(raw.replace(b'"real_improvement_established":false', b'"real_improvement_established":true'))
+    with pytest.raises(CLI.STOPS):
+        CLI.verify_real(altered)
+
+    # F02: a market that settled under amended resolution terms stays unresolved here too; learning scores only enrolled terms
+    from tests.tools.alpha import test_operational_completion as OC
+    (tmp_path / "terms").mkdir()
+    small = OC.small_study(OC.World(tmp_path / "terms", monkeypatch), 1, trades=1)
+    one = small.found[0]
+    small.world.at(OC.SETTLED_AT.replace(".000000", ""))
+    amended = small.world.capture(one, OC.seams(one, OC.gamma(one, 0, description="Resolves Yes under amended terms."), at=OC.SETTLED_AT))
+    small.world.at(OC.DUE)
+    small.step("release", captures=[amended])
+    small.step("evaluate")
+    settled = OC.OPS._load_study(small.dir)[0]["result"]["settlements"]
+    assert [(o["status"], o["reason"]) for o in settled.values()] == [("UNRESOLVED", "SETTLEMENT_RULE_CHANGED")]
+    taught_document, taught_expected = _accept(tmp_path / "terms.json", [small.dir])
+    taught = CLI.run_real(small.dir, [amended], taught_document, taught_expected, tmp_path / "terms-run")
+    counts = json.loads((tmp_path / "terms-run" / "receipt.json").read_bytes())["core"]["comparison"]["counts"]
+    assert (counts["unresolved"], counts["scored_for_both"], taught["decision"]) == (1, 0, "KEEP_CHAMPION")
+
+    # an A8 reading joins exactly this receipt's worst cases and changes no number
+    W14._need_custody()
+    grounded = W14.grounded_world(tmp_path / "grounded")
+    items = tuple((i["id"], i["text"]) for i in W14.OP.native_items(LR.diagnosis_facts(core, receipt["receipt_id"])))
+    answers = (json.dumps({"notes": []}), json.dumps({"diagnoses": [{"case_ids": [items[1][0]], "cause": "CALIBRATION",
+                                                                     "text": "A high chance was given to an event that failed."}]}))
+    batch, registry, _ = W14.run_batch(grounded, tmp_path / "p4", W14.P4, ((), items), answers)
+    noted = CLI.run_real(study.dir, study.settled, document, expected, tmp_path / "noted", review=batch, review_registry=registry)
+    with_note = json.loads((tmp_path / "noted" / "receipt.json").read_bytes())["core"]
+    diagnosis = with_note.pop("diagnosis")
+    assert noted["decision"] == "PROPOSE_CHALLENGER" and with_note == core
+    assert diagnosis["status"] == "ACCEPTED" and diagnosis["diagnoses"][0]["case_ids"] == [items[1][0]] and not diagnosis["numbers_changed"]
+    assert _refused(study.dir, study.settled, document, expected, tmp_path / "foreign note", prior=[run / "receipt.json"], review=batch,
+                    review_registry=registry) == "DIAGNOSIS_FACTS_MISMATCH"
+
+
+def _cohort(count, p="0.9", market="0.59", cost="0.01", yes=lambda i: int(i % 10 != 0), **over):
+    return {f"event-{i:03d}": {"market": {"market_id": str(i)}, "cutoff": "c", "decision": "TRADE", "p_yes": p, "market_p_yes": market,
+                               "yes": yes(i), "cost_usd": cost, **over} for i in range(1, count + 1)}
+
+
+COHORTS = {
+    "thirty events": (_cohort(30), None, ()),
+    "twenty nine events": (_cohort(29), None, ("TOO_FEW_INDEPENDENT_EVENTS",)),
+    "unknown cost": (_cohort(60, cost=None), None, ("COST_UNKNOWN",)),
+    "unknown champion cost": (_cohort(60), _cohort(60, p="0.5", cost=None), ("COST_UNKNOWN",)),
+    "same forecasts": (_cohort(60), _cohort(60), ("IMPROVEMENT_NOT_ABOVE_MARGIN",)),
+    "just inside the margin": (_cohort(60, p="0.705", yes=lambda i: 1), _cohort(60, p="0.7", yes=lambda i: 1), ("IMPROVEMENT_NOT_ABOVE_MARGIN",)),
+    "just above the margin": (_cohort(60, p="0.71", yes=lambda i: 1), _cohort(60, p="0.7", yes=lambda i: 1), ()),
+    "worse": (_cohort(60, p="0.1"), None, ("IMPROVEMENT_NOT_ABOVE_MARGIN",)),
+    "unresolved": (_cohort(60, yes=lambda i: None), None, ("TOO_FEW_INDEPENDENT_EVENTS",)),
+}
+
+
+@pytest.mark.parametrize("name", COHORTS)
+def test_real_cohort_keeps_the_champion_unless_everything_holds(name):
+    challenger, champion, reasons = COHORTS[name]
+    found = LR.compare(challenger, champion, set())
+    assert tuple(found["reasons"]) == reasons and found["decision"] == ("KEEP_CHAMPION" if reasons else "PROPOSE_CHALLENGER")
+    policies = LR.routed_policies({"method_id": "old", "method_sha256": "1" * 64}, {"method_id": "new", "method_sha256": "2" * 64}, found["decision"])
+    if reasons:
+        assert policies["proposed"] is None and policies["status"] == "NO_CHANGE"
+        with pytest.raises(LR.RoutingStop, match="NOTHING_TO_ROLL_BACK"):
+            LR.rollback_policy(policies)
+    else:
+        assert LR.rollback_policy(policies) == policies["current"]
+        with pytest.raises(LR.RoutingStop, match="ROLLBACK_NOT_RESTORED"):
+            LR.rollback_policy({**policies, "current": {**policies["current"], "method_id": "changed"}})
+
+
+def test_real_cohort_needs_the_same_cases():
+    rows = _cohort(40)
+    for other in (_cohort(39), {g: {**r, "yes": 1 - r["yes"]} for g, r in rows.items()}, _cohort(40, cutoff="later"),
+                  {g: {**r, "market": {"market_id": "9" + r["market"]["market_id"]}} for g, r in rows.items()}):
+        with pytest.raises(LR.RoutingStop, match="COHORT_CASES_DIFFER"):
+            LR.compare(rows, other, set())
+    assert LR.compare(rows, None, {"event-001", "2"})["counts"]["repeated_without_credit"] == 2

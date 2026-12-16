@@ -5,12 +5,17 @@
   qualify   --campaign DIR --protocol FILE [--opportunity DIR] --scratch-dir DIR
   intake    --campaign DIR --specialist DIR --specialist-registry FILE --release SHA [--acceptance FILE --expected-acceptance ID] --scratch-dir DIR
   readiness --learn DIR --qualify DIR [--intake DIR] --scratch-dir DIR
+  research  --campaign DIR --economics DIR --specialist DIR --specialist-registry FILE --release SHA --acceptance FILE
+            --expected-acceptance ID [--market-notes DIR --market-registry FILE] [--relation-notes DIR --relation-registry FILE] --scratch-dir DIR
+  account   --readiness DIR [--research DIR] [--study DIR] [--learning DIR] [--improvement DIR] [--paper DIR] --scratch-dir DIR
   verify    --scratch-dir DIR
 
 One finite, manual, offline pass per command over local copies. ``run`` takes one closed input package, lets the native
 discovery choose the market, and then calls the unmodified native operators: B1-A (A1-A4), B2 (A5/A6), B3 (A7) and the
 B4 coordinator. ``learn`` adds the later outcome (A8) and the engineering proposal (A9). ``qualify`` states the economic
 evidence and its blockers. ``intake`` joins one specialist receipt. ``readiness`` accounts for 36 capabilities and 12 gates.
+``research`` is the real lane: one accepted specialist probability, scored natively and priced by one real economics receipt for
+the same market. ``account`` links the real-lane receipts to the same 36 capabilities and 12 gates without accepting any.
 
 Every scratch is written once and carries its own frozen inputs. A refused or interrupted run leaves no receipt and is
 never resumed or retried here: start a new scratch. ``verify`` only reads: it checks the exact file and directory set and
@@ -517,20 +522,116 @@ def _derive_readiness(scratch: Path) -> dict:
             "qualification": economic["decision"], "full_system_state": IC.decide(ledger, rows["rows"], [])}
 
 
+# ------------------------------------------------------------------ S10-CAP-INTEGRATED-LIVE-OPS-01: the real research lane
+
+NOTES = {"market_notes": "role-output-p1-v1", "relation_notes": "role-output-p3-v1"}
+
+
+def research(campaign, economics, specialist, specialist_registry, release, acceptance, expected_acceptance, scratch_dir, *,
+             market_notes=None, market_registry=None, relation_notes=None, relation_registry=None) -> dict:
+    pairs = {"market_notes": (market_notes, market_registry), "relation_notes": (relation_notes, relation_registry)}
+    IC._require(all((notes is None) == (registry is None) for notes, registry in pairs.values()), "INPUT_PATH_UNUSABLE:notes")
+    sources = {"campaign": campaign, "economics": economics, "specialist": specialist, "specialist_registry.sqlite3": specialist_registry,
+               "acceptance.json": acceptance, **{n: notes for n, (notes, _) in pairs.items()},
+               **{n + "_registry.sqlite3": registry for n, (_, registry) in pairs.items()}}
+
+    def stages(scratch: Path) -> None:
+        _write(scratch / "inputs" / "research.json", {"release": release, "expected_acceptance": expected_acceptance})
+    return _operate("research", scratch_dir, sources, stages)
+
+
+def _derive_research(scratch: Path) -> dict:
+    """Discovery to A7 for one market over one forecast. Every number comes from a native receipt; notes are joined last."""
+    from tools.alpha import run_hermes_provider_specialists as W14B
+    inputs, source = scratch / "inputs", _nested_campaign(scratch)
+    core, asked, stages = source["core"], _json(inputs / "research.json", "RESEARCH_INVALID"), inputs / "campaign" / "stages"
+    IC._require(core["rights"]["corpus_class"] == "LOCAL_REAL_PIT", "RESEARCH_NEEDS_REAL_CLASS_EVIDENCE")
+    economics, economics_id, _ = B3.admitted_binding(inputs / "economics")
+    origin, accepted = economics["evidence_origin"], inputs / "acceptance.json"
+    batch = W14B.read_batch(inputs / "specialist", inputs / "specialist_registry.sqlite3", "role-output-p2-v1", origin)
+    joined = IC.accept_specialist(batch, core, origin=origin, release=asked["release"], acceptance_id=asked["expected_acceptance"],
+                                  acceptance=_json(accepted, "ACCEPTANCE_INVALID") if accepted.exists() else None)
+    handed = IC.forecast_handoff(batch, core, _json(stages / "spine" / "forecast" / "frozen_cases.json", "FORECAST_CASES_INVALID"),
+                                 _core(stages / "spine" / "forecast")["core"], economics)
+    b2 = _core(stages / "evidence" / "case-01")["core"]
+    rel, notes = _core(inputs / "campaign" / "inputs" / "rel")["core"], {}
+    for name, contract in NOTES.items():
+        if not (inputs / name).exists():
+            notes[name] = {"status": "NOT_SUPPLIED"}
+            continue
+        read = W14B.read_batch(inputs / name, inputs / (name + "_registry.sqlite3"), contract, origin)
+        IC._require(read["plan"]["source_commit"] == asked["release"] and read["case"]["question"] == batch["case"]["question"],
+                    "NOTES_NOT_FROM_THIS_CASE")
+        if name == "market_notes":
+            nested = inputs / "campaign" / "inputs"
+            package, grounding = _package(nested), SP.load_grounding(nested / "grounding")
+            rows = IC.triage_rows(_chosen(inputs / "campaign", package, grounding)[0])
+            facts, note = (IC.triage_facts(rows), {}), lambda: IC.market_notes(rows, read)
+        else:
+            universe = SP.load_grounding(inputs / "campaign" / "inputs" / "grounding")["universe"]
+            facts, note = IC.relation_facts(universe, rel, b2["a6_wallet"]), lambda: IC.relation_notes(read, rel, b2["a5_relations"], b2["a6_wallet"])
+        IC._require(list(read["case"]["supplied"].values()) == [W14B.native_items(f) for f in facts], "NOTES_FACTS_MISMATCH")
+        notes[name] = note()
+    return {"schema_id": SCHEMA["research"], "wp_id": IC.LIVE_OPS_WP_ID, "code_identity": code_identity(), "authority": IC.AUTHORITY,
+            "corpus_class": "LOCAL_REAL_PIT", "evidence_origin": origin, "evidence_ceiling": IC.CEILINGS[origin],
+            "campaign_receipt_id": source["receipt_id"], "target": core["discovery"]["target"], "as_of": core["as_of"],
+            "grounding_receipt_id": core["grounding_receipt_id"], "specialist": joined, "forecast": handed,
+            "relations": [{k: s[k] for k in ("model_id", "reason")} for s in b2["a5_relations"]["selected"]],
+            "wallet": {k: b2["a6_wallet"][k] for k in ("status", "reason")},
+            "economics": {"receipt_id": economics_id, **{k: economics[k] for k in (
+                "capture_receipt_id", "verdict", "reasons", "net_edge_per_share_by_adverse", "wp173_binding_id")}},
+            "notes": notes, "decision": "ADVISORY_RESEARCH_ONLY", "tradable": False}
+
+
+def account(readiness_dir, scratch_dir, **receipts) -> dict:
+    return _operate("account", scratch_dir, {"readiness": readiness_dir, **receipts}, lambda scratch: None)
+
+
+def _derive_account(scratch: Path) -> dict:
+    """Each supplied receipt passes its own cold verifier first; only its kind, id and origin reach the accounting."""
+    inputs, OPS, studied, linked = scratch / "inputs", A9.OPS, None, {}
+    _ok(verify(inputs / "readiness", kind="readiness"), "VERIFIED")
+    sealed, found = _core(inputs / "readiness"), []
+
+    def link(kind: str, receipt_id: str, origin: str) -> None:
+        found.append({"kind": kind, "receipt_id": receipt_id, "evidence_origin": origin})
+    if (inputs / "research").exists():
+        _ok(verify(inputs / "research", kind="research"), "VERIFIED")
+        receipt = _core(inputs / "research")
+        link("RESEARCH", receipt["receipt_id"], receipt["core"]["evidence_origin"])
+        link("ECONOMICS", receipt["core"]["economics"]["receipt_id"], receipt["core"]["evidence_origin"])
+    if (inputs / "study").exists():
+        _ok(OPS.verify_study(inputs / "study"), "VERIFIED")
+        final = _json(inputs / "study" / "study_receipt.json", "NESTED_RECEIPT_UNREADABLE")
+        studied = IC.sha_json(final)
+        link("STUDY", "study:sha256:" + final["journal_head_sha256"], final["evidence_origin"])
+    for name, checked in (("learning", B5A.verify_real), ("improvement", A9.verify_real), ("paper", OPS.verify)):
+        if (inputs / name).exists():
+            IC._require(_ok(checked(inputs / name), "VERIFIED").get("kind", name) in (name, "cycle"), "RECEIPT_KIND_INVALID")
+            receipt = linked[name] = _core(inputs / name)
+            link(name.upper(), receipt["receipt_id"], receipt["core"]["evidence_origin"])
+    IC.one_chain(studied, linked.get("learning"), linked.get("improvement"))
+    return {"schema_id": SCHEMA["account"], "wp_id": IC.LIVE_OPS_WP_ID, "code_identity": code_identity(), "authority": IC.AUTHORITY,
+            "readiness_receipt_id": sealed["receipt_id"], "receipts": found, **IC.account(_matrix(), sealed["core"], found)}
+
+
 # ------------------------------------------------------------------ operator
 
-KINDS = ("campaign", "learning", "qualification", "intake", "readiness")
+KINDS = ("campaign", "learning", "qualification", "intake", "readiness", "research", "account")
 SCHEMA = {kind: "integrated-research-" + kind + "-receipt-v1" for kind in KINDS}
 PREFIX = {kind: "integrated" + kind + ":sha256:" for kind in KINDS}
 DERIVE = {"campaign": _derive_campaign, "learning": _derive_learning, "qualification": _derive_qualification,
-          "intake": _derive_intake, "readiness": _derive_readiness}
+          "intake": _derive_intake, "readiness": _derive_readiness, "research": _derive_research, "account": _derive_account}
 SUMMARY = {
     "campaign": lambda c: {"target_market_id": c["discovery"]["target"]["market_id"], "denominators": c["discovery"]["denominators"],
                            "specialist": c["specialist"]},
     "learning": lambda c: {"cycles": len(c["cycles"]), "routing_outcome": c["routing_outcome"], "proposal_status": c["a9"]["status"]},
     "qualification": lambda c: {"decision": c["economics"]["decision"], "blockers": c["economics"]["blockers"]},
     "intake": lambda c: {"independent_acceptance": c["specialist"]["independent_acceptance"], "grade": c["specialist"]["grade"]},
-    "readiness": lambda c: {"full_system_state": c["full_system_state"], "change_counts": c["capabilities"]["change_counts"]}}
+    "readiness": lambda c: {"full_system_state": c["full_system_state"], "change_counts": c["capabilities"]["change_counts"]},
+    "research": lambda c: {"evidence_origin": c["evidence_origin"], "acceptance": c["specialist"]["forecast_acceptance"],
+                           "economics_verdict": c["economics"]["verdict"]},
+    "account": lambda c: {k: c[k] for k in ("full_system_state", "evidence_origin", "real_evidence", "accepted")}}
 
 
 def run_safe(args) -> dict:
@@ -547,6 +648,12 @@ def run_safe(args) -> dict:
                           args.expected_acceptance, args.scratch_dir)
         if args.command == "readiness":
             return readiness(args.learn, args.qualify, args.intake, args.scratch_dir)
+        if args.command == "research":
+            return research(args.campaign, args.economics, args.specialist, args.specialist_registry, args.release, args.acceptance,
+                            args.expected_acceptance, args.scratch_dir, market_notes=args.market_notes, market_registry=args.market_registry,
+                            relation_notes=args.relation_notes, relation_registry=args.relation_registry)
+        if args.command == "account":
+            return account(args.readiness, args.scratch_dir, **{k: getattr(args, k) for k in COMMANDS["account"][1]})
         return verify(args.scratch_dir)
     except STOPS as stop:
         return {"status": "STOPPED", "reason_code": str(stop)}
@@ -562,6 +669,9 @@ COMMANDS = {"run": (("inputs", "pin-root"), ()),
             "qualify": (("campaign", "protocol"), ("opportunity",)),
             "intake": (("campaign", "specialist", "specialist-registry"), ("acceptance",)),
             "readiness": (("learn", "qualify"), ("intake",)),
+            "research": (("campaign", "economics", "specialist", "specialist-registry", "acceptance"),
+                         ("market-notes", "market-registry", "relation-notes", "relation-registry")),
+            "account": (("readiness",), ("research", "study", "learning", "improvement", "paper")),
             "verify": ((), ())}
 
 
@@ -576,9 +686,9 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--" + flag, type=Path, default=None)
         if name == "learn":
             command.add_argument("--expected-review", required=True, action="append")
-        if name == "intake":
+        if name in ("intake", "research"):
             command.add_argument("--release", required=True)
-            command.add_argument("--expected-acceptance", default=None)
+            command.add_argument("--expected-acceptance", required=name == "research", default=None)
     result = run_safe(parser.parse_args(argv))
     print(json.dumps(result, sort_keys=True))
     return 0 if result["status"] in OK_STATUSES else 1

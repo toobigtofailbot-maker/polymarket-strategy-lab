@@ -21,6 +21,7 @@ import re
 
 from src.data_layer.analytical_research import learning_routing as LR
 from src.data_layer.analytical_research import nine_role_coordination as NR
+from src.data_layer.analytical_research import prospective_study as PS
 from src.data_layer.analytical_research import source_grounding as SG
 
 WP_ID = "S10-CAP-BOT-IMPROVEMENT-01"
@@ -31,6 +32,10 @@ INTENT_SCHEMA = "a9-bot-improvement-intent-v1"
 QUARANTINE_SCHEMA = "a9-bot-improvement-quarantine-v1"
 RECEIPT_SCHEMA = "a9-bot-improvement-receipt-v1"
 PROPOSAL_SCHEMA = "a9-bot-improvement-proposal-v1"
+REAL_PROPOSAL_SCHEMA = "s10-improvement-proposal-v1"
+REAL_INTAKE_SCHEMA = "s10-improvement-intake-v1"
+REAL_SCHEMA = "s10-improvement-receipt-v1"
+OPERATIONS_SCHEMA = "s10-operations-section-v1"
 NONPROPOSAL_SCHEMA = "a9-bot-improvement-nonproposal-v1"
 INTAKE_SCHEMA = "a9-bot-improvement-intake-v1"
 VERDICT_SCHEMA = "side27-a9-fixture-verdict-v1"
@@ -753,7 +758,7 @@ def build_proposal(release_head: str, a9: dict, a8: dict, triaged: dict, evaluat
 
 
 def proposal_identity(proposal: dict) -> str:
-    key = "proposal_id" if proposal.get("schema_id") == PROPOSAL_SCHEMA else "nonproposal_id"
+    key = "proposal_id" if proposal.get("schema_id") in (PROPOSAL_SCHEMA, REAL_PROPOSAL_SCHEMA) else "nonproposal_id"
     kind = "proposal" if key == "proposal_id" else "nonproposal"
     body = {k: v for k, v in proposal.items() if k != key}
     _require(proposal.get(key) == ident(kind, body), "PROPOSAL_ID_MISMATCH")
@@ -765,7 +770,8 @@ def build_intake(a9_receipt_id: str, proposal: dict) -> dict:
     pid = proposal_identity(proposal)
     decision = proposal.get("candidate_decision")
     refs = sorted({k for f in proposal.get("findings", []) for k in f["evidence_item_keys"]})
-    body = {"schema_id": INTAKE_SCHEMA, "wp_id": WP_ID, "a9_receipt_id": a9_receipt_id, "proposal_id": pid,
+    schema = REAL_INTAKE_SCHEMA if proposal["schema_id"] == REAL_PROPOSAL_SCHEMA else INTAKE_SCHEMA
+    body = {"schema_id": schema, "wp_id": proposal["wp_id"], "a9_receipt_id": a9_receipt_id, "proposal_id": pid,
             "release_head_sha": proposal["release_head_sha"],
             "proposal_kind": "PROPOSAL" if decision else "NONPROPOSAL", "candidate_decision": decision,
             "evidence_item_keys": refs, "status": REVIEW_STATUS, "reviewer": None, "authorizes": "NOTHING",
@@ -1037,7 +1043,8 @@ def b4_cases(b4_receipt: dict, overlays: dict) -> list:
 
 
 def build_projection(*, release_head: str, b4_receipts: list, b5a: dict | None, a9_receipt: dict | None,
-                     intake: dict | None, inspections: list, evidence_as_of: str | None) -> dict:
+                     intake: dict | None, inspections: list, evidence_as_of: str | None,
+                     operations: dict | None = None) -> dict:
     """The closed immutable operations projection: ids, closed codes and counts only (no raw text, paths or
     secrets); recorded offline verification, never live host/provider currentness or author authentication."""
     _require(1 <= len(b4_receipts) <= MAX_B4 and len(inspections) <= MAX_INSPECTIONS, "PROJECTION_INPUTS_INVALID")
@@ -1095,5 +1102,84 @@ def build_projection(*, release_head: str, b4_receipts: list, b5a: dict | None, 
                                  "engineered_vs_operational": "ENGINEERED_OFFLINE_NOT_OPERATIONAL"},
             "authority": {"read_only": True, "economic": "NONE", "execution": "NONE", "provider": "NONE",
                           "alpha": "NONE", "approval": "NONE"}}
+    if operations is not None:  # absent: exactly the historical projection
+        body["operations"] = operations
     body = json.loads(SG.canonical_bytes(body))
     return dict(body, projection_id=ident("projection", body))
+
+
+# ------------------------------------------------------------------ S10-CAP-INTEGRATED-LIVE-OPS-01 C9: the real improvement lane
+
+
+def improvement_facts(items: list, learning: dict) -> dict:
+    """What an improvement reader may see: closed engineering outcomes and the learning verdict. Nothing failed, nothing to ask."""
+    logs = {i["item_key"]: i["facts"]["outcome"] + " " + (",".join(i["facts"]["stop_codes"]) or "no stop code") + " at "
+            + ("the release" if i["at_release"] else "an earlier head") for i in items if i["kind"] == "VALIDATION_LOG"}
+    if not any(text.startswith("FAILED") for text in logs.values()):
+        return {}
+    return {**logs, "learning": f"{learning['decision']} {','.join(learning['reasons']) or 'no blocker'}"}
+
+
+def learning_return(receipt: dict) -> dict:
+    """The closed C8 facts an improvement proposal may lean on. They are a scientific result, never an engineering policy."""
+    core = receipt["core"]
+    _require(core["schema_id"] == LR.REAL_SCHEMA and receipt["receipt_id"] == LR.finalize_real(core)["receipt_id"], "LEARNING_RECEIPT_INVALID")
+    compared = core["comparison"]
+    return {"learning_receipt_id": receipt["receipt_id"], "evidence_origin": core["evidence_origin"], "decision": compared["decision"],
+            "reasons": compared["reasons"], "counts": compared["counts"], "cost_per_event_usd": compared["cost_per_event_usd"],
+            "policy_sha256": core["policies"]["current_sha256"], "rollback_policy_sha256": core["rollback"] and sha_json(core["rollback"])}
+
+
+def build_real_proposal(release_head: str, learning: dict, triaged: dict, evaluation_plan_id: str, roles: list | None) -> dict:
+    """One proposal or one explicit no-change, always pending independent review.
+
+    Native triage alone selects the finding. A model finding is attached only where it cites that finding's own evidence, and
+    the challenger can only take the proposal away."""
+    top = triaged["findings"][0] if triaged["findings"] else None
+    blockers, note = [] if top else ["NO_GROUNDED_CANDIDATE"], None
+    if roles is not None:
+        finding, review = (r["output"] if r["status"] == "ACCEPTED" else None for r in roles)
+        note = {"finding": finding, "grounded_in_selected_finding": bool(top and finding and set(finding["evidence_ids"])
+                                                                         & set(top["evidence_item_keys"])),
+                "challenge": review, "refusals": [r["reason"] for r in roles if r["status"] != "ACCEPTED"]}
+        if review is None:
+            blockers.append("INDEPENDENT_CHALLENGE_MISSING")
+        elif review["verdict"] != "NO_OBJECTION":
+            blockers.append("INDEPENDENT_CHALLENGE_" + review["verdict"])
+    body = {"schema_id": REAL_PROPOSAL_SCHEMA, "wp_id": PS.WP_ID, "version": VERSION, "release_head_sha": release_head,
+            "evidence_origin": learning["evidence_origin"], "evidence_ceiling": PS.CEILING[learning["evidence_origin"]],
+            "learning_receipt_id": learning["learning_receipt_id"], "lane_outcomes": {k: v["outcome"] for k, v in triaged["lanes"].items()},
+            "evaluation_plan_id": evaluation_plan_id, "outcome": "NO_CHANGE" if blockers else "PROPOSAL", "blockers": blockers,
+            "candidate_decision": None if blockers else {k: top[k] for k in ("finding_id", "kind", "lane")},
+            "findings": triaged["findings"], "model_note": note, "status": REVIEW_STATUS, "independent_review_required": True,
+            "authorizes": "NOTHING", "applies_changes": False}
+    return dict(body, proposal_id=ident("proposal", body))
+
+
+def build_real(*, code_identity: str, learning: dict, items: list, triaged: dict, plan: dict, proposal: dict, inputs: dict,
+               role_receipt_id: str | None) -> dict:
+    return {"schema_id": REAL_SCHEMA, "wp_id": PS.WP_ID, "evidence_class": "LOCAL_REAL_PIT", "evidence_origin": learning["evidence_origin"],
+            "evidence_ceiling": proposal["evidence_ceiling"], "code_identity": code_identity, "learning": learning,
+            "engineering": [{k: i[k] for k in ("item_key", "kind", "head_sha", "origin", "environment", "raw_sha256", "facts")} for i in items],
+            "triage": triaged, "evaluation_plan": plan, "proposal": proposal, "role_receipt_id": role_receipt_id, "inputs": inputs,
+            "authority": AUTHORITY, "claims": CLAIMS}
+
+
+def finalize_real(core: dict) -> dict:
+    core = json.loads(SG.canonical_bytes(core))
+    return {"schema_id": REAL_SCHEMA, "receipt_id": f"{REAL_SCHEMA}:sha256:{sha_json(core)}", "core": core}
+
+
+def operations_section(*, generated_at: str, receipts: list, improvement: dict, paper: dict | None, kill_state: str) -> dict:
+    """What an operator needs beside the recorded cases: which receipts, from when, in which mode, at what cost, and what blocks."""
+    learning = improvement["learning"]
+    blockers = {*learning["reasons"], *improvement["proposal"]["blockers"], "INTEGRATION_INCOMPLETE"}
+    if paper is not None:
+        blockers |= set(paper["live_preflight"]["reason_codes"])
+    if kill_state != "CLEAR":
+        blockers.add("KILL_SWITCH_" + kill_state)
+    return {"schema_id": OPERATIONS_SCHEMA, "generated_at": generated_at, "mode": "OFFLINE" if paper is None else "PAPER",
+            "evidence_origin": improvement["evidence_origin"], "evidence_ceiling": improvement["evidence_ceiling"],
+            "receipts": sorted(receipts, key=lambda r: (r["kind"], r["receipt_id"])),
+            "cost_per_event_usd": learning["cost_per_event_usd"]["challenger"], "blockers": sorted(blockers), "kill_state": kill_state,
+            "live_orders": 0, "capital_usd": 0}

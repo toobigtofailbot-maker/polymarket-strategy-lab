@@ -137,3 +137,161 @@ operator refuses approvals, so its state is always `INTEGRATION_INCOMPLETE`.
 - Receipts bind the code identity, so an old receipt verifies only on the release that made it. Stage times are measured
   once and are not recomputed.
 - Rollback: revert the pull request. Do not reset any native journal or registry.
+
+## 9. Real lanes of S10-CAP-INTEGRATED-LIVE-OPS-01
+
+Sections 1 to 8 describe the synthetic lanes. They are unchanged, and their receipts stay byte-identical. This section
+describes the real lanes next to them. They are software only: no real capture, specialist run, study, paper order or
+live order has been made. The order hand-off is in `docs/autonomous_live_pilot_contract.md`.
+
+### 9.1 Evidence origin
+
+Each real receipt has class `LOCAL_REAL_PIT` and one `evidence_origin`.
+
+| Origin | How it is decided | Highest claim |
+|---|---|---|
+| `CONTROLLED_FIXTURE` | the code path used injected transports | `TECHNICAL_ONLY` |
+| `RECORDED_CAPTURE` | a matching receipt of an approved native capture | `CONSISTENT_AS_RECORDED` |
+
+The origin passes to every child receipt. Mixed origins refuse. A digest shows which bytes were used, not who approved
+them. Independent acceptance is always an external document.
+
+### 9.2 Commands
+
+All commands are finite and run in the foreground. Each writes to a new folder and is write-once. `verify` commands read
+the sealed inputs and compute the receipt again.
+
+| Step | Command | Result |
+|---|---|---|
+| Capture | `run_operational_completion.py capture --plan --approval --scratch-dir [--allow-network]` | one bounded public capture |
+| Economics | `run_execution_economics_spine.py run-real` | native WP172 and WP173 result for one market |
+| Study | `run_operational_completion.py study --step STEP --study-dir DIR` | one step in a write-once journal |
+| Specialists | `run_hermes_provider_specialists.py plan-real`, `run-real`, `verify-real` | one role pair under one contract |
+| Research | `run_integrated_research_campaign.py research` | one accepted probability through scoring and economics |
+| Learning | `run_learning_routing.py run-real` | champion against challenger on the same cases |
+| Improvement | `run_bot_improvement.py run-real`, then `intake-real` | one pending proposal or a no-change result |
+| Paper | `run_operational_completion.py cycle --economics --limits --scratch-dir` | one paper replay, then the native preflight |
+| Accounting | `run_integrated_research_campaign.py account` | 36 capabilities and 12 gates with linked receipts |
+
+### 9.3 Capture approval
+
+A capture needs a plan, a separate approval record, the record digest typed at an interactive terminal, and
+`--allow-network`. The record lies outside the repository, the plan folder and the scratch folder. The command never
+writes a record. Every shared value must match, and the clock, hosts and cumulative budget must pass. Then one durable
+marker reserves the full limits. A plan or a record works once, also after a crash.
+
+- The approved state root holds the markers. Moving or deleting it is the operator's act and cannot be detected here.
+- One record covers one native run of at most 86,400 seconds. The native limit of 1,000 requests is reached after
+  roughly 30 to 45 minutes at the native polling rate, so a long study needs many approved runs.
+- One capture run covers one market. A cost limit of 0 means that no paid source may be used.
+- A run can end with the native status `FAILED`. The receipt records it. Continuity is proven separately from the data.
+
+### 9.4 Settlement
+
+A winner comes only from archived raw bytes: one `market_resolved` message with one winning asset of this condition, or
+a closed, resolved market page with one full payout. The native runtime does not fetch closed markets, so the capture
+command requests the page for its own market. A conflict, a missing payout or a time that is not after the forecast
+gives `UNRESOLVED` or a refusal.
+
+### 9.5 Specialist contracts
+
+Five closed contracts exist, one per role pair: P1 scout and researcher, P2 forecaster and falsifier, P3 relations and
+wallet, P4 execution and learning, P5 improvement and its reviewer. Each batch is two isolated children with one request
+each and needs its own grant. Role input has at most 16 items.
+
+Specialist text is joined after the native numbers and never changes them. Only the P2 probability is scored, and only
+in the real lane, after acceptance. Under `CONTROLLED_FIXTURE` a marked fixture acceptance exercises the same path. It is
+reported as `FIXTURE_ACCEPTANCE_NOT_INDEPENDENT`.
+
+The research step requires the same release, market, rule, cutoff and grounding for the specialist receipt. The
+economics receipt must name that specialist receipt, its method digest, its probability and the same cutoff, and be at
+most 86,400 seconds younger than the cutoff. That age limit is this package's own stricter choice. A5 keeps its native
+abstention `REAL_RULE_CONFIRMATION_ABSENT` for related markets. A6 and A7 continue and record it.
+
+### 9.6 Prospective study
+
+The order is fixed: freeze, enrol, forecast, execution, close, release, evaluate. The journal is hash-chained. The WP170
+registry gives the first holdout look, and a second look is refused. An interrupted evaluation continues with the same
+inputs and never selects again.
+
+The frozen protocol carries two objects as bytes, and their digests are computed from those bytes, never copied:
+
+- **Discovery policy** (`s10-study-discovery-policy-v1`): a finite, sorted list of candidate market ids and the one
+  selection the operator implements, one market per event group, lowest market id first. A capture of a market outside
+  this list stops the enrolment (`STUDY_CAPTURE_OUTSIDE_POLICY`).
+- **Decision rule** (`s10-study-decision-rule-v1`): buy the side the forecast prices at least `min_edge` above the
+  decision-time book, at its chance minus `min_edge` rounded down to `tick`, for the protocol's shares. A smaller edge,
+  a missing book price or a limit outside the size rule is a refusal with its reason.
+
+Every entry is bound to the receipt that produced it, never to typed values:
+
+- **Enrol** takes completed captures only. The event group, the Yes token, the question, the rule and the horizon come
+  from the archived Gamma row at or before the enrolment. A market that cannot join is refused with its reason, and both
+  the enrolled and the refused markets stay in the denominator. One market per event group. The enrolment records two
+  identities of the resolution terms: `rule_sha256` over question, rule text and resolution source, and
+  `rule_text_sha256`, the sha256 of the rule text bytes, which is how the native grounding names a rule
+  (`rule_content_sha256`). A page without rule text is refused (`RULE_TEXT_MISSING`). Each policy market ends enrolled,
+  refused, or not reached because the target was full; any other market is undisposed and blocks qualification
+  (`SELECTION_UNIVERSE_NOT_DISPOSED`). Lowest market id first holds across the whole journal: the disposed markets are
+  always a prefix of the ordered universe, and each enrolment disposes of exactly the next markets, each once. A skipped
+  lower id, a higher id first, or a second capture of a disposed market stops the step (`STUDY_SELECTION_OUT_OF_ORDER`);
+  a capture failure names no market and disposes of none. After a full target only the unvisited suffix is not reached.
+- **Forecast** has two producers. `--research DIR` takes one cold-verified research receipt: the accepted P2 hand-off,
+  its method and pipeline digests, market, question, cutoff and the native B3 receipt it priced. A typed file is kept as
+  `DECLARED` and can never qualify. The Hunter pilot seals no per-decision forecast receipt, so it is not a producer yet.
+  For a research forecast the study derives the decision itself from the verified probability and the B3 book price
+  under the frozen rule. The B3 receipt must have priced exactly that side, limit and size, or the forecast is refused
+  (`STUDY_DECISION_RULE_MISMATCH`); a rule refusal is committed as `REFUSED` with its cost and stays in the denominator.
+  The specialist's grounded rule must equal the enrolled rule text, and the Gamma row that B3 read at decision time must
+  state the enrolled terms (`STUDY_RULE_MISMATCH`).
+- **Execution** must be the native B3 receipt of that same producer and source, with the same token, orientation,
+  probability, cutoff, cost and the market baseline that B3 reads from the decision-time book. Equal numbers from
+  another receipt are refused.
+- **Settlement** counts only rows received at or before the due time. A later row leaves the event unresolved
+  (`SETTLEMENT_RECEIVED_AFTER_DUE`); unresolved is never scored as zero for the forecast. Every archived Gamma page of
+  the market must still state the enrolled terms: a changed rule gives `SETTLEMENT_RULE_CHANGED`, a page without rule
+  text, or no archived page at all, `SETTLEMENT_RULE_UNPROVEN`.
+
+The study keeps a copy of every receipt it used under `evidence/`, named by digest. `verify` needs only that folder: it
+derives every entry again from those bytes and refuses a missing, changed, extra or foreign copy. A fixture origin, a
+`DECLARED` producer or a forecast without independent acceptance is a qualification blocker: the result is still
+reported, but no proposal is written.
+
+The measure is `net_usdc_per_intended_share`:
+
+`R_i = (payout of filled shares - principal - fee - adverse * filled shares - cost_i) / Q`
+
+- Every enrolled event counts. A refusal or no-fill still pays its cost. A filled, unresolved event has payout zero.
+- The decision uses the lower of two one-sided 95% bounds, with adverse slippage of 0.01 and 0.03. It must reach 0.01.
+- The sample size is fixed before the holdout opens and is at least 200. The worked examples are tests.
+- A pass also needs 90% of events scored, a Brier score no worse than the market on the same events, depth for Q in 90%
+  of intended trades, and every fee and cost known. Otherwise the result is `NOT_QUALIFIED` or `INCONCLUSIVE`.
+- A pass with no qualification blocker writes one proposal with status PENDING. It adds no edge and accepts nothing.
+
+### 9.7 Learning and improvement
+
+Routing needs at least 30 independent event groups scored for both methods, a known cost, and a lower bound above the
+frozen margin. If not, the champion stays. The champion is the market price or a second study of the same cases. A
+proposal records how to return to the exact previous policy. Repeated events and packets earn no sample credit. If an
+operator omits an earlier receipt from `--prior`, the command cannot know that.
+
+Improvement reads a sealed learning receipt and an engineering packet and writes one proposal or one no-change result,
+always pending independent review. It never edits code, policy or deployment.
+
+### 9.8 Paper and preflight
+
+`cycle` accepts only an admitted WP173 binding. It uses the native paper engine on its own new journal and stops at the
+first failure. The live preflight needs a provider choice that exists only in memory, so on the command line it records
+the native `BLOCKED` result. This module has no client and no order call.
+
+### 9.9 Accounting
+
+`account` first runs the native verifier of every supplied receipt. Then it links only kind, id and origin. Each
+capability and gate keeps five separate answers: historical grade, offline result, real-evidence grade, Side27
+disposition or acceptance, and owner acceptance. Only a recorded capture can fill the real-evidence grade, and only for
+the rows that it is linked to. The command accepts nothing and always reports `INTEGRATION_INCOMPLETE`.
+
+The cockpit projection file has an `operations` section: receipt ids and times, mode, cost, blockers and the kill
+switch. An unobserved time or switch is shown as unknown. The cockpit loader reads no
+clock: it passes on the recorded time and the fixed label that the projection is not a fresh check. The current cockpit
+page does not show this section yet.

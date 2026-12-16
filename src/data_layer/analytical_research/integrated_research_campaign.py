@@ -11,9 +11,11 @@ from __future__ import annotations
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 import hashlib
+import itertools
 import json
 import re
 
+from src.data_layer.analytical_research import forecast_evaluation as FE
 from src.data_layer.analytical_research import nine_role_coordination as NR
 from src.data_layer.analytical_research import public_market_contract_parity as PMC
 from src.data_layer.analytical_research import source_forecast_spine as SP
@@ -541,3 +543,187 @@ def decide(ledger: dict, rows: list, approvals: list) -> str:
     _require(len(rows) == 36 and all(r["owner_disposition"] == "PENDING" and r["operational_status"] == "NOT_OPERATIONALLY_ACCEPTED"
                                      for r in rows), "OWNER_DISPOSITION_NOT_EXECUTOR_OWNED")
     return "INTEGRATION_INCOMPLETE"
+
+
+# ------------------------------------------------------------------ S10-CAP-INTEGRATED-LIVE-OPS-01: the accepted research hand-off
+
+LIVE_OPS_WP_ID = "S10-CAP-INTEGRATED-LIVE-OPS-01"
+FIXTURE_ACCEPTANCE_SCHEMA = "s10-fixture-specialist-acceptance-v1"
+CEILINGS = {"CONTROLLED_FIXTURE": "TECHNICAL_ONLY", "RECORDED_CAPTURE": "CONSISTENT_AS_RECORDED"}
+SPECIALIST_METHOD = "SPECIALIST_P2_PROBABILITY"
+MAX_FORECAST_AGE_SECONDS = 86_400  # an accepted forecast is only usable on the day of its source cutoff
+RELATION_OF = {"IMPLIES": "IMPLICATION", "EXCLUDES": "EXCLUSIVITY"}  # no native model proves EQUIVALENT
+
+
+def accept_specialist(batch: dict, campaign: dict, *, origin: str, release: str, acceptance: object, acceptance_id: object) -> dict:
+    """The native binding checks plus one acceptance. A recorded run needs the independent document. A fixture has its own
+    document, which is never counted as independent acceptance."""
+    _require(origin in CEILINGS, "EVIDENCE_ORIGIN_INVALID")
+    real = origin == "RECORDED_CAPTURE"
+    joined = join_specialist(batch["checked"], {"receipt_id": batch["receipt_id"], "core": batch["core"]}, batch["case"], batch["plan"],
+                             campaign, real=real, release=release, acceptance=acceptance if real else None,
+                             acceptance_id=acceptance_id if real else None)
+    _require(acceptance is not None, "SPECIALIST_NOT_ACCEPTED")
+    if real:
+        _require(joined["independent_acceptance"] == "INDEPENDENTLY_ACCEPTED_AS_RECORDED", "SPECIALIST_NOT_ACCEPTED")
+        return dict(joined, forecast_acceptance=joined["independent_acceptance"])
+    _require(acceptance == {"schema_id": FIXTURE_ACCEPTANCE_SCHEMA, "receipt_id": batch["receipt_id"], "reviewer": "FIXTURE_ONLY",
+                            "decision": "ACCEPTED", "rubric_commitment": joined["rubric_commitment"]}
+             and acceptance_id == sha_json(acceptance), "FIXTURE_ACCEPTANCE_INVALID")
+    return dict(joined, forecast_acceptance="FIXTURE_ACCEPTANCE_NOT_INDEPENDENT")
+
+
+def specialist_method(batch: dict) -> str:
+    """The digest that names this forecast producer: its contract, policy, provider route and worker code."""
+    return sha_json({"method": SPECIALIST_METHOD, "contract": batch["case"]["contract"],
+                     **{k: batch["plan"][k] for k in ("policy_id", "route", "worker_sha256")}})
+
+
+def forecast_handoff(batch: dict, campaign: dict, cases: dict, forecast_core: dict, economics: dict) -> dict:
+    """The accepted probability as one named candidate in the native scorer, and the proof that A7 priced exactly this forecast."""
+    maker, falsifier = batch["roles"]
+    _require(maker["status"] == "ACCEPTED" and batch["cooperation"]["outcome"] == "CITATIONS_VERIFIED_REVIEW_REQUIRED",
+             "SPECIALIST_FORECAST_REFUSED")
+    given, target, market = economics["forecast"], campaign["discovery"]["target"], economics["market"]
+    _require((market["market_id"], market["condition_id"], sorted(market["token_ids"])) == (
+        target["market_id"].rsplit(":", 1)[-1], target["condition_id"], sorted(t.rsplit(":", 1)[-1] for t in target["token_ids"])),
+        "ECONOMICS_MARKET_MISMATCH")
+    p_yes, method = maker["output"]["p_yes"], specialist_method(batch)
+    _require((given["source_receipt_id"], given["p_yes"], given["method_sha256"], given["cutoff"]) == (
+        batch["receipt_id"], p_yes, method, campaign["as_of"]), "ECONOMICS_FORECAST_MISMATCH")
+    age = (_time(economics["decision"]["decided_at"]) - _time(campaign["as_of"])).total_seconds()
+    _require(0 <= age <= MAX_FORECAST_AGE_SECONDS, "SPECIALIST_FORECAST_STALE")
+    case_id, native = campaign["forecast"]["case_id"], forecast_core["forecasts"]
+    _require(case_id in native, "FORECAST_CASE_MISSING")
+    scored = FE.score_diagnostic_candidate(
+        {c["case_id"]: c for c in cases["targets"]}, forecast_core["targets"], native,
+        {"method_id": SPECIALIST_METHOD, "lineage": "EXOGENOUS", "p_yes": {c: p_yes if c == case_id else None for c in native}},
+        cases["corpus_class"], cases["scoring_cutoff"])
+    return {"case_id": case_id, "method_id": SPECIALIST_METHOD, "method_sha256": method, "p_yes": p_yes,
+            "bounds": [maker["output"]["p_low"], maker["output"]["p_high"]], "age_seconds": int(age),
+            "native_p_yes": {m: row["p_yes"] for m, row in sorted(native[case_id]["methods"].items())},
+            "falsifier": {"status": falsifier["status"], "reason": falsifier["reason"],
+                          "p_yes": falsifier["output"] and falsifier["output"]["p_yes"]},
+            "score": {k: scored[k] for k in ("scorer", "denominators", "methods", "lift_status")}}
+
+
+def triage_rows(found: dict) -> list:
+    """The native queue as (market, lane, priority), in native order."""
+    order = [t for lane in LANES for t in getattr(found["queue"], lane)]
+    return [{"market_id": d.market_id, "lane": d.selected_lane, "priority_class": d.priority_class}
+            for d in (found["by_triage"][t] for t in order)]
+
+
+def triage_facts(rows: list) -> dict:
+    return {r["market_id"].rsplit(":", 1)[-1]: f"lane {r['lane']} priority {r['priority_class']} native rank {n}"
+            for n, r in enumerate(rows[:16], 1)}  # 16 is the role input limit
+
+
+def market_notes(rows: list, batch: dict) -> dict:
+    """P1: the ranking may only order markets that the native queue left tied; claims go to the citation ledger. Advisory."""
+    scout, reader = batch["roles"]
+    order = [r["market_id"] for r in rows]
+    if scout["status"] == "ACCEPTED":
+        place = {m: n for n, m in enumerate(scout["output"]["ranking"])}
+        order = [r["market_id"] for _, tied in itertools.groupby(rows, key=lambda r: (r["lane"], r["priority_class"]))
+                 for r in sorted(tied, key=lambda r: place.get(r["market_id"].rsplit(":", 1)[-1], len(place)))]
+    native = [r["market_id"] for r in rows]
+    return {"role_receipt_id": batch["receipt_id"], "scout": {"status": scout["status"], "reason": scout["reason"]},
+            "native_order": native, "order_for_attention": order, "moved": sum(a != b for a, b in zip(native, order)),
+            "researcher": {"status": reader["status"], "reason": reader["reason"]},
+            "claims": reader["output"]["claims"] if reader["output"] else [],
+            "contradictions": reader["output"]["contradictions"] if reader["output"] else [],
+            "target_changed": False, "advisory_only": True}
+
+
+def relation_facts(universe, rel_core: dict, wallet: dict) -> tuple:
+    """What P3 may see: the questions of markets that the native relation run covers, and the admitted wallet facts."""
+    covered = {m for r in rel_core["results"] for m in r["market_ids"]}
+    questions = {m.market_id.rsplit(":", 1)[-1]: m.question_text and m.question_text[:300] for m in universe.markets if m.market_id in covered}
+    if wallet["status"] != "ADMITTED":
+        return questions, {}
+    seen, strength = wallet["assessment"], wallet["profile"]["sample_strength"]
+    return questions, {"target_events": str(seen["target_eligible_events"]), "sample": json.dumps(strength, sort_keys=True)[:300], **{
+        f"delay_{d['delay_seconds']}s": f"{d['status']} eligible {d['eligible_event_count']} of {d['considered_event_count']}, after costs "
+        f"{d['worst_scenario_price_difference_after_costs']} to {d['best_scenario_price_difference_after_costs']}"
+        for d in seen["delay_results"]}}
+
+
+def relation_notes(batch: dict, rel_core: dict, a5: dict, wallet: dict) -> dict:
+    """P3: each hypothesis is looked up in the native relation models; the native disposition stands, whatever the note says."""
+    linked, reader = batch["roles"]
+    abstained = {s["model_id"]: s["reason"] for s in a5["selected"]}
+    rows = []
+    for note in linked["output"]["relations"] if linked["output"] else []:
+        relation, pair = RELATION_OF.get(note["kind"]), [note["left"], note["right"]]
+        models = [r for r in rel_core["results"] if relation is not None and r["relation"] == relation and len(r["market_ids"]) == 2
+                  and (lambda ids: ids == pair if relation == "IMPLICATION" else sorted(ids) == sorted(pair))(
+                      [m.rsplit(":", 1)[-1] for m in r["market_ids"]])]
+        rows.append({k: note[k] for k in ("left", "right", "kind")} | {
+            "native": [{"model_id": r["model_id"], "disposition": r["disposition"], "abstention": abstained.get(r["model_id"])} for r in models],
+            "status": "NO_NATIVE_MODEL" if not models else "SUPPORTED_BY_NATIVE_MODEL" if all(
+                r["disposition"] == "FORMAL_VALID" for r in models) else "NOT_SUPPORTED_BY_NATIVE_MODEL"})
+    return {"role_receipt_id": batch["receipt_id"], "relations": {"status": linked["status"], "reason": linked["reason"], "rows": rows},
+            "wallet": {"status": reader["status"], "reason": reader["reason"], "reading": reader["output"] and reader["output"]["reading"],
+                       "native_status": wallet["status"], "native_reason": wallet["reason"]},
+            "advisory_only": True}
+
+
+# ------------------------------------------------------------------ 36 capabilities and 12 gates over linked real-lane receipts
+
+# id: the disposition that Side27 delegated in the frozen specification; it is a development decision, never an acceptance
+SIDE27 = {
+    "R3-01": "ADAPT", "R3-01-SOURCE_ARCHIVE": "KEEP/CONNECT", "R3-02": "KEEP/ADAPT", "R3-03": "KEEP/CONNECT", "R3-03-FEES": "KEEP/CONNECT",
+    "R3-04": "DEFER/SUBSTITUTE", "R3-05": "KEEP/CONNECT", "R3-05-CITATIONS": "KEEP/CONNECT", "R3-06": "ADAPT", "R3-07": "DEFER/SUBSTITUTE",
+    "R3-07-ROUTER": "DEFER/SUBSTITUTE", "R3-08": "DEFER", "R3-09": "DEFER/SUBSTITUTE", "R3-09-BOOK_GAPS": "DEFER/SUBSTITUTE",
+    "R3-10": "DEFER", "R3-10-WANG": "ADAPT", "R3-11": "ADAPT/CONNECT", "R3-12": "KEEP/CONNECT", "R3-12-SAMPLER": "KEEP/CONNECT",
+    "R3-13": "DEFER", "R3-14": "DEFER/SUBSTITUTE", "R3-15": "CONNECT WHEN AVAILABLE", "R3-16": "CONNECT WHEN AVAILABLE",
+    "R3-17": "CONNECT WHEN AVAILABLE", "R3-18": "REJECT", "R3-19": "ADAPT", "R3-20": "KEEP", "R3-21": "ADAPT CONCEPT ONLY", "R3-22": "KEEP",
+    "R3-23": "KEEP/CONNECT", "R3-24": "REJECT", "R3-25": "ADAPT", "R3-26": "CONNECT WHEN AVAILABLE", "R3-27": "ADAPT/CONNECT",
+    "R3-28": "DEFER", "R3-29": "ADAPT CONCEPT ONLY"}
+# receipt kind: (the capabilities whose native method it exercises, the gates it is evidence for)
+REAL_LANES = {
+    "RESEARCH": (("R3-01-SOURCE_ARCHIVE", "R3-02", "R3-03", "R3-05", "R3-05-CITATIONS", "R3-11"), ("HERMES_A3_A4", "MARKET_SOURCE_PIT")),
+    "ECONOMICS": (("R3-03-FEES", "R3-25"), ("WP172_WP173_READ_ECONOMICS", "MARKET_SOURCE_PIT")),
+    "STUDY": (("R3-12",), ("FORECAST_WP170_INTERFACE",)), "LEARNING": ((), ("LEARNING_AND_IMPROVEMENT",)),
+    "IMPROVEMENT": ((), ("LEARNING_AND_IMPROVEMENT",)), "PAPER": ((), ("RISK_OMS_RECONCILIATION",))}
+
+
+def one_chain(study_sha256: str | None, learning: dict | None, improvement: dict | None) -> None:
+    """Receipts that are counted together must have read each other, not only share an origin."""
+    _require(None in (study_sha256, learning) or study_sha256 in [s["study_receipt_sha256"] for s in learning["core"]["studies"]],
+             "RECEIPTS_NOT_ONE_CHAIN")
+    _require(None in (learning, improvement) or improvement["core"]["learning"]["learning_receipt_id"] == learning["receipt_id"],
+             "RECEIPTS_NOT_ONE_CHAIN")
+
+
+def account(matrix: list, historical: dict, receipts: list) -> dict:
+    """Every original id and gate with five separate answers. A fixture can never fill the real-evidence field.
+
+    ``historical`` is the core of one sealed readiness receipt. ``receipts`` are verified real-lane receipts:
+    {kind, receipt_id, evidence_origin}. Nothing here can accept anything: both acceptance fields are constants."""
+    rows, gates = historical["capabilities"]["rows"], historical["gates"]
+    _require([r["capability_id"] for r in rows] == [m["capability_id"] for m in matrix] and len(rows) == 36
+             and {r["capability_id"] for r in rows} == set(SIDE27) == set(BASELINE) and set(gates) == set(GATES), "CAPABILITY_ID_SET_INVALID")
+    gates = {g: gates[g] for g in GATES}  # a sealed receipt stores its keys sorted
+    decide(gates, rows, [])  # the native promotion checks on the sealed rows and gates
+    _require(all(type(r) is dict and set(r) == {"kind", "receipt_id", "evidence_origin"} and r["kind"] in REAL_LANES
+                 and _text(r["receipt_id"]) for r in receipts) and len({r["kind"] for r in receipts}) == len(receipts), "REAL_RECEIPTS_INVALID")
+    origins = {r["evidence_origin"] for r in receipts}
+    _require(len(origins) <= 1 and origins <= set(CEILINGS), "EVIDENCE_ORIGIN_MIXED")
+    origin = origins.pop() if origins else None
+
+    def linked(index: int, key: str) -> dict:
+        ids = [r["receipt_id"] for r in receipts if key in REAL_LANES[r["kind"]][index]]
+        return {"technical_receipts": ids, "real_evidence_grade": CEILINGS[origin] if ids and origin == "RECORDED_CAPTURE" else "NONE"}
+    table = [{"capability_id": r["capability_id"], "original_repo": r["original_repo"], "pinned_commit": r["pinned_commit"],
+              "historical_grade": r["baseline_grade"], "offline_grade": r["observed_grade"], **linked(0, r["capability_id"]),
+              "side27_disposition": SIDE27[r["capability_id"]], "side27_acceptance": "PENDING", "owner_acceptance": "PENDING",
+              "missing_evidence": r["missing_evidence"]} for r in rows]
+    ledger = {g: {"offline_technical": gates[g]["technical"], "limit": gates[g]["limit"], **linked(1, g), "side27_acceptance": "PENDING",
+                  "owner_acceptance": "PENDING"} for g in GATES}
+    return {"rows": table, "gates": ledger, "total": 36, "evidence_origin": origin, "accepted": 0,
+            "offline_calls": sum(r["offline_grade"] is not None for r in table),
+            "real_evidence": sum(r["real_evidence_grade"] != "NONE" for r in table),
+            "w07": "SEPARATE_OPEN", "lane_b": "SEPARATELY_OWNED_UNTOUCHED", "pr_268": "SEPARATE_UNTOUCHED",
+            "full_system_state": "INTEGRATION_INCOMPLETE"}

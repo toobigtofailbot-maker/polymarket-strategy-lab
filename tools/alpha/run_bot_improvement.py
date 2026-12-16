@@ -11,7 +11,15 @@
   export  --b4-scratch DIR --expected-b4-receipt ID [both repeated]... [--a9-scratch DIR --expected-a9-receipt ID]
           [--intake FILE --expected-intake ID]
           [--inspection FILE --expected-inspection ID --inspection-target DIR [all three repeated]...]
+          [--improvement DIR --expected-improvement ID [--paper DIR] [--state-root DIR]]
           --release-head SHA --out FILE
+  run-real    --learning DIR --expected-learning ID --engineering DIR [--finding DIR --finding-registry FILE] --scratch-dir DIR
+  verify-real --scratch-dir DIR
+  intake-real --a9-scratch DIR --expected-receipt ID --expected-proposal ID --out FILE
+
+The three ``-real`` commands are the separate C9 lane: a verified C8 learning receipt plus the same engineering packet through
+the same native six-lane triage, giving one PENDING proposal or one explicit no-change. ``--improvement`` adds the operations
+section (receipt times, mode, cost, blockers, kill state) to the projection; without it the projection is the historical one.
 
 One finite, manual, offline pass. ``run`` freezes a sealed B5-A scratch (which nests the sealed B4 v1 campaign) and a
 caller engineering packet (provenance-pinned captures of native WP30 / WP32-input / WP34 / WP36 / exact-blob output),
@@ -49,10 +57,12 @@ from src import operator_cockpit_agent_ops as AGENT_OPS  # noqa: E402
 from src.data_layer.analytical_research import bot_improvement as BI  # noqa: E402
 from src.data_layer.analytical_research import learning_routing as LR  # noqa: E402
 from src.data_layer.analytical_research import nine_role_coordination as NR  # noqa: E402
+from src.data_layer.analytical_research import prospective_study as PS  # noqa: E402
 from src.data_layer.analytical_research import source_grounding as SG  # noqa: E402
 from tools.alpha import run_execution_economics_spine as B3  # noqa: E402
 from tools.alpha import run_learning_routing as LRCLI  # noqa: E402
 from tools.alpha import run_nine_role_coordination as B4  # noqa: E402
+from tools.alpha import run_operational_completion as OPS  # noqa: E402
 from tools.alpha import run_related_market_alpha as REL  # noqa: E402
 from tools.alpha import run_source_grounding as SGCLI  # noqa: E402
 from tools.validation import validation_output_summary as VOS  # noqa: E402
@@ -64,7 +74,7 @@ MATRIX = REPO_ROOT / "docs" / "roadmaps" / "nine_agent_capability_first_20261117
 MATRIX_SHA256 = "ecea9023e74f7b97f0c6386ef00d9fc0ec57ef4919f70f3df432d2f5e529dedd"
 OK_STATUSES = ("RUN_COMPLETE", "SEALED_VERIFIED", "VERIFIED", "INTAKE_RECORDED", "INSPECTION_RECORDED",
                "RECOVERED", "EXPORTED")
-STOPS = (BI.ImprovementStop, LR.RoutingStop) + B4.STOPS
+STOPS = (BI.ImprovementStop,) + LRCLI.STOPS
 CHANGED = STOPS + (KeyError, TypeError, AttributeError, OSError, ValueError)
 SHAPE = (KeyError, TypeError, AttributeError, IndexError)
 CLAIM_SUFFIX = ".a9-next-cycle-claim.json"
@@ -103,7 +113,7 @@ def _shape(fn, *args, **kwargs):
 
 
 def _code(error: BaseException) -> str:
-    code = str(error) if isinstance(error, (BI.ImprovementStop, LR.RoutingStop, NR.CoordinationStop)) \
+    code = str(error) if isinstance(error, (BI.ImprovementStop, LR.RoutingStop, NR.CoordinationStop, PS.StudyStop)) \
         else str(error).split(":")[0]
     return code if NR.CODE_RE.fullmatch(code) else "NATIVE_REFUSAL"
 
@@ -739,12 +749,14 @@ def _next_cycle(target: Path, record: dict, manifest, evidence, authorization, e
 
 
 def export(b4_scratches, expected_b4, a9_scratch, expected_a9, intake_path, expected_intake, inspections,
-           expected_inspections, targets, release_head, out) -> dict:
+           expected_inspections, targets, release_head, out, improvement=None, expected_improvement=None, paper=None,
+           state_root=None) -> dict:
     target = _out_file(out)
     BI._require(type(release_head) is str and BI.SHA1_RE.fullmatch(release_head) is not None, "RELEASE_HEAD_INVALID")
     BI._require(len(b4_scratches) == len(expected_b4) and (a9_scratch is None) == (expected_a9 is None)
                 and len(inspections) == len(expected_inspections) == len(targets) <= BI.MAX_INSPECTIONS
-                and 1 <= len(b4_scratches) <= BI.MAX_B4, "EXPORT_EXPECTATION_MISSING")
+                and 1 <= len(b4_scratches) <= BI.MAX_B4 and (improvement is None) == (expected_improvement is None)
+                and (improvement is not None or paper is state_root is None), "EXPORT_EXPECTATION_MISSING")
 
     def build(blocked):
         b4s = [_verified_b4(scratch, str(expected)) for scratch, expected in zip(b4_scratches, expected_b4)]
@@ -770,7 +782,8 @@ def export(b4_scratches, expected_b4, a9_scratch, expected_a9, intake_path, expe
             records.append((item, where))
         as_of = sorted({t["projection"]["as_of"] for r in receipts for c in r["core"]["cases"] for t in c["tasks"]
                         if isinstance(t["projection"], dict) and type(t["projection"].get("as_of")) is str})
-        projection = _shape(BI.build_projection, release_head=release_head, b4_receipts=receipts,
+        operations = None if improvement is None else _operations(improvement, str(expected_improvement), paper, state_root)
+        projection = _shape(BI.build_projection, operations=operations, release_head=release_head, b4_receipts=receipts,
                             b5a=a9["b5a"] if a9 else None, a9_receipt=a9["receipt"] if a9 else None, intake=record,
                             inspections=[i for i, _ in records], evidence_as_of=as_of[-1] if as_of else None)
         BI._require(not blocked(), "NETWORK_ATTEMPT_BLOCKED")
@@ -791,6 +804,115 @@ def export(b4_scratches, expected_b4, a9_scratch, expected_a9, intake_path, expe
     B4._write_new(target, data)
     return {"status": "EXPORTED", "projection_id": projection["projection_id"],
             "projection_sha256": hashlib.sha256(data).hexdigest(), "network_attempts": 0}
+
+
+# ------------------------------------------------------------------ S10-CAP-INTEGRATED-LIVE-OPS-01 C9: the real lane
+
+
+def _real_core(scratch: Path) -> dict:
+    inputs = scratch / "inputs"
+    reviewed = (inputs / "finding").exists()
+    B4._entries(inputs, {"learning": True, "engineering": True, **({"finding": True, "finding_registry.sqlite3": False} if reviewed else {})},
+                {}, "INPUT_LAYOUT_INVALID")
+    before = LRCLI._hash_tree(inputs)[0]
+    checked = LRCLI.verify_real(inputs / "learning")
+    learning = _shape(BI.learning_return, {"receipt_id": checked["receipt_id"], "core": checked["core"]})
+    packet = _json(inputs / "engineering" / "packet.json", MAX_JSON_BYTES, "PACKET_UNREADABLE")
+    BI.validate_packet(packet)
+    B4._entries(inputs / "engineering", ENGINEERING_TOP, {}, "INPUT_LAYOUT_INVALID")
+    B4._entries(inputs / "engineering" / "raw", {i["item_key"] + ".txt": False for i in packet["items"]}, {}, "INPUT_LAYOUT_INVALID")
+    release, items = packet["release_head_sha"], []
+    for item in packet["items"]:
+        data = B4._read(inputs / "engineering" / "raw" / (item["item_key"] + ".txt"), BI.MAX_RAW_BYTES, "EVIDENCE_UNREADABLE")
+        BI._require((hashlib.sha256(data).hexdigest(), len(data)) == (item["raw_sha256"], item["raw_bytes"]), "EVIDENCE_DIGEST_MISMATCH")
+        items.append(dict(item, facts=_facts(item, data), at_release=item["head_sha"] == release))
+    unseen = {"api_calls": None, "latency": "UNKNOWN_NOT_OBSERVED"}
+    context = {"verified_wp_ids": [PS.WP_ID], "a8_connected": True, "roles": dict.fromkeys(NR.ROLES, unseen),
+               "path_roles": dict.fromkeys(NR.ROLES)}
+    triaged = _shape(BI.triage, release, items, context)
+    batch = None
+    if reviewed:
+        from tools.alpha import run_hermes_provider_specialists as W14B
+        batch = W14B.read_batch(inputs / "finding", inputs / "finding_registry.sqlite3", "role-output-p5-v1", learning["evidence_origin"])
+        facts = W14B.native_items(BI.improvement_facts(items, learning))
+        BI._require(facts and all(v == facts for v in batch["case"]["supplied"].values()), "FINDING_FACTS_MISMATCH")
+    plan = BI.evaluation_plan(["release-under-diagnosis"], release)
+    proposal = _shape(BI.build_real_proposal, release, learning, triaged, plan["plan_id"], batch and batch["roles"])
+    LRCLI._same(lambda: LRCLI._hash_tree(inputs)[0], before, "EVIDENCE_CHANGED_AFTER_CAPTURE")
+    return BI.build_real(code_identity=code_identity(), learning=learning, items=items, triaged=triaged, plan=plan, proposal=proposal,
+                         inputs=before, role_receipt_id=batch and batch["receipt_id"])
+
+
+def run_real(learning, expected_learning, engineering, scratch_dir, finding=None, finding_registry=None) -> dict:
+    scratch = B3._scratch(scratch_dir)
+    BI._require(not (scratch.exists() and any(scratch.iterdir())), "SCRATCH_NOT_EMPTY")
+    BI._require((finding is None) == (finding_registry is None), "INPUT_PATH_UNUSABLE")
+    given = [(learning, True, "learning"), (engineering, True, "engineering"), (finding, True, "finding"),
+             (finding_registry, False, "finding_registry.sqlite3")]
+
+    def build(blocked):
+        paths = [(_caller(p, directory=d, scratch=scratch), d, name) for p, d, name in given if p is not None]
+        (scratch / "inputs").mkdir(parents=True)
+        for path, directory, name in paths:
+            if directory:
+                B3._walk(path)
+                LRCLI._copy(path, scratch / "inputs" / name)
+            else:
+                (scratch / "inputs" / name).write_bytes(path.read_bytes())
+        receipt = BI.finalize_real(_real_core(scratch))
+        BI._require(receipt["core"]["learning"]["learning_receipt_id"] == str(expected_learning), "LEARNING_RECEIPT_ID_MISMATCH")
+        BI._require(not blocked(), "NETWORK_ATTEMPT_BLOCKED")
+        return receipt
+    receipt = _guarded_call(build)
+    OPS._seal(scratch / RECEIPT, receipt)
+    proposal = receipt["core"]["proposal"]
+    return {"status": "RUN_COMPLETE", "receipt_id": receipt["receipt_id"], "proposal_id": proposal["proposal_id"],
+            "outcome": proposal["outcome"], "blockers": proposal["blockers"], "evidence_origin": proposal["evidence_origin"],
+            "network_attempts": 0}
+
+
+def verify_real(scratch_dir) -> dict:
+    scratch = B3._scratch(scratch_dir)
+    B4._entries(scratch, {"inputs": True, RECEIPT: False}, {}, "SCRATCH_LAYOUT_INVALID")
+    raw = B4._read(scratch / RECEIPT, MAX_RECEIPT_BYTES, "RECEIPT_INVALID")
+    receipt = _guarded_call(lambda blocked: BI.finalize_real(_real_core(scratch)))
+    BI._require(raw == SG.canonical_bytes(receipt), "RECEIPT_CORE_MISMATCH")
+    return {"status": "VERIFIED", "receipt_id": receipt["receipt_id"], "core": receipt["core"], "network_attempts": 0}
+
+
+def intake_real(a9_scratch, expected_receipt, expected_proposal, out) -> dict:
+    """The one intake record of one verified proposal: written once, pending, and nothing more."""
+    target, checked = _out_file(out), verify_real(a9_scratch)
+    BI._require(checked["receipt_id"] == str(expected_receipt), "A9_RECEIPT_ID_MISMATCH")
+    proposal = checked["core"]["proposal"]
+    BI._require(BI.proposal_identity(proposal) == str(expected_proposal), "PROPOSAL_ID_MISMATCH")
+    BI._require(not REL._inside(target, B3._scratch(a9_scratch)), "OUTPUT_PATH_UNUSABLE")
+    record = BI.build_intake(checked["receipt_id"], proposal)
+    B4._write_new(target, SG.canonical_bytes(record))
+    return {"status": "INTAKE_RECORDED", "intake_id": record["intake_id"], "review_status": record["status"],
+            "authorizes": "NOTHING", "network_attempts": 0}
+
+
+def _operations(improvement, expected: str, paper, state_root) -> dict:
+    """Receipt ids and their own recorded times; a time or a switch that was not observed is reported as unknown."""
+    checked = verify_real(improvement)
+    BI._require(checked["receipt_id"] == expected, "A9_RECEIPT_ID_MISMATCH")
+    core, studies = checked["core"], B3._scratch(improvement) / "inputs" / "learning" / "inputs"
+    origin, paper_core = core["evidence_origin"], None
+    receipts = [{"kind": "IMPROVEMENT", "receipt_id": checked["receipt_id"], "recorded_at": None},
+                {"kind": "LEARNING", "receipt_id": core["learning"]["learning_receipt_id"], "recorded_at": None}]
+    state, entries = OPS._load_study(studies / "study")
+    receipts.append({"kind": "STUDY", "receipt_id": "study:sha256:" + PS.digest(entries[-1]), "recorded_at": state["result"]["at"][:19] + "Z"})
+    if paper is not None:
+        found = OPS.verify(_caller(paper, directory=True, scratch=None))
+        BI._require(found["kind"] == "cycle", "PAPER_RECEIPT_INVALID")
+        paper_core = _json(Path(str(paper)) / RECEIPT, MAX_RECEIPT_BYTES, "PAPER_RECEIPT_INVALID")["core"]
+        BI._require(paper_core["evidence_origin"] == origin, "EVIDENCE_ORIGIN_MIXED")
+        receipts.append({"kind": "PAPER", "receipt_id": found["receipt_id"], "recorded_at": None})
+    kill = "UNKNOWN"
+    if state_root is not None:
+        kill = "ENGAGED" if os.path.lexists(_caller(state_root, directory=True, scratch=None) / "PILOT_KILL") else "CLEAR"
+    return _shape(BI.operations_section, generated_at=OPS._now()[:19] + "Z", receipts=receipts, improvement=core, paper=paper_core, kill_state=kill)
 
 
 # ------------------------------------------------------------------ CLI
@@ -814,9 +936,16 @@ def run_safe(args) -> dict:
         if c == "recover":
             return recover(args.target, args.kind, args.inspection, args.expected_inspection, args.manifest,
                            args.evidence, args.authorization, args.expected_authorization, args.next_scratch)
+        if c == "run-real":
+            return run_real(args.learning, args.expected_learning, args.engineering, args.scratch_dir, args.finding, args.finding_registry)
+        if c == "verify-real":
+            return {k: v for k, v in verify_real(args.scratch_dir).items() if k != "core"}
+        if c == "intake-real":
+            return intake_real(args.a9_scratch, args.expected_receipt, args.expected_proposal, args.out)
+        extra = {k: getattr(args, k, None) for k in ("improvement", "expected_improvement", "paper", "state_root")}
         return export(args.b4_scratch, args.expected_b4_receipt, args.a9_scratch, args.expected_a9_receipt,
                       args.intake, args.expected_intake, args.inspection, args.expected_inspection,
-                      args.inspection_target, args.release_head, args.out)
+                      args.inspection_target, args.release_head, args.out, **extra)
     except STOPS as stop:
         return {"status": "STOPPED", "reason_code": _code(stop)}
     except FileExistsError:
@@ -839,13 +968,19 @@ def main(argv: list[str] | None = None) -> int:
         first.add_argument(flag, required=True, type=Path)
     for flag in ("--expected-b5a-receipt", "--expected-b4-receipt", "--case-slot"):
         first.add_argument(flag, required=True)
-    for name in ("resume", "verify"):
+    for name in ("resume", "verify", "verify-real"):
         sub.add_parser(name).add_argument("--scratch-dir", required=True, type=Path)
-    take = sub.add_parser("intake")
-    take.add_argument("--a9-scratch", required=True, type=Path)
-    take.add_argument("--expected-receipt", required=True)
-    take.add_argument("--expected-proposal", required=True)
-    take.add_argument("--out", required=True, type=Path)
+    for name in ("intake", "intake-real"):
+        take = sub.add_parser(name)
+        take.add_argument("--a9-scratch", required=True, type=Path)
+        take.add_argument("--expected-receipt", required=True)
+        take.add_argument("--expected-proposal", required=True)
+        take.add_argument("--out", required=True, type=Path)
+    real = sub.add_parser("run-real")
+    for flag, kind in (("--learning", Path), ("--expected-learning", str), ("--engineering", Path), ("--scratch-dir", Path)):
+        real.add_argument(flag, required=True, type=kind)
+    for flag in ("--finding", "--finding-registry"):
+        real.add_argument(flag, type=Path)
     look = sub.add_parser("inspect")
     look.add_argument("--target", required=True, type=Path)
     look.add_argument("--kind", required=True, choices=BI.INSPECTION_KINDS)
@@ -869,6 +1004,9 @@ def main(argv: list[str] | None = None) -> int:
     out.add_argument("--expected-inspection", action="append", default=[])
     out.add_argument("--inspection-target", action="append", default=[], type=Path)
     out.add_argument("--release-head", required=True)
+    out.add_argument("--expected-improvement")
+    for flag in ("--improvement", "--paper", "--state-root"):
+        out.add_argument(flag, type=Path)
     out.add_argument("--out", required=True, type=Path)
     result = run_safe(parser.parse_args(argv))
     print(json.dumps(result, sort_keys=True))

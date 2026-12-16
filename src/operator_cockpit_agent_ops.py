@@ -67,6 +67,13 @@ SUMMARY_KEYS = {"name", "slots", "requested", "usage_observed", "usage_unknown",
 PROPOSAL_KEYS = {"a9_receipt_id", "proposal_id", "proposal_kind", "candidate_kind", "candidate_lane", "lane_outcomes",
                  "findings", "status", "intake_id", "intake_status"}
 RECOVERY_KEYS = {"inspection_id", "kind", "classification", "allowed_next", "lock_present"}
+OPERATIONS_KEYS = {"schema_id", "generated_at", "mode", "evidence_origin", "evidence_ceiling", "receipts", "cost_per_event_usd", "blockers",
+                   "kill_state", "live_orders", "capital_usd"}
+CEILINGS = {"CONTROLLED_FIXTURE": "TECHNICAL_ONLY", "RECORDED_CAPTURE": "CONSISTENT_AS_RECORDED"}
+RECEIPT_KINDS = {"IMPROVEMENT": "s10-improvement-receipt-v1", "LEARNING": "s10-learning-cohort-receipt-v1", "STUDY": "study",
+                 "PAPER": "s10-paper-cycle-receipt-v1"}
+# One spelling, so text order is time order. The loader reads no clock: the page shows the recorded time, not an age.
+MOMENT_RE = re.compile(r"20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z")
 
 _HEX = "[0-9a-f]{64}"
 ID = {name: re.compile(re.escape(prefix) + _HEX) for name, prefix in (
@@ -225,6 +232,29 @@ def _summaries(cases: list) -> dict:
     return out
 
 
+def _operations(section: object) -> None:
+    """The optional operations section: closed codes, ids, times and one cost; never a payload, a path or an authority."""
+    _keys(section, OPERATIONS_KEYS)
+    _need(section["schema_id"] == "s10-operations-section-v1" and _is(section["generated_at"], MOMENT_RE)
+          and _enum(section["mode"], ("OFFLINE", "PAPER")) and _enum(section["evidence_origin"], CEILINGS)
+          and section["evidence_ceiling"] == CEILINGS[section["evidence_origin"]]
+          and _enum(section["kill_state"], ("ENGAGED", "CLEAR", "UNKNOWN"))
+          and _opt(section["cost_per_event_usd"], re.compile(r"[0-9]{1,9}\.[0-9]{12}"))
+          and type(section["live_orders"]) is int and type(section["capital_usd"]) is int
+          and section["live_orders"] == section["capital_usd"] == 0)
+    receipts, blockers = section["receipts"], section["blockers"]
+    _need(type(receipts) is list and len(receipts) <= len(RECEIPT_KINDS))
+    for item in receipts:
+        _keys(item, {"kind", "receipt_id", "recorded_at"})
+        _need(_enum(item["kind"], RECEIPT_KINDS)
+              and _is(item["receipt_id"], re.compile(re.escape(RECEIPT_KINDS[item["kind"]]) + ":sha256:" + _HEX))
+              and _opt(item["recorded_at"], MOMENT_RE) and (item["recorded_at"] or "") <= section["generated_at"])
+    _need([item["kind"] for item in receipts] == sorted(k for k in RECEIPT_KINDS if k != "PAPER" or section["mode"] == "PAPER"))
+    _need(type(blockers) is list and 1 <= len(blockers) <= 64 and all(_is(b, CODE_RE) for b in blockers)
+          and blockers == sorted(set(blockers)) and "INTEGRATION_INCOMPLETE" in blockers
+          and (section["kill_state"] == "CLEAR") == ("KILL_SWITCH_" + section["kill_state"] not in blockers))
+
+
 def validate_projection(raw: bytes) -> dict:
     """The closed schema of the A9 operations projection, internal consistency included; raises on any defect."""
     data = _strict(raw)
@@ -233,7 +263,10 @@ def validate_projection(raw: bytes) -> dict:
     except (ValueError, RecursionError):  # an overflowed exponent, a lone surrogate or too deep a container
         raise AgentOpsUnavailable() from None
     _need(same)
-    _keys(data, TOP_KEYS)
+    _need(type(data) is dict)
+    _keys(data, TOP_KEYS | ({"operations"} & set(data)))
+    if "operations" in data:
+        _operations(data["operations"])
     _need(all(canonical_bytes(data[k]) == canonical_bytes(v) for k, v in FIXED.items()))
     _need(_is(data["release_head_sha"], SHA1_RE) and _opt(data["evidence_as_of"], UTC_RE))
     lineage = data["lineage"]

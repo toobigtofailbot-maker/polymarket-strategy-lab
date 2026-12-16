@@ -12,7 +12,7 @@ provider, Hermes child or network call, or grants economic, provider, runtime or
 from __future__ import annotations
 
 from collections import Counter
-from decimal import Decimal
+from decimal import Decimal, localcontext
 import hashlib
 import json
 import re
@@ -21,6 +21,7 @@ from src.data_layer.analytical_research import forecast_evaluation as FE
 from src.data_layer.analytical_research import forecast_methods_integration as FMI
 from src.data_layer.analytical_research import learning_feedback as LF
 from src.data_layer.analytical_research import nine_role_coordination as NR
+from src.data_layer.analytical_research import prospective_study as PS
 from src.data_layer.analytical_research import source_forecast_spine as SP
 from src.data_layer.analytical_research import source_grounding as SG
 
@@ -540,3 +541,121 @@ def build_core(*, code_identity: str, inputs: dict, intent_id: str, selected: di
 
 def finalize(core: dict) -> dict:
     return {"schema_id": RECEIPT_SCHEMA, "receipt_id": ident("receipt", core), "core": core}
+
+
+# ------------------------------------------------------------------ S10-CAP-INTEGRATED-LIVE-OPS-01 C8: the real cohort lane
+
+REAL_WP_ID = PS.WP_ID
+REAL_SCHEMA = "s10-learning-cohort-receipt-v1"
+REAL_ACCEPTANCE_SCHEMA = "s10-learning-acceptance-v1"
+REAL_POLICY_SCHEMA = "s10-forecast-route-policy-v1"
+REAL_REVIEWER = {PS.FIXTURE: REVIEWER_KIND, PS.CAPTURED: "SIDE27"}
+BASELINE = {"method_id": "MARKET_PRICE", "method_sha256": None}
+MIN_EVENTS = 30  # independent event groups scored for both
+MARGIN = Decimal("0.005")  # frozen in source: mean Brier must improve by more than this over the whole 95% interval
+KEEP, PROPOSE = "KEEP_CHAMPION", "PROPOSE_CHALLENGER"
+MAX_DIAGNOSED = 12
+
+
+def study_rows(state: dict) -> dict:
+    """One finished study as {event group: scored facts}; outcomes come from its settled, later-than-commitment labels."""
+    _require(state["phase"] == "COMPLETE", "STUDY_NOT_COMPLETE")
+    rows = PS.study_events(state, state["result"]["settlements"])
+    return {r["event_group"]: {"market": state["events"][r["event_group"]]["market"],
+                               "cutoff": (state["events"][r["event_group"]]["forecast"] or {}).get("cutoff"),
+                               **{k: r[k] for k in ("decision", "p_yes", "market_p_yes", "yes", "cost_usd")}} for r in rows}
+
+
+def check_acceptance(document: object, expected_id: object, origin: str, study_receipts: list) -> dict:
+    """The forecasts of a real cohort count only after a separate reviewer accepted exactly these sealed studies.
+    A fixture acceptance exercises the same path on fixture evidence only and is never an independent one."""
+    keys = {"schema_id", "study_receipt_sha256", "reviewer", "decision"}
+    _require(type(document) is dict and set(document) == keys and document["schema_id"] == REAL_ACCEPTANCE_SCHEMA, "ACCEPTANCE_INVALID")
+    _require(type(expected_id) is str and expected_id == sha_json(document) and document["study_receipt_sha256"] == study_receipts,
+             "ACCEPTANCE_NOT_BOUND")
+    _require(document["reviewer"] == REAL_REVIEWER[origin], "ACCEPTANCE_REVIEWER_INVALID")
+    _require(document["decision"] == "ACCEPTED", "FORECASTS_NOT_ACCEPTED")
+    return {"acceptance_sha256": expected_id, "reviewer": document["reviewer"], "independent": origin == PS.CAPTURED,
+            "authenticated": False}
+
+
+def compare(challenger: dict, champion: dict | None, seen: set) -> dict:
+    """Champion and challenger on the same cases, one credit for each new event group. ``champion`` None is the market price."""
+    other = challenger if champion is None else champion
+    key = "market_p_yes" if champion is None else "p_yes"
+    _require(set(other) == set(challenger) and all(other[g][k] == row[k] for g, row in challenger.items() for k in ("market", "yes"))
+             and all(other[g]["cutoff"] == row["cutoff"] for g, row in challenger.items() if None not in (other[g]["cutoff"], row["cutoff"])),
+             "COHORT_CASES_DIFFER")
+    fresh = {g: r for g, r in challenger.items() if g not in seen and r["market"]["market_id"] not in seen}
+    both = {g: (Decimal(r["p_yes"]), Decimal(other[g][key]), r["yes"]) for g, r in sorted(fresh.items())
+            if None not in (r["p_yes"], other[g][key], r["yes"])}
+    counts = {"enrolled": len(challenger), "repeated_without_credit": len(challenger) - len(fresh), "scored_for_both": len(both),
+              "refused": sum(r["decision"] == "REFUSED" for r in fresh.values()), "missing": sum(r["decision"] == "MISSING" for r in fresh.values()),
+              "unresolved": sum(r["yes"] is None for r in fresh.values()), "not_scored": len(fresh) - len(both), "required": MIN_EVENTS}
+
+    def spend(rows: dict) -> Decimal | None:
+        costs = [rows[g]["cost_usd"] for g in fresh]
+        return None if None in costs or not costs else sum(map(Decimal, costs), Decimal(0)) / len(costs)
+    with localcontext() as ctx:
+        ctx.prec = 50
+        costs = {"challenger": spend(challenger), "champion": Decimal(0) if champion is None else spend(other)}
+        cases, reasons, interval = [], [], None
+        for group, (new, old, yes) in both.items():
+            change = FE.score_one(new, yes)["brier"] - FE.score_one(old, yes)["brier"]
+            cases.append({"event_group": group, "market_id": challenger[group]["market"]["market_id"], "challenger_p": str(new),
+                          "champion_p": str(old), "yes": yes, "brier_change": PS.text(change)})
+        if None in costs.values():
+            reasons.append("COST_UNKNOWN")
+        if len(both) < MIN_EVENTS:
+            reasons.append("TOO_FEW_INDEPENDENT_EVENTS")
+        if len(both) >= 2:
+            mean, deviation = PS._moments([FE.score_one(n, y)["brier"] - FE.score_one(o, y)["brier"] for n, o, y in both.values()])
+            half = PS.Z_TWO_SIDED * deviation / Decimal(len(both)).sqrt()
+            interval = {"mean": PS.text(mean), "low": PS.text(mean - half), "high": PS.text(mean + half)}
+            if mean + half >= -MARGIN:
+                reasons.append("IMPROVEMENT_NOT_ABOVE_MARGIN")
+        return {"counts": counts, "paired_brier_difference": interval, "margin": str(MARGIN), "cases": cases,
+                "cost_per_event_usd": {k: PS.text(v) for k, v in costs.items()},
+                "decision": KEEP if reasons else PROPOSE, "reasons": reasons}
+
+
+def route_policy(method: dict, prior: dict | None = None) -> dict:
+    return {"schema_id": REAL_POLICY_SCHEMA, "role": "A3", **{k: method[k] for k in ("method_id", "method_sha256")},
+            "prior_policy_sha256": None if prior is None else sha_json(prior)}
+
+
+def routed_policies(champion: dict, challenger: dict, decision: str) -> dict:
+    """The next-task route. A proposal names the exact policy that a rollback restores; nothing is switched here."""
+    current = route_policy(champion)
+    proposed = route_policy(challenger, current) if decision == PROPOSE else None
+    return {"current": current, "current_sha256": sha_json(current), "proposed": proposed,
+            "status": "PENDING_INDEPENDENT_REVIEW" if proposed else "NO_CHANGE"}
+
+
+def rollback_policy(policies: dict) -> dict:
+    """The exact previous policy, refused unless its digest is the one the proposal was built on."""
+    _require(policies["proposed"] is not None, "NOTHING_TO_ROLL_BACK")
+    _require(sha_json(policies["current"]) == policies["proposed"]["prior_policy_sha256"], "ROLLBACK_NOT_RESTORED")
+    return policies["current"]
+
+
+def build_real(*, code_identity: str, origin: str, studies: list, acceptance: dict, champion: dict, challenger: dict, compared: dict,
+               prior: list, inputs: dict) -> dict:
+    policies = routed_policies(champion, challenger, compared["decision"])
+    return {"schema_id": REAL_SCHEMA, "wp_id": REAL_WP_ID, "evidence_class": "LOCAL_REAL_PIT", "evidence_origin": origin,
+            "evidence_ceiling": PS.CEILING[origin], "code_identity": code_identity, "studies": studies, "acceptance": acceptance,
+            "champion": champion, "challenger": challenger, "comparison": compared, "policies": policies,
+            "rollback": rollback_policy(policies) if policies["proposed"] else None, "prior_receipts": prior, "inputs": inputs,
+            "real_improvement_established": False, "advisory_only": True, "automatic_promotion": False, "orders": 0, "capital_usd": 0}
+
+
+def finalize_real(core: dict) -> dict:
+    core = json.loads(SG.canonical_bytes(core))
+    return {"schema_id": REAL_SCHEMA, "receipt_id": f"{REAL_SCHEMA}:sha256:{sha_json(core)}", "core": core}
+
+
+def diagnosis_facts(core: dict, receipt_id: str) -> dict:
+    """What a LEARNING reader may see: this receipt's worst scored cases, never a verdict to change."""
+    worst = sorted(core["comparison"]["cases"], key=lambda c: (-Decimal(c["brier_change"]), c["event_group"]))[:MAX_DIAGNOSED]
+    return {"receipt": receipt_id, **{c["event_group"]: f"challenger {c['challenger_p']} champion {c['champion_p']} outcome {c['yes']} "
+                                                        f"brier change {c['brier_change']}" for c in worst}}

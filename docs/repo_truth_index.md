@@ -2472,3 +2472,16 @@ Approved exact-ten-path RUNTIME/Risk3 wire-compatibility repair on merged PR265 
 - **Tests.** R001 is in tests/tools/git/test_integrated_delivery_reporting.py; R002 to R006 and R008 are in tests/tools/alpha/test_integrated_research_campaign.py; R007 is in tests/data_layer/analytical_research/test_integrated_research_campaign.py. The campaign positives need POLYMARKET_HERMES_PIN_ROOT; the specialist custody positive also needs Linux, POLYMARKET_HERMES_APPROVED_PIN_ROOT and POLYMARKET_HERMES_NEUTRAL_WORK_ROOT.
 - **Docs.** Contract: docs/integrated_research_qualification_contract.md. Delivery policy: docs/ai/codex/README.md. Stable evidence: docs/status_entries/S10-CAP-INTEGRATED-RESEARCH-QUAL-01.md.
 - **Boundaries.** Byte-unchanged: every native discovery, forecast, relation, economics, coordination, learning and specialist module, the cockpit, workflows, configuration, locks and dependencies. Real provider requests: 0. LIVE DISABLED.
+
+## S10-CAP-INTEGRATED-LIVE-OPS-01
+
+- **Package.** Exact thirty-five-path XL/PROTECTED/Risk 4 package on merged PR #295 (merge 035c08ffefdf78ef9a1c42bc2bafb41c345558c5). The frozen prompt, spec and independent certificate are in docs/wp_specs/S10-CAP-INTEGRATED-LIVE-OPS-01/. The implementation PR is pending Side27 independent review and Karl's merge decision.
+- **Source.**
+  - src/data_layer/analytical_research/prospective_study.py: pure rules of capture approval, settlement and the study;
+  - tools/alpha/run_operational_completion.py: `capture`, `study`, `cycle`, `verify`;
+  - real lanes added to the economics, learning, improvement, specialist and campaign operators and their pure modules;
+  - src/live_pilot/autonomous_cycle.py and src/live_pilot/edge_qualifier.py: the dormant hand-off and the empty accepted-edge table;
+  - src/operator_cockpit_agent_ops.py: the read-only `operations` section.
+- **Tests.** R001, R005, R008 and R010 are in tests/tools/alpha/test_operational_completion.py; R002 is in test_hermes_provider_specialists.py, R003 in test_integrated_research_campaign.py, R004 in test_run_execution_economics_spine.py, R006 in test_run_learning_routing.py and R007 in test_run_bot_improvement.py (same folder); R009 is in tests/data_layer/analytical_research/test_integrated_research_campaign.py. R002, R003, R004, R006 and R007 need Linux and the approved Hermes pin.
+- **Docs.** Contracts: docs/integrated_research_qualification_contract.md section 9 and docs/autonomous_live_pilot_contract.md. Stable evidence: docs/status_entries/S10-CAP-INTEGRATED-LIVE-OPS-01.md.
+- **Boundaries.** Byte-unchanged: execution gateway, one-shot pilot, risk engine, paper engine, custody, live authorization, workflows, configuration, locks and dependencies. Accepted edges: 0. Real provider requests: 0. LIVE DISABLED.

@@ -14,15 +14,19 @@ A thin, deterministic, offline consumer. It mints no market, fee, fill, queue, r
 
 Evidence class SYNTHETIC_TEST_ONLY: a delayed public quote is not a fill, a non-OOS diagnostic is not a first look,
 and nothing here is a signal, size, recommendation, order, paper binding or value claim.
+
+The separate real lane (``real_economics``, S10-CAP-INTEGRATED-LIVE-OPS-01) binds one target token straight to a native
+continuity-proven capture window. Its receipt has its own schema; every function above keeps its synthetic behavior.
 """
 from __future__ import annotations
 
 from dataclasses import asdict, fields
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_CEILING, Decimal, InvalidOperation
 from collections import Counter
 import json
 import re
 
+from src.data_layer.analytical_research import prospective_study as PS
 from src.data_layer.analytical_research import related_market_economics as RE
 from src.data_layer.analytical_research import relation_wallet_spine as RW
 from src.data_layer.analytical_research import source_forecast_spine as SP
@@ -419,3 +423,164 @@ def build_core(*, code_identity: str, input_sha256: dict, lineage: dict, point: 
 
 def finalize(core: dict) -> dict:
     return {"schema_id": RECEIPT_SCHEMA, "receipt_id": RECEIPT_PREFIX + RW.sha_json(core), "core": core}
+
+
+# ------------------------------------------------------------------ real lane: one captured token, native WP172/WP173
+
+REAL_CASE_SCHEMA = "s10-cap-b3-real-economics-case-v1"
+REAL_RECEIPT_SCHEMA = "s10-cap-b3-real-economics-receipt-v1"
+REAL_PREFIX = "b3real:sha256:"
+REAL_PAPER_LABEL = "S10_REAL_LANE_PAPER"
+MAX_FEE_AGE_SECONDS = 3600
+REAL_KEYS = {"schema_id", "capture_receipt_id", "market", "token_id", "outcome_label", "yes_label", "window", "forecast",
+             "decision", "cost_model", "costs", "experiment_id"}
+REAL_NESTED = {"window": {"start", "end"}, "forecast": {"source_receipt_id", "method_sha256", "p_yes", "market_p_yes", "cutoff"},
+               "decision": {"decided_at", "shares", "limit_price"}, "costs": {"operating_usd", "provider_usd"}}
+
+
+def validate_real_case(case: object) -> dict:
+    """Closed shape and clocks; unknown costs stay null and later block the verdict."""
+    _require(type(case) is dict and set(case) == REAL_KEYS and case["schema_id"] == REAL_CASE_SCHEMA
+             and all(type(case[k]) is dict and set(case[k]) == v for k, v in REAL_NESTED.items())
+             and type(case["cost_model"]) is dict, "REAL_CASE_FIELDS_INVALID")
+    try:
+        PS.validate_market(case["market"], "REAL_CASE_FIELDS_INVALID")
+        _require(case["token_id"] in case["market"]["token_ids"], "REAL_CASE_FIELDS_INVALID")
+        _require(all(type(case[k]) is str and 0 < len(case[k]) <= 200 for k in ("outcome_label", "yes_label")), "REAL_CASE_FIELDS_INVALID")
+        forecast, decision = case["forecast"], case["decision"]
+        decided = PS.when(decision["decided_at"])
+        _require(PS.when(case["window"]["start"]) <= decided < PS.when(case["window"]["end"]), "REAL_CASE_CLOCK_INVALID")
+        _require(PS.when(forecast["cutoff"]) <= decided, "REAL_CASE_CLOCK_INVALID")
+        for value in (forecast["p_yes"], forecast["market_p_yes"], decision["limit_price"]):
+            _require(0 < PS.number(value, "REAL_CASE_FIELDS_INVALID") < 1, "REAL_CASE_FIELDS_INVALID")
+        _require(PS.number(decision["shares"], "REAL_CASE_FIELDS_INVALID") > 0, "REAL_CASE_FIELDS_INVALID")
+        for value in case["costs"].values():
+            if value is not None:
+                PS.number(value, "REAL_CASE_FIELDS_INVALID")
+    except PS.StudyStop as stop:
+        raise ExecutionEconomicsStop(str(stop)) from None
+    _require(type(forecast["method_sha256"]) is str and HEX64_RE.fullmatch(forecast["method_sha256"]) is not None
+             and type(forecast["source_receipt_id"]) is str and 0 < len(forecast["source_receipt_id"]) <= 200
+             and (case["experiment_id"] is None or type(case["experiment_id"]) is str), "REAL_CASE_FIELDS_INVALID")
+    _require(case["cost_model"].get("execution_mode") != "PASSIVE_MAKER", "MAKER_LANE_B_CALIBRATION_ABSENT")
+    return case
+
+
+def gamma_facts(rows: list, case: dict) -> dict:
+    """Market identity, outcome orientation and fee schedule from the newest archived market page before the decision."""
+    from src.execution_feasibility import public_market as PM
+    decided, market = PS.when(case["decision"]["decided_at"]), case["market"]
+    usable = [r for r in rows if r["source_kind"] == "GAMMA" and PS.when(r["received_at"]) <= decided]
+    _require(bool(usable), "MARKET_FACTS_NOT_CAPTURED")
+    row = max(usable, key=lambda r: r["received_at"])
+    _require((decided - PS.when(row["received_at"])).total_seconds() <= MAX_FEE_AGE_SECONDS, "FEE_EVIDENCE_STALE")
+    try:
+        document = PM.decode_public_json(row["body"])
+        facts, _ = PM.normalize_gamma_market(document, gamma_market_id=market["market_id"], condition_id=market["condition_id"],
+                                             token_id=case["token_id"])
+        tokens, labels = PS._listed(document["clobTokenIds"]), PS._listed(document["outcomes"])
+    except Exception:  # noqa: BLE001 - native closed refusal, never echoed
+        raise ExecutionEconomicsStop("MARKET_FACTS_INVALID") from None
+    _require(len(tokens) == len(labels) == 2 and sorted(tokens) == sorted(market["token_ids"]) and len(set(labels)) == 2
+             and case["yes_label"] in labels and labels[tokens.index(case["token_id"])] == case["outcome_label"],
+             "OUTCOME_ORIENTATION_MISMATCH")
+    return {"raw_occurrence_id": row["occurrence_id"], "received_at": row["received_at"], "fees_enabled": facts["fees_enabled"],
+            "fee_rate": facts["fee_rate"], "fee_exponent": facts["fee_exponent"], "fee_taker_only": facts["fee_taker_only"]}
+
+
+def _real_fee(fills: list, facts: dict) -> Decimal | None:
+    """The native venue fee formula over the exact fills, rounded up; None while the schedule is not fully known."""
+    if facts["fees_enabled"] is False:
+        return Decimal(0)
+    exponent = None if facts["fee_exponent"] is None else Decimal(facts["fee_exponent"])
+    if facts["fees_enabled"] is not True or facts["fee_taker_only"] is not True or facts["fee_rate"] is None or exponent is None \
+            or exponent != exponent.to_integral_value() or exponent > EV.MAX_SUPPORTED_FEE_EXPONENT:
+        return None
+    return EV._taker_fee(fills, Decimal(facts["fee_rate"]), int(exponent)).quantize(EV.FEE_QUANTUM, rounding=ROUND_CEILING)
+
+
+def _usdc(value: Decimal | None) -> str | None:
+    return None if value is None else format(value.normalize(), "f")
+
+
+def real_economics(case: dict, rows: list, window, experiment=None, evidence=None) -> tuple[dict, dict | None]:
+    """(receipt facts, native objects of an admitted WP173 binding or None). Unknown input never qualifies."""
+    from src.paper_trading.models import PaperTradingError, build_strategy_binding
+    from src.research_runtime import executable_edge as EE
+    from src.research_runtime.executable_edge import evaluator as EX
+    facts, decision, forecast = gamma_facts(rows, case), case["decision"], case["forecast"]
+    try:
+        EE.validate_any_market_truth_window(window)
+        model = EE.build_execution_cost_model(**dict(case["cost_model"], size_grid=tuple(case["cost_model"]["size_grid"])))
+    except (EE.ExecutableEdgeError, TypeError, KeyError, ValueError):
+        raise ExecutionEconomicsStop("COST_MODEL_OR_WINDOW_INVALID") from None
+    _require(window.instrument_id == case["token_id"] + ".POLYMARKET", "WINDOW_TOKEN_MISMATCH")
+    decided, shares, limit = RE.utc_ns(decision["decided_at"]), Decimal(decision["shares"]), Decimal(decision["limit_price"])
+    chance = Decimal(forecast["p_yes"]) if case["outcome_label"] == case["yes_label"] else 1 - Decimal(forecast["p_yes"])
+    reasons, fill, depth, fills = [], None, None, []
+    arrival = decided + model.latency_ns
+    at_decision, at_arrival = EX._book_at(window.events, decided), EX._book_at(window.events, arrival)
+    usable = window.continuity_complete and all(b is not None and EX._mid(b) is not None and t - b.receive_time_ns <= model.max_data_age_ns
+                                                for b, t in ((at_decision, decided), (at_arrival, arrival)))
+    baseline = None
+    if not usable:
+        reasons.append("BOOK_GAPPED_STALE_OR_ONE_SIDED")
+    else:
+        # the market's own Yes price at the decision: the mid of the traded token's book, turned round for the No token
+        mid = EX._mid(at_decision)
+        baseline = mid if case["outcome_label"] == case["yes_label"] else 1 - mid
+        if Decimal(forecast["market_p_yes"]) != baseline:
+            reasons.append("MARKET_BASELINE_NOT_THE_BOOK")
+        depth = sum((Decimal(s) for p, s in at_decision.asks if Decimal(p) <= limit), Decimal(0))
+        fills = EV._sweep(at_arrival.asks, lambda p: p <= limit, shares)[0]
+        filled = sum((q for _, q in fills), Decimal(0))
+        principal, fee = sum((p * q for p, q in fills), Decimal(0)), _real_fee(fills, facts)
+        fill = {"filled": _usdc(filled), "principal": _usdc(principal), "fee": _usdc(fee),
+                "depth_at_limit": _usdc(depth), "depth_for_size": depth >= shares}
+        reasons += ["FEE_UNKNOWN"] * (fee is None) + ["DEPTH_BELOW_SIZE"] * (filled < shares)
+    unknown = None in case["costs"].values()
+    reasons += ["OPERATING_OR_PROVIDER_COST_UNKNOWN"] * unknown
+    cost = None if unknown else sum(map(Decimal, case["costs"].values()), Decimal(0))
+    net = None
+    if fill is not None and fee is not None and cost is not None and filled > 0:
+        base = chance - (principal + fee + cost) / filled
+        net = {str(a): _usdc(base - a) for a in (Decimal(0), *PS.ADVERSE)}
+        if min(Decimal(net[str(a)]) for a in PS.ADVERSE) < Decimal(model.net_edge_threshold):
+            reasons.append("ADVERSE_NET_EDGE_BELOW_THRESHOLD")
+    assessment = native = None
+    if experiment is None or evidence is None:
+        reasons.append("WP170_FIRST_LOOK_NOT_SUPPLIED")
+    else:
+        event = EE.ResearchDecisionEvent(case["market"]["market_id"], case["token_id"], decided, "BUY", "ENTER", decision["shares"],
+                                         decision["limit_price"], _usdc(chance))
+        try:
+            trace = EE.build_research_decision_trace(experiment, evidence, (event,))
+            found = EE.assess_executable_edge(experiment, evidence, trace, model, window)
+        except EE.ExecutableEdgeError as error:
+            raise ExecutionEconomicsStop("WP172_REFUSED:" + str(error).split(":")[0]) from None
+        assessment = {"assessment_id": found.assessment_id, "status": found.status, "diagnostic_codes": list(found.diagnostic_codes),
+                      "net_edge_per_filled_unit": found.net_edge_per_filled_unit, "filled_quantity": found.filled_quantity,
+                      "fee_cost": found.fee_cost, "experiment_id": experiment.experiment_id,
+                      "first_look_evidence_id": evidence.run_evidence_receipt_id}
+        if found.status != "EXECUTABLE_EDGE_PASS":
+            reasons.append("WP172_" + found.status)
+        elif fill is not None and (fee is None or Decimal(found.fee_cost) < fee or Decimal(found.filled_quantity) != filled):
+            reasons.append("WP172_MODEL_UNDERSTATES_FEE_OR_LIMIT")  # its one fee rate must cover the venue formula
+        if not reasons:
+            try:
+                binding = build_strategy_binding(found, model, strategy_label=REAL_PAPER_LABEL, created_time_ns=window.last_receive_time_ns)
+            except PaperTradingError:
+                raise ExecutionEconomicsStop("WP173_BINDING_REFUSED") from None
+            native = {"binding": binding, "assessment": found, "cost_model": model, "trace": trace, "window": window}
+    return json.loads(SG.canonical_bytes({
+        "verdict": "BOUND_FOR_PAPER" if native else "NOT_QUALIFIED", "reasons": reasons, "market": case["market"],
+        "token_id": case["token_id"], "outcome_label": case["outcome_label"], "yes_label": case["yes_label"], "forecast": forecast,
+        "decision": decision, "chance_of_token": _usdc(chance), "market_p_yes_at_decision": _usdc(baseline), "market_facts": facts, "fill": fill,
+        "event_cost_usd": _usdc(cost), "net_edge_per_share_by_adverse": net, "cost_model_id": model.cost_model_id,
+        "window": {"lineage_id": window.lineage_id, "continuity_complete": window.continuity_complete, "events": len(window.events)},
+        "wp172": assessment, "wp173_binding_id": native["binding"].binding_id if native else None,
+        "tradable": False, "live": False, "orders": 0, "profitability_claim": False})), native
+
+
+def finalize_real(core: dict) -> dict:
+    return {"schema_id": REAL_RECEIPT_SCHEMA, "receipt_id": REAL_PREFIX + PS.digest(core), "core": core}

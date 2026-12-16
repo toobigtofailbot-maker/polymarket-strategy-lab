@@ -1193,3 +1193,41 @@ def test_projection_tamper_and_authority_refusal(tmp_path) -> None:
                       "write", "open("):
         assert forbidden not in block, forbidden
         assert forbidden not in source.split('"""', 2)[2] or forbidden in ("qualification", "write", "open("), forbidden
+
+
+# ------------------------------------------------------------------ S10-CAP-INTEGRATED-LIVE-OPS-01: the optional operations section
+
+
+def operations_body(paper: bool = True, kill: str = "CLEAR", made: str = "2026-12-14T00:00:00Z") -> dict:
+    from src.data_layer.analytical_research import bot_improvement as BI
+    receipts = [{"kind": kind, "receipt_id": agent_ops.RECEIPT_KINDS[kind] + ":sha256:" + str(n) * 64, "recorded_at": at}
+                for n, (kind, at) in enumerate((("IMPROVEMENT", None), ("LEARNING", None), ("STUDY", "2026-12-13T00:00:00Z"), ("PAPER", None)))
+                if paper or kind != "PAPER"]
+    improvement = {"learning": {"reasons": ["COST_UNKNOWN"], "cost_per_event_usd": {"challenger": None}}, "evidence_origin": "CONTROLLED_FIXTURE",
+                   "evidence_ceiling": "TECHNICAL_ONLY", "proposal": {"blockers": ["NO_GROUNDED_CANDIDATE"]}}
+    return BI.operations_section(generated_at=made, receipts=receipts, improvement=improvement, kill_state=kill,
+                                 paper={"live_preflight": {"reason_codes": ["REAL_ORIGIN_UNVERIFIED"]}} if paper else None)
+
+
+def test_operations_section_shows_time_mode_cost_blockers_and_kill_state(tmp_path) -> None:
+    base = json.loads(_agent_world()["data"])
+    path, digest = _agent_file(tmp_path, "ops.json", _rehash(dict(base, operations=operations_body(kill="ENGAGED"))))
+    status, body = _get(_agent_app(path, digest), AGENT_ROUTE)
+    assert status == 200 and body["projection"]["currentness"] == "RECORDED_OFFLINE_NOT_A_FRESH_HOST_PROVIDER_OR_ACCOUNT_CHECK"
+    section = body["projection"]["operations"]
+    assert section["generated_at"] == "2026-12-14T00:00:00Z" and section["receipts"][-1]["recorded_at"] == "2026-12-13T00:00:00Z"
+    assert (section["mode"], section["kill_state"], section["cost_per_event_usd"]) == ("PAPER", "ENGAGED", None)
+    assert section["blockers"] == ["COST_UNKNOWN", "INTEGRATION_INCOMPLETE", "KILL_SWITCH_ENGAGED", "NO_GROUNDED_CANDIDATE", "REAL_ORIGIN_UNVERIFIED"]
+    assert section["live_orders"] == section["capital_usd"] == 0
+    offline = _rehash(dict(base, operations=operations_body(paper=False)))
+    assert agent_ops.validate_projection(offline)["operations"]["mode"] == "OFFLINE"
+
+    good = operations_body()
+    broken = [dict(good, mode="LIVE"), dict(good, live_orders=1), dict(good, live_orders=False), dict(good, capital_usd=1), dict(good, note="x"),
+              dict(good, kill_state="ENGAGED"), dict(good, evidence_ceiling="CONSISTENT_AS_RECORDED"), dict(good, cost_per_event_usd="cheap"),
+              dict(good, blockers=[]), dict(good, blockers=["INTEGRATION_INCOMPLETE", "free text"]), dict(good, generated_at="2026-99-14T00:00:00Z"),
+              dict(good, generated_at="2026-12-12T00:00:00Z"), dict(good, receipts=good["receipts"][:3]), dict(good, receipts=good["receipts"][::-1]),
+              dict(good, receipts=[dict(good["receipts"][0], raw="payload"), *good["receipts"][1:]]), {}, [], None]
+    for value in broken:
+        with pytest.raises(agent_ops.AgentOpsUnavailable):
+            agent_ops.validate_projection(_rehash(dict(base, operations=value)))

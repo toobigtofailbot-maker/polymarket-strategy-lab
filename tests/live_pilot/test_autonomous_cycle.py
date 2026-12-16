@@ -113,8 +113,8 @@ def test_session_chain_retains_reservations_and_refuses_resets(tmp_path):
         previous_session_sha256=None,max_provider_cost_usd_total='2',max_provider_calls_total=2)
     root=tmp_path/'state';root.mkdir()
     h=A.digest(A.canonical(p))
-    directory,prior=A.session_root(root,p,h,'c'*64,NOW)
-    assert prior==[]
+    directory,prior,mutated=A.session_root(root,p,h,'c'*64,NOW)
+    assert prior==[] and mutated==[]
     A.write(directory/'binding.json',dict(policy_sha256=h,public_wallet=p['public_wallet']))
     claim=A.seal(dict(schema_id='autonomous-cycle-journal',schema_version='2.0.0',sequence=1,
         previous_sha256=None,policy_sha256=h,cycle_id=A.cycle_id(p,h,0),cycle_index=0,
@@ -130,8 +130,8 @@ def test_session_chain_retains_reservations_and_refuses_resets(tmp_path):
         ended_ns=NOW+1,reason='NO_CANDIDATES'),'entry_sha256')
     A.write(directory/'journal-000002.json',end)
     next_p['previous_session_sha256']=end['entry_sha256'];nh=A.digest(A.canonical(next_p))
-    directory2,prior=A.session_root(root,next_p,nh,'c'*64,NOW+20)
-    assert len(prior)==1 and prior[0]['reserved_cost_usd']=='1.5' and directory2!=directory
+    directory2,prior,mutated=A.session_root(root,next_p,nh,'c'*64,NOW+20)
+    assert mutated==[] and len(prior)==1 and prior[0]['reserved_cost_usd']=='1.5' and directory2!=directory
     bad=dict(next_p,activation_id='e'*64)
     with pytest.raises(GatewayError):
         A.session_root(root,bad,A.digest(A.canonical(bad)),'c'*64,NOW+21)
@@ -457,3 +457,264 @@ def test_corrupt_binding_preserves_unknown_spend(tmp_path, monkeypatch):
 
 def test_bounded_evidence_session_restart_no_rearm(tmp_path, monkeypatch):
     test_same_policy_resume_rejects_backward_utc_before_new_reservation(tmp_path, monkeypatch)
+
+
+# --- Dormant unattended path. Native and unstubbed: hunter_candidates, entry economics, ranking, Gate C
+# permit, in-lock guard, require_native_edge, gateway and ledger. Injected fixture facts: sealed hunter files,
+# forecast records, the accepted edge, the venue, and the separately tested activation/first-canary checks.
+X, L = native_test.X, native_test.L
+PROOF = 'b'*64
+OTHER = X.OTHER_TOKEN
+
+
+def live(tmp_path, monkeypatch, marker=True, mode='LIVE', evaluated=X.AT, qualified=X.TOKEN, rows=None, **changes):
+    spec = deepcopy(X.STRATEGY_SPEC)
+    if marker:
+        spec['execution_rule']['autonomous_edge'] = dict(method_id='NBA_ESPN_V1', method_sha256='4'*64,
+                                                         corpus_proof_sha256=PROOF)
+    monkeypatch.setattr(X, 'STRATEGY_SPEC', spec)
+    s = native_test.build(tmp_path, monkeypatch)
+    edge = dict(activation_id='a'*64, activation_ledger_head='b'*64, previous_session_sha256=None)
+    s.policy.update(schema_version='3.0.0', max_order_commitment_usd='5', max_simultaneous_exposure_usd='10',
+        min_free_collateral_after_admission_usd='90', net_loss_budget_usd='10', provider_max_rolling24h_usd='0',
+        first_canary_receipt_sha256='c'*64, **edge)
+    s.write()
+    s.owner.update(schema_version='3.0.0', **{k: s.policy[k] for k in A.pilot.EDGE_FIELDS})
+    s.write_owner()
+    monkeypatch.setattr(A.pilot, 'verify_activation_baseline', lambda policy: None)
+    monkeypatch.setattr(A.pilot, 'verify_first_canary', lambda policy, checkpoint: None)
+    s.harness.venue.on_post = L._accept_fill(shares='9.25', price='0.52')
+    p = policy(tmp_path, X.AT, **dict(dict(schema_version='2.0.0', mode=mode, public_wallet=s.policy['public_wallet'],
+        public_signer=s.policy['public_signer'], release_sha=s.policy['release_sha'], max_total_commitment_usd='10',
+        min_free_collateral_usd='90', **edge), **changes))
+    path = save(tmp_path/'autonomous.json', p)
+    monkeypatch.setattr(A.hunter, 'run', lambda *a, **k: dict(status='COMPLETED', manifest_sha256='d'*64))
+    if rows:
+        s.hunter(rows=rows, findings=[native_test.finding(token_id=r['token_id']) for r in rows], evaluated=evaluated)
+    record = A.seal(dict(source_record(), strategy_version_id=s.world.version.strategy_version_id, market_id=X.GAMMA_ID,
+        condition_id=X.COND, token_id=qualified, p_lower='0.8', evaluated_ns=evaluated,
+        expires_ns=evaluated+30*A.NS), 'record_sha256')
+
+    def fetch(gamma_market_id, condition_id, token_id):  # the same book for either side of the fixture market
+        done = s.harness.clock()
+        body = lambda doc: X.P.SourceFetchResult('BODY', json.dumps(doc).encode())
+        return X.P.build_public_venue_snapshot(gamma_market_id=gamma_market_id, condition_id=condition_id,
+            token_id=token_id, acquisition_started_ns=done-10_000_000, acquisition_completed_ns=done,
+            gamma=body(s.harness.gamma), clob=body(X.book_doc(asset_id=token_id)))
+    s.deps.native.venue_fetcher = fetch
+    forecasts_are(monkeypatch, record)
+    deps = A.AutonomousDependencies(native=s.deps.native, transport=lambda url, timeout, maximum: ('HTTP_2XX', b'[]'))
+    args = dict(policy_path=path, native_policy_path=s.policy_path, owner_record_path=s.owner_path,
+        owner_record_sha256=s.owner_hash, hunter_scratch_dir=s.scratch, alpha_registry_path=tmp_path/'alpha.sqlite3',
+        dependencies=deps)
+    return SimpleNamespace(native=s, args=args, rule=spec['execution_rule'], record=record, policy=p,
+                           posts=s.harness.venue.posts)
+
+
+def forecasts_are(monkeypatch, *records):
+    monkeypatch.setattr(A, 'replay_forecasts', lambda *a: list(records))
+
+
+def changed_record(record, **changes):
+    return A.seal(dict({k: v for k, v in record.items() if k != 'record_sha256'}, **changes), 'record_sha256')
+
+
+def accept(monkeypatch, s, **changes):
+    """Inject the one accepted edge that the shipped table does not have."""
+    from src.live_pilot import edge_qualifier as E
+    monkeypatch.setitem(E.PRODUCTION_METHODS, 'NBA_ESPN_V1', dict(dict(method_sha256='4'*64, corpus_proof_sha256=PROOF,
+        acceptance_sha256='e'*64, decision_rule_sha256=E.decision_rule_sha256(s.rule),
+        pipeline_sha256=E.pipeline_sha256(s.native.policy), min_price='0.1', max_price='0.9', min_shares='1',
+        max_shares='100', valid_until_ns=X.AT+10**15), **changes))
+    return E
+
+
+def test_dormant_path_is_closed_as_shipped(tmp_path, monkeypatch):
+    from src.live_pilot import edge_qualifier as E
+    s = live(tmp_path, monkeypatch)
+    called = []
+    monkeypatch.setattr(A.pilot, 'run_hunter_cycle_once', lambda **k: called.append(k))
+    result = A.run(**s.args)
+    assert E.PRODUCTION_METHODS == {} and result['code'] == 'CALIBRATION_NOT_VERIFIED' and not called and not s.posts
+
+
+def test_accepted_edge_reaches_native_gateway_exactly_once(tmp_path, monkeypatch):
+    s = live(tmp_path, monkeypatch)
+    accept(monkeypatch, s)
+    result = A.run(**s.args)
+    assert result['code'] == 'NATIVE_RESULT' and result['live_active'] is False and len(s.posts) == 1
+    assert result['economic_mutation_id'].startswith('liveorchepisode:sha256:')
+    A.run(**s.args)  # second invocation
+    assert len(s.posts) == 1
+
+
+BLOCKED = dict(no_marker={}, research={}, rule=dict(decision_rule_sha256='f'*64), study=dict(corpus_proof_sha256='f'*64),
+    method=dict(method_sha256='f'*64), pipeline=dict(pipeline_sha256='f'*64), price=dict(max_price='0.2'),
+    shares=dict(max_shares='2'), few_shares=dict(min_shares='50'), zero_shares=dict(min_shares='0'),
+    expired=dict(valid_until_ns=X.AT), reserve=dict(valid_until_ns=X.AT+45*10**9))
+
+
+@pytest.mark.parametrize('case', BLOCKED)
+def test_each_edge_field_blocks_without_an_order(tmp_path, monkeypatch, case):
+    s = live(tmp_path, monkeypatch, marker=case != 'no_marker', mode='RESEARCH' if case == 'research' else 'LIVE')
+    accept(monkeypatch, s, **BLOCKED[case])
+    result = A.run(**s.args)
+    assert not s.posts and result['economic_mutation_id'] is None and result['code'] != 'ORDER_OUTCOME_UNKNOWN', result
+
+
+def test_better_ranked_unqualified_candidate_refuses_all(tmp_path, monkeypatch):
+    """Only OTHER is qualified; the native pilot would rank X.TOKEN first."""
+    row = native_test.row
+    s = live(tmp_path, monkeypatch, qualified=OTHER,
+        rows=[row(token_id=OTHER, payout_bounds=['0.8', '0.95']), row(payout_bounds=['0.95', '0.99'])])
+    accept(monkeypatch, s)
+    found, _ = A.pilot.hunter_candidates(s.native.scratch, native_test.OP, s.native.policy, X.AT+1)
+    assert {c['token_id'] for c in found} == {X.TOKEN, OTHER}
+    assert A.run(**s.args)['code'] == 'CALIBRATION_NOT_VERIFIED' and not s.posts
+
+
+def test_every_candidate_qualified_once_is_allowed_and_a_duplicate_is_not(tmp_path, monkeypatch):
+    s = live(tmp_path, monkeypatch, max_cycles=2,
+        rows=[native_test.row(token_id=OTHER, payout_bounds=['0.75', '0.95']), native_test.row()])
+    E = accept(monkeypatch, s)
+    two = changed_record(s.record, token_id=OTHER, p_lower='0.75')
+    candidates, abstains = A.pilot.hunter_candidates(s.native.scratch, native_test.OP, s.native.policy, X.AT+1)
+    plan = lambda records: E.qualified_plan(records, candidates, abstains, s.native.policy, lambda: X.AT+1)
+    assert len(plan([s.record, two])['rows']) == 2
+    later = dict(candidates[0], payout_lower=Decimal('0.1'))
+    for bad in ([s.record, two, two], [s.record], [s.record, changed_record(two, p_lower='0.7')],
+                [s.record, changed_record(two, market_id='9')]):
+        with pytest.raises(GatewayError, match='CALIBRATION_NOT_VERIFIED'):
+            plan(bad)
+    for rows, why in (([], {}), (candidates, {'HUNTER_EVIDENCE_STALE': 1}), ([later, candidates[1]], {})):
+        with pytest.raises(GatewayError, match='CALIBRATION_NOT_VERIFIED'):
+            E.qualified_plan([s.record, two], rows, why, s.native.policy, lambda: X.AT+1)
+    forecasts_are(monkeypatch, s.record, two)
+    assert A.run(**s.args)['code'] == 'NATIVE_RESULT' and len(s.posts) == 1
+
+
+@pytest.mark.parametrize('when', ['edge_ended', 'forecast_ended', 'clock_back', 'before_binding'])
+def test_admission_uses_the_current_time_inside_the_lock(tmp_path, monkeypatch, when):
+    s = live(tmp_path, monkeypatch)
+    E = accept(monkeypatch, s, **(dict(valid_until_ns=X.AT+100*A.NS) if when == 'edge_ended' else {}))
+    if when == 'edge_ended':  # the forecast check alone would also refuse here, so move it out of the way
+        real_plan = E.qualified_plan
+        def long_plan(*a):
+            plan = real_plan(*a)
+            plan['rows'] = {k: dict(v, expires_ns=X.AT+10**15) for k, v in plan['rows'].items()}
+            return plan
+        monkeypatch.setattr(E, 'qualified_plan', long_plan)
+    real, seen = E.require_native_edge, []
+
+    def locked(version, intent, *, required=False):
+        now = {'edge_ended': X.AT+41*A.NS, 'forecast_ended': X.AT+30*A.NS, 'clock_back': intent.information_cutoff_ns-1,
+               'before_binding': intent.information_cutoff_ns+1}[when]
+        if when == 'before_binding':  # fresh against the snapshot, yet earlier than the moment the plan was bound
+            E._PLAN.get()['bound_ns'] = now+1
+        E._PLAN.get()['clock_ns'] = lambda: now
+        seen.append(intent.information_cutoff_ns < X.AT+100*A.NS)
+        return real(version, intent, required=required)
+    monkeypatch.setattr(E, 'require_native_edge', locked)
+    result = A.run(**s.args)
+    assert seen == [True] and not s.posts and result['code'] == 'GATE_REJECTED'
+
+
+def test_direct_pilot_call_has_no_bound_plan(tmp_path, monkeypatch):
+    s = live(tmp_path, monkeypatch)
+    accept(monkeypatch, s)
+    result = s.native.run()
+    assert result['create_transmits'] == 0 and not s.posts
+
+
+def test_changed_pipeline_source_or_value_changes_the_digest(tmp_path, monkeypatch):
+    from src.live_pilot import edge_qualifier as E
+    p = native_test.build(tmp_path, monkeypatch).policy
+    base = E.pipeline_sha256(p)
+    assert base == E.pipeline_sha256(dict(p, strategy_version_ids={}))  # circular by design, so left out
+    for name in E.PIPELINE_VALUES:
+        assert E.pipeline_sha256(dict(p, **{name: 'changed'})) != base
+    for name in E.PIPELINE_FILES:
+        copy = tmp_path/'tree'/name
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        copy.write_bytes((E.ROOT/name).read_bytes())
+    monkeypatch.setattr(E, 'ROOT', tmp_path/'tree')
+    assert E.pipeline_sha256(p) == base
+    for name in E.PIPELINE_FILES:
+        copy = tmp_path/'tree'/name
+        raw = copy.read_bytes()
+        copy.write_bytes(raw+b'#')
+        assert E.pipeline_sha256(p) != base
+        copy.write_bytes(raw)
+
+
+def test_lost_native_record_is_unknown_and_never_resent(tmp_path, monkeypatch):
+    s = live(tmp_path, monkeypatch)
+    accept(monkeypatch, s)
+    real, calls = A.pilot._terminal, []
+
+    def broken(*a, **k):
+        calls.append(1)
+        if len(calls) == 1:
+            raise OSError('disk')
+        return real(*a, **k)
+    monkeypatch.setattr(A.pilot, '_terminal', broken)
+    assert A.run(**s.args)['code'] == 'ORDER_OUTCOME_UNKNOWN' and len(s.posts) == 1
+    A.run(**s.args)
+    assert len(s.posts) == 1
+
+
+@pytest.mark.parametrize('outcome', [dict(status='REFUSED', create_transmits=0), dict(create_transmits=1), None,
+    dict(status='NO_TRADE', create_transmits=0, terminal_persisted=False), RuntimeError('lost')])
+def test_daily_limit_counts_unproven_results_of_earlier_sessions(tmp_path, monkeypatch, outcome):
+    s = live(tmp_path, monkeypatch, max_buy_mutations_rolling24h=1, valid_until_ns=X.AT+300*A.NS)
+    accept(monkeypatch, s)
+    handed = []
+
+    def native_result(**kwargs):
+        handed.append(1)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+    monkeypatch.setattr(A.pilot, 'run_hunter_cycle_once', native_result)
+    assert A.run(**s.args)['code'] == 'ORDER_OUTCOME_UNKNOWN' and handed == [1]
+    first = next(Path(s.policy['state_root']).glob('session-*'))
+    last = A.read(sorted(first.glob('journal-*.json'))[-1])
+    renewed = dict(s.policy, previous_session_sha256=last['entry_sha256'], valid_until_ns=X.AT+400*A.NS)
+    s.native.policy.update(previous_session_sha256=last['entry_sha256'])
+    s.native.write()
+    s.native.owner.update(schema_version='3.0.0', **{k: s.native.policy[k] for k in A.pilot.EDGE_FIELDS})
+    s.native.write_owner()
+    save(s.args['policy_path'], renewed)
+    s.args['owner_record_sha256'] = s.native.owner_hash
+    accept(monkeypatch, s)
+    result = A.run(**s.args)
+    assert result['code'] == 'BUDGET_EXHAUSTED' and handed == [1] and len(list(first.parent.glob('session-*'))) == 2
+
+
+def test_proven_zero_send_does_not_use_the_daily_limit():
+    end = dict(phase='TERMINAL', ended_ns=5, economic_mutation_id=None)
+    assert A.mutations([dict(end, reason=r) for r in ('GATE_REJECTED', 'CALIBRATION_NOT_VERIFIED')]) == []
+    assert A.mutations([dict(end, reason=r) for r in ('NATIVE_RESULT', 'ORDER_OUTCOME_UNKNOWN')]) == [5, 5]
+
+
+def test_kill_before_hand_off(tmp_path, monkeypatch):
+    s = live(tmp_path, monkeypatch)
+    accept(monkeypatch, s)
+    root = Path(s.policy['state_root'])
+
+    def replay(*a):
+        (root/'PILOT_KILL').touch()
+        return [s.record]
+    monkeypatch.setattr(A, 'replay_forecasts', replay)
+    assert A.run(**s.args)['code'] == 'KILLED' and not s.posts
+
+
+def test_forged_mutation_in_the_journal_refuses(tmp_path, monkeypatch):
+    s = live(tmp_path, monkeypatch)
+    assert A.run(**s.args)['code'] == 'CALIBRATION_NOT_VERIFIED'
+    path = sorted(next(Path(s.policy['state_root']).glob('session-*')).glob('journal-*.json'))[-1]
+    entry = A.read(path)
+    for change in (dict(economic_mutation_id='invented'), dict(reason='NATIVE_RESULT'),
+                   dict(economic_mutation_id='liveorchepisode:sha256:'+'1'*64)):
+        path.write_bytes(A.canonical(A.seal(dict(entry, **change), 'entry_sha256'))+b'\n')
+        assert A.run(**s.args)['code'] == 'JOURNAL_UNVERIFIED'
