@@ -468,6 +468,7 @@ def apply(state: dict, kind: str, body: object, at: str) -> dict:
         require(body["selection_sha256"] == digest({k: body[k] for k in ("captures", "events", "refused")}), "STUDY_SELECTION_MISMATCH")
         used = {e["event_group"] for e in p["development"]} | set(state["events"])
         markets = {e["market_id"] for e in p["development"]} | {e["market"]["market_id"] for e in state["events"].values()}
+        prior = sorted([e["market"]["market_id"] for e in state["events"].values()] + [r["market_id"] for r in state["refused"]], key=int)
         state["refused"] = state["refused"] + refused
         for event in body["events"]:
             event = _fields(event, "event_group market yes_token_id horizon_ends_at question_sha256 rule_sha256 rule_text_sha256 "
@@ -484,6 +485,10 @@ def apply(state: dict, kind: str, body: object, at: str) -> dict:
             used.add(event["event_group"])
             markets.add(market["market_id"])
             state["events"][event["event_group"]] = {**event, "enrolled_at": at, "forecast": None, "execution": None}
+        # the frozen order holds across the whole journal: each batch disposes of the next undisposed markets, each once
+        order, batch = p["discovery_policy"]["universe"], sorted([e["market"]["market_id"] for e in body["events"]]
+                                                                + [r["market_id"] for r in refused], key=int)
+        require(batch == order[len(prior):len(prior) + len(batch)], "STUDY_SELECTION_OUT_OF_ORDER")  # so `prior` is always a prefix
         require(len(state["events"]) <= p["enrolment_target"], "STUDY_TARGET_EXCEEDED")
         return state
     if kind in ("FORECAST", "EXECUTION"):
@@ -764,7 +769,8 @@ def qualification(state: dict) -> list[str]:
 
 
 def enrolment(state: dict) -> dict:
-    """The full denominator of the selection: every captured market, enrolled or refused with its reason."""
+    """The full denominator of the selection: every captured market, enrolled or refused with its reason. The journal keeps
+    the disposed markets a prefix of the ordered universe, so after a full target the rest is exactly the unvisited suffix."""
     reasons, p = sorted({r["reason"] for r in state["refused"]}), state["protocol"]
     rest = len(set(p["discovery_policy"]["universe"]) - {e["market"]["market_id"] for e in state["events"].values()}
                - {r["market_id"] for r in state["refused"]})

@@ -80,7 +80,9 @@ Changed files (required == allowed):
   Hunter is not a producer yet (D013). Since Side27 F02 the protocol freezes the discovery policy and the decision rule
   as bytes with computed digests; a research decision is derived by the frozen rule and must be what B3 priced; the
   research rule, the B3 decision-time page and every settlement page must state the enrolled resolution terms; an
-  undisposed policy market blocks qualification (D014 defers batching and a native discovery adapter).
+  undisposed policy market blocks qualification (D014 defers batching and a native discovery adapter). Since Side27 F03
+  the lowest-id-first order holds across enrolment batches: each batch disposes of the next undisposed policy markets,
+  each once, and the operator and the cold verifier admit through the same journal step.
 - R006: champion against challenger on the same cases, with exact rollback.
 - R007: one pending improvement proposal or a no-change result, with an independent challenge.
 - R008: one finite paper cycle, and the gateway's partial-fill, lost-response, restart and kill behavior.

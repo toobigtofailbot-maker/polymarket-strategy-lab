@@ -232,7 +232,10 @@ Every entry is bound to the receipt that produced it, never to typed values:
   `rule_text_sha256`, the sha256 of the rule text bytes, which is how the native grounding names a rule
   (`rule_content_sha256`). A page without rule text is refused (`RULE_TEXT_MISSING`). Each policy market ends enrolled,
   refused, or not reached because the target was full; any other market is undisposed and blocks qualification
-  (`SELECTION_UNIVERSE_NOT_DISPOSED`).
+  (`SELECTION_UNIVERSE_NOT_DISPOSED`). Lowest market id first holds across the whole journal: the disposed markets are
+  always a prefix of the ordered universe, and each enrolment disposes of exactly the next markets, each once. A skipped
+  lower id, a higher id first, or a second capture of a disposed market stops the step (`STUDY_SELECTION_OUT_OF_ORDER`);
+  a capture failure names no market and disposes of none. After a full target only the unvisited suffix is not reached.
 - **Forecast** has two producers. `--research DIR` takes one cold-verified research receipt: the accepted P2 hand-off,
   its method and pipeline digests, market, question, cutoff and the native B3 receipt it priced. A typed file is kept as
   `DECLARED` and can never qualify. The Hunter pilot seals no per-decision forecast receipt, so it is not a producer yet.

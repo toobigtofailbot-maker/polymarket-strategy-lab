@@ -365,6 +365,7 @@ def test_operational_prospective_qualification(passed, world, tmp_path):
     assert edge_qualifier.PRODUCTION_METHODS == {}  # a PASS changes nothing by itself
     _enrolment_comes_from_captured_bytes(world)
     _policy_rule_and_terms_are_frozen(world)
+    _selection_follows_the_frozen_order(world, tmp_path)
     _decisions_bind_to_their_producer(world)
     _settlements_are_fixed_as_of_due_and_verified_cold(world, tmp_path)
 
@@ -375,7 +376,7 @@ def _enrolment_comes_from_captured_bytes(world) -> None:
     world.at(FROZEN_AT)
     study = Study.__new__(Study)
     study.world, study.found, study.dir = world, [], world.root / "study-enrol"
-    study.step("freeze", protocol())
+    study.step("freeze", protocol(universe=[market(i)["market_id"] for i in range(11, 300)]))
     world.at(ENROL)
     pages = [(one, {}), (twin, {"events": [{"id": "9" + one["market_id"]}]}), (bare, {"events": []}),
              (other, {"outcomes": json.dumps(["Up", "Down"])}), (shut, {"closed": True}), (far, {"endDate": "2027-03-01T00:00:00Z"}),
@@ -388,9 +389,9 @@ def _enrolment_comes_from_captured_bytes(world) -> None:
     assert stopped(study.step, "enrol", captures=[later]) == "STUDY_ENROLMENT_CAPTURE_NOT_COMPLETE"
     study.step("enrol", captures=captures)
     state, entries = OPS._load_study(study.dir)
-    assert PS.enrolment(state) == {"universe": 299, "observed": 7, "enrolled": 2, "refused": {
+    assert PS.enrolment(state) == {"universe": 289, "observed": 7, "enrolled": 2, "refused": {
         "EVENT_GROUP_REPEATED": 1, "EVENT_ID_MISSING": 1, "HORIZON_OUTSIDE_PROTOCOL": 1, "MARKET_NOT_OPEN": 1, "NOT_A_YES_NO_MARKET": 1},
-        "not_reached": 0, "undisposed": 292}  # the target is not full: every other named market still needs a disposition
+        "not_reached": 0, "undisposed": 282}  # the target is not full: every other named market still needs a disposition
     events = {e["market"]["market_id"]: e for e in state["events"].values()}
     assert events[one["market_id"]]["event_group"] == "event:9" + one["market_id"] and events[one["market_id"]]["yes_token_id"] == one["token_ids"][0]
     assert events[flipped["market_id"]]["yes_token_id"] == flipped["token_ids"][1]  # orientation from the archived labels
@@ -494,6 +495,53 @@ def _policy_rule_and_terms_are_frozen(world) -> None:
     folder = world.capture(one, seams(one, gamma(one, 0), at=SETTLED_AT))
     core, receipt_id = OPS.open_capture(folder)
     assert next(iter(OPS._settlements(state, {receipt_id: (folder, core)}).values()))["status"] == "SETTLED"
+
+
+def _selection_follows_the_frozen_order(world, tmp_path) -> None:
+    """F03: lowest market id first holds across the whole journal: each batch disposes of the next undisposed markets."""
+    order = "STUDY_SELECTION_OUT_OF_ORDER"
+    first, twin, last = (market(i) for i in (61, 62, 63))
+
+    def opened() -> Study:
+        study = Study.__new__(Study)
+        study.world, study.found, study.dir = world, [], world.root / f"study-{len(list(world.root.glob('study-*')))}"
+        world.at(FROZEN_AT)
+        study.step("freeze", protocol(universe=[first["market_id"], twin["market_id"], last["market_id"]]))
+        world.at(ENROL)
+        return study
+    for batches, failure in (([[twin, last]], False), ([[twin]], False), ([[first], [last]], False), ([[first], [first]], False),
+                             ([[first, first]], False),
+                             ([[first], [last]], True)):
+        study = opened()
+        for batch in batches[:-1]:
+            study.enrol(batch)
+        if failure:  # a reason code names no market: it cannot stand in for the skipped one
+            study.step("capture-failure", {"reason_code": "NETWORK_TIMEOUT"})
+        assert stopped(study.enrol, batches[-1]) == order, (batches, failure)
+    # in order, batch by batch: the later market of the same event group is refused, the denominator stays unique
+    study = opened()
+    study.enrol([first], events=[{"id": "7"}])
+    after_first, _ = OPS._load_study(study.dir)
+    full = dict(after_first, protocol=dict(after_first["protocol"], enrolment_target=1))
+    assert (PS.enrolment(full)["not_reached"], PS.enrolment(full)["undisposed"]) == (2, 0)  # only the unvisited suffix
+    study.enrol([twin], events=[{"id": "7"}])
+    study.enrol([last])
+    state, entries = OPS._load_study(study.dir)
+    assert PS.enrolment(state) == {"universe": 3, "observed": 3, "enrolled": 2, "refused": {"EVENT_GROUP_REPEATED": 1},
+                                   "not_reached": 0, "undisposed": 0}
+    assert {e["market"]["market_id"] for e in state["events"].values()} == {first["market_id"], last["market_id"]}
+    assert OPS.verify_study(study.dir)["status"] == "VERIFIED"
+    # cold: the same batches resealed in another order are refused on replay
+    moved = tmp_path / "reordered"
+    shutil.copytree(study.dir, moved)
+    files = [moved / "journal" / f"{n:05d}.json" for n in range(len(entries))]
+    swapped = [entries[0], entries[2], entries[1], *entries[3:]]
+    previous = None
+    for index, entry in enumerate(swapped):
+        entry = dict(entry, sequence=index, previous=previous)
+        files[index].write_bytes(SG.canonical_bytes(entry))
+        previous = PS.digest(entry)
+    assert stopped(OPS.verify_study, moved) == order
 
 
 def _decisions_bind_to_their_producer(world) -> None:
@@ -931,9 +979,10 @@ def test_missing_null_and_extra_protocol_fields_refuse():
 def test_journal_order_and_identity_refusals(world):
     found = [market(1), market(2)]
     study = Study(world, found)
-    study.enrol([market(1)])  # captured again: refused with its reason and kept in the denominator, never a second event
+    # captured again: a market is disposed of once, so a second capture neither adds an event nor a refusal
+    assert stopped(study.enrol, [market(1)]) == "STUDY_SELECTION_OUT_OF_ORDER"
     state, _ = OPS._load_study(study.dir)
-    assert [r["reason"] for r in state["refused"]] == ["MARKET_REPEATED"] and len(state["events"]) == 2
+    assert state["refused"] == [] and len(state["events"]) == 2
     assert stopped(study.forecast, market(3)) == "STUDY_EVENT_NOT_ENROLLED"
     for over, code in (({"method_sha256": "0" * 64}, "STUDY_METHOD_MISMATCH"), ({"p_yes": "1"}, "STUDY_FORECAST_INVALID"),
                        ({"p_yes": "0"}, "STUDY_FORECAST_INVALID"), ({"limit_price": "0.96"}, "STUDY_PRICE_OUTSIDE_PROTOCOL"),
@@ -959,9 +1008,10 @@ def test_journal_order_and_identity_refusals(world):
             "decided_at": DECIDED, "token_id": None, "limit_price": None, "method_sha256": METHOD, "source_receipt_id": "fixture:forecast",
             "cost_usd": None}
     assert stopped(study.step, "forecast", late) == "STUDY_COMMITMENT_LATE"
-    entry = study.dir / "journal" / "00003.json"
+    entry = study.dir / "journal" / "00002.json"
     raw = entry.read_bytes()
     entry.write_bytes(raw.replace(b'"0.9"', b'"0.8"'))
+    assert raw != entry.read_bytes()  # the forecast entry, with a later entry chained to it
     assert stopped(OPS.verify_study, study.dir) == "STUDY_JOURNAL_INVALID"
     entry.unlink()
     assert stopped(OPS.verify_study, study.dir) == "STUDY_JOURNAL_INVALID"
