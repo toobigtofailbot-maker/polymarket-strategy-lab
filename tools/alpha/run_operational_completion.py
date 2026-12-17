@@ -1265,11 +1265,13 @@ def _stamp(ns: int) -> str:
     return datetime.fromtimestamp(ns // 10**9, timezone.utc).replace(microsecond=(ns // 1000) % 10**6).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
-def _hunter_view(export: dict, candidate: dict, decided_ns: int):
-    """(child, venue) at the decision clock from the newest bounded decision child spanning it; (None, None) if there is none."""
+def _hunter_view(export: dict, candidate: dict, decided_ns: int, mids: dict):
+    """(child, venue) at the decision clock from the newest bounded decision child spanning it; (None, None) if there is none.
+    The clock is read at the microsecond B3 prices at; ``venue`` records the native book mid it used in ``mids``."""
     from src.execution_feasibility import public_market as PM
     from src.research_runtime.executable_edge import evaluator as EX
     decided = PS.when(_stamp(decided_ns))
+    decided_ns -= decided_ns % 1000
     usable = [c for c in export["children"] if export["purpose"] == "DECISION" and c["state"] == ORS.CAPTURED
               and c["market_id"] == candidate["gamma_market_id"]
               and PS.when(c["core"]["first_received_at"]) <= decided <= PS.when(c["core"]["last_received_at"])]
@@ -1283,6 +1285,7 @@ def _hunter_view(export: dict, candidate: dict, decided_ns: int):
         window = native_window(child["folder"], candidate["token_id"], child["core"]["first_received_at"], child["core"]["last_received_at"])
         book = EX._book_at(window.events, decided_ns)
         PS.require(bool(gamma) and bool(books) and book is not None, "PILOT_VENUE_INVALID")
+        mids[candidate["token_id"]] = EX._mid(book)
         document = json.loads(books[-1]["body"])  # venue minimums from the newest native book page, levels from the window
         document.update(timestamp=str(book.receive_time_ns // 10**6), bids=[{"price": str(p), "size": str(q)} for p, q in book.bids],
                         asks=[{"price": str(p), "size": str(q)} for p, q in book.asks])
@@ -1335,10 +1338,10 @@ def _hunter_core(inputs: Path) -> dict:
         return [a for a in hermes.assessments if a.assessment_id == latest]
 
     candidates, abstains = H.hunter_candidates(hunter, op.name, policy, decided)
-    ready, rows, views = [], {}, {}
+    ready, rows, views, mids = [], {}, {}, {}
     for candidate in candidates:  # causal and capture checks first, each with its own closed code
         found = assessment(policy["strategy_version_ids"][candidate["category"]])
-        child, venue = _hunter_view(export, candidate, decided)
+        child, venue = _hunter_view(export, candidate, decided, mids)
         code = ("AS_OF_UNPROVEN" if versions[candidate["category"]].created_time_ns > decided or len(found) != 1
                 or found[0].decision_time_ns > decided else "DECISION_CAPTURE_MISSING" if child is None else None)
         rows[candidate["token_id"]] = {"token_id": candidate["token_id"], "market_id": candidate["gamma_market_id"],
@@ -1369,9 +1372,9 @@ def _hunter_core(inputs: Path) -> dict:
     intent = baseline = None
     if chosen is not None:
         stress, candidate, snapshot, economics, _ = chosen
-        if snapshot.bids and snapshot.asks and PS.Decimal(snapshot.bids[0][0]) < PS.Decimal(snapshot.asks[0][0]):
-            mid = (PS.Decimal(snapshot.bids[0][0]) + PS.Decimal(snapshot.asks[0][0])) / 2
-            baseline = format((mid if event and candidate["token_id"] == event["yes_token_id"] else 1 - mid).normalize(), "f")
+        mid = mids.get(candidate["token_id"])  # the very mid B3 reads: EX._mid of the window book at the decision
+        if mid is not None and event is not None:
+            baseline = format((mid if candidate["token_id"] == event["yes_token_id"] else 1 - mid).normalize(), "f")
         intent = {"token_id": candidate["token_id"], "limit_price": format(economics["price"], "f"),
                   "intended_shares": format(economics["shares"], "f"), "order_type": "FOK",
                   "fee_bound": format(economics["hunter_fee"], "f"), "stress_usd": format(stress, "f")}
