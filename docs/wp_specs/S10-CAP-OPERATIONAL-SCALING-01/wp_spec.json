@@ -1,0 +1,484 @@
+{
+  "schema_id": "polymarket-work-package-spec",
+  "schema_version": "1.0.0",
+  "identity": {
+    "wp_id": "S10-CAP-OPERATIONAL-SCALING-01",
+    "title": "Operational Scaling & Genuine Intelligence — bounded research sessions and Hunter producer",
+    "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
+    "package_class": "OPERATIONAL_RESEARCH_SCALING",
+    "package_size_class": "L",
+    "risk_level": 4,
+    "base_branch": "main",
+    "suggested_branch": "claude/s10-cap-operational-scaling-01",
+    "required_predecessor": {
+      "pr_number": 296,
+      "head_sha": "edfb1e7672d54eb87abfa635de90f3cb19fb690d",
+      "merge_sha": "bec312789b5a796cba34ee44fa8b1f560629369d"
+    },
+    "objective": "Close D013/D014 and enable finite grant-bounded multi-market capture, native discovery and research batching, genuine specialist acceptance preparation, cold-verifiable Hunter study producer and continuous zero-capital research evaluation. No actual runtime effects or live activation.",
+    "capital_at_risk_usd": 0,
+    "xl_explicit_authorization": false,
+    "xl_authorization_basis": null
+  },
+  "scope": {
+    "required_changed_files": [
+      "docs/autonomous_live_pilot_contract.md",
+      "docs/deferred_items_log.md",
+      "docs/integrated_research_qualification_contract.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/status_entries/S10-CAP-OPERATIONAL-SCALING-01.md",
+      "docs/wp_specs/S10-CAP-OPERATIONAL-SCALING-01/draftability_certificate.json",
+      "docs/wp_specs/S10-CAP-OPERATIONAL-SCALING-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-OPERATIONAL-SCALING-01/wp_spec.json",
+      "src/data_layer/analytical_research/operational_research_session.py",
+      "src/data_layer/analytical_research/prospective_study.py",
+      "src/live_pilot/hunter_cycle.py",
+      "tests/live_pilot/test_hunter_cycle.py",
+      "tests/tools/alpha/test_hermes_provider_specialists.py",
+      "tests/tools/alpha/test_operational_completion.py",
+      "tests/tools/alpha/test_operational_research_session.py",
+      "tools/alpha/run_hermes_provider_specialists.py",
+      "tools/alpha/run_operational_completion.py"
+    ],
+    "allowed_changed_files": [
+      "docs/autonomous_live_pilot_contract.md",
+      "docs/deferred_items_log.md",
+      "docs/integrated_research_qualification_contract.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/status_entries/S10-CAP-OPERATIONAL-SCALING-01.md",
+      "docs/wp_specs/S10-CAP-OPERATIONAL-SCALING-01/draftability_certificate.json",
+      "docs/wp_specs/S10-CAP-OPERATIONAL-SCALING-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-OPERATIONAL-SCALING-01/wp_spec.json",
+      "src/data_layer/analytical_research/operational_research_session.py",
+      "src/data_layer/analytical_research/prospective_study.py",
+      "src/live_pilot/hunter_cycle.py",
+      "tests/live_pilot/test_hunter_cycle.py",
+      "tests/tools/alpha/test_hermes_provider_specialists.py",
+      "tests/tools/alpha/test_operational_completion.py",
+      "tests/tools/alpha/test_operational_research_session.py",
+      "tools/alpha/run_hermes_provider_specialists.py",
+      "tools/alpha/run_operational_completion.py"
+    ],
+    "forbidden_prefixes": [
+      ".github/",
+      "config/",
+      "credentials/",
+      "secrets/",
+      "local_data/",
+      "agent_memory/",
+      "agent_runtime/",
+      "tools/hermes/",
+      "tools/deployment/",
+      "docs/roadmaps/",
+      "src/execution_gateway/",
+      "src/risk_engine/",
+      "src/paper_trading/",
+      "src/strategy_lifecycle/"
+    ],
+    "max_changed_files": 18,
+    "exact_scope_required": true,
+    "historical_compatibility_edits": [],
+    "rollback_surface": "Revert exact certified product paths; preserve original release verifiers, all append-only capture, custody, study, learning and execution records, real grants and private state. Never reset reservations or replay ambiguous effects.",
+    "mode_boundaries": [
+      {
+        "boundary": "workflow_governance",
+        "crossed": false
+      },
+      {
+        "boundary": "local_offline_tooling",
+        "crossed": true
+      },
+      {
+        "boundary": "canonical_evidence_policy",
+        "crossed": true
+      },
+      {
+        "boundary": "docs",
+        "crossed": true
+      },
+      {
+        "boundary": "tests",
+        "crossed": true
+      },
+      {
+        "boundary": "source_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "workflow_files",
+        "crossed": false
+      },
+      {
+        "boundary": "dependencies",
+        "crossed": false
+      },
+      {
+        "boundary": "network",
+        "crossed": true
+      },
+      {
+        "boundary": "credentials",
+        "crossed": true
+      },
+      {
+        "boundary": "scheduler",
+        "crossed": true
+      },
+      {
+        "boundary": "hermes_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "strategy",
+        "crossed": true
+      },
+      {
+        "boundary": "paper",
+        "crossed": false
+      },
+      {
+        "boundary": "execution",
+        "crossed": true
+      },
+      {
+        "boundary": "live",
+        "crossed": false
+      }
+    ]
+  },
+  "authority": {
+    "workflow_governance": false,
+    "local_offline_tooling": true,
+    "canonical_evidence_policy": true,
+    "docs": true,
+    "tests": true,
+    "source_runtime": true,
+    "workflow_files": false,
+    "dependencies": false,
+    "network": true,
+    "credentials": true,
+    "scheduler": true,
+    "hermes_runtime": true,
+    "strategy": true,
+    "paper": false,
+    "execution": true,
+    "live": false
+  },
+  "api_matrix": {
+    "applicable": true,
+    "reason": "Additive APIs frozen in prompt section 3.6; old defaults, v1 schemas and order admission unchanged.",
+    "items": [
+      {
+        "surface": "Public capture and native discovery",
+        "before": "One market, one typed digest, one run. Explicit policy list.",
+        "after": "One owner session record (s10-capture-session-v1) over an ordered chunk of one verified frozen cohort admits sequential native runs; v1 and session-child markers share one closed mixed ledger; one state-root-wide acquisition lock held for the whole synchronous acquisition admits one acquisition at a time across budgets and sessions, and every rolling cap in force is enforced on every reservation; an unproven legacy attempt fails closed; child evidence lives in one canonical history bound to the session digest; native terminals (STOPPED DURATION_EXPIRED is a normal bounded end) map to closed outcomes; kill and expiry are checked before every effect; a cold session verifier recomputes from markers and receipts.",
+        "change_authorized": true,
+        "compatibility_requirement": "Legacy single-run schema and F03 ordered enrollment preserved; no external effect without valid session or legacy grant.",
+        "authority": "PROTECTED_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "Specialist custody and role execution",
+        "before": "One role pair, exact one-use plan and grant.",
+        "after": "A one-use owner set of 1 to 8 precommitted exact plans, admitted once under a private set root independent of the batch dir; each plan still runs through the unchanged run_real with its own v2 grant and records; unattended future-case dispatch is not supported.",
+        "change_authorized": true,
+        "compatibility_requirement": "Custody files, v1 plan, v2 grant, profile, read order, route, child isolation and journal byte-identical; no credential effects in tests.",
+        "authority": "PROTECTED_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "Hunter producer and study",
+        "before": "RESEARCH and DECLARED only; Hunter has no sealed per-decision study producer.",
+        "after": "A cold-verifiable Hunter forecast receipt from the pilot's own entry functions at a causal recorded decision clock over retained as-of evidence (H, sealed first); unchanged B3 prices a case derived only from H (B names H as source); the study forecast names both H and B and the execution must be that B; no-trade decisions call no B3 and append no execution; all-or-none fill, no execution fee on zero fill; measured under its own frozen rule (s10-study-decision-rule-v2); not an accepted edge.",
+        "change_authorized": true,
+        "compatibility_requirement": "Historical forecasts remain source-bound, live gates and PRODUCTION_METHODS unchanged, no fabricated parity.",
+        "authority": "PROTECTED_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "Study and recovery",
+        "before": "Manual event handoffs and capture failure count.",
+        "after": "Bounded repeatable multi-event handoffs, one terminal disposition/event, attempts separately counted.",
+        "change_authorized": true,
+        "compatibility_requirement": "F01/F02/F03, frozen study/holdout and settlement rules unchanged; old receipts verify on originating release.",
+        "authority": "PROTECTED_SOFTWARE_ONLY"
+      }
+    ]
+  },
+  "semantic_fields": {
+    "applicable": true,
+    "reason": "Seven minimum complete acceptance outcomes; prefreeze native interface details and exact test mapping must be reconciled.",
+    "items": [
+      {
+        "path": "requirements.r001",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Under one explicit release/host/rights-bound finite owner session record, execute multiple existing native capture runs with pre-effect atomic durable reservations, no paid sources, independent per-run evidence, exact total/per-run/rolling limits, kill/expiry checks and safe crash/restart. One interactive admission, no per-market prompt. No widening the single-run API or legacy authority. A missing/altered/expired record, foreign market/host, repeated attempt, concurrency, over-budget or ambiguous attempt fails before further effects. Preserve received-time, rule, fee, book and gap evidence.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Under one explicit release/host/rights-bound finite owner session record, execute multiple existing native capture runs with pre-effect atomic durable reservations, no paid sources, independent per-run evidence, exact total/per-run/rolling limits, kill/expiry checks and safe crash/restart. One interactive admission, no per-market prompt. No widening the single-run API or legacy authority. A missing/altered/expired record, foreign market/host, repeated attempt, concurrency, over-budget or ambiguous attempt fails before further effects. Preserve received-time, rule, fee, book and gap evidence.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete evidence; no unauthorized effects.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r002",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Cold-verify the actual native discovery universe and queue, retain all eligible and refused candidates with reasons and exact cutoff, freeze a native-derived finite sorted study list before holdout outcomes, and link every policy market and event group to its capture attempts and one terminal disposition. Retries are new reserved attempts, never new sample credit; generic failures do not dispose markets; enforce F03 prefix order across batches. No cherry-picking, future bytes, incomplete pagination falsely marked complete, or repeated enrollment.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Cold-verify the actual native discovery universe and queue, retain all eligible and refused candidates with reasons and exact cutoff, freeze a native-derived finite sorted study list before holdout outcomes, and link every policy market and event group to its capture attempts and one terminal disposition. Retries are new reserved attempts, never new sample credit; generic failures do not dispose markets; enforce F03 prefix order across batches. No cherry-picking, future bytes, incomplete pagination falsely marked complete, or repeated enrollment.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete evidence; no unauthorized effects.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r003",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Prepare real P2 acceptance first; exercise all five native role-pair contracts in controlled pinned tests with distinct children, no peer answers before commitment, role-specific useful outputs consumed by native stages. Automate conditional work and batch preparation/dispatch within a finite explicitly granted specialist envelope; retain one-use per-plan reservations, exact host and child admission and known allowed provider route. No legacy grant fabrication, cost cap fiction, bypass, secret echo or live calls. If provider authorization cannot safely cover future cases, batch only precommitted exact plans with one owner approval of that set and explicit native per-plan authorization; report the remaining limitation. Expiry, substitution, role/case/route mismatch, uncertain effect, grant exhaustion and cross-session replay refuse.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Prepare real P2 acceptance first; exercise all five native role-pair contracts in controlled pinned tests with distinct children, no peer answers before commitment, role-specific useful outputs consumed by native stages. Automate conditional work and batch preparation/dispatch within a finite explicitly granted specialist envelope; retain one-use per-plan reservations, exact host and child admission and known allowed provider route. No legacy grant fabrication, cost cap fiction, bypass, secret echo or live calls. If provider authorization cannot safely cover future cases, batch only precommitted exact plans with one owner approval of that set and explicit native per-plan authorization; report the remaining limitation. Expiry, substitution, role/case/route mismatch, uncertain effect, grant exhaustion and cross-session replay refuse.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete evidence; no unauthorized effects.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r004",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Produce a write-once forecast/decision evidence receipt from verified native Hunter bytes, with exact method/pipeline/decision-rule lineage, market/condition/token/orientation/rule, cutoff, evaluation/decision times, expiry, book baseline, outcome-oriented probability and bound, complete cost and native would-be decision/size/fee inputs; cold verify by rederivation on originating release. Feed this third producer kind to native study and B3/economics only when same executable decision policy and evidence truly match. A historical cold read is not fresh trading permission. No actual order, no changes to current live admission, no accepted-edge entry, no synthetic/declared promotion or P2-Hunter conflation. Exercise mismatches, future/stale/altered data, no-decision and competing candidate cases.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Produce a write-once forecast/decision evidence receipt from verified native Hunter bytes, with exact method/pipeline/decision-rule lineage, market/condition/token/orientation/rule, cutoff, evaluation/decision times, expiry, book baseline, outcome-oriented probability and bound, complete cost and native would-be decision/size/fee inputs; cold verify by rederivation on originating release. Feed this third producer kind to native study and B3/economics only when same executable decision policy and evidence truly match. A historical cold read is not fresh trading permission. No actual order, no changes to current live admission, no accepted-edge entry, no synthetic/declared promotion or P2-Hunter conflation. Exercise mismatches, future/stale/altered data, no-decision and competing candidate cases.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete evidence; no unauthorized effects.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r005",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Execute a finite multi-event research-to-economics-to-study sequence using native P2 or Hunter producer as separately frozen methods; preserve F01/F02/F03 cold evidence rederivation, WP170 first-look, native WP172/WP173 admissibility, complete denominator, same-event baseline, event costs on no-trade and failure, settlement deadlines, fixed sample/power and embargo. Batched research handoffs and evidence staging must eliminate manual per-event commands and must not repeat dispatch or holdout evaluation after interruption. Compare batch and sequential identical inputs, negative cases for duplicates/omitted costs/late settlement/foreign methods, and honest NOT_QUALIFIED for fixtures or unknown costs.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Execute a finite multi-event research-to-economics-to-study sequence using native P2 or Hunter producer as separately frozen methods; preserve F01/F02/F03 cold evidence rederivation, WP170 first-look, native WP172/WP173 admissibility, complete denominator, same-event baseline, event costs on no-trade and failure, settlement deadlines, fixed sample/power and embargo. Batched research handoffs and evidence staging must eliminate manual per-event commands and must not repeat dispatch or holdout evaluation after interruption. Compare batch and sequential identical inputs, negative cases for duplicates/omitted costs/late settlement/foreign methods, and honest NOT_QUALIFIED for fixtures or unknown costs.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete evidence; no unauthorized effects.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r006",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Connect finite bounded successive research cycles, existing learning/A9 and read-side accounting to session outputs. No wallet/account or signing access for research-only mode, no hidden background loop or restart authority. Enforce global budgets across cycles, independent evidence across event groups, recovery from torn/ambiguous steps without duplicate requests/sample credit, one pending improvement or no-change, exact champion rollback and no automatic promotion. Report meaningful performance counters and explicit blockers per role/method. Verify prior-release receipt compatibility and 36 dispositions/12 gates without executor acceptance.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Connect finite bounded successive research cycles, existing learning/A9 and read-side accounting to session outputs. No wallet/account or signing access for research-only mode, no hidden background loop or restart authority. Enforce global budgets across cycles, independent evidence across event groups, recovery from torn/ambiguous steps without duplicate requests/sample credit, one pending improvement or no-change, exact champion rollback and no automatic promotion. Report meaningful performance counters and explicit blockers per role/method. Verify prior-release receipt compatibility and 36 dispositions/12 gates without executor acceptance.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete evidence; no unauthorized effects.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r007",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Demonstrate a complete controlled-transport workflow from discovery to multiple markets, native role dispatch or explicit skip, native producer/economics and study progress, read-only inspection/verification and stop/restart. Zero real external effects, orders, capital, credential access or deployments in development. Public capture and provider actions require separate valid operational records; paper/live remains inactive and PRODUCTION_METHODS empty. Prepare executable operator sheets and separately committed independent rubric; measure requests, cost, latency and storage on fixtures only and distinguish actual target-host measurements as pending. No claim of profitability, operational acceptance or full system completion.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Demonstrate a complete controlled-transport workflow from discovery to multiple markets, native role dispatch or explicit skip, native producer/economics and study progress, read-only inspection/verification and stop/restart. Zero real external effects, orders, capital, credential access or deployments in development. Public capture and provider actions require separate valid operational records; paper/live remains inactive and PRODUCTION_METHODS empty. Prepare executable operator sheets and separately committed independent rubric; measure requests, cost, latency and storage on fixtures only and distinguish actual target-host measurements as pending. No claim of profitability, operational acceptance or full system completion.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete evidence; no unauthorized effects.",
+        "derivation_rule_id": null
+      }
+    ]
+  },
+  "identity_derivations": {
+    "applicable": false,
+    "reason": "Every new identity is the SHA-256 of exact canonical bytes as stated in prompt section 3.6 (session record bytes, child plan bytes, child marker, owner witness, cohort core, origin acceptance, Hunter receipt core, batch set bytes); no new derivation algorithm.",
+    "items": []
+  },
+  "state_transitions": {
+    "applicable": true,
+    "reason": "Protected native certification precedes product edits; real operation separately authorized.",
+    "items": [
+      {
+        "from_state": "LOCAL_DRAFT",
+        "to_state": "DRAFTABILITY_PASS",
+        "condition": "Exact frozen prompt/spec and independent twelve-lens protected certificate pass native readiness on verified predecessor.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "DRAFTABILITY_PASS",
+        "to_state": "AUTHORIZED",
+        "condition": "Karl standing bounded software authorization and independent certificate; no actual external effects.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "AUTHORIZED",
+        "to_state": "IMPLEMENTED_LOCAL",
+        "condition": "All seven requirements and authoritative final validation on exact candidate; report separate operating gates honestly.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      }
+    ]
+  },
+  "failure_precedence": {
+    "applicable": true,
+    "reason": "Unchanged native spec guard diagnostic order.",
+    "items": [
+      {
+        "condition_id": "file_unreadable",
+        "category": "FILE_READ_ERROR",
+        "priority": 10
+      },
+      {
+        "condition_id": "json_invalid",
+        "category": "JSON_PARSE_INVALID",
+        "priority": 20
+      },
+      {
+        "condition_id": "schema_unsupported",
+        "category": "SCHEMA_UNSUPPORTED",
+        "priority": 30
+      },
+      {
+        "condition_id": "unknown_field",
+        "category": "UNKNOWN_FIELD",
+        "priority": 40
+      },
+      {
+        "condition_id": "field_missing",
+        "category": "FIELD_MISSING",
+        "priority": 50
+      },
+      {
+        "condition_id": "field_type_invalid",
+        "category": "FIELD_TYPE_INVALID",
+        "priority": 60
+      },
+      {
+        "condition_id": "field_value_invalid",
+        "category": "FIELD_VALUE_INVALID",
+        "priority": 70
+      },
+      {
+        "condition_id": "certificate_hash_mismatch",
+        "category": "CERTIFICATE_HASH_MISMATCH",
+        "priority": 80
+      },
+      {
+        "condition_id": "draftability_incomplete",
+        "category": "DRAFTABILITY_INCOMPLETE",
+        "priority": 90
+      },
+      {
+        "condition_id": "scope_policy_invalid",
+        "category": "SCOPE_POLICY_INVALID",
+        "priority": 100
+      },
+      {
+        "condition_id": "authority_contradiction",
+        "category": "AUTHORITY_CONTRADICTION",
+        "priority": 110
+      },
+      {
+        "condition_id": "semantic_contradiction",
+        "category": "SEMANTIC_CONTRADICTION",
+        "priority": 120
+      },
+      {
+        "condition_id": "identity_derivation_invalid",
+        "category": "IDENTITY_DERIVATION_INVALID",
+        "priority": 130
+      },
+      {
+        "condition_id": "failure_precedence_invalid",
+        "category": "FAILURE_PRECEDENCE_INVALID",
+        "priority": 140
+      },
+      {
+        "condition_id": "example_truth_invalid",
+        "category": "EXAMPLE_TRUTH_INVALID",
+        "priority": 150
+      }
+    ]
+  },
+  "examples": {
+    "applicable": false,
+    "reason": "Actual native positive and adversarial tests, not illustrative fabricated receipts.",
+    "items": []
+  },
+  "evidence_plan": {
+    "applicable": true,
+    "reason": "Seven native acceptance families, plus consolidated stable-head validation.",
+    "items": [
+      {
+        "requirement_id": "R001",
+        "source": "pytest",
+        "test": "test_bounded_capture_session",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_operational_research_session.py::test_bounded_capture_session",
+        "expected_result": "Under one explicit release/host/rights-bound finite owner session record, execute multiple existing native capture runs with pre-effect atomic durable reservations, no paid sources, independent per-run evidence, exact total/per-run/rolling limits, kill/expiry checks and safe crash/restart. One interactive admission, no per-market prompt. No widening the single-run API or legacy authority. A missing/altered/expired record, foreign market/host, repeated attempt, concurrency, over-budget or ambiguous attempt fails before further effects. Preserve received-time, rule, fee, book and gap evidence."
+      },
+      {
+        "requirement_id": "R002",
+        "source": "pytest",
+        "test": "test_native_discovery_frozen_cohort",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_operational_research_session.py::test_native_discovery_frozen_cohort",
+        "expected_result": "Cold-verify the actual native discovery universe and queue, retain all eligible and refused candidates with reasons and exact cutoff, freeze a native-derived finite sorted study list before holdout outcomes, and link every policy market and event group to its capture attempts and one terminal disposition. Retries are new reserved attempts, never new sample credit; generic failures do not dispose markets; enforce F03 prefix order across batches. No cherry-picking, future bytes, incomplete pagination falsely marked complete, or repeated enrollment."
+      },
+      {
+        "requirement_id": "R003",
+        "source": "pytest",
+        "test": "test_bounded_specialist_session_and_roles",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hermes_provider_specialists.py::test_bounded_specialist_session_and_roles",
+        "expected_result": "Prepare real P2 acceptance first; exercise all five native role-pair contracts in controlled pinned tests with distinct children, no peer answers before commitment, role-specific useful outputs consumed by native stages. Automate conditional work and batch preparation/dispatch within a finite explicitly granted specialist envelope; retain one-use per-plan reservations, exact host and child admission and known allowed provider route. No legacy grant fabrication, cost cap fiction, bypass, secret echo or live calls. If provider authorization cannot safely cover future cases, batch only precommitted exact plans with one owner approval of that set and explicit native per-plan authorization; report the remaining limitation. Expiry, substitution, role/case/route mismatch, uncertain effect, grant exhaustion and cross-session replay refuse."
+      },
+      {
+        "requirement_id": "R004",
+        "source": "pytest",
+        "test": "test_hunter_study_producer",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/live_pilot/test_hunter_cycle.py::test_hunter_study_producer",
+        "expected_result": "Produce a write-once forecast/decision evidence receipt from verified native Hunter bytes, with exact method/pipeline/decision-rule lineage, market/condition/token/orientation/rule, cutoff, evaluation/decision times, expiry, book baseline, outcome-oriented probability and bound, complete cost and native would-be decision/size/fee inputs; cold verify by rederivation on originating release. Feed this third producer kind to native study and B3/economics only when same executable decision policy and evidence truly match. A historical cold read is not fresh trading permission. No actual order, no changes to current live admission, no accepted-edge entry, no synthetic/declared promotion or P2-Hunter conflation. Exercise mismatches, future/stale/altered data, no-decision and competing candidate cases."
+      },
+      {
+        "requirement_id": "R005",
+        "source": "pytest",
+        "test": "test_batched_study_evidence_and_costs",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_operational_research_session.py::test_batched_study_evidence_and_costs",
+        "expected_result": "Execute a finite multi-event research-to-economics-to-study sequence using native P2 or Hunter producer as separately frozen methods; preserve F01/F02/F03 cold evidence rederivation, WP170 first-look, native WP172/WP173 admissibility, complete denominator, same-event baseline, event costs on no-trade and failure, settlement deadlines, fixed sample/power and embargo. Batched research handoffs and evidence staging must eliminate manual per-event commands and must not repeat dispatch or holdout evaluation after interruption. Compare batch and sequential identical inputs, negative cases for duplicates/omitted costs/late settlement/foreign methods, and honest NOT_QUALIFIED for fixtures or unknown costs."
+      },
+      {
+        "requirement_id": "R006",
+        "source": "pytest",
+        "test": "test_research_session_recovery_and_learning",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_operational_research_session.py::test_research_session_recovery_and_learning",
+        "expected_result": "Connect finite bounded successive research cycles, existing learning/A9 and read-side accounting to session outputs. No wallet/account or signing access for research-only mode, no hidden background loop or restart authority. Enforce global budgets across cycles, independent evidence across event groups, recovery from torn/ambiguous steps without duplicate requests/sample credit, one pending improvement or no-change, exact champion rollback and no automatic promotion. Report meaningful performance counters and explicit blockers per role/method. Verify prior-release receipt compatibility and 36 dispositions/12 gates without executor acceptance."
+      },
+      {
+        "requirement_id": "R007",
+        "source": "pytest",
+        "test": "test_operational_activation_boundary",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_operational_research_session.py::test_operational_activation_boundary",
+        "expected_result": "Demonstrate a complete controlled-transport workflow from discovery to multiple markets, native role dispatch or explicit skip, native producer/economics and study progress, read-only inspection/verification and stop/restart. Zero real external effects, orders, capital, credential access or deployments in development. Public capture and provider actions require separate valid operational records; paper/live remains inactive and PRODUCTION_METHODS empty. Prepare executable operator sheets and separately committed independent rubric; measure requests, cost, latency and storage on fixtures only and distinguish actual target-host measurements as pending. No claim of profitability, operational acceptance or full system completion."
+      }
+    ]
+  },
+  "successor_boundary": {
+    "next_wp": "S10-LIVE-CANARY-OPS-01",
+    "next_title": "Evidence-driven trading-method activation, restricted live canary and progressive operational acceptance",
+    "separately_gated": true,
+    "feature_validator_moved_to": "S10-CAP-OPERATIONAL-SCALING-01",
+    "forbidden_in_this_wp": [
+      "No actual provider, credential, account, host activation, public capture, prospective operational study, paper operation, order or capital effects under this software WP.",
+      "No accepted-edge insertion, live activation, weakening of native execution checks, self-certification, merge, fabricated approval, PR268 takeover or Lane B authority expansion."
+    ]
+  }
+}
