@@ -9,6 +9,9 @@
                        --specialist-record PRIVATE.json --case REALCASE.json --grounding-scratch DIR
                        --registry ALPHA.sqlite3 --scratch-dir DIR --pin-root DIR --work-root DIR
   verify-real          --scratch-dir DIR --registry ALPHA.sqlite3
+  run-real-batch       --set SET.json --inputs PRIVATE.json --registry ALPHA.sqlite3 --pin-root DIR --work-root DIR
+                       --batch-dir NEWDIR
+  verify-real-batch    --batch-dir DIR --registry ALPHA.sqlite3
 
 Call path (mock lane): the W13 freeze and native ``run_source_grounding`` cold verification ->
 ``research_cooperation.grounding_context`` -> ``delegated_specialists.run_provider_specialists`` (genuine pinned
@@ -22,6 +25,8 @@ offline. ``run-real`` needs the owner's one-use grant, private selection and two
 protected custody module then admits, preflights and runs the same worker inside its credential-holding child, where
 the bearer is attached to at most one request per role. This tool never sees a credential. ``verify-real`` is
 read-only and at best reports CONSISTENT_AS_RECORDED. Running the real lane needs a separate owner approval.
+``run-real-batch`` admits one owner set of up to eight exact plans once (typed set digest, one marker per set id and
+digest) and runs them in order through the unchanged ``run-real``; the first refusal stops the set for good.
 
 Exit codes: 0 RUN_COMPLETE / VERIFIED / IDEMPOTENT_VERIFIED / PLAN_WRITTEN / CONSISTENT_AS_RECORDED, 1 refusal or
 tamper, 2 usage.
@@ -35,6 +40,7 @@ from pathlib import Path
 import re
 import secrets
 import sys
+import time
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
@@ -48,6 +54,7 @@ from src.research_runtime.hermes_controlled_runtime import delegated_specialists
 from src.research_runtime.hermes_controlled_runtime.policy import DelegatedSpecialistsPolicy  # noqa: E402
 from tools.alpha import run_hermes_cooperation as COOP  # noqa: E402
 from tools.alpha import run_hermes_delegated_specialists as W13  # noqa: E402
+from tools.alpha import run_related_market_alpha as REL  # noqa: E402
 from tools.alpha import run_source_grounding as SGCLI  # noqa: E402
 
 RECEIPT_SCHEMA = "s10-hermes-provider-receipt-v3"
@@ -846,6 +853,120 @@ def read_batch(scratch_dir: Path, registry_path: Path, contract: str, origin: st
             "cooperation": row["cooperation"], "plan": json.loads((scratch / "wire" / "plan.json").read_bytes())}
 
 
+# ------------------------------------------------------------------ batch set (S10-CAP-OPERATIONAL-SCALING-01, 3.6 G)
+
+BATCH_SCHEMA = "s10-hermes-specialist-batch-receipt-v1"
+BATCH_INPUT_KEYS = {"plan", "grant", "selection", "preflight_record", "specialist_record", "case", "grounding_scratch"}
+
+
+def _batch_admit(set_path: Path, inputs_path: Path, batch: Path) -> tuple:
+    """Paths and their separation, the set and private inputs schema, the typed set digest, the release, every plan's
+    grant, host and contract, then validity. Returns (set, set bytes digest, {plan digest: input paths})."""
+    from src.data_layer.analytical_research import operational_research_session as ORS
+    from tools.alpha import run_operational_completion as OPS
+    files = [Path(p) for p in (set_path, inputs_path)]
+    _require(all(p.is_absolute() and p.is_file() for p in files), "SET_INPUT_INVALID")
+    set_file, inputs_file = (p.resolve() for p in files)
+    _require(not any(REL._inside(p, REPO_ROOT) or REL._inside(p, batch) for p in (set_file, inputs_file)),
+             "SET_INPUT_NOT_SEPARATE")
+    raw = set_file.read_bytes()
+    try:
+        found = ORS.validate_batch_set(SGCLI._strict_json(raw, "SET_INVALID"))
+    except OPS.PS.StudyStop as stop:
+        raise HC.CoopStop(str(stop)) from None
+    private = SGCLI._strict_json(inputs_file.read_bytes(), "SET_INPUTS_INVALID")
+    plans = [p["plan_sha256"] for p in found["plans"]]
+    _require(type(private) is dict and set(private) == set(plans)
+             and all(type(v) is dict and set(v) == BATCH_INPUT_KEYS and all(type(x) is str and Path(x).is_absolute() for x in v.values())
+                     for v in private.values()), "SET_INPUTS_INVALID")
+    digest = hashlib.sha256(raw).hexdigest()
+    try:
+        _require(OPS._typed_digest() == digest, "SET_DIGEST_MISMATCH")
+        _require(found["release"] == OPS._release(), "SET_RELEASE_MISMATCH")
+    except OPS.PS.StudyStop as stop:
+        raise HC.CoopStop(str(stop)) from None
+    for entry in found["plans"]:
+        given = {k: Path(v) for k, v in private[entry["plan_sha256"]].items()}
+        grant = SGCLI._strict_json(given["grant"].read_bytes(), "SET_PLAN_MISMATCH")
+        selection = SGCLI._strict_json(given["selection"].read_bytes(), "SET_PLAN_MISMATCH")
+        case = SGCLI._strict_json(given["case"].read_bytes(), "SET_PLAN_MISMATCH")
+        _require(hashlib.sha256(given["plan"].read_bytes()).hexdigest() == entry["plan_sha256"]
+                 and type(grant) is dict and grant.get("plan_sha256") == entry["plan_sha256"]
+                 and grant.get("rubric_commitment") == entry["rubric_commitment"]
+                 and type(selection) is dict and selection.get("destination_host_id") == found["host_id"]
+                 and type(case) is dict and case.get("contract") == entry["contract"], "SET_PLAN_MISMATCH")
+    _require(time.time_ns() < found["valid_until_ns"], "SET_EXPIRED")
+    return found, digest, {k: {n: Path(v) for n, v in paths.items()} for k, paths in private.items()}
+
+
+def _log(path: Path, line: str) -> None:
+    import os
+    with open(path, "ab") as handle:  # append-only: an earlier line is never rewritten
+        handle.write((line + "\n").encode("ascii"))
+        handle.flush()
+        os.fsync(handle.fileno())
+
+
+def run_real_batch(set_path: Path, inputs_path: Path, registry_path: Path, pin_root: Path, work_root: Path, batch_dir: Path,
+                   *, mode: str = DS.CUSTODY_REAL, mocks: dict | None = None) -> dict:
+    """One owner-approved ordered set of exact plans, each through the unchanged ``run_real``. A set is admitted once;
+    any refusal, uncertainty or missing terminal stops it with no further plan. ``mode``/``mocks`` are synthetic-test seams."""
+    from tools.alpha import run_operational_completion as OPS
+    batch = COOP._check_scratch(Path(batch_dir))
+    _require(not (batch.exists() and any(batch.iterdir())), "SCRATCH_NOT_EMPTY")
+    found, digest, private = _batch_admit(set_path, inputs_path, batch)
+    root = Path(found["set_root"])
+    _require(root.is_absolute() and root.is_dir() and not REL._inside(root, REPO_ROOT) and not REL._inside(root, batch)
+             and not REL._inside(batch, root), "SET_ROOT_INVALID")
+    try:
+        with OPS._hold(root, "sets.lock", "SET_BUSY"):
+            for marker in sorted(root.glob("set-*.json")):
+                _require(marker.name != f"set-{found['set_id']}.json"
+                         and SGCLI._strict_json(marker.read_bytes(), "SET_LEDGER_INVALID").get("set_sha256") != digest,
+                         "SET_ALREADY_ADMITTED")
+            OPS._seal(root / f"set-{found['set_id']}.json", {"set_sha256": digest, "admitted_at": time.time_ns()})
+    except OPS.PS.StudyStop as stop:
+        raise HC.CoopStop(str(stop)) from None
+    log, results = root / f"set-{found['set_id']}.log", []
+    batch.mkdir(parents=True, exist_ok=True)
+    for ordinal, entry in enumerate(found["plans"]):
+        given = private[entry["plan_sha256"]]
+        _log(log, f"STARTED {ordinal} {entry['plan_sha256']}")
+        result = run_real(given["plan"], given["grant"], given["selection"], given["preflight_record"], given["specialist_record"],
+                          given["case"], given["grounding_scratch"], registry_path, batch / f"plan-{ordinal:02d}", pin_root, work_root,
+                          mode=mode, mock=None if mocks is None else mocks[entry["plan_sha256"]])
+        _log(log, f"{result['status']} {ordinal} {entry['plan_sha256']}")
+        results.append({"ordinal": ordinal, "plan_sha256": entry["plan_sha256"], "status": result["status"],
+                        "reason_code": result.get("reason_code"), "receipt_id": result.get("receipt_id"),
+                        "sends": (result.get("effects") or {}).get("sends")})
+        if result["status"] != "RUN_COMPLETE":
+            break
+    complete = len(results) == len(found["plans"]) and all(r["status"] == "RUN_COMPLETE" for r in results)
+    receipt = {"schema_id": BATCH_SCHEMA, "set_id": found["set_id"], "set_sha256": digest, "mode": mode, "results": results,
+               "skipped": found["skipped"], "not_started": [p["plan_sha256"] for p in found["plans"][len(results):]],
+               "status": "SET_COMPLETE" if complete else "SET_STOPPED", "cost": "UNKNOWN"}
+    DS._write_once(batch / "batch.json", SG.canonical_bytes(receipt))
+    return {"status": "RUN_COMPLETE" if complete else "STOPPED", "reason_code": None if complete else "SET_STOPPED",
+            "set_id": found["set_id"], "plans_run": len(results), "results": [{k: r[k] for k in ("ordinal", "status", "receipt_id")}
+                                                                             for r in results]}
+
+
+def verify_real_batch(batch_dir: Path, registry_path: Path) -> dict:
+    """Offline and read-only: each completed plan of the batch through the native ``verify_real``, no replay."""
+    batch = Path(batch_dir).resolve()
+    receipt = SGCLI._strict_json((batch / "batch.json").read_bytes(), "BATCH_RECEIPT_INVALID")
+    _require(type(receipt) is dict and receipt.get("schema_id") == BATCH_SCHEMA and SG.canonical_bytes(receipt) == (batch / "batch.json").read_bytes(),
+             "BATCH_RECEIPT_INVALID")
+    started = {f"plan-{r['ordinal']:02d}" for r in receipt["results"]}
+    _require({p.name for p in batch.iterdir()} <= started | {"batch.json"}, "BATCH_RECEIPT_INVALID")
+    for result in receipt["results"]:
+        if result["status"] == "RUN_COMPLETE":
+            checked = verify_real(batch / f"plan-{result['ordinal']:02d}", registry_path, mode=receipt["mode"])
+            _require(checked["status"] == REAL_GRADE and checked["receipt_id"] == result["receipt_id"], "BATCH_PLAN_NOT_CONSISTENT")
+    return {"status": "VERIFIED", "kind": "batch", "set_id": receipt["set_id"], "plans": len(receipt["results"]),
+            "set_status": receipt["status"], "network_attempts": 0}
+
+
 # ------------------------------------------------------------------ operator
 
 
@@ -862,6 +983,10 @@ def run_safe(args) -> dict:
                              args.selection)
         if args.command == "verify-real":
             return verify_real(args.scratch_dir, args.registry)
+        if args.command == "run-real-batch":
+            return run_real_batch(args.set, args.inputs, args.registry, args.pin_root, args.work_root, args.batch_dir)
+        if args.command == "verify-real-batch":
+            return verify_real_batch(args.batch_dir, args.registry)
         return run_real(args.plan, args.grant, args.selection, args.preflight_record, args.specialist_record, args.case,
                         args.grounding_scratch, args.registry, args.scratch_dir, args.pin_root, args.work_root)
     except SG.GroundingStop as stop:
@@ -879,7 +1004,9 @@ COMMANDS = {"run-provider-mock": ("--case", "--grounding-scratch", "--registry",
             "plan-real": ("--case", "--grounding-scratch", "--scratch-dir", "--pin-root", "--work-root", "--selection"),
             "run-real": ("--plan", "--grant", "--selection", "--preflight-record", "--specialist-record", "--case",
                          "--grounding-scratch", "--registry", "--scratch-dir", "--pin-root", "--work-root"),
-            "verify-real": ("--scratch-dir", "--registry")}
+            "verify-real": ("--scratch-dir", "--registry"),
+            "run-real-batch": ("--set", "--inputs", "--registry", "--pin-root", "--work-root", "--batch-dir"),
+            "verify-real-batch": ("--batch-dir", "--registry")}
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -2409,3 +2409,26 @@ Predecessor PR265 is merged at 7b8d2c895122682bcba915325dd3dd9dafdaa770 (head f7
 - **What is still open.** Real specialist runs (P2 first), real capture, the prospective study, paper operation, the attended canary and the supervised and unattended leases, each with its own records. The successor is S10-LIVE-CANARY-OPS-01. See docs/deferred_items_log.md.
 - **Zero activity.** No real credential, provider, model, account, market capture, host, scheduler, paper operation, order or capital activity. LIVE DISABLED. TE stays disabled. Full system state: `INTEGRATION_INCOMPLETE`.
 - **References.** Contracts: docs/integrated_research_qualification_contract.md section 9 and docs/autonomous_live_pilot_contract.md (last section). Stable record: docs/status_entries/S10-CAP-INTEGRATED-LIVE-OPS-01.md. Side27 reviews independently; Karl alone merges.
+
+## S10-CAP-OPERATIONAL-SCALING-01 bounded sessions, frozen cohorts, Hunter producer and batch sets
+
+- **Base and authority.** Predecessor PR #296 is merged at bec312789b5a796cba34ee44fa8b1f560629369d. Karl authorized
+  the software package and Side27 certified the R4 frozen pair. The package is an exact eighteen-path
+  L/PROTECTED/Risk 4 scope. Capture, provider calls, credentials, the study, paper, live, capital and merge stay
+  separately authorized. PR #268 and Lane B are untouched.
+- **Built.**
+  - Bounded multi-market capture sessions with a root-wide acquisition lock, common caps, a kill file and an exact
+    retry history.
+  - Frozen cohorts from native screener or Hunter discovery.
+  - An offline study driver.
+  - A sealed causal Hunter study producer that shares the live cycle's entry rule, plus study rule v2 (FOK, the
+    producer's own size).
+  - A once-only batch set of up to eight specialist plans.
+- **What was proven.** Offline fixtures and injected transports only. Every receipt is `CONTROLLED_FIXTURE`. There is
+  no edge, revenue or forecast-quality claim.
+- **What is still open.** Real sessions, real specialist batches, a real positive Hunter operation (which needs an
+  authorized Hermes run) and the prospective study, each with its own records. See docs/deferred_items_log.md.
+- **Zero activity.** No real credential, provider, model, account, market capture, host, scheduler, paper operation,
+  order or capital activity. LIVE DISABLED. TE stays disabled. Full system state: `INTEGRATION_INCOMPLETE`.
+- **References.** docs/integrated_research_qualification_contract.md section 10;
+  docs/status_entries/S10-CAP-OPERATIONAL-SCALING-01.md. Side27 reviews independently; Karl alone merges.

@@ -1,5 +1,18 @@
 # Deferred Items Log
 
+## S10-CAP-OPERATIONAL-SCALING-01 deferred items
+
+| ID | Issue | Status | Priority | Required closure | Evidence/containment |
+|---|---|---|---|---|---|
+| S10-CAP-OPERATIONAL-SCALING-01-D001 | The bounded session, cohort, Hunter producer, study driver and batch set software | IMPLEMENTED_PENDING_INDEPENDENT_REVIEW_AND_MERGE | P0 | Side27 review and Karl's merge decision | Offline fixtures only; every receipt is `CONTROLLED_FIXTURE` |
+| S10-CAP-OPERATIONAL-SCALING-01-D002 | S10-CAP-INTEGRATED-LIVE-OPS-01-D013: Hunter could not be a study producer | SOFTWARE_CLOSED_OPERATION_SEPARATELY_GATED | P1 | A real positive Hunter operation from a separately authorized Hermes run, then a recorded study | The sealed H receipt, rule v2 and the FOK execution path exist; the tests prove `NO_TRADE` end to end on a real verified operation and every TRADE link rule on the producer, because no real finding exists without Hermes |
+| S10-CAP-OPERATIONAL-SCALING-01-D003 | S10-CAP-INTEGRATED-LIVE-OPS-01-D014: batching and a native discovery adapter | PARTIALLY_CLOSED | P1 | Automation of the RESEARCH hand-off inside `study advance` (specialist, acceptance, campaign and B3 per market) | Frozen cohorts, bounded sessions, retry accounting and the batch set exist; `study advance` automates the Hunter path and only reports `WAITING_FOR_*` states for RESEARCH |
+| S10-CAP-OPERATIONAL-SCALING-01-D004 | A Hunter NO_TRADE without any reached candidate names no market, so it cannot dispose of a study event | RECORDED_LIMITATION | P2 | A per-market Hunter disposition in a later package | The driver keeps `WAITING_FOR_HUNTER` for that market; nothing is inferred |
+| S10-CAP-OPERATIONAL-SCALING-01-D005 | NBA team-name markets are not Yes/No and are refused by the native enrolment (`NOT_A_YES_NO_MARKET`) | SUCCESSOR_ENGINEERING | P2 | A certified orientation adapter | Reported as a coverage limit |
+| S10-CAP-OPERATIONAL-SCALING-01-D006 | Real capture sessions, specialist batches and a study run | SEPARATELY_GATED | P0 | One owner session record, set and grants per run, source terms, jurisdiction and cost decisions by Karl | Default-off; `session run` is the only new command that may connect, and only with `--allow-network` and the typed digest |
+| S10-CAP-OPERATIONAL-SCALING-01-D007 | The study's asks come from the captured book window, while the live pilot reads a fresh public book | RECORDED_LIMITATION | P2 | A live-transport parity measurement in a successor | Stated in the rule v2 `mapping` bytes |
+| S10-CAP-OPERATIONAL-SCALING-01-D008 | Unattended dispatch is still limited to the dormant one-shot hand-off | SEPARATELY_GATED | P0 | An accepted edge and Karl's lease decisions | The accepted-edge table and `PRODUCTION_METHODS` stay empty; LIVE DISABLED |
+
 ## S10-CAP-INTEGRATED-LIVE-OPS-01 deferred items
 
 | ID | Issue | Status | Priority | Required closure | Evidence/containment |

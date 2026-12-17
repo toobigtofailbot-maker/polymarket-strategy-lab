@@ -8,6 +8,7 @@ from decimal import Decimal
 import hashlib
 import json
 from pathlib import Path
+import shutil
 from types import SimpleNamespace
 
 import pytest
@@ -724,3 +725,93 @@ def session_key_attestation_matrix(tmp_path, monkeypatch):
     s.write()  # new owner record digest clears it
     assert s.run()['code'] != 'CUSTODY_SUSPENDED'
     return True
+
+
+# ------------------------------------------------------------------ S10-CAP-OPERATIONAL-SCALING-01 R004
+
+
+def test_hunter_study_producer(setup, tmp_path, monkeypatch):
+    """One shared entry rule; H sealed cold from retained bytes at its causal clock; producer bound to rule v2 only."""
+    from src.data_layer.analytical_research import prospective_study as PS
+    from tests.tools.alpha import test_alpha_hunter as AHT
+    from tests.tools.alpha import test_operational_completion as T
+    from tools.alpha import run_operational_completion as OPS
+    # (1) entry_choice: per-candidate checks, abstain mapping, one ranking key (-stress, deadline, token)
+    found = [dict(token_id=t, deadline_ns=d, category='SPORTS_NBA_MONEYLINE') for t, d in (('3', 5), ('1', 9), ('2', 5), ('4', 1))]
+    stress = {'1': Decimal('2'), '2': Decimal('2'), '3': Decimal('2'), '4': Decimal('1')}
+
+    def venue(c):
+        if c['token_id'] == '4':
+            raise GatewayError('DEPTH_BELOW_SIZE')
+        return c['token_id']
+    monkeypatch.setattr(H, '_fresh', lambda *a: None)
+    monkeypatch.setattr(H, 'entry_economics', lambda c, snap, v, p, now: {'stress': stress[c['token_id']]})
+    chosen, eligible, abstains = H.entry_choice(found, lambda c: ('v', None), lambda v: None, venue, {}, lambda: 0)
+    assert chosen[1]['token_id'] == '2' and len(eligible) == 3 and abstains == {'DEPTH_BELOW_SIZE': 1}
+    assert H.entry_choice([], lambda c: ('v', None), lambda v: None, venue, {}, lambda: 0) == (None, [], {})
+    monkeypatch.undo()
+    # (2) a real natively verified Hunter operation with no real finding seals H = NO_TRADE, cold and causal
+    (tmp_path / 'h').mkdir()
+    hunter, _, _ = AHT.run(tmp_path / 'h')
+    export = tmp_path / 'export'
+    export.mkdir()
+    (export / 'session.json').write_bytes(H._canonical({
+        'session_sha256': '0' * 64, 'cohort_id': 'fixture', 'chunk': {'start': 0, 'end': 1}, 'purpose': 'DECISION',
+        'per_attempt': {}, 'max_retries_per_market': 0, 'children': []}))
+    out = tmp_path / 'h-receipt'
+    made = OPS.hunter_produce(hunter, OP, setup.policy_path, setup.world.lifecycle, setup.world.hermes, export, out)
+    assert made['status'] == 'RUN_COMPLETE' and made['decision'] == 'NO_TRADE' and made['evidence_origin'] == 'CONTROLLED_FIXTURE'
+    checked = OPS.hunter_verify(out)
+    core = checked['core']
+    assert checked['receipt_id'] == made['receipt_id'] == OPS.ORS.hunter_receipt_id(core)
+    assert core['intent'] is None and core['p_yes'] is None and core['costs'] == {'operating_usd': None, 'provider_usd': None}
+    manifest = json.loads((hunter / OP / 'manifest.json').read_bytes())
+    assert core['decision_clock']['decided_ns'] == manifest['clocks']['evaluated_ns']  # no real finding: never a later time
+    from src.live_pilot import edge_qualifier as EQ
+    assert core['execution_pipeline_sha256'] == EQ.pipeline_sha256(setup.policy)
+    for name, change, code in (('inputs/hunter/op-000001/manifest.json', b' ', 'HUNTER_OPERATION_UNVERIFIED'),
+                               ('receipt.json', None, 'HUNTER_RECEIPT_INVALID'),
+                               ('inputs/policy.json', b'{}', 'HUNTER_POLICY_INVALID')):
+        tampered = tmp_path / f't-{len(list(tmp_path.glob("t-*")))}'
+        shutil.copytree(out, tampered)
+        target = tampered / name
+        if change is None:
+            receipt = json.loads(target.read_bytes())
+            receipt['core']['decision'] = 'TRADE'
+            target.write_bytes(H._canonical(receipt))
+        else:
+            target.write_bytes(target.read_bytes() + change if change == b' ' else change)
+        with pytest.raises(OPS.STOPS) as caught:
+            OPS.hunter_verify(tampered)
+        assert code is None or str(caught.value) == code
+    # (3) producer HUNTER only under rule v2, every link field bound, nullable only for NO_TRADE
+    rule = {'schema_id': PS.RULE_V2, 'rule': PS.HUNTER_RULE, 'pipeline_values': {}, 'execution_pipeline_sha256': T.PIPELINE,
+            'execution_decision_rule_sha256': '4' * 64, 'mapping': {'fill': 'FOK at ask'}}
+    v2, v1 = T.protocol(decision_rule=rule, decision_rule_sha256=PS.digest(rule)), T.protocol()
+    event = {'question_sha256': 'q' * 8, 'rule_text_sha256': 'r' * 8, 'rule_sha256': 't' * 8}
+    producer = {'kind': 'HUNTER', 'receipt_id': 'hunter:sha256:x', 'source_receipt_id': 'hunter:sha256:x', 'economics_receipt_id': 'b3:x',
+                'capture_receipt_id': 'c:x', 'evidence_origin': 'CONTROLLED_FIXTURE', 'pipeline_sha256': T.PIPELINE,
+                'decision_rule_sha256': '4' * 64, 'study_rule_sha256': v2['decision_rule_sha256'], 'question_sha256': 'q' * 8,
+                'rule_sha256': 'r' * 8, 'terms_sha256': 't' * 8, 'intended_shares': '7.5', 'fee_bound': '0.05'}
+    trade = {'decision': 'TRADE', 'producer': producer}
+
+    def refused(p, body):
+        with pytest.raises(PS.StudyStop) as caught:
+            PS._producer(p, event, body)
+        return str(caught.value)
+    PS._producer(v2, event, trade)
+    assert refused(v1, trade) == 'STUDY_PRODUCER_RULE_MISMATCH'
+    research = {'kind': 'RESEARCH', **{k: 'x' for k in PS.PRODUCERS['RESEARCH'].split() if k != 'kind'}}
+    assert refused(v2, {'decision': 'TRADE', 'producer': research}) == 'STUDY_PRODUCER_RULE_MISMATCH'
+    for change, code in (({'source_receipt_id': 'other'}, 'STUDY_PRODUCER_LINK_INVALID'),
+                         ({'pipeline_sha256': '9' * 64}, 'STUDY_PIPELINE_MISMATCH'),
+                         ({'decision_rule_sha256': '5' * 64}, 'STUDY_DECISION_RULE_MISMATCH'),
+                         ({'terms_sha256': 'u' * 8}, 'STUDY_RULE_MISMATCH'),
+                         ({'intended_shares': '0'}, 'STUDY_PRODUCER_INVALID'),
+                         ({'fee_bound': None}, 'STUDY_PRODUCER_LINK_INVALID')):
+        assert refused(v2, dict(trade, producer=dict(producer, **change))) == code, change
+    nothing = dict(producer, economics_receipt_id=None, intended_shares=None, fee_bound=None)
+    PS._producer(v2, event, {'decision': 'REFUSED', 'producer': nothing})
+    assert refused(v2, {'decision': 'REFUSED', 'producer': dict(nothing, fee_bound='0.05')}) == 'STUDY_PRODUCER_LINK_INVALID'
+    # (4) the live cycle still makes the same choice through the shared function (unchanged codes and order)
+    assert 'entry_choice(' in Path(H.__file__).read_text().split('def run_hunter_cycle_once', 1)[1]

@@ -295,3 +295,53 @@ The cockpit projection file has an `operations` section: receipt ids and times, 
 switch. An unobserved time or switch is shown as unknown. The cockpit loader reads no
 clock: it passes on the recorded time and the fixed label that the projection is not a fresh check. The current cockpit
 page does not show this section yet.
+
+## 10. Operational scaling of S10-CAP-OPERATIONAL-SCALING-01
+
+This section adds bounded sessions, frozen cohorts, a specialist batch set, a Hunter study producer and one study
+driver. Every v1 schema, receipt and command stays as it was.
+
+- **Capture session (`s10-capture-session-v1`).** One owner record covers one ordered slice (at most 500 markets) of one
+  frozen cohort: per-attempt ceilings, retries 0 to 2, at most 7 days, a zero cost ceiling and a rolling request window.
+  `session run` reads one market at a time, in order, and makes each child a native v1 capture under
+  `state_root/session-<sha>/child-<ordinal>/`. A child marker `attempt-session-<sha>-<ordinal>.json` and its owner
+  witness are written under the root-wide `acquire.lock`, which is held for the whole acquisition, by v1 captures as
+  well. The budget totals and every rolling window count all markers of the root. A marker without a witness cannot be
+  proven stopped: `CAPTURE_LEGACY_UNPROVEN`. The kill file `state_root/KILL` is polled every second. The child receipt
+  records page and runtime terminals separately, plus `stopped_by` and wall time. Outcomes: `CAPTURED_BOUNDED`,
+  `PAGE_ONLY`, `KILLED`, `FAILED`, `INTERRUPTED`, `UNCERTAIN`. Only `FAILED`, `INTERRUPTED` and `KILLED` (in a later
+  run) are retried, each with a new ordinal and `retry_of`. `session export` and `session verify [--export]` are
+  offline.
+- **Frozen cohort (`s10-frozen-cohort-v1`).** `cohort freeze --source SCREENER|HUNTER_PIT` copies one existing native
+  discovery folder, reruns its native verifier and derives the eligible markets from the archived bytes alone. The
+  external universe stays `UNPROVEN`. A Hunter PIT cohort has unproven pagination. The origin is `RECORDED_CAPTURE`
+  only with a matching `s10-native-origin-acceptance-v1`. Discovery policy v2 names the cohort id and both coverage
+  flags. A v2 study freeze needs `--cohort` and keeps a copy as study evidence. Policy v1 stays valid.
+- **Study driver.** `study advance --study-dir --inputs` is one finite, offline step:
+  - It enrols the next ordered prefix from the newest sealed decision child per market. A failed child counts only if
+    its Gamma page ended OK; an archived error body never states a market.
+  - It records an exhausted market without such a child once as `CAPTURE_FAILURE` and stops there
+    (`STOPPED_AT_UNDISPOSED_MARKET`).
+  - It forecasts from a Hunter receipt under rule v2, then executes its FOK. Under rule v1 it waits for the research
+    inputs.
+  - Its waiting states are `WAITING_FOR_CAPTURE`, `WAITING_FOR_GRANT`, `WAITING_FOR_INDEPENDENT_ACCEPTANCE`,
+    `WAITING_FOR_RESEARCH`, `WAITING_FOR_HUNTER` and `WAITING_FOR_SETTLEMENT`.
+  - It never learns, grades or accepts.
+- **Hunter producer (`s10-hunter-study-forecast-v1`).** `hunter produce` seals H before any B3 call.
+  - **Inputs.** H uses retained copies only: the natively verified operation and the policy, lifecycle and Hermes
+    stores.
+  - **Clock and checks.** The causal clock is the latest of `evaluated_ns`, the influence time and every real
+    finding's end. From that point H applies the native `hunter_candidates`, then the shared `hunter_cycle.entry_choice`
+    with the live cycle's ranking. The venue view comes from the bounded decision child that spans the clock.
+  - **Abstain codes.** A version or assessment after the clock gives `AS_OF_UNPROVEN`. A missing child gives
+    `DECISION_CAPTURE_MISSING`. A non-chosen eligible candidate is `CAPACITY_NOT_SELECTED`.
+  - **Link to B and the study.** B3 then prices a case derived only from H, so the order is H, then B, then the
+    study. Study rule v2 (`HUNTER_ENTRY_ECONOMICS_V1`) accepts producer `HUNTER` only, and rule v1 accepts `RESEARCH`
+    only (`STUDY_PRODUCER_RULE_MISMATCH`).
+  - **Fill and measure.** The fill is all or none at the producer's own quantity (`FOK_NOT_FILLED`). A fill pays the
+    larger of the B3 fee and the fee bound. The measure divides by the fixed reference share count.
+- **Specialist batch set.** `run-real-batch` admits one owner set of at most 8 exact plans, once per set id and
+  digest, under `sets.lock`. It runs each plan through the unchanged `run-real` and stops for good at the first
+  refusal. The log is append-only.
+- **What this does not do.** It grants no capture, provider call, credential read, study operation, paper, live or
+  capital authority. `PRODUCTION_METHODS` stays empty. Every receipt of the tests is `CONTROLLED_FIXTURE`.
