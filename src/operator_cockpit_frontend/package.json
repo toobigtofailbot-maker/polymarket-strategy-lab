@@ -27,7 +27,7 @@
     "msw-storybook-addon": "3.0.3",
     "storybook": "10.6.3",
     "typescript": "7.0.2",
-    "vite": "8.3.5"
+    "vite": "8.3.7"
   },
   "msw": {
     "workerDirectory": [

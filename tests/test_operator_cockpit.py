@@ -1035,7 +1035,7 @@ def test_dependency_pins_security_and_historical_guards() -> None:
         "msw-storybook-addon": "3.0.3",
         "storybook": "10.6.3",
         "typescript": "7.0.2",
-        "vite": "8.3.5",
+        "vite": "8.3.7",
     }
     lock = json.loads(
         (ROOT / "src/operator_cockpit_frontend/package-lock.json").read_text(
