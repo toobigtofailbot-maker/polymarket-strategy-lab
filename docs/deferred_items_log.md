@@ -1,5 +1,24 @@
 # Deferred Items Log
 
+## S10-CAP-OPERATIONAL-SCALING-01 deferred items
+
+| ID | Issue | Status | Priority | Required closure | Evidence/containment |
+|---|---|---|---|---|---|
+| S10-CAP-OPERATIONAL-SCALING-01-D001 | The bounded session, cohort, Hunter producer, study driver and batch set software | IMPLEMENTED_PENDING_INDEPENDENT_REVIEW_AND_MERGE | P0 | Side27 review and Karl's merge decision | Offline fixtures only; every receipt is `CONTROLLED_FIXTURE` |
+| S10-CAP-OPERATIONAL-SCALING-01-D002 | S10-CAP-INTEGRATED-LIVE-OPS-01-D013: Hunter study producer | SOFTWARE_IMPLEMENTED_OPERATION_SEPARATELY_GATED | P1 | Separately authorize a real Hunter operation and recorded study | Controlled whole-second, microsecond and nanosecond decisions preserve the H/B3 chain and FOK |
+| S10-CAP-OPERATIONAL-SCALING-01-D003 | S10-CAP-INTEGRATED-LIVE-OPS-01-D014: batching and native RESEARCH handoff | AUTOMATED_SEGMENT_IMPLEMENTED | P1 | Side27 reviews the software. Owner grant and independent acceptance remain per event | Enrolment, B3, native research, forecast and execution run over verified frozen inputs with one campaign target per call |
+| S10-CAP-OPERATIONAL-SCALING-01-D004 | A Hunter NO_TRADE without a proven market cannot dispose of an event | RECORDED_LIMITATION | P2 | A later package may add a source of per-market evidence | A proven secondary market can carry its own refusal and probability. An unbound event keeps `WAITING_FOR_HUNTER` |
+| S10-CAP-OPERATIONAL-SCALING-01-D005 | NBA team-name markets are not Yes/No and are refused by the native enrolment (`NOT_A_YES_NO_MARKET`) | SUCCESSOR_ENGINEERING | P2 | A certified orientation adapter | Reported as a coverage limit |
+| S10-CAP-OPERATIONAL-SCALING-01-D006 | Real capture sessions, specialist batches and a study run | SEPARATELY_GATED | P0 | One owner session record, set and grants per run, source terms, jurisdiction and cost decisions by Karl | Default-off; `session run` is the only new command that may connect, and only with `--allow-network` and the typed digest |
+| S10-CAP-OPERATIONAL-SCALING-01-D007 | The study's asks come from the captured book window, while the live pilot reads a fresh public book | RECORDED_LIMITATION | P2 | A live-transport parity measurement in a successor | Stated in the rule v2 `mapping` bytes |
+| S10-CAP-OPERATIONAL-SCALING-01-D008 | Unattended dispatch is still limited to the dormant one-shot hand-off | SEPARATELY_GATED | P0 | An accepted edge and Karl's lease decisions | The accepted-edge table and `PRODUCTION_METHODS` stay empty; LIVE DISABLED |
+| S10-CAP-OPERATIONAL-SCALING-01-D009 | Hosted cockpit audit failed on the inherited Vite lock | RESOLVED_ON_BASE | P1 | PR #298 merged at a5f7c2b7bfc48b7b91930519c41685bc378a7eec | Vite 8.3.7 and both semver fixes are on refreshed main. Two moderates remain in the existing dependency tracking record |
+| S10-CAP-OPERATIONAL-SCALING-01-D010 | B3 whole-second parser blocked the causal Hunter clock | IMPLEMENTED_UNDER_R5 | P0 | Final PR #297 validation and review | B3 and policy-v2 study replay preserve exact nanoseconds without changing legacy decision timing |
+| S10-CAP-OPERATIONAL-SCALING-01-D011 | An HTTP error body can mimic an archived Gamma observation | IMPLEMENTED_UNDER_R5 | P0 | Final PR #297 validation and review | Policy-v2 enrollment and cold replay require the successful page and an accepted raw occurrence for the exact market |
+| S10-CAP-OPERATIONAL-SCALING-01-D012 | The R5 B3 clock change updates the native B3 identity and the shared predecessor test pin | IMPLEMENTED_UNDER_R6 | P0 | Final validation, independent review and Karl merge | Current B3 pin refreshed under the 20-path certificate. Historical releases retain their own code identities and immutable receipt bytes. Historical B3 evidence receives no current credit |
+| S10-CAP-OPERATIONAL-SCALING-01-D013 | R6 certified prompt contained two space-only lines | RESOLVED_UNDER_F04 | P0 | Independently certified whitespace-only pair installed | F04 removes exactly one ASCII space on each of lines 149 and 151. Spec and all source/test bytes unchanged. This item is distinct from S10-CAP-INTEGRATED-LIVE-OPS-01-D013 |
+| S10-CAP-OPERATIONAL-SCALING-01-D014 | Python 3.14 accepts forbidden hour 24 via datetime.fromisoformat | IMPLEMENTED_UNDER_F05 | P0 | Final exact-head validation and independent review | Side27 clears a strict 00-23 hour regex in exact_utc_ns and expanded malformed-clock/roundtrip regression cases. F04 D013 remains resolved; historical B3 pin and R6 artifact bytes unchanged |
+
 ## S10-CAP-INTEGRATED-LIVE-OPS-01 deferred items
 
 | ID | Issue | Status | Priority | Required closure | Evidence/containment |

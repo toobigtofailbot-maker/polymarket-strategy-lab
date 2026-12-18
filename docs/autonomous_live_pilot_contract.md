@@ -295,3 +295,14 @@ before another hand-off.
   been measured. If they take longer, the path refuses.
 - A refused hand-off runs no exit. The operator's direct pilot call for exits stays as it was.
 - Existing limits stay: at most 4 cycles and 7,200 seconds per policy, one wallet, and the existing capital profile.
+
+## S10-CAP-OPERATIONAL-SCALING-01 shared entry rule
+
+- `hunter_cycle.entry_choice` holds the entry phase's per-candidate checks and its single ranking key
+  `(-stress, deadline_ns, token_id)`. `run_hunter_cycle_once` calls it with its existing closures, so the codes, the
+  order of native calls and the behaviour are unchanged.
+- The study producer (`run_operational_completion.py hunter produce`) calls the same function at its frozen causal
+  clock over a captured book. The difference in transport is stated in rule v2: the study reads asks from the captured
+  native book window, while the pilot reads a fresh public book.
+- No gateway, signer, account or order path is added. The accepted-edge table and `PRODUCTION_METHODS` stay empty.
+  LIVE DISABLED.

@@ -2485,3 +2485,27 @@ Approved exact-ten-path RUNTIME/Risk3 wire-compatibility repair on merged PR265 
 - **Tests.** R001, R005, R008 and R010 are in tests/tools/alpha/test_operational_completion.py; R002 is in test_hermes_provider_specialists.py, R003 in test_integrated_research_campaign.py, R004 in test_run_execution_economics_spine.py, R006 in test_run_learning_routing.py and R007 in test_run_bot_improvement.py (same folder); R009 is in tests/data_layer/analytical_research/test_integrated_research_campaign.py. R002, R003, R004, R006 and R007 need Linux and the approved Hermes pin.
 - **Docs.** Contracts: docs/integrated_research_qualification_contract.md section 9 and docs/autonomous_live_pilot_contract.md. Stable evidence: docs/status_entries/S10-CAP-INTEGRATED-LIVE-OPS-01.md.
 - **Boundaries.** Byte-unchanged: execution gateway, one-shot pilot, risk engine, paper engine, custody, live authorization, workflows, configuration, locks and dependencies. Accepted edges: 0. Real provider requests: 0. LIVE DISABLED.
+
+## S10-CAP-OPERATIONAL-SCALING-01
+
+- **Package.** An exact twenty-path L/PROTECTED/Risk 4 package on merged PR #298 (merge
+  a5f7c2b7bfc48b7b91930519c41685bc378a7eec), with merged PR #296 in ancestry. The frozen pair and independent R6 certificate are in
+  docs/wp_specs/S10-CAP-OPERATIONAL-SCALING-01/.
+- **Code.**
+  - `src/data_layer/analytical_research/operational_research_session.py` holds the pure session, cohort, Hunter-clock
+    and batch-set rules.
+  - `prospective_study.py` adds the mixed ledger, reservations, policy v2, rule v2 and the HUNTER producer.
+  - `hunter_cycle.entry_choice` is the shared entry rule.
+  - `run_operational_completion.py` adds `session`, `cohort`, `hunter` and `study --step advance`. The driver
+    advances a verified RESEARCH campaign target and verified Hunter outcomes. Policy v2 binds eligible Gamma observations
+    to the successful page and exact market.
+  - `execution_economics_spine.py` uses exact integer nanoseconds in the B3 real case for Hunter decisions.
+  - `run_hermes_provider_specialists.py` adds `run-real-batch` and `verify-real-batch`.
+- **Tests.**
+  - R001, R002, R005, R006 and R007 are in tests/tools/alpha/test_operational_research_session.py.
+  - R003 is in test_hermes_provider_specialists.py.
+  - R004 is in tests/live_pilot/test_hunter_cycle.py.
+  - R008 is in tests/tools/alpha/test_run_nine_role_coordination.py. R6 pins the current B3 digest and separately checks
+    originating-release historical verification and current stale-evidence refusal.
+- **Docs.** docs/integrated_research_qualification_contract.md section 10. Stable evidence:
+  docs/status_entries/S10-CAP-OPERATIONAL-SCALING-01.md.

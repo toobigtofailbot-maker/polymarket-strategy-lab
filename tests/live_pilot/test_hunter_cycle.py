@@ -8,6 +8,7 @@ from decimal import Decimal
 import hashlib
 import json
 from pathlib import Path
+import shutil
 from types import SimpleNamespace
 
 import pytest
@@ -724,3 +725,222 @@ def session_key_attestation_matrix(tmp_path, monkeypatch):
     s.write()  # new owner record digest clears it
     assert s.run()['code'] != 'CUSTODY_SUSPENDED'
     return True
+
+
+# ------------------------------------------------------------------ S10-CAP-OPERATIONAL-SCALING-01 R004
+
+
+def test_hunter_study_producer(setup, tmp_path, monkeypatch):
+    """One shared entry rule; H sealed cold from retained bytes at its causal clock; producer bound to rule v2 only."""
+    from src.data_layer.analytical_research import prospective_study as PS
+    from tests.tools.alpha import test_alpha_hunter as AHT
+    from tests.tools.alpha import test_operational_completion as T
+    from tools.alpha import run_operational_completion as OPS
+    # (1) entry_choice: per-candidate checks, abstain mapping, one ranking key (-stress, deadline, token)
+    found = [dict(token_id=t, deadline_ns=d, category='SPORTS_NBA_MONEYLINE') for t, d in (('3', 5), ('1', 9), ('2', 5), ('4', 1))]
+    stress = {'1': Decimal('2'), '2': Decimal('2'), '3': Decimal('2'), '4': Decimal('1')}
+
+    def venue(c):
+        if c['token_id'] == '4':
+            raise GatewayError('DEPTH_BELOW_SIZE')
+        return c['token_id']
+    monkeypatch.setattr(H, '_fresh', lambda *a: None)
+    monkeypatch.setattr(H, 'entry_economics', lambda c, snap, v, p, now: {'stress': stress[c['token_id']]})
+    chosen, eligible, abstains = H.entry_choice(found, lambda c: ('v', None), lambda v: None, venue, {}, lambda: 0)
+    assert chosen[1]['token_id'] == '2' and len(eligible) == 3 and abstains == {'DEPTH_BELOW_SIZE': 1}
+    assert H.entry_choice([], lambda c: ('v', None), lambda v: None, venue, {}, lambda: 0) == (None, [], {})
+    monkeypatch.undo()
+    # (2) a real natively verified Hunter operation with no real finding seals H = NO_TRADE, cold and causal
+    (tmp_path / 'h').mkdir()
+    hunter, _, _ = AHT.run(tmp_path / 'h')
+    export = tmp_path / 'export'
+    export.mkdir()
+    (export / 'session.json').write_bytes(H._canonical({
+        'session_sha256': '0' * 64, 'cohort_id': 'fixture', 'chunk': {'start': 0, 'end': 1}, 'purpose': 'DECISION',
+        'per_attempt': {}, 'max_retries_per_market': 0, 'children': []}))
+    out = tmp_path / 'h-receipt'
+    made = OPS.hunter_produce(hunter, OP, setup.policy_path, setup.world.lifecycle, setup.world.hermes, export, out)
+    assert made['status'] == 'RUN_COMPLETE' and made['decision'] == 'NO_TRADE' and made['evidence_origin'] == 'CONTROLLED_FIXTURE'
+    checked = OPS.hunter_verify(out)
+    core = checked['core']
+    assert checked['receipt_id'] == made['receipt_id'] == OPS.ORS.hunter_receipt_id(core)
+    assert core['intent'] is None and core['p_yes'] is None and core['costs'] == {'operating_usd': None, 'provider_usd': None}
+    manifest = json.loads((hunter / OP / 'manifest.json').read_bytes())
+    assert core['decision_clock']['decided_ns'] == manifest['clocks']['evaluated_ns']  # no real finding: never a later time
+    from src.live_pilot import edge_qualifier as EQ
+    assert core['execution_pipeline_sha256'] == EQ.pipeline_sha256(setup.policy)
+    for name, change, code in (('inputs/hunter/op-000001/manifest.json', b' ', 'HUNTER_OPERATION_UNVERIFIED'),
+                               ('receipt.json', None, 'HUNTER_RECEIPT_INVALID'),
+                               ('inputs/policy.json', b'{}', 'HUNTER_POLICY_INVALID')):
+        tampered = tmp_path / f't-{len(list(tmp_path.glob("t-*")))}'
+        shutil.copytree(out, tampered)
+        target = tampered / name
+        if change is None:
+            receipt = json.loads(target.read_bytes())
+            receipt['core']['decision'] = 'TRADE'
+            target.write_bytes(H._canonical(receipt))
+        else:
+            target.write_bytes(target.read_bytes() + change if change == b' ' else change)
+        with pytest.raises(OPS.STOPS) as caught:
+            OPS.hunter_verify(tampered)
+        assert code is None or str(caught.value) == code
+    # (3) producer HUNTER only under rule v2, every link field bound, nullable only for NO_TRADE
+    rule = {'schema_id': PS.RULE_V2, 'rule': PS.HUNTER_RULE, 'pipeline_values': {}, 'execution_pipeline_sha256': T.PIPELINE,
+            'execution_decision_rule_sha256': '4' * 64, 'mapping': {'fill': 'FOK at ask'}}
+    v2, v1 = T.protocol(decision_rule=rule, decision_rule_sha256=PS.digest(rule)), T.protocol()
+    event = {'question_sha256': 'q' * 8, 'rule_text_sha256': 'r' * 8, 'rule_sha256': 't' * 8}
+    producer = {'kind': 'HUNTER', 'receipt_id': 'hunter:sha256:x', 'source_receipt_id': 'hunter:sha256:x', 'economics_receipt_id': 'b3:x',
+                'capture_receipt_id': 'c:x', 'evidence_origin': 'CONTROLLED_FIXTURE', 'pipeline_sha256': T.PIPELINE,
+                'decision_rule_sha256': '4' * 64, 'study_rule_sha256': v2['decision_rule_sha256'], 'question_sha256': 'q' * 8,
+                'rule_sha256': 'r' * 8, 'terms_sha256': 't' * 8, 'intended_shares': '7.5', 'fee_bound': '0.05'}
+    trade = {'decision': 'TRADE', 'producer': producer}
+
+    def refused(p, body):
+        with pytest.raises(PS.StudyStop) as caught:
+            PS._producer(p, event, body)
+        return str(caught.value)
+    PS._producer(v2, event, trade)
+    assert refused(v1, trade) == 'STUDY_PRODUCER_RULE_MISMATCH'
+    research = {'kind': 'RESEARCH', **{k: 'x' for k in PS.PRODUCERS['RESEARCH'].split() if k != 'kind'}}
+    assert refused(v2, {'decision': 'TRADE', 'producer': research}) == 'STUDY_PRODUCER_RULE_MISMATCH'
+    for change, code in (({'source_receipt_id': 'other'}, 'STUDY_PRODUCER_LINK_INVALID'),
+                         ({'pipeline_sha256': '9' * 64}, 'STUDY_PIPELINE_MISMATCH'),
+                         ({'decision_rule_sha256': '5' * 64}, 'STUDY_DECISION_RULE_MISMATCH'),
+                         ({'terms_sha256': 'u' * 8}, 'STUDY_RULE_MISMATCH'),
+                         ({'intended_shares': '0'}, 'STUDY_PRODUCER_INVALID'),
+                         ({'fee_bound': None}, 'STUDY_PRODUCER_LINK_INVALID')):
+        assert refused(v2, dict(trade, producer=dict(producer, **change))) == code, change
+    nothing = dict(producer, economics_receipt_id=None, intended_shares=None, fee_bound=None)
+    PS._producer(v2, event, {'decision': 'REFUSED', 'producer': nothing})
+    assert refused(v2, {'decision': 'REFUSED', 'producer': dict(nothing, fee_bound='0.05')}) == 'STUDY_PRODUCER_LINK_INVALID'
+    # (4) the live cycle still makes the same choice through the shared function (unchanged codes and order)
+    assert 'entry_choice(' in Path(H.__file__).read_text().split('def run_hunter_cycle_once', 1)[1]
+
+
+@pytest.mark.parametrize("remainder", [0, 1000, 1001])
+def test_hunter_fixture_advance(tmp_path, monkeypatch, remainder):
+    """Only the candidate feed is injected. Native ranking, venue, economics and cold receipts are mandatory."""
+    from tests.tools.alpha import test_alpha_hunter as replica
+    from tests.tools.alpha import test_operational_completion as T
+    from tests.tools.alpha import test_operational_research_session as sessions
+    from tools.alpha import run_operational_completion as ops
+
+    from src.research_runtime.executable_edge import evaluator as executable
+
+    now = replica.NOW + remainder
+    monkeypatch.setattr(replica, "clock", lambda: lambda: now)
+    monkeypatch.setattr(X, "AT", now - NS)
+    setup = build(tmp_path, monkeypatch)
+    for key, value in dict(FROZEN_AT="2026-10-25T00:00:00Z", HORIZON="2026-11-01T00:00:00Z",
+                           BOOK_AT="2026-10-27T12:00:00.000000Z", DELTA_AT="2026-10-27T12:00:01.000000Z").items():
+        monkeypatch.setattr(T, key, value)
+    (tmp_path / "operation").mkdir()
+    hunter, _, _ = replica.run(tmp_path / "operation")
+    (tmp_path / "operator").mkdir()
+    lab = sessions.Lab(T.World(tmp_path / "operator", monkeypatch), tmp_path / "lab", (1, 2, 3))
+    candidates = [dict(category="SPORTS_NBA_MONEYLINE", gamma_market_id=m["market_id"], condition_id=m["condition_id"],
+                       token_id=m["token_ids"][0], payout_lower=Decimal("0.8"), deadline_ns=now + 30 * NS,
+                       deadline_code="HUNTER_EVIDENCE_STALE", evaluated_ns=now, hermes_end_ns=now) for m in lab.markets]
+    candidates[-1]["payout_lower"] = Decimal("0.3")
+    monkeypatch.setattr(H, "hunter_candidates", lambda *_: (candidates, {}))
+    page = T.gamma
+    monkeypatch.setattr(T, "gamma", lambda m, **kw: page(m, orderMinSize=1, restricted=False, secondsDelay=0, **kw))
+
+    def capture(at, rows):
+        lab.world.at(at)
+        record = lab.record(valid_from="2026-10-27T00:00:00Z", valid_until="2026-10-31T00:00:00Z")
+        seams = sessions.transports(lab.markets, rows=rows)
+        seams["clock"] = lambda: at
+        lab.run(record, seams)
+        return lab.export(record)
+
+    early = capture("2026-10-27T11:59:30.000000Z", False)
+    books = capture("2026-10-27T11:59:59.000000Z", True)
+    inputs = sessions._inputs(tmp_path, books)
+    (inputs / "cost_model.json").write_text(json.dumps(T.COST_MODEL))
+    out = inputs / "hunter" / "fixture"
+    out.parent.mkdir()
+    made = ops.hunter_produce(hunter, OP, setup.policy_path, setup.world.lifecycle, setup.world.hermes, books, out)
+    receipt = ops.hunter_verify(out)
+    core = receipt["core"]
+    assert made["decision"] == "TRADE" and made["evidence_origin"] == "CONTROLLED_FIXTURE", (made, core["candidates"])
+    assert core["decision_clock"]["decided_ns"] == now and core["market_p_yes"] == "0.59"
+    assert {c["result"] for c in core["candidates"]} == {"CHOSEN", "CAPACITY_NOT_SELECTED", "PILOT_MARGIN_NOT_MET"}
+    expected = "2026-10-27T12:00:00" + {0: "", 1000: ".000001", 1001: ".000001001"}[remainder] + "Z"
+    case = ops.hunter_case(receipt, T.COST_MODEL)
+    assert case["decision"]["decided_at"] == case["forecast"]["cutoff"] == expected
+    assert ops.PS.exact_utc_ns(expected) == now
+    choices = []
+    native_book = executable._book_at
+
+    def book_at(events, instant):
+        selected = native_book(events, instant)
+        choices.append((instant, None if selected is None else selected.receive_time_ns))
+        return selected
+
+    monkeypatch.setattr(executable, "_book_at", book_at)
+    protocol = sessions._hunter_protocol(lab, method={"method_id": "fixture", "method_sha256": core["method_sha256"]},
+                                         pipeline_sha256=core["execution_pipeline_sha256"],
+                                         window=dict(starts_at="2026-10-26T00:00:00Z", ends_at="2026-11-26T00:00:00Z",
+                                                     longest_horizon_seconds=30 * 86400, grace_seconds=86400))
+    for key in ("pipeline_values", "execution_pipeline_sha256", "execution_decision_rule_sha256"):
+        protocol["decision_rule"][key] = core[key]
+    protocol["decision_rule_sha256"] = ops.PS.digest(protocol["decision_rule"])
+    study = sessions._freeze(lab, tmp_path, protocol, "study-h")
+    lab.world.at("2026-10-27T11:59:40Z")
+    assert ops.advance(study, sessions._inputs(tmp_path, early))["wrote"] == ["ENROL"]
+    lab.world.at("2026-10-27T12:00:10Z")
+    with ops.SGCLI.no_network() as attempts:
+        report = ops.advance(study, inputs)
+        assert "EXECUTION" in report["wrote"] and ops.advance(study, inputs)["wrote"] == []
+        assert not attempts
+    assert (now, replica.NOW) in choices and (now + T.COST_MODEL["latency_ns"], replica.NOW) in choices
+    state, entries = ops._load_study(study)
+    group = ops._event_of(state, core["market"])
+    event = state["events"][group]
+    other = state["events"][ops._event_of(state, lab.markets[1])]
+    refused = state["events"][ops._event_of(state, lab.markets[2])]
+    assert refused["execution"] is None and refused["forecast"]["reason"] == "PILOT_MARGIN_NOT_MET"
+    assert refused["forecast"]["p_yes"] == "0.3" and refused["forecast"]["producer"]["economics_receipt_id"] is None
+    assert other["forecast"]["reason"] == "CAPACITY_NOT_SELECTED" and other["execution"] is None
+    assert other["forecast"]["producer"]["receipt_id"] == receipt["receipt_id"]
+    assert other["forecast"]["producer"]["economics_receipt_id"] is None
+    assert other["forecast"]["p_yes"] == "0.8" and other["forecast"]["cost_usd"] is None
+    assert core["intent"]["order_type"] == "FOK"
+    fill, producer = event["execution"], event["forecast"]["producer"]
+    assert fill["source_receipt_id"] == producer["receipt_id"] == receipt["receipt_id"]
+    assert fill["economics_receipt_id"] == producer["economics_receipt_id"]
+    assert fill["decided_at"] == fill["cutoff"] == event["forecast"]["decided_at"] == event["forecast"]["cutoff"] == expected
+    if remainder == 1001:  # Independently seal and cold-verify a B that priced the rounded clock.
+        rounded = "2026-10-27T12:00:00.000001Z"
+        changed = dict(case, decision=dict(case["decision"], decided_at=rounded), forecast=dict(case["forecast"], cutoff=rounded))
+        path = tmp_path / "rounded.json"
+        path.write_bytes(ops.SG.canonical_bytes(changed))
+        capture_path = next(c["folder"] for c in ops.open_export(books)["children"] if c["receipt_id"] == core["capture_receipt_id"])
+        b = tmp_path / "rounded-b"
+        ops.B3.run_real(capture_path, path, None, b)
+        assert ops.B3.verify_real(b)["status"] == "VERIFIED"
+        assert T.stopped(ops._hunted, state, out, b, core["market"]) == "STUDY_PRODUCER_LINK_INVALID"
+        forecast = next(e for e in entries if e["kind"] == "FORECAST" and e["body"]["event_group"] == group)
+        changed_forecast = dict(forecast, body=dict(forecast["body"], decided_at=rounded))
+        assert T.stopped(ops._rederive, study, state, changed_forecast) == "STUDY_PRODUCER_LINK_INVALID"
+        proposed = forecast["body"]
+        empty = dict(event, forecast=None)
+        assert T.stopped(ops.PS._forecast, protocol, empty, proposed, ops.PS.when(rounded)) == "STUDY_COMMITMENT_LATE"
+        future = ops.PS.exact_utc_stamp(now + 1)
+        assert T.stopped(ops.PS._forecast, protocol, empty, dict(proposed, cutoff=future),
+                         ops.PS.when(forecast["at"])) == "STUDY_CUTOFF_INVALID"
+        late_enrolment = dict(empty, enrolled_at="2026-10-27T12:00:00.000002Z")
+        assert T.stopped(ops.PS._forecast, protocol, late_enrolment, proposed,
+                         ops.PS.when(forecast["at"])) == "STUDY_CUTOFF_INVALID"
+        window = ops.native_window(capture_path, core["intent"]["token_id"], **case["window"])
+        assert native_book(window.events, replica.NOW - 1) is None
+        assert native_book(window.events, replica.NOW).receive_time_ns == replica.NOW
+        assert native_book(window.events, replica.NOW + 1).receive_time_ns == replica.NOW
+        changed_fill = dict(fill, cutoff=rounded)
+        assert T.stopped(ops.PS._execution, protocol, dict(event, execution=None), changed_fill,
+                         ops.PS.when("2026-10-27T12:00:10Z")) == "STUDY_EXECUTION_MISMATCH"
+    assert fill["filled"] == core["intent"]["intended_shares"] and Decimal(fill["filled"]) > 0
+    assert Decimal(fill["fee"]) >= Decimal(core["intent"]["fee_bound"]) and fill["cost_usd"] is None
+    shutil.rmtree(inputs)
+    assert ops.verify_study(study)["status"] == "VERIFIED"

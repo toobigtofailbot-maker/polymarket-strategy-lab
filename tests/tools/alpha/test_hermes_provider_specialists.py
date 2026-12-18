@@ -1324,3 +1324,94 @@ def test_worker_refuses_a_granted_but_inconsistent_contract_without_a_send(role_
     result = DS.run_custody_specialists(policy, APPROVED, evidence_dir=role_campaign.tmp / "wire", work_root=Path(WORK), plan_bytes=raw,
                                         tasks=tasks, launcher=custody.launch)
     assert result.status == "REFUSED" and custody.effects["sent"] == 0 == world.counts()[2], result.refusal_codes
+
+
+# ------------------------------------------------------------------ S10-CAP-OPERATIONAL-SCALING-01 R003
+
+
+def test_bounded_specialist_session_and_roles(tmp_path, monkeypatch, capsys):
+    """One owner set of exact plans, admitted once, each through the unchanged run-real; the first stop ends the set."""
+    import hashlib
+    from tests.tools.alpha import test_operational_completion as T
+    from tools.alpha import run_operational_completion as OPS
+    root, owner, sets = tmp_path / "work", tmp_path / "owner", tmp_path / "sets"
+    for folder in (root, owner, sets):
+        folder.mkdir()
+    monkeypatch.setattr(OPS, "_release", lambda: T.RELEASE)
+    contracts = ("ROLE_PAIR_A", "ROLE_PAIR_B", "ROLE_PAIR_C")
+    plans, private = [], {}
+    for index, contract in enumerate(contracts):
+        plan = root / f"plan-{index}.json"
+        plan.write_text(json.dumps({"plan": index}))
+        digest = hashlib.sha256(plan.read_bytes()).hexdigest()
+        files = {"plan": plan}
+        for name, body in (("grant", {"plan_sha256": digest, "rubric_commitment": f"sha256:{index:064d}"}),
+                           ("selection", {"destination_host_id": "host-1"}), ("case", {"contract": contract}),
+                           ("preflight_record", {}), ("specialist_record", {})):
+            files[name] = owner / f"{name}-{index}.json"
+            files[name].write_text(json.dumps(body))
+        files["grounding_scratch"] = root
+        private[digest] = {k: str(v) for k, v in files.items()}
+        plans.append({"plan_sha256": digest, "contract": contract, "rubric_commitment": f"sha256:{index:064d}"})
+    inputs = owner / "inputs.json"
+    inputs.write_text(json.dumps(private))
+    calls: list = []
+
+    def run_real(plan, *args, mode, mock):
+        calls.append(Path(plan).name)
+        status = "STOPPED" if Path(plan).name == "plan-1.json" and stop_second else "RUN_COMPLETE"
+        return {"status": status, "reason_code": None if status == "RUN_COMPLETE" else "SPECIALIST_PREFLIGHT_REFUSED",
+                "receipt_id": f"r-{Path(plan).name}" if status == "RUN_COMPLETE" else None, "effects": {"sends": 2}}
+    monkeypatch.setattr(OP, "run_real", run_real)
+    monkeypatch.setattr(OP, "verify_real", lambda scratch, registry, mode: {"status": OP.REAL_GRADE, "receipt_id": f"r-plan-{int(Path(scratch).name[-2:])}.json"})
+
+    def write_set(name, **over):
+        value = {"schema_id": OP.__dict__.get("SET_SCHEMA", "s10-hermes-specialist-batch-set-v1"), "set_id": name, "approved_by": "Fixture Owner",
+                 "release": T.RELEASE, "host_id": "host-1", "set_root": str(sets), "valid_until_ns": time.time_ns() + 10**12,
+                 "plans": plans, "skipped": [{"contract": "ROLE_PAIR_D", "reason_code": "NO_ELIGIBLE_QUESTION", "case_sha256": "0" * 64}]}
+        value.update(over)
+        path = owner / f"{name}.json"
+        path.write_text(json.dumps(value))
+        return path
+
+    def batch(path, out, typed=None):
+        with T.terminal(typed or hashlib.sha256(path.read_bytes()).hexdigest()):
+            try:
+                return OP.run_real_batch(path, inputs, tmp_path / "alpha.sqlite3", root, root, out)
+            except HC.CoopStop as stop:
+                return str(stop)
+    stop_second = False
+    first = write_set("set-a")
+    for over, code in (({"plans": plans * 3}, "SET_INVALID"), ({"plans": [dict(plans[0], plan_sha256="1" * 64)]}, "SET_INPUTS_INVALID"),
+                       ({"host_id": "host-2"}, "SET_PLAN_MISMATCH"), ({"release": "b" * 40}, "SET_RELEASE_MISMATCH"),
+                       ({"valid_until_ns": 1}, "SET_EXPIRED")):
+        assert batch(write_set(f"bad-{len(calls)}-{code.lower()}", **over), tmp_path / f"o-{code}") == code and not calls
+    assert batch(first, tmp_path / "o-typed", typed="0" * 64) == "SET_DIGEST_MISMATCH" and not calls
+    done = batch(first, tmp_path / "batch-a")
+    assert done["status"] == "RUN_COMPLETE" and calls == ["plan-0.json", "plan-1.json", "plan-2.json"]
+    receipt = json.loads((tmp_path / "batch-a" / "batch.json").read_text())
+    assert receipt["status"] == "SET_COMPLETE" and [r["sends"] for r in receipt["results"]] == [2, 2, 2] and receipt["skipped"]
+    assert OP.verify_real_batch(tmp_path / "batch-a", tmp_path / "alpha.sqlite3")["set_status"] == "SET_COMPLETE"
+    log = (sets / "set-set-a.log").read_text().splitlines()
+    assert [line.split()[0] for line in log] == ["STARTED", "RUN_COMPLETE"] * 3
+    # a set is admitted once, by id and by digest; a refused plan ends it and no later plan starts
+    assert batch(first, tmp_path / "batch-again") == "SET_ALREADY_ADMITTED"
+    stop_second, calls[:] = True, []
+    stopped = batch(write_set("set-b"), tmp_path / "batch-b")
+    assert stopped["status"] == "STOPPED" and calls == ["plan-0.json", "plan-1.json"]
+    receipt = json.loads((tmp_path / "batch-b" / "batch.json").read_text())
+    assert receipt["status"] == "SET_STOPPED" and receipt["not_started"] == [plans[2]["plan_sha256"]]
+    assert OP.verify_real_batch(tmp_path / "batch-b", tmp_path / "alpha.sqlite3")["plans"] == 2
+    (tmp_path / "batch-b" / "batch.json").write_text("{}")
+    with pytest.raises(HC.CoopStop):
+        OP.verify_real_batch(tmp_path / "batch-b", tmp_path / "alpha.sqlite3")
+    import fcntl
+    with open(sets / "sets.lock", "ab") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        assert batch(write_set("set-c"), tmp_path / "batch-c") == "SET_BUSY"
+    # the batch never touches a credential: it holds only paths and hands them to the unchanged run-real
+    source = Path(OP.__file__).read_text()
+    added = source[source.index("# ------------------------------------------------------------------ batch set"):
+                   source.index("# ------------------------------------------------------------------ operator")]
+    for word in ("access_token", "refresh_token", "bearer", "secret", "os.environ"):
+        assert word not in added.lower(), word

@@ -582,7 +582,7 @@ def _decisions_bind_to_their_producer(world) -> None:
     assert stopped(PS._execution, state["protocol"], waiting, dict(executed, outcome_label="No"), None) == "STUDY_ORIENTATION_MISMATCH"
     fresh = Study(world, [market(24)])
     body = dict(entries[-1]["body"], event_group=f"event:9{market(24)['market_id']}", producer={"kind": "HUNTER", "receipt_id": "x"})
-    assert stopped(PS.apply, OPS._load_study(fresh.dir)[0], "FORECAST", body, COMMIT) == "STUDY_PRODUCER_UNSUPPORTED"  # no such producer yet
+    assert stopped(PS.apply, OPS._load_study(fresh.dir)[0], "FORECAST", body, COMMIT) == "STUDY_PRODUCER_INVALID"  # HUNTER has its own closed keys
 
 
 def _settlements_are_fixed_as_of_due_and_verified_cold(world, tmp_path) -> None:
@@ -1187,7 +1187,17 @@ def test_operator_module_has_no_client_or_order_authority():
     names = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)} | {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
     modules = {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)} | {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
     assert not names & {"create_order", "post_order", "submit", "sign", "cancel", "environ", "getenv", "run_hunter_cycle_once"}
-    assert not [m for m in modules if m and ("execution_gateway" in m or "live_pilot" in m or "clob_client" in m)]
+    assert not [m for m in modules if m and ("execution_gateway" in m or "clob_client" in m)]
+    # S10-CAP-OPERATIONAL-SCALING-01: the Hunter study producer reuses two pure live-pilot modules, and only these names
+    pilot = {(n.module, a.name) for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and "live_pilot" in (n.module or "")
+             for a in n.names}
+    assert pilot <= {("src.live_pilot", "hunter_cycle"), ("src.live_pilot", "edge_qualifier")}, pilot
+    assert not [m for m in modules if m and "live_pilot" in m and m != "src.live_pilot"]
+    used = {(n.value.id, n.attr) for n in ast.walk(tree) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name)
+            and n.value.id in ("H", "EQ")}
+    assert used <= {("H", "hunter_candidates"), ("H", "entry_choice"), ("H", "_require"), ("H", "NS"), ("H", "POLICY_KEYS"),
+                    ("H", "EDGE_FIELDS"), ("H", "_canonical"), ("EQ", "pipeline_sha256"), ("EQ", "decision_rule_sha256"),
+                    ("EQ", "PIPELINE_VALUES")}, used
 
 
 # ------------------------------------------------------------------ real economics lane refusals

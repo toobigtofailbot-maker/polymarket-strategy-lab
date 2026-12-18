@@ -32,6 +32,8 @@ CEILINGS = {"requests": "max_network_calls", "bytes": "max_store_bytes", "rows":
 
 PROTOCOL_SCHEMA = "s10-prospective-study-protocol-v1"
 POLICY_SCHEMA, RULE_SCHEMA = "s10-study-discovery-policy-v1", "s10-study-decision-rule-v1"
+POLICY_V2, RULE_V2 = "s10-study-discovery-policy-v2", "s10-study-decision-rule-v2"  # S10-CAP-OPERATIONAL-SCALING-01
+HUNTER_RULE = "HUNTER_ENTRY_ECONOMICS_V1"  # the native Hunter entry economics, measured as its own frozen method
 SELECTION = "ONE_MARKET_PER_EVENT_GROUP_LOWEST_MARKET_ID_FIRST"  # the one selection that _enrolment implements
 DECISION = "BUY_THE_UNDERPRICED_OUTCOME_AT_CHANCE_MINUS_EDGE"  # the one rule that decide() implements
 MAX_UNIVERSE = 20_000
@@ -55,6 +57,9 @@ _MARKET_RE = re.compile(r"[1-9][0-9]{0,18}")
 _NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}")
 _COST_MODEL_RE = re.compile(r"costmodel:sha256:[0-9a-f]{64}")
 _TIME_RE = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{6})?Z")
+_EXACT_UTC_RE = re.compile(r"([0-9]{4}-[0-9]{2}-[0-9]{2}T(?:[01][0-9]|2[0-3]):[0-9]{2}:[0-9]{2})(?:\.([0-9]{6}|[0-9]{9}))?Z")
+_EPOCH = datetime(1970, 1, 1)
+NS_PER_SECOND = 10**9
 _DECIMAL_RE = re.compile(r"-?(0|[1-9][0-9]{0,11})(\.[0-9]{1,30})?")
 
 
@@ -77,6 +82,31 @@ def when(value: object, code: str = "TIMESTAMP_INVALID") -> datetime:
         return datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
         raise StudyStop(code) from None
+
+
+def exact_utc_ns(value: object, code: str = "TIMESTAMP_INVALID") -> int:
+    """Parse whole, microsecond or nanosecond UTC timestamps with exact integer arithmetic."""
+    match = _EXACT_UTC_RE.fullmatch(value) if type(value) is str else None
+    require(match is not None, code)
+    clock, fraction = match.groups()
+    try:
+        elapsed = datetime.fromisoformat(clock) - _EPOCH
+    except ValueError:
+        raise StudyStop(code) from None
+    return (elapsed.days * 86400 + elapsed.seconds) * NS_PER_SECOND + int((fraction or "").ljust(9, "0"))
+
+
+def exact_utc_stamp(ns: int, code: str = "HUNTER_CLOCK_INVALID") -> str:
+    require(type(ns) is int, code)
+    seconds, fraction = divmod(ns, NS_PER_SECOND)
+    try:
+        clock = (_EPOCH + timedelta(seconds=seconds)).isoformat(timespec="seconds")
+    except OverflowError:
+        raise StudyStop(code) from None
+    suffix = "" if fraction == 0 else f".{fraction // 1000:06d}" if fraction % 1000 == 0 else f".{fraction:09d}"
+    stamp = clock + suffix + "Z"
+    require(exact_utc_ns(stamp, code) == ns, code)
+    return stamp
 
 
 def number(value: object, code: str, low: str | None = "0", high: str | None = None) -> Decimal:
@@ -171,22 +201,75 @@ def admit(plan: dict, plan_sha256: str, record: dict, record_sha256: str, typed_
     return min(seconds, plan["ceilings"]["runtime_seconds"])
 
 
-def reserve(record: dict, record_sha256: str, markers: list[dict], now: str) -> dict:
-    """The one attempt marker: it reserves the full ceilings, whatever the run later uses."""
-    budget, ceilings = record["budget"], record["ceilings"]
+V1_MARKER = "plan_sha256 record_sha256 budget reserved at"
+CHILD_MARKER = V1_MARKER + " kind session_sha256 ordinal market_id retry_of until"
+
+
+def ledger(markers: list) -> list[dict]:
+    """The one closed reader of a state root's attempt markers: a single-run (v1) or a session-child marker, nothing else.
+    Every session's ordinals are exactly 0..n-1."""
+    ordinals: dict = {}
+    for marker in markers:
+        child = type(marker) is dict and "kind" in marker
+        marker = _fields(marker, CHILD_MARKER if child else V1_MARKER, "CAPTURE_LEDGER_INVALID")
+        require(type(marker["budget"]) is dict and type(marker["reserved"]) is dict, "CAPTURE_LEDGER_INVALID")
+        when(marker["at"], "CAPTURE_LEDGER_INVALID")
+        if child:
+            require(marker["kind"] == "SESSION_CHILD" and marker["record_sha256"] == marker["session_sha256"]
+                    and type(marker["ordinal"]) is int and marker["ordinal"] >= 0
+                    and (marker["retry_of"] is None or type(marker["retry_of"]) is int), "CAPTURE_LEDGER_INVALID")
+            _match(_SHA_RE, marker["session_sha256"], "CAPTURE_LEDGER_INVALID")
+            when(marker["until"], "CAPTURE_LEDGER_INVALID")
+            ordinals.setdefault(marker["session_sha256"], []).append(marker["ordinal"])
+    require(all(sorted(v) == list(range(len(v))) for v in ordinals.values()), "CAPTURE_LEDGER_INVALID")
+    return markers
+
+
+def _caps(budget: dict, reserved: dict, markers: list[dict], now: str, windows: list) -> None:
+    """Every limit in force over the common ledger: this budget's totals and every rolling window, of any session."""
     used = {"requests": 0, "bytes": 0, "runtime_seconds": 0}
     for marker in markers:
-        marker = _fields(marker, "plan_sha256 record_sha256 budget reserved at", "CAPTURE_LEDGER_INVALID")
-        require(marker["plan_sha256"] != record["plan_sha256"] and marker["record_sha256"] != record_sha256,
-                "CAPTURE_ATTEMPT_CONSUMED")
-        require(type(marker["budget"]) is dict and type(marker["reserved"]) is dict, "CAPTURE_LEDGER_INVALID")
         if marker["budget"].get("budget_id") == budget["budget_id"]:
             require(marker["budget"] == budget, "CAPTURE_BUDGET_MISMATCH")  # one id has one total
             for key in used:
                 used[key] += count(marker["reserved"].get(key), "CAPTURE_LEDGER_INVALID")
     for key, total in (("requests", "total_requests"), ("bytes", "total_bytes"), ("runtime_seconds", "total_seconds")):
-        require(used[key] + ceilings[key] <= budget[total], "CAPTURE_BUDGET_EXHAUSTED")
-    return {"plan_sha256": record["plan_sha256"], "record_sha256": record_sha256, "budget": budget, "reserved": ceilings, "at": now}
+        require(used[key] + reserved[key] <= budget[total], "CAPTURE_BUDGET_EXHAUSTED")
+    moment = when(now)
+    for window in windows:
+        start = moment - timedelta(seconds=window["window_seconds"])
+        recent = sum(count(m["reserved"].get("requests"), "CAPTURE_LEDGER_INVALID") for m in markers if when(m["at"]) > start)
+        require(recent + reserved["requests"] <= window["requests"], "CAPTURE_ROLLING_EXHAUSTED")
+
+
+def reserve(record: dict, record_sha256: str, markers: list[dict], now: str, windows: list = ()) -> dict:
+    """The one attempt marker: it reserves the full ceilings, whatever the run later uses. ``windows`` are the rolling
+    limits of every session record in the state root."""
+    for marker in ledger(markers):
+        require(marker["plan_sha256"] != record["plan_sha256"] and marker["record_sha256"] != record_sha256,
+                "CAPTURE_ATTEMPT_CONSUMED")
+    _caps(record["budget"], record["ceilings"], markers, now, windows)
+    return {"plan_sha256": record["plan_sha256"], "record_sha256": record_sha256, "budget": record["budget"],
+            "reserved": record["ceilings"], "at": now}
+
+
+def reserve_child(session: dict, session_sha256: str, market_id: str, retry_of: int | None, plan_sha256: str, markers: list[dict],
+                  now: str, windows: list) -> dict:
+    """The next durable ordinal of one session. A retry is a full new reservation of the same derived plan."""
+    mine = []
+    for marker in ledger(markers):
+        child = "kind" in marker
+        require(child or marker["record_sha256"] != session_sha256, "CAPTURE_ATTEMPT_CONSUMED")
+        if child and marker["session_sha256"] == session_sha256:
+            mine.append(marker)
+    require(len(mine) < session["max_attempts"], "CAPTURE_ATTEMPTS_EXHAUSTED")
+    tries = [m for m in mine if m["market_id"] == market_id]
+    require(len(tries) <= session["max_retries_per_market"], "CAPTURE_RETRIES_EXHAUSTED")
+    require((retry_of is None) == (not tries) and (retry_of is None or retry_of == tries[-1]["ordinal"]), "CAPTURE_LEDGER_INVALID")
+    _caps(session["budget"], session["per_attempt"], markers, now, windows)
+    return {"kind": "SESSION_CHILD", "plan_sha256": plan_sha256, "record_sha256": session_sha256, "budget": session["budget"],
+            "reserved": session["per_attempt"], "at": now, "session_sha256": session_sha256, "ordinal": len(mine),
+            "market_id": market_id, "retry_of": retry_of, "until": session["valid_until"]}
 
 
 # ------------------------------------------------------------------ settlement from archived raw bytes
@@ -338,16 +421,29 @@ def validate_protocol(value: object) -> dict:
     _match(_NAME_RE, method["method_id"], code)
     for found in (method["method_sha256"], p["pipeline_sha256"], p["decision_rule_sha256"], p["discovery_policy_sha256"]):
         _match(_SHA_RE, found, code)
-    policy = _fields(p["discovery_policy"], "schema_id selection universe", "PROTOCOL_POLICY_INVALID")
+    found = p["discovery_policy"]
+    v2 = type(found) is dict and found.get("schema_id") == POLICY_V2
+    policy = _fields(found, "schema_id selection universe" + " cohort_id pagination_complete observed_complete" * v2, "PROTOCOL_POLICY_INVALID")
     universe = policy["universe"]
-    require(policy["schema_id"] == POLICY_SCHEMA and policy["selection"] == SELECTION and type(universe) is list
+    require(not v2 or (type(policy["cohort_id"]) is str and 0 < len(policy["cohort_id"]) <= 200
+                       and type(policy["pagination_complete"]) is bool and type(policy["observed_complete"]) is bool),
+            "PROTOCOL_POLICY_INVALID")
+    require(policy["schema_id"] in (POLICY_SCHEMA, POLICY_V2) and policy["selection"] == SELECTION and type(universe) is list
             and 0 < len(universe) <= MAX_UNIVERSE and all(type(m) is str and _MARKET_RE.fullmatch(m) for m in universe)
             and universe == sorted(set(universe), key=int), "PROTOCOL_POLICY_INVALID")
     require(digest(policy) == p["discovery_policy_sha256"], "PROTOCOL_POLICY_DIGEST_MISMATCH")
-    rule = _fields(p["decision_rule"], "schema_id rule min_edge tick", "PROTOCOL_DECISION_RULE_INVALID")
-    require(rule["schema_id"] == RULE_SCHEMA and rule["rule"] == DECISION, "PROTOCOL_DECISION_RULE_INVALID")
-    number(rule["min_edge"], "PROTOCOL_DECISION_RULE_INVALID", "0.001", "0.5")
-    number(rule["tick"], "PROTOCOL_DECISION_RULE_INVALID", "0.0001", "0.1")
+    if type(p["decision_rule"]) is dict and p["decision_rule"].get("schema_id") == RULE_V2:
+        rule = _fields(p["decision_rule"], "schema_id rule pipeline_values execution_pipeline_sha256 execution_decision_rule_sha256 "
+                                           "mapping", "PROTOCOL_DECISION_RULE_INVALID")
+        require(rule["rule"] == HUNTER_RULE and type(rule["pipeline_values"]) is dict and type(rule["mapping"]) is dict,
+                "PROTOCOL_DECISION_RULE_INVALID")
+        for found in (rule["execution_pipeline_sha256"], rule["execution_decision_rule_sha256"]):
+            _match(_SHA_RE, found, "PROTOCOL_DECISION_RULE_INVALID")
+    else:
+        rule = _fields(p["decision_rule"], "schema_id rule min_edge tick", "PROTOCOL_DECISION_RULE_INVALID")
+        require(rule["schema_id"] == RULE_SCHEMA and rule["rule"] == DECISION, "PROTOCOL_DECISION_RULE_INVALID")
+        number(rule["min_edge"], "PROTOCOL_DECISION_RULE_INVALID", "0.001", "0.5")
+        number(rule["tick"], "PROTOCOL_DECISION_RULE_INVALID", "0.0001", "0.1")
     require(digest(rule) == p["decision_rule_sha256"], "PROTOCOL_DECISION_RULE_DIGEST_MISMATCH")
     window = _fields(p["window"], "starts_at ends_at longest_horizon_seconds grace_seconds", code)
     start, end = when(window["starts_at"]), when(window["ends_at"])
@@ -526,10 +622,20 @@ def apply(state: dict, kind: str, body: object, at: str) -> dict:
 def _forecast(p: dict, event: dict, body: dict, moment: datetime) -> None:
     code = "STUDY_FORECAST_INVALID"
     require(event["forecast"] is None, "STUDY_FORECAST_REPEATED")
-    decided = when(body["decided_at"])
-    require(when(event["enrolled_at"]) <= decided and when(body["cutoff"]) <= decided, "STUDY_CUTOFF_INVALID")
-    require(decided <= moment <= decided + timedelta(seconds=p["cadence_seconds"]), "STUDY_COMMITMENT_LATE")
-    require(moment < when(event["horizon_ends_at"]), "STUDY_COMMITMENT_LATE")
+    if hunter_rule(p) and type(body["producer"]) is dict and body["producer"].get("kind") == "HUNTER":
+        decided = exact_utc_ns(body["decided_at"])
+        cutoff = exact_utc_ns(body["cutoff"])
+        require(body["decided_at"] == exact_utc_stamp(decided) and body["cutoff"] == exact_utc_stamp(cutoff),
+                "STUDY_PRODUCER_LINK_INVALID")
+        committed = exact_utc_ns(moment.strftime("%Y-%m-%dT%H:%M:%S.%fZ"))
+        require(exact_utc_ns(event["enrolled_at"]) <= decided and cutoff <= decided, "STUDY_CUTOFF_INVALID")
+        require(decided <= committed <= decided + p["cadence_seconds"] * NS_PER_SECOND
+                and committed < exact_utc_ns(event["horizon_ends_at"]), "STUDY_COMMITMENT_LATE")
+    else:
+        decided = when(body["decided_at"])
+        require(when(event["enrolled_at"]) <= decided and when(body["cutoff"]) <= decided, "STUDY_CUTOFF_INVALID")
+        require(decided <= moment <= decided + timedelta(seconds=p["cadence_seconds"]), "STUDY_COMMITMENT_LATE")
+        require(moment < when(event["horizon_ends_at"]), "STUDY_COMMITMENT_LATE")
     require(body["method_sha256"] == p["method"]["method_sha256"], "STUDY_METHOD_MISMATCH")
     _producer(p, event, body)
     for key in ("p_yes", "market_p_yes"):
@@ -554,8 +660,15 @@ def _forecast(p: dict, event: dict, body: dict, moment: datetime) -> None:
 
 PRODUCERS = {"DECLARED": "kind source_receipt_id",
              "RESEARCH": "kind receipt_id economics_receipt_id source_receipt_id acceptance evidence_origin pipeline_sha256 question_sha256 "
-                         "rule_sha256 terms_sha256 decision_rule_sha256"}
+                         "rule_sha256 terms_sha256 decision_rule_sha256",
+             "HUNTER": "kind receipt_id source_receipt_id economics_receipt_id capture_receipt_id evidence_origin pipeline_sha256 "
+                       "decision_rule_sha256 study_rule_sha256 question_sha256 rule_sha256 terms_sha256 intended_shares fee_bound"}
+NULLABLE = {"economics_receipt_id", "intended_shares", "fee_bound"}  # HUNTER: present only for a TRADE
 INDEPENDENT = "INDEPENDENTLY_ACCEPTED_AS_RECORDED"
+
+
+def hunter_rule(protocol: dict) -> bool:
+    return protocol["decision_rule"]["schema_id"] == RULE_V2
 
 
 def _producer(p: dict, event: dict, body: dict) -> None:
@@ -563,8 +676,25 @@ def _producer(p: dict, event: dict, body: dict) -> None:
     found = body["producer"]
     require(type(found) is dict and found.get("kind") in PRODUCERS, "STUDY_PRODUCER_UNSUPPORTED")
     found = _fields(found, PRODUCERS[found["kind"]], "STUDY_PRODUCER_INVALID")
+    hunter = found["kind"] == "HUNTER"
     for key in set(found) - {"kind"}:
-        require(type(found[key]) is str and 0 < len(found[key]) <= 200, "STUDY_PRODUCER_INVALID")
+        require((hunter and key in NULLABLE and found[key] is None) or (type(found[key]) is str and 0 < len(found[key]) <= 200),
+                "STUDY_PRODUCER_INVALID")
+    require(found["kind"] == "DECLARED" or hunter == hunter_rule(p), "STUDY_PRODUCER_RULE_MISMATCH")
+    if hunter:
+        rule = p["decision_rule"]
+        require(found["source_receipt_id"] == found["receipt_id"], "STUDY_PRODUCER_LINK_INVALID")
+        require(found["evidence_origin"] == p["evidence_origin"], "MIXED_EVIDENCE_ORIGIN")
+        require(found["pipeline_sha256"] == rule["execution_pipeline_sha256"] == p["pipeline_sha256"], "STUDY_PIPELINE_MISMATCH")
+        require(found["decision_rule_sha256"] == rule["execution_decision_rule_sha256"]
+                and found["study_rule_sha256"] == p["decision_rule_sha256"], "STUDY_DECISION_RULE_MISMATCH")
+        require(found["question_sha256"] == event["question_sha256"], "STUDY_PRODUCER_MARKET_MISMATCH")
+        require(found["rule_sha256"] == event["rule_text_sha256"] and found["terms_sha256"] == event["rule_sha256"], "STUDY_RULE_MISMATCH")
+        trade = body["decision"] == "TRADE"
+        require(all((found[k] is not None) == trade for k in NULLABLE), "STUDY_PRODUCER_LINK_INVALID")
+        if trade:
+            require(number(found["intended_shares"], "STUDY_PRODUCER_INVALID") > 0, "STUDY_PRODUCER_INVALID")
+            number(found["fee_bound"], "STUDY_PRODUCER_INVALID")
     if found["kind"] == "RESEARCH":
         require(found["evidence_origin"] == p["evidence_origin"], "MIXED_EVIDENCE_ORIGIN")
         require(found["pipeline_sha256"] == p["pipeline_sha256"], "STUDY_PIPELINE_MISMATCH")
@@ -583,16 +713,24 @@ def _execution(p: dict, event: dict, body: dict, moment: datetime) -> None:
         "token_id", "limit_price", "decided_at", "p_yes", "cutoff", "market_p_yes", "cost_usd", "method_sha256")), "STUDY_EXECUTION_MISMATCH")
     producer = forecast["producer"]  # the very receipt the producer priced, not one with equal numbers
     require(body["source_receipt_id"] == producer["source_receipt_id"]
-            and (producer["kind"] != "RESEARCH" or body["economics_receipt_id"] == producer["economics_receipt_id"]),
+            and (producer["kind"] not in ("RESEARCH", "HUNTER") or body["economics_receipt_id"] == producer["economics_receipt_id"]),
             "STUDY_EXECUTION_NOT_THE_PRODUCERS")
     require((body["token_id"] == event["yes_token_id"]) == (body["outcome_label"] == body["yes_label"]), "STUDY_ORIENTATION_MISMATCH")
     require(body["cost_model_id"] == p["cost_model_id"], "STUDY_COST_MODEL_MISMATCH")
-    shares, limit = p["size"]["shares"], Decimal(forecast["limit_price"])
-    require(body["shares"] == str(shares), "STUDY_SIZE_CHANGED")
+    limit = Decimal(forecast["limit_price"])
+    if hunter_rule(p):  # rule v2: the producer's own fractional quantity, filled all or none
+        shares = number(producer["intended_shares"], code)
+        require(body["shares"] == producer["intended_shares"], "STUDY_SIZE_CHANGED")
+    else:
+        shares = p["size"]["shares"]
+        require(body["shares"] == str(shares), "STUDY_SIZE_CHANGED")
     filled, principal = (number(body[k], code) for k in ("filled", "principal"))
     require(filled <= shares and principal <= filled * limit and (filled > 0) == (principal > 0), code)
     if body["fee"] is not None:
         number(body["fee"], code)
+    if hunter_rule(p):
+        require(filled in (0, shares), "FOK_NOT_FILLED")  # a partial B3 fill is recorded as no fill before it reaches here
+        require(body["fee"] == "0" if filled == 0 else body["fee"] is None or Decimal(body["fee"]) >= Decimal(producer["fee_bound"]), code)
     require(type(body["depth_for_size"]) is bool and type(body["economics_receipt_id"]) is str, code)
 
 
@@ -685,6 +823,7 @@ def text(value: Decimal | None) -> str | None:
 def evaluate(protocol: dict, rows: list[dict], failures: int = 0) -> dict:
     """Every enrolled event once, both adverse cases, all blockers. PASS here is a measurement, never an acceptance."""
     shares, total = protocol["size"]["shares"], len(rows)
+    whole = (lambda f: f > 0) if hunter_rule(protocol) else (lambda f: f == shares)  # rule v2 fills its own quantity or nothing
     require(total > 0 and len({r["event_group"] for r in rows}) == total, "STUDY_EVENT_REPEATED")
     traded = [r for r in rows if r["decision"] == "TRADE"]
     scored = [r for r in rows if None not in (r["p_yes"], r["market_p_yes"], r["yes"])]
@@ -714,13 +853,14 @@ def evaluate(protocol: dict, rows: list[dict], failures: int = 0) -> dict:
                 statistic = min(cases.values())
                 if statistic < HURDLE:
                     negative.append("STATISTIC_BELOW_HURDLE")
-                else:
+                elif not hunter_rule(protocol):  # rule v2 measures over a reference size, never a passing order size
                     smallest = _smallest_size(returns, costs, shares)
             filled = sum((Decimal(r["filled"]) for r in traded), Decimal(0))
             principal = sum((Decimal(r["principal"]) for r in traded), Decimal(0))
             net = sum(returns[ADVERSE[0]], Decimal(0)) * shares
             money = {"total_net_usdc": text(net), "net_per_filled_share": text(net / filled) if filled else None,
-                     "fill_rate": text(filled / (shares * len(traded))) if traded else None,
+                     "fill_rate": (text(Decimal(sum(whole(Decimal(r["filled"])) for r in traded)) / len(traded)) if hunter_rule(protocol)
+                                   else text(filled / (shares * len(traded)))) if traded else None,
                      "return_on_principal": text(net / principal) if principal else None}
         quality = _quality(scored)
         if scored and Decimal(quality["model"]["brier"]) > Decimal(quality["market"]["brier"]):
@@ -730,7 +870,7 @@ def evaluate(protocol: dict, rows: list[dict], failures: int = 0) -> dict:
         counts = {"enrolled": total, "forecast": sum(r["p_yes"] is not None for r in rows), "traded": len(traded),
                   "refused": sum(r["decision"] == "REFUSED" for r in rows), "missing": sum(r["decision"] == "MISSING" for r in rows),
                   "unresolved": sum(r["yes"] is None for r in rows), "scored": len(scored), "required": needed}
-        for name, test in (("unfilled", lambda f: f == 0), ("partly_filled", lambda f: 0 < f < shares), ("filled", lambda f: f == shares)):
+        for name, test in (("unfilled", lambda f: f == 0), ("partly_filled", lambda f: 0 < f and not whole(f)), ("filled", whole)):
             counts[name] = sum(r["filled"] is not None and test(Decimal(r["filled"])) for r in traded)
         counts["fill_unknown"] = sum(r["filled"] is None for r in traded)
         status = "INCONCLUSIVE" if unclear else "NOT_QUALIFIED" if negative else "PASS"
@@ -759,7 +899,7 @@ def qualification(state: dict) -> list[str]:
     """What keeps a measured PASS from being evidence for an edge, however good its numbers are."""
     producers = [e["forecast"]["producer"] for e in state["events"].values() if e["forecast"] is not None]
     blockers = ["CONTROLLED_FIXTURE_ORIGIN"] * (state["protocol"]["evidence_origin"] != CAPTURED)
-    if any(x["kind"] != "RESEARCH" for x in producers):
+    if any(x["kind"] not in ("RESEARCH", "HUNTER") for x in producers):
         blockers.append("FORECAST_PRODUCER_DECLARED")
     if any(x["kind"] == "RESEARCH" and x["acceptance"] != INDEPENDENT for x in producers):
         blockers.append("FORECAST_NOT_INDEPENDENTLY_ACCEPTED")
