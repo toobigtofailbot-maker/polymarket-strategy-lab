@@ -111,7 +111,7 @@ Elsewhere they skip with the reason.
 ## Open before real operation
 
 PR #298 resolved D009 on the merged base. R5 implements the D010 exact clock and D011 Gamma observation checks.
-Use the posted PR body for current validation and review evidence. Operating permissions remain separate.
+Full local validation on the R5 implementation commit exposed D012, a shared historical B3 identity pin outside the certified paths. See the deferred log. Use the posted PR body for current validation and review evidence. Operating permissions remain separate.
 Full system state: `INTEGRATION_INCOMPLETE`.
 
 ## Skill ledger
