@@ -751,15 +751,15 @@ def test_b4_historical_origin_and_current_refusal(tmp_path):
     origin_probe = """
 import json, sys
 from pathlib import Path
+sys.path.insert(0, str(Path.cwd()))
 from tools.alpha import run_execution_economics_spine as B3
 from tools.alpha import run_relation_wallet_spine as B2
-root = Path(sys.argv[1])
+root = Path(sys.stdin.read())
 print(json.dumps({"b2_code_identity": B2.code_identity(), "b3_code_identity": B3.code_identity(),
                   "b2": B2.verify(root / "b2-refused"), "b3": B3.verify(root / "b3")}))
 """
-    env = dict(os.environ, PYTHONPATH=str(checkout), PYTHONDONTWRITEBYTECODE="1")
-    proof = json.loads(subprocess.check_output([sys.executable, "-B", "-c", origin_probe, str(hist)],
-                                               cwd=checkout, env=env, text=True))
+    proof = json.loads(subprocess.check_output([sys.executable, "-I", "-B", "-c", origin_probe],
+                                               cwd=checkout, input=str(hist), text=True))
     assert proof["b2_code_identity"] == B2_CODE_IDENTITY_AT_BASE
     _historical_identity(release, proof["b3_code_identity"])
     assert proof["b2"]["status"] == proof["b3"]["status"] == "VERIFIED"
