@@ -1,0 +1,89 @@
+# S10-COCKPIT-DEP-REPAIR-01 — Cockpit Vite security repair for D009
+Package class SECURITY_FRONTEND_DEV_DEPENDENCY_PATCH, M, Risk 3
+Governance track expected: RUNTIME
+Repository toobigtofailbot-maker/polymarket-strategy-lab
+Base branch main at bec312789b5a796cba34ee44fa8b1f560629369d
+Required predecessor PR #296 head edfb1e7672d54eb87abfa635de90f3cb19fb690d merged at that base.
+Branch codex/s10-cockpit-dep-repair-01. Capital at risk USD 0.
+
+## Objective and compatibility
+Restore the Tier 3 cockpit audit blocked by GHSA-p4f5-76q4-ffq7. Pin Vite 8.3.7 and patch affected in-range transitive dependencies without weakening CI.
+GitHub advisory https://github.com/advisories/GHSA-p4f5-76q4-ffq7 lists 8.3.7 as the first patched 8.3 release.
+Node 24.18.0 and Storybook 10.6.3 accept this patch. Verify registry integrity and installed peers.
+The exact Vite assertion in tests/test_operator_cockpit.py must move with the pin.
+The owner authorized that single literal change on 2026-12-17. No other Python edit.
+
+## Authority / Non-Authority
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 3
+workflow_governance: false
+local_offline_tooling: false
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: true
+workflow_files: false
+dependencies: true
+network: false
+credentials: false
+scheduler: false
+hermes_runtime: false
+strategy: false
+paper: false
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+Use docs/ai/codex/PROTECTED_PATHS.md Centralized Boundary Group Reference, dependency/lock changes only.
+canonical_evidence_policy covers only this prompt and specification. source_runtime covers the package paths under src only. Registry and workflow traffic only.
+No dev server, runtime, provider, credential, venue, account, trading, config, CI or policy change.
+No self-certification or merge. Use native deterministic readiness before edits.
+
+## Exact scope and context budget
+- src/operator_cockpit_frontend/package.json
+- src/operator_cockpit_frontend/package-lock.json
+- tests/test_operator_cockpit.py
+- docs/status_entries/S10-COCKPIT-DEP-REPAIR-01.md
+- docs/wp_specs/S10-COCKPIT-DEP-REPAIR-01/wp_prompt.txt
+- docs/wp_specs/S10-COCKPIT-DEP-REPAIR-01/wp_spec.json
+Limit working context to mandatory governance, relevant security records, these files, peer metadata and focused CI/test assertions.
+Use the inherited lock, npm 11.16.0 with scripts disabled for lock generation and the existing registry.
+Inspect each change. Keep only required Vite resolution changes and in-range patches for the three reported moderate packages.
+Unresolved findings require explicit accounting. No new dependency family, override, force, audit suppression or reduced threshold.
+
+## Hard stops and negative-test matrix
+Stop for base drift, an additional path, a different pin, broken integrity, incompatible peers, changed unrelated pins or authority expansion.
+R002 rejects pin or root drift. R003 rejects a high or critical audit result. R004 rejects invalid peers.
+R005 preserves the earlier source-map-js fix. R006 refuses scope drift. No new validator.
+Rollback by reverting this unit, which would restore the advisory.
+
+## Evidence plan and requirement mapping
+R001 Independent repair from merged PR 296 — git rev-parse origin/main && git diff --name-only origin/main HEAD — Base bec312789b5a796cba34ee44fa8b1f560629369d with no overlap with the 18 PR 297 paths
+R002 test_dependency_pins_security_and_historical_guards — python -m pytest -q -p no:cacheprovider tests/test_operator_cockpit.py — devDependencies equal the exact object with storybook and @storybook/react-vite 10.6.3 and vite 8.3.7, and the lock root matches package.json
+R003 frontend install, build and audit — cd src/operator_cockpit_frontend && npm ci && npm run typecheck && npm run build && npm run build-storybook && npm audit --audit-level=high — npm ci, typecheck, production build and Storybook build succeed and npm audit --audit-level=high exits 0 with no high or critical finding
+R004 resolved dependency graph — cd src/operator_cockpit_frontend && npm ls storybook @storybook/react-vite vite — exactly storybook 10.6.3, @storybook/react-vite 10.6.3 and vite 8.3.7 with no invalid or missing peer
+R005 test_ci_sec_01_frontend_lock_patches_source_map_js_only — python -m pytest -q -p no:cacheprovider tests/test_codex_workflow_docs.py — Existing source-map-js 1.2.2 URL, integrity, dev flag and parent range remain unchanged
+R006 deterministic RUNTIME readiness exact scope — python tools/wp/wp_readiness_gate.py --wp docs/wp_specs/S10-COCKPIT-DEP-REPAIR-01/wp_prompt.txt --spec docs/wp_specs/S10-COCKPIT-DEP-REPAIR-01/wp_spec.json --repo-root . --check-diff --base origin/main --head HEAD — IMPLEMENTATION_READY on RUNTIME deterministic readiness with exact six-path diff and no certificate required
+R007 stable candidate full suite — python -m pytest -q -p no:cacheprovider — one authoritative local full suite passes on the stable candidate with explicit skips recorded
+R008 exact-head hosted matrix — gh run view --json jobs — one exact-head run on standard free public runners with every required job including cockpit-frontend and ci-final-gate executed and successful
+
+## Hard merge gate and report-back
+Stable exact head local full suite with origin/main, security checks and Tier 3 CI including every expanded job.
+Require posted body verification and the evidence guard. Record exact commands, results and workflow network in the PR.
+Keep blocked work in draft. Only Karl merges after independent review.
+
+## Successor boundary
+Resume PR #297 separately on merged main. No permission to operate or promote research.
+
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|dependency|frontend_pins|implementation|REQUIRE|exact_vite_pin_only|dependency.frontend_pins|R002
+NR002|dependency|frontend_lock|implementation|REQUIRE|reproducible_attributable_lock_changes_only|dependency.frontend_lock|R004
+NR003|ci|audit_integrity|all_audit_steps|FORBID|audit_masking_or_threshold_change|ci.audit_integrity|R003
+NR004|frontend|behavior|stable_candidate|REQUIRE|typecheck_build_and_storybook_build_pass|frontend.behavior|R003
+NR005|dependency|source_map_js|lock_update|PRESERVE_EXACT|ci_sec_01_patched_version|dependency.frontend_lock|R005
+NR006|scope|changed_files|stable_candidate|REQUIRE|exact_six_paths|scope.exact_paths|R006
+NR007|validation|stable_candidate|before_ready|REQUIRE|one_local_full_suite|frontend.behavior|R007
+NR008|validation|hosted_ci|ready_exact_head|REQUIRE|executed_successful_ci_final_gate|ci.audit_integrity|R008
+NR009|authority|product_runtime|this_wp|FORBID|product_credential_execution_live_or_capital_authority|governance.product_authority|R001
+END_NORMATIVE_RULE_MATRIX_V1
