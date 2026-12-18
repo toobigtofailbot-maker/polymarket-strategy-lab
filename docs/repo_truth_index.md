@@ -2496,7 +2496,9 @@ Approved exact-ten-path RUNTIME/Risk3 wire-compatibility repair on merged PR265 
     and batch-set rules.
   - `prospective_study.py` adds the mixed ledger, reservations, policy v2, rule v2 and the HUNTER producer.
   - `hunter_cycle.entry_choice` is the shared entry rule.
-  - `run_operational_completion.py` adds `session`, `cohort`, `hunter` and `study --step advance`.
+  - `run_operational_completion.py` adds `session`, `cohort`, `hunter` and `study --step advance`. The driver
+    advances a verified RESEARCH campaign target and verified Hunter outcomes. D009–D011 remain open in
+    docs/deferred_items_log.md.
   - `run_hermes_provider_specialists.py` adds `run-real-batch` and `verify-real-batch`.
 - **Tests.**
   - R001, R002, R005, R006 and R007 are in tests/tools/alpha/test_operational_research_session.py.

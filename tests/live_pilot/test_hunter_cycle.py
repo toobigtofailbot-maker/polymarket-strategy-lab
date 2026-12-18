@@ -815,3 +815,86 @@ def test_hunter_study_producer(setup, tmp_path, monkeypatch):
     assert refused(v2, {'decision': 'REFUSED', 'producer': dict(nothing, fee_bound='0.05')}) == 'STUDY_PRODUCER_LINK_INVALID'
     # (4) the live cycle still makes the same choice through the shared function (unchanged codes and order)
     assert 'entry_choice(' in Path(H.__file__).read_text().split('def run_hunter_cycle_once', 1)[1]
+
+
+def test_hunter_fixture_advance(tmp_path, monkeypatch):
+    """Only the candidate feed is injected. Native ranking, venue, economics and cold receipts are mandatory."""
+    from tests.tools.alpha import test_alpha_hunter as replica
+    from tests.tools.alpha import test_operational_completion as T
+    from tests.tools.alpha import test_operational_research_session as sessions
+    from tools.alpha import run_operational_completion as ops
+
+    now = replica.NOW
+    monkeypatch.setattr(replica, "clock", lambda: lambda: now)
+    monkeypatch.setattr(X, "AT", now - NS)
+    setup = build(tmp_path, monkeypatch)
+    for key, value in dict(FROZEN_AT="2026-10-25T00:00:00Z", HORIZON="2026-11-01T00:00:00Z",
+                           BOOK_AT="2026-10-27T12:00:00.000000Z", DELTA_AT="2026-10-27T12:00:01.000000Z").items():
+        monkeypatch.setattr(T, key, value)
+    (tmp_path / "operation").mkdir()
+    hunter, _, _ = replica.run(tmp_path / "operation")
+    (tmp_path / "operator").mkdir()
+    lab = sessions.Lab(T.World(tmp_path / "operator", monkeypatch), tmp_path / "lab", (1, 2, 3))
+    candidates = [dict(category="SPORTS_NBA_MONEYLINE", gamma_market_id=m["market_id"], condition_id=m["condition_id"],
+                       token_id=m["token_ids"][0], payout_lower=Decimal("0.8"), deadline_ns=now + 30 * NS,
+                       deadline_code="HUNTER_EVIDENCE_STALE", evaluated_ns=now, hermes_end_ns=now) for m in lab.markets]
+    candidates[-1]["payout_lower"] = Decimal("0.3")
+    monkeypatch.setattr(H, "hunter_candidates", lambda *_: (candidates, {}))
+    page = T.gamma
+    monkeypatch.setattr(T, "gamma", lambda m, **kw: page(m, orderMinSize=1, restricted=False, secondsDelay=0, **kw))
+
+    def capture(at, rows):
+        lab.world.at(at)
+        record = lab.record(valid_from="2026-10-27T00:00:00Z", valid_until="2026-10-31T00:00:00Z")
+        seams = sessions.transports(lab.markets, rows=rows)
+        seams["clock"] = lambda: at
+        lab.run(record, seams)
+        return lab.export(record)
+
+    early = capture("2026-10-27T11:59:30.000000Z", False)
+    books = capture("2026-10-27T11:59:59.000000Z", True)
+    inputs = sessions._inputs(tmp_path, books)
+    (inputs / "cost_model.json").write_text(json.dumps(T.COST_MODEL))
+    out = inputs / "hunter" / "fixture"
+    out.parent.mkdir()
+    made = ops.hunter_produce(hunter, OP, setup.policy_path, setup.world.lifecycle, setup.world.hermes, books, out)
+    receipt = ops.hunter_verify(out)
+    core = receipt["core"]
+    assert made["decision"] == "TRADE" and made["evidence_origin"] == "CONTROLLED_FIXTURE", (made, core["candidates"])
+    assert core["decision_clock"]["decided_ns"] == now and core["market_p_yes"] == "0.59"
+    assert {c["result"] for c in core["candidates"]} == {"CHOSEN", "CAPACITY_NOT_SELECTED", "PILOT_MARGIN_NOT_MET"}
+    off_tick = dict(core, decision_clock=dict(core["decision_clock"], decided_ns=now + 1000))
+    assert T.stopped(ops.hunter_case, {"core": off_tick}, T.COST_MODEL) == "B3_DECISION_PRECISION_UNSUPPORTED"
+    protocol = sessions._hunter_protocol(lab, method={"method_id": "fixture", "method_sha256": core["method_sha256"]},
+                                         pipeline_sha256=core["execution_pipeline_sha256"],
+                                         window=dict(starts_at="2026-10-26T00:00:00Z", ends_at="2026-11-26T00:00:00Z",
+                                                     longest_horizon_seconds=30 * 86400, grace_seconds=86400))
+    for key in ("pipeline_values", "execution_pipeline_sha256", "execution_decision_rule_sha256"):
+        protocol["decision_rule"][key] = core[key]
+    protocol["decision_rule_sha256"] = ops.PS.digest(protocol["decision_rule"])
+    study = sessions._freeze(lab, tmp_path, protocol, "study-h")
+    lab.world.at("2026-10-27T11:59:40Z")
+    assert ops.advance(study, sessions._inputs(tmp_path, early))["wrote"] == ["ENROL"]
+    lab.world.at("2026-10-27T12:00:10Z")
+    with ops.SGCLI.no_network() as attempts:
+        report = ops.advance(study, inputs)
+        assert "EXECUTION" in report["wrote"] and ops.advance(study, inputs)["wrote"] == []
+        assert not attempts
+    state, _ = ops._load_study(study)
+    event = state["events"][ops._event_of(state, core["market"])]
+    other = state["events"][ops._event_of(state, lab.markets[1])]
+    refused = state["events"][ops._event_of(state, lab.markets[2])]
+    assert refused["execution"] is None and refused["forecast"]["reason"] == "PILOT_MARGIN_NOT_MET"
+    assert refused["forecast"]["p_yes"] == "0.3" and refused["forecast"]["producer"]["economics_receipt_id"] is None
+    assert other["forecast"]["reason"] == "CAPACITY_NOT_SELECTED" and other["execution"] is None
+    assert other["forecast"]["producer"]["receipt_id"] == receipt["receipt_id"]
+    assert other["forecast"]["producer"]["economics_receipt_id"] is None
+    assert other["forecast"]["p_yes"] == "0.8" and other["forecast"]["cost_usd"] is None
+    assert core["intent"]["order_type"] == "FOK"
+    fill, producer = event["execution"], event["forecast"]["producer"]
+    assert fill["source_receipt_id"] == producer["receipt_id"] == receipt["receipt_id"]
+    assert fill["economics_receipt_id"] == producer["economics_receipt_id"]
+    assert fill["filled"] == core["intent"]["intended_shares"] and Decimal(fill["filled"]) > 0
+    assert Decimal(fill["fee"]) >= Decimal(core["intent"]["fee_bound"]) and fill["cost_usd"] is None
+    shutil.rmtree(inputs)
+    assert ops.verify_study(study)["status"] == "VERIFIED"

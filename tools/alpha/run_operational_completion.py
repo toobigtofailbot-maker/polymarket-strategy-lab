@@ -787,7 +787,8 @@ def _rederive(root: Path, state: dict, entry: dict) -> None:
     elif kind == "FORECAST" and body["producer"]["kind"] == "HUNTER":
         economics = body["producer"]["economics_receipt_id"]
         PS.require(_hunted(state, _held(root, "hunter", body["producer"]["receipt_id"]),
-                           None if economics is None else _held(root, "economics", economics)) == body, "STUDY_EVIDENCE_MISMATCH")
+                           None if economics is None else _held(root, "economics", economics),
+                           state["events"][body["event_group"]]["market"]) == body, "STUDY_EVIDENCE_MISMATCH")
     elif kind == "ENROL":
         found = {}
         for receipt_id in body["captures"]:
@@ -1262,16 +1263,16 @@ HUNTER_FILES = ("policy.json", "lifecycle.sqlite3", "hermes.sqlite3")
 
 
 def _stamp(ns: int) -> str:
-    return datetime.fromtimestamp(ns // 10**9, timezone.utc).replace(microsecond=(ns // 1000) % 10**6).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+    instant = datetime.fromtimestamp(ns // 10**9, timezone.utc).replace(microsecond=(ns // 1000) % 10**6)
+    return instant.isoformat().replace("+00:00", "Z")
 
 
 def _hunter_view(export: dict, candidate: dict, decided_ns: int, mids: dict):
     """(child, venue) at the decision clock from the newest bounded decision child spanning it; (None, None) if there is none.
-    The clock is read at the microsecond B3 prices at; ``venue`` records the native book mid it used in ``mids``."""
+    The venue records the mid and first book time by token for the selected B3 window."""
     from src.execution_feasibility import public_market as PM
     from src.research_runtime.executable_edge import evaluator as EX
     decided = PS.when(_stamp(decided_ns))
-    decided_ns -= decided_ns % 1000
     usable = [c for c in export["children"] if export["purpose"] == "DECISION" and c["state"] == ORS.CAPTURED
               and c["market_id"] == candidate["gamma_market_id"]
               and PS.when(c["core"]["first_received_at"]) <= decided <= PS.when(c["core"]["last_received_at"])]
@@ -1281,18 +1282,24 @@ def _hunter_view(export: dict, candidate: dict, decided_ns: int, mids: dict):
 
     def venue(_candidate):
         gamma = [r for r in raw_rows(child["folder"], "GAMMA", candidate["condition_id"]) if PS.when(r["received_at"]) <= decided]
-        books = [r for r in raw_rows(child["folder"], "CLOB", candidate["token_id"]) if PS.when(r["received_at"]) <= decided]
+        books = [PS._loads(r["body"]) for r in raw_rows(child["folder"], "CLOB", candidate["token_id"])
+                 if PS.when(r["received_at"]) <= decided]
+        books = [doc for doc in books if type(doc) is dict and doc.get("asset_id") == candidate["token_id"]
+                 and doc.get("market") == candidate["condition_id"]]
         window = native_window(child["folder"], candidate["token_id"], child["core"]["first_received_at"], child["core"]["last_received_at"])
         book = EX._book_at(window.events, decided_ns)
         PS.require(bool(gamma) and bool(books) and book is not None, "PILOT_VENUE_INVALID")
-        mids[candidate["token_id"]] = EX._mid(book)
-        document = json.loads(books[-1]["body"])  # venue minimums from the newest native book page, levels from the window
+        PS.require(EX._mid(book) is not None, "PILOT_VENUE_INVALID")
+        document = books[-1]  # venue minimums from the newest native book page, levels from the window
         document.update(timestamp=str(book.receive_time_ns // 10**6), bids=[{"price": str(p), "size": str(q)} for p, q in book.bids],
                         asks=[{"price": str(p), "size": str(q)} for p, q in book.asks])
-        return PM.build_public_venue_snapshot(
+        snapshot = PM.build_public_venue_snapshot(
             gamma_market_id=candidate["gamma_market_id"], condition_id=candidate["condition_id"], token_id=candidate["token_id"],
             acquisition_started_ns=book.receive_time_ns, acquisition_completed_ns=decided_ns,
             gamma=PM.SourceFetchResult("BODY", gamma[-1]["body"]), clob=PM.SourceFetchResult("BODY", json.dumps(document).encode()))
+        start = next(b.receive_time_ns for b in window.events if b.kind == "BOOK")
+        mids[candidate["token_id"]] = (EX._mid(book), _stamp(start))
+        return snapshot
     return child, venue
 
 
@@ -1355,24 +1362,34 @@ def _hunter_core(inputs: Path) -> dict:
     def fresh_assessment(version_id):
         H._require(0 <= decided - assessment(version_id)[0].decision_time_ns <= policy["max_hermes_assessment_age_s"] * H.NS,
                    "PILOT_ASSESSMENT_STALE")
-    chosen, eligible, found = H.entry_choice(
-        ready, lambda c: (policy["strategy_version_ids"][c["category"]], versions[c["category"]]), fresh_assessment,
-        lambda c: views[c["token_id"]][1](c), policy, lambda: decided)
+    def rank(items):
+        return H.entry_choice(
+            items, lambda c: (policy["strategy_version_ids"][c["category"]], versions[c["category"]]), fresh_assessment,
+            lambda c: views[c["token_id"]][1](c), policy, lambda: decided)
+
+    chosen, eligible, found = rank(ready)
     for code, number in found.items():
         abstains[code] = abstains.get(code, 0) + number
     for item in eligible:
         rows[item[1]["token_id"]]["result"] = "CHOSEN" if item[1] is chosen[1] else "CAPACITY_NOT_SELECTED"
-    for row in rows.values():
-        row["result"] = row["result"] or "ABSTAINED"
+    # The shared function aggregates refusals. Resolve ambiguous codes with the same pure inputs, never a new clock.
+    for candidate in ready:
+        row = rows[candidate["token_id"]]
+        if row["result"] is None:
+            reasons = found if len(found) == 1 else rank([candidate])[2]
+            PS.require(len(reasons) == 1, "HUNTER_RULE_UNPROVEN")
+            row["result"] = next(iter(reasons))
+            if candidate["token_id"] not in mids:
+                row["payout_lower"] = None
     # the chosen candidate, else the best ranked, else the lowest token that reached the native economics
     best = chosen[1] if chosen else min(eligible, key=lambda x: (-x[0], x[1]["deadline_ns"], x[1]["token_id"]))[1] if eligible \
         else min(ready, key=lambda c: c["token_id"]) if ready else None
     child = views[best["token_id"]][0] if best is not None else None
-    event = None if child is None else _gamma_event(child["folder"], child["core"]["market"], child["core"]["last_received_at"], 10**9)[1]
+    event = None if child is None else _gamma_event(child["folder"], child["core"]["market"], _stamp(decided), 10**9)[1]
+    mid, start = mids.get(best["token_id"], (None, child["core"]["first_received_at"])) if child else (None, None)
     intent = baseline = None
     if chosen is not None:
         stress, candidate, snapshot, economics, _ = chosen
-        mid = mids.get(candidate["token_id"])  # the very mid B3 reads: EX._mid of the window book at the decision
         if mid is not None and event is not None:
             baseline = format((mid if candidate["token_id"] == event["yes_token_id"] else 1 - mid).normalize(), "f")
         intent = {"token_id": candidate["token_id"], "limit_price": format(economics["price"], "f"),
@@ -1387,14 +1404,16 @@ def _hunter_core(inputs: Path) -> dict:
             "pipeline_values": {k: policy[k] for k in EQ.PIPELINE_VALUES}, "execution_pipeline_sha256": pipeline,
             "execution_decision_rule_sha256": rule_sha, "method_sha256": PS.digest({"pipeline": pipeline, "decision_rule": rule_sha}),
             "decision": "TRADE" if chosen is not None else "NO_TRADE",
-            "reason": None if chosen is not None else (sorted(abstains)[0] if abstains else "PILOT_NO_ELIGIBLE_PAIR"),
+            "reason": None if chosen is not None else (rows[best["token_id"]]["result"] if best else
+                      min(abstains, default="PILOT_NO_ELIGIBLE_PAIR")),
             "abstains": dict(sorted(abstains.items())), "candidates": [rows[k] for k in sorted(rows)], "intent": intent,
-            "p_yes": None if best is None or event is None else ORS.oriented_p_yes(format(best["payout_lower"], "f"), best["token_id"],
+            "p_yes": None if mid is None or event is None else ORS.oriented_p_yes(format(best["payout_lower"], "f"), best["token_id"],
                                                                                    event["yes_token_id"]),
             "market_p_yes": baseline, "yes_token_id": event and event["yes_token_id"],
             "terms": event and {k: event[k] for k in ("question_sha256", "rule_sha256", "rule_text_sha256")},
             "capture_receipt_id": child and child["receipt_id"], "market": child and child["core"]["market"],
-            "capture_window": child and {k: child["core"][k] for k in ("first_received_at", "last_received_at")},
+            "capture_window": child and {"first_received_at": start,
+                                         "last_received_at": child["core"]["last_received_at"]},
             "capture_origin": child["core"]["evidence_origin"] if child else None,
             "costs": {"operating_usd": None, "provider_usd": None}}
 
@@ -1450,6 +1469,7 @@ def hunter_case(receipt: dict, cost_model: dict) -> dict:
     """The B3 real case derived only from H (a TRADE): B then names H as its source and depends on no study entry."""
     core, intent = receipt["core"], receipt["core"]["intent"]
     decided = _stamp(core["decision_clock"]["decided_ns"])
+    PS.require(core["decision_clock"]["decided_ns"] % 10**9 == 0, "B3_DECISION_PRECISION_UNSUPPORTED")
     return {"schema_id": "s10-cap-b3-real-economics-case-v1", "capture_receipt_id": core["capture_receipt_id"], "market": core["market"],
             "token_id": intent["token_id"], "outcome_label": "Yes" if intent["token_id"] == core["yes_token_id"] else "No",
             "yes_label": "Yes", "window": {"start": core["capture_window"]["first_received_at"],
@@ -1460,18 +1480,41 @@ def hunter_case(receipt: dict, cost_model: dict) -> dict:
             "cost_model": cost_model, "costs": core["costs"], "experiment_id": None}
 
 
-def _hunted(state: dict, h_path: Path, b_path: Path | None) -> dict:
+def _other_refusal(core: dict, export: dict, market: dict) -> dict:
+    """A second market has its own refusal code, orientation and terms in the retained decision export."""
+    rows = [r for r in core["candidates"] if r["market_id"] == market["market_id"] and r["result"] not in ("CHOSEN", "AS_OF_UNPROVEN", "DECISION_CAPTURE_MISSING")]
+    PS.require(len(rows) == 1 and rows[0]["token_id"] in market["token_ids"], "STUDY_PRODUCER_LINK_INVALID")
+    row = rows[0]
+    clock = core["decision_clock"]["decided_ns"]
+    child, _ = _hunter_view(export, dict(row, gamma_market_id=market["market_id"]), clock, {})
+    PS.require(child is not None and child["core"]["market"] == market and child["core"]["evidence_origin"] == core["capture_origin"],
+               "STUDY_PRODUCER_LINK_INVALID")
+    _, event = _gamma_event(child["folder"], market, _stamp(clock), 10**9)
+    PS.require(event is not None, "STUDY_PRODUCER_LINK_INVALID")
+    return dict(core, decision="NO_TRADE", intent=None, reason=row["result"], market=market, terms=event,
+                capture_receipt_id=child["receipt_id"], market_p_yes=None,
+                p_yes=None if row["payout_lower"] is None else ORS.oriented_p_yes(row["payout_lower"], row["token_id"], event["yes_token_id"]))
+
+
+def _hunted(state: dict, h_path: Path, b_path: Path | None, market: dict) -> dict:
     """A FORECAST whose producer is one cold-verified H and, for a TRADE, the B its derived case produced."""
     receipt = hunter_verify(h_path)
     core, p = receipt["core"], state["protocol"]
     PS.require(core["market"] is not None and core["terms"] is not None, "STUDY_PRODUCER_LINK_INVALID")
+    export = open_export(h_path / "inputs" / "session")
+    PS.require(export["cohort_id"] == p["discovery_policy"]["cohort_id"], "STUDY_PRODUCER_LINK_INVALID")
+    if market != core["market"]:
+        core = _other_refusal(core, export, market)
     group, trade, intent = _event_of(state, core["market"]), core["decision"] == "TRADE", core["intent"]
     economics_id = None
     cost = None if None in core["costs"].values() else format(sum(map(PS.Decimal, core["costs"].values()), PS.Decimal(0)).normalize(), "f")
     if trade:
         PS.require(b_path is not None, "STUDY_PRODUCER_LINK_INVALID")
         economics, economics_id, _ = B3.admitted_binding(b_path)
-        PS.require(economics["forecast"]["source_receipt_id"] == receipt["receipt_id"]
+        PS.require(economics["market"] == market and economics["evidence_origin"] == core["capture_origin"]
+                   and economics["cost_model_id"] == p["cost_model_id"] and economics["market_p_yes_at_decision"] == core["market_p_yes"]
+                   and economics["forecast"]["method_sha256"] == core["method_sha256"] and economics["forecast"]["p_yes"] == core["p_yes"]
+                   and economics["forecast"]["source_receipt_id"] == receipt["receipt_id"]
                    and economics["capture_receipt_id"] == core["capture_receipt_id"] and economics["token_id"] == intent["token_id"]
                    and economics["decision"] == {"decided_at": _stamp(core["decision_clock"]["decided_ns"]),
                                                  "shares": intent["intended_shares"], "limit_price": intent["limit_price"]},
@@ -1513,6 +1556,102 @@ def _folders(inputs: Path, name: str) -> list[Path]:
     return sorted(p for p in where.iterdir()) if where.is_dir() else []
 
 
+def _research_case(protocol: dict, event: dict, child: dict, batch: dict, campaign: dict, model: dict) -> dict:
+    """Price the first decision book after enrolment. No subsequent price can select the decision time."""
+    from src.research_runtime.executable_edge import evaluator as EX
+    from src.data_layer.analytical_research import integrated_research_campaign as IC
+
+    core, market = child["core"], event["market"]
+    start, end = core["first_received_at"], core["last_received_at"]
+    cutoff = campaign["as_of"]
+    yes = event["yes_token_id"]
+    window = native_window(child["folder"], yes, start, end)
+    book = next((b for b in window.events if b.kind == "BOOK" and
+                 PS.when(_stamp(b.receive_time_ns)) >= max(PS.when(event["enrolled_at"]), PS.when(cutoff))), None)
+    PS.require(book is not None and EX._mid(book) is not None, "STUDY_DECISION_BOOK_MISSING")
+    # The native B3 clock accepts whole seconds only. Never round a book back before it was received.
+    start = _stamp(book.receive_time_ns)
+    tick = ((book.receive_time_ns + 10**9 - 1) // 10**9) * 10**9
+    PS.require(PS.when(_stamp(tick)) < PS.when(end), "STUDY_DECISION_BOOK_MISSING")
+    book = EX._book_at(window.events, tick)
+    PS.require(book is not None and EX._mid(book) is not None, "STUDY_DECISION_BOOK_MISSING")
+    probability = batch["roles"][0]["output"]["p_yes"]
+    mid = format(EX._mid(book).normalize(), "f")
+    rule = PS.decide(protocol, probability, mid)
+    token = yes if rule["side"] != "NO" else next(t for t in market["token_ids"] if t != yes)
+    # B3 requires a price even for an abstention. Price only the observed baseline in that case, never an execution.
+    return {"schema_id": "s10-cap-b3-real-economics-case-v1", "capture_receipt_id": child["receipt_id"], "market": market,
+            "token_id": token, "outcome_label": "Yes" if token == yes else "No", "yes_label": "Yes",
+            "window": {"start": start, "end": end},
+            "forecast": {"source_receipt_id": batch["receipt_id"], "method_sha256": IC.specialist_method(batch),
+                         "p_yes": probability, "market_p_yes": mid, "cutoff": cutoff},
+            "decision": {"decided_at": _stamp(tick), "shares": str(protocol["size"]["shares"]),
+                         "limit_price": rule["limit_price"] or mid},
+            "cost_model": model, "costs": {"operating_usd": None, "provider_usd": None}, "experiment_id": None}
+
+
+def _research_step(state: dict, inputs: Path, decision: list, step) -> str | None:
+    """One native campaign names exactly one target. Repeated steps can supply the other events in any order."""
+    from tools.alpha import run_integrated_research_campaign as IRC
+    from tools.alpha import run_hermes_provider_specialists as specialists
+
+    p = state["protocol"]
+    batches, records = _folders(inputs, "specialist"), _folders(inputs, "acceptance")
+    if not batches:
+        return "WAITING_FOR_GRANT"
+    if not records:
+        return "WAITING_FOR_INDEPENDENT_ACCEPTANCE"
+    campaign = inputs / "campaign"
+    registries = _folders(inputs, "registry")
+    if not campaign.is_dir() or not registries or not (inputs / "cost_model.json").is_file():
+        return "WAITING_FOR_RESEARCH"
+    PS.require(len(registries) == len(records) == len(batches) == 1, "INPUTS_LAYOUT_INVALID")
+    batch_path, acceptance, registry = batches[0], records[0], registries[0]
+    PS.require(registry.is_file() and not registry.is_symlink() and acceptance.suffix == ".json"
+               and not acceptance.is_symlink(), "INPUTS_LAYOUT_INVALID")
+    campaign, batch_path = _source(campaign), _source(batch_path)
+    try:
+        PS.require(IRC.verify(campaign, kind="campaign")["status"] == "VERIFIED", "STUDY_CAMPAIGN_INVALID")
+        core = IRC._core(campaign)["core"]
+        batch = specialists.read_batch(batch_path, registry, "role-output-p2-v1", p["evidence_origin"])
+        record = _json(acceptance, "ACCEPTANCE_INVALID")
+        expected = acceptance.stem
+        IRC.IC.accept_specialist(batch, core, origin=p["evidence_origin"], release=p["release"],
+                                 acceptance=record, acceptance_id=expected)
+        target = core["discovery"]["target"]
+        groups = [g for g, e in state["events"].items() if e["market"]["market_id"] == target["market_id"].rsplit(":", 1)[-1]]
+        PS.require(len(groups) == 1, "STUDY_EVENT_NOT_ENROLLED")
+        group = groups[0]
+        event = state["events"][group]
+        if event["forecast"] is not None:
+            PS.require(event["forecast"]["producer"]["source_receipt_id"] == batch["receipt_id"], "STUDY_PRODUCER_LINK_INVALID")
+            return None
+        PS.require(batch["roles"][0]["status"] == "ACCEPTED" and
+                   batch["cooperation"]["outcome"] == "CITATIONS_VERIFIED_REVIEW_REQUIRED", "SPECIALIST_FORECAST_REFUSED")
+        children = [c for c in decision if c["state"] == ORS.CAPTURED and c["core"]["market"] == event["market"]
+                    and PS.when(c["core"]["last_received_at"]) > PS.when(event["enrolled_at"])]
+        if not children:
+            return "WAITING_FOR_CAPTURE"
+        child = max(children, key=lambda c: (PS.when(c["core"]["last_received_at"]), c["ordinal"]))
+        model = _json(inputs / "cost_model.json", "STUDY_INPUT_INVALID")
+        case = _research_case(p, event, child, batch, core, model)
+        with tempfile.TemporaryDirectory() as temp:
+            work = Path(temp).resolve()
+            (work / "case.json").write_bytes(SG.canonical_bytes(case))
+            B3.run_real(child["folder"], work / "case.json", None, work / "b")
+            PS.require(B3.admitted_binding(work / "b")[0]["cost_model_id"] == p["cost_model_id"], "STUDY_COST_MODEL_MISMATCH")
+            IRC.research(campaign, work / "b", batch_path, registry, p["release"], acceptance, expected, work / "research")
+            body = _researched(state, work / "research")
+            PS.require(body["event_group"] == group and body["producer"]["source_receipt_id"] == batch["receipt_id"],
+                       "STUDY_PRODUCER_LINK_INVALID")
+            step("FORECAST", body, (("research", body["producer"]["receipt_id"], work / "research"),))
+    except PS.StudyStop:
+        raise
+    except (KeyError, ValueError, TypeError, OSError, *IRC.STOPS):  # never echo custody input
+        raise PS.StudyStop("STUDY_PRODUCER_UNVERIFIED") from None
+    return None
+
+
 def advance(study_dir: Path, inputs_dir: Path) -> dict:
     """One finite offline step over frozen verified inputs: enrol the next prefix, then forecast and execute what exists."""
     root = B3._scratch(study_dir)
@@ -1549,7 +1688,8 @@ def advance(study_dir: Path, inputs_dir: Path) -> dict:
             # otherwise a child whose Gamma page itself ended OK: an archived error body never states a market
             rows = [c for c in sealed if c["state"] in (ORS.FAILED, ORS.KILLED, ORS.PAGE_ONLY)
                     and (c["core"]["native"].get("page") or {}).get("status") == "OK"]
-            pick = (bounded or rows or [None])[-1]
+            pick = max(bounded or rows, default=None,
+                       key=lambda c: (PS.when(c["core"]["last_received_at"]), c["ordinal"], c["receipt_id"]))
             if pick is not None:
                 found[pick["receipt_id"]] = (pick["folder"], pick["core"])
                 continue
@@ -1566,11 +1706,19 @@ def advance(study_dir: Path, inputs_dir: Path) -> dict:
             step("ENROL", body, tuple(("enrolment", rid, folder) for rid, (folder, _) in found.items()))
         if stop:
             waiting.append(stop)
+    research_wait = None
+    if state["phase"] == "OPEN" and not PS.hunter_rule(p) and any(e["forecast"] is None for e in state["events"].values()):
+        research_wait = _research_step(state, inputs, decision, step)
     hunters = {}
     for path in _folders(inputs, "hunter"):
         checked = hunter_verify(path)
         if checked["core"]["market"] is not None:
-            hunters[checked["core"]["market"]["market_id"]] = (path, checked)
+            markets = {checked["core"]["market"]["market_id"]}
+            markets.update(r["market_id"] for r in checked["core"]["candidates"] if r["result"] not in
+                           ("CHOSEN", "AS_OF_UNPROVEN", "DECISION_CAPTURE_MISSING"))
+            for market_id in markets:
+                PS.require(market_id not in hunters, "STUDY_PRODUCER_LINK_INVALID")
+                hunters[market_id] = (path, checked)
     for group, event in sorted(state["events"].items()):  # (2) forecasts, then (3) executions of TRADE forecasts
         if state["phase"] not in ("OPEN", "CLOSED"):
             break
@@ -1580,31 +1728,37 @@ def advance(study_dir: Path, inputs_dir: Path) -> dict:
                     waiting.append("WAITING_FOR_HUNTER")
                     continue
                 h_path, checked = hunters[event["market"]["market_id"]]
-                b_path = None
-                if checked["core"]["decision"] == "TRADE":
-                    work = Path(tempfile.mkdtemp()).resolve()
-                    case = work / "case.json"
-                    case.write_bytes(SG.canonical_bytes(hunter_case(checked, _json(inputs / "cost_model.json", "STUDY_INPUT_INVALID"))))
-                    capture = next(c["folder"] for c in decision if c["receipt_id"] == checked["core"]["capture_receipt_id"])
-                    B3.run_real(capture, case, None, work / "b")
-                    b_path = work / "b"
-                body = _hunted(state, h_path, b_path)
-                keep = [("hunter", checked["receipt_id"], h_path)]
-                if b_path is not None:
-                    keep.append(("economics", body["producer"]["economics_receipt_id"], b_path))
-                step("FORECAST", body, tuple(keep))
-                if b_path is not None:
-                    shutil.rmtree(b_path.parent)
+                core = checked["core"]
+                with tempfile.TemporaryDirectory() as temp:
+                    work, b_path = Path(temp).resolve(), None
+                    if core["decision"] == "TRADE" and event["market"] == core["market"]:
+                        case = work / "case.json"
+                        case.write_bytes(SG.canonical_bytes(hunter_case(checked, _json(inputs / "cost_model.json", "STUDY_INPUT_INVALID"))))
+                        capture = next((c["folder"] for c in decision if c["receipt_id"] == core["capture_receipt_id"]), None)
+                        PS.require(capture is not None, "STUDY_PRODUCER_LINK_INVALID")
+                        b_path = work / "b"
+                        B3.run_real(capture, case, None, b_path)
+                    body = _hunted(state, h_path, b_path, event["market"])
+                    keep = [("hunter", checked["receipt_id"], h_path)]
+                    if b_path is not None:
+                        keep.append(("economics", body["producer"]["economics_receipt_id"], b_path))
+                    step("FORECAST", body, tuple(keep))
             else:
-                waiting.append("WAITING_FOR_GRANT" if not _folders(inputs, "specialist") else
-                               "WAITING_FOR_INDEPENDENT_ACCEPTANCE" if not _folders(inputs, "acceptance") else "WAITING_FOR_RESEARCH")
+                waiting.append(research_wait or "WAITING_FOR_GRANT")
                 continue
         event = state["events"][group]
         forecast = event["forecast"]
-        if forecast is not None and forecast["decision"] == "TRADE" and event["execution"] is None \
-                and forecast["producer"]["kind"] == "HUNTER":
-            held = _held(root, "economics", forecast["producer"]["economics_receipt_id"])
-            step("EXECUTION", _executed(state, held))
+        if forecast is not None and forecast["decision"] == "TRADE" and event["execution"] is None:
+            producer = forecast["producer"]
+            if producer["kind"] == "RESEARCH":
+                held = _held(root, "research", producer["receipt_id"]) / "inputs" / "economics"
+                keep = (("economics", producer["economics_receipt_id"], held),)
+            elif producer["kind"] == "HUNTER":
+                held = _held(root, "economics", producer["economics_receipt_id"])
+                keep = ()
+            else:
+                continue
+            step("EXECUTION", _executed(state, held), keep)
     if state["phase"] in ("CLOSED", "RELEASED"):
         waiting.append("WAITING_FOR_SETTLEMENT")
     return {"status": "STEP_RECORDED", "kind": "advance", "wrote": wrote, "waiting": sorted(set(waiting)), "phase": state["phase"],

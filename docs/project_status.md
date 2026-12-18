@@ -2420,7 +2420,8 @@ Predecessor PR265 is merged at 7b8d2c895122682bcba915325dd3dd9dafdaa770 (head f7
   - Bounded multi-market capture sessions with a root-wide acquisition lock, common caps, a kill file and an exact
     retry history.
   - Frozen cohorts from native screener or Hunter discovery.
-  - An offline study driver.
+  - An offline study driver with cold-verified RESEARCH and Hunter evidence. Finished study fixtures feed existing
+    learning, A9 and the read-side capability ledger without promotion.
   - A sealed causal Hunter study producer that shares the live cycle's entry rule, plus study rule v2 (FOK, the
     producer's own size).
   - A once-only batch set of up to eight specialist plans.

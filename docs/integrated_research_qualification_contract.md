@@ -322,11 +322,18 @@ driver. Every v1 schema, receipt and command stays as it was.
     its Gamma page ended OK; an archived error body never states a market.
   - It records an exhausted market without such a child once as `CAPTURE_FAILURE` and stops there
     (`STOPPED_AT_UNDISPOSED_MARKET`).
-  - It forecasts from a Hunter receipt under rule v2, then executes its FOK. Under rule v1 it waits for the research
-    inputs.
+  - Under rule v1, supply one campaign folder, one P2 batch in `specialist/`, its registry in `registry/`, and the
+    independent acceptance in `acceptance/<canonical-acceptance-sha256>.json`. Use the independent record's digest
+    when naming that file. The driver cold-verifies native campaign, custody and acceptance, derives the first
+    whole-second decision at or after a captured book, enrolment and cutoff, and calls B3 and native research.
+    A subsequent call can supply the next target's campaign. A forecast and its execution bind the same B3 receipt.
+  - Under rule v2, it cold-verifies H, prices a TRADE through B3, and records FOK. Another candidate with verified
+    market and terms can be refused with its own reason. A receipt without a market still supplies no disposition.
+    A fractional-second Hunter decision stops with `B3_DECISION_PRECISION_UNSUPPORTED` at the B3 handoff.
   - Its waiting states are `WAITING_FOR_CAPTURE`, `WAITING_FOR_GRANT`, `WAITING_FOR_INDEPENDENT_ACCEPTANCE`,
     `WAITING_FOR_RESEARCH`, `WAITING_FOR_HUNTER` and `WAITING_FOR_SETTLEMENT`.
-  - It never learns, grades or accepts.
+  - Use native learning, A9 and accounting only on finished, verified outputs. Controlled fixtures supply technical
+    evidence and leave all acceptance decisions pending. Neither the driver nor those fixtures grant approval.
 - **Hunter producer (`s10-hunter-study-forecast-v1`).** `hunter produce` seals H before any B3 call.
   - **Inputs.** H uses retained copies only: the natively verified operation and the policy, lifecycle and Hermes
     stores.

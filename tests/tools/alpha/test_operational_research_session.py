@@ -20,6 +20,10 @@ from src.data_layer.analytical_research import operational_research_session as O
 from src.data_layer.analytical_research import prospective_study as PS
 from src.data_layer.analytical_research import source_grounding as SG
 from src.data_layer.polymarket import market_truth as MT
+from tests.data_layer.analytical_research.test_forecast_methods_integration import bound_forecast  # noqa: F401
+from tests.tools.alpha.test_forecast_evaluation import world  # noqa: F401
+from tests.tools.alpha.test_forecast_wp170_binding import full_registry, grounding, nm  # noqa: F401
+from tests.tools.alpha.test_run_forecast_methods_integration import methods_run  # noqa: F401
 from tests.tools.alpha import test_near_term_market_screener as NT
 from tests.tools.alpha import test_operational_completion as T
 from tools.alpha import run_operational_completion as OPS
@@ -63,9 +67,9 @@ def transports(markets: list, *, page_status: int = 200, on_socket=None, calls: 
     async def socket(asset_ids, store, stop, *, limits=None, **_):
         market = by_token[asset_ids[0]]
         session = "00000000-0000-4000-8000-000000000001"
-        found = frames(market) if rows else ()
+        found = frames(market, T.BOOK_AT) if rows else ()
         if found:
-            store.mark_session(session, "STREAMING", found[0][0])
+            store.mark_session(session, "STREAMING", OPS._stamp(int(PS.when(found[0][0]).timestamp()) * 10**9 - 1000))
         ready: dict = {}
         for number, (received, body) in enumerate(found):
             raw = MT.make_raw_envelope("WS", "polymarket:market-ws", f"ws:{session}:frame:{number}", received,
@@ -85,8 +89,8 @@ def transports(markets: list, *, page_status: int = 200, on_socket=None, calls: 
 class Lab:
     """One operator: a frozen screener cohort, session records outside every output folder, and one state root."""
 
-    def __init__(self, world: T.World, tmp: Path, ids: tuple = (1, 2, 3)):
-        self.world, self.tmp, self.ids = world, tmp, ids
+    def __init__(self, operator: T.World, tmp: Path, ids: tuple = (1, 2, 3), markets=None):
+        self.world, self.tmp, self.ids = operator, tmp, ids
         (tmp / "discovery").mkdir(parents=True)
         root, result, _, _ = NT.execute(tmp / "discovery", [[NT.market(i) for i in ids]])
         assert result["status"] == "COMPLETED"
@@ -95,7 +99,7 @@ class Lab:
         self.records.mkdir()
         assert OPS.cohort_freeze("SCREENER", root, self.cohort)["status"] == "RUN_COMPLETE"
         self.cohort_id = OPS.open_cohort(self.cohort)["cohort_id"]
-        self.markets = [found(i) for i in ids]
+        self.markets = [found(i) if markets is None else markets[i] for i in ids]
         self.count = 0
 
     def record(self, **over) -> Path:
@@ -318,7 +322,7 @@ def test_batched_study_evidence_and_costs(lab, tmp_path):
     assert OPS.advance(study, _inputs(tmp_path, export, specialist=True))["waiting"] == ["WAITING_FOR_INDEPENDENT_ACCEPTANCE"]
     assert OPS.advance(study, _inputs(tmp_path, export))["wrote"] == []  # an existing entry is never written twice
     assert OPS.verify_study(study)["status"] == "VERIFIED"
-    # an exhausted market without archived rows is one capture failure and progression stops at it
+    # Raw HTTP failures can look exactly like markets. Never treat them as successful Gamma observations.
     lab2 = Lab(lab.world, tmp_path / "second", ids=(4, 5))
     failing = lab2.record(max_retries_per_market=0, max_attempts=1, chunk={"start": 0, "end": 1})
     lab2.world.at(T.ENROL)
@@ -326,7 +330,12 @@ def test_batched_study_evidence_and_costs(lab, tmp_path):
     stalled = _freeze(lab2, tmp_path, T.protocol(**{k: v for k, v in _hunter_protocol(lab2).items()
                                                     if k in ("discovery_policy", "discovery_policy_sha256")}), "stalled")
     lab2.world.at("2026-12-10T12:00:30Z")
-    report = OPS.advance(stalled, _inputs(tmp_path, lab2.export(failing)))
+    failed = lab2.export(failing)
+    child = OPS.open_export(failed)["children"][0]
+    assert child["core"]["native"]["page"]["status"] == "FAILED"
+    assert OPS.raw_rows(child["folder"]) and child["core"]["counts"]["accepted"] == 0
+    assert OPS._gamma_event(child["folder"], lab2.markets[0], "2026-12-10T12:00:30Z", 30 * 86400)[1] is not None
+    report = OPS.advance(stalled, _inputs(tmp_path, failed))
     assert report["wrote"] == ["CAPTURE_FAILURE"] and report["waiting"] == ["STOPPED_AT_UNDISPOSED_MARKET"]
     assert OPS.advance(stalled, _inputs(tmp_path, lab2.export(failing)))["wrote"] == []
     assert OPS._load_study(stalled)[0]["failures"] == 1 and OPS._load_study(stalled)[0]["events"] == {}
@@ -344,10 +353,173 @@ def test_batched_study_evidence_and_costs(lab, tmp_path):
     assert Decimal(found_["reported_only"]["fill_rate"]) == 1
 
 
+@pytest.mark.parametrize("labels,reason", [(["Yes", "No"], None), (["A", "B"], "NOT_A_YES_NO_MARKET")])
+def test_archived_gamma_after_stop(lab, tmp_path, monkeypatch, labels, reason):
+    page = T.gamma
+    monkeypatch.setattr(T, "gamma", lambda m, **kw: page(m, outcomes=json.dumps(labels), **kw))
+    kill_path = lab.world.root / "state" / "KILL"
+
+    async def kill(stop):
+        kill_path.write_text("stop")
+        await asyncio.wait_for(stop.wait(), 5)
+
+    lab.world.at(T.ENROL)
+    record = lab.record()
+    assert lab.run(record, transports(lab.markets, on_socket=kill))["stopped_by"] == "KILL"
+    kill_path.unlink()
+    export = lab.export(record)
+    child = OPS.open_export(export)["children"][0]
+    assert child["state"] == ORS.KILLED and child["core"]["native"]["page"]["status"] == "OK"
+    study = _freeze(lab, tmp_path, _hunter_protocol(lab), "archived")
+    lab.world.at("2026-12-10T12:00:30Z")
+    assert OPS.advance(study, _inputs(tmp_path, export))["wrote"] == ["ENROL"]
+    state, journal = OPS._load_study(study)
+    assert journal[-1]["body"]["captures"] == [child["receipt_id"]] and state["failures"] == 0
+    assert len(state["events"]) == int(reason is None)
+    assert [r["reason"] for r in journal[-1]["body"]["refused"]] == ([] if not reason else [reason])
+
+
+def _campaign_input(base, campaign, target, patch):
+    """Re-key the existing B1/B2 fixture inputs before native discovery, never the sealed evidence."""
+    b1, b2 = campaign.B1, campaign.T
+    old = b1.TARGET
+    if target != old:
+        for module in (b1, b2):
+            patch.setattr(module, "TARGET", target)
+            patch.setattr(module, "MARKETS", tuple((target, *m[1:]) if m[0] == old else m for m in module.MARKETS))
+        patch.setattr(b2, "MODELS", json.loads(json.dumps(b2.MODELS).replace(old, target)))
+        venue, build = b2.venue_entries, b1.build_world
+        patch.setattr(b2, "venue_entries", lambda where: venue(where, [(target if m == old else m, s, p) for m, s, p in b2.VENUE]))
+        patch.setattr(b1, "build_world", lambda where, **kw: build(where, registry_markets=(target,), **kw))
+    return campaign.real_package(base)
+
+
+def _research_inputs(base, campaign, target):
+    b1, w, ic = campaign.B1, campaign.W14, campaign.IC
+    with pytest.MonkeyPatch.context() as patch:
+        built = _campaign_input(base / "built", campaign, target, patch)
+    inputs = _inputs(base)
+    done = campaign._cli("run", inputs=built["root"], pin_root=Path(campaign.PIN), scratch_dir=inputs / "campaign")
+    assert done["status"] == "RUN_COMPLETE", done
+    pro = json.loads(w._claims("f1", "p1", "FOR", "cpi-pro", b1.PRO))["claims"]
+    con = json.loads(w._claims("x1", "p2", "AGAINST", "cpi-con", b1.CON))["claims"]
+    answers = (json.dumps(dict(claims=pro, p_yes="0.62", p_low="0.5", p_high="0.7")),
+               json.dumps(dict(claims=con, p_yes="0.41", p_low="0.3", p_high="0.6")))
+    batch, registry, plan = w.run_batch(built["world"], base / "p2", w.P2, ((), ()), answers)
+    read = w.OP.read_batch(batch, registry, w.P2, "CONTROLLED_FIXTURE")
+    shutil.copytree(batch, inputs / "specialist" / "p2")
+    (inputs / "registry").mkdir()
+    shutil.copyfile(registry, inputs / "registry" / "registry.sqlite3")
+    acceptance = dict(schema_id=ic.FIXTURE_ACCEPTANCE_SCHEMA, receipt_id=read["receipt_id"], reviewer="FIXTURE_ONLY",
+                      decision="ACCEPTED", rubric_commitment=read["core"]["custody"]["rubric_commitment"])
+    (inputs / "acceptance").mkdir()
+    (inputs / "acceptance" / (ic.sha_json(acceptance) + ".json")).write_text(json.dumps(acceptance))
+    (inputs / "cost_model.json").write_text(json.dumps(T.COST_MODEL))
+    return inputs, built["world"]["market"], read, plan["source_commit"]
+
+
+def test_research_advance_native(tmp_path, monkeypatch):
+    from tests.tools.alpha import test_integrated_research_campaign as campaign
+    campaign.W14._need_custody()
+    campaign.B4T._need_pin()
+    targets = ("560001", "560000")
+    cases = [_research_inputs(tmp_path / target, campaign, target) for target in targets]
+    markets = {int(m["market_id"]): m for _, m, _, _ in cases}
+    release = cases[0][3]
+    for key, value in dict(campaign.SAME_DAY, FROZEN_AT="2026-05-31T00:00:00Z", HORIZON="2026-06-20T00:00:00Z",
+                           RELEASE=release).items():
+        monkeypatch.setattr(T, key, value)
+    original = NT.market
+
+    def page(i):
+        row = original(i)
+        return dict(row, conditionId=markets[i]["condition_id"], clobTokenIds=json.dumps(markets[i]["token_ids"]))
+
+    monkeypatch.setattr(NT, "market", page)
+    (tmp_path / "world").mkdir()
+    lab = Lab(T.World(tmp_path / "world", monkeypatch), tmp_path, tuple(sorted(markets)), markets)
+    policy = _hunter_protocol(lab)["discovery_policy"]
+    protocol = T.protocol(discovery_policy=policy, discovery_policy_sha256=PS.digest(policy),
+                          method={"method_id": "p2-specialist", "method_sha256": campaign.IC.specialist_method(cases[0][2])},
+                          pipeline_sha256=campaign.CLI.code_identity().split(":")[-1],
+                          window=dict(starts_at="2026-06-01T00:00:00Z", ends_at="2026-07-01T00:00:00Z",
+                                      longest_horizon_seconds=30 * 86400, grace_seconds=86400))
+    study = _freeze(lab, tmp_path, protocol, "p2-study")
+    gamma = T.gamma
+    row = campaign.B1.MARKETS[0]
+    monkeypatch.setattr(T, "gamma", lambda m, **kw: gamma(m, question=row[3], description=row[5], **kw))
+
+    def capture(at, with_books):
+        lab.world.at(at)
+        record = lab.record(valid_from="2026-06-01T00:00:00Z", valid_until="2026-06-06T00:00:00Z")
+        seams = transports(lab.markets, rows=with_books)
+        seams["clock"] = lambda: at
+        lab.run(record, seams)
+        return lab.export(record)
+
+    early = capture("2026-06-01T12:00:05.000000Z", False)
+    lab.world.at(T.ENROL)
+    assert OPS.advance(study, _inputs(tmp_path, early))["wrote"] == ["ENROL"]
+    assert len(OPS._load_study(study)[0]["events"]) == len(cases)
+    books = capture(T.GAMMA_AT, True)
+    lab.world.at("2026-06-01T12:01:00Z")
+    for inputs, market, read, _ in cases:
+        shutil.copytree(books, inputs / "sessions" / "books")
+        if market == cases[0][1]:
+            acceptance = next((inputs / "acceptance").iterdir())
+            foreign = next((cases[1][0] / "acceptance").iterdir())
+            original = acceptance.read_bytes()
+            acceptance.write_bytes(foreign.read_bytes())
+            assert stopped(OPS.advance, study, inputs) == "STUDY_PRODUCER_UNVERIFIED"
+            acceptance.write_bytes(original)
+            receipt = inputs / "specialist" / "p2" / "receipt.json"
+            original = receipt.read_bytes()
+            receipt.write_bytes(b"{}")
+            assert stopped(OPS.advance, study, inputs) == "STUDY_PRODUCER_UNVERIFIED"
+            receipt.write_bytes(original)
+            model = inputs / "cost_model.json"
+            model.write_text(json.dumps(dict(T.COST_MODEL, latency_ns=20)))
+            assert stopped(OPS.advance, study, inputs) == "STUDY_COST_MODEL_MISMATCH"
+            model.write_text(json.dumps(T.COST_MODEL))
+            assert all(e["forecast"] is None for e in OPS._load_study(study)[0]["events"].values())
+        with OPS.SGCLI.no_network() as attempts:
+            if market == cases[0][1]:
+                append = OPS._append
+
+                def before_execution(root, entries, kind, body, at):
+                    if kind == "EXECUTION":
+                        raise InterruptedError("fixture stop before execution entry")
+                    return append(root, entries, kind, body, at)
+
+                with pytest.MonkeyPatch.context() as patch:
+                    patch.setattr(OPS, "_append", before_execution)
+                    with pytest.raises(InterruptedError, match="before execution entry"):
+                        OPS.advance(study, inputs)
+                partial_state, _ = OPS._load_study(study)
+                partial = partial_state["events"][OPS._event_of(partial_state, market)]
+                assert partial["forecast"]["decision"] == "TRADE" and partial["execution"] is None
+                result = OPS.advance(study, _inputs(tmp_path))
+                assert result["wrote"] == ["EXECUTION"], result
+            else:
+                result = OPS.advance(study, inputs)
+                assert result["wrote"] == ["FORECAST", "EXECUTION"], result
+            assert OPS.advance(study, inputs)["wrote"] == []
+            assert not attempts
+        state, _ = OPS._load_study(study)
+        event = state["events"][OPS._event_of(state, market)]
+        execution, producer = event["execution"], event["forecast"]["producer"]
+        assert execution["economics_receipt_id"] == producer["economics_receipt_id"]
+        assert execution["source_receipt_id"] == read["receipt_id"] == producer["source_receipt_id"]
+        assert producer["acceptance"] == "FIXTURE_ACCEPTANCE_NOT_INDEPENDENT"
+        assert execution["fee"] == "0.072" and execution["filled"] == "10" and execution["cost_usd"] is None
+        shutil.rmtree(inputs)
+    assert OPS.verify_study(study)["status"] == "VERIFIED"
+
+
 # ------------------------------------------------------------------ R006
 
 
-def test_research_session_recovery_and_learning(lab, tmp_path):
+def _finished_session(lab, tmp_path):
     record = lab.record()
     sha = hashlib.sha256(record.read_bytes()).hexdigest()
 
@@ -385,10 +557,61 @@ def test_research_session_recovery_and_learning(lab, tmp_path):
     assert OPS.session_verify(record, state, lab.cohort, other)["status"] == "VERIFIED"
     (other / "session.json").write_text("{}")
     assert stopped(OPS.session_verify, record, state, lab.cohort, other) == "SESSION_EXPORT_MISMATCH"
-    # learning and A9 see only finished studies; the driver neither learns nor grades
-    source = Path(OPS.__file__).read_text()
-    driver = source[source.index("def advance("):source.index("# ------------------------------------------------------------------ cycle")]
-    assert "learn" not in driver and "A9" not in driver and "accept" not in driver.replace("acceptance", "")
+    from tests.tools.alpha import test_run_bot_improvement as a9
+    from tests.tools.alpha import test_run_learning_routing as learning
+
+    policy = _hunter_protocol(lab)["discovery_policy"]
+    study = _freeze(lab, tmp_path, T.protocol(discovery_policy=policy, discovery_policy_sha256=PS.digest(policy)), "study")
+    lab.world.at(T.COMMIT)
+    assert OPS.advance(study, _inputs(tmp_path, lab.export(record)))["wrote"] == ["ENROL"]
+    with pytest.raises(learning.CLI.STOPS, match="STUDY_NOT_COMPLETE"):
+        learning.CLI._study(study, None)
+    lab.world.at("2027-01-10T00:00:00Z")
+    OPS.study("close", study)
+    settled = [T.settle_capture(lab.world, m, 0) for m in lab.markets]
+    lab.world.at(T.DUE)
+    OPS.study("release", study, captures=settled)
+    assert OPS.study("evaluate", study, captures=settled)["result"] == "INCONCLUSIVE"
+    assert OPS.verify_study(study)["phase"] == "COMPLETE"
+    acceptance, expected = learning._accept(tmp_path / "fixture.json", [study])
+    learned, improved = tmp_path / "learning", tmp_path / "improvement"
+    result = learning.CLI.run_real(study, settled, acceptance, expected, learned)
+    assert result["decision"] == "KEEP_CHAMPION"
+    checked = learning.CLI.verify_real(learned, settled)
+    assert checked["settlement_bytes"] == "RECHECKED" and checked["receipt_id"] == result["receipt_id"]
+    core = checked["core"]
+    assert core["evidence_ceiling"] == "TECHNICAL_ONLY" and core["rollback"] is None and core["policies"]["proposed"] is None
+    assert not core["acceptance"]["independent"] and not core["real_improvement_established"]
+    quiet = a9.packet(tmp_path / "quiet", [a9._row("log-release-probe"), a9._row("source-release")])
+    outcome = a9.CLI.run_real(learned, checked["receipt_id"], quiet, improved)
+    assert outcome["outcome"] == "NO_CHANGE"
+    assert a9.CLI.verify_real(improved)["status"] == "VERIFIED"
+    return study, learned, improved
+
+
+def test_research_session_recovery_and_learning(lab, tmp_path):
+    _finished_session(lab, tmp_path)
+
+
+def test_verified_session_accounting(lab, tmp_path, request):
+    """The existing account command reopens the finished chain against the historical readiness receipt."""
+    from tests.tools.alpha import test_integrated_research_campaign as campaign
+    campaign.B4T._need_pin()
+    cli = campaign.CLI
+    historical = campaign.learned(request)
+    q, ready = tmp_path / "qualification", tmp_path / "ready"
+    cli.qualify(campaign.campaign()["scratch"], campaign.protocol(tmp_path), None, q)
+    cli.readiness(historical["scratch"], q, None, ready)
+    study, learned, improved = _finished_session(lab, tmp_path)
+    account = tmp_path / "account"
+    result = cli.account(ready, account, study=study, learning=learned, improvement=improved)
+    assert result["real_evidence"] == result["accepted"] == 0
+    assert cli.verify(account, kind="account")["status"] == "VERIFIED"
+    core = cli._core(account)["core"]
+    assert {r["kind"] for r in core["receipts"]} == {"STUDY", "LEARNING", "IMPROVEMENT"}
+    assert len(core["rows"]) == 36 and len(core["gates"]) == 12
+    assert all(row["owner_acceptance"] == row["side27_acceptance"] == "PENDING"
+               for row in [*core["rows"], *core["gates"].values()])
 
 
 # ------------------------------------------------------------------ R007

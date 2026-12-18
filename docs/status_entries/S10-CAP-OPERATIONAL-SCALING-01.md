@@ -71,10 +71,14 @@ Changed files (required == allowed):
     study, and it is verified cold.
   - Rule v2 binds the native pipeline and the decision-rule digests. The HUNTER producer is accepted only under
     rule v2.
-- R005: `study advance`. It enrols the ordered prefix from session exports and records an exhausted market once. It
-  forecasts and executes Hunter decisions, all or none at the producer's own size, and reports its waiting states.
-- R006: recovery. A lost receipt becomes a retry with a new ordinal. Unprovable history, a foreign entry, a gap or a
-  changed receipt stops the run. A run reads only the canonical history.
+- R005: `study advance` enrols the ordered prefix and records one capture failure when an exhausted market blocks it.
+  It advances one native RESEARCH campaign target per finite call. A verified specialist and matching acceptance,
+  capture, registry and cost model feed B3 and the campaign's research command, then FORECAST and EXECUTION.
+  Hunter uses the same retained producer and B3 identity chain for a TRADE, and records secondary refusal when
+  the candidate's market and archived terms are proven. Hunter execution is all or none at the producer's size.
+- R006: a lost receipt becomes a retry with a new ordinal. Native learning and A9 were exercised with a finished
+  verified fixture study. Native accounting reverified its receipts across all 36 dispositions and 12 gates.
+  The study stayed inconclusive, the champion stayed in place and independent acceptance stayed pending.
 - R007: the activation boundary. The new modules import no gateway, signer, account or order path. Every new offline
   command runs under the no-network guard and never echoes its input. The v1 capture receipt is unchanged.
 
@@ -89,13 +93,20 @@ Changed files (required == allowed):
 | R005 | tests/tools/alpha/test_operational_research_session.py::test_batched_study_evidence_and_costs |
 | R006 | tests/tools/alpha/test_operational_research_session.py::test_research_session_recovery_and_learning |
 | R007 | tests/tools/alpha/test_operational_research_session.py::test_operational_activation_boundary |
+| R004/R005 F01 cold Hunter chain | tests/live_pilot/test_hunter_cycle.py::test_hunter_fixture_advance |
+| R005 F01 cold RESEARCH chain | tests/tools/alpha/test_operational_research_session.py::test_research_advance_native |
+| R005 F01 stopped capture | tests/tools/alpha/test_operational_research_session.py::test_archived_gamma_after_stop |
+| R006 F01 accounting | tests/tools/alpha/test_operational_research_session.py::test_verified_session_accounting |
 
 R001, R002 and R005 to R007 need Linux, because the typed digest needs a real terminal and the locks need `fcntl`.
 Elsewhere they skip with the reason.
 
 ## Open before real operation
 
-See docs/deferred_items_log.md, section S10-CAP-OPERATIONAL-SCALING-01. Full system state: `INTEGRATION_INCOMPLETE`.
+PR #297 stays draft pending D009, independent resolution of the two frozen R4 questions and final validation.
+B3 cannot consume the fractional-second Hunter decision clock. For enrolment, a raw HTTP error body can look like
+an admissible market, so the driver uses the successful page terminal. See D009–D011 in the deferred items log.
+Full system state: `INTEGRATION_INCOMPLETE`.
 
 ## Skill ledger
 
