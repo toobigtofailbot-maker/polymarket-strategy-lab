@@ -817,14 +817,17 @@ def test_hunter_study_producer(setup, tmp_path, monkeypatch):
     assert 'entry_choice(' in Path(H.__file__).read_text().split('def run_hunter_cycle_once', 1)[1]
 
 
-def test_hunter_fixture_advance(tmp_path, monkeypatch):
+@pytest.mark.parametrize("remainder", [0, 1000, 1001])
+def test_hunter_fixture_advance(tmp_path, monkeypatch, remainder):
     """Only the candidate feed is injected. Native ranking, venue, economics and cold receipts are mandatory."""
     from tests.tools.alpha import test_alpha_hunter as replica
     from tests.tools.alpha import test_operational_completion as T
     from tests.tools.alpha import test_operational_research_session as sessions
     from tools.alpha import run_operational_completion as ops
 
-    now = replica.NOW
+    from src.research_runtime.executable_edge import evaluator as executable
+
+    now = replica.NOW + remainder
     monkeypatch.setattr(replica, "clock", lambda: lambda: now)
     monkeypatch.setattr(X, "AT", now - NS)
     setup = build(tmp_path, monkeypatch)
@@ -863,8 +866,19 @@ def test_hunter_fixture_advance(tmp_path, monkeypatch):
     assert made["decision"] == "TRADE" and made["evidence_origin"] == "CONTROLLED_FIXTURE", (made, core["candidates"])
     assert core["decision_clock"]["decided_ns"] == now and core["market_p_yes"] == "0.59"
     assert {c["result"] for c in core["candidates"]} == {"CHOSEN", "CAPACITY_NOT_SELECTED", "PILOT_MARGIN_NOT_MET"}
-    off_tick = dict(core, decision_clock=dict(core["decision_clock"], decided_ns=now + 1000))
-    assert T.stopped(ops.hunter_case, {"core": off_tick}, T.COST_MODEL) == "B3_DECISION_PRECISION_UNSUPPORTED"
+    expected = "2026-10-27T12:00:00" + {0: "", 1000: ".000001", 1001: ".000001001"}[remainder] + "Z"
+    case = ops.hunter_case(receipt, T.COST_MODEL)
+    assert case["decision"]["decided_at"] == case["forecast"]["cutoff"] == expected
+    assert ops.PS.exact_utc_ns(expected) == now
+    choices = []
+    native_book = executable._book_at
+
+    def book_at(events, instant):
+        selected = native_book(events, instant)
+        choices.append((instant, None if selected is None else selected.receive_time_ns))
+        return selected
+
+    monkeypatch.setattr(executable, "_book_at", book_at)
     protocol = sessions._hunter_protocol(lab, method={"method_id": "fixture", "method_sha256": core["method_sha256"]},
                                          pipeline_sha256=core["execution_pipeline_sha256"],
                                          window=dict(starts_at="2026-10-26T00:00:00Z", ends_at="2026-11-26T00:00:00Z",
@@ -880,8 +894,10 @@ def test_hunter_fixture_advance(tmp_path, monkeypatch):
         report = ops.advance(study, inputs)
         assert "EXECUTION" in report["wrote"] and ops.advance(study, inputs)["wrote"] == []
         assert not attempts
-    state, _ = ops._load_study(study)
-    event = state["events"][ops._event_of(state, core["market"])]
+    assert (now, replica.NOW) in choices and (now + T.COST_MODEL["latency_ns"], replica.NOW) in choices
+    state, entries = ops._load_study(study)
+    group = ops._event_of(state, core["market"])
+    event = state["events"][group]
     other = state["events"][ops._event_of(state, lab.markets[1])]
     refused = state["events"][ops._event_of(state, lab.markets[2])]
     assert refused["execution"] is None and refused["forecast"]["reason"] == "PILOT_MARGIN_NOT_MET"
@@ -894,6 +910,36 @@ def test_hunter_fixture_advance(tmp_path, monkeypatch):
     fill, producer = event["execution"], event["forecast"]["producer"]
     assert fill["source_receipt_id"] == producer["receipt_id"] == receipt["receipt_id"]
     assert fill["economics_receipt_id"] == producer["economics_receipt_id"]
+    assert fill["decided_at"] == fill["cutoff"] == event["forecast"]["decided_at"] == event["forecast"]["cutoff"] == expected
+    if remainder == 1001:  # Independently seal and cold-verify a B that priced the rounded clock.
+        rounded = "2026-10-27T12:00:00.000001Z"
+        changed = dict(case, decision=dict(case["decision"], decided_at=rounded), forecast=dict(case["forecast"], cutoff=rounded))
+        path = tmp_path / "rounded.json"
+        path.write_bytes(ops.SG.canonical_bytes(changed))
+        capture_path = next(c["folder"] for c in ops.open_export(books)["children"] if c["receipt_id"] == core["capture_receipt_id"])
+        b = tmp_path / "rounded-b"
+        ops.B3.run_real(capture_path, path, None, b)
+        assert ops.B3.verify_real(b)["status"] == "VERIFIED"
+        assert T.stopped(ops._hunted, state, out, b, core["market"]) == "STUDY_PRODUCER_LINK_INVALID"
+        forecast = next(e for e in entries if e["kind"] == "FORECAST" and e["body"]["event_group"] == group)
+        changed_forecast = dict(forecast, body=dict(forecast["body"], decided_at=rounded))
+        assert T.stopped(ops._rederive, study, state, changed_forecast) == "STUDY_PRODUCER_LINK_INVALID"
+        proposed = forecast["body"]
+        empty = dict(event, forecast=None)
+        assert T.stopped(ops.PS._forecast, protocol, empty, proposed, ops.PS.when(rounded)) == "STUDY_COMMITMENT_LATE"
+        future = ops.PS.exact_utc_stamp(now + 1)
+        assert T.stopped(ops.PS._forecast, protocol, empty, dict(proposed, cutoff=future),
+                         ops.PS.when(forecast["at"])) == "STUDY_CUTOFF_INVALID"
+        late_enrolment = dict(empty, enrolled_at="2026-10-27T12:00:00.000002Z")
+        assert T.stopped(ops.PS._forecast, protocol, late_enrolment, proposed,
+                         ops.PS.when(forecast["at"])) == "STUDY_CUTOFF_INVALID"
+        window = ops.native_window(capture_path, core["intent"]["token_id"], **case["window"])
+        assert native_book(window.events, replica.NOW - 1) is None
+        assert native_book(window.events, replica.NOW).receive_time_ns == replica.NOW
+        assert native_book(window.events, replica.NOW + 1).receive_time_ns == replica.NOW
+        changed_fill = dict(fill, cutoff=rounded)
+        assert T.stopped(ops.PS._execution, protocol, dict(event, execution=None), changed_fill,
+                         ops.PS.when("2026-10-27T12:00:10Z")) == "STUDY_EXECUTION_MISMATCH"
     assert fill["filled"] == core["intent"]["intended_shares"] and Decimal(fill["filled"]) > 0
     assert Decimal(fill["fee"]) >= Decimal(core["intent"]["fee_bound"]) and fill["cost_usd"] is None
     shutil.rmtree(inputs)

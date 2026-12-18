@@ -11,9 +11,9 @@
     "base_branch": "main",
     "suggested_branch": "claude/s10-cap-operational-scaling-01",
     "required_predecessor": {
-      "pr_number": 296,
-      "head_sha": "edfb1e7672d54eb87abfa635de90f3cb19fb690d",
-      "merge_sha": "bec312789b5a796cba34ee44fa8b1f560629369d"
+      "pr_number": 298,
+      "head_sha": "fff9ab3cb95b4a1a9380a61a1ed832038d38488d",
+      "merge_sha": "a5f7c2b7bfc48b7b91930519c41685bc378a7eec"
     },
     "objective": "Close D013/D014 and enable finite grant-bounded multi-market capture, native discovery and research batching, genuine specialist acceptance preparation, cold-verifiable Hunter study producer and continuous zero-capital research evaluation. No actual runtime effects or live activation.",
     "capital_at_risk_usd": 0,
@@ -31,6 +31,7 @@
       "docs/wp_specs/S10-CAP-OPERATIONAL-SCALING-01/draftability_certificate.json",
       "docs/wp_specs/S10-CAP-OPERATIONAL-SCALING-01/wp_prompt.txt",
       "docs/wp_specs/S10-CAP-OPERATIONAL-SCALING-01/wp_spec.json",
+      "src/data_layer/analytical_research/execution_economics_spine.py",
       "src/data_layer/analytical_research/operational_research_session.py",
       "src/data_layer/analytical_research/prospective_study.py",
       "src/live_pilot/hunter_cycle.py",
@@ -51,6 +52,7 @@
       "docs/wp_specs/S10-CAP-OPERATIONAL-SCALING-01/draftability_certificate.json",
       "docs/wp_specs/S10-CAP-OPERATIONAL-SCALING-01/wp_prompt.txt",
       "docs/wp_specs/S10-CAP-OPERATIONAL-SCALING-01/wp_spec.json",
+      "src/data_layer/analytical_research/execution_economics_spine.py",
       "src/data_layer/analytical_research/operational_research_session.py",
       "src/data_layer/analytical_research/prospective_study.py",
       "src/live_pilot/hunter_cycle.py",
@@ -77,7 +79,7 @@
       "src/paper_trading/",
       "src/strategy_lifecycle/"
     ],
-    "max_changed_files": 18,
+    "max_changed_files": 19,
     "exact_scope_required": true,
     "historical_compatibility_edits": [],
     "rollback_surface": "Revert exact certified product paths; preserve original release verifiers, all append-only capture, custody, study, learning and execution records, real grants and private state. Never reset reservations or replay ambiguous effects.",
@@ -189,15 +191,15 @@
       {
         "surface": "Hunter producer and study",
         "before": "RESEARCH and DECLARED only; Hunter has no sealed per-decision study producer.",
-        "after": "A cold-verifiable Hunter forecast receipt from the pilot's own entry functions at a causal recorded decision clock over retained as-of evidence (H, sealed first); unchanged B3 prices a case derived only from H (B names H as source); the study forecast names both H and B and the execution must be that B; no-trade decisions call no B3 and append no execution; all-or-none fill, no execution fee on zero fill; measured under its own frozen rule (s10-study-decision-rule-v2); not an accepted edge.",
+        "after": "A cold-verifiable Hunter forecast receipt from the pilot's own entry functions at a causal recorded decision clock over retained as-of evidence (H, sealed first); native B3 (exact real-case clock compatibility only) prices a case derived only from H (B names H as source); the study forecast names both H and B and the execution must be that B; no-trade decisions call no B3 and append no execution; all-or-none fill, no execution fee on zero fill; measured under its own frozen rule (s10-study-decision-rule-v2); not an accepted edge. Exact integer nanosecond H clock round-trips through B3 and study v2, including nonzero sub-microsecond values. Legacy whole-second and P2 behavior preserved.",
         "change_authorized": true,
-        "compatibility_requirement": "Historical forecasts remain source-bound, live gates and PRODUCTION_METHODS unchanged, no fabricated parity.",
+        "compatibility_requirement": "Historical forecasts remain source-bound, live gates and PRODUCTION_METHODS unchanged, no fabricated parity. Shared related-market parser, B3 CLI, historical bytes, other timestamp and economics lanes unchanged.",
         "authority": "PROTECTED_SOFTWARE_ONLY"
       },
       {
         "surface": "Study and recovery",
         "before": "Manual event handoffs and capture failure count.",
-        "after": "Bounded repeatable multi-event handoffs, one terminal disposition/event, attempts separately counted.",
+        "after": "Bounded repeatable multi-event handoffs, one terminal disposition/event, attempts separately counted. Non-bounded capture enrollment requires an eligible Gamma observation from a verified native page with status OK; raw unsuccessful HTTP bytes are not evidence.",
         "change_authorized": true,
         "compatibility_requirement": "F01/F02/F03, frozen study/holdout and settlement rules unchanged; old receipts verify on originating release.",
         "authority": "PROTECTED_SOFTWARE_ONLY"
@@ -251,11 +253,11 @@
         "path": "requirements.r004",
         "source": "DERIVED",
         "type": "object",
-        "required_rule": "Produce a write-once forecast/decision evidence receipt from verified native Hunter bytes, with exact method/pipeline/decision-rule lineage, market/condition/token/orientation/rule, cutoff, evaluation/decision times, expiry, book baseline, outcome-oriented probability and bound, complete cost and native would-be decision/size/fee inputs; cold verify by rederivation on originating release. Feed this third producer kind to native study and B3/economics only when same executable decision policy and evidence truly match. A historical cold read is not fresh trading permission. No actual order, no changes to current live admission, no accepted-edge entry, no synthetic/declared promotion or P2-Hunter conflation. Exercise mismatches, future/stale/altered data, no-decision and competing candidate cases.",
+        "required_rule": "Produce a write-once forecast/decision evidence receipt from verified native Hunter bytes, with exact method/pipeline/decision-rule lineage, market/condition/token/orientation/rule, cutoff, evaluation/decision times, expiry, book baseline, outcome-oriented probability and bound, complete cost and native would-be decision/size/fee inputs; cold verify by rederivation on originating release. Feed this third producer kind to native study and B3/economics only when same executable decision policy and evidence truly match. A historical cold read is not fresh trading permission. No actual order, no changes to current live admission, no accepted-edge entry, no synthetic/declared promotion or P2-Hunter conflation. Exercise mismatches, future/stale/altered data, no-decision and competing candidate cases. Preserve the exact H nanosecond clock through B3 and rule-v2 journal per K; test microseconds and sub-microsecond nanoseconds without rounding.",
         "mutable": false,
         "identity_role": "NONE",
         "exclusion_reason": null,
-        "validation_rule": "Produce a write-once forecast/decision evidence receipt from verified native Hunter bytes, with exact method/pipeline/decision-rule lineage, market/condition/token/orientation/rule, cutoff, evaluation/decision times, expiry, book baseline, outcome-oriented probability and bound, complete cost and native would-be decision/size/fee inputs; cold verify by rederivation on originating release. Feed this third producer kind to native study and B3/economics only when same executable decision policy and evidence truly match. A historical cold read is not fresh trading permission. No actual order, no changes to current live admission, no accepted-edge entry, no synthetic/declared promotion or P2-Hunter conflation. Exercise mismatches, future/stale/altered data, no-decision and competing candidate cases.",
+        "validation_rule": "Produce a write-once forecast/decision evidence receipt from verified native Hunter bytes, with exact method/pipeline/decision-rule lineage, market/condition/token/orientation/rule, cutoff, evaluation/decision times, expiry, book baseline, outcome-oriented probability and bound, complete cost and native would-be decision/size/fee inputs; cold verify by rederivation on originating release. Feed this third producer kind to native study and B3/economics only when same executable decision policy and evidence truly match. A historical cold read is not fresh trading permission. No actual order, no changes to current live admission, no accepted-edge entry, no synthetic/declared promotion or P2-Hunter conflation. Exercise mismatches, future/stale/altered data, no-decision and competing candidate cases. Preserve the exact H nanosecond clock through B3 and rule-v2 journal per K; test microseconds and sub-microsecond nanoseconds without rounding.",
         "failure_category": "SEMANTIC_CONTRADICTION",
         "safe_output": "Closed refusal or truthful incomplete evidence; no unauthorized effects.",
         "derivation_rule_id": null
@@ -264,11 +266,11 @@
         "path": "requirements.r005",
         "source": "DERIVED",
         "type": "object",
-        "required_rule": "Execute a finite multi-event research-to-economics-to-study sequence using native P2 or Hunter producer as separately frozen methods; preserve F01/F02/F03 cold evidence rederivation, WP170 first-look, native WP172/WP173 admissibility, complete denominator, same-event baseline, event costs on no-trade and failure, settlement deadlines, fixed sample/power and embargo. Batched research handoffs and evidence staging must eliminate manual per-event commands and must not repeat dispatch or holdout evaluation after interruption. Compare batch and sequential identical inputs, negative cases for duplicates/omitted costs/late settlement/foreign methods, and honest NOT_QUALIFIED for fixtures or unknown costs.",
+        "required_rule": "Execute a finite multi-event research-to-economics-to-study sequence using native P2 or Hunter producer as separately frozen methods; preserve F01/F02/F03 cold evidence rederivation, WP170 first-look, native WP172/WP173 admissibility, complete denominator, same-event baseline, event costs on no-trade and failure, settlement deadlines, fixed sample/power and embargo. Batched research handoffs and evidence staging must eliminate manual per-event commands and must not repeat dispatch or holdout evaluation after interruption. Compare batch and sequential identical inputs, negative cases for duplicates/omitted costs/late settlement/foreign methods, and honest NOT_QUALIFIED for fixtures or unknown costs. Only natively successful archived Gamma observations are eligible under F/K; unsuccessful HTTP raw bytes alone are not market evidence. Test malformed/error, successful-page stopped, exhausted-prefix, and exact replay cases.",
         "mutable": false,
         "identity_role": "NONE",
         "exclusion_reason": null,
-        "validation_rule": "Execute a finite multi-event research-to-economics-to-study sequence using native P2 or Hunter producer as separately frozen methods; preserve F01/F02/F03 cold evidence rederivation, WP170 first-look, native WP172/WP173 admissibility, complete denominator, same-event baseline, event costs on no-trade and failure, settlement deadlines, fixed sample/power and embargo. Batched research handoffs and evidence staging must eliminate manual per-event commands and must not repeat dispatch or holdout evaluation after interruption. Compare batch and sequential identical inputs, negative cases for duplicates/omitted costs/late settlement/foreign methods, and honest NOT_QUALIFIED for fixtures or unknown costs.",
+        "validation_rule": "Execute a finite multi-event research-to-economics-to-study sequence using native P2 or Hunter producer as separately frozen methods; preserve F01/F02/F03 cold evidence rederivation, WP170 first-look, native WP172/WP173 admissibility, complete denominator, same-event baseline, event costs on no-trade and failure, settlement deadlines, fixed sample/power and embargo. Batched research handoffs and evidence staging must eliminate manual per-event commands and must not repeat dispatch or holdout evaluation after interruption. Compare batch and sequential identical inputs, negative cases for duplicates/omitted costs/late settlement/foreign methods, and honest NOT_QUALIFIED for fixtures or unknown costs. Only natively successful archived Gamma observations are eligible under F/K; unsuccessful HTTP raw bytes alone are not market evidence. Test malformed/error, successful-page stopped, exhausted-prefix, and exact replay cases.",
         "failure_category": "SEMANTIC_CONTRADICTION",
         "safe_output": "Closed refusal or truthful incomplete evidence; no unauthorized effects.",
         "derivation_rule_id": null
@@ -446,14 +448,14 @@
         "source": "pytest",
         "test": "test_hunter_study_producer",
         "command": "python -B -m pytest -q -p no:cacheprovider tests/live_pilot/test_hunter_cycle.py::test_hunter_study_producer",
-        "expected_result": "Produce a write-once forecast/decision evidence receipt from verified native Hunter bytes, with exact method/pipeline/decision-rule lineage, market/condition/token/orientation/rule, cutoff, evaluation/decision times, expiry, book baseline, outcome-oriented probability and bound, complete cost and native would-be decision/size/fee inputs; cold verify by rederivation on originating release. Feed this third producer kind to native study and B3/economics only when same executable decision policy and evidence truly match. A historical cold read is not fresh trading permission. No actual order, no changes to current live admission, no accepted-edge entry, no synthetic/declared promotion or P2-Hunter conflation. Exercise mismatches, future/stale/altered data, no-decision and competing candidate cases."
+        "expected_result": "Produce a write-once forecast/decision evidence receipt from verified native Hunter bytes, with exact method/pipeline/decision-rule lineage, market/condition/token/orientation/rule, cutoff, evaluation/decision times, expiry, book baseline, outcome-oriented probability and bound, complete cost and native would-be decision/size/fee inputs; cold verify by rederivation on originating release. Feed this third producer kind to native study and B3/economics only when same executable decision policy and evidence truly match. A historical cold read is not fresh trading permission. No actual order, no changes to current live admission, no accepted-edge entry, no synthetic/declared promotion or P2-Hunter conflation. Exercise mismatches, future/stale/altered data, no-decision and competing candidate cases. Preserve the exact H nanosecond clock through B3 and rule-v2 journal per K; test microseconds and sub-microsecond nanoseconds without rounding."
       },
       {
         "requirement_id": "R005",
         "source": "pytest",
         "test": "test_batched_study_evidence_and_costs",
         "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_operational_research_session.py::test_batched_study_evidence_and_costs",
-        "expected_result": "Execute a finite multi-event research-to-economics-to-study sequence using native P2 or Hunter producer as separately frozen methods; preserve F01/F02/F03 cold evidence rederivation, WP170 first-look, native WP172/WP173 admissibility, complete denominator, same-event baseline, event costs on no-trade and failure, settlement deadlines, fixed sample/power and embargo. Batched research handoffs and evidence staging must eliminate manual per-event commands and must not repeat dispatch or holdout evaluation after interruption. Compare batch and sequential identical inputs, negative cases for duplicates/omitted costs/late settlement/foreign methods, and honest NOT_QUALIFIED for fixtures or unknown costs."
+        "expected_result": "Execute a finite multi-event research-to-economics-to-study sequence using native P2 or Hunter producer as separately frozen methods; preserve F01/F02/F03 cold evidence rederivation, WP170 first-look, native WP172/WP173 admissibility, complete denominator, same-event baseline, event costs on no-trade and failure, settlement deadlines, fixed sample/power and embargo. Batched research handoffs and evidence staging must eliminate manual per-event commands and must not repeat dispatch or holdout evaluation after interruption. Compare batch and sequential identical inputs, negative cases for duplicates/omitted costs/late settlement/foreign methods, and honest NOT_QUALIFIED for fixtures or unknown costs. Only natively successful archived Gamma observations are eligible under F/K; unsuccessful HTTP raw bytes alone are not market evidence. Test malformed/error, successful-page stopped, exhausted-prefix, and exact replay cases."
       },
       {
         "requirement_id": "R006",

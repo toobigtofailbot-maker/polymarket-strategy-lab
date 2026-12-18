@@ -378,11 +378,17 @@ def open_capture(directory: Path) -> tuple[dict, str]:
     return core, receipt["receipt_id"]
 
 
-def raw_rows(directory: Path, kind: str = "GAMMA", containing: str = "") -> list[dict]:
-    """Archived rows of one source, each read back through the native cold raw validator."""
+def raw_rows(directory: Path, kind: str = "GAMMA", containing: str = "", *, gamma_market: str | None = None) -> list[dict]:
+    """Archived rows of one source, optionally limited to the native successful Gamma observation for a condition."""
     store = Path(directory) / STORE
+    eligible = "" if gamma_market is None else (
+        " AND source_id='polymarket:gamma:market-by-id' AND EXISTS "
+        "(SELECT 1 FROM normalized_occurrences n WHERE n.occurrence_id=raw_occurrences.occurrence_id "
+        "AND n.raw_id=raw_occurrences.raw_id AND n.source_kind='GAMMA' AND n.status='ACCEPTED' "
+        "AND n.market_id=?)")
+    args = (kind, containing or "{") if gamma_market is None else (kind, containing or "{", gamma_market)
     ids = [row[0] for row in _query(store, "SELECT occurrence_id FROM raw_occurrences WHERE source_kind=? AND instr(raw_bytes, "
-                                           "CAST(? AS BLOB)) > 0 ORDER BY received_at, occurrence_id", (kind, containing or "{"))]
+                                           "CAST(? AS BLOB)) > 0" + eligible + " ORDER BY received_at, occurrence_id", args)]
     out = []
     for start in range(0, len(ids), BATCH):
         try:
@@ -648,12 +654,30 @@ def _prune(root: Path, entries: list) -> None:
                 shutil.rmtree(path)
 
 
-def _gamma_event(path: Path, market: dict, at: str, longest: int) -> tuple:
-    """(refusal reason, None) or (None, enrolled event) from the latest archived Gamma row of this exact market."""
-    rows = [r for r in raw_rows(path, "GAMMA", market["condition_id"]) if PS.when(r["received_at"]) <= PS.when(at)]
+def _market_document(document: object, market: dict) -> bool:
+    return (type(document) is dict and document.get("conditionId") == market["condition_id"]
+            and str(document.get("id")) == market["market_id"])
+
+
+def _session_gamma(path: Path, core: dict) -> list[dict]:
+    """A success terminal alone does not identify the raw response. Only that response was normalized."""
+    if (core["native"].get("page") or {}).get("status") != "OK":
+        return []
+    market = core["market"]
+    condition = market["condition_id"]
+    return [r for r in raw_rows(path, "GAMMA", condition, gamma_market=condition)
+            if _market_document(PS._loads(r["body"]), market)]
+
+
+def _gamma_event(path: Path, market: dict, at: str | int, longest: int, rows: list | None = None) -> tuple:
+    """The latest Gamma row of this market as of the supplied legacy or exact Hunter clock."""
+    precise = type(at) is int
+    clock = PS.exact_utc_ns if precise else PS.when
+    moment = at if precise else PS.when(at)
+    source = raw_rows(path, "GAMMA", market["condition_id"]) if rows is None else rows
+    rows = [r for r in source if clock(r["received_at"]) <= moment]
     try:
-        documents = [d for d in (PS._loads(r["body"]) for r in rows) if type(d) is dict
-                     and d.get("conditionId") == market["condition_id"] and str(d.get("id")) == market["market_id"]]
+        documents = [d for d in (PS._loads(r["body"]) for r in rows) if _market_document(d, market)]
         if not documents:
             return "GAMMA_ROW_MISSING", None
         document = documents[-1]
@@ -676,10 +700,16 @@ def _gamma_event(path: Path, market: dict, at: str, longest: int) -> tuple:
     if terms is None:
         return "RULE_TEXT_MISSING", None  # a market without stated terms cannot be matched to its research or settlement
     try:
-        ends = PS.when(document.get("endDate"))
+        horizon = PS.when(document.get("endDate"))
     except PS.StudyStop:
         return "HORIZON_UNKNOWN", None
-    if not PS.when(at) < ends <= PS.when(at) + PS.timedelta(seconds=longest):
+    if precise:
+        ends = PS.exact_utc_ns(document["endDate"])
+        upper = moment + longest * PS.NS_PER_SECOND
+    else:
+        ends = horizon
+        upper = moment + PS.timedelta(seconds=longest)
+    if not moment < ends <= upper:
         return "HORIZON_OUTSIDE_PROTOCOL", None
     return None, {"event_group": "event:" + str(event_id), "market": market, "yes_token_id": tokens[labels.index("Yes")],
                   "horizon_ends_at": document["endDate"], "question_sha256": hashlib.sha256(question.encode("utf-8")).hexdigest(),
@@ -698,7 +728,11 @@ def _enrolment(state: dict, found: dict, at: str) -> dict:
                    "STUDY_ENROLMENT_CAPTURE_NOT_COMPLETE")  # nothing seen after the enrolment can have chosen it
         seen.append(PS.when(core["last_received_at"]))
         market = core["market"]
-        reason, event = _gamma_event(path, market, at, p["window"]["longest_horizon_seconds"])
+        gamma = None
+        if p["discovery_policy"]["schema_id"] == PS.POLICY_V2:
+            gamma = _session_gamma(path, core)
+            PS.require(bool(gamma), "GAMMA_ROW_MISSING")
+        reason, event = _gamma_event(path, market, at, p["window"]["longest_horizon_seconds"], gamma)
         if reason is None and market["market_id"] in markets:
             reason = "MARKET_REPEATED"
         if reason is None and event["event_group"] in groups:
@@ -786,9 +820,11 @@ def _rederive(root: Path, state: dict, entry: dict) -> None:
         ORS.check_policy(body["protocol"], open_cohort(_held(root, "cohort", body["protocol"]["discovery_policy"]["cohort_id"])))
     elif kind == "FORECAST" and body["producer"]["kind"] == "HUNTER":
         economics = body["producer"]["economics_receipt_id"]
-        PS.require(_hunted(state, _held(root, "hunter", body["producer"]["receipt_id"]),
-                           None if economics is None else _held(root, "economics", economics),
-                           state["events"][body["event_group"]]["market"]) == body, "STUDY_EVIDENCE_MISMATCH")
+        derived = _hunted(state, _held(root, "hunter", body["producer"]["receipt_id"]),
+                          None if economics is None else _held(root, "economics", economics),
+                          state["events"][body["event_group"]]["market"])
+        PS.require(all(derived[field] == body[field] for field in ("decided_at", "cutoff")), "STUDY_PRODUCER_LINK_INVALID")
+        PS.require(derived == body, "STUDY_EVIDENCE_MISMATCH")
     elif kind == "ENROL":
         found = {}
         for receipt_id in body["captures"]:
@@ -1272,18 +1308,17 @@ def _hunter_view(export: dict, candidate: dict, decided_ns: int, mids: dict):
     The venue records the mid and first book time by token for the selected B3 window."""
     from src.execution_feasibility import public_market as PM
     from src.research_runtime.executable_edge import evaluator as EX
-    decided = PS.when(_stamp(decided_ns))
     usable = [c for c in export["children"] if export["purpose"] == "DECISION" and c["state"] == ORS.CAPTURED
               and c["market_id"] == candidate["gamma_market_id"]
-              and PS.when(c["core"]["first_received_at"]) <= decided <= PS.when(c["core"]["last_received_at"])]
+              and PS.exact_utc_ns(c["core"]["first_received_at"]) <= decided_ns <= PS.exact_utc_ns(c["core"]["last_received_at"])]
     if not usable:
         return None, None
     child = max(usable, key=lambda c: c["ordinal"])
 
     def venue(_candidate):
-        gamma = [r for r in raw_rows(child["folder"], "GAMMA", candidate["condition_id"]) if PS.when(r["received_at"]) <= decided]
+        gamma = [r for r in raw_rows(child["folder"], "GAMMA", candidate["condition_id"]) if PS.exact_utc_ns(r["received_at"]) <= decided_ns]
         books = [PS._loads(r["body"]) for r in raw_rows(child["folder"], "CLOB", candidate["token_id"])
-                 if PS.when(r["received_at"]) <= decided]
+                 if PS.exact_utc_ns(r["received_at"]) <= decided_ns]
         books = [doc for doc in books if type(doc) is dict and doc.get("asset_id") == candidate["token_id"]
                  and doc.get("market") == candidate["condition_id"]]
         window = native_window(child["folder"], candidate["token_id"], child["core"]["first_received_at"], child["core"]["last_received_at"])
@@ -1320,11 +1355,12 @@ def _hunter_core(inputs: Path) -> dict:
     op, terminal_raw = operations[0], (operations[0] / "terminal.json").read_bytes()
     manifest = json.loads((op / "manifest.json").read_bytes())
     stored = json.loads((op / "hermes.json").read_bytes()) if (op / "hermes.json").exists() else None
-    ends = sorted(int(PS.when(f["end_utc"]).timestamp()) * 10**9 + PS.when(f["end_utc"]).microsecond * 1000
+    ends = sorted(PS.exact_utc_ns(f["end_utc"], "HUNTER_CLOCK_INVALID")
                   for f in manifest["hermes_findings"]
                   if type(f) is dict and f.get("origin") == "REAL_PROVIDER_REPORTED" and type(f.get("end_utc")) is str)
     influence = None if stored is None else stored["influence_evaluated_ns"]
     decided = ORS.decision_clock(manifest["clocks"]["evaluated_ns"], influence, ends)
+    PS.exact_utc_stamp(decided)  # refuse a clock outside the representable UTC calendar
     raw = (inputs / "policy.json").read_bytes()
     policy = SGCLI._strict_json(raw, "HUNTER_POLICY_INVALID")
     PS.require(type(policy) is dict and set(policy) in (H.POLICY_KEYS, H.POLICY_KEYS | H.EDGE_FIELDS) and H._canonical(policy) == raw
@@ -1385,7 +1421,7 @@ def _hunter_core(inputs: Path) -> dict:
     best = chosen[1] if chosen else min(eligible, key=lambda x: (-x[0], x[1]["deadline_ns"], x[1]["token_id"]))[1] if eligible \
         else min(ready, key=lambda c: c["token_id"]) if ready else None
     child = views[best["token_id"]][0] if best is not None else None
-    event = None if child is None else _gamma_event(child["folder"], child["core"]["market"], _stamp(decided), 10**9)[1]
+    event = None if child is None else _gamma_event(child["folder"], child["core"]["market"], decided, 10**9)[1]
     mid, start = mids.get(best["token_id"], (None, child["core"]["first_received_at"])) if child else (None, None)
     intent = baseline = None
     if chosen is not None:
@@ -1468,8 +1504,7 @@ def hunter_verify(folder: Path) -> dict:
 def hunter_case(receipt: dict, cost_model: dict) -> dict:
     """The B3 real case derived only from H (a TRADE): B then names H as its source and depends on no study entry."""
     core, intent = receipt["core"], receipt["core"]["intent"]
-    decided = _stamp(core["decision_clock"]["decided_ns"])
-    PS.require(core["decision_clock"]["decided_ns"] % 10**9 == 0, "B3_DECISION_PRECISION_UNSUPPORTED")
+    decided = PS.exact_utc_stamp(core["decision_clock"]["decided_ns"])
     return {"schema_id": "s10-cap-b3-real-economics-case-v1", "capture_receipt_id": core["capture_receipt_id"], "market": core["market"],
             "token_id": intent["token_id"], "outcome_label": "Yes" if intent["token_id"] == core["yes_token_id"] else "No",
             "yes_label": "Yes", "window": {"start": core["capture_window"]["first_received_at"],
@@ -1489,7 +1524,7 @@ def _other_refusal(core: dict, export: dict, market: dict) -> dict:
     child, _ = _hunter_view(export, dict(row, gamma_market_id=market["market_id"]), clock, {})
     PS.require(child is not None and child["core"]["market"] == market and child["core"]["evidence_origin"] == core["capture_origin"],
                "STUDY_PRODUCER_LINK_INVALID")
-    _, event = _gamma_event(child["folder"], market, _stamp(clock), 10**9)
+    _, event = _gamma_event(child["folder"], market, clock, 10**9)
     PS.require(event is not None, "STUDY_PRODUCER_LINK_INVALID")
     return dict(core, decision="NO_TRADE", intent=None, reason=row["result"], market=market, terms=event,
                 capture_receipt_id=child["receipt_id"], market_p_yes=None,
@@ -1507,6 +1542,7 @@ def _hunted(state: dict, h_path: Path, b_path: Path | None, market: dict) -> dic
         core = _other_refusal(core, export, market)
     group, trade, intent = _event_of(state, core["market"]), core["decision"] == "TRADE", core["intent"]
     economics_id = None
+    decided = PS.exact_utc_stamp(core["decision_clock"]["decided_ns"])
     cost = None if None in core["costs"].values() else format(sum(map(PS.Decimal, core["costs"].values()), PS.Decimal(0)).normalize(), "f")
     if trade:
         PS.require(b_path is not None, "STUDY_PRODUCER_LINK_INVALID")
@@ -1516,13 +1552,14 @@ def _hunted(state: dict, h_path: Path, b_path: Path | None, market: dict) -> dic
                    and economics["forecast"]["method_sha256"] == core["method_sha256"] and economics["forecast"]["p_yes"] == core["p_yes"]
                    and economics["forecast"]["source_receipt_id"] == receipt["receipt_id"]
                    and economics["capture_receipt_id"] == core["capture_receipt_id"] and economics["token_id"] == intent["token_id"]
-                   and economics["decision"] == {"decided_at": _stamp(core["decision_clock"]["decided_ns"]),
+                   and economics["forecast"]["cutoff"] == decided
+                   and economics["decision"] == {"decided_at": decided,
                                                  "shares": intent["intended_shares"], "limit_price": intent["limit_price"]},
                    "STUDY_PRODUCER_LINK_INVALID")
         cost = economics["event_cost_usd"]
     else:
         PS.require(b_path is None, "STUDY_PRODUCER_LINK_INVALID")
-    terms, decided = core["terms"], _stamp(core["decision_clock"]["decided_ns"])
+    terms = core["terms"]
     return {"event_group": group, "decision": "TRADE" if trade else "REFUSED", "reason": None if trade else core["reason"],
             "p_yes": core["p_yes"], "market_p_yes": core["market_p_yes"], "cutoff": decided, "decided_at": decided,
             "token_id": intent["token_id"] if trade else None, "limit_price": intent["limit_price"] if trade else None,
@@ -1684,10 +1721,10 @@ def advance(study_dir: Path, inputs_dir: Path) -> dict:
         for market_id in universe[disposed:]:
             mine = sorted((c for c in decision if c["market_id"] == market_id), key=lambda c: c["ordinal"])
             sealed = [c for c in mine if c["core"] is not None]
-            bounded = [c for c in sealed if c["state"] == ORS.CAPTURED]
-            # otherwise a child whose Gamma page itself ended OK: an archived error body never states a market
-            rows = [c for c in sealed if c["state"] in (ORS.FAILED, ORS.KILLED, ORS.PAGE_ONLY)
-                    and (c["core"]["native"].get("page") or {}).get("status") == "OK"]
+            eligible = [c for c in sealed if c["state"] in (ORS.CAPTURED, ORS.FAILED, ORS.KILLED, ORS.PAGE_ONLY)
+                        and _session_gamma(c["folder"], c["core"])]
+            bounded = [c for c in eligible if c["state"] == ORS.CAPTURED]
+            rows = [c for c in eligible if c["state"] != ORS.CAPTURED]
             pick = max(bounded or rows, default=None,
                        key=lambda c: (PS.when(c["core"]["last_received_at"]), c["ordinal"], c["receipt_id"]))
             if pick is not None:

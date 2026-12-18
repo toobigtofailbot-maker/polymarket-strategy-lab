@@ -318,8 +318,9 @@ driver. Every v1 schema, receipt and command stays as it was.
   only with a matching `s10-native-origin-acceptance-v1`. Discovery policy v2 names the cohort id and both coverage
   flags. A v2 study freeze needs `--cohort` and keeps a copy as study evidence. Policy v1 stays valid.
 - **Study driver.** `study advance --study-dir --inputs` is one finite, offline step:
-  - It enrols the next ordered prefix from the newest sealed decision child per market. A failed child counts only if
-    its Gamma page ended OK; an archived error body never states a market.
+  - It enrols the next ordered prefix from the newest eligible sealed decision child per market. Eligibility needs a
+    successful Gamma page terminal and a raw occurrence linked to that page's accepted normalization and exact market.
+    Advance and cold enrollment replay use the same check. Archived HTTP errors supply diagnostic evidence only.
   - It records an exhausted market without such a child once as `CAPTURE_FAILURE` and stops there
     (`STOPPED_AT_UNDISPOSED_MARKET`).
   - Under rule v1, supply one campaign folder, one P2 batch in `specialist/`, its registry in `registry/`, and the
@@ -329,7 +330,8 @@ driver. Every v1 schema, receipt and command stays as it was.
     A subsequent call can supply the next target's campaign. A forecast and its execution bind the same B3 receipt.
   - Under rule v2, it cold-verifies H, prices a TRADE through B3, and records FOK. Another candidate with verified
     market and terms can be refused with its own reason. A receipt without a market still supplies no disposition.
-    A fractional-second Hunter decision stops with `B3_DECISION_PRECISION_UNSUPPORTED` at the B3 handoff.
+    The exact causal clock is carried through the B3 case, forecast and execution. Whole seconds carry no
+    fraction, microsecond-aligned instants carry six digits and finer instants carry nine. Cold replay refuses changed clock bytes.
   - Its waiting states are `WAITING_FOR_CAPTURE`, `WAITING_FOR_GRANT`, `WAITING_FOR_INDEPENDENT_ACCEPTANCE`,
     `WAITING_FOR_RESEARCH`, `WAITING_FOR_HUNTER` and `WAITING_FOR_SETTLEMENT`.
   - Use native learning, A9 and accounting only on finished, verified outputs. Controlled fixtures supply technical

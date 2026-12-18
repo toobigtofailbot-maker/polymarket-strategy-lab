@@ -379,6 +379,111 @@ def test_archived_gamma_after_stop(lab, tmp_path, monkeypatch, labels, reason):
     assert [r["reason"] for r in journal[-1]["body"]["refused"]] == ([] if not reason else [reason])
 
 
+def test_gamma_retry_eligibility_is_rederived(lab, tmp_path):
+    """A successful retry may describe another market. An earlier matching error body earns no credit."""
+    kill_path = lab.world.root / "state" / "KILL"
+    requests = []
+
+    async def kill(stop):
+        kill_path.write_text("stop")
+        await asyncio.wait_for(stop.wait(), 5)
+
+    seams = transports(lab.markets, on_socket=kill)
+    data = seams["data_transport"]
+
+    def retry(url, headers, timeout):
+        if "gamma-api" not in url:
+            return data(url, headers, timeout)
+        requests.append(url)
+        if len(requests) == 1:
+            return 503, {"Retry-After": "0"}, json.dumps(T.gamma(lab.markets[0])).encode()
+        return 200, {}, json.dumps(T.gamma(lab.markets[1])).encode()
+
+    seams["data_transport"] = retry
+    lab.world.at(T.ENROL)
+    record = lab.record(max_retries_per_market=0, max_attempts=1, chunk={"start": 0, "end": 1})
+    assert lab.run(record, seams)["stopped_by"] == "KILL"
+    kill_path.unlink()
+    assert len(requests) == 2
+    export = lab.export(record)
+    child = OPS.open_export(export)["children"][0]
+    core, rid = child["core"], child["receipt_id"]
+    assert core["native"]["page"]["status"] == "OK" and len(OPS.raw_rows(child["folder"])) == 2
+    at = "2026-12-10T12:00:30Z"
+    assert OPS._gamma_event(child["folder"], lab.markets[0], at, 30 * 86400)[1] is not None
+    study = _freeze(lab, tmp_path, _hunter_protocol(lab), "foreign-success")
+    lab.world.at(at)
+    inputs = _inputs(tmp_path, export)
+    assert OPS.advance(study, inputs)["wrote"] == ["CAPTURE_FAILURE"]
+    assert OPS.advance(study, inputs)["waiting"] == ["STOPPED_AT_UNDISPOSED_MARKET"]
+    assert OPS.verify_study(study)["status"] == "VERIFIED"
+    state, entries = OPS._load_study(study)
+    assert state["events"] == {} and state["refused"] == [] and state["failures"] == 1
+
+    # A legacy direct enrollment can derive this from raw bytes. On current policy v2, even a
+    # structurally valid retained journal with those bytes must fail the live and cold checks.
+    archived = {rid: (child["folder"], core)}
+    assert stopped(OPS.study, "enrol", study, captures=[child["folder"]]) == "GAMMA_ROW_MISSING"
+    policy = state["protocol"]["discovery_policy"]
+    legacy = dict(state, protocol=dict(state["protocol"], discovery_policy=dict(policy, schema_id=PS.POLICY_SCHEMA)))
+    forged = OPS._enrolment(legacy, archived, at)
+    assert len(forged["events"]) == 1
+    OPS._keep(study, "enrolment", rid, child["folder"])
+    OPS._append(study, entries, "ENROL", forged, at)
+    assert len(OPS._load_study(study)[0]["events"]) == 1
+    assert stopped(OPS.verify_study, study) == "GAMMA_ROW_MISSING"
+
+
+@pytest.mark.parametrize("text", [
+    "2026-12-10T12:00:00.1234567890Z", "2026-12-10T12:00:00.1Z", "2026-12-10T12:00:00+00:00",
+    "2026-02-29T12:00:00Z", "2026-12-10T12:00:60Z", "2026-12-10T24:00:00Z",
+])
+def test_precise_b3_rejects_malformed_clock(text):
+    assert stopped(PS.exact_utc_ns, text) == "TIMESTAMP_INVALID"
+    case = _clock_case(T.DECIDED)
+    for section, key in (("decision", "decided_at"), ("forecast", "cutoff")):
+        altered = dict(case, **{section: dict(case[section], **{key: text})})
+        assert stopped(OPS.B3.XE.validate_real_case, altered) == "REAL_CASE_CLOCK_INVALID"
+
+
+def _clock_case(clock):
+    market = T.market()
+    return {"schema_id": OPS.B3.XE.REAL_CASE_SCHEMA, "capture_receipt_id": "capture:fixture", "market": market,
+            "token_id": market["token_ids"][0], "outcome_label": "Yes", "yes_label": "Yes",
+            "window": {"start": T.BOOK_AT, "end": T.WINDOW_END}, "forecast": {
+                "source_receipt_id": "hunter:sha256:" + "a" * 64, "method_sha256": "b" * 64,
+                "p_yes": "0.8", "market_p_yes": "0.59", "cutoff": clock},
+            "decision": {"decided_at": clock, "shares": "10", "limit_price": "0.6"},
+            "cost_model": T.COST_MODEL, "costs": {"operating_usd": None, "provider_usd": None}, "experiment_id": None}
+
+
+def test_precise_b3_observation_and_window_boundaries():
+    xe = OPS.B3.XE
+    instant = PS.exact_utc_ns(T.DECIDED) + 1001
+    for ns in [-(10**9 + 1), -1, 0, 1, instant, instant + 999998999]:
+        assert PS.exact_utc_ns(PS.exact_utc_stamp(ns)) == ns
+    cutoff = PS.exact_utc_stamp(instant)
+    case = _clock_case(cutoff)
+    assert xe.validate_real_case(case) == case
+    with pytest.raises(PS.StudyStop, match="TIMESTAMP_INVALID"):
+        PS.when(cutoff)  # the legacy grammar is unchanged
+    rows = [dict(source_kind="GAMMA", occurrence_id=str(offset), received_at=PS.exact_utc_stamp(instant + offset),
+                 body=json.dumps(T.gamma(case["market"])).encode()) for offset in (-1, 0, 1)]
+    assert xe.gamma_facts(rows, case)["raw_occurrence_id"] == "0"
+    assert xe.gamma_facts(rows[::2], case)["raw_occurrence_id"] == "-1"
+    assert stopped(xe.gamma_facts, rows[-1:], case) == "MARKET_FACTS_NOT_CAPTURED"
+    fee_boundary = instant - xe.MAX_FEE_AGE_SECONDS * PS.NS_PER_SECOND
+    assert xe.gamma_facts([dict(rows[0], received_at=PS.exact_utc_stamp(fee_boundary))], case)["raw_occurrence_id"] == "-1"
+    assert stopped(xe.gamma_facts, [dict(rows[0], received_at=PS.exact_utc_stamp(fee_boundary - 1))], case) == "FEE_EVIDENCE_STALE"
+    assert stopped(xe.validate_real_case, dict(case, forecast=dict(case["forecast"], cutoff=rows[-1]["received_at"]))) == "REAL_CASE_CLOCK_INVALID"
+    assert stopped(xe.validate_real_case, dict(case, window=dict(case["window"], end="2026-12-10T12:00:00.000001Z"))) == "REAL_CASE_CLOCK_INVALID"
+    assert xe.validate_real_case(dict(case, window=dict(case["window"], end="2026-12-10T12:00:00.000002Z")))
+    old_case = dict(case, forecast=dict(case["forecast"], source_receipt_id="legacy", cutoff=T.DECIDED),
+                    decision=dict(case["decision"], decided_at=T.DECIDED))
+    assert xe.validate_real_case(old_case) == old_case
+    assert stopped(xe.validate_real_case, dict(old_case, decision=case["decision"])) == "REAL_CASE_CLOCK_INVALID"
+
+
 def _campaign_input(base, campaign, target, patch):
     """Re-key the existing B1/B2 fixture inputs before native discovery, never the sealed evidence."""
     b1, b2 = campaign.B1, campaign.T

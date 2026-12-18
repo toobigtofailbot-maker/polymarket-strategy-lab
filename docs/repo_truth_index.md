@@ -2488,8 +2488,8 @@ Approved exact-ten-path RUNTIME/Risk3 wire-compatibility repair on merged PR265 
 
 ## S10-CAP-OPERATIONAL-SCALING-01
 
-- **Package.** An exact eighteen-path L/PROTECTED/Risk 4 package on merged PR #296 (merge
-  bec312789b5a796cba34ee44fa8b1f560629369d). The frozen pair and the independent R4 certificate are in
+- **Package.** An exact nineteen-path L/PROTECTED/Risk 4 package on merged PR #298 (merge
+  a5f7c2b7bfc48b7b91930519c41685bc378a7eec), with merged PR #296 in ancestry. The frozen pair and independent R5 certificate are in
   docs/wp_specs/S10-CAP-OPERATIONAL-SCALING-01/.
 - **Code.**
   - `src/data_layer/analytical_research/operational_research_session.py` holds the pure session, cohort, Hunter-clock
@@ -2497,8 +2497,9 @@ Approved exact-ten-path RUNTIME/Risk3 wire-compatibility repair on merged PR265 
   - `prospective_study.py` adds the mixed ledger, reservations, policy v2, rule v2 and the HUNTER producer.
   - `hunter_cycle.entry_choice` is the shared entry rule.
   - `run_operational_completion.py` adds `session`, `cohort`, `hunter` and `study --step advance`. The driver
-    advances a verified RESEARCH campaign target and verified Hunter outcomes. D009–D011 remain open in
-    docs/deferred_items_log.md.
+    advances a verified RESEARCH campaign target and verified Hunter outcomes. Policy v2 binds eligible Gamma observations
+    to the successful page and exact market.
+  - `execution_economics_spine.py` uses exact integer nanoseconds in the B3 real case for Hunter decisions.
   - `run_hermes_provider_specialists.py` adds `run-real-batch` and `verify-real-batch`.
 - **Tests.**
   - R001, R002, R005, R006 and R007 are in tests/tools/alpha/test_operational_research_session.py.

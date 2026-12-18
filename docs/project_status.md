@@ -2413,8 +2413,8 @@ Predecessor PR265 is merged at 7b8d2c895122682bcba915325dd3dd9dafdaa770 (head f7
 ## S10-CAP-OPERATIONAL-SCALING-01 bounded sessions, frozen cohorts, Hunter producer and batch sets
 
 - **Base and authority.** Predecessor PR #296 is merged at bec312789b5a796cba34ee44fa8b1f560629369d. Karl authorized
-  the software package and Side27 certified the R4 frozen pair. The package is an exact eighteen-path
-  L/PROTECTED/Risk 4 scope. Capture, provider calls, credentials, the study, paper, live, capital and merge stay
+  the software package and Side27 certified R5 for the refreshed base after merged PR #298. The package has an exact
+  nineteen-path L/PROTECTED/Risk 4 scope. Capture, provider calls, credentials, the study, paper, live, capital and merge stay
   separately authorized. PR #268 and Lane B are untouched.
 - **Built.**
   - Bounded multi-market capture sessions with a root-wide acquisition lock, common caps, a kill file and an exact
@@ -2423,7 +2423,8 @@ Predecessor PR265 is merged at 7b8d2c895122682bcba915325dd3dd9dafdaa770 (head f7
   - An offline study driver with cold-verified RESEARCH and Hunter evidence. Finished study fixtures feed existing
     learning, A9 and the read-side capability ledger without promotion.
   - A sealed causal Hunter study producer that shares the live cycle's entry rule, plus study rule v2 (FOK, the
-    producer's own size).
+    producer's own size). R5 preserves the causal timestamp through B3 and rejects unsuccessful Gamma responses
+    during policy-v2 enrollment and cold replay.
   - A once-only batch set of up to eight specialist plans.
 - **What was proven.** Offline fixtures and injected transports only. Every receipt is `CONTROLLED_FIXTURE`. There is
   no edge, revenue or forecast-quality claim.

@@ -1,7 +1,7 @@
 # S10-CAP-OPERATIONAL-SCALING-01
 
 Bounded capture sessions, frozen cohorts, a causal Hunter study producer, a study driver and a specialist batch set.
-The evidence is offline fixtures only, on exactly eighteen paths. This record is not an independent PASS; it accepts no
+The evidence is offline fixtures only, on exactly nineteen paths. This record is not an independent PASS; it accepts no
 capability or edge, and it opens no operating gate.
 
 ## Identity
@@ -9,9 +9,9 @@ capability or edge, and it opens no operating gate.
 - WP ID: S10-CAP-OPERATIONAL-SCALING-01
 - Branch: claude/s10-cap-operational-scaling-01
 - PR: see the GitHub PR metadata and PR body.
-- Base commit: bec312789b5a796cba34ee44fa8b1f560629369d (merge of PR #296)
-- Frozen pair (R4): prompt sha256 eeeae2505bcfe2cbb964d3e8a12622b15b885ee2e2e263108bda7aeab1b56d42, spec sha256 0f3ca09884deed0fd27b9063771b55b05e6954d063368d359f608ff3ef2d7318
-- Independent certificate (Side27, R4): sha256 56c3eedef1963af11d0a34931c34ecfa18203ad47b000cb4b98461a0ad6118ec
+- Base commit: a5f7c2b7bfc48b7b91930519c41685bc378a7eec (merge of PR #298). PR #296 remains in ancestry.
+- Frozen pair (R5): prompt sha256 d592b300c924ce42461a9aaa9369858c2275b33c08c3370a3082471934f5f79f, spec sha256 212b60f6d50e000781a377333fc7014161386870d0a71cab7f815c4535783fbe
+- Independent certificate (Side27, R5): sha256 5777e1e3bb48726bc772d4d046a3d9f0127e9891dd1685355002a1efa7fbd732. R4 remains in Git history.
 - Validated implementation commit, test counts and hosted results: recorded in the PR body. This fragment is stable
   and does not refer to itself.
 - Merge commit: (fill after merge)
@@ -19,7 +19,7 @@ capability or edge, and it opens no operating gate.
 
 ## Authority Posture
 
-- Package class: L / PROTECTED / Risk 4. Implementation authority: YES, through Karl's chat authorization and the R4
+- Package class: L / PROTECTED / Risk 4. Implementation authority: YES, through Karl's authorization and the R5
   certificate.
 - Merge, acceptance, credentials, provider calls, real capture, study operation, paper, live and capital: NO; each is
   separately authorized. Accepted edges: 0. `PRODUCTION_METHODS` is empty. LIVE DISABLED.
@@ -27,8 +27,8 @@ capability or edge, and it opens no operating gate.
   network.
 - Protected boundary groups (docs/ai/codex/PROTECTED_PATHS.md): the execution gateway, risk engine, paper engine,
   strategy lifecycle, custody, live authorization, workflows, configuration, locks and dependencies are byte-unchanged.
-  The one certified protected exception is `src/live_pilot/hunter_cycle.py`: a pure `entry_choice` was factored out,
-  and the live cycle's behaviour is unchanged.
+  The certified `src/live_pilot/hunter_cycle.py` change factors out pure `entry_choice` and preserves the live
+  cycle's behavior. R5 additionally permits the exact clock conversion in the B3 real-economics lane.
 
 ## Scope Boundary
 
@@ -43,6 +43,7 @@ Changed files (required == allowed):
 - docs/wp_specs/S10-CAP-OPERATIONAL-SCALING-01/draftability_certificate.json
 - docs/wp_specs/S10-CAP-OPERATIONAL-SCALING-01/wp_prompt.txt
 - docs/wp_specs/S10-CAP-OPERATIONAL-SCALING-01/wp_spec.json
+- src/data_layer/analytical_research/execution_economics_spine.py
 - src/data_layer/analytical_research/operational_research_session.py
 - src/data_layer/analytical_research/prospective_study.py
 - src/live_pilot/hunter_cycle.py
@@ -69,9 +70,12 @@ Changed files (required == allowed):
 - R004: the Hunter study producer.
   - The shared `entry_choice` sets the causal decision clock. H is sealed before B3, the order is H, then B, then the
     study, and it is verified cold.
+  - The causal integer clock reaches B3, the forecast and execution without losing nanoseconds. Cold replay checks
+    the canonical timestamp and the exact producer and economics receipt.
   - Rule v2 binds the native pipeline and the decision-rule digests. The HUNTER producer is accepted only under
     rule v2.
-- R005: `study advance` enrols the ordered prefix and records one capture failure when an exhausted market blocks it.
+- R005: `study advance` enrols the ordered prefix using Gamma observations linked to the successful native page.
+  Cold replay checks the same raw occurrence and market. An exhausted market without eligible Gamma records one capture failure.
   It advances one native RESEARCH campaign target per finite call. A verified specialist and matching acceptance,
   capture, registry and cost model feed B3 and the campaign's research command, then FORECAST and EXECUTION.
   Hunter uses the same retained producer and B3 identity chain for a TRADE, and records secondary refusal when
@@ -93,9 +97,12 @@ Changed files (required == allowed):
 | R005 | tests/tools/alpha/test_operational_research_session.py::test_batched_study_evidence_and_costs |
 | R006 | tests/tools/alpha/test_operational_research_session.py::test_research_session_recovery_and_learning |
 | R007 | tests/tools/alpha/test_operational_research_session.py::test_operational_activation_boundary |
-| R004/R005 F01 cold Hunter chain | tests/live_pilot/test_hunter_cycle.py::test_hunter_fixture_advance |
+| R004/R005 exact clock and cold Hunter chain | tests/live_pilot/test_hunter_cycle.py::test_hunter_fixture_advance |
 | R005 F01 cold RESEARCH chain | tests/tools/alpha/test_operational_research_session.py::test_research_advance_native |
-| R005 F01 stopped capture | tests/tools/alpha/test_operational_research_session.py::test_archived_gamma_after_stop |
+| R005 stopped capture | tests/tools/alpha/test_operational_research_session.py::test_archived_gamma_after_stop |
+| R005 Gamma retry and cold replay | tests/tools/alpha/test_operational_research_session.py::test_gamma_retry_eligibility_is_rederived |
+| R004/R005 exact B3 boundaries | tests/tools/alpha/test_operational_research_session.py::test_precise_b3_observation_and_window_boundaries |
+| R004/R005 malformed B3 clock | tests/tools/alpha/test_operational_research_session.py::test_precise_b3_rejects_malformed_clock |
 | R006 F01 accounting | tests/tools/alpha/test_operational_research_session.py::test_verified_session_accounting |
 
 R001, R002 and R005 to R007 need Linux, because the typed digest needs a real terminal and the locks need `fcntl`.
@@ -103,9 +110,8 @@ Elsewhere they skip with the reason.
 
 ## Open before real operation
 
-PR #297 stays draft pending D009, independent resolution of the two frozen R4 questions and final validation.
-B3 cannot consume the fractional-second Hunter decision clock. For enrolment, a raw HTTP error body can look like
-an admissible market, so the driver uses the successful page terminal. See D009–D011 in the deferred items log.
+PR #298 resolved D009 on the merged base. R5 implements the D010 exact clock and D011 Gamma observation checks.
+Use the posted PR body for current validation and review evidence. Operating permissions remain separate.
 Full system state: `INTEGRATION_INCOMPLETE`.
 
 ## Skill ledger

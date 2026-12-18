@@ -448,9 +448,19 @@ def validate_real_case(case: object) -> dict:
         _require(case["token_id"] in case["market"]["token_ids"], "REAL_CASE_FIELDS_INVALID")
         _require(all(type(case[k]) is str and 0 < len(case[k]) <= 200 for k in ("outcome_label", "yes_label")), "REAL_CASE_FIELDS_INVALID")
         forecast, decision = case["forecast"], case["decision"]
-        decided = PS.when(decision["decided_at"])
-        _require(PS.when(case["window"]["start"]) <= decided < PS.when(case["window"]["end"]), "REAL_CASE_CLOCK_INVALID")
-        _require(PS.when(forecast["cutoff"]) <= decided, "REAL_CASE_CLOCK_INVALID")
+        code = "REAL_CASE_CLOCK_INVALID"
+        clock, cutoff = decision["decided_at"], forecast["cutoff"]
+        decided = PS.exact_utc_ns(clock, code)
+        source = forecast["source_receipt_id"]
+        if not (type(source) is str and source.startswith("hunter:sha256:")):
+            # Keep the historical whole-second decision and legacy cutoff grammar for other real cases.
+            _require("." not in clock, code)
+            PS.when(cutoff, code)
+        start, end = (case["window"][key] for key in ("start", "end"))
+        PS.when(start, code)
+        PS.when(end, code)
+        _require(PS.exact_utc_ns(start, code) <= decided < PS.exact_utc_ns(end, code), code)
+        _require(PS.exact_utc_ns(cutoff, code) <= decided, code)
         for value in (forecast["p_yes"], forecast["market_p_yes"], decision["limit_price"]):
             _require(0 < PS.number(value, "REAL_CASE_FIELDS_INVALID") < 1, "REAL_CASE_FIELDS_INVALID")
         _require(PS.number(decision["shares"], "REAL_CASE_FIELDS_INVALID") > 0, "REAL_CASE_FIELDS_INVALID")
@@ -469,11 +479,12 @@ def validate_real_case(case: object) -> dict:
 def gamma_facts(rows: list, case: dict) -> dict:
     """Market identity, outcome orientation and fee schedule from the newest archived market page before the decision."""
     from src.execution_feasibility import public_market as PM
-    decided, market = PS.when(case["decision"]["decided_at"]), case["market"]
-    usable = [r for r in rows if r["source_kind"] == "GAMMA" and PS.when(r["received_at"]) <= decided]
-    _require(bool(usable), "MARKET_FACTS_NOT_CAPTURED")
-    row = max(usable, key=lambda r: r["received_at"])
-    _require((decided - PS.when(row["received_at"])).total_seconds() <= MAX_FEE_AGE_SECONDS, "FEE_EVIDENCE_STALE")
+    decided, market = PS.exact_utc_ns(case["decision"]["decided_at"], "REAL_CASE_CLOCK_INVALID"), case["market"]
+    usable = [(PS.exact_utc_ns(r["received_at"]), r) for r in rows if r["source_kind"] == "GAMMA"]
+    eligible = [(received, row) for received, row in usable if received <= decided]
+    _require(bool(eligible), "MARKET_FACTS_NOT_CAPTURED")
+    received, row = max(eligible, key=lambda pair: pair[0])
+    _require(decided - received <= MAX_FEE_AGE_SECONDS * PS.NS_PER_SECOND, "FEE_EVIDENCE_STALE")
     try:
         document = PM.decode_public_json(row["body"])
         facts, _ = PM.normalize_gamma_market(document, gamma_market_id=market["market_id"], condition_id=market["condition_id"],
@@ -515,7 +526,8 @@ def real_economics(case: dict, rows: list, window, experiment=None, evidence=Non
     except (EE.ExecutableEdgeError, TypeError, KeyError, ValueError):
         raise ExecutionEconomicsStop("COST_MODEL_OR_WINDOW_INVALID") from None
     _require(window.instrument_id == case["token_id"] + ".POLYMARKET", "WINDOW_TOKEN_MISMATCH")
-    decided, shares, limit = RE.utc_ns(decision["decided_at"]), Decimal(decision["shares"]), Decimal(decision["limit_price"])
+    decided = PS.exact_utc_ns(decision["decided_at"], "REAL_CASE_CLOCK_INVALID")
+    shares, limit = Decimal(decision["shares"]), Decimal(decision["limit_price"])
     chance = Decimal(forecast["p_yes"]) if case["outcome_label"] == case["yes_label"] else 1 - Decimal(forecast["p_yes"])
     reasons, fill, depth, fills = [], None, None, []
     arrival = decided + model.latency_ns

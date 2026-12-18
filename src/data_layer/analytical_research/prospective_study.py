@@ -57,6 +57,9 @@ _MARKET_RE = re.compile(r"[1-9][0-9]{0,18}")
 _NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}")
 _COST_MODEL_RE = re.compile(r"costmodel:sha256:[0-9a-f]{64}")
 _TIME_RE = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{6})?Z")
+_EXACT_UTC_RE = re.compile(r"([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(?:\.([0-9]{6}|[0-9]{9}))?Z")
+_EPOCH = datetime(1970, 1, 1)
+NS_PER_SECOND = 10**9
 _DECIMAL_RE = re.compile(r"-?(0|[1-9][0-9]{0,11})(\.[0-9]{1,30})?")
 
 
@@ -79,6 +82,31 @@ def when(value: object, code: str = "TIMESTAMP_INVALID") -> datetime:
         return datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
         raise StudyStop(code) from None
+
+
+def exact_utc_ns(value: object, code: str = "TIMESTAMP_INVALID") -> int:
+    """Parse whole, microsecond or nanosecond UTC timestamps with exact integer arithmetic."""
+    match = _EXACT_UTC_RE.fullmatch(value) if type(value) is str else None
+    require(match is not None, code)
+    clock, fraction = match.groups()
+    try:
+        elapsed = datetime.fromisoformat(clock) - _EPOCH
+    except ValueError:
+        raise StudyStop(code) from None
+    return (elapsed.days * 86400 + elapsed.seconds) * NS_PER_SECOND + int((fraction or "").ljust(9, "0"))
+
+
+def exact_utc_stamp(ns: int, code: str = "HUNTER_CLOCK_INVALID") -> str:
+    require(type(ns) is int, code)
+    seconds, fraction = divmod(ns, NS_PER_SECOND)
+    try:
+        clock = (_EPOCH + timedelta(seconds=seconds)).isoformat(timespec="seconds")
+    except OverflowError:
+        raise StudyStop(code) from None
+    suffix = "" if fraction == 0 else f".{fraction // 1000:06d}" if fraction % 1000 == 0 else f".{fraction:09d}"
+    stamp = clock + suffix + "Z"
+    require(exact_utc_ns(stamp, code) == ns, code)
+    return stamp
 
 
 def number(value: object, code: str, low: str | None = "0", high: str | None = None) -> Decimal:
@@ -594,10 +622,20 @@ def apply(state: dict, kind: str, body: object, at: str) -> dict:
 def _forecast(p: dict, event: dict, body: dict, moment: datetime) -> None:
     code = "STUDY_FORECAST_INVALID"
     require(event["forecast"] is None, "STUDY_FORECAST_REPEATED")
-    decided = when(body["decided_at"])
-    require(when(event["enrolled_at"]) <= decided and when(body["cutoff"]) <= decided, "STUDY_CUTOFF_INVALID")
-    require(decided <= moment <= decided + timedelta(seconds=p["cadence_seconds"]), "STUDY_COMMITMENT_LATE")
-    require(moment < when(event["horizon_ends_at"]), "STUDY_COMMITMENT_LATE")
+    if hunter_rule(p) and type(body["producer"]) is dict and body["producer"].get("kind") == "HUNTER":
+        decided = exact_utc_ns(body["decided_at"])
+        cutoff = exact_utc_ns(body["cutoff"])
+        require(body["decided_at"] == exact_utc_stamp(decided) and body["cutoff"] == exact_utc_stamp(cutoff),
+                "STUDY_PRODUCER_LINK_INVALID")
+        committed = exact_utc_ns(moment.strftime("%Y-%m-%dT%H:%M:%S.%fZ"))
+        require(exact_utc_ns(event["enrolled_at"]) <= decided and cutoff <= decided, "STUDY_CUTOFF_INVALID")
+        require(decided <= committed <= decided + p["cadence_seconds"] * NS_PER_SECOND
+                and committed < exact_utc_ns(event["horizon_ends_at"]), "STUDY_COMMITMENT_LATE")
+    else:
+        decided = when(body["decided_at"])
+        require(when(event["enrolled_at"]) <= decided and when(body["cutoff"]) <= decided, "STUDY_CUTOFF_INVALID")
+        require(decided <= moment <= decided + timedelta(seconds=p["cadence_seconds"]), "STUDY_COMMITMENT_LATE")
+        require(moment < when(event["horizon_ends_at"]), "STUDY_COMMITMENT_LATE")
     require(body["method_sha256"] == p["method"]["method_sha256"], "STUDY_METHOD_MISMATCH")
     _producer(p, event, body)
     for key in ("p_yes", "market_p_yes"):
