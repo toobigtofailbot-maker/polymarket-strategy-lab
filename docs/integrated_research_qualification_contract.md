@@ -354,3 +354,10 @@ driver. Every v1 schema, receipt and command stays as it was.
   refusal. The log is append-only.
 - **What this does not do.** It grants no capture, provider call, credential read, study operation, paper, live or
   capital authority. `PRODUCTION_METHODS` stays empty. Every receipt of the tests is `CONTROLLED_FIXTURE`.
+
+### R6 B3 release identity
+
+B3 verification is bound to the exact producing release. The R5 clock correction changes the B3 composite source
+identity. R6 retains fixed identities for current code and both historical releases; the current native verifier
+refuses retired B3 receipts. Verify historical bytes under their originating release without rewriting them. Current
+B4 gives no role or study credit to a retired B3 receipt. The F01/R5 research and Hunter product code is unchanged.

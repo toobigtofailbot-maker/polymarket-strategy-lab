@@ -1,7 +1,7 @@
 # S10-CAP-OPERATIONAL-SCALING-01
 
 Bounded capture sessions, frozen cohorts, a causal Hunter study producer, a study driver and a specialist batch set.
-The evidence is offline fixtures only, on exactly nineteen paths. This record is not an independent PASS; it accepts no
+The evidence is offline fixtures only, on exactly twenty paths. This record is not an independent PASS; it accepts no
 capability or edge, and it opens no operating gate.
 
 ## Identity
@@ -10,8 +10,8 @@ capability or edge, and it opens no operating gate.
 - Branch: claude/s10-cap-operational-scaling-01
 - PR: see the GitHub PR metadata and PR body.
 - Base commit: a5f7c2b7bfc48b7b91930519c41685bc378a7eec (merge of PR #298). PR #296 remains in ancestry.
-- Frozen pair (R5): prompt sha256 d592b300c924ce42461a9aaa9369858c2275b33c08c3370a3082471934f5f79f, spec sha256 212b60f6d50e000781a377333fc7014161386870d0a71cab7f815c4535783fbe
-- Independent certificate (Side27, R5): sha256 5777e1e3bb48726bc772d4d046a3d9f0127e9891dd1685355002a1efa7fbd732. R4 remains in Git history.
+- Frozen pair (R6): prompt sha256 20debbbf61f3faf18190afeb897c33375dafce18a3e36b247b950d8a4ac4eb30, spec sha256 d6a09cf0a693330fcd53da62897aef61ae12be28c7a83aeff166086541eca625
+- Independent certificate (Side27, R6): sha256 116deda11b2b854922fcdb6102a31d02e870689c41a090c95257205f86c5d3ac. R4 and R5 remain in Git history.
 - Validated implementation commit, test counts and hosted results: recorded in the PR body. This fragment is stable
   and does not refer to itself.
 - Merge commit: (fill after merge)
@@ -19,7 +19,7 @@ capability or edge, and it opens no operating gate.
 
 ## Authority Posture
 
-- Package class: L / PROTECTED / Risk 4. Implementation authority: YES, through Karl's authorization and the R5
+- Package class: L / PROTECTED / Risk 4. Implementation authority: YES, through Karl's authorization and the R6
   certificate.
 - Merge, acceptance, credentials, provider calls, real capture, study operation, paper, live and capital: NO; each is
   separately authorized. Accepted edges: 0. `PRODUCTION_METHODS` is empty. LIVE DISABLED.
@@ -51,6 +51,7 @@ Changed files (required == allowed):
 - tests/tools/alpha/test_hermes_provider_specialists.py
 - tests/tools/alpha/test_operational_completion.py
 - tests/tools/alpha/test_operational_research_session.py
+- tests/tools/alpha/test_run_nine_role_coordination.py
 - tools/alpha/run_hermes_provider_specialists.py
 - tools/alpha/run_operational_completion.py
 
@@ -97,6 +98,8 @@ Changed files (required == allowed):
 | R005 | tests/tools/alpha/test_operational_research_session.py::test_batched_study_evidence_and_costs |
 | R006 | tests/tools/alpha/test_operational_research_session.py::test_research_session_recovery_and_learning |
 | R007 | tests/tools/alpha/test_operational_research_session.py::test_operational_activation_boundary |
+| R008 | tests/tools/alpha/test_run_nine_role_coordination.py::test_b4_native_predecessor_compatibility |
+| R008 historical | tests/tools/alpha/test_run_nine_role_coordination.py::test_b4_historical_origin_and_current_refusal |
 | R004/R005 exact clock and cold Hunter chain | tests/live_pilot/test_hunter_cycle.py::test_hunter_fixture_advance |
 | R005 F01 cold RESEARCH chain | tests/tools/alpha/test_operational_research_session.py::test_research_advance_native |
 | R005 stopped capture | tests/tools/alpha/test_operational_research_session.py::test_archived_gamma_after_stop |
@@ -111,7 +114,7 @@ Elsewhere they skip with the reason.
 ## Open before real operation
 
 PR #298 resolved D009 on the merged base. R5 implements the D010 exact clock and D011 Gamma observation checks.
-Full local validation on the R5 implementation commit exposed D012, a shared historical B3 identity pin outside the certified paths. See the deferred log. Use the posted PR body for current validation and review evidence. Operating permissions remain separate.
+R6 resolves the D012 shared B3 current identity pin under the independent certificate. The two retired B3 digests stay distinct and historical verification requires their originating releases. Current B4 refuses retired B3 evidence without role credit. Use the posted PR body for current validation and review evidence. Operating permissions remain separate.
 Full system state: `INTEGRATION_INCOMPLETE`.
 
 ## Skill ledger

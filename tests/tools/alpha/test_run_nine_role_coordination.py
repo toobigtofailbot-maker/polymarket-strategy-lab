@@ -14,6 +14,8 @@ import os
 from pathlib import Path
 import shutil
 import socket
+import subprocess
+import sys
 import tempfile
 
 import pytest
@@ -32,11 +34,16 @@ from tools.alpha import run_source_forecast_spine as B1A
 from tools.alpha import run_source_grounding as SGCLI
 
 PIN = os.environ.get("POLYMARKET_HERMES_PIN_ROOT")
-HISTORICAL = os.environ.get("POLYMARKET_B4_HISTORICAL_ROOT")  # optional: base-built B2/B3 trees (R008 witness)
+HISTORICAL = os.environ.get("POLYMARKET_B4_HISTORICAL_ROOT")  # optional: origin-built B2/B3 trees
+HISTORICAL_CHECKOUT = os.environ.get("POLYMARKET_B4_HISTORICAL_CHECKOUT")
 REPO_ROOT = Path(__file__).resolve().parents[3]
-# native code identities at merged base 5666a33 (this WP edits none of them)
+# Fixed current predecessor identities and distinct retired release identities.
 B2_CODE_IDENTITY_AT_BASE = "code:sha256:9ccd7b6c003293fb74b3bcb4d88c90cdf3f38770e09d49cb8428630486fade0a"
-B3_CODE_IDENTITY_AT_BASE = "code:sha256:7fdb1567164d8be0d61a466bd200f99932f0d755696da2953236b626fd456ddb"  # since S10-CAP-INTEGRATED-LIVE-OPS-01
+B3_CODE_IDENTITY_AT_BASE = "code:sha256:45e3ab5240207059f5d0c12abdf60794568a9e399c4b7d939001e6b26c32e667"
+B3_HISTORICAL_IDENTITIES = {
+    "5666a3347f6f56215e290f2cbea90926ce9e4877": "code:sha256:5f78ea2fd2337bb178275f9d9907890da2beb960ced6f3331873f5185b7736ee",
+    "a5f7c2b7bfc48b7b91930519c41685bc378a7eec": "code:sha256:7fdb1567164d8be0d61a466bd200f99932f0d755696da2953236b626fd456ddb",
+}
 FAKE_B2 = "b2research:sha256:" + "a" * 64
 WP_PATHS = {
     "src/data_layer/analytical_research/nine_role_coordination.py", "tools/alpha/run_nine_role_coordination.py",
@@ -697,21 +704,100 @@ def test_b4_native_predecessor_compatibility(tmp_path):
         tree = _tree(ev["base"] / "inputs" / name)
         assert kind.verify(ev["base"] / "inputs" / name)["receipt_id"] == ev[name]
         assert tree == _tree(ev["base"] / "inputs" / name) == ev["trees"][name]  # unchanged after every B4 campaign
-    if not HISTORICAL:  # explicit, never a silent pass: the base-built replay is a local exact-pin witness
-        pytest.skip("POLYMARKET_B4_HISTORICAL_ROOT not set: base-built historical B2/B3 replay part only")
-    # base-built (merged 5666a33) receipts replayed cold by the candidate from immutable copies
-    hist = Path(HISTORICAL)
+    manifest, root, scratch = _campaign(tmp_path / "current", [(ev["base"] / "inputs" / "b2-refused", "B2", ev["b2-refused"],
+                                                               "FULL_SHARED_CASE"),
+                                                              (ev["base"] / "inputs" / "b3", "B3", ev["b3"], "FULL_SHARED_CASE")])
+    originals = _tree(root)
+    assert _run(manifest, root, scratch)["status"] == "RUN_COMPLETE" and _verify(scratch)["status"] == "VERIFIED"
+    assert _receipt(scratch)["core"]["totals"]["completed_consumed"] == 13
+    assert _tree(root) == originals
+    for slot in ("case-01", "case-02"):
+        assert _tree(root / slot) == _tree(scratch / "inputs" / slot)
+    assert all(_tree(ev["base"] / "inputs" / name) == ev["trees"][name] for name in ev["trees"])
+
+
+def _historical_identity(release, identity):
+    assert release in B3_HISTORICAL_IDENTITIES, "unknown originating release"
+    assert identity == B3_HISTORICAL_IDENTITIES[release], "originating B3 identity mismatch"
+
+
+def test_b4_historical_release_identity():
+    for release, identity in B3_HISTORICAL_IDENTITIES.items():
+        _historical_identity(release, identity)
+        with pytest.raises(AssertionError, match="identity mismatch"):
+            _historical_identity(release, B3_CODE_IDENTITY_AT_BASE)
+    with pytest.raises(AssertionError, match="unknown originating release"):
+        _historical_identity("0" * 40, next(iter(B3_HISTORICAL_IDENTITIES.values())))
+    original, pre_r5 = B3_HISTORICAL_IDENTITIES
+    with pytest.raises(AssertionError, match="identity mismatch"):
+        _historical_identity(original, B3_HISTORICAL_IDENTITIES[pre_r5])
+
+
+def test_b4_historical_origin_and_current_refusal(tmp_path):
+    _need_pin()
+    if not HISTORICAL or not HISTORICAL_CHECKOUT:
+        pytest.skip("originating-release checkout and immutable historical fixture not supplied")
+    hist, checkout = Path(HISTORICAL).resolve(), Path(HISTORICAL_CHECKOUT).resolve()
     summary = json.loads((hist / "hist_summary.json").read_bytes())
-    assert summary["b2_code_identity"] == B2_CODE_IDENTITY_AT_BASE and summary["b3_code_identity"] == B3_CODE_IDENTITY_AT_BASE
+    release = summary["origin_release"]
+    _historical_identity(release, summary["b3_code_identity"])
+    assert summary["b2_code_identity"] == B2_CODE_IDENTITY_AT_BASE
+    assert subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=checkout, text=True).strip() == release
+    assert not subprocess.check_output(["git", "status", "--porcelain"], cwd=checkout, text=True).strip()
+    originals = {name: _tree(hist / name) for name in ("b2-refused", "b3")}
+    assert originals == summary["trees"]
+
+    # The real originating native operators recompute the receipts using their own exact source.
+    origin_probe = """
+import json, sys
+from pathlib import Path
+from tools.alpha import run_execution_economics_spine as B3
+from tools.alpha import run_relation_wallet_spine as B2
+root = Path(sys.argv[1])
+print(json.dumps({"b2_code_identity": B2.code_identity(), "b3_code_identity": B3.code_identity(),
+                  "b2": B2.verify(root / "b2-refused"), "b3": B3.verify(root / "b3")}))
+"""
+    env = dict(os.environ, PYTHONPATH=str(checkout), PYTHONDONTWRITEBYTECODE="1")
+    proof = json.loads(subprocess.check_output([sys.executable, "-B", "-c", origin_probe, str(hist)],
+                                               cwd=checkout, env=env, text=True))
+    assert proof["b2_code_identity"] == B2_CODE_IDENTITY_AT_BASE
+    _historical_identity(release, proof["b3_code_identity"])
+    assert proof["b2"]["status"] == proof["b3"]["status"] == "VERIFIED"
+    assert proof["b2"]["receipt_id"] == summary["b2-refused"]["receipt_id"]
+    assert proof["b3"]["receipt_id"] == summary["b3"]["receipt_id"]
+    assert {name: _tree(hist / name) for name in originals} == originals
+
+    # Current native B2 still verifies; the same immutable retired B3 must fail closed.
+    stale = B3.verify(hist / "b3")
+    assert stale["status"] == "TAMPER_DETECTED" and stale["receipt_id"] is None
+    assert "CORE_MISMATCH" in stale["failures"] and "RECEIPT_ID_MISMATCH" in stale["failures"]
+    assert B2.verify(hist / "b2-refused")["receipt_id"] == summary["b2-refused"]["receipt_id"]
     manifest, root, scratch = _campaign(tmp_path / "hist", [(hist / "b2-refused", "B2", summary["b2-refused"]["receipt_id"],
                                                              "FULL_SHARED_CASE"),
                                                             (hist / "b3", "B3", summary["b3"]["receipt_id"], "FULL_SHARED_CASE")])
-    originals = {name: _tree(hist / name) for name in ("b2-refused", "b3")}
     assert _run(manifest, root, scratch)["status"] == "RUN_COMPLETE" and _verify(scratch)["status"] == "VERIFIED"
-    assert _tree(scratch / "inputs" / "case-01") == originals["b2-refused"] and \
-        _tree(scratch / "inputs" / "case-02") == originals["b3"]
+    receipt = _receipt(scratch)
+    assert receipt["core"]["cases"][0]["counts"]["completed_consumed"] == 6
+    rejected = receipt["core"]["cases"][1]
+    assert (rejected["verify"]["status"], rejected["verify"]["reason"]) == ("REFUSED", "NATIVE_VERIFY_REFUSED")
+    assert rejected["lineage"] is None and rejected["counts"]["completed_consumed"] == 0
+    assert all(_rows(receipt, 1)[role] == ("SKIPPED", "CASE_NOT_VERIFIED") for role in NR.ROLES[:7])
+    assert receipt["core"]["totals"]["completed_consumed"] == 6
+    assert _tree(scratch / "inputs" / "case-01") == originals["b2-refused"]
+    assert _tree(scratch / "inputs" / "case-02") == originals["b3"]
+
+    changed = tmp_path / "mutated_b3"
+    shutil.copytree(hist / "b3", changed)
+    path = changed / "receipt.json"
+    path.chmod(0o600)
+    value = json.loads(path.read_bytes())
+    value["core"]["code_identity"] = B3_CODE_IDENTITY_AT_BASE
+    path.write_text(json.dumps(value), encoding="utf-8")
+    assert B3.verify(changed)["status"] == "TAMPER_DETECTED"
     assert {name: _tree(hist / name) for name in originals} == originals
-    assert _receipt(scratch)["core"]["totals"]["completed_consumed"] == 13
+    print(json.dumps({"origin_release": release, "proof": proof, "current_b3": stale,
+                      "current_b4_old_b3_credit": rejected["counts"]["completed_consumed"],
+                      "historical_tree_unchanged": True}, sort_keys=True))
 
 
 # ------------------------------------------------------------------ R009

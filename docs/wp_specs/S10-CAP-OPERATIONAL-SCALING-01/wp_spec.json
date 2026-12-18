@@ -39,6 +39,7 @@
       "tests/tools/alpha/test_hermes_provider_specialists.py",
       "tests/tools/alpha/test_operational_completion.py",
       "tests/tools/alpha/test_operational_research_session.py",
+      "tests/tools/alpha/test_run_nine_role_coordination.py",
       "tools/alpha/run_hermes_provider_specialists.py",
       "tools/alpha/run_operational_completion.py"
     ],
@@ -60,6 +61,7 @@
       "tests/tools/alpha/test_hermes_provider_specialists.py",
       "tests/tools/alpha/test_operational_completion.py",
       "tests/tools/alpha/test_operational_research_session.py",
+      "tests/tools/alpha/test_run_nine_role_coordination.py",
       "tools/alpha/run_hermes_provider_specialists.py",
       "tools/alpha/run_operational_completion.py"
     ],
@@ -79,9 +81,11 @@
       "src/paper_trading/",
       "src/strategy_lifecycle/"
     ],
-    "max_changed_files": 19,
+    "max_changed_files": 20,
     "exact_scope_required": true,
-    "historical_compatibility_edits": [],
+    "historical_compatibility_edits": [
+      "tests/tools/alpha/test_run_nine_role_coordination.py"
+    ],
     "rollback_surface": "Revert exact certified product paths; preserve original release verifiers, all append-only capture, custody, study, learning and execution records, real grants and private state. Never reset reservations or replay ambiguous effects.",
     "mode_boundaries": [
       {
@@ -193,7 +197,7 @@
         "before": "RESEARCH and DECLARED only; Hunter has no sealed per-decision study producer.",
         "after": "A cold-verifiable Hunter forecast receipt from the pilot's own entry functions at a causal recorded decision clock over retained as-of evidence (H, sealed first); native B3 (exact real-case clock compatibility only) prices a case derived only from H (B names H as source); the study forecast names both H and B and the execution must be that B; no-trade decisions call no B3 and append no execution; all-or-none fill, no execution fee on zero fill; measured under its own frozen rule (s10-study-decision-rule-v2); not an accepted edge. Exact integer nanosecond H clock round-trips through B3 and study v2, including nonzero sub-microsecond values. Legacy whole-second and P2 behavior preserved.",
         "change_authorized": true,
-        "compatibility_requirement": "Historical forecasts remain source-bound, live gates and PRODUCTION_METHODS unchanged, no fabricated parity. Shared related-market parser, B3 CLI, historical bytes, other timestamp and economics lanes unchanged.",
+        "compatibility_requirement": "Historical forecasts remain source-bound, live gates and PRODUCTION_METHODS unchanged, no fabricated parity. Shared related-market parser, B3 CLI, historical bytes, other timestamp and economics lanes unchanged. Exact historical B3 verification uses originating release per L; current release refuses stale B3 identity.",
         "authority": "PROTECTED_SOFTWARE_ONLY"
       },
       {
@@ -279,11 +283,11 @@
         "path": "requirements.r006",
         "source": "DERIVED",
         "type": "object",
-        "required_rule": "Connect finite bounded successive research cycles, existing learning/A9 and read-side accounting to session outputs. No wallet/account or signing access for research-only mode, no hidden background loop or restart authority. Enforce global budgets across cycles, independent evidence across event groups, recovery from torn/ambiguous steps without duplicate requests/sample credit, one pending improvement or no-change, exact champion rollback and no automatic promotion. Report meaningful performance counters and explicit blockers per role/method. Verify prior-release receipt compatibility and 36 dispositions/12 gates without executor acceptance.",
+        "required_rule": "Connect finite bounded successive research cycles, existing learning/A9 and read-side accounting to session outputs. No wallet/account or signing access for research-only mode, no hidden background loop or restart authority. Enforce global budgets across cycles, independent evidence across event groups, recovery from torn/ambiguous steps without duplicate requests/sample credit, one pending improvement or no-change, exact champion rollback and no automatic promotion. Report meaningful performance counters and explicit blockers per role/method. Verify prior-release receipt compatibility under its originating release per L and 36 dispositions/12 gates without executor acceptance.",
         "mutable": false,
         "identity_role": "NONE",
         "exclusion_reason": null,
-        "validation_rule": "Connect finite bounded successive research cycles, existing learning/A9 and read-side accounting to session outputs. No wallet/account or signing access for research-only mode, no hidden background loop or restart authority. Enforce global budgets across cycles, independent evidence across event groups, recovery from torn/ambiguous steps without duplicate requests/sample credit, one pending improvement or no-change, exact champion rollback and no automatic promotion. Report meaningful performance counters and explicit blockers per role/method. Verify prior-release receipt compatibility and 36 dispositions/12 gates without executor acceptance.",
+        "validation_rule": "Connect finite bounded successive research cycles, existing learning/A9 and read-side accounting to session outputs. No wallet/account or signing access for research-only mode, no hidden background loop or restart authority. Enforce global budgets across cycles, independent evidence across event groups, recovery from torn/ambiguous steps without duplicate requests/sample credit, one pending improvement or no-change, exact champion rollback and no automatic promotion. Report meaningful performance counters and explicit blockers per role/method. Verify prior-release receipt compatibility under its originating release per L and 36 dispositions/12 gates without executor acceptance.",
         "failure_category": "SEMANTIC_CONTRADICTION",
         "safe_output": "Closed refusal or truthful incomplete evidence; no unauthorized effects.",
         "derivation_rule_id": null
@@ -297,6 +301,19 @@
         "identity_role": "NONE",
         "exclusion_reason": null,
         "validation_rule": "Demonstrate a complete controlled-transport workflow from discovery to multiple markets, native role dispatch or explicit skip, native producer/economics and study progress, read-only inspection/verification and stop/restart. Zero real external effects, orders, capital, credential access or deployments in development. Public capture and provider actions require separate valid operational records; paper/live remains inactive and PRODUCTION_METHODS empty. Prepare executable operator sheets and separately committed independent rubric; measure requests, cost, latency and storage on fixtures only and distinguish actual target-host measurements as pending. No claim of profitability, operational acceptance or full system completion.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete evidence; no unauthorized effects.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r008",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Keep B3 exact current source identity pinned to the independently verified R5 digest. Preserve the untouched historical release pins and receipt bytes; originating-release native verification must pass on immutable fixture copies, whereas stale B3 receipts on R6 must refuse without current role/study credit. Do not dynamically derive expected pins, change product code, rewrite receipts, bypass a native verifier, mock identity, or claim cross-release parity. Re-run both failed regression nodes, exact-pin current native B2/B3/B4 compatibility and controlled origin-release verification plus current-release rejection; record exact SHAs, receipt/tree hashes, outcomes and limitations. See section 3.6 L.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Keep B3 exact current source identity pinned to the independently verified R5 digest. Preserve the untouched historical release pins and receipt bytes; originating-release native verification must pass on immutable fixture copies, whereas stale B3 receipts on R6 must refuse without current role/study credit. Do not dynamically derive expected pins, change product code, rewrite receipts, bypass a native verifier, mock identity, or claim cross-release parity. Re-run both failed regression nodes, exact-pin current native B2/B3/B4 compatibility and controlled origin-release verification plus current-release rejection; record exact SHAs, receipt/tree hashes, outcomes and limitations. See section 3.6 L.",
         "failure_category": "SEMANTIC_CONTRADICTION",
         "safe_output": "Closed refusal or truthful incomplete evidence; no unauthorized effects.",
         "derivation_rule_id": null
@@ -420,7 +437,7 @@
   },
   "evidence_plan": {
     "applicable": true,
-    "reason": "Seven native acceptance families, plus consolidated stable-head validation.",
+    "reason": "Seven native acceptance families plus one release identity regression, with consolidated stable-head validation.",
     "items": [
       {
         "requirement_id": "R001",
@@ -462,7 +479,7 @@
         "source": "pytest",
         "test": "test_research_session_recovery_and_learning",
         "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_operational_research_session.py::test_research_session_recovery_and_learning",
-        "expected_result": "Connect finite bounded successive research cycles, existing learning/A9 and read-side accounting to session outputs. No wallet/account or signing access for research-only mode, no hidden background loop or restart authority. Enforce global budgets across cycles, independent evidence across event groups, recovery from torn/ambiguous steps without duplicate requests/sample credit, one pending improvement or no-change, exact champion rollback and no automatic promotion. Report meaningful performance counters and explicit blockers per role/method. Verify prior-release receipt compatibility and 36 dispositions/12 gates without executor acceptance."
+        "expected_result": "Connect finite bounded successive research cycles, existing learning/A9 and read-side accounting to session outputs. No wallet/account or signing access for research-only mode, no hidden background loop or restart authority. Enforce global budgets across cycles, independent evidence across event groups, recovery from torn/ambiguous steps without duplicate requests/sample credit, one pending improvement or no-change, exact champion rollback and no automatic promotion. Report meaningful performance counters and explicit blockers per role/method. Verify prior-release receipt compatibility under its originating release per L and 36 dispositions/12 gates without executor acceptance."
       },
       {
         "requirement_id": "R007",
@@ -470,6 +487,13 @@
         "test": "test_operational_activation_boundary",
         "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_operational_research_session.py::test_operational_activation_boundary",
         "expected_result": "Demonstrate a complete controlled-transport workflow from discovery to multiple markets, native role dispatch or explicit skip, native producer/economics and study progress, read-only inspection/verification and stop/restart. Zero real external effects, orders, capital, credential access or deployments in development. Public capture and provider actions require separate valid operational records; paper/live remains inactive and PRODUCTION_METHODS empty. Prepare executable operator sheets and separately committed independent rubric; measure requests, cost, latency and storage on fixtures only and distinguish actual target-host measurements as pending. No claim of profitability, operational acceptance or full system completion."
+      },
+      {
+        "requirement_id": "R008",
+        "source": "pytest",
+        "test": "test_b4_native_predecessor_compatibility",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_run_nine_role_coordination.py::test_b4_native_predecessor_compatibility",
+        "expected_result": "Keep B3 exact current source identity pinned to the independently verified R5 digest. Preserve the untouched historical release pins and receipt bytes; originating-release native verification must pass on immutable fixture copies, whereas stale B3 receipts on R6 must refuse without current role/study credit. Do not dynamically derive expected pins, change product code, rewrite receipts, bypass a native verifier, mock identity, or claim cross-release parity. Re-run both failed regression nodes, exact-pin current native B2/B3/B4 compatibility and controlled origin-release verification plus current-release rejection; record exact SHAs, receipt/tree hashes, outcomes and limitations. See section 3.6 L."
       }
     ]
   },

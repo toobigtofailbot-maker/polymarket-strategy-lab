@@ -2488,8 +2488,8 @@ Approved exact-ten-path RUNTIME/Risk3 wire-compatibility repair on merged PR265 
 
 ## S10-CAP-OPERATIONAL-SCALING-01
 
-- **Package.** An exact nineteen-path L/PROTECTED/Risk 4 package on merged PR #298 (merge
-  a5f7c2b7bfc48b7b91930519c41685bc378a7eec), with merged PR #296 in ancestry. The frozen pair and independent R5 certificate are in
+- **Package.** An exact twenty-path L/PROTECTED/Risk 4 package on merged PR #298 (merge
+  a5f7c2b7bfc48b7b91930519c41685bc378a7eec), with merged PR #296 in ancestry. The frozen pair and independent R6 certificate are in
   docs/wp_specs/S10-CAP-OPERATIONAL-SCALING-01/.
 - **Code.**
   - `src/data_layer/analytical_research/operational_research_session.py` holds the pure session, cohort, Hunter-clock
@@ -2505,5 +2505,7 @@ Approved exact-ten-path RUNTIME/Risk3 wire-compatibility repair on merged PR265 
   - R001, R002, R005, R006 and R007 are in tests/tools/alpha/test_operational_research_session.py.
   - R003 is in test_hermes_provider_specialists.py.
   - R004 is in tests/live_pilot/test_hunter_cycle.py.
+  - R008 is in tests/tools/alpha/test_run_nine_role_coordination.py. R6 pins the current B3 digest and separately checks
+    originating-release historical verification and current stale-evidence refusal.
 - **Docs.** docs/integrated_research_qualification_contract.md section 10. Stable evidence:
   docs/status_entries/S10-CAP-OPERATIONAL-SCALING-01.md.
