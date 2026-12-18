@@ -437,6 +437,7 @@ def test_gamma_retry_eligibility_is_rederived(lab, tmp_path):
 @pytest.mark.parametrize("text", [
     "2026-12-10T12:00:00.1234567890Z", "2026-12-10T12:00:00.1Z", "2026-12-10T12:00:00+00:00",
     "2026-02-29T12:00:00Z", "2026-12-10T12:00:60Z", "2026-12-10T24:00:00Z",
+    "2026-12-10T24:00:00.000000Z", "2026-12-10T24:00:00.000000001Z", "2026-12-10T25:00:00Z", "2026-12-10T12:60:00Z",
 ])
 def test_precise_b3_rejects_malformed_clock(text):
     assert stopped(PS.exact_utc_ns, text) == "TIMESTAMP_INVALID"
@@ -459,6 +460,11 @@ def _clock_case(clock):
 
 def test_precise_b3_observation_and_window_boundaries():
     xe = OPS.B3.XE
+    last = "2026-12-10T23:59:59.999999999Z"
+    midnight = "2026-12-11T00:00:00Z"
+    assert PS.exact_utc_ns(midnight) - PS.exact_utc_ns(last) == 1
+    for clock in (last, midnight, "2026-12-10T12:00:00.000001Z", "2026-12-10T12:00:00.000001001Z"):
+        assert PS.exact_utc_stamp(PS.exact_utc_ns(clock)) == clock
     instant = PS.exact_utc_ns(T.DECIDED) + 1001
     for ns in [-(10**9 + 1), -1, 0, 1, instant, instant + 999998999]:
         assert PS.exact_utc_ns(PS.exact_utc_stamp(ns)) == ns

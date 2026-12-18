@@ -114,7 +114,7 @@ Elsewhere they skip with the reason.
 ## Open before real operation
 
 PR #298 resolved D009 on the merged base. R5 implements the D010 exact clock and D011 Gamma observation checks.
-R6 resolves the D012 shared B3 current identity pin under the independent certificate. The two retired B3 digests stay distinct and historical verification requires their originating releases. Current B4 refuses retired B3 evidence without role credit. Use the posted PR body for current validation and review evidence. F04 closes this package's D013 prompt whitespace blocker with the independent certificate; the F03 source/test bytes are unchanged. Operating permissions remain separate.
+R6 resolves the D012 shared B3 current identity pin under the independent certificate. The two retired B3 digests stay distinct and historical verification requires their originating releases. Current B4 refuses retired B3 evidence without role credit. Use the posted PR body for current validation and review evidence. F04 closes this package's D013 prompt whitespace blocker with the independent certificate. F05 applies the separately cleared D014 strict hour-range correction in the existing R6 clock parser and tests; B3 code identity and frozen artifacts stay unchanged. Operating permissions remain separate.
 Full system state: `INTEGRATION_INCOMPLETE`.
 
 ## Skill ledger
