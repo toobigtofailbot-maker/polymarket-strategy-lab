@@ -4,7 +4,7 @@
   "wp_id": "S10-CAP-OPERATIONAL-SCALING-01",
   "reviewed_repository": "toobigtofailbot-maker/polymarket-strategy-lab",
   "reviewed_base_merge_sha": "a5f7c2b7bfc48b7b91930519c41685bc378a7eec",
-  "wp_text_sha256": "20debbbf61f3faf18190afeb897c33375dafce18a3e36b247b950d8a4ac4eb30",
+  "wp_text_sha256": "44778bcdcebb1d03b6700bc3fe8cc4678daea223891ebc0df77283d02018cfd3",
   "wp_spec_sha256": "d6a09cf0a693330fcd53da62897aef61ae12be28c7a83aeff166086541eca625",
   "reviewer_role": "INDEPENDENT_DRAFTABILITY_REVIEWER",
   "independence_attestation": "SEPARATE_REVIEW_CONTEXT_DECLARED",

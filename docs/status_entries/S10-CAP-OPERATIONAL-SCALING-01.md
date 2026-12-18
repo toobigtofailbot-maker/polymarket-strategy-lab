@@ -10,8 +10,8 @@ capability or edge, and it opens no operating gate.
 - Branch: claude/s10-cap-operational-scaling-01
 - PR: see the GitHub PR metadata and PR body.
 - Base commit: a5f7c2b7bfc48b7b91930519c41685bc378a7eec (merge of PR #298). PR #296 remains in ancestry.
-- Frozen pair (R6): prompt sha256 20debbbf61f3faf18190afeb897c33375dafce18a3e36b247b950d8a4ac4eb30, spec sha256 d6a09cf0a693330fcd53da62897aef61ae12be28c7a83aeff166086541eca625
-- Independent certificate (Side27, R6): sha256 116deda11b2b854922fcdb6102a31d02e870689c41a090c95257205f86c5d3ac. R4 and R5 remain in Git history.
+- Frozen pair (R6): prompt sha256 44778bcdcebb1d03b6700bc3fe8cc4678daea223891ebc0df77283d02018cfd3, spec sha256 d6a09cf0a693330fcd53da62897aef61ae12be28c7a83aeff166086541eca625
+- Independent certificate (Side27, R6): sha256 b0c83349f75e185db7518c54f7a66924bc72b7e36a3dd2943fb59645da67f63f. R4, R5 and original R6 remain in Git history. F04 independently rebinds R6 after deleting exactly two whitespace-only spaces.
 - Validated implementation commit, test counts and hosted results: recorded in the PR body. This fragment is stable
   and does not refer to itself.
 - Merge commit: (fill after merge)
@@ -114,7 +114,7 @@ Elsewhere they skip with the reason.
 ## Open before real operation
 
 PR #298 resolved D009 on the merged base. R5 implements the D010 exact clock and D011 Gamma observation checks.
-R6 resolves the D012 shared B3 current identity pin under the independent certificate. The two retired B3 digests stay distinct and historical verification requires their originating releases. Current B4 refuses retired B3 evidence without role credit. Use the posted PR body for current validation and review evidence. Operating permissions remain separate.
+R6 resolves the D012 shared B3 current identity pin under the independent certificate. The two retired B3 digests stay distinct and historical verification requires their originating releases. Current B4 refuses retired B3 evidence without role credit. Use the posted PR body for current validation and review evidence. F04 closes this package's D013 prompt whitespace blocker with the independent certificate; the F03 source/test bytes are unchanged. Operating permissions remain separate.
 Full system state: `INTEGRATION_INCOMPLETE`.
 
 ## Skill ledger

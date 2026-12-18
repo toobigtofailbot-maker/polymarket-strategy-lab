@@ -16,7 +16,7 @@
 | S10-CAP-OPERATIONAL-SCALING-01-D010 | B3 whole-second parser blocked the causal Hunter clock | IMPLEMENTED_UNDER_R5 | P0 | Final PR #297 validation and review | B3 and policy-v2 study replay preserve exact nanoseconds without changing legacy decision timing |
 | S10-CAP-OPERATIONAL-SCALING-01-D011 | An HTTP error body can mimic an archived Gamma observation | IMPLEMENTED_UNDER_R5 | P0 | Final PR #297 validation and review | Policy-v2 enrollment and cold replay require the successful page and an accepted raw occurrence for the exact market |
 | S10-CAP-OPERATIONAL-SCALING-01-D012 | The R5 B3 clock change updates the native B3 identity and the shared predecessor test pin | IMPLEMENTED_UNDER_R6 | P0 | Final validation, independent review and Karl merge | Current B3 pin refreshed under the 20-path certificate. Historical releases retain their own code identities and immutable receipt bytes. Historical B3 evidence receives no current credit |
-| S10-CAP-OPERATIONAL-SCALING-01-D013 | R6 certified prompt contains two space-only lines | BLOCKED_CERTIFIED_WHITESPACE | P0 | Side27 supplies an independently hash-bound whitespace-only correction | Exact prompt lines 149 and 151 fail git diff --check, which is required by the native exact-scope helper. Certified bytes kept intact pending resolution |
+| S10-CAP-OPERATIONAL-SCALING-01-D013 | R6 certified prompt contained two space-only lines | RESOLVED_UNDER_F04 | P0 | Independently certified whitespace-only pair installed | F04 removes exactly one ASCII space on each of lines 149 and 151. Spec and all source/test bytes unchanged. This item is distinct from S10-CAP-INTEGRATED-LIVE-OPS-01-D013 |
 
 ## S10-CAP-INTEGRATED-LIVE-OPS-01 deferred items
 
