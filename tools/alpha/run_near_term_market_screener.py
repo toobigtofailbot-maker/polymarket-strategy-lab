@@ -14,6 +14,7 @@ import stat
 import socket
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.request
 import urllib.parse
@@ -46,6 +47,11 @@ V2_CONFIG = dict(CONFIG, schema_version=V2_SCHEMA, fee_policy_version=V2_FEE_POL
 V2_SELECTED = 'RESEARCH_SELECTED'
 V2_UNACQUIRED = 'RESEARCH_NOT_ACQUIRED'
 V2_VERIFIED = 'V2_RESEARCH_VERIFIED'
+# Priority pilot: books for the first eligible page prefix, never a scan of the universe.
+V2_PRIORITY_SCHEMA = 'near-term-v2-priority-research@1.0.0'
+V2_PRIORITY_CONFIG = dict(V2_CONFIG, schema_version=V2_PRIORITY_SCHEMA, market_cap=3, book_cap=6)
+V2_PRIORITY_VERIFIED = 'V2_PRIORITY_RESEARCH_VERIFIED'
+READ_DEADLINE = 'READ_DEADLINE_EXCEEDED'
 V2_GAPS = ('V2_CAPTURE_UNVERIFIED', 'SETTLEMENT_UNVERIFIED', 'EXECUTION_UNSUPPORTED')
 TIME_STATES = ('MISSING', 'MALFORMED', 'DATE_ONLY', 'TIMEZONE_MISSING', 'EXPIRED',
                'FUTURE_OUTSIDE', 'IN_WINDOW')
@@ -86,6 +92,10 @@ FIELDS = {
 
 class Refused(ValueError):
     """Internal closed refusal; exceptions are never copied into results."""
+
+
+class ReadDeadlineExceeded(Refused):
+    """The total request deadline was observed to pass; not a socket timeout."""
 
 
 class RedirectRefused(Refused):
@@ -225,19 +235,27 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         raise RedirectRefused()
 
 
-def public_read(url, timeout, maximum):
+def public_read(url, timeout, maximum, *, total_deadline=False):
     """The sole real transport. Call only after separately authorized public run."""
     checked_url(url)
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     request = urllib.request.Request(url, headers={'Accept':'application/json',
         'User-Agent':'polymarket-strategy-lab/S10-ALPHA-NEAR-TERM-01'})
     deadline = time.monotonic()+timeout
+
+    def check():
+        if total_deadline and time.monotonic() >= deadline:
+            raise ReadDeadlineExceeded()
+        require(time.monotonic() <= deadline)
+
     try:
         with opener.open(request, timeout=timeout) as response:
             raw = bytearray()
             while True:
-                require(time.monotonic() <= deadline)
+                check()
                 chunk = response.read1(min(65536, maximum+1-len(raw)))
+                if total_deadline:
+                    check()
                 if not chunk:
                     break
                 raw.extend(chunk)
@@ -249,12 +267,18 @@ def public_read(url, timeout, maximum):
         return ('REDIRECT_REFUSED' if 300<=error.code<400 else 'HTTP_4XX' if 400<=error.code<500 else 'HTTP_5XX'), None
     except RedirectRefused:
         return 'REDIRECT_REFUSED', None
+    except ReadDeadlineExceeded:
+        return READ_DEADLINE, None
     except (TimeoutError, socket.timeout):
         return 'TIMEOUT', None
     except urllib.error.URLError as error:
         return ('TIMEOUT' if isinstance(error.reason, TimeoutError) else 'TRANSPORT_UNAVAILABLE'), None
     except (OSError, ValueError):
         return 'TRANSPORT_UNAVAILABLE', None
+
+
+def priority_read(url, timeout, maximum):
+    return public_read(url, timeout, maximum, total_deadline=True)
 
 
 def source_body(receipt, body):
@@ -288,7 +312,30 @@ def identity(market):
         return None, [], 'UNKNOWN'
 
 
-def v2_identity(market):
+def binary_labels(outcomes):
+    """Two unambiguous display labels, returned unchanged; they imply no complement."""
+    if type(outcomes) is str:
+        require(len(outcomes) <= 4096)
+        try:
+            outcomes = json.loads(outcomes)
+        except RecursionError:
+            raise Refused() from None
+    require(type(outcomes) is list and len(outcomes) == 2)
+    keys = set()
+    for label in outcomes:
+        # isprintable refuses controls, surrogates, invisible formats and odd spaces.
+        require(type(label) is str and 0 < len(label) <= 128 and label.isprintable() and label == label.strip())
+        folded = unicodedata.normalize('NFKC', unicodedata.normalize('NFKC', label).casefold())
+        keys.add(' '.join(folded.split()))
+    require(len(keys) == 2 and '' not in keys)
+    return outcomes
+
+
+def v2_priority_identity(market):
+    return v2_identity(market, any_labels=True)
+
+
+def v2_identity(market, *, any_labels=False):
     """Use only the documented V2 positionIds and index-aligned binary outcomes."""
     if market.get('version') != 'v2':
         return None, [], 'CTF' if market.get('version') in ('ctf', 'v1') else 'UNKNOWN'
@@ -302,6 +349,9 @@ def v2_identity(market):
             venue.validate_token_id(position)
             require(0 < int(position) < 2**256 and str(int(position)) == position)
         outcomes = market['outcomes']
+        if any_labels:
+            binary_labels(outcomes)
+            return mid, positions, 'V2'
         if type(outcomes) is str:
             outcomes = json.loads(outcomes)
         require(type(outcomes) is list and len(outcomes) == 2 and set(outcomes) == {'Yes', 'No'})
@@ -324,7 +374,9 @@ def category(value):
     return digest(canonical(value)), key.upper() if key in FEE_RATES else 'OPAQUE_CATEGORY', False
 
 
-def catalog(receipts, body, as_of, *, all_horizons=False, research_v2=False):
+def catalog(receipts, body, as_of, *, all_horizons=False, research_v2=False, priority=False):
+    research_v2 = research_v2 or priority
+    identify = v2_priority_identity if priority else v2_identity if research_v2 else identity
     entries, seen, conflicts, page_hashes = [], {}, set(), set()
     position_owners, condition_owners = {}, {}
     pages = [r for r in receipts if r['endpoint_kind']=='DISCOVERY']
@@ -344,7 +396,7 @@ def catalog(receipts, body, as_of, *, all_horizons=False, research_v2=False):
             mid = str(raw_mid) if type(raw_mid) is int else raw_mid
             valid_id = type(mid) is str and re.fullmatch(r'[0-9]{1,32}',mid)
             key = mid if valid_id else ('invalid',r['request_index'],ordinal)
-            _, tokens, protocol = (v2_identity if research_v2 else identity)(market)
+            _, tokens, protocol = identify(market)
             if research_v2:
                 # Include claims from conflicting duplicates and ineligible rows.
                 condition = market.get('conditionId')
@@ -396,7 +448,9 @@ def catalog(receipts, body, as_of, *, all_horizons=False, research_v2=False):
         if row['filter_state']=='FILTER_MISMATCH': reasons.append('FILTER_MISMATCH')
         if not reasons: row['selection_state']=V2_UNACQUIRED if research_v2 else 'NOT_ACQUIRED'
     candidates = sorted((e for e in entries if not e[1]['reason_codes']),key=(lambda e:(e[3] if e[3] is not None and e[3]>as_of else 2**63, e[1]['market_id'])) if all_horizons else (lambda e:(e[3], int(e[1]['market_id']))) if research_v2 else (lambda e:e[3]))
-    selected=candidates[:10]
+    selected=candidates[:V2_PRIORITY_CONFIG['market_cap'] if priority else 10]
+    if priority and selected:
+        stop = 'EARLY_ELIGIBLE_PREFIX'
     for item in selected:
         item[1]['selection_state']=V2_SELECTED if research_v2 else 'SELECTED'
     coverage=dict(pages_requested=len(pages),available=sum(r['body_state']=='AVAILABLE' for r in pages),
@@ -623,6 +677,8 @@ def v2_economics(item, position, outcome, receipt, body, evaluated, started, gam
 
 
 def v2_receipt_stop(receipt, body, started, item=None, position=None):
+    if receipt['status_class'] == READ_DEADLINE:
+        return READ_DEADLINE
     if receipt['body_state'] != 'AVAILABLE':
         return 'RESPONSE_UNAVAILABLE_OR_INVALID'
     if receipt['received_monotonic_ns'] - started['started_monotonic_ns'] >= 240*NS:
@@ -637,14 +693,49 @@ def v2_receipt_stop(receipt, body, started, item=None, position=None):
     return None
 
 
+def v2_priority_step(pages, page_hashes, body, started):
+    """The one page decision shared by run and replay: (stop reason, pagination done, frozen selection)."""
+    stop = v2_receipt_stop(pages[-1], body, started)
+    if stop is not None:
+        return stop, True, []
+    page = source_body(pages[-1], body)
+    fingerprint = digest(canonical(page))
+    if len(page)==100 and fingerprint in page_hashes:
+        return 'SORT_OR_PAGINATION_UNVERIFIED', True, []
+    page_hashes.add(fingerprint)
+    # Conflicts only ever remove rows, so a newly eligible market must come from the new page.
+    selected = catalog(pages[-1:], body, started['as_of_ns'], priority=True)[1]
+    if selected and len(pages) > 1:
+        selected = catalog(pages, body, started['as_of_ns'], priority=True)[1]
+    return None, bool(selected) or len(page)<100 or len(pages)==V2_PRIORITY_CONFIG['page_cap'], selected
+
+
+def v2_pair_counts(tokens):
+    """Pair denominators at the one evaluation instant; tokens hold two rows per market."""
+    valid = lambda t: t['state']=='V2_L2_RESEARCH_ONLY'
+    passed = lambda t, key: valid(t) and t['dimension_codes'][key]=='PASS'
+    pairs = list(zip(tokens[::2], tokens[1::2]))
+    both = [p for p in pairs if all(map(valid, p))]
+    two_sided = [p for p in both if all(passed(t,'depth') and passed(t,'freshness') for t in p)]
+    return dict(planned_pairs=len(pairs), fresh_two_sided_pairs=len(two_sided),
+        fee_complete_pairs=sum(all(passed(t,'fee') for t in p) for p in two_sided),
+        empty_or_one_sided_pairs=len(both)-len(two_sided),
+        partial_pairs=sum(valid(a) != valid(b) for a,b in pairs),
+        unobserved_pairs=sum(not valid(a) and not valid(b) for a,b in pairs),
+        valid_fresh_books=sum(map(valid, tokens)),
+        unusable_books=sum(t['source_request_index'] is not None and not valid(t) for t in tokens),
+        not_acquired_books=sum(t['source_request_index'] is None for t in tokens))
+
+
 def analyze(root,started,receipts,evaluated,finished_monotonic_ns=None):
     config=read_record(root/'config.json')
-    require(config in (CONFIG, dict(CONFIG, window_s=0), V2_CONFIG))
-    research_v2 = config == V2_CONFIG
+    require(config in (CONFIG, dict(CONFIG, window_s=0), V2_CONFIG, V2_PRIORITY_CONFIG))
+    priority = config == V2_PRIORITY_CONFIG
+    research_v2 = priority or config == V2_CONFIG
     all_horizons=config['window_s']==0
     body=lambda name:read_bytes(root/'op-000001'/name,CONFIG['max_body_bytes'])
     entries,selected,coverage=catalog(receipts,body,started['as_of_ns'],
-                                      all_horizons=all_horizons,research_v2=research_v2)
+                                      all_horizons=all_horizons,research_v2=research_v2,priority=priority)
     rows=[item[1] for item in entries]
     books=[r for r in receipts if r['endpoint_kind']=='BOOK']
     expected_pairs=[(item,t) for item in selected for t in sorted(item[2],key=int)]
@@ -667,9 +758,15 @@ def analyze(root,started,receipts,evaluated,finished_monotonic_ns=None):
         require(type(finished_monotonic_ns) is int and finished_monotonic_ns >=
                 max((r['received_monotonic_ns'] for r in receipts), default=started['started_monotonic_ns']))
         stopped, book_index, page_hashes = None, 0, set()
+        pages, paged = [], False
         for receipt in receipts:
             require(stopped is None)
-            if receipt['endpoint_kind'] == 'BOOK':
+            if priority and receipt['endpoint_kind'] == 'DISCOVERY':
+                require(not paged)  # no page may follow the first eligible prefix
+                pages.append(receipt)
+                stopped, paged, _ = v2_priority_step(pages, page_hashes, body, started)
+            elif receipt['endpoint_kind'] == 'BOOK':
+                require(not priority or paged)
                 item, position = expected_pairs[book_index]
                 book_index += 1
                 stopped = v2_receipt_stop(receipt, body, started, item, position)
@@ -685,7 +782,7 @@ def analyze(root,started,receipts,evaluated,finished_monotonic_ns=None):
         if stopped is None and expired:
             stopped = 'ACQUISITION_EXPIRED'
         if stopped is None:
-            require(coverage['stop_reason'] in ('PAGE_BOUND_REACHED','COVERAGE_TRUNCATED')
+            require((paged if priority else coverage['stop_reason'] in ('PAGE_BOUND_REACHED','COVERAGE_TRUNCATED'))
                     and len(books) == len(expected))
     categories={}
     for market,row,ts,end,label,malformed in entries:
@@ -715,7 +812,7 @@ def analyze(root,started,receipts,evaluated,finished_monotonic_ns=None):
         or any(r['selection_state']=='NOT_ACQUIRED' or r['time_state'] in TIME_STATES[:4]
                or r['status_state']=='UNKNOWN' or r['protocol_state']=='UNKNOWN' for r in rows)
         or any(r['time_state']=='IN_WINDOW' and r['selection_state']=='INELIGIBLE' for r in rows))
-    summary=record('summary',assessment='V2_RESEARCH_ONLY' if research_v2 else
+    summary=record('summary',assessment='V2_PRIORITY_RESEARCH_ONLY' if priority else 'V2_RESEARCH_ONLY' if research_v2 else
         'EVIDENCE_INCOMPLETE' if incomplete else 'MECHANICS_OBSERVATIONS_COMPLETE_FOR_CAPTURE',
         category_count=len(categories),market_count=len(rows),in_window_count=sum(r['time_state']=='IN_WINDOW' for r in rows),
         selected_market_count=len(selected),unacquired_market_count=sum(
@@ -734,7 +831,14 @@ def analyze(root,started,receipts,evaluated,finished_monotonic_ns=None):
     if research_v2:
         manifest.update(research_gaps=list(V2_GAPS), acquisition_stop_reason=stopped or 'BOUNDED_COMPLETE',
                         finished_monotonic_ns=finished_monotonic_ns)
+    if priority:
+        manifest['pair_counts'] = v2_pair_counts(tokens)
     return manifest
+
+
+def late(begun, received, started):
+    """At or past the 15 s request deadline or the 240 s acquisition deadline."""
+    return received-begun >= 15*NS or received-started['started_monotonic_ns'] >= 240*NS
 
 
 def terminal(status='BLOCKED',manifest_sha256=None,summary=None,*,schema=SCHEMA):
@@ -743,16 +847,17 @@ def terminal(status='BLOCKED',manifest_sha256=None,summary=None,*,schema=SCHEMA)
 
 
 def run(scratch_dir, *, transport=None, clock_ns=time.time_ns, monotonic=time.monotonic,
-        all_horizons=False, research_v2=False):
+        all_horizons=False, research_v2=False, research_v2_priority=False):
     root=None
     owned=False
     try:
         root=safe(scratch_dir)
         if not root.exists(): root.mkdir(mode=0o700)
         require(root.is_dir() and not any(root.iterdir()))
-        require(type(all_horizons) is bool and type(research_v2) is bool
-                and not (all_horizons and research_v2))
-        config = V2_CONFIG if research_v2 else dict(CONFIG,window_s=0) if all_horizons else CONFIG
+        profiles = (all_horizons, research_v2, research_v2_priority)
+        require(all(type(flag) is bool for flag in profiles) and sum(profiles) <= 1)
+        priority = research_v2_priority
+        config = V2_PRIORITY_CONFIG if priority else V2_CONFIG if research_v2 else dict(CONFIG,window_s=0) if all_horizons else CONFIG
         schema = config['schema_version']
         write(root/'config.json',config)
         op=root/'op-000001';op.mkdir(mode=0o700)
@@ -776,10 +881,17 @@ def run(scratch_dir, *, transport=None, clock_ns=time.time_ns, monotonic=time.mo
             try:
                 remaining=deadline-monotonic()
                 require(remaining>0)
-                status_class,raw=(transport or public_read)(url,min(15,remaining),CONFIG['max_body_bytes'])
-                require(status_class in ('HTTP_2XX','HTTP_4XX','HTTP_5XX','REDIRECT_REFUSED','TRANSPORT_UNAVAILABLE','TIMEOUT','OVERSIZE'))
+                status_class,raw=(transport or (priority_read if priority else public_read))(
+                    url,min(15,remaining),CONFIG['max_body_bytes'])
+                require(status_class in ('HTTP_2XX','HTTP_4XX','HTTP_5XX','REDIRECT_REFUSED','TRANSPORT_UNAVAILABLE','TIMEOUT','OVERSIZE')
+                        or priority and status_class==READ_DEADLINE)
             except Exception:
                 status_class,raw='TRANSPORT_UNAVAILABLE',None
+            if priority:
+                # Freeze arrival before parsing; a late body is never stored or accepted.
+                arrived_ns,arrived_mono=clock_ns()//1000*1000,int(monotonic()*NS)
+                if status_class=='HTTP_2XX' and late(sm,arrived_mono,started):
+                    status_class,raw=READ_DEADLINE,None
             state='UNAVAILABLE';name=sha=None;size=0
             if status_class=='OVERSIZE' or isinstance(raw,bytes) and len(raw)>CONFIG['max_body_bytes']:
                 status_class,state='OVERSIZE','OVERSIZE'
@@ -793,8 +905,10 @@ def run(scratch_dir, *, transport=None, clock_ns=time.time_ns, monotonic=time.mo
                             or (kind=='BOOK' and type(parsed) is dict))
                     state='AVAILABLE'
                 except Exception:state='INVALID'
-            receipt=record('receipt',**request,received_utc=utc(clock_ns()//1000*1000),
-                received_monotonic_ns=int(monotonic()*NS),status_class=status_class,body_state=state,
+            if not priority:
+                arrived_ns,arrived_mono=clock_ns()//1000*1000,int(monotonic()*NS)
+            receipt=record('receipt',**request,received_utc=utc(arrived_ns),
+                received_monotonic_ns=arrived_mono,status_class=status_class,body_state=state,
                 raw_file=name,raw_sha256=sha,byte_count=size)
             write(op/f'receipt-{i:02d}.json',receipt);receipts.append(receipt)
             return receipt
@@ -802,9 +916,15 @@ def run(scratch_dir, *, transport=None, clock_ns=time.time_ns, monotonic=time.mo
         page_hashes=set()
         body=lambda n:read_bytes(op/n,CONFIG['max_body_bytes'])
         halted=False
+        selected=[]
         for offset in range(0,2000,100):
             if monotonic()>=deadline:break
             receipt=collect('DISCOVERY',discovery_url(offset,as_of,all_horizons=all_horizons))
+            if priority:
+                stopped,paged,selected=v2_priority_step(receipts,page_hashes,body,started)
+                halted=stopped is not None
+                if paged:break
+                continue
             if research_v2 and v2_receipt_stop(receipt,body,started):
                 halted=True
                 break
@@ -815,20 +935,21 @@ def run(scratch_dir, *, transport=None, clock_ns=time.time_ns, monotonic=time.mo
                 halted=True
             if len(page)<100 or page_hash in page_hashes:break
             page_hashes.add(page_hash)
-        _,selected,_=catalog(receipts,body,as_of,all_horizons=all_horizons,research_v2=research_v2)
+        if not priority:
+            _,selected,_=catalog(receipts,body,as_of,all_horizons=all_horizons,research_v2=research_v2)
         for item in selected:
             if halted or len(receipts)+2>64:break
             for token in sorted(item[2],key=int):
                 if monotonic()>=deadline:break
                 receipt=collect('BOOK',venue.clob_book_url(token))
-                if research_v2 and v2_receipt_stop(receipt,body,started,item,token):
+                if (research_v2 or priority) and v2_receipt_stop(receipt,body,started,item,token):
                     halted=True
                     break
         evaluated=clock_ns()//1000*1000
         with localcontext() as context:
             context.prec=80
             manifest=analyze(root,started,receipts,evaluated,
-                             int(monotonic()*NS) if research_v2 else None)
+                             int(monotonic()*NS) if research_v2 or priority else None)
         write(op/'manifest.json',manifest)
         result=terminal('COMPLETED',digest(read_bytes(op/'manifest.json')),manifest['summary'],schema=schema)
         write(op/'terminal.json',result)
@@ -836,7 +957,8 @@ def run(scratch_dir, *, transport=None, clock_ns=time.time_ns, monotonic=time.mo
         return result
     except Exception:
         # Never repair a partial operation or expose input/exception text.
-        result=terminal(schema=V2_SCHEMA if research_v2 is True else SCHEMA)
+        result=terminal(schema=V2_PRIORITY_SCHEMA if research_v2_priority is True else
+                        V2_SCHEMA if research_v2 is True else SCHEMA)
         if owned:
             try:
                 if not (op/'terminal.json').exists():
@@ -856,8 +978,9 @@ def verify(scratch_dir):
         root=safe(scratch_dir);op=root/'op-000001'
         require({p.name for p in root.iterdir()}=={'config.json','op-000001','index-op-000001.json'})
         config=read_record(root/'config.json')
-        require(config in (CONFIG,dict(CONFIG,window_s=0),V2_CONFIG))
-        research_v2 = config == V2_CONFIG
+        require(config in (CONFIG,dict(CONFIG,window_s=0),V2_CONFIG,V2_PRIORITY_CONFIG))
+        priority = config == V2_PRIORITY_CONFIG
+        research_v2 = priority or config == V2_CONFIG
         schema = config['schema_version']
         result['schema_version'] = schema
         all_horizons=config['window_s']==0
@@ -880,7 +1003,8 @@ def verify(scratch_dir):
             if receipt['endpoint_kind']=='DISCOVERY':
                 require(not books and not discovery_stopped and pages<20 and receipt['url']==discovery_url(pages*100,started['as_of_ns'],all_horizons=all_horizons));pages+=1
             else:
-                require(not research_v2 or discovery_stopped or pages==20)
+                # analyze() re-derives the priority profile's exact earlier page boundary.
+                require(not research_v2 or priority or discovery_stopped or pages==20)
                 books=True
             checked_url(receipt['url'],started['as_of_ns'])
             require(started['as_of_ns']<=timestamp(receipt['started_utc'])<=timestamp(receipt['received_utc'])<=evaluated)
@@ -889,7 +1013,13 @@ def verify(scratch_dir):
             require(receipt['received_monotonic_ns']-receipt['started_monotonic_ns']<=30*NS
                 and receipt['received_monotonic_ns']-started['started_monotonic_ns']<=255*NS)
             previous_received=receipt['received_monotonic_ns']
-            require(receipt['status_class'] in ('HTTP_2XX','HTTP_4XX','HTTP_5XX','REDIRECT_REFUSED','TRANSPORT_UNAVAILABLE','TIMEOUT','OVERSIZE'))
+            require(receipt['status_class'] in ('HTTP_2XX','HTTP_4XX','HTTP_5XX','REDIRECT_REFUSED','TRANSPORT_UNAVAILABLE','TIMEOUT','OVERSIZE')
+                    or priority and receipt['status_class']==READ_DEADLINE)
+            if priority:
+                # A deadline claim and an accepted body must both agree with the recorded clock.
+                overdue=late(receipt['started_monotonic_ns'],receipt['received_monotonic_ns'],started)
+                require(overdue if receipt['status_class']==READ_DEADLINE else
+                        receipt['status_class']!='HTTP_2XX' or not overdue)
             require(receipt['body_state'] in ('AVAILABLE','UNAVAILABLE','INVALID','OVERSIZE'))
             require(receipt['started_monotonic_ns']-started['started_monotonic_ns']<240*NS)
             request={k:receipt[k] for k in FIELDS['request']}
@@ -928,7 +1058,7 @@ def verify(scratch_dir):
         sha=digest(read_bytes(op/'manifest.json'))
         require(read_record(op/'terminal.json')==terminal('COMPLETED',sha,derived['summary'],schema=schema))
         require(read_record(root/'index-op-000001.json')==record('index',operation='op-000001',terminal_sha256=digest(read_bytes(op/'terminal.json'))))
-        result.update(status=V2_VERIFIED if research_v2 else 'VERIFIED',
+        result.update(status=V2_PRIORITY_VERIFIED if priority else V2_VERIFIED if research_v2 else 'VERIFIED',
                       error_codes=[],manifest_sha256=sha,verified_operation_count=1)
     except Exception:
         pass
@@ -945,14 +1075,17 @@ def main(argv=None):
         parser=Parser(description=__doc__)
         parser.add_argument('command',choices=['run','verify'])
         parser.add_argument('--scratch-dir',required=True)
-        parser.add_argument('--research-v2',action='store_true')
+        profile=parser.add_mutually_exclusive_group()
+        profile.add_argument('--research-v2',action='store_true')
+        profile.add_argument('--research-v2-priority',action='store_true')
         args=parser.parse_args(argv)
-        require(not args.research_v2 or args.command=='run')
-        result=run(args.scratch_dir,research_v2=args.research_v2) if args.command=='run' else verify(args.scratch_dir)
+        require(args.command=='run' or not (args.research_v2 or args.research_v2_priority))
+        result=run(args.scratch_dir,research_v2=args.research_v2,
+                   research_v2_priority=args.research_v2_priority) if args.command=='run' else verify(args.scratch_dir)
     except Exception:
         result=terminal()
     print(canonical(result).decode('utf-8'))
-    return 0 if result['status'] in ('COMPLETED','VERIFIED',V2_VERIFIED) else 1
+    return 0 if result['status'] in ('COMPLETED','VERIFIED',V2_VERIFIED,V2_PRIORITY_VERIFIED) else 1
 
 
 if __name__=='__main__':
