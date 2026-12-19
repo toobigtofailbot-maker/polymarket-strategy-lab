@@ -1,0 +1,491 @@
+{
+  "schema_id": "polymarket-work-package-spec",
+  "schema_version": "1.0.0",
+  "identity": {
+    "wp_id": "S10-CAP-INTEGRATED-RESEARCH-QUAL-01",
+    "title": "W15–W18 — Integrated research and qualification readiness + development workflow acceleration",
+    "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
+    "package_class": "INTEGRATED_RESEARCH_QUALIFICATION_READINESS",
+    "package_size_class": "L",
+    "risk_level": 3,
+    "base_branch": "main",
+    "suggested_branch": "claude/s10-cap-integrated-research-qual-01",
+    "required_predecessor": {
+      "pr_number": 294,
+      "head_sha": "2a381a7a1995edd1e04101b3f69d724d043593e7",
+      "merge_sha": "bd360436ca00937f6d4c2b7359a194633d56cb55"
+    },
+    "objective": "One bundled offline implementation of durable streamlined workflow, native nine-role research campaign, 36-capability integration accounting, discovery-to-advisory and qualification readiness, independently verifiable handoff. No actual provider, credential, market, strategy, execution, paper or live authority.",
+    "capital_at_risk_usd": 0,
+    "xl_explicit_authorization": false,
+    "xl_authorization_basis": null
+  },
+  "scope": {
+    "required_changed_files": [
+      "docs/ai/codex/README.md",
+      "docs/ai/codex/PR_EVIDENCE_REPORTING_DISCIPLINE.md",
+      "docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md",
+      "tools/git/pr_evidence_consistency_guard.py",
+      "tools/git/posted_pr_evidence_verifier.py",
+      "tests/tools/git/test_integrated_delivery_reporting.py",
+      "src/data_layer/analytical_research/integrated_research_campaign.py",
+      "tools/alpha/run_integrated_research_campaign.py",
+      "tests/data_layer/analytical_research/test_integrated_research_campaign.py",
+      "tests/tools/alpha/test_integrated_research_campaign.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_delegated_specialists.py",
+      "docs/integrated_research_qualification_contract.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/deferred_items_log.md",
+      "docs/status_entries/S10-CAP-INTEGRATED-RESEARCH-QUAL-01.md",
+      "docs/wp_specs/S10-CAP-INTEGRATED-RESEARCH-QUAL-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-INTEGRATED-RESEARCH-QUAL-01/wp_spec.json"
+    ],
+    "allowed_changed_files": [
+      "docs/ai/codex/README.md",
+      "docs/ai/codex/PR_EVIDENCE_REPORTING_DISCIPLINE.md",
+      "docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md",
+      "tools/git/pr_evidence_consistency_guard.py",
+      "tools/git/posted_pr_evidence_verifier.py",
+      "tests/tools/git/test_integrated_delivery_reporting.py",
+      "src/data_layer/analytical_research/integrated_research_campaign.py",
+      "tools/alpha/run_integrated_research_campaign.py",
+      "tests/data_layer/analytical_research/test_integrated_research_campaign.py",
+      "tests/tools/alpha/test_integrated_research_campaign.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_delegated_specialists.py",
+      "docs/integrated_research_qualification_contract.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/deferred_items_log.md",
+      "docs/status_entries/S10-CAP-INTEGRATED-RESEARCH-QUAL-01.md",
+      "docs/wp_specs/S10-CAP-INTEGRATED-RESEARCH-QUAL-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-INTEGRATED-RESEARCH-QUAL-01/wp_spec.json"
+    ],
+    "forbidden_prefixes": [
+      ".github/",
+      "config/",
+      "credentials/",
+      "secrets/",
+      "local_data/",
+      "agent_memory/",
+      "agent_runtime/",
+      "tools/hermes/",
+      "tools/deployment/",
+      "src/execution_gateway/",
+      "src/risk_engine/",
+      "src/strategy_lifecycle/",
+      "src/exploratory_gate_c/",
+      "src/paper_trading/",
+      "src/execution_feasibility/",
+      "docs/roadmaps/"
+    ],
+    "max_changed_files": 18,
+    "exact_scope_required": true,
+    "historical_compatibility_edits": [],
+    "rollback_surface": "Revert exact authorized changed paths. Preserve all historical releases, native registries, credential journals, evidence, owner authority and PR268; no operational change to undo.",
+    "mode_boundaries": [
+      {
+        "boundary": "workflow_governance",
+        "crossed": true
+      },
+      {
+        "boundary": "local_offline_tooling",
+        "crossed": true
+      },
+      {
+        "boundary": "canonical_evidence_policy",
+        "crossed": true
+      },
+      {
+        "boundary": "docs",
+        "crossed": true
+      },
+      {
+        "boundary": "tests",
+        "crossed": true
+      },
+      {
+        "boundary": "source_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "workflow_files",
+        "crossed": false
+      },
+      {
+        "boundary": "dependencies",
+        "crossed": false
+      },
+      {
+        "boundary": "network",
+        "crossed": false
+      },
+      {
+        "boundary": "credentials",
+        "crossed": false
+      },
+      {
+        "boundary": "scheduler",
+        "crossed": false
+      },
+      {
+        "boundary": "hermes_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "strategy",
+        "crossed": false
+      },
+      {
+        "boundary": "paper",
+        "crossed": false
+      },
+      {
+        "boundary": "execution",
+        "crossed": false
+      },
+      {
+        "boundary": "live",
+        "crossed": false
+      }
+    ]
+  },
+  "authority": {
+    "workflow_governance": true,
+    "local_offline_tooling": true,
+    "canonical_evidence_policy": true,
+    "docs": true,
+    "tests": true,
+    "source_runtime": true,
+    "workflow_files": false,
+    "dependencies": false,
+    "network": false,
+    "credentials": false,
+    "scheduler": false,
+    "hermes_runtime": true,
+    "strategy": false,
+    "paper": false,
+    "execution": false,
+    "live": false
+  },
+  "api_matrix": {
+    "applicable": true,
+    "reason": "Additive offline composition and truthful reporting; no protected effect change.",
+    "items": [
+      {
+        "surface": "Native research and qualification composition",
+        "before": "Native producers and consumers exist but W12 lacked linked full-system evidence and genuine real specialist witness.",
+        "after": "Finite offline campaign composes native discovery, research, verified specialist intake, diagnostic qualification, learning and read-side evidence; refusal/unknown states remain explicit.",
+        "change_authorized": true,
+        "compatibility_requirement": "Unchanged native protected boundaries and existing public APIs, receipt schemas and historical releases; no new external effects.",
+        "authority": "OFFLINE_RUNTIME_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "PR reporting and workflow",
+        "before": "Required optional-comment workaround and fixed no-runtime-network statement conflict with current governance.",
+        "after": "Body-primary verifier with exact-head checks, optional comments when not explicitly required, truthful distinction between workflow use, actual effects and conditional product behavior; one ZIP.",
+        "change_authorized": true,
+        "compatibility_requirement": "Historical valid evidence and explicitly required legacy comment modes remain supported; no weaker actual evidence or readiness gate.",
+        "authority": "WORKFLOW_GOVERNANCE_ONLY"
+      }
+    ]
+  },
+  "semantic_fields": {
+    "applicable": true,
+    "reason": "Exact normative acceptance rows.",
+    "items": [
+      {
+        "path": "requirements.r001",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Persist the permanent startup, CC autonomy, one-ZIP return, truthful network reporting and consolidated validation rules in mandatory repo guidance. Exercise actual guard and posted verifier, not text-only assertions: valid live-head/body with zero comments passes when no explicit legacy comment requirement; present contradictory current evidence, wrong head, missing required body or falsely reported network/authority fails. Preserve historical valid evidence and explicit legacy modes. Check both truthful offline/dormant-path and authorized-runtime wording without suggesting real execution occurred.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Persist the permanent startup, CC autonomy, one-ZIP return, truthful network reporting and consolidated validation rules in mandatory repo guidance. Exercise actual guard and posted verifier, not text-only assertions: valid live-head/body with zero comments passes when no explicit legacy comment requirement; present contradictory current evidence, wrong head, missing required body or falsely reported network/authority fails. Preserve historical valid evidence and explicit legacy modes. Check both truthful offline/dormant-path and authorized-runtime wording without suggesting real execution occurred.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete evidence; no external effects or unsupported acceptance.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r002",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Execute native PIT universe build, comparison, pre-allocation triage, queue allocation, discovery registry append and cold load using rights-cleared frozen local data. Carry exact market/version/rules/cutoff and candidate/family identities through actual native source grounding and Alpha advisory consumption. Preserve complete universe denominator and eligible, selected, deferred, stale and refused outcomes. Exercise positive and refused cases, changed market/version, future data and missing rights; no network or fresh discovery.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Execute native PIT universe build, comparison, pre-allocation triage, queue allocation, discovery registry append and cold load using rights-cleared frozen local data. Carry exact market/version/rules/cutoff and candidate/family identities through actual native source grounding and Alpha advisory consumption. Preserve complete universe denominator and eligible, selected, deferred, stale and refused outcomes. Exercise positive and refused cases, changed market/version, future data and missing rights; no network or fresh discovery.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete evidence; no external effects or unsupported acceptance.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r003",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Run a finite native multi-role campaign using actual existing B1-A/B2/B3/B4 and learning/improvement producers/consumers as applicable. Nine role slots, conditional routing, useful distinct outputs and real native calls, independent role-specific context, no peer answer or future outcome before commitment. Use actual pinned A3/A4 delegated SDK-mock path for the offline positive; prove two child identities and exact native consumer binding. Separate verified real-provider evidence intake from synthetic lane; no invented model outputs or duplicated role counts. Demonstrate independent first-pass and deterministic handoffs, failures and honest skipped roles.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Run a finite native multi-role campaign using actual existing B1-A/B2/B3/B4 and learning/improvement producers/consumers as applicable. Nine role slots, conditional routing, useful distinct outputs and real native calls, independent role-specific context, no peer answer or future outcome before commitment. Use actual pinned A3/A4 delegated SDK-mock path for the offline positive; prove two child identities and exact native consumer binding. Separate verified real-provider evidence intake from synthetic lane; no invented model outputs or duplicated role counts. Demonstrate independent first-pass and deterministic handoffs, failures and honest skipped roles.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete evidence; no external effects or unsupported acceptance.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r004",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Use actual W14B verify-real/verify mock operator seams for admissible release-bound advisory receipt/registry linkage; show exact source/market/question/candidate lineage into a meaningful native downstream research consumer, not merely a copied receipt. Use synthetic credential and in-memory transport in approved Linux profile only, prove no real effect and no promotion. Actual provider receipt absent or nonmatching release, altered proof, unknown grade or absent independent acceptance remains blocked or advisory-only; retain W01/W13/W14B and original-release compatibility. No new custody or live request path.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Use actual W14B verify-real/verify mock operator seams for admissible release-bound advisory receipt/registry linkage; show exact source/market/question/candidate lineage into a meaningful native downstream research consumer, not merely a copied receipt. Use synthetic credential and in-memory transport in approved Linux profile only, prove no real effect and no promotion. Actual provider receipt absent or nonmatching release, altered proof, unknown grade or absent independent acceptance remains blocked or advisory-only; retain W01/W13/W14B and original-release compatibility. No new custody or live request path.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete evidence; no external effects or unsupported acceptance.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r005",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Bind discovered and researched candidate to actual native WP170 experiment/split and point-in-time forecast lineage; reuse native WP172 after-cost feasibility/replay and WP173 diagnostic fixture or refusal, then existing non-executable autonomous opportunity preview if native prerequisites permit. Run actual native calls on isolated fixtures; record exact lineage, cohort denominator, fees, spread, slippage, depth, missing-book continuity, capacity and unknown costs, not invented returns. Valid synthetic chain and adverse cases including leakage, insufficient sample, stale/unknown data, negative edge or absent qualification evidence remain non-live. Prove no risk/OMS/order/permit/capital effects.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Bind discovered and researched candidate to actual native WP170 experiment/split and point-in-time forecast lineage; reuse native WP172 after-cost feasibility/replay and WP173 diagnostic fixture or refusal, then existing non-executable autonomous opportunity preview if native prerequisites permit. Run actual native calls on isolated fixtures; record exact lineage, cohort denominator, fees, spread, slippage, depth, missing-book continuity, capacity and unknown costs, not invented returns. Valid synthetic chain and adverse cases including leakage, insufficient sample, stale/unknown data, negative edge or absent qualification evidence remain non-live. Prove no risk/OMS/order/permit/capital effects.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete evidence; no external effects or unsupported acceptance.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r006",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Execute at least two finite distinct native cycles on frozen inputs, with actual A8 learning/routing and A9 proposal/intake linked to exact prior evidence. Reuse native recovery, no retry of ambiguous effects, protect old evidence. Show a predeclared challenger, baseline, held-out variants, rollback or no-change and cost/latency/quality denominators; no forced improvement or self-adoption. Include no new samples on replay, failure/refusal, and actual native Control Center read-only evidence for recorded roles/learning/recovery without recounting overlays.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Execute at least two finite distinct native cycles on frozen inputs, with actual A8 learning/routing and A9 proposal/intake linked to exact prior evidence. Reuse native recovery, no retry of ambiguous effects, protect old evidence. Show a predeclared challenger, baseline, held-out variants, rollback or no-change and cost/latency/quality denominators; no forced improvement or self-adoption. Include no new samples on replay, failure/refusal, and actual native Control Center read-only evidence for recorded roles/learning/recovery without recounting overlays.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete evidence; no external effects or unsupported acceptance.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r007",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Read immutable original 36-ID register and W12 baseline; account individually for every original capability, actual callable/port/concept, native producer and downstream consumer, rights/pin/status and evidence grade. Recompute from observations, not caller claims. No missing/duplicate IDs or inflated executed/accepted status. Connect every feasible high-value in-scope gap and propose exact owner decision for blocked/low-value rows; retain separate W07 rights, Lane B and PR268. Do not claim full acceptance with mandatory gaps.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Read immutable original 36-ID register and W12 baseline; account individually for every original capability, actual callable/port/concept, native producer and downstream consumer, rights/pin/status and evidence grade. Recompute from observations, not caller claims. No missing/duplicate IDs or inflated executed/accepted status. Connect every feasible high-value in-scope gap and propose exact owner decision for blocked/low-value rows; retain separate W07 rights, Lane B and PR268. Do not claim full acceptance with mandatory gaps.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete evidence; no external effects or unsupported acceptance.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r008",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Exercise bounded run and read-only cold verify from exact local evidence, including complete file/directory witness, source and stage lineage, altered/foreign/missing artifacts and replay/refusal. No network, credentials, provider spending, production writes, strategy promotion, paper or live orders. Produce honest readiness/gate ledger and independently usable one-ZIP evidence with stable identifiers. Missing native edge, material blocker or real acceptance must remain explicit. Demonstrate source-only ordinary testing and pinned Linux positives separately; CC cannot self-certify.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Exercise bounded run and read-only cold verify from exact local evidence, including complete file/directory witness, source and stage lineage, altered/foreign/missing artifacts and replay/refusal. No network, credentials, provider spending, production writes, strategy promotion, paper or live orders. Produce honest readiness/gate ledger and independently usable one-ZIP evidence with stable identifiers. Missing native edge, material blocker or real acceptance must remain explicit. Demonstrate source-only ordinary testing and pinned Linux positives separately; CC cannot self-certify.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete evidence; no external effects or unsupported acceptance.",
+        "derivation_rule_id": null
+      }
+    ]
+  },
+  "identity_derivations": {
+    "applicable": false,
+    "reason": "Reuse existing native hashes and receipt identities; no separate canonical store or new spec hash algorithm.",
+    "items": []
+  },
+  "state_transitions": {
+    "applicable": true,
+    "reason": "Native RUNTIME authorization chain; separately gated operations remain outside it.",
+    "items": [
+      {
+        "from_state": "LOCAL_DRAFT",
+        "to_state": "DRAFTABILITY_PASS",
+        "condition": "Exact native scope, prompt/spec and readiness checks pass on the verified predecessor; bounded RUNTIME freeze under existing authority.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "DRAFTABILITY_PASS",
+        "to_state": "AUTHORIZED",
+        "condition": "Karl authorized bundled ordinary software implementation and permanent instructions; actual operational or protected expansion not authorized.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "AUTHORIZED",
+        "to_state": "IMPLEMENTED_LOCAL",
+        "condition": "All eight acceptance requirements and required native final validation pass on the exact final candidate, with all limitations recorded.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      }
+    ]
+  },
+  "failure_precedence": {
+    "applicable": true,
+    "reason": "Unchanged native spec guard diagnostic order.",
+    "items": [
+      {
+        "condition_id": "file_unreadable",
+        "category": "FILE_READ_ERROR",
+        "priority": 10
+      },
+      {
+        "condition_id": "json_invalid",
+        "category": "JSON_PARSE_INVALID",
+        "priority": 20
+      },
+      {
+        "condition_id": "schema_unsupported",
+        "category": "SCHEMA_UNSUPPORTED",
+        "priority": 30
+      },
+      {
+        "condition_id": "unknown_field",
+        "category": "UNKNOWN_FIELD",
+        "priority": 40
+      },
+      {
+        "condition_id": "field_missing",
+        "category": "FIELD_MISSING",
+        "priority": 50
+      },
+      {
+        "condition_id": "field_type_invalid",
+        "category": "FIELD_TYPE_INVALID",
+        "priority": 60
+      },
+      {
+        "condition_id": "field_value_invalid",
+        "category": "FIELD_VALUE_INVALID",
+        "priority": 70
+      },
+      {
+        "condition_id": "certificate_hash_mismatch",
+        "category": "CERTIFICATE_HASH_MISMATCH",
+        "priority": 80
+      },
+      {
+        "condition_id": "draftability_incomplete",
+        "category": "DRAFTABILITY_INCOMPLETE",
+        "priority": 90
+      },
+      {
+        "condition_id": "scope_policy_invalid",
+        "category": "SCOPE_POLICY_INVALID",
+        "priority": 100
+      },
+      {
+        "condition_id": "authority_contradiction",
+        "category": "AUTHORITY_CONTRADICTION",
+        "priority": 110
+      },
+      {
+        "condition_id": "semantic_contradiction",
+        "category": "SEMANTIC_CONTRADICTION",
+        "priority": 120
+      },
+      {
+        "condition_id": "identity_derivation_invalid",
+        "category": "IDENTITY_DERIVATION_INVALID",
+        "priority": 130
+      },
+      {
+        "condition_id": "failure_precedence_invalid",
+        "category": "FAILURE_PRECEDENCE_INVALID",
+        "priority": 140
+      },
+      {
+        "condition_id": "example_truth_invalid",
+        "category": "EXAMPLE_TRUTH_INVALID",
+        "priority": 150
+      }
+    ]
+  },
+  "examples": {
+    "applicable": false,
+    "reason": "Actual native positive and adversarial tests, not illustrative fabricated receipts.",
+    "items": []
+  },
+  "evidence_plan": {
+    "applicable": true,
+    "reason": "Eight requirement nodes plus native adjacent, full offline Linux and final exact-head hosted/posted gates.",
+    "items": [
+      {
+        "requirement_id": "R001",
+        "source": "pytest",
+        "test": "test_integrated_delivery_governance",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/git/test_integrated_delivery_reporting.py::test_integrated_delivery_governance",
+        "expected_result": "Persist the permanent startup, CC autonomy, one-ZIP return, truthful network reporting and consolidated validation rules in mandatory repo guidance. Exercise actual guard and posted verifier, not text-only assertions: valid live-head/body with zero comments passes when no explicit legacy comment requirement; present contradictory current evidence, wrong head, missing required body or falsely reported network/authority fails. Preserve historical valid evidence and explicit legacy modes. Check both truthful offline/dormant-path and authorized-runtime wording without suggesting real execution occurred."
+      },
+      {
+        "requirement_id": "R002",
+        "source": "pytest",
+        "test": "test_integrated_discovery_native_chain",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_integrated_research_campaign.py::test_integrated_discovery_native_chain",
+        "expected_result": "Execute native PIT universe build, comparison, pre-allocation triage, queue allocation, discovery registry append and cold load using rights-cleared frozen local data. Carry exact market/version/rules/cutoff and candidate/family identities through actual native source grounding and Alpha advisory consumption. Preserve complete universe denominator and eligible, selected, deferred, stale and refused outcomes. Exercise positive and refused cases, changed market/version, future data and missing rights; no network or fresh discovery."
+      },
+      {
+        "requirement_id": "R003",
+        "source": "pytest",
+        "test": "test_integrated_nine_roles_and_independence",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_integrated_research_campaign.py::test_integrated_nine_roles_and_independence",
+        "expected_result": "Run a finite native multi-role campaign using actual existing B1-A/B2/B3/B4 and learning/improvement producers/consumers as applicable. Nine role slots, conditional routing, useful distinct outputs and real native calls, independent role-specific context, no peer answer or future outcome before commitment. Use actual pinned A3/A4 delegated SDK-mock path for the offline positive; prove two child identities and exact native consumer binding. Separate verified real-provider evidence intake from synthetic lane; no invented model outputs or duplicated role counts. Demonstrate independent first-pass and deterministic handoffs, failures and honest skipped roles."
+      },
+      {
+        "requirement_id": "R004",
+        "source": "pytest",
+        "test": "test_integrated_provider_receipt_handoff",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_integrated_research_campaign.py::test_integrated_provider_receipt_handoff",
+        "expected_result": "Use actual W14B verify-real/verify mock operator seams for admissible release-bound advisory receipt/registry linkage; show exact source/market/question/candidate lineage into a meaningful native downstream research consumer, not merely a copied receipt. Use synthetic credential and in-memory transport in approved Linux profile only, prove no real effect and no promotion. Actual provider receipt absent or nonmatching release, altered proof, unknown grade or absent independent acceptance remains blocked or advisory-only; retain W01/W13/W14B and original-release compatibility. No new custody or live request path."
+      },
+      {
+        "requirement_id": "R005",
+        "source": "pytest",
+        "test": "test_integrated_qualification_native_chain",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_integrated_research_campaign.py::test_integrated_qualification_native_chain",
+        "expected_result": "Bind discovered and researched candidate to actual native WP170 experiment/split and point-in-time forecast lineage; reuse native WP172 after-cost feasibility/replay and WP173 diagnostic fixture or refusal, then existing non-executable autonomous opportunity preview if native prerequisites permit. Run actual native calls on isolated fixtures; record exact lineage, cohort denominator, fees, spread, slippage, depth, missing-book continuity, capacity and unknown costs, not invented returns. Valid synthetic chain and adverse cases including leakage, insufficient sample, stale/unknown data, negative edge or absent qualification evidence remain non-live. Prove no risk/OMS/order/permit/capital effects."
+      },
+      {
+        "requirement_id": "R006",
+        "source": "pytest",
+        "test": "test_integrated_learning_and_recovery",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_integrated_research_campaign.py::test_integrated_learning_and_recovery",
+        "expected_result": "Execute at least two finite distinct native cycles on frozen inputs, with actual A8 learning/routing and A9 proposal/intake linked to exact prior evidence. Reuse native recovery, no retry of ambiguous effects, protect old evidence. Show a predeclared challenger, baseline, held-out variants, rollback or no-change and cost/latency/quality denominators; no forced improvement or self-adoption. Include no new samples on replay, failure/refusal, and actual native Control Center read-only evidence for recorded roles/learning/recovery without recounting overlays."
+      },
+      {
+        "requirement_id": "R007",
+        "source": "pytest",
+        "test": "test_integrated_all_36_dispositions",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/data_layer/analytical_research/test_integrated_research_campaign.py::test_integrated_all_36_dispositions",
+        "expected_result": "Read immutable original 36-ID register and W12 baseline; account individually for every original capability, actual callable/port/concept, native producer and downstream consumer, rights/pin/status and evidence grade. Recompute from observations, not caller claims. No missing/duplicate IDs or inflated executed/accepted status. Connect every feasible high-value in-scope gap and propose exact owner decision for blocked/low-value rows; retain separate W07 rights, Lane B and PR268. Do not claim full acceptance with mandatory gaps."
+      },
+      {
+        "requirement_id": "R008",
+        "source": "pytest",
+        "test": "test_integrated_portable_readiness_and_authority",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_integrated_research_campaign.py::test_integrated_portable_readiness_and_authority",
+        "expected_result": "Exercise bounded run and read-only cold verify from exact local evidence, including complete file/directory witness, source and stage lineage, altered/foreign/missing artifacts and replay/refusal. No network, credentials, provider spending, production writes, strategy promotion, paper or live orders. Produce honest readiness/gate ledger and independently usable one-ZIP evidence with stable identifiers. Missing native edge, material blocker or real acceptance must remain explicit. Demonstrate source-only ordinary testing and pinned Linux positives separately; CC cannot self-certify."
+      }
+    ]
+  },
+  "successor_boundary": {
+    "next_wp": "S10-CAP-INTEGRATED-LIVE-OPS-01",
+    "next_title": "Package B W19–W21 — gated live operations infrastructure; actual real acceptance, discovery and prospective qualification remain separately authorized",
+    "separately_gated": true,
+    "feature_validator_moved_to": "S10-CAP-INTEGRATED-RESEARCH-QUAL-01",
+    "forbidden_in_this_wp": [
+      "No actual credentials, host activation, provider or product API calls, fresh Alpha discovery, spending or prospective qualification.",
+      "No strategy admission, actual paper or live operation, execution/risk/OMS changes, capital exposure, scheduler/daemon/deployment, external dependencies, or authority expansion.",
+      "No self-acceptance, merge, silent disposition of 36 commitments or takeover of PR268/Lane B."
+    ]
+  }
+}

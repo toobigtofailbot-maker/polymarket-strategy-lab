@@ -14,6 +14,52 @@ The AI coding agent must apply guidance in this order:
 
 Repo-side guidance is default discipline. It is not permission to broaden scope.
 
+## Permanent Skill-First Startup Step (W14A, S10-ADAPTIVE-WORKFLOW-EVALUATION-01)
+
+After the mandatory startup reads and skill discovery, for every WP and every follow-up, however small:
+
+1. First actual skill: **Ponytail LITE** (if unavailable, record that and apply LITE manually first).
+2. Immediately after: **Spec Kit** at the audited pin `902ee5facce8791560e8e5a5eafbe9dee37cd2ea` (1.4.9.dev0), installed
+   once in an isolated developer environment outside the repository, then reused. Run its plan, tasks and analyze
+   steps on an external scratch projection of the native frozen WP (`specify init --here --non-interactive
+   --integration claude` in an empty external folder; no `--extension`, `--preset` or trust flag; no product init, git,
+   branch, hook or constitution). A small follow-up leans the affected steps only; mandatory obligations stay whole.
+   If Spec Kit cannot run, record the concrete blocker and the manual mapping; never claim an invocation.
+3. Then every applicable mandatory skill in its phase, each ledgered.
+
+The native frozen `wp_prompt.txt` / `wp_spec.json`, native readiness and posted evidence remain the only authority; a
+Spec Kit projection that differs from them is refused (`tools/alpha/evaluate_adaptive_workflow.py projection`).
+TokenEconomizer stays disabled (`TE_DISABLE=1`) unless a named mechanism is independently accepted; no optimization
+may trim startup, skills, reasoned checks, guard or receipt evidence, or required tests.
+
+## Permanent Delivery Policy (S10-CAP-INTEGRATED-RESEARCH-QUAL-01)
+
+Binding on every later WP and follow-up. The skill-first step above stays first.
+
+1. **Bundle.** Put related, dependency-ready work in one coherent package: one branch, one PR, one combined final
+   validation. Independent workstreams may run in parallel locally. No separate administration or planning WP unless it is
+   genuinely necessary. The prefreeze exact scope, readiness gate and safety gates stay.
+2. **Agent autonomy.** Choose the smallest sound implementation, fix related in-scope defects, refactor and test without
+   asking. `FAST` and `RUNTIME` corrections use the bounded path in the state machine. Escalate only a genuine blocker, a
+   material scope or protected change, an owner decision on operations or capital, or independent acceptance. Stop at
+   independent review; only the owner merges.
+3. **Skills.** Account individually for every project skill and installed extra, and apply every applicable one. This is
+   not a quota, and no second specification authority competes with the native frozen pair.
+4. **Context budget.** Read the exact relevant sources and summarize logs. Targeted effect-boundary tests and adjacent
+   variants run while editing; the consolidated full suite, security checks, pinned positives, readiness `--check-diff`
+   and exact-head CI run once per stable head. No repeated full suite on an unstable candidate, no duplicated narrative,
+   no artificial proof counts. Report evidence, not ceremony.
+5. **Exactly one return ZIP**, `SIDE27_[WP_ID]_CC_RETURN.zip` (suffix `F01`, `F02` and so on for follow-ups), with:
+   `00_REPORT_BACK.md`, `01_SPECIFICATION/`, `02_IMPLEMENTATION/`, `03_VALIDATION/`, `04_REVIEW/`, `05_RUNTIME_EVIDENCE/` if
+   applicable, `MANIFEST.sha256` (every file except itself) and `DIRECTORIES.txt` (every file and directory, empty ones
+   included). One flat archive: no nested duplicate and no separate report, evidence or checksum attachment. Verify a
+   clean extraction against both lists. Chat carries the PR link, exact head, verdict, concise blocker and outer SHA-256.
+   No secret, bearer, hidden rubric, private operator record, unredacted provider payload or private path. The PR body
+   and the stable status fragment stay canonical; the ZIP complements them.
+6. **Truthful network wording.** Use the legacy sentence only when the WP adds no network-capable code. Otherwise use the
+   structured declaration in `PR_EVIDENCE_REPORTING_DISCIPLINE.md` Rule 3.
+7. **Final comments are optional.** No rule, tool or checklist may require one after WP91.
+
 ## Operating Modes
 
 ### Ask Mode
@@ -22,7 +68,7 @@ Use Ask Mode for planning, triage, and recommendations. Inspect repo truth befor
 
 ### Code Mode
 
-Use Code Mode for one locked work package on one branch. Confirm preflight gates, keep the changed-file set narrow, run required validation, publish one PR, and post the required final report comment.
+Use Code Mode for one locked work package on one branch. Confirm preflight gates, keep the changed-file set narrow, run required validation, publish one PR, and keep its body as the canonical report (a final comment is optional).
 
 ### Review Mode
 

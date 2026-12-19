@@ -1304,7 +1304,7 @@ def test_strat_legacy_default_and_all_horizons_unchanged(tmp_path):
     assert json.loads((root / 'config.json').read_bytes()) == dict(N.CONFIG, window_s=0)
     assert 'tag_id' not in calls[0] and N.verify(root)['status'] == 'VERIFIED'
     # Opt-in conflicts and invalid horizons refuse before any write or dispatch.
-    for days, extra in [(3, dict(all_horizons=True)), (0, {}), (31, {}), (True, {}), ('3', {}), (3.0, {}), (-1, {})]:
+    for days, extra in [(3, dict(all_horizons=True)), (3, dict(research_v2=True)), (0, {}), (31, {}), (True, {}), ('3', {}), (3.0, {}), (-1, {})]:
         target = tmp_path / ('refused-' + str(len(list(tmp_path.iterdir()))))
         result = N.run(target, transport=lambda *a: pytest.fail('dispatch'), horizon_days=days, **extra)
         assert result['status'] == 'BLOCKED' and not target.exists()
@@ -1544,3 +1544,199 @@ def test_strat_report_schema_and_source_confidence(tmp_path):
     contract = (Path(__file__).parents[3] / 'docs/near_term_market_screener_contract.md').read_text()
     for text in [V3, '--horizon-days', 'tag_id=84', '100328', 'lane_tag_ids', 'RESEARCH_ONLY', 'not row-level']:
         assert text in contract
+
+
+V2_NOW = N.V2_FEE_FROM + 600 * N.NS
+
+
+def v2_market(mid=1, **changes):
+    m = market(mid, category='Sports')
+    m.update(version='v2', positionIds=[str(1000 + mid*2), str(1001 + mid*2)],
+             outcomes='["Yes","No"]', endDate=text_time(V2_NOW+60*N.NS),
+             feeSchedule={'rate':'0.05','exponent':1,'takerOnly':True,'rebateRate':'0'})
+    m.update(changes)
+    return m
+
+
+def v2_book(m, position, **changes):
+    b = book(m, position)
+    b.update(version='v2', timestamp=str(V2_NOW//10**6))
+    b.update(changes)
+    return b
+
+
+def v2_execute(tmp_path, pages, *, change_book=None, response=None, clock=V2_NOW, monotonic=None):
+    calls = []
+    by_position = {t:m for page in pages if isinstance(page,list) for m in page
+                   if isinstance(m,dict) and isinstance(m.get('positionIds'),list)
+                   for t in m['positionIds'] if isinstance(t,str)}
+
+    def transport(url, timeout, maximum):
+        calls.append(url)
+        assert 0 < timeout <= 15 and maximum == 2*1024*1024
+        if response is not None:
+            override = response(url, len(calls))
+            if override is not None:
+                return override
+        if '/markets?' in url:
+            i = int(url.split('offset=')[1])//100
+            value = pages[i] if i < len(pages) else []
+        else:
+            position = url.split('token_id=')[1]
+            value = v2_book(by_position[position],position)
+            if change_book:
+                value = change_book(value)
+        return 'HTTP_2XX', value if isinstance(value,bytes) else json.dumps(value).encode()
+
+    root = tmp_path / ('v2-' + str(len(list(tmp_path.iterdir()))))
+    options = {} if monotonic is None else {'monotonic': monotonic}
+    result = N.run(root,transport=transport,clock_ns=lambda:clock,research_v2=True,**options)
+    assert result['status']=='COMPLETED'
+    manifest=json.loads((root/'op-000001/manifest.json').read_bytes())
+    assert N.verify(root)['status']==N.V2_VERIFIED
+    return root, manifest, calls
+
+
+def test_v2_research_identity_and_selection(tmp_path):
+    good = v2_market(1, outcomes='["No","Yes"]')
+    bad = [
+        v2_market(2, positionIds=None),
+        v2_market(3, positionIds=['100','100']),
+        v2_market(4, positionIds=['01','2']),
+        v2_market(5, outcomes='["Yes","Yes"]'),
+        v2_market(6, outcomes='["Team A","Team B"]'),
+        v2_market(7, version='v1'),
+        v2_market(8, version=None),
+        v2_market(9, negRisk=True),
+        v2_market(10, active=False),
+        v2_market(11, conditionId='bad'),
+        v2_market(12, positionIds=['777','778']),
+        v2_market(13, positionIds=['778','779']),
+        v2_market(14, conditionId=v2_market(15)['conditionId']),
+        v2_market(15),
+    ]
+    conflict = v2_market(16)
+    bad.extend([conflict, dict(conflict,positionIds=list(reversed(conflict['positionIds'])))])
+    root,m,calls=v2_execute(tmp_path,[[*bad,good]])
+    assert len(calls)==3
+    assert [u.split('token_id=')[-1] for u in calls[1:]]==good['positionIds']
+    assert [t['outcome'] for t in m['tokens']]==['No','Yes']
+    assert [t['position_id'] for t in m['tokens']]==good['positionIds']
+    assert all(t['condition_id']==good['conditionId'] for t in m['tokens'])
+    assert m['schema_version']==N.V2_SCHEMA
+    assert m['coverage']['selection_counts']=={'INELIGIBLE':15,N.V2_SELECTED:1,N.V2_UNACQUIRED:0}
+    assert m['coverage']['raw_rows']==17 and m['coverage']['conflicting_ids']==1
+    assert m['summary']['selected_market_count']==1
+    assert not set(good['positionIds']) & set(json.loads(good['clobTokenIds']))
+    assert N.verify(root)['schema_version']==N.V2_SCHEMA
+
+
+@pytest.mark.parametrize('mutation', [
+    {'asset_id':'999'}, {'market':'0x'+'0'*64}, {'version':'v1'}, {'version':None},
+    {'neg_risk':True}, {'timestamp':str(V2_NOW//10**6+1)},
+    {'timestamp':str(V2_NOW//10**6-30001)}, {'tick_size':'0.001'},
+    {'min_order_size':'0'}, {'bids':[{'price':'0.6','size':'100'}]},
+    {'asks':[{'price':'0.50','size':'bad'}]}, {'bids':[{'price':'0.49','size':'-1'}]},
+    {'asks':[{'price':'0.50','size':'1'},{'price':'0.50','size':'2'}]},
+])
+def test_v2_research_books_and_mechanics(tmp_path, mutation):
+    good=v2_market()
+    # Known Gamma and book minimums use different units; never compare them as equal.
+    _,m,calls=v2_execute(tmp_path,[[good]])
+    assert len(calls)==3
+    for row in m['tokens']:
+        assert row['state']=='V2_L2_RESEARCH_ONLY' and row['dimension_codes']['identity']=='PASS'
+        assert (row['best_bid'],row['best_ask'],row['spread'])==('0.49','0.5','0.01')
+        assert row['bid_depth_shares']==row['ask_depth_shares']=='100'
+        assert row['gamma_min_notional_usdc']=='1' and row['book_min_shares']=='5'
+        assert row['dimension_codes']['sdk_grid']==row['dimension_codes']['minimum']=='UNKNOWN'
+    assert m['summary']['possible_count']==0
+    _,bad,calls=v2_execute(tmp_path,[[good]],change_book=lambda b:dict(b,**mutation))
+    assert len(calls)==2 and bad['acquisition_stop_reason']=='V2_BOOK_INVALID'
+    assert bad['tokens'][0]['state']==UNKNOWN and bad['tokens'][0]['best_ask'] is None
+    assert bad['tokens'][1]['first_reason']=='BOOK_NOT_ACQUIRED'
+
+
+@pytest.mark.parametrize('change', [
+    {'feeSchedule':None}, {'feesEnabled':False},
+    {'category':'Weather'}, {'category':'unverified-category'},
+    {'feeSchedule':{'rate':'0.05','exponent':2,'takerOnly':True,'rebateRate':'0'}},
+    {'feeSchedule':{'rate':'0.05','exponent':1,'takerOnly':False,'rebateRate':'0'}},
+    {'feeSchedule':{'rate':'0.07','exponent':1,'takerOnly':True,'rebateRate':'0'}},
+    {'feeSchedule':None,'feeType':'zero_fees'},
+])
+def test_v2_research_fee_evidence(tmp_path, change):
+    _,m,_=v2_execute(tmp_path,[[v2_market()]])
+    for row in m['tokens']:
+        # Official formula C=1, p=.5, rate=.05 => .01250 USDC.
+        assert row['fee_rate']=='0.05' and row['taker_fee_per_share_usdc']=='0.01250'
+        assert row['fee_method']=='V2_MARKET_SCHEDULE'
+    _,unknown,_=v2_execute(tmp_path,[[v2_market(**change)]])
+    assert all(t['fee_rate'] is None and t['taker_fee_per_share_usdc'] is None
+               and t['best_ask']=='0.5' and t['dimension_codes']['fee']=='UNKNOWN'
+               for t in unknown['tokens'])
+    assert N.v2_fee(v2_market(),Decimal('.5'),N.V2_FEE_EXPIRY,N.V2_FEE_EXPIRY) is None
+    assert N.v2_fee(v2_market(),Decimal('.5'),N.V2_FEE_FROM-1,V2_NOW) is None
+    assert N.v2_fee(v2_market(category=None),Decimal('.3'),V2_NOW,V2_NOW)==('0.05','0.01050')
+    free = v2_market(category='Geopolitics',feesEnabled=False,
+                     feeSchedule={'rate':'0','exponent':1,'takerOnly':True,'rebateRate':'0'})
+    assert N.v2_fee(free,Decimal('.5'),V2_NOW,V2_NOW)==('0','0.00000')
+
+
+@pytest.mark.parametrize('failure', [
+    ('HTTP_4XX',None), ('HTTP_5XX',None), ('TIMEOUT',None),
+    ('TRANSPORT_UNAVAILABLE',None), ('REDIRECT_REFUSED',None),
+    ('OVERSIZE',None), ('HTTP_2XX',b'{invalid'),
+])
+def test_v2_research_stops_after_failed_receipt(tmp_path, failure):
+    page=[v2_market(i) for i in range(1,101)]
+    _,m,calls=v2_execute(tmp_path,[page],response=lambda _u,n:failure if n==2 else None)
+    assert len(calls)==2 and all('/markets?' in u for u in calls)
+    assert m['acquisition_stop_reason']=='RESPONSE_UNAVAILABLE_OR_INVALID'
+    assert m['coverage']['book_counts']['NOT_ACQUIRED']==20
+    _,m,calls=v2_execute(tmp_path,[[v2_market()]],response=lambda _u,n:failure if n==2 else None)
+    assert len(calls)==2 and m['coverage']['book_counts']['NOT_ACQUIRED']==1
+    assert m['acquisition_stop_reason']=='RESPONSE_UNAVAILABLE_OR_INVALID'
+    if failure[0]=='TIMEOUT':
+        # Twenty individually bounded responses exhaust the whole acquisition budget.
+        clock=[0]
+        def advance(_url,n):
+            clock[0]+=13 if n==20 else 12
+        pages=[[v2_market(i+100*j) for i in range(1,101)] for j in range(20)]
+        _,m,calls=v2_execute(tmp_path,pages,response=advance,monotonic=lambda:clock[0])
+        assert len(calls)==20 and m['acquisition_stop_reason']=='ACQUISITION_EXPIRED'
+        assert m['coverage']['book_counts']['NOT_ACQUIRED']==20 and m['summary']['possible_count']==0
+
+
+@pytest.mark.parametrize('target', ['config.json','manifest.json','receipt-02.json','raw-01.bin',
+                                    'started.json','terminal.json','index-op-000001.json'])
+def test_v2_research_cold_verify_and_legacy_replay(tmp_path, monkeypatch, target):
+    root,m,_=v2_execute(tmp_path,[[v2_market()]])
+    legacy,_,_,_=execute(tmp_path,[[market()]])
+    monkeypatch.setattr(socket,'socket',lambda *a,**k:pytest.fail('network in verify'))
+    before={p.relative_to(root):p.read_bytes() for p in root.rglob('*') if p.is_file()}
+    assert N.verify(root)['status']==N.V2_VERIFIED
+    assert N.verify(legacy)['status']=='VERIFIED'
+    assert before=={p.relative_to(root):p.read_bytes() for p in root.rglob('*') if p.is_file()}
+    path=root/target if target in ('config.json','index-op-000001.json') else root/'op-000001'/target
+    if target=='config.json':
+        path.write_bytes(N.canonical(N.CONFIG)+b'\n')
+    else:
+        path.write_bytes(path.read_bytes()+b' ')
+    assert N.verify(root)['status']=='BLOCKED'
+
+
+def test_v2_research_never_promotes_execution(tmp_path, monkeypatch):
+    from src.live_pilot.structural import assess_capture
+    from tools.alpha import run_operational_completion as operational
+    root,m,_=v2_execute(tmp_path,[[v2_market()]])
+    monkeypatch.setattr(socket,'socket',lambda *a,**k:pytest.fail('network in consumer'))
+    assert N.verify(root)['status']==N.V2_VERIFIED
+    assert m['summary']['claim']=='RESEARCH_ONLY' and m['summary']['assessment']=='V2_RESEARCH_ONLY'
+    assert m['summary']['possible_count']==0 and set(m['research_gaps'])==set(N.V2_GAPS)
+    assert assess_capture(root)==dict(status='NO_TRADE',reason='STRUCTURAL_SOURCE_UNVERIFIED',
+                                      execution_eligible=False,source_manifest_sha256=None)
+    # Isolate the consumer gate from Git dirtiness during pre-commit validation.
+    monkeypatch.setattr(operational,'_release',lambda:'7887e4d744345e87ff661567d63f16b2d5f58fac')
+    with pytest.raises(operational.PS.StudyStop,match='COHORT_INVALID'):
+        operational.cohort_freeze('SCREENER',root,tmp_path/'cohort')

@@ -22,6 +22,8 @@ from tests.paper_trading.conftest import generous_limits, paper_book
 from tests.paper_trading.test_models import _research_binding, _research_intent
 from tests.research_runtime.hermes_controlled_runtime.test_tool_free_stage_b import RECORDED_REPORT, mutated
 from tests.research_runtime.test_autonomous_opportunity_cycle import BASE_SHA, MODEL, closed, produce, world
+from tests.research_runtime.test_autonomous_opportunity_cycle import BOT_IMPROVEMENT_ARCH_BLOCKS
+from tests.research_runtime.test_autonomous_opportunity_cycle import strip_bot_improvement_arch_blocks
 
 ROOT = Path(__file__).resolve().parents[3]
 CUTOFF = "2026-10-01T06:00:00Z"  # strictly after the fixture's INITIAL_ASSESSMENT cutoff
@@ -365,6 +367,24 @@ ACTIVATION_GUARD_ADDITIONS = {
 }
 
 
+DELEGATED_GUARD_ADDITIONS = {
+    "tests/test_hermes_advisory_foundation_architecture_docs.py": (
+        "                # S10-HERMES-DELEGATED-SPECIALISTS-01: exact offline pinned-delegation witness source only.\n"
+        '                "src/research_runtime/hermes_controlled_runtime/delegated_specialists.py",\n',
+        "    # S10-HERMES-DELEGATED-SPECIALISTS-01: an unregistered sibling of the delegation module stays rejected.\n"
+        '    hostile = "src/research_runtime/hermes_controlled_runtime/delegated_specialists_shadow.py"\n'
+        "    assert hostile not in allowed and any(pattern.search(hostile) for pattern in forbidden_patterns)\n"),
+    "tests/test_hermes_input_output_contracts_and_validator_requirements_docs.py": (
+        "                # S10-HERMES-DELEGATED-SPECIALISTS-01: exact offline pinned-delegation witness source/test only.\n"
+        '                "src/research_runtime/hermes_controlled_runtime/delegated_specialists.py",\n'
+        '                "tests/research_runtime/hermes_controlled_runtime/test_delegated_specialists.py",\n',
+        "    # S10-HERMES-DELEGATED-SPECIALISTS-01: unregistered siblings of the delegation module/test stay rejected.\n"
+        '    for hostile in ("src/research_runtime/hermes_controlled_runtime/delegated_specialists_shadow.py",\n'
+        '                    "tests/research_runtime/hermes_controlled_runtime/test_delegated_specialists_shadow.py"):\n'
+        "        assert hostile not in allowed and any(pattern.search(hostile) for pattern in forbidden_patterns)\n"),
+}
+
+
 def test_auto02_historical_hermes_guards_exact_allowlist_and_sibling_negative():
     scope = json.loads((ROOT / "docs/wp_specs/S10-HERMES-AUTO-02/wp_spec.json").read_text(encoding="utf-8"))
     paths = scope["scope"]["required_changed_files"]
@@ -397,8 +417,9 @@ def test_auto02_historical_hermes_guards_exact_allowlist_and_sibling_negative():
             ):
                 assert current.count(approved) == 1
                 current = current.replace(approved, "", 1)
-        # S10-HERMES-AUTO-02-REAL-01 and -ACTIVATION exact additions
-        for real01 in ACTIVATION_GUARD_ADDITIONS[guard_path] + REAL01_GUARD_ADDITIONS[guard_path]:
+        # S10-HERMES-AUTO-02-REAL-01, -ACTIVATION and S10-HERMES-DELEGATED-SPECIALISTS-01 exact additions
+        for real01 in (ACTIVATION_GUARD_ADDITIONS[guard_path] + REAL01_GUARD_ADDITIONS[guard_path]
+                       + DELEGATED_GUARD_ADDITIONS[guard_path]):
             assert current.count(real01) == 1
             current = current.replace(real01, "", 1)
         assert current.count(addition) == 1 and current.replace(addition, "", 1) == base
@@ -427,6 +448,15 @@ def test_auto02_historical_hermes_guards_exact_allowlist_and_sibling_negative():
     pilot = ('    # S10-ALPHA-AUTO-PILOT-01: exact default-off attended pilot family only.\n'
              '    "src/live_pilot",\n')
     assert current.count(pilot) == 1
+    # S10-CAP-BOT-IMPROVEMENT-01 (F01-B): its three reviewed literal blocks, each exactly once; then the
+    # frozen comparison is unchanged. Duplicate, altered and extra bytes still fail.
+    last = BOT_IMPROVEMENT_ARCH_BLOCKS[-1]
+    for bad in (current + last, current.replace(last, last.replace("stdlib", "stdlab"), 1)):
+        with pytest.raises(AssertionError):
+            strip_bot_improvement_arch_blocks(bad)
+    extra = strip_bot_improvement_arch_blocks(current + "# unrelated\n")
+    assert extra.replace(bridge, "", 1).replace(pilot, "", 1) != base
+    current = strip_bot_improvement_arch_blocks(current)
     assert current.count(bridge) == 1 and current.replace(bridge, "", 1).replace(pilot, "", 1) == base
     scopes = runpy.run_path(str(ROOT / "tests/test_architecture_boundaries.py"))["APPROVED_SRC_SCOPES"]
     assert "src/research_runtime/hermes_controlled_runtime" in scopes

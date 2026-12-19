@@ -1,0 +1,453 @@
+{
+  "schema_id": "polymarket-work-package-spec",
+  "schema_version": "1.0.0",
+  "identity": {
+    "wp_id": "S10-COCKPIT-DEP-REPAIR-01",
+    "title": "Cockpit Vite security repair for D009",
+    "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
+    "package_class": "SECURITY_FRONTEND_DEV_DEPENDENCY_PATCH",
+    "package_size_class": "M",
+    "risk_level": 3,
+    "base_branch": "main",
+    "required_predecessor": {
+      "pr_number": 296,
+      "head_sha": "edfb1e7672d54eb87abfa635de90f3cb19fb690d",
+      "merge_sha": "bec312789b5a796cba34ee44fa8b1f560629369d"
+    },
+    "suggested_branch": "codex/s10-cockpit-dep-repair-01",
+    "objective": "Restore the Tier 3 cockpit audit blocked by GHSA-p4f5-76q4-ffq7. Pin Vite 8.3.7 and patch affected in-range transitive dependencies without weakening CI.",
+    "capital_at_risk_usd": 0,
+    "xl_explicit_authorization": false,
+    "xl_authorization_basis": null
+  },
+  "scope": {
+    "required_changed_files": [
+      "src/operator_cockpit_frontend/package.json",
+      "src/operator_cockpit_frontend/package-lock.json",
+      "tests/test_operator_cockpit.py",
+      "docs/status_entries/S10-COCKPIT-DEP-REPAIR-01.md",
+      "docs/wp_specs/S10-COCKPIT-DEP-REPAIR-01/wp_prompt.txt",
+      "docs/wp_specs/S10-COCKPIT-DEP-REPAIR-01/wp_spec.json"
+    ],
+    "allowed_changed_files": [
+      "src/operator_cockpit_frontend/package.json",
+      "src/operator_cockpit_frontend/package-lock.json",
+      "tests/test_operator_cockpit.py",
+      "docs/status_entries/S10-COCKPIT-DEP-REPAIR-01.md",
+      "docs/wp_specs/S10-COCKPIT-DEP-REPAIR-01/wp_prompt.txt",
+      "docs/wp_specs/S10-COCKPIT-DEP-REPAIR-01/wp_spec.json"
+    ],
+    "forbidden_prefixes": [
+      ".github/",
+      "tools/",
+      "agent_runtime/",
+      "agent_memory/",
+      "credentials/",
+      "secrets/",
+      "local_data/",
+      "config/",
+      "src/execution_gateway/",
+      "src/execution_feasibility/",
+      "src/strategy_lifecycle/",
+      "src/research_runtime/",
+      "src/data_layer/",
+      "src/exploratory_gate_c/",
+      "src/paper_trading/"
+    ],
+    "max_changed_files": 6,
+    "exact_scope_required": true,
+    "historical_compatibility_edits": [
+      "tests/test_operator_cockpit.py"
+    ],
+    "rollback_surface": "Revert the repair as a unit. This restores vulnerable Vite 8.3.5 so keep the development server off and block dependent merges.",
+    "mode_boundaries": [
+      {
+        "boundary": "workflow_governance",
+        "crossed": false
+      },
+      {
+        "boundary": "local_offline_tooling",
+        "crossed": false
+      },
+      {
+        "boundary": "docs",
+        "crossed": true
+      },
+      {
+        "boundary": "tests",
+        "crossed": true
+      },
+      {
+        "boundary": "source_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "workflow_files",
+        "crossed": false
+      },
+      {
+        "boundary": "dependencies",
+        "crossed": true
+      },
+      {
+        "boundary": "network",
+        "crossed": false
+      },
+      {
+        "boundary": "credentials",
+        "crossed": false
+      },
+      {
+        "boundary": "scheduler",
+        "crossed": false
+      },
+      {
+        "boundary": "hermes_runtime",
+        "crossed": false
+      },
+      {
+        "boundary": "strategy",
+        "crossed": false
+      },
+      {
+        "boundary": "paper",
+        "crossed": false
+      },
+      {
+        "boundary": "execution",
+        "crossed": false
+      },
+      {
+        "boundary": "live",
+        "crossed": false
+      }
+    ]
+  },
+  "authority": {
+    "workflow_governance": false,
+    "local_offline_tooling": false,
+    "canonical_evidence_policy": true,
+    "docs": true,
+    "tests": true,
+    "source_runtime": true,
+    "workflow_files": false,
+    "dependencies": true,
+    "network": false,
+    "credentials": false,
+    "scheduler": false,
+    "hermes_runtime": false,
+    "strategy": false,
+    "paper": false,
+    "execution": false,
+    "live": false
+  },
+  "api_matrix": {
+    "applicable": true,
+    "reason": "One development pin and its locked graph change. All product APIs remain unchanged.",
+    "items": [
+      {
+        "surface": "src/operator_cockpit_frontend/package.json devDependencies",
+        "before": "vite 8.3.5",
+        "after": "vite 8.3.7 with all other pins and fields unchanged",
+        "change_authorized": true,
+        "compatibility_requirement": "npm ci, typecheck, production build, Storybook build and npm audit --audit-level=high pass; peers consistent in npm ls",
+        "authority": "DEVELOPMENT_DEPENDENCY_PIN_PATCH_ONLY"
+      },
+      {
+        "surface": "src/operator_cockpit_frontend/package-lock.json",
+        "before": "Vite 8.3.5 and affected transitives",
+        "after": "Vite 8.3.7 with only required resolution changes and compatible security patches to glob, minimatch and semver. Keep source-map-js 1.2.2.",
+        "change_authorized": true,
+        "compatibility_requirement": "lockfileVersion 3; root dependency objects equal package.json; S10-CI-SEC-01 source-map-js assertions still pass",
+        "authority": "DEVELOPMENT_DEPENDENCY_LOCK_PATCH_ONLY"
+      },
+      {
+        "surface": "workflow, audit thresholds, Python dependencies and product runtime",
+        "before": "main bec312789b5a796cba34ee44fa8b1f560629369d",
+        "after": "UNCHANGED",
+        "change_authorized": false,
+        "compatibility_requirement": "no .github, tools, other src, pyproject, credential, network, scheduler, strategy, paper, execution or live change",
+        "authority": "NONE"
+      }
+    ]
+  },
+  "semantic_fields": {
+    "applicable": true,
+    "reason": "Exact Vite pin, lock integrity, audit, builds, scope and authority.",
+    "items": [
+      {
+        "path": "dependency.frontend_pins",
+        "source": "CONSTANT",
+        "type": "exact_dev_pin_patch",
+        "required_rule": "Only devDependencies.vite moves from 8.3.5 to 8.3.7. Update its single matching test literal.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "focused test asserts the exact devDependencies object and lock root equality",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "package names and versions only",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "dependency.frontend_lock",
+        "source": "CONSTANT",
+        "type": "reproducible_lock_patch",
+        "required_rule": "Node 24.18.0 and npm 11.16.0. Resolve required Vite transitives and compatible security patches only. Preserve integrity, peer requirements and source-map-js 1.2.2.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "lock diff review, npm ci and npm ls; CI-SEC-01 lock tests pass",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "package names and versions only",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "ci.audit_integrity",
+        "source": "CONSTANT",
+        "type": "audit_masking_prohibition",
+        "required_rule": "npm audit --audit-level=high passes on the real lock; no audit fix --force, --omit=dev, ignore, || true, skip or workflow change",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "local npm audit exit 0 and exact-head hosted cockpit-frontend success",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "advisory ids and exit codes only",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "frontend.behavior",
+        "source": "CONSTANT",
+        "type": "build_preservation",
+        "required_rule": "typecheck, production build and Storybook build still succeed with no source change",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "local and hosted cockpit-frontend steps",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "command results only",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "scope.exact_paths",
+        "source": "CONSTANT",
+        "type": "exact_scope",
+        "required_rule": "Exactly six listed paths.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "readiness --check-diff reports exact six-path equality",
+        "failure_category": "SCOPE_POLICY_INVALID",
+        "safe_output": "paths only",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "governance.product_authority",
+        "source": "CONSTANT",
+        "type": "closed_authority",
+        "required_rule": "Only the two package files under src. No runtime, workflow, credential, product network, Hermes, strategy, execution, live or capital authority.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "exact scope and authority object",
+        "failure_category": "AUTHORITY_CONTRADICTION",
+        "safe_output": "NONE",
+        "derivation_rule_id": null
+      }
+    ]
+  },
+  "identity_derivations": {
+    "applicable": false,
+    "reason": "This dependency patch adds no product identity or content-addressed runtime record.",
+    "items": []
+  },
+  "state_transitions": {
+    "applicable": true,
+    "reason": "Owner authorized D009 and the single test assertion amendment on 2026-12-17, subject to deterministic readiness.",
+    "items": [
+      {
+        "from_state": "LOCAL_DRAFT",
+        "to_state": "DRAFTABILITY_PASS",
+        "condition": "deterministic RUNTIME prompt/spec/readiness checks pass with no unresolved decisions and no certificate required",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "DRAFTABILITY_PASS",
+        "to_state": "AUTHORIZED",
+        "condition": "Owner authorization covers the precise six paths after IMPLEMENTATION_READY",
+        "failure_category": "AUTHORITY_CONTRADICTION"
+      },
+      {
+        "from_state": "AUTHORIZED",
+        "to_state": "IMPLEMENTED_LOCAL",
+        "condition": "Only the six paths change and local checks pass",
+        "failure_category": "SEMANTIC_CONTRADICTION"
+      }
+    ]
+  },
+  "failure_precedence": {
+    "applicable": true,
+    "reason": "Schema-1.0.0 fixed package-guard failure precedence is unchanged.",
+    "items": [
+      {
+        "condition_id": "file_unreadable",
+        "category": "FILE_READ_ERROR",
+        "priority": 10
+      },
+      {
+        "condition_id": "json_invalid",
+        "category": "JSON_PARSE_INVALID",
+        "priority": 20
+      },
+      {
+        "condition_id": "schema_unsupported",
+        "category": "SCHEMA_UNSUPPORTED",
+        "priority": 30
+      },
+      {
+        "condition_id": "unknown_field",
+        "category": "UNKNOWN_FIELD",
+        "priority": 40
+      },
+      {
+        "condition_id": "field_missing",
+        "category": "FIELD_MISSING",
+        "priority": 50
+      },
+      {
+        "condition_id": "field_type_invalid",
+        "category": "FIELD_TYPE_INVALID",
+        "priority": 60
+      },
+      {
+        "condition_id": "field_value_invalid",
+        "category": "FIELD_VALUE_INVALID",
+        "priority": 70
+      },
+      {
+        "condition_id": "certificate_hash_mismatch",
+        "category": "CERTIFICATE_HASH_MISMATCH",
+        "priority": 80
+      },
+      {
+        "condition_id": "draftability_incomplete",
+        "category": "DRAFTABILITY_INCOMPLETE",
+        "priority": 90
+      },
+      {
+        "condition_id": "scope_policy_invalid",
+        "category": "SCOPE_POLICY_INVALID",
+        "priority": 100
+      },
+      {
+        "condition_id": "authority_contradiction",
+        "category": "AUTHORITY_CONTRADICTION",
+        "priority": 110
+      },
+      {
+        "condition_id": "semantic_contradiction",
+        "category": "SEMANTIC_CONTRADICTION",
+        "priority": 120
+      },
+      {
+        "condition_id": "identity_derivation_invalid",
+        "category": "IDENTITY_DERIVATION_INVALID",
+        "priority": 130
+      },
+      {
+        "condition_id": "failure_precedence_invalid",
+        "category": "FAILURE_PRECEDENCE_INVALID",
+        "priority": 140
+      },
+      {
+        "condition_id": "example_truth_invalid",
+        "category": "EXAMPLE_TRUTH_INVALID",
+        "priority": 150
+      }
+    ]
+  },
+  "examples": {
+    "applicable": false,
+    "reason": "Dependency cases are covered by the focused pinned-dependency test and native npm commands rather than machine-spec examples.",
+    "items": []
+  },
+  "evidence_plan": {
+    "applicable": true,
+    "reason": "R001-R008 mirror Section 9 of the prompt.",
+    "items": [
+      {
+        "requirement_id": "R001",
+        "source": "validation",
+        "test": "Independent repair from merged PR 296",
+        "command": "git rev-parse origin/main && git diff --name-only origin/main HEAD",
+        "expected_result": "Base bec312789b5a796cba34ee44fa8b1f560629369d with no overlap with the 18 PR 297 paths"
+      },
+      {
+        "requirement_id": "R002",
+        "source": "pytest",
+        "test": "test_dependency_pins_security_and_historical_guards",
+        "command": "python -m pytest -q -p no:cacheprovider tests/test_operator_cockpit.py",
+        "expected_result": "devDependencies equal the exact object with storybook and @storybook/react-vite 10.6.3 and vite 8.3.7, and the lock root matches package.json"
+      },
+      {
+        "requirement_id": "R003",
+        "source": "validation",
+        "test": "frontend install, build and audit",
+        "command": "cd src/operator_cockpit_frontend && npm ci && npm run typecheck && npm run build && npm run build-storybook && npm audit --audit-level=high",
+        "expected_result": "npm ci, typecheck, production build and Storybook build succeed and npm audit --audit-level=high exits 0 with no high or critical finding"
+      },
+      {
+        "requirement_id": "R004",
+        "source": "validation",
+        "test": "resolved dependency graph",
+        "command": "cd src/operator_cockpit_frontend && npm ls storybook @storybook/react-vite vite",
+        "expected_result": "exactly storybook 10.6.3, @storybook/react-vite 10.6.3 and vite 8.3.7 with no invalid or missing peer"
+      },
+      {
+        "requirement_id": "R005",
+        "source": "pytest",
+        "test": "test_ci_sec_01_frontend_lock_patches_source_map_js_only",
+        "command": "python -m pytest -q -p no:cacheprovider tests/test_codex_workflow_docs.py",
+        "expected_result": "Existing source-map-js 1.2.2 URL, integrity, dev flag and parent range remain unchanged"
+      },
+      {
+        "requirement_id": "R006",
+        "source": "validation",
+        "test": "deterministic RUNTIME readiness exact scope",
+        "command": "python tools/wp/wp_readiness_gate.py --wp docs/wp_specs/S10-COCKPIT-DEP-REPAIR-01/wp_prompt.txt --spec docs/wp_specs/S10-COCKPIT-DEP-REPAIR-01/wp_spec.json --repo-root . --check-diff --base origin/main --head HEAD",
+        "expected_result": "IMPLEMENTATION_READY on RUNTIME deterministic readiness with exact six-path diff and no certificate required"
+      },
+      {
+        "requirement_id": "R007",
+        "source": "pytest",
+        "test": "stable candidate full suite",
+        "command": "python -m pytest -q -p no:cacheprovider",
+        "expected_result": "one authoritative local full suite passes on the stable candidate with explicit skips recorded"
+      },
+      {
+        "requirement_id": "R008",
+        "source": "hosted_ci",
+        "test": "exact-head hosted matrix",
+        "command": "gh run view --json jobs",
+        "expected_result": "one exact-head run on standard free public runners with every required job including cockpit-frontend and ci-final-gate executed and successful"
+      }
+    ]
+  },
+  "successor_boundary": {
+    "next_wp": "S10-CAP-OPERATIONAL-SCALING-01",
+    "next_title": "Resume PR 297 after the owner merges D009",
+    "separately_gated": true,
+    "feature_validator_moved_to": "S10-CAP-OPERATIONAL-SCALING-01",
+    "forbidden_in_this_wp": [
+      "Scaling product code or PR 297 edits within this dependency package",
+      "workflow or audit threshold change",
+      "npm audit fix --force",
+      "other dependency or runtime source change",
+      "Python dependency change",
+      "D001 hosted gitleaks work",
+      "billing or runner settings change",
+      "credentials or authenticated account access",
+      "deployment Hermes strategy execution order live or capital action",
+      "merge"
+    ]
+  }
+}

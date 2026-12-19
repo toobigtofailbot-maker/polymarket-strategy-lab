@@ -1,0 +1,178 @@
+# S10-CAP-FULL-INTEGRATION-ACCEPT-01 — B7 / W12: independent full-system acceptance candidate
+
+0. PERMANENT MANDATORY CC SKILL DISCIPLINE — FIRST, EVERY WP AND FOLLOW-UP
+
+Start with required repo startup (AGENTS.md, AI_CODING_AGENT_START_HERE.md, CLAUDE_START_HERE.md, project_status, repo_truth_index, deferred_items_log, docs/ai/codex/README.md and WP_EXECUTION_STATE_MACHINE.md). Discover actual installed skills and sources. FIRST actual skill invocation after startup/discovery: ponytail in LITE mode, when available. If unavailable, record and manually apply LITE before any other applicable skill. Use supplied 02_ALL_SKILLS_PLAN.md; read actual installed instructions and invoke or genuinely apply every applicable available skill in its proper phase.
+- WP design/delivery/evidence (9): wp-predraft-inspector, wp-minimum-test-plan, wp-one-shot-review, wp-readiness-preflight, prompt-optimizer, session-handoff-compact, pr-evidence-reconcile, verification-before-completion, doc-coauthoring.
+- Complete Ponytail family (6): ponytail, ponytail-audit, ponytail-debt, ponytail-gain, ponytail-help, ponytail-review.
+- Implementation/debugging/testing (11): code-simplifier, modern-python, post-patch-validation, systematic-debugging, property-based-testing, mutation-testing, find-bugs, fp-check, sharp-edges, variant-analysis, differential-review.
+- Provenance/authority (7): canonical-evidence-audit, spec-to-code-compliance, hermes-alpha-reuse-check, cpw-migration-parity-review, financial-invariant-check, dimensional-analysis, runtime-authority-boundary-review.
+- Security/assurance (10): codeql, gha-security-review, insecure-defaults, sarif-parsing, second-opinion, secret-serialization, security-review, semgrep, supply-chain-risk-auditor, trailmark.
+- Frontend/design/browser (12): apple-design, awesome-design, design-taste-frontend, frontend-design, high-end-visual-design, image-to-code, impeccable, playwright-cli, redesign-existing-projects, ui-data-truth-check, vercel-react-best-practices, web-design-guidelines.
+
+Account individually for all 55 and additional actually discovered applicable skills. Ledger: name, discovered source/version, applicability, actual phase/action/evidence, disposition INVOKED / INLINE_APPLIED / SOURCE_READ_ONLY / UNAVAILABLE / BLOCKED_BY_AUTHORITY / NOT_APPLICABLE, reason and specific manual equivalent. SOURCE_READ_ONLY alone is insufficient for applicable available skills. No installation, external review/model call, unnecessary UI redesign, or authority expansion to satisfy a count. CC may freely diagnose and correct within eight paths, without routine permission requests; improve tests and evidence capture until objectives are achieved. Do not alter frozen WP bytes or weaken any gate. All follow-ups retain this discipline.
+
+1. IDENTITY AND AUTHORITY / NON-AUTHORITY
+WP ID: S10-CAP-FULL-INTEGRATION-ACCEPT-01
+Package class: FULL_SYSTEM_INTEGRATION_ACCEPTANCE
+Size class: M (exact 8 paths; no XL)
+Risk level: 2 (offline tests and documentation only)
+Governance track expected: FAST
+Repository: toobigtofailbot-maker/polymarket-strategy-lab
+Base branch: main
+Suggested branch: claude/s10-cap-full-integration-accept-01
+Required predecessor: PR #289; final reviewed head 36d078e6fab60318713c0085fe5e9c5fbbc8afdf; merge/current main 442984e793ae8149c176a60a36541d0ed9d425e6.
+Independent PR #268 remains OPEN, head 9a5a00cd61effa4e28b82f830427440b23aba86c; do not alter or absorb it.
+Runtime impact: none (read existing interfaces, bounded isolated tests); Product impact: none; Network impact: Git/GitHub workflow only, local loopback test transport if needed; Credential impact: none; Dependency impact: none; Trading impact: none; Capital at risk: USD 0.
+Recommended mode: strong reasoning, focused context, no broad research. Escalate only genuine authority, dependency, scope or independent acceptance blockers.
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 2
+workflow_governance: false
+local_offline_tooling: false
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: false
+workflow_files: false
+dependencies: false
+network: false
+credentials: false
+scheduler: false
+hermes_runtime: false
+strategy: false
+paper: false
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+Karl has authorized W12 and ordinary in-scope corrections, conditional on native readiness. Permitted: one test-only acceptance harness, documentation, bounded native offline fixture invocations, read-only repo inspection, existing local isolated environments and normal git/GitHub PR/hosted-CI workflow. Local loopback read-only route and scripted provider fixtures are not real provider access. No external product network, model/provider calls/spend, market/Alpha research, raw account or credential read, installation/update or dependency/workflow changes, deployment/host/SSH operations, scheduler, risk/config/policy edit, Hermes runtime/profile/agent instructions/memory change, paper/live execution, strategy qualification, capital exposure. Historical fixture-only protected interfaces are tested through existing native tests/callables, never altered or enabled. No PR approval, merge or release acceptance by CC. Karl alone merges. No external reviewer service.
+
+2. OBJECTIVE AND DECISION RULE
+
+Complete B7 as the smallest meaningful acceptance/evidence package for merged W01, B1-A/B, B2, B3, B4, B5-A/B and B6 (W01-W11; W10/W11 combined). Reuse actual native runners, tests, receipts, Alpha registry, deterministic coordinator, read-only Control Center, pinned upstream and existing fixture worlds. No second orchestrator, agent framework, evaluator, store, risk engine, runtime or reporting service. One lean test module + contract and normal repo records. Maximum useful evidence for nine specialists and 36 preserved owner commitments, not artificial completion.
+
+Two decisions:
+A. W12 package implementation/evidence quality: readiness, exact scope, meaningful tests and actual evidence. Fix in-scope test/documentation defects before review. If documented external/provider/environment dependency, report exact blocker and continue safe independent lanes. Actual missing/defective native requirement remains FAIL/INCONCLUSIVE; do not make a positive pass via fakes, skips or assertions on a preselected status. Defects needing protected/out-of-scope production edits: preserve smallest reproducer; escalate affected lane, no new PR or scope change.
+B. Stage B full-system acceptance: CC terminal label CLAIMED_COMPLETE_PENDING_INDEPENDENT_REVIEW only if all 12 gate requirements and 36 row closure criteria truly met, else INTEGRATION_INCOMPLETE with exact blockers. A fully delivered honest W12 assessment may be ready for independent review while system acceptance is incomplete due to external/grant limitations; required WP validation not performed means NOT READY. CC cannot issue independent PASS, accept rights, approve substitution or unlock Alpha. Green suite alone is insufficient. Side27 separately reviews, Karl decides acceptance/merge. No economic readiness claim.
+
+3. HARD MERGE GATE AND SCOPE
+
+Before branch/edit, inspect live #289/#268, clean local state; no existing W12 branch/PR or duplicate test basename (search tracked paths and test collection). Read actual current repo truth; verify references and historical guard/glob/gitleaks behavior. Never edit previously existing WP specs.
+  git status --short --branch
+  git fetch origin --prune
+  git checkout main
+  git pull --ff-only origin main
+  git rev-parse HEAD
+  git rev-parse origin/main
+  git log -1 --oneline
+  git status --short --branch
+  git merge-base --is-ancestor 36d078e6fab60318713c0085fe5e9c5fbbc8afdf HEAD
+Require local main == origin/main == 442984e793ae8149c176a60a36541d0ed9d425e6 and exact predecessor merge, no conflicting newer main, no existing W12 branch or PR, no completed W12 claim, #268 unchanged. If main advanced, report exact delta and re-evaluate rather than silently stack. Native readiness BEFORE edit/branch:
+  python -B tools/wp/wp_readiness_gate.py --wp ABSOLUTE_PROMPT_PATH --spec ABSOLUTE_SPEC_PATH --repo-root . --format json
+Record concrete paths in evidence; exit 0 IMPLEMENTATION_READY, 8 paths/10 rules/10 evidence nodes. FAST needs no pre-implementation certificate; not independent acceptance. Commit exact prompt/spec bytes unchanged; SHA256SUMS.txt verified start/end; no companion reference or generated evidence committed.
+
+Exact changed-file set (all eight required, no others):
+- tests/tools/alpha/test_full_system_integration_acceptance.py (new, unique basename; finite test-only harness and evidence capture)
+- docs/full_system_integration_acceptance_contract.md
+- docs/status_entries/S10-CAP-FULL-INTEGRATION-ACCEPT-01.md
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/deferred_items_log.md
+- docs/wp_specs/S10-CAP-FULL-INTEGRATION-ACCEPT-01/wp_prompt.txt
+- docs/wp_specs/S10-CAP-FULL-INTEGRATION-ACCEPT-01/wp_spec.json
+
+No other tests, src/, tools/, runtime/config/lock/workflows/authorization or prior roadmap/spec changes. No gitleaks exceptions or historical test weakening. Compatibility: inspect exact architecture/allowlist/contract tests before edits. New non-runtime test basename, no new source or schema. Reproduce unrelated guard collision before requesting any extra path. Rollback revert eight paths; native product, IDs and prior commitments remain unchanged; external evidence retained.
+Context budget: startup; owner directive docs/nine_agent_capability_first_owner_direction.md; original matrix and 08_INDEPENDENT_ACCEPTANCE_AND_OPEN_DECISIONS.md; W01–W11 status/defer fragments, contracts and exact candidate-related source/test seams. Read further only for specific gate. Existing research accepted, no new research. Use code-index/blast-radius/status helpers and limited git reads, not full repo dump. Protected source/tool interfaces read only as needed. Never actual credential/account files or host/provider environment. Infer nothing from filenames.
+
+4. REQUIRED NATIVE EVIDENCE AND MINIMUM TEST PLAN
+
+R001 — Exact release: immutable source/lock/pin/profile/test hashes, no product diff. Final clean head capture tested SHA (not unrelated merge ref), predecessor head/merge, native code identities, license/source pins, environment/dependency versions, tool commands; distinguish PRESENT_CODE, ENGINEERED_OFFLINE, PROVIDER_WITNESSED_RUNTIME_PROVEN, FULL_SYSTEM_OPERATIONAL and prospective economic. Verify predecessor source unchanged. Exact roster A1–A9, deterministic coordinator not tenth specialist. Refuse stale/foreign claims. Release binding belongs in external envelope, not brittle hardcoded HEAD assertion in full CI or self-referential committed result.
+
+R002 — A1 Scout/A2 Research/A3 Forecaster/A4 Falsifier: actual W01 pinned Hermes v0.21.3 commit 345cd2b057a452236de401d3534b8502a7465e8d local scripted fixture -> SRC-01, PIT/scout/source integrity, blind child cooperation -> one immutable native ResearchEpisode append/read -> B1-A independent frozen forecast consumer. Actual upstream delegate_task/child lifecycle, host-written parent/two distinct child IDs (not model assertion), role index, actual effective tools, first-pass blind hashes before reveal, input/output/cutoff, usage and UNKNOWN cost where unsupported. Native verifiers and producer reads must execute. Record child refusal, swapped IDs, tool expansion, stale/foreign source, missing usage and duplicate Alpha append guards. A3 child output not a numeric forecast unless native binding proves it; scripted offline boundary, external provider profile mismatch D001/D003 open. Reuse W01/B1-A test helpers, no runtime dispatch beyond approved fixture, network guard.
+
+R003 — Forecast/methods: actual B1-B method fixture and native evaluator, WP170 fixture cutoff/interface/refusal. Selected R3 leaf methods/source origin, executed byte-exact functions vs ports/stubs, blocked dependencies/license/provider; distinguish separate fixture from B4 forecast. Native score/abstention and paired denominator, forecast time before outcome; replay gives no new independent sample; no qualification. Capture outputs, exact methods, baseline, costs/units unknown. Negative stale/wrong identity and post-outcome exclusion. Reuse tests/tools/alpha/test_run_forecast_methods_integration.py::methods_run and native forecast/WP170 and LEARN tests, no new methods/data.
+
+R004 — A5 Relations/A6 Wallet/A7 Economics: B2 admitted/refused frozen shared PIT cases, actual A5 model, A6 public-wallet profile/copyability/foreign-wallet refusal, exact same B2 -> B3 target/fee/venue leg -> native point feasibility and, if available in approved local environment, actual WP167/168/172 diagnostic replay -> WP173 binding refusal -> sealed B3 cold verify -> B4 typed A7 consumer on that exact B3. Existing tests/tools/alpha/test_run_execution_economics_spine.py::test_b3_pinned_b2_to_a7_handoff and test_b3_optional_replay_disposition_and_denominator. Prior split S10-CAP-EXEC-ECONOMICS-01-D002: Windows pin with pyarrow/nautilus blocked, Linux compatible replay with nested B2 verifier recorder; only partial. FIRST check exact existing pin + dependencies; attempt unmodified B2 verify and full B3.run using existing replay_case fixture on same B2. Existing approved local isolated environment may mount already existing pin read-only if supported (no install/profile/host access/new container pull). If actual incompatibility reproduced, archive exact diagnostic, successful point-only B3 and split proof separately; integrated edge INCONCLUSIVE/D002 OPEN. Never substitute stubbed B2 verify, wrong receipt, recombined JSON or NOT_SUPPLIED for full replay. Missing replay due to environment can be honestly recorded by executing test, not skipped entire R004 or simulated full success; native logic failure is not an environmental blocker. A7 PARTIAL if native says; fee currentness, book continuity, rights and Lane B open.
+
+R005 — Cooperation/multi-cycle: reuse tests/tools/alpha/test_run_nine_role_coordination.py::pinned_evidence/_campaign and actual B4; B4T two-case positive B2/B3 same spine lineage; B5-A LRT sealed_world/positive accepts selected B2 only, may require different pre-outcome fixture. Prefer actual shared B2 where compatible; distinguish linked edges by exact IDs, shared identity only if equal, separate fixture otherwise. No fabricated join or B3-as-B5A input. B4 A1–A7 actual consumers, conditional routes, requested/skipped/refused/failed/quarantined/unknown, prerequisites; A8/A9 initial B4 pending then linked consumed returns. A8: freeze forecast before synthetic later outcomes; LEARN score/exclusions, reviewed policy v1/v2/v3, actual successor B4 candidate FORECAST_REVIEW; champion and rollback are intentionally PLANNED_ONLY in B5-A. Verify rollback restores prior policy and identical champion/rollback native plan is legitimate; their logical decision IDs remain distinct. A separate bounded test-only B4 execution of an authorized fixture baseline plan can provide comparison evidence, never relabel it as B5-A executed rollback. A9: actual sealed B5-A plus exact B4 A9 handoff and sanitized real historical engineering packet, six triage lanes, versioned proposal, no-change/blocked paths, pending native Side27 intake authorizing NOTHING. Reuse tests/tools/alpha/test_run_bot_improvement.py::b5a/packet/a9_run or sealed_a9; fresh final-head run. Test-only sequence at least two distinct completed native campaigns, different plan/case/task/attempt IDs, versioned route decision, no interactive mid-run decisions, predeclared external fixture reviews/grants only; no actual autonomous policy update. R006 distinct failure continuation additional. Preserve old receipts and zero new dispatch/forecasts/samples in replay. No nine model-driven agents, per-case all nine consumed or continuous live claim; role totals/overlays, native status distinct from delivered consumer, all refused/skipped/unknown counted.
+
+R006 — Recovery: actual native B4/B5-A/A9 recovery and existing tests including test_run_bot_improvement.py::test_native_interruption_recovery_and_distinct_continuation on pin. Actual local subprocess kill at persistence seam, torn/possibly active writer/locked inspection, no lock break or inferred death from hash/age; safely unlocked native resume or quarantine and remaining progress as allowed; healthy sealed cold verify; no stale/missing/foreign authorizer or retry of unknown attempt. Explicit fixture grant bound to target/state, manifest/evidence layout, disjoint prospective plan and one destination; native B4 continuation cold-verifies, same/other destination replay refuses. Preserve actual prior bytes, journal, claim, files AND empty dirs. Re-run F03 eight cases (after durable claim and after final handoff x lock, journal, layout, destination): zero calls, no unexpected effects, preserved claim, refusal after restore, positive control. Prefer existing exact node and trace, not duplicating variants; capture actual recovery/continuation output linked to native evidence. Tiny check-to-call gap within trusted local storage, no global lock/author authentication. No scheduler, new lock primitive or retry.
+
+R007 — Read-side/interfaces: actual A9 export of sealed B4/A9 (exact nested B5-A through A9), B4 B3 case as distinct additional case, A8/A9 link, recovery inspections, exact roles/currentness/unknown costs/lineage; actual opted-in digest-pinned GET via existing ASGI or bounded localhost. 200 exact export, invalid pin unavailable, missing config route absent, query/POST refuse, rehashed/tampered/counter mismatch refuses, default routes unchanged. No UI redesign/build change; render existing panel only if installed local tools permit meaningful check; otherwise run existing UI contract tests and note historical render. Existing WP170/WP172/WP173, deterministic risk/Gate B/C, OMS idempotent restart/partial fill/reconciliation/kill/refusal fixture tests: select exact real paths and nodes via source/index, run meaningful existing positive non-economic fixture and negative nodes; archive commands/results and read-only consumer refs. tests/execution_gateway/test_store_recovery.py, tests/execution_gateway/test_gateway.py, tests/test_operator_cockpit_ops.py where relevant; identify risk/gates/reconciliation via live source. Separate passing interfaces do not prove linked edge: connected vs separately proven vs open. Existing denial guards; blocked attempt distinct from transmitted operation. No actual credential/account/order/paper/live effect.
+
+R008 — 36 ledger: exact docs/roadmaps/nine_agent_capability_first_20261117/03_FULL_36_CAPABILITY_ADOPTION_MATRIX.csv SHA256 ecea9023e74f7b97f0c6386ef00d9fc0ec57ef4919f70f3df432d2f5e529dedd; all 36 (29 originals + seven derived), original pins/methods/status/role owners. Verify hash against the exact committed Git blob; record checkout CRLF conversion separately, never normalize native evidence bytes. External machine-readable row per ID: original repo/pin/method/link/status_at_plan, available source/license/rights provenance, implementation class, actual native producer/function/receipt/test + actual consumer/function/receipt/test if observed, evidence grade and operational status, independent reviewer pending, exact missing proof/owner decision, ADOPT LOOP recommendation, smallest closure candidate, benefit/effort/risks. Shared evidence only with specific method/consumer rationale. No blanket statuses, import-as-invocation, omitted rows, inferred rights from public repo, undocumented equivalence; Karl-only OWNER_DISPOSITION_ACCEPTED with exact existing approval if any. Historical distributions 13 partial native, 9 partial concept, 9 not started/provider-blocked, 5 engineered offline are frozen labels not present acceptance. Prior R3-21/29 concept KEEP, R3-25 ADAPT native status/continuity, 33 DEFER were recommendations, not closure. New evidence-specific recommendations permitted. W07/Lane B/#268 separate. Test duplicate/missing ID, status mismatch, unsupported upgrade, uninvoked function, owner exception without reference. Unresolved rows preserve needed original method and substitution reason/license/trade-off/measurement plan. No new external source acquisition. Report all unresolved P0 conditions; no FULL_SYSTEM_OPERATIONAL claim without actual proof.
+
+R009 — Measurable self-improvement: small offline test/evidence only; freeze protocol before evaluating (hypotheses, baseline/challenger, cases/partition, eligible/excluded, metrics/falsifier/rollback criteria). Separate development evidence A9 sees from predeclared holdout variants, no held-out inputs to proposing agent, no post-result tuning. Compare same held evidence baseline SOURCE_REVIEW vs validated candidate FORECAST_REVIEW; if measuring baseline effects execute exact native baseline in fresh bounded test scratch, candidate is the real B5-A consumer, champion/rollback in B5-A remain PLANNED_ONLY. No second identical run merely to inflate sample counts. Note different tasks, no inferred quality lift. Per-role useful output/refusal, total/requested/consumed/skips, abstention/source fidelity/error/recovery/repeated-task counts, actual measured local latency and useful output per measured resource with units/denominator; token/API cost UNKNOWN if unobserved. No fabricated speed threshold. Adapt A9 UNPINNED_REGRESSION_GUARD: pin-independent native historical _check_terminal (f858e54fbd7aafba05dd4986c4bafe7fe87452a2) rejects ROLE_QUARANTINED with NETWORK_QUARANTINE_REASON, current code accepts valid reason, invalid reason still refuses; predeclared adjacent CASE_VERIFY_QUARANTINED/invalid reason variant. Use existing historical exact source/probe infrastructure, no working-tree source edits. Record observed failure/pass and regression guard value; no forecast/policy/profit lift. No-change/refusal and rollback failure/safety condition. Reuse native comparison; no evaluator framework. CC predeclared holdout not independent; provide protocol/artifacts/reproduction for Side27-selected post-freeze variant and independently recompute. True improvement beyond fixture INCONCLUSIVE. Later separately authorized prospective opportunity discovery, calibration, execution costs/fees/slippage, operating cost/capital and net returns, no paper-gain inference.
+
+R010 — Portable evidence: final external immutable ZIP with bounded raw receipts/input/layout trees, native verify output, result/metric ledgers, actual commands/exits/timing, pin/release/source hashes, roles/capabilities, 12 gates, approval/deferral ledger and manifest, no private data. Test-only bounded manifest recomputation and decision assertions; no general product validator. Explicit directory entries including empty dirs; hashes exact raw files, separately labelled visibly redacted logs. Fresh safe extraction and independent recompute file hashes/counts/layouts, native canonical IDs (receipt/proposal/intake/inspection/claim/projection), joins/expected pins; native cold verify at exact head where pin supports; reject changed/missing/layout, rehash vs expected, never trust writer manifest alone. Archive digest outside itself. R010 tests a real local rehearsal envelope and extracted recomputation before hosted CI; final external ZIP after CI adds exact hosted/posted evidence without changing sealed native bytes, independently re-extract and verify final manifest. Do not make a test depend on future hosted jobs or its own final report. Negative changed/missing/duplicate file, stale head/role/row, fake approval/promotion. Attach test-only reproduction helpers with exact provenance if needed. Final docs/PR distinguish W12 candidate vs Stage B, open IDs/next decisions, zero authority.
+
+5. NEGATIVE TEST MATRIX AND PROOF BOUNDARIES
+
+One test module with ten named nodes R001–R010. Assertions on actual results (not source-presence, mock verifier success, canned labels or print-only). Share bounded positives per session; fresh copies for negatives; recheck identity/layout before first consequential native call and after seal. Native verifiers authoritative. Inherited scripted response / intercepted transport explicitly identified, actual executed code distinguished; B3 integrated witness requires real nested verifier. Never fabricate label-only role/receipt. Import needed fixtures explicitly for collection; unique basename. Existing protected fixture tests only. No uncontrolled repeated runs. Hosted pin absent: explicit skips only of pin-dependent positives (D001); unconditional scope, integrity, proposal guard, denominator, authority/refusal tests execute without pin. Final dedicated exact local pin run: all ten named nodes, zero skips; R004 may record verified environmental blocker/point and split result, never fake full replay. If pin absent prevents required execution, NOT READY. Negative families (reuse exact existing node traces where possible; focused variants/mutants for new helper):
+- Frozen head/authority/identity/layout, stale/forged/missing (R001/R002/R008/R010).
+- Source cutoff, child swap, tool expansion, blind commitments, duplicate append, wrong market/method/outcome time (R002/R003).
+- Same-PIT wrong leg, wallet/rights unavailable, fake fees/book/fills, WP173 refusal (R004/R007).
+- Task prerequisite/role swaps, skips/unknown/overlays, duplicate/foreign policy, sample inflation, wrong reviewer/rollback (R005/R009).
+- Actual interruption, uncertain writer, late lock/content/layout/destination, replay and prior/claim bytes (R006).
+- Read-side wrong pin/config/query/POST/counts, zero economic authority (R007).
+- Missing/orphan 36 ID, uninvoked method, unsupported disposition/benefit, holdout leakage, manifest tamper (R008–R010).
+No duplicating accepted old tests or executing unavailable upstream methods. Test fails on unsupported proof upgrade. Native fixture bounds, no unsafe path/link. Record exact environment/limits/refusal codes, effect counters and mutations on copies. No OS adversarial-lock claim.
+
+6. VALIDATION, EVIDENCE PLAN AND REPORT-BACK
+
+Exact spec nodes, focused final pinned run all ten with zero skips, relevant existing exact nodes above; consolidate invocation(s), not 10 processes. Record actual commands/node list, elapsed, exit, pass/fail/skip reasons, exact clean pin/head and artifacts before/after. Existing environment only. Local full final suite: python -B -m pytest -q -p no:cacheprovider -rfEs, no deselection; environment skips truthful; strict pin nodes zero skips. Test B3 combined environment and explain blocker if applicable. Native final gate:
+  python -B tools/wp/wp_readiness_gate.py --wp docs/wp_specs/S10-CAP-FULL-INTEGRATION-ACCEPT-01/wp_prompt.txt --spec docs/wp_specs/S10-CAP-FULL-INTEGRATION-ACCEPT-01/wp_spec.json --repo-root . --check-diff --base 442984e793ae8149c176a60a36541d0ed9d425e6 --head HEAD --format json
+  python -B tools/git/diff_scope_summary.py --base 442984e793ae8149c176a60a36541d0ed9d425e6 --head HEAD --wp-spec docs/wp_specs/S10-CAP-FULL-INTEGRATION-ACCEPT-01/wp_spec.json --require-exact-scope --format json
+Confirm actual helper flag usage and record exact working commands, expected 8/10/10, exit 0. git diff --check, generated-artifact guard, applicable Ruff/static/security checks. Full-history gitleaks applicable; preflight the exact frozen prompt/spec text with the existing scanner before first push when available; no new fingerprints, no credential-shaped examples or near-duplicate known scanner prose false positives. Use existing binary where applicable; if not available record exact limitation, required hosted gate, no new install. Current required hosting tier including audits; no lock/workflow edit. Preflight historical allowlists/test basenames; root-cause unexpected failures red/green, no speculative edits. No independently fabricated tests or results.
+
+One PR on suggested branch in draft while implementing/pushing. Freeze final head, required local validation and posted preflight PASS, mark ready once to trigger actual base-owned tier. W12 test change likely full tier; verify actual plan/selected jobs, not assume predecessor's 11. Review exact-head selected/required completed jobs and logs; draft-suppressed/skipped run not pass, no loops/reruns unnecessarily. If final failure mark draft, fix in-scope and validate final head. Hosted pin absent cannot replace local pin. PR evidence guard --require-guard-result and posted verifier per state machine; actual live body/head/base/commits/files and final exact command/results reconciled after CI. PUBLIC_VERIFIER_PASS or actual PRIVATE_REPO_MANUAL_VERIFIED if defined conditions met; otherwise BLOCKED_NOT_READY. Ready is review only, not merge/system acceptance. Report follow-up/process defect class A–I and resolution, no scope expansion.
+
+Record actual offline harness artifact location via explicit bounded external scratch (e.g. pytest basetemp); no permanent runtime CLI or repo outputs, no test-dependent hosted evidence. Stable status fragment documents contract, fixed predecessor and known blockers, not self-referential final SHA or stale final counts (current exact-head evidence in PR body and external report).
+
+Mandatory downloadable SIDE27_W12_CC_REPORT_BACK.md and SIDE27_W12_CC_EVIDENCE.zip (outside repo):
+1. Exact base/head/predecessor/#268, file set and hashes prompt/spec/contract/test, authority/environment, actual 55 ledger.
+2. R001–R010 commands/counts/skips, native CI plan/job IDs/logs, posted reconciliation. CC-reported vs executable evidence, source-only/offline/external/unknown/not authorized.
+3. Native chain DAG, all nine role rows case/task/receipt/consumer, original slot counts vs linked overlays, native status/next decisions; separate fixture edges, raw recovery.
+4. All 36 IDs individually evidence grade + recommendations and exact unresolved needs, no artificial acceptance.
+5. Compare original 12 gates (owner acceptance contract section 2): each PASS/FAIL/INCONCLUSIVE as CC technical observation with evidence class, exact refs/blockers/next proof. Stage B candidate label; not independent PASS. Real provider/rights/witness absence blocks operational acceptance unless exact preexisting owner-approved disposition satisfies requirement. Owner decision queue not grant.
+6. Predeclared actual comparison/holdout, measured metrics/denominators/unknown costs, no-value claim, A9 regression witness/rollback/no-change.
+7. INTEGRATION_DELTA_REVIEW and ADOPT LOOP KEEP/CONNECT/ADAPT/DEFER/REJECT with actual trace/status delta, essential risks only, next gated decisions. Side27 reproducible independent challenge instructions. No reopening F03 without real defect.
+8. Immutable ZIP manifest, extracted recomputation, complete directory witness and raw native receipts/logs; archive hash and commands. No generated artifacts committed.
+
+7. SUCCESSOR BOUNDARY AND HARD STOPS
+
+W12 completes the engineering acceptance package, not economic launch. Karl must separately decide actual provider/witness, equivalence/non-adoption and full-system acceptance after Side27 independent review. INTEGRATION_INCOMPLETE: list exact smallest essential open proof (e.g. W01 profile/grant, B3 D002 actual combined replay, real source rights) and critical path. Conditional proposed next separately gated technical witness S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE (not authorized here); exact separate account/provider/rights/rate/budget/region/privacy/credential/session grant only if approved. Real Alpha -> prospective qualification -> bounded live canary -> supervised -> unattended separate owner gates; no unlock by merge. Net returns after costs/fees/slippage must be prospective.
+
+HARD STOP if base/readiness dirty/mismatch, existing W12 or conflicting paths — preserve frozen baseline.
+HARD STOP before protected/unknown scope, actual provider/host/account access, dependency/install/network, authority expansion or economic action — no consent implied.
+HARD STOP on required pin absent, unusable validation or unresolved material defect of W12 itself — finish safe independent lanes and disclose; known external stage blockers not permission to fake or suppress.
+HARD STOP on mismatched evidence, unsupported promotion/missing roster or manifest — fix in scope or report block.
+HARD STOP after exact-head validation and posted evidence; return artifacts, no independent acceptance, merge, next WP or Alpha. CC works autonomously inside scope through diagnosis/correction/validation, no routine permission requests. Separate owner permission only if actual authority/scope change.
+
+8. NORMATIVE REQUIREMENT MAPPING (machine companion)
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|release|native_acceptance_evidence|exact_verified_contract|REQUIRE|closed_zero_authority_evidence|requirements.r001|R001
+NR002|grounding|native_acceptance_evidence|exact_verified_contract|REQUIRE|closed_zero_authority_evidence|requirements.r002|R002
+NR003|methods|native_acceptance_evidence|exact_verified_contract|REQUIRE|closed_zero_authority_evidence|requirements.r003|R003
+NR004|economics|native_acceptance_evidence|exact_verified_contract|REQUIRE|closed_zero_authority_evidence|requirements.r004|R004
+NR005|cooperation|native_acceptance_evidence|exact_verified_contract|REQUIRE|closed_zero_authority_evidence|requirements.r005|R005
+NR006|recovery|native_acceptance_evidence|exact_verified_contract|REQUIRE|closed_zero_authority_evidence|requirements.r006|R006
+NR007|control|native_acceptance_evidence|exact_verified_contract|REQUIRE|closed_zero_authority_evidence|requirements.r007|R007
+NR008|commitments|native_acceptance_evidence|exact_verified_contract|REQUIRE|closed_zero_authority_evidence|requirements.r008|R008
+NR009|evaluation|native_acceptance_evidence|exact_verified_contract|REQUIRE|closed_zero_authority_evidence|requirements.r009|R009
+NR010|evidence|native_acceptance_evidence|exact_verified_contract|REQUIRE|closed_zero_authority_evidence|requirements.r010|R010
+END_NORMATIVE_RULE_MATRIX_V1
+
+Exact planned nodes in tests/tools/alpha/test_full_system_integration_acceptance.py:
+R001 test_w12_frozen_release_and_authority
+R002 test_w12_pinned_source_to_specialists
+R003 test_w12_forecast_and_methods_parity
+R004 test_w12_relations_wallet_economics_chain
+R005 test_w12_multicycle_learning_improvement
+R006 test_w12_interruption_and_effect_boundary
+R007 test_w12_readside_and_protected_interfaces
+R008 test_w12_exact_36_capability_dispositions
+R009 test_w12_predeclared_improvement_evaluation
+R010 test_w12_portable_evidence_and_decision_gate

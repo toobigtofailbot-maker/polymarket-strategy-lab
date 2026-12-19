@@ -56,6 +56,30 @@ If Remote Main Sync Gate, `git fetch`, `git pull`, `git push`, or PR publication
 
 If the WP adds any runtime/API/product/account network behavior, the wording must state exactly what was added. If this WP's forbidden scope includes such behavior, stop — do not add it.
 
+**Structured declaration for a WP whose code can reach a network** (dormant or activated). The legacy sentence would be
+false there. Write each field exactly once; the line starts with one of the listed states and then says what it means:
+
+| Field | States |
+|---|---|
+| `Workflow network:` | `USED` or `NONE` |
+| `Actual runtime/product/provider/account network effects:` | `NONE` or `OCCURRED` with `evidence: <reference>` |
+| `Network-capable code:` | `NONE`, `DORMANT` or `ACTIVATED` |
+| `Network authority:` | `NONE_GRANTED` or `OWNER_GRANT <reference>` |
+
+Example of a dormant path:
+
+```
+Workflow network: USED for the Remote Main Sync Gate, git push, PR publication and hosted CI
+Actual runtime/product/provider/account network effects: NONE
+Network-capable code: DORMANT; the merged provider lane needs a separate one-use owner grant
+Network authority: NONE_GRANTED
+```
+
+The guard and the posted verifier refuse a missing, repeated or unknown field, a workflow `NONE` beside reported git or PR
+traffic, an effect without evidence, an owner grant and activated code, activated code without a reported effect, the
+legacy sentence beside network-capable code, and a blanket "no network was used" beside workflow traffic. A declaration
+describes what happened; it never grants authority.
+
 ## Rule 4 — PR Body and Final PR Comment Consistency
 
 The PR body and the final top-level PR comment must not contradict each other. Key fields that must match:
@@ -205,7 +229,11 @@ Before `Ready for review: YES`, Claude Code must select exactly one evidence mod
 
 **Manual live verification must be reported as manual live verification, not as posted verifier PASS.**
 
-PR body and final comment must both include the evidence mode declaration, verifier command and result, and all required mode fields after WP59.
+PR body and final comment must both include the evidence mode declaration, verifier command and result, and all required mode fields after WP59 (historical; after WP91 the PR body alone).
+
+The verifier compares the expected head with the live PR head from the API and with the body. An empty comment list is a
+valid result; a failed comment fetch is not. Only `--require-current-final-marker` makes a final comment mandatory. A
+current-final comment that exists is always checked for contradictions.
 
 The ready-for-review checklist must include:
 - Evidence mode declared.

@@ -680,6 +680,82 @@ export type GatewayAuditItem = {
   event_hash: string;
 };
 
+// S10-CAP-BOT-IMPROVEMENT-01 recorded offline A9 operations projection (closed fields only).
+export type AgentRoleState = "CONSUMED" | "REFUSED" | "FAILED" | "QUARANTINED" | "SKIPPED" | "UNKNOWN";
+export type AgentRoleCell = {
+  role: string;
+  requested: boolean;
+  state: AgentRoleState;
+  reason: string | null;
+  native_status: string | null;
+  attempted: boolean;
+  api_calls: number | null;
+  cost_status: string;
+  latency_status: string;
+  overlay: { kind: string; receipt_id: string | null; status: string | null };
+};
+export type AgentCase = {
+  b4_receipt_id: string;
+  campaign_id: string;
+  slot: string;
+  case_id: string;
+  source_kind: string;
+  route: string;
+  verify_status: string;
+  verify_reason: string | null;
+  roles: AgentRoleCell[];
+  denominator: Record<string, number>;
+};
+export type AgentRoleSummary = {
+  name: string;
+  slots: number;
+  requested: number;
+  consumed: number;
+  refused: number;
+  failed: number;
+  quarantined: number;
+  skipped: number;
+  unknown: number;
+  usage_observed: number;
+  usage_unknown: number;
+  latency_unknown: number;
+};
+export type AgentProposal = {
+  a9_receipt_id: string;
+  proposal_id: string;
+  proposal_kind: "PROPOSAL" | "NONPROPOSAL";
+  candidate_kind: string | null;
+  candidate_lane: string | null;
+  lane_outcomes: Record<string, string>;
+  findings: number;
+  status: string;
+  intake_id: string | null;
+  intake_status: string;
+};
+export type AgentRecovery = {
+  inspection_id: string;
+  kind: string;
+  classification: string;
+  allowed_next: string;
+  lock_present: boolean;
+};
+export type AgentProjection = {
+  projection_id: string;
+  release_head_sha: string;
+  evidence_as_of: string | null;
+  verification_basis: string;
+  currentness: string;
+  authorship: string;
+  lineage: { b4_receipt_ids: string[]; b5a_receipt_id: string | null; a9_receipt_id: string | null; intake_id: string | null };
+  cases: AgentCase[];
+  roles: Record<string, AgentRoleSummary>;
+  proposal: AgentProposal | null;
+  recovery: AgentRecovery[];
+  economics: { status: string; authority: string };
+  evidence_classes: Record<string, string>;
+};
+export type AgentImprovementResponse = { projection: AgentProjection; projection_sha256: string; label: string };
+
 // Closed error vocabulary: the four backend codes plus two frontend transport codes. Nothing
 // else (URL, path, body, stack, exception text) is ever surfaced to the operator.
 const BACKEND_ERROR_CODES = ["INVALID_INPUT", "NOT_FOUND", "SOURCE_UNAVAILABLE", "INTERNAL_ERROR"] as const;
@@ -830,6 +906,12 @@ export const opsPaperSummaryQuery = queryOptions({
 export const opsPaperRiskQuery = queryOptions({
   queryKey: ["cc", "ops", "paper", "risk"] as const,
   queryFn: ({ signal }) => getJson<PaperRisk>("/paper/risk", signal),
+});
+// S10-CAP-BOT-IMPROVEMENT-01: the opt-in recorded offline A9 operations projection. 404 means the
+// operator did not configure it; 503 means the pinned bytes or the closed schema were refused.
+export const opsAgentImprovementQuery = queryOptions({
+  queryKey: ["cc", "ops", "agent-improvement"] as const,
+  queryFn: ({ signal }) => getJson<AgentImprovementResponse>("/ops/agent-improvement", signal),
 });
 export const paperSummaryQuery = queryOptions({
   queryKey: [...familyKey("paper"), "summary"],

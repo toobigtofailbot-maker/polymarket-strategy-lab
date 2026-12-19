@@ -452,6 +452,32 @@ def entry_economics(candidate, snapshot, version, policy, now, documented_rate=N
             'hunter_fee': fee}
 
 
+def entry_choice(candidates, version_for, assessment_ok, venue, policy, now):
+    """The entry phase's per-candidate checks and its one ranking, shared by the live cycle and the study producer.
+
+    ``version_for(candidate)`` -> (version id, version); ``assessment_ok(version id)`` refuses a stale assessment;
+    ``venue(candidate)`` -> a native venue snapshot; ``now()`` -> the clock read at each native check.
+    Returns ``(chosen or None, eligible, abstains)``; ``chosen`` = (stress, candidate, snapshot, economics, version id).
+    """
+    eligible, abstains = [], {}
+    for candidate in candidates:
+        try:
+            version_id, version = version_for(candidate)
+            assessment_ok(version_id)
+            _fresh(candidate, policy, now())
+            snapshot = venue(candidate)
+            economics = entry_economics(candidate, snapshot, version, policy, now())
+            eligible.append((economics['stress'], candidate, snapshot, economics, version_id))
+        except GatewayError as error:
+            code = error.code if error.code in ABSTAIN_CODES else 'PILOT_VENUE_INVALID'
+            abstains[code] = abstains.get(code, 0) + 1
+        except Exception:
+            abstains['PILOT_VENUE_INVALID'] = abstains.get('PILOT_VENUE_INVALID', 0) + 1
+    if not eligible:
+        return None, eligible, abstains
+    return min(eligible, key=lambda x: (-x[0], x[1]['deadline_ns'], x[1]['token_id'])), eligible, abstains
+
+
 def exit_economics(candidate, snapshot, version, shares, now, documented_rate=None):
     """SELL iff bid*s - fee_max(s) >= s*payout_lower_current at the fresh best bid; else hold."""
     gamma_min, book_min = _venue(snapshot, candidate)
@@ -754,30 +780,28 @@ def run_hunter_cycle_once(*, policy_path, owner_record_path, owner_record_sha256
 
             # ---- entry phase: at most one BUY
             hermes = load_hermes_strategy_manager_store(config.hermes_store_path)
-            eligible = []
-            for candidate in candidates:
-                try:
-                    version_id = policy['strategy_version_ids'][candidate['category']]
-                    version = lifecycle.snapshot.version_by_id(version_id)
-                    _require(version is not None, 'PILOT_STRATEGY_UNAVAILABLE')
-                    assessment_id = hermes.latest_assessment_id(version_id)
-                    assessments = [a for a in hermes.assessments if a.assessment_id == assessment_id]
-                    _require(len(assessments) == 1 and 0 <= _time(clock()) - assessments[0].decision_time_ns
-                             <= policy['max_hermes_assessment_age_s'] * NS, 'PILOT_ASSESSMENT_STALE')
-                    _fresh(candidate, policy, _time(clock()))
-                    snapshot = native_deps.venue_fetcher(**{k: candidate[k] for k in
-                                                            ('gamma_market_id', 'condition_id', 'token_id')})
-                    economics = entry_economics(candidate, snapshot, version, policy, _time(clock()))
-                    eligible.append((economics['stress'], candidate, snapshot, economics, version_id))
-                except GatewayError as error:
-                    code = error.code if error.code in ABSTAIN_CODES else 'PILOT_VENUE_INVALID'
-                    abstains[code] = abstains.get(code, 0) + 1
-                except Exception:
-                    abstains['PILOT_VENUE_INVALID'] = abstains.get('PILOT_VENUE_INVALID', 0) + 1
-            if not eligible:
+
+            def version_for(candidate):
+                version_id = policy['strategy_version_ids'][candidate['category']]
+                version = lifecycle.snapshot.version_by_id(version_id)
+                _require(version is not None, 'PILOT_STRATEGY_UNAVAILABLE')
+                return version_id, version
+
+            def assessment_ok(version_id):
+                assessment_id = hermes.latest_assessment_id(version_id)
+                assessments = [a for a in hermes.assessments if a.assessment_id == assessment_id]
+                _require(len(assessments) == 1 and 0 <= _time(clock()) - assessments[0].decision_time_ns
+                         <= policy['max_hermes_assessment_age_s'] * NS, 'PILOT_ASSESSMENT_STALE')
+
+            chosen, _, found = entry_choice(
+                candidates, version_for, assessment_ok,
+                lambda c: native_deps.venue_fetcher(**{k: c[k] for k in ('gamma_market_id', 'condition_id', 'token_id')}),
+                policy, lambda: _time(clock()))
+            for code, number in found.items():
+                abstains[code] = abstains.get(code, 0) + number
+            if chosen is None:
                 return _terminal(root, 'NO_TRADE', 'PILOT_NO_ELIGIBLE_PAIR', abstains=abstains)
-            stress, candidate, snapshot, economics, version_id = min(
-                eligible, key=lambda x: (-x[0], x[1]['deadline_ns'], x[1]['token_id']))
+            stress, candidate, snapshot, economics, version_id = chosen
             intent = economics['intent']
             permit = _permit(config, policy, version_id, intent, snapshot, economics['assessment'], _time(clock()))
             guard = _guard(policy, policy_hash, reload_policy, native_deps, candidate, permit, intent, killed,

@@ -2255,3 +2255,190 @@ PR264 is merged at b678b5c98179a858f3df8b37016ae738a81311d0, final head bc51fc8f
 ## S10-WALLET-EPOCH-01 authorized wallet epoch wire repair
 
 Predecessor PR265 is merged at 7b8d2c895122682bcba915325dd3dd9dafdaa770 (head f7b997e905e80b94a44bed5eee5ddf330b3bbfa7). Karl authorized the exact ten-path RUNTIME/Risk3/M package (prompt 3cca1a9132dc674826c41282bc13188479f7b465cd65e17a612bffa3112fcafd, spec 101825da1574aaae79c3143ca0ed452f4918d4407042789e92a4ca98d069ed2a) after native deterministic IMPLEMENTATION_READY. `get_wallet_trades_page` and `get_wallet_activity_page` now validate the caller's canonical ISO UTC window and send `start`/`end` as decimal Unix epoch seconds; invalid or reversed windows refuse before transport. WALLET-01 receipts, run key, PIT clocks and ingest/contracts sources are unchanged. Absent `/v2/activity` `is_combo` stays SCHEMA_DRIFT/ambiguous. Offline intercepted tests only; zero product GET. No live retest, wallet signal, profitability or trade-eligibility claim follows. Karl alone merges.
+
+
+## S10-HERMES-DELEGATED-SPECIALISTS-01 pinned upstream specialist delegation to grounded Alpha evidence
+
+- **Base and authority.** Predecessor PR #280 is merged at 1c981838c2cc3ff2fcd5991aa97cf78194a10a2f (head 92e71a3d71dd4d2cb8500eb68bb2bce066c18567). Karl authorized the bounded offline RUNTIME/Risk3/L package after native deterministic IMPLEMENTATION_READY: an exact 17-path amendment, then an exact 18th path (meta-guard `tests/research_runtime/hermes_controlled_runtime/test_autonomous_feedback.py`, Karl: "Yes, approve 18"); amended prompt 1b7c132fff0ee67480d46084d07c603264e0a065e1c89d88d978bc350a1721ac, spec cd048af5cebb7ffa78793bde32f552c2f6e9439bab4044205c491deae8b01cf8 (17-path prompt 776077b6c852c1aea6a39103941fda4f43f16b863b596285e4b73625cb10d207 / spec 160f1ad84ddea73bcdf2cdcebe67a76003ce22e6bc05e6aa79c617ba8d258970 historical).
+- **Chain.** A separate opt-in `DelegatedSpecialistsPolicy` drives one host-owned synchronous upstream `delegate_task` batch on the exact pinned Hermes v0.21.3 (345cd2b). It yields two witnessed leaf children (FORECASTER = index 0, FALSIFIER = index 1). Their output goes through native SRC-01 grounding and `research_cooperation.assess_question`, then one advisory `DATA_INSUFFICIENT` / `OTHER_VALIDATED_ADVISORY` `ResearchEpisode` is appended and cold-verified.
+- **Unchanged.** The H1 web-only policy, `research_cooperation`, Alpha core/registry and the 40-case cooperation operator are unchanged.
+- **Stage C (2026-11-21).** PR #281 merged as main 743a3b1d2478737a81eb6691e6cf2ec15ee5fd5a; PR #282 merged that main into its branch, kept the exact 18 paths and corrected only stale wording (prompt 2ae7470bbf52f80f312441c576fbdf05e665a89b8167b36a7bbfb00c22213e32, spec a1e8b4d913b4862a08cb3460b5bd96a4d22876bfa74351c6dd5d4bdaac90f69b, native gate IMPLEMENTATION_READY). D006 resolved (advisory withdrawn, 4 moderate remain). R3-05 / R3-05-CITATIONS stay not COMPLETE; cost stays UNKNOWN.
+- **Status.** Offline scripted provider boundary only: OFFLINE_IMPLEMENTATION_COMPLETE_REAL_PROVIDER_ACCEPTANCE_PENDING.
+- **Zero activity.** No real provider, market GET, credential, Alpha discovery, qualification, paper, order or deployment. LIVE DISABLED.
+- **References.** Contract: docs/hermes_delegated_specialists_contract.md. Stable record: docs/status_entries/S10-HERMES-DELEGATED-SPECIALISTS-01.md. Karl alone merges.
+
+
+## S10-CAP-B1-SOURCE-FORECAST-01 B1-A source/PIT to research and forecast consumer spine
+
+- **Base and authority.** Predecessor PR #282 is merged at b637c00230e698129e8696bcb3927db157106a86 (head f932d4928f4dd0100553b4ad858004ec0e69c285). Side26 granted the exact 11-path B1-A package under Karl's 2026-11-21 standing software-development delegation, conditional on native readiness. RUNTIME/Risk3/L. The external package failed the native gate; prompt section 8 corrected its structure only, and the gate then passed. A post-edit, session-approved path rename (section 9, still 11 paths) fixed a duplicate test basename.
+- **Chain.** A cold-verified SRC-01 grounding feeds the A1 scout (alpha_discovery universe, native identity normalization, market-catalog round trip, Alpha candidate join). It then feeds A2 research: SRC-01 accepted sources narrowed by the pinned Metaculus quality leaves, plus the official SDK on MockTransport as an identity cross-check. Next, the unmodified forecast_evaluation run/verify produces a DIAGNOSTIC_ONLY receipt bound to the same market, rule and grounding. Finally, the unmodified W01 run/verify (pinned Hermes, two witnessed leaf children, scripted boundary) makes an advisory Alpha append with a cold read, and one write-once spine receipt is produced.
+- **Measurement.** Native vs SDK ranking is measured on the same query; the result is NO_LIFT unless the SDK ranks the target strictly better. Model cost is UNKNOWN.
+- **Status.** OFFLINE_ENGINEERING_DEMONSTRATION. R3-02, R3-01-SOURCE_ARCHIVE, R3-23, R3-05 and R3-05-CITATIONS are touched but not VALUE_VERIFIED. B1-B method parity (R3-01, R3-10/WANG, R3-12/SAMPLER, R3-18) and provider-gated rows remain open.
+- **Zero activity.** No real provider, market GET, credential, Alpha discovery, qualification, paper, order or deployment. LIVE DISABLED.
+- **References.** Contract: docs/source_forecast_spine_contract.md. Stable record: docs/status_entries/S10-CAP-B1-SOURCE-FORECAST-01.md. Side26 reviews; Karl alone merges.
+
+## S10-CAP-B1-METHODS-01 B1-B bundled forecast/sampling/benchmark method parity
+
+- **Base and authority.** Predecessor PR #283 is merged at 0d5ddfaada8289454d8b4b2b08548c36ff18b16a (head af34e06). Side26 granted the B1-B package (16 paths, amended to 18 by Side26 Amendment 01) under Karl's standing software-development authorization, conditional on native readiness. RUNTIME/Risk3/L. The frozen prompt/spec passed the native gate unmodified (IMPLEMENTATION_READY, 16/12/12).
+- **Chain.** A cold-verified v2 forecast_evaluation receipt (and through it SRC-01 and WP170) feeds a label-free method phase: the ForecastBench sampler port over the native sampling frame, read against the native WP170 split, and the upstream-objective Wang port on pre-decision history. The scoring phase uses only native scorers (score_one via the additive opt-in `score_diagnostic_candidate`, learning_feedback score_frozen/_uncertainty/calibration). One write-once `fcstmeth:sha256:` receipt with cold verify.
+- **Dispositions.** ENG_OFFLINE (real pinned callables executed locally, goldens pinned): R3-12, R3-12-SAMPLER, R3-20, R3-22. BLOCKED: R3-10-WANG, R3-06 (dependencies absent), R3-10, R3-01 (provider/credential/network). OPEN_OWNER_RIGHTS: R3-18. None is VALUE_VERIFIED; the other 27 IDs are unchanged.
+- **Measurement.** Synthetic candidate paired Brier equals native Wang (0.151590323677, 29 paired); lift INCONCLUSIVE_SYNTHETIC_LABELS_NOT_VALUE. Model cost UNKNOWN; no provider ran.
+- **Compatibility.** Legacy v1 and v2 forecast receipts still cold-verify, and so do LEARN-01 receipts sealed at `0d5ddfa` (Amendment 01 fixes a reproduced regression). Default forecast, WP170 and B1-A bind outputs are unchanged.
+- **Zero activity.** No real provider, market GET, credential, install, Alpha discovery, paper, order or deployment. LIVE DISABLED.
+- **References.** Contract: docs/forecast_methods_integration_contract.md. Stable record: docs/status_entries/S10-CAP-B1-METHODS-01.md. Side26 reviews; Karl alone merges.
+
+## S10-CAP-B2-RELATIONS-WALLET-01 B2 bundled shared-PIT relations + public-wallet advisory handoff
+
+- **Base and authority.** Predecessor PR #284 is merged at 573ac905b62fd2ee8e577db943503f6d8727b1d7 (head a716b4c). Side26 granted the exact 11-path B2 package under Karl's standing software-development authorization, conditional on native readiness. RUNTIME/Risk3/L. After one heading fix the native gate returned IMPLEMENTATION_READY (11/12/12).
+- **Chain.** A cold-verified B1-A spine supplies the read-only A1-A4 lineage and its frozen SRC-01 grounding. The native scout binds the exact target. A cold-verified REL-01 receipt over the same grounding feeds the genuine vendored Oracle3 parity (A5). The native WALLET-01 ledger at the exact head feeds WALLET-02 profile and WALLET-03 copyability with contexts bound to the same PIT universe (A6). A read-side A7 pointer is produced, plus one write-once `b2research:sha256:` receipt with cold verify.
+- **Dispositions.** R3-03 ENG_OFFLINE consumed on the shared case. R3-03-FEES fixture schedule invoked, currentness unverified. R3-04, R3-11 and R3-19 OPEN (native only). R3-14 OPEN_OWNER_RIGHTS. None is VALUE_VERIFIED; the other 30 IDs are unchanged.
+- **Zero activity.** No real provider, wallet, account or source acquisition, market GET, credential, Alpha discovery, paper, order or deployment. LIVE DISABLED.
+- **References.** Contract: docs/relation_wallet_spine_contract.md. Stable record: docs/status_entries/S10-CAP-B2-RELATIONS-WALLET-01.md. Side26 reviews; Karl alone merges.
+
+## S10-CAP-EXEC-ECONOMICS-01 B3 shared-PIT A7 execution-economics diagnostic
+
+- **Base and authority.** Predecessor PR #285 (B2) is merged at 55fee0293c1687812d3fdf64d5099e4d5b4ab530 (head 045f3f1). Side26 granted the exact 11-path offline diagnostic package under Karl's standing software-development authorization, conditional on native readiness. The native gate returned IMPLEMENTATION_READY (11/12/12).
+- **Chain.** A cold-verified pinned B2 receipt supplies one A5 `ADMITTED` model, its A7-pointer basket and exactly one target leg. Native REL `_venue_snapshots` rebuilds that leg's frozen venue snapshot (same id as B2 and the REL `BOUND` record). Native `assess_execution_feasibility` evaluates a caller-frozen synthetic probe at the REL decision clock. An optional synthetic PMXT-format replay runs through WP167/168/172, which return `DIAGNOSTIC_ONLY` with continuity incomplete, and then WP173 refuses admission (`WP172_BINDING_INVALID`). The run writes one `b3research:sha256:` receipt, and cold verify rechecks it.
+- **Dispositions.** A7 is PARTIAL: point mechanics are FEASIBLE on the synthetic leg; replay continuity, Lane B and fee currentness are open. R3-09 and R3-09-BOOK_GAPS are PROVIDER_BLOCKED_OPEN (Synpath not invoked). R3-03-FEES consumed B2's fixture fee row; currentness is unverified. R3-15, R3-16, R3-17 and R3-26: no accepted artifact (Lane B, separately owned). None is VALUE_VERIFIED; the other 29 IDs are unchanged.
+- **Environment split (limited evidence exception).** CC reported in-session approval for the split; Side26 accepts it only for the partial engineering slice.
+  - R007 runs the pinned B2 → A7 receipt on the Windows host. There, application control blocks the pyarrow and nautilus native libraries, so replay is NOT_SUPPLIED.
+  - The replay and WP173 refusal chain is proven in the Linux container (R004/R005/R012) over the same native B2 world, with only the nested B2 verifier as a recorder.
+  - The original single sealed pinned B2 → replay → WP173 receipt is NOT DEMONSTRATED (D002, open). B1-B cross-platform drift (D003) stays open. No prior Side26 certification is implied.
+- **Receipt-envelope correction.** Side26 found three defects at the first reviewed head, and the same PR closes them in the operator only:
+  - F1: exact scratch layout.
+  - F2: Parquet footer bounds before any hash or nested verifier.
+  - F3: a before/after frozen digest witness.
+- **Zero activity.** No provider, market GET, Synpath call, credential, paper binding, order or deployment. LIVE DISABLED.
+- **References.** Contract: docs/execution_economics_spine_contract.md. Stable record: docs/status_entries/S10-CAP-EXEC-ECONOMICS-01.md. Side26 reviews; Karl alone merges.
+
+## S10-CAP-NINE-ROLE-COORD-01 B4 finite conditional nine-role native receipt coordination
+
+- **Base and authority.** Predecessor PR #286 (B3) is merged at 5666a3347f6f56215e290f2cbea90926ce9e4877 (head 67b53d6). Side26 granted the exact 11-path RUNTIME/Risk3 offline package under Karl's standing software-development authorization, conditional on native readiness. The native gate returned IMPLEMENTATION_READY (11/12/12) on the actual checkout before any source edit. PR #268 stays separate and untouched.
+- **Chain.** A strict manifest names at most two sealed native B2/B3 cases with one route each. B4 freezes copies, writes a write-once plan, calls each unmodified native top-level verifier once, checks the declared id and every nested lineage identity, then runs one typed read-side consumer per eligible role (A1-A7) over the verified native fields. A8/A9 are explicit `W09_PENDING`/`W10_PENDING` skips. One write-once `b4receipt:sha256:` receipt; cold verify recomputes it.
+- **Delivery vs native status.** `COMPLETED_CONSUMED` is kept separate from the carried native disposition (for example A6 `REFUSED`, A7 `PARTIAL`); native refusals are never promoted. Planned slots are always nine per case (18 for two).
+- **Journal and recovery.** A hash-chained, exclusive, fsynced journal records intent before every native call and consumer; one never-stolen writer lock; resume quarantines an in-flight subject (never retried), continues with the next case and seals; a sealed scratch only verifies. Hard-kill lock-break is deferred (W11/W12).
+- **Dispositions.** Capability rows R3-21 and R3-29 are static concept references (`CONCEPT_ONLY` / `PARTIAL_CONCEPT_UNACCEPTED`, owner PENDING); the other 34 IDs are unchanged. B3 deferred rows D001-D008, including the R007 split, are carried unchanged.
+- **Zero activity.** No new Hermes/W01 dispatch, provider or model call, market GET, credential, scheduler, strategy, paper binding, order or deployment. LIVE DISABLED. The project does not claim nine functional agents or integration completion.
+- **References.** Contract: docs/nine_role_coordination_contract.md. Stable record: docs/status_entries/S10-CAP-NINE-ROLE-COORD-01.md. Side26 reviews; Karl alone merges.
+
+## S10-CAP-LEARNING-ROUTING-01 B5-A native A8 learning and next-task routing loop
+
+- **Base and authority.** Predecessor PR #287 (B4) is merged at b352df50b7c5a1e5dfa8a6c68f011de22963f33d (head af0cf92). Side26 froze the exact 11-path RUNTIME/Risk3 offline package (decision ADOPT LOOP) under Karl's standing software-development authorization. PR #268 stays separate and untouched.
+- **Loop.** One sealed B4 v1 campaign's A8 `W09_PENDING` handoff is selected exactly and cold-verified with the unmodified native verifiers (B4, nested B2/spine/W01 lineage, FE, FMI). Native LEARN-01 then scores the frozen B1-A forecast against a later synthetic outcomes packet, under a strict canonical-byte seam check that closes the native Python-equality `False -> 0` gap. A closed policy chain (v1 champion SOURCE_REVIEW, v2 reviewed candidate FORECAST_REVIEW bound to the exact proposal, v3 reviewed rollback) is decided against an externally supplied review id list. Exactly one native candidate B4 campaign runs; the champion and the rollback are planned only.
+- **Recovery.** A durable intent precedes the first native run; any later failure is one closed quarantine, never retried. A sealed scratch only verifies, and a lock is never stolen.
+- **Dispositions.** Capability rows: 36 IDs, 0 status changes; R3-06/20/22 W09 scope annotations only; R3-21/29 owner pending. Methods provenance is `SEPARATE_FIXTURE_NOT_BOUND`. W10 (A9) stays separately gated.
+- **Zero activity.** No new Hermes/W01 dispatch (the existing pinned offline scripted W01 harness ran only in test fixture setup), no provider or model call, no market GET, credential, scheduler, strategy, paper binding, order or capital. LIVE DISABLED. No improvement, calibration, edge, profit, autonomy or release claim (n=1 synthetic).
+- **Side27 follow-up 01 (same PR, same 11 paths).** Evidence-integrity corrections to the B5-A operator only. F1: the nested native LEARN must have consumed exactly B5-A's witnessed frozen forecast copy and committed outcomes bytes (`LEARNING_INPUT_MISMATCH`, no registry). F2: every verified receipt is the byte captured before its native call, and the seal is exactly the consumed witness (`EVIDENCE_CHANGED_AFTER_CAPTURE`, `SCRATCH_CHANGED_BEFORE_SEAL`). F3: unscored is not pre-outcome (`ORIGINAL_NOT_PRE_OUTCOME`). No native file changed.
+- **Side27 follow-up 02 (same PR, same 11 paths).** Residual F2 layout commitment. The in-memory witness also commits every captured tree's directory set, so a directory-only change at a closed native layout refuses before the seal and during cold verify. This covers the prior B4 journal, the candidate B4 root and the copied case. The copied case passes native `B4._cases_layout`, champion-only included. The sealed inventory and receipt schema are unchanged.
+- **References.** Contract: docs/learning_routing_contract.md. Stable record: docs/status_entries/S10-CAP-LEARNING-ROUTING-01.md. Side27 reviews independently; Karl alone merges.
+
+## S10-CAP-BOT-IMPROVEMENT-01 B5-B/W10 A9 governed engineering improvement + B6/W11 operations read-side and recovery
+
+- **Base and authority.** Predecessor PR #288 (B5-A) is merged at 689031553437337729fcc6ebcc3299a3d3d3e9be (head 29e3ee8). Karl authorized the exact 18-path RUNTIME/Risk3 offline package (W10 + W11 bundle), later amended (Side27 F01, revision 2) to exactly 24 paths, XL, adding only `.gitleaksignore`, the gitleaks gate count and four historical-compatibility tests. PR #268 stays separate and untouched.
+- **A9 loop.** One sealed B5-A scratch (nesting the sealed B4 v1 campaign) and one provenance-pinned packet of actual native engineering output are cold-verified with the unmodified native verifiers. The exact A9 `W10_PENDING` handoff and the B5-A A8 return are bound. Closed facts come from in-process WP32 summaries, WP30/WP34/WP36 JSON and `ast`-only source spans. One six-lane triage localizes the f858e54 `NR._check_terminal` refusal, proves it resolved at the release by the exact fail-to-pass diff, blobs and comparable pass, and proposes `UNPINNED_REGRESSION_GUARD`, PENDING_SIDE27_REVIEW. A separate native intake writes a nonauthorizing record.
+- **W11.** Read-only inspection classifies B4/B5-A/A9 scratches; a lock never proves death. Recovery runs only native resume, or one explicitly pre-authorized distinct next native B4 cycle behind a durable single-use local claim. Side27 F02 made consumption content-addressed and inspection export native-checked. An immutable projection, pinned by an operator-configured path and sha256, feeds one opt-in read-only cockpit GET route and one `/ops` panel. The default cockpit is unchanged.
+- **Dispositions.** 36 capability rows, 0 status changes; R3-21/29 concept-only KEEP (owner pending); R3-25 static inspection ADAPT. W12 stays separately gated.
+- **Zero activity.** A9 made no code, prompt, policy or skill edit. No Hermes/model/provider call, market GET, credential, scheduler, strategy, paper binding, order or capital. LIVE DISABLED. No improvement, economic, operational, full-system or Alpha claim.
+- **References.** Contract: docs/bot_improvement_operations_contract.md. Stable record: docs/status_entries/S10-CAP-BOT-IMPROVEMENT-01.md. Side27 reviews independently; Karl alone merges.
+
+## S10-CAP-FULL-INTEGRATION-ACCEPT-01 B7/W12 full-system acceptance candidate
+
+- **Base and authority.** Predecessor PR #289 (B5-B/W10 + B6/W11) is merged at 442984e793ae8149c176a60a36541d0ed9d425e6 (head 36d078e6fab60318713c0085fe5e9c5fbbc8afdf). Karl authorized the exact eight-path M/FAST/Risk 2 test and documentation package. PR #268 stays separate and untouched.
+- **Rehearsal.** One test module runs the merged native chain on one shared point-in-time case: pinned W01, B1-A, B2, two B4 campaigns, B3 with the diagnostic replay and the WP173 refusal, B5-A, A9, recovery, the read-only projection and a portable evidence envelope. No product code changed.
+- **Decision.** The package emits `INTEGRATION_INCOMPLETE`: 4 gates PASS, 2 FAIL and 6 INCONCLUSIVE as CC technical observations, and 0 of 36 capability rows owner-accepted. Real provider, rights, Lane B, deployed-host and independent-review proof is absent.
+- **Zero activity.** No model, provider, market, account, credential, scheduler, paper, order or capital activity. LIVE DISABLED. No profit, edge, improvement, autonomy or full-system operational claim.
+- **References.** Contract: docs/full_system_integration_acceptance_contract.md. Stable record: docs/status_entries/S10-CAP-FULL-INTEGRATION-ACCEPT-01.md. Side27 reviews independently; Karl alone decides acceptance and merges.
+
+## S10-HERMES-SPECIALIST-PROVIDER-PREP-01 blind specialist commitments and mock SDK transport preparation
+
+- **Base and authority.** Predecessor PR #290 (B7/W12) is merged at a8afedebf751fd16b0626802c6408dcf3da43a67 (head 2ddfa70f83ca0ccd7e1454f83a52c7b911219f4e). Karl authorized the exact eleven-path L/RUNTIME/Risk 3 software package, amended on 2026-12-07 to fourteen paths for a dependency-only frontend security fix (react-router 8.5.3, the npm lock and the matching pin expectation in tests/test_operator_cockpit.py). PR #268 stays separate and untouched.
+- **What it adds.** An explicit `SDK_MOCK_ONLY` mode beside W01: the same pinned batch of two children, through the genuine installed OpenAI SDK over an in-memory mock transport, at most one send per role. Exact requests, responses and terminal commitments are on disk before the peer or the native consumer can see them, and the cold verifier recomputes all of them.
+- **What it does not add.** No provider, model or profile acceptance. `PROFILE_MISMATCH` stays. `R3-05` and `R3-05-CITATIONS` are closure candidates only; the 36 rows and Stage B are unchanged.
+- **Zero activity.** No model, provider, market, account, credential, host, scheduler, paper, order or capital activity. LIVE DISABLED. No Alpha, quality or operational claim.
+- **References.** Contract: docs/hermes_delegated_specialists_contract.md section 7. Stable record: docs/status_entries/S10-HERMES-SPECIALIST-PROVIDER-PREP-01.md. Side27 reviews independently; Karl alone merges.
+
+## S10-ADAPTIVE-WORKFLOW-EVALUATION-01 development workflow and offline skill/context optimization (W14A)
+
+- **Base and authority.** Predecessor PR #291 (W13) is merged at 32f8884403fadb959220c7eb9a299045a2e34f6e (head 50106d2140ee81e5e65f2eb0c1dd729a597a4cca). Karl authorized the exact nine-path L/RUNTIME/Risk 3 package on 2026-12-07, including isolated installation and evaluation of the pinned Spec Kit, TokenEconomizer and SkillOpt outside the repository. PR #268 stays separate and untouched.
+- **What it adds.** One offline evaluation tool (tools/alpha/evaluate_adaptive_workflow.py) with seven named nodes, and the permanent startup step in docs/ai/codex/README.md: Ponytail LITE first, then the pinned Spec Kit plan/tasks/analyze on an external projection of the frozen WP.
+- **Decisions.** Champions retained everywhere: TokenEconomizer INCONCLUSIVE and disabled; SkillOpt candidate rejected for an unearned edit the upstream gate let through; native context baseline retained over the hybrid per-role folder; folder-only rejected (serialized peer files; access isolation unproven). Nothing adopted or promoted.
+- **F01 correction (Side27 follow-up on head 82fcdb4).** The checks now bind measured effects and exact bytes instead of self-declared metadata: a closed predeclared gate, attributable per-call TE usage, SkillOpt candidate bytes and scores recomputed and labels bound to observed native effects (the actual rerun candidate stays rejected), a witnessed native A9 binding with a final unchanged re-check, per-role native consumer parity over a positive pinned two-case B4 campaign, a closed projection and skill ledger, and no global test-module substitution. Decisions unchanged; D008 stays open.
+- **F02 closure (Side27 follow-up on head ea721e9).** Claimed actual TokenEconomizer usage is always INCONCLUSIVE (a record digest proves byte identity, not provider origin) and synthetic gate output carries no decision; the context comparison is predeclared with the verified plan identities before any write or measurement, reports access isolation as unproven (D009) and runs in a native-guarded fresh external work directory. Karl kept the frozen prompt: the original scope helper and plain `git diff --check` still exit 2 on its trailing spaces (D010, reported as failing). Decisions unchanged.
+- **F03 whitespace re-freeze (Karl authorized, 2026-12-09).** Only the three trailing spaces of the frozen prompt were removed (prompt `f391f3da…` -> `0e68649d…`, spec unchanged) and R001's prompt binding updated; plain `git diff --check` and the unmodified scope helper now pass, closing D010. Documentation-only correction; no product effect.
+- **Zero activity.** No model, provider, paid evaluation, market, account, credential, host, scheduler, paper, order or capital activity. LIVE DISABLED. No revenue, edge, reasoning or runtime-adoption claim; the 36 capability rows are unchanged.
+- **References.** Stable record: docs/status_entries/S10-ADAPTIVE-WORKFLOW-EVALUATION-01.md. Side27 reviews independently; Karl alone merges.
+
+## S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE provider-route specialists and real-run gate (W14B)
+
+- **Base and authority.** Predecessor PR #292 (W14A) is merged at 1d44c494501b0f6c471a2f987616fb1f2b67e91c (head fb00ac87c1b5560b4929499900deca3ae597cbd1). Karl authorized the W14B software package on 2026-12-09. Provider, account and credential use, spending, live operations and merge stay separately authorized. Exact ten-path L/RUNTIME/Risk 3 scope. PR #268 stays separate and untouched.
+- **What it adds.** A third explicit opt-in on the genuine pinned `delegate_task`. Two tool-free leaf children run upstream's own codex_responses streaming path and the genuine SDK Responses client. They send the approved official-plan route's exact body shape into an in-memory SSE mock behind one atomic gate. The run uses the approved runtime profile, neutral home and working paths, a UTC clock and refusal of host-private canaries. Every byte is recomputed, and one advisory episode is appended through the native chain. The tool also adds the exact offline operator plan and a one-use grant gate for the real lane.
+- **Software terminal state: BLOCKED** on `PROTECTED_CREDENTIAL_BRIDGE_AMENDMENT_REQUIRED`. Delegated children inherit the parent's credential, and no bridge from the PROTECTED OAuth custody exists or is authorized. The real lane refuses after the grant check, with zero worker launches, sends or credential reads. Further open real-run prerequisites:
+  - the approved Linux profile (never installed or probed);
+  - the Side27 rubric commitment;
+  - an enforceable budget statement.
+- **Route.** The historical H1 `openai-codex` route is not admissible (`PROFILE_OR_ROUTE_BLOCKED`). The supported route is the approved official-plan Responses route.
+- **Zero activity.** No model, provider, credential, account, market, host, scheduler, paper, order or capital activity. LIVE DISABLED. TE stays disabled. No reasoning-quality, revenue or edge claim; the 36 capability rows are unchanged.
+- **References.** Contract: docs/hermes_delegated_specialists_contract.md section 8. Stable record: docs/status_entries/S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE.md. Side27 reviews independently; Karl alone merges.
+
+## S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01 protected credential bridge for real specialists (W14B completion)
+
+- **Base and authority.** Predecessor PR #293 (W14B) is merged at 3351ee600e1e10c83a54ca7912e3200df47d5ccb. Karl authorized the software package; Side27 issued the independent certificate. Exact fifteen-path L/PROTECTED/Risk 4 scope. Real credential use, provider calls, host activation, economic operations and merge stay separately authorized. PR #268 stays separate and untouched.
+- **What it adds.** One custody phase, `specialist-dispatch`, in the existing selected-registration custody. It runs the W14B delegation worker inside the custody child, so the bearer is attached only to at most one request per role and never reaches Hermes, the SDK client, a file or a report. One exact operator plan binds release, profile, case, tasks, bounds, private selection, preflight and generation. `run-real` is now the real admission path and `verify-real` a read-only cold verifier.
+- **What was proven.** Synthetic credential and in-memory provider only: the genuine pinned `delegate_task` batch on the approved Linux profile, through custody, commitments, the native advisory episode and cold verification, plus the certified replay, substitution, transport, parser and tamper matrix by counted effects.
+- **What is still open.** A real run needs: the target host with the approved profile, a current selected registration, Side27's committed case and rubric, owner acceptance of unknown subscription cost, and a separate one-use owner grant. Real specialist acceptance is Side27's decision on that evidence.
+- **Zero activity.** No real credential, provider, model, account, market, host, scheduler, paper, order or capital activity. LIVE DISABLED. TE stays disabled. The 36 capability rows are unchanged.
+- **References.** Contracts: docs/hermes_delegated_specialists_contract.md section 9 and docs/hermes_real_provider_stage_b_contract.md (specialist campaign phase). Stable record: docs/status_entries/S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01.md. Side27 reviews independently; Karl alone merges.
+
+## S10-CAP-INTEGRATED-RESEARCH-QUAL-01 integrated research campaign, qualification readiness and permanent delivery policy (W15 to W18)
+
+- **Base and authority.** Predecessor PR #294 is merged at bd360436ca00937f6d4c2b7359a194633d56cb55 (accepted head 2a381a7a1995edd1e04101b3f69d724d043593e7). Karl authorized the bundled software package. Exact eighteen-path L/RUNTIME/Risk 3 scope. Credentials, provider calls, real discovery, economic operations, live capital and merge stay separately authorized. PR #268 and Lane B stay separate and untouched.
+- **Delivery policy.** The permanent delivery rules now live in docs/ai/codex/README.md. The posted-evidence verifier no longer requires a final comment, checks the live head, and the evidence guard accepts one structured network declaration that separates dormant code from activity.
+- **Integrated campaign.** One closed operator lets native Alpha discovery choose the market, then runs A1 to A7 and the B4 coordinator on it, A8 and A9 on the later outcome, and a second finite cycle. Each role is called with only its own context. R3-27 gains a read-only identity consumer.
+- **Evidence binding (F01).** Methods identity and capability observations come only from the copy that A8 consumed, other copies must match byte for byte, and the A9 proposal has a native intake record that stays `PENDING_SIDE27_REVIEW` and authorizes nothing.
+- **Readiness.** A frozen prospective protocol, an economic statement that keeps every unknown as a blocker, an advisory specialist intake, 36 individual dispositions and the twelve W12 gates. The result is `NOT_QUALIFIED` and `INTEGRATION_INCOMPLETE` by design.
+- **What is still open.** Real specialist acceptance, rights and provider decisions, the prospective study, continuity and WP173 admission, and the paper and live gates. See docs/deferred_items_log.md.
+- **Zero activity.** No real credential, provider, model, account, market capture, host, scheduler, paper, order or capital activity. LIVE DISABLED. TE stays disabled. No edge, revenue or forecast-quality claim.
+- **References.** Contract: docs/integrated_research_qualification_contract.md. Stable record: docs/status_entries/S10-CAP-INTEGRATED-RESEARCH-QUAL-01.md. Side27 reviews independently; Karl alone merges.
+
+## S10-CAP-INTEGRATED-LIVE-OPS-01 real evidence lanes, prospective study and dormant unattended hand-off (W19 to W21 and D012)
+
+- **Base and authority.** Predecessor PR #295 is merged at 035c08ffefdf78ef9a1c42bc2bafb41c345558c5 (accepted head e105227ec25eaf42c2f9f7b406aa8c0462f2a5f3). Karl authorized the bundled software package; Side27 issued the independent certificate. Exact thirty-five-path XL/PROTECTED/Risk 4 scope. Credentials, provider calls, real capture, the study, paper, live, capital and merge stay separately authorized. PR #268 and Lane B stay separate and untouched.
+- **Real lanes.** Capture with a separate approval record, settlement from archived bytes, economics without a related-market model, five specialist role contracts, a research hand-off, a preregistered prospective study, learning, improvement, one finite paper cycle and the capability accounting. Historical synthetic schemas, receipts and defaults are byte-identical.
+- **Unattended path.** The finite autonomous cycle can hand one verified Hunter operation to the existing one-shot pilot. It needs an accepted edge whose study measured the same pipeline, a proof for every candidate, and the checks inside the wallet lock. The accepted table ships empty, so the merged release cannot create an order.
+- **What was proven.** Offline fixtures, injected transports, synthetic custody and the existing synthetic venue only. Every receipt of this evidence has origin `CONTROLLED_FIXTURE` and ceiling `TECHNICAL_ONLY`. No edge, revenue or forecast-quality claim.
+- **What is still open.** Real specialist runs (P2 first), real capture, the prospective study, paper operation, the attended canary and the supervised and unattended leases, each with its own records. The successor is S10-LIVE-CANARY-OPS-01. See docs/deferred_items_log.md.
+- **Zero activity.** No real credential, provider, model, account, market capture, host, scheduler, paper operation, order or capital activity. LIVE DISABLED. TE stays disabled. Full system state: `INTEGRATION_INCOMPLETE`.
+- **References.** Contracts: docs/integrated_research_qualification_contract.md section 9 and docs/autonomous_live_pilot_contract.md (last section). Stable record: docs/status_entries/S10-CAP-INTEGRATED-LIVE-OPS-01.md. Side27 reviews independently; Karl alone merges.
+
+## S10-CAP-OPERATIONAL-SCALING-01 bounded sessions, frozen cohorts, Hunter producer and batch sets
+
+- **Base and authority.** Predecessor PR #296 is merged at bec312789b5a796cba34ee44fa8b1f560629369d. Karl authorized
+  the software package and Side27 certified R6 for the refreshed base after merged PR #298. The package has an exact
+  twenty-path L/PROTECTED/Risk 4 scope. Capture, provider calls, credentials, the study, paper, live, capital and merge stay
+  separately authorized. PR #268 and Lane B are untouched.
+- **Built.**
+  - Bounded multi-market capture sessions with a root-wide acquisition lock, common caps, a kill file and an exact
+    retry history.
+  - Frozen cohorts from native screener or Hunter discovery.
+  - An offline study driver with cold-verified RESEARCH and Hunter evidence. Finished study fixtures feed existing
+    learning, A9 and the read-side capability ledger without promotion.
+  - A sealed causal Hunter study producer that shares the live cycle's entry rule, plus study rule v2 (FOK, the
+    producer's own size). R5 preserves the causal timestamp through B3 and rejects unsuccessful Gamma responses
+    during policy-v2 enrollment and cold replay. R6 preserves the product bytes and binds current B3 tests to the
+    current digest, with release-specific historical verification and no cross-release B3 admission.
+  - A once-only batch set of up to eight specialist plans.
+- **What was proven.** Offline fixtures and injected transports only. Every receipt is `CONTROLLED_FIXTURE`. There is
+  no edge, revenue or forecast-quality claim.
+- **What is still open.** Real sessions, real specialist batches, a real positive Hunter operation (which needs an
+  authorized Hermes run) and the prospective study, each with its own records. See docs/deferred_items_log.md.
+- **Zero activity.** No real credential, provider, model, account, market capture, host, scheduler, paper operation,
+  order or capital activity. LIVE DISABLED. TE stays disabled. Full system state: `INTEGRATION_INCOMPLETE`.
+- **References.** docs/integrated_research_qualification_contract.md section 10;
+  docs/status_entries/S10-CAP-OPERATIONAL-SCALING-01.md. Side27 reviews independently; Karl alone merges.
+
+## S10-CAP-V2-RESEARCH-01 — isolated V2 near-term research discovery
+
+- **Base and authority.** PR #297 merged at 7887e4d744345e87ff661567d63f16b2d5f58fac. Karl authorized the exact seven-path M/RUNTIME/Risk 3 software package. Stage A2 recorded 2,000 V2 markets, all refused by the legacy CTF profile, and no books.
+- **Software.** Explicit `run --research-v2` uses documented position IDs and binary outcome orientation. It validates L2 and dated market fee evidence in a separate schema, stops acquisition after an invalid response, and cold-verifies as `V2_RESEARCH_VERIFIED`. Legacy default and replay remain unchanged. Existing CTF cohort and structural consumers refuse this new status.
+- **Evidence and limits.** Controlled fixtures only for V2 books; the original A2 archive was cold-replayed locally on its producing release. Current V2 capture, settlement, real book economics, prospective qualification and provider operation remain separately gated. See `docs/status_entries/S10-CAP-V2-RESEARCH-01.md`.
+- **Authority.** No new venue/provider/customer network effects, orders, live/paper or capital. Workflow network and public documentation lookup only. LIVE DISABLED, `PRODUCTION_METHODS` empty. Stage A3 needs new bounded approval after merge and independent review. Karl alone merges.

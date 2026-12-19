@@ -1,0 +1,567 @@
+{
+  "schema_id": "polymarket-work-package-spec",
+  "schema_version": "1.0.0",
+  "identity": {
+    "wp_id": "S10-CAP-LEARNING-ROUTING-01",
+    "title": "B5-A — offline A8 learning return and reviewed next-task routing",
+    "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
+    "package_class": "B5A_OFFLINE_LEARNING_ROUTING",
+    "package_size_class": "L",
+    "risk_level": 3,
+    "base_branch": "main",
+    "suggested_branch": "codex/s10-cap-learning-routing-01",
+    "required_predecessor": {
+      "pr_number": 287,
+      "head_sha": "af0cf928471024e771284721e91fffef81b81d77",
+      "merge_sha": "b352df50b7c5a1e5dfa8a6c68f011de22963f33d"
+    },
+    "objective": "Close one bounded offline A8 return loop over a cold-verified B4 A8 W09_PENDING handoff: bind the exact frozen native forecast, score later sanitized synthetic outcomes with LEARN-01, consume a grounded advisory proposal via an explicitly reviewed, versioned diagnostic-only fixture route in the actual native B4 planner and finite consumer, and prove rollback without mutating earlier receipts or granting economic, provider or runtime authority. B5-B/W10 A9 remains separately gated.",
+    "capital_at_risk_usd": 0,
+    "xl_explicit_authorization": false,
+    "xl_authorization_basis": null
+  },
+  "scope": {
+    "required_changed_files": [
+      "src/data_layer/analytical_research/learning_routing.py",
+      "tools/alpha/run_learning_routing.py",
+      "tests/data_layer/analytical_research/test_learning_routing.py",
+      "tests/tools/alpha/test_run_learning_routing.py",
+      "docs/learning_routing_contract.md",
+      "docs/deferred_items_log.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/status_entries/S10-CAP-LEARNING-ROUTING-01.md",
+      "docs/wp_specs/S10-CAP-LEARNING-ROUTING-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-LEARNING-ROUTING-01/wp_spec.json"
+    ],
+    "allowed_changed_files": [
+      "src/data_layer/analytical_research/learning_routing.py",
+      "tools/alpha/run_learning_routing.py",
+      "tests/data_layer/analytical_research/test_learning_routing.py",
+      "tests/tools/alpha/test_run_learning_routing.py",
+      "docs/learning_routing_contract.md",
+      "docs/deferred_items_log.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/status_entries/S10-CAP-LEARNING-ROUTING-01.md",
+      "docs/wp_specs/S10-CAP-LEARNING-ROUTING-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-LEARNING-ROUTING-01/wp_spec.json"
+    ],
+    "forbidden_prefixes": [
+      ".github/",
+      "agent_memory/",
+      "agent_runtime/",
+      "config/",
+      "credentials/",
+      "secrets/",
+      "local_data/",
+      "src/execution_gateway/",
+      "src/exploratory_gate_c/",
+      "src/live_pilot/",
+      "src/paper_trading/",
+      "src/risk_engine/",
+      "src/strategy_lifecycle/",
+      "src/operator_cockpit_frontend/",
+      "src/research_runtime/",
+      "src/data_layer/polymarket/",
+      "src/data_layer/point_in_time_market_research/",
+      "tools/deployment/",
+      "tools/hermes/",
+      "tools/polymarket/",
+      "tools/execution/",
+      "tools/qualification/",
+      "src/data_layer/wallet_intelligence/",
+      "src/execution_feasibility/",
+      "src/data_layer/analytical_research/oracle3/",
+      "docs/roadmaps/"
+    ],
+    "max_changed_files": 11,
+    "exact_scope_required": true,
+    "historical_compatibility_edits": [],
+    "rollback_surface": "Revert exactly 11 paths; all historic inputs, native producer identities, runtime and authority unchanged; only bounded caller scratch fixtures.",
+    "mode_boundaries": [
+      {
+        "boundary": "workflow_governance",
+        "crossed": false
+      },
+      {
+        "boundary": "local_offline_tooling",
+        "crossed": true
+      },
+      {
+        "boundary": "canonical_evidence_policy",
+        "crossed": true
+      },
+      {
+        "boundary": "docs",
+        "crossed": true
+      },
+      {
+        "boundary": "tests",
+        "crossed": true
+      },
+      {
+        "boundary": "source_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "workflow_files",
+        "crossed": false
+      },
+      {
+        "boundary": "dependencies",
+        "crossed": false
+      },
+      {
+        "boundary": "network",
+        "crossed": false
+      },
+      {
+        "boundary": "credentials",
+        "crossed": false
+      },
+      {
+        "boundary": "scheduler",
+        "crossed": false
+      },
+      {
+        "boundary": "hermes_runtime",
+        "crossed": false
+      },
+      {
+        "boundary": "strategy",
+        "crossed": false
+      },
+      {
+        "boundary": "paper",
+        "crossed": false
+      },
+      {
+        "boundary": "execution",
+        "crossed": false
+      },
+      {
+        "boundary": "live",
+        "crossed": false
+      }
+    ]
+  },
+  "authority": {
+    "workflow_governance": false,
+    "local_offline_tooling": true,
+    "canonical_evidence_policy": true,
+    "docs": true,
+    "tests": true,
+    "source_runtime": true,
+    "workflow_files": false,
+    "dependencies": false,
+    "network": false,
+    "credentials": false,
+    "scheduler": false,
+    "hermes_runtime": false,
+    "strategy": false,
+    "paper": false,
+    "execution": false,
+    "live": false
+  },
+  "api_matrix": {
+    "applicable": true,
+    "reason": "Two opt-in offline A8 wrapper surfaces; native APIs and schemas unchanged.",
+    "items": [
+      {
+        "surface": "src/data_layer/analytical_research/learning_routing.py",
+        "before": "No W09 bounded A8 native learning-routing successor at this surface.",
+        "after": "Pure typed native return binding, diagnostic policy, decision and receipt derivation.",
+        "change_authorized": true,
+        "compatibility_requirement": "Existing B4 v1, FE, LEARN, B1-B, native upstream IDs and historical source bytes unchanged; no new dispatch.",
+        "authority": "LOCAL_OFFLINE_RESEARCH_DIAGNOSTIC_ONLY"
+      },
+      {
+        "surface": "tools/alpha/run_learning_routing.py",
+        "before": "No W09 bounded A8 native learning-routing successor at this surface.",
+        "after": "Finite explicit run/verify, native B4/LEARN/FE verification and actual finite next-task route; caller scratch only.",
+        "change_authorized": true,
+        "compatibility_requirement": "Existing B4 v1, FE, LEARN, B1-B, native upstream IDs and historical source bytes unchanged; no new dispatch.",
+        "authority": "LOCAL_OFFLINE_RESEARCH_DIAGNOSTIC_ONLY"
+      }
+    ]
+  },
+  "semantic_fields": {
+    "applicable": true,
+    "reason": "Twelve exact native A8 closure, downstream routing, safety, compatibility and evidence requirements.",
+    "items": [
+      {
+        "path": "requirements.r001",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R001: Cold-verify the actual sealed B4 v1 input through unmodified B4.verify, exact receipt ID and immutable complete input tree; one explicitly selected VERIFIED B2 case with admitted A1–A4 and A8 SKIPPED/W09_PENDING; verify exact handoff campaign/case/task/version/consumer IDs and authorizes NOTHING. Refuse wrong source, case, role, forged rehashed core, refused/missing prerequisites, changed tree, duplicates and old handoff replay within the bounded decision chain. Never mutate B4 or treat a handoff as approval.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R001: Cold-verify the actual sealed B4 v1 input through unmodified B4.verify, exact receipt ID and immutable complete input tree; one explicitly selected VERIFIED B2 case with admitted A1–A4 and A8 SKIPPED/W09_PENDING; verify exact handoff campaign/case/task/version/consumer IDs and authorizes NOTHING. Refuse wrong source, case, role, forged rehashed core, refused/missing prerequisites, changed tree, duplicates and old handoff replay within the bounded decision chain. Never mutate B4 or treat a handoff as approval.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed nonauthorizing verified diagnostic receipt, no-change, refusal or quarantine; no false proof.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r002",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R002: Derive nested B2/B1-A native forecast scratch from the verified B4 case fixed slot (B2.LAYOUT[\"spine\"]/forecast); use unmodified native FE.verify and SP.bind_forecast semantics. Bind exact spine, W01, forecast receipt/code/cohort/case, grounding/universe, source references, market/event/condition/question/rule/YES orientation, decision clock and original method IDs/status/p_yes from the verified target and methods, not caller aliases. Verify B4 A3 diagnostic lineage and is_a3_child_forecast=false; never infer A3 child p or claim Wang exogenous. Refuse unbound, foreign, changed or absent native identities and non-synthetic, nonselected or ambiguous targets.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R002: Derive nested B2/B1-A native forecast scratch from the verified B4 case fixed slot (B2.LAYOUT[\"spine\"]/forecast); use unmodified native FE.verify and SP.bind_forecast semantics. Bind exact spine, W01, forecast receipt/code/cohort/case, grounding/universe, source references, market/event/condition/question/rule/YES orientation, decision clock and original method IDs/status/p_yes from the verified target and methods, not caller aliases. Verify B4 A3 diagnostic lineage and is_a3_child_forecast=false; never infer A3 child p or claim Wang exogenous. Refuse unbound, foreign, changed or absent native identities and non-synthetic, nonselected or ambiguous targets.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed nonauthorizing verified diagnostic receipt, no-change, refusal or quarantine; no false proof.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r003",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R003: Use a distinct test-only pre-outcome B1-A/B2/B4 fixture built with existing native fixture builders and approved existing pinned OFFLINE scripted W01 harness during fixture setup only; one selected target, outcome=null and forecast scoring cutoff before later outcome availability, after decision. Seal actual B4 FULL_SHARED_CASE before supplying native SANITIZED_SYNTHETIC outcomes packet; no fresh dispatch in B5 run/verify/next task. Require decision < original cutoff < later known/available <= learning cutoff, resolved > decision, native label identity. Call unmodified LEARN-01 run and verify on exact frozen forecast, native FE.score_one, check frozen probabilities/history/hashes unchanged and exact denominators/score; original n=1 case remains historically unscored, later scorable=1. Exercise missing/late/disputed/duplicate/correction/foreign/clock-invalid/invalid-label cases with native semantics and explicit nonpromotion. No lookahead, refit, real data or fresh calls.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R003: Use a distinct test-only pre-outcome B1-A/B2/B4 fixture built with existing native fixture builders and approved existing pinned OFFLINE scripted W01 harness during fixture setup only; one selected target, outcome=null and forecast scoring cutoff before later outcome availability, after decision. Seal actual B4 FULL_SHARED_CASE before supplying native SANITIZED_SYNTHETIC outcomes packet; no fresh dispatch in B5 run/verify/next task. Require decision < original cutoff < later known/available <= learning cutoff, resolved > decision, native label identity. Call unmodified LEARN-01 run and verify on exact frozen forecast, native FE.score_one, check frozen probabilities/history/hashes unchanged and exact denominators/score; original n=1 case remains historically unscored, later scorable=1. Exercise missing/late/disputed/duplicate/correction/foreign/clock-invalid/invalid-label cases with native semantics and explicit nonpromotion. No lookahead, refit, real data or fresh calls.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed nonauthorizing verified diagnostic receipt, no-change, refusal or quarantine; no false proof.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r004",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R004: Use real LF.build_learning_core via native runner and its verified FUTURE_RESEARCH_PROPOSAL, category bound to selected target, proposal ID, reasons, group/cohort/member/evidence hashes, score/diagnostic identities, and unknowns. Preserve all selected, scorable, missing, late, excluded, disputed, record and per-method/paired denominators, correction ledger and alpha link status. Single target below native MIN_GROUP_N is INSUFFICIENT_SAMPLE, descriptive only, no automatic change; unavailable or unsafe evidence yields explicit NO_CHANGE/refusal. A8 delivery means verified advisory computation, not forecast improvement.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R004: Use real LF.build_learning_core via native runner and its verified FUTURE_RESEARCH_PROPOSAL, category bound to selected target, proposal ID, reasons, group/cohort/member/evidence hashes, score/diagnostic identities, and unknowns. Preserve all selected, scorable, missing, late, excluded, disputed, record and per-method/paired denominators, correction ledger and alpha link status. Single target below native MIN_GROUP_N is INSUFFICIENT_SAMPLE, descriptive only, no automatic change; unavailable or unsafe evidence yields explicit NO_CHANGE/refusal. A8 delivery means verified advisory computation, not forecast improvement.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed nonauthorizing verified diagnostic receipt, no-change, refusal or quarantine; no false proof.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r005",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R005: Cold-verify real B1-B methods integration receipt on existing bound_forecast/methods_run fixture via native FMI CLI, retaining exact fixture receipt/cohort/score convention and parity IDs. Historical B1-B R3-20/22 native actual callable 29/29 parity and R3-06 source-port 29/29 with actual invocation blocked remain disjoint; B4 pre-outcome one-target fixture is not that B1-B corpus, label SEPARATE_FIXTURE_NOT_BOUND and never attach parity to it or rerun upstream for counts. Verify historical exact native receipt identity, no fake invocation, rights or value claim. No optional dependency installation.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R005: Cold-verify real B1-B methods integration receipt on existing bound_forecast/methods_run fixture via native FMI CLI, retaining exact fixture receipt/cohort/score convention and parity IDs. Historical B1-B R3-20/22 native actual callable 29/29 parity and R3-06 source-port 29/29 with actual invocation blocked remain disjoint; B4 pre-outcome one-target fixture is not that B1-B corpus, label SEPARATE_FIXTURE_NOT_BOUND and never attach parity to it or rerun upstream for counts. Verify historical exact native receipt identity, no fake invocation, rights or value claim. No optional dependency installation.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed nonauthorizing verified diagnostic receipt, no-change, refusal or quarantine; no false proof.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r006",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R006: Closed immutable test-only route policy and review envelope: version 1 champion SOURCE_REVIEW, version 2 candidate FORECAST_REVIEW only for exact prior handoff/forecast/learning/proposal and synthetic target/category, review outcome APPROVED_DIAGNOSTIC_ONLY by explicitly external test fixture reviewer; review canonical digest must equal the independently supplied expected fixture review ID (not derived from proposed payload), exact prior version, validity window and next-decision binding, no self-approval. Allow only one diagnostic route extension A3/A4 together with mandatory A1/A2 retained, on verified valid scored target and INSUFFICIENT_SAMPLE proposal. Diagnostic attention only, not more samples or better performance; absent approval, unsafe or unscored data means no-change/refusal. Reject forged/stale/missing/mismatched approvals, tampered version, unrelated policy fields, unsafe routes, changed source cutoff, permissions, provider, A4/risk/order/strategy.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R006: Closed immutable test-only route policy and review envelope: version 1 champion SOURCE_REVIEW, version 2 candidate FORECAST_REVIEW only for exact prior handoff/forecast/learning/proposal and synthetic target/category, review outcome APPROVED_DIAGNOSTIC_ONLY by explicitly external test fixture reviewer; review canonical digest must equal the independently supplied expected fixture review ID (not derived from proposed payload), exact prior version, validity window and next-decision binding, no self-approval. Allow only one diagnostic route extension A3/A4 together with mandatory A1/A2 retained, on verified valid scored target and INSUFFICIENT_SAMPLE proposal. Diagnostic attention only, not more samples or better performance; absent approval, unsafe or unscored data means no-change/refusal. Reject forged/stale/missing/mismatched approvals, tampered version, unrelated policy fields, unsafe routes, changed source cutoff, permissions, provider, A4/risk/order/strategy.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed nonauthorizing verified diagnostic receipt, no-change, refusal or quarantine; no false proof.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r007",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R007: For same verified B2 source and separately declared test-only next-decision key, create actual native valid B4 manifest and inventory via native helpers; evaluate champion SOURCE_REVIEW and candidate FORECAST_REVIEW with real NR.build_plan/decide, not copied tables. Candidate policy must change actual requested/executed A3/A4 pair while retaining A1/A2. Call actual B4.run exactly once for candidate manifest/source and cold B4.verify, verify candidate plan/task/consumer IDs and native terminal projections; native run consumed route selected from exact approved proposal/version, not prose or direct test fake. Compare against actual champion plan; both distinct from prior FULL_SHARED_CASE campaign. This is repeat use of already sealed native evidence in a different finite task, not fresh forecast or observed improvement. No unconsumed proposal, fallback, dummy success, fresh upstream dispatch or no-op claimed as change.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R007: For same verified B2 source and separately declared test-only next-decision key, create actual native valid B4 manifest and inventory via native helpers; evaluate champion SOURCE_REVIEW and candidate FORECAST_REVIEW with real NR.build_plan/decide, not copied tables. Candidate policy must change actual requested/executed A3/A4 pair while retaining A1/A2. Call actual B4.run exactly once for candidate manifest/source and cold B4.verify, verify candidate plan/task/consumer IDs and native terminal projections; native run consumed route selected from exact approved proposal/version, not prose or direct test fake. Compare against actual champion plan; both distinct from prior FULL_SHARED_CASE campaign. This is repeat use of already sealed native evidence in a different finite task, not fresh forecast or observed improvement. No unconsumed proposal, fallback, dummy success, fresh upstream dispatch or no-op claimed as change.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed nonauthorizing verified diagnostic receipt, no-change, refusal or quarantine; no false proof.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r008",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R008: Explicit test-only version 3 rollback review referencing candidate v2, prior v1 and same safe source; consume prior SOURCE_REVIEW in actual native planner for separately identified next decision; verify requested role set and restored native champion plan identity (identical native input legitimately gives same ID). Rollback is planning-only, no duplicated logical run. Persist bounded single writer intent before native learning/candidate run, seal once or quarantine interruption/uncertain attempt without replay or auto retry. No overwrite or repeated logical decision within the frozen caller scratch chain; closed repeat/rehashed/downgrade/unauthorized rollback/stale/partial input refusal. No global replay protection claimed across unrelated scratch roots. Cold verify is not a new attempt. Preserve all prior/candidate outputs.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R008: Explicit test-only version 3 rollback review referencing candidate v2, prior v1 and same safe source; consume prior SOURCE_REVIEW in actual native planner for separately identified next decision; verify requested role set and restored native champion plan identity (identical native input legitimately gives same ID). Rollback is planning-only, no duplicated logical run. Persist bounded single writer intent before native learning/candidate run, seal once or quarantine interruption/uncertain attempt without replay or auto retry. No overwrite or repeated logical decision within the frozen caller scratch chain; closed repeat/rehashed/downgrade/unauthorized rollback/stale/partial input refusal. No global replay protection claimed across unrelated scratch roots. Cold verify is not a new attempt. Preserve all prior/candidate outputs.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed nonauthorizing verified diagnostic receipt, no-change, refusal or quarantine; no false proof.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r009",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R009: Complete run/verify/plan: bounded external scratch, fixed layouts, strict keys/types/IDs/JSON, reject forged/rehashed, bool/int, secrets, aliases/symlinks/hardlinks/overlap/special files and unsafe paths before costly access; no secret echo. B4._guarded or equivalent sticky nested socket denial even if caught in native B4/LEARN/FE/FMI. Any attempt refuses/quarantines. Native LF.verify alone permits rehashed False->0: call LCLI.verify then actual LCLI._evaluate with verified claimed identity and LF.finalize_receipt; compare exact SG.canonical_bytes and native serialized receipt bytes. Test full real receipt tamper seam, no historic edit. New receipt strict recomputation, sealed tree and policy chain; cold verify read-only, no rerun. No new product network/provider/model/host/orders/capital, canonical writes or arbitrary shell.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R009: Complete run/verify/plan: bounded external scratch, fixed layouts, strict keys/types/IDs/JSON, reject forged/rehashed, bool/int, secrets, aliases/symlinks/hardlinks/overlap/special files and unsafe paths before costly access; no secret echo. B4._guarded or equivalent sticky nested socket denial even if caught in native B4/LEARN/FE/FMI. Any attempt refuses/quarantines. Native LF.verify alone permits rehashed False->0: call LCLI.verify then actual LCLI._evaluate with verified claimed identity and LF.finalize_receipt; compare exact SG.canonical_bytes and native serialized receipt bytes. Test full real receipt tamper seam, no historic edit. New receipt strict recomputation, sealed tree and policy chain; cold verify read-only, no rerun. No new product network/provider/model/host/orders/capital, canonical writes or arbitrary shell.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed nonauthorizing verified diagnostic receipt, no-change, refusal or quarantine; no false proof.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r010",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R010: Run current existing FE v1/v2, LEARN historical 0d5ddfa and current replay tests, B1-B native parity cold replay and B4 v1 compatibility on frozen prior fixture; exact native original file/tree/receipt IDs, source code bytes unchanged. Reuse original fixtures and historical identities; no historical artifact or native producer edit; reject downgrade/forged identity and type-conflated payload. Preserve all prior scoped limitations, not claim new upstream calls.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R010: Run current existing FE v1/v2, LEARN historical 0d5ddfa and current replay tests, B1-B native parity cold replay and B4 v1 compatibility on frozen prior fixture; exact native original file/tree/receipt IDs, source code bytes unchanged. Reuse original fixtures and historical identities; no historical artifact or native producer edit; reject downgrade/forged identity and type-conflated payload. Preserve all prior scoped limitations, not claim new upstream calls.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed nonauthorizing verified diagnostic receipt, no-change, refusal or quarantine; no false proof.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r011",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R011: Expose prior B4 nine terminal slots as unchanged historical denominator with A8/A9 skips; separate A8 successor delivery state plus per-decision actual route/receipt/plan/task/consumer, champion/candidate/rollback planning vs actual execution distinction, native nine slots on candidate, actual outcome/score/paired/sample denominators, explicit no-change/refusal/quarantine. Compare requested/consumed without equating to new independent samples; unknown elapsed/cost explicitly not measured, no false zero; actual new provider/model/order/capital zero. No real calibration/edge/OOS/profit, nine autonomous roles, qualification or paper/live release claim.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R011: Expose prior B4 nine terminal slots as unchanged historical denominator with A8/A9 skips; separate A8 successor delivery state plus per-decision actual route/receipt/plan/task/consumer, champion/candidate/rollback planning vs actual execution distinction, native nine slots on candidate, actual outcome/score/paired/sample denominators, explicit no-change/refusal/quarantine. Compare requested/consumed without equating to new independent samples; unknown elapsed/cost explicitly not measured, no false zero; actual new provider/model/order/capital zero. No real calibration/edge/OOS/profit, nine autonomous roles, qualification or paper/live release claim.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed nonauthorizing verified diagnostic receipt, no-change, refusal or quarantine; no false proof.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r012",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "R012: Exact 11 paths and 12 requirements, 36-capability ID-by-ID reconciliation (all historical statuses retained; only R3-06/20/22 scoped W09 diagnostic integration annotations, no upstream promotion; 33 unchanged, R3-21/29 concepts owner pending). All 55 individually discovered/accounted, additional actual skills; all applicable invoked/applied, Ponytail LITE first. Run exact named positive and unconditional negative nodes, native adjacent/full authoritative local, exact final hosted and posted PR refetch/verification. Report truthful blockers, actual hashes, no merge or authority expansion.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "R012: Exact 11 paths and 12 requirements, 36-capability ID-by-ID reconciliation (all historical statuses retained; only R3-06/20/22 scoped W09 diagnostic integration annotations, no upstream promotion; 33 unchanged, R3-21/29 concepts owner pending). All 55 individually discovered/accounted, additional actual skills; all applicable invoked/applied, Ponytail LITE first. Run exact named positive and unconditional negative nodes, native adjacent/full authoritative local, exact final hosted and posted PR refetch/verification. Report truthful blockers, actual hashes, no merge or authority expansion.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed nonauthorizing verified diagnostic receipt, no-change, refusal or quarantine; no false proof.",
+        "derivation_rule_id": null
+      }
+    ]
+  },
+  "identity_derivations": {
+    "applicable": false,
+    "reason": "No change to native identities. Local A8 return/policy/review/decision/receipt SHA-256 identities over strict native canonical bytes and fixed version, independently recomputed (R002/R006/R008/R009); rollback logical decision ID separate from native plan ID.",
+    "items": []
+  },
+  "state_transitions": {
+    "applicable": true,
+    "reason": "Deterministic RUNTIME readiness followed by standing-owner-authorized bounded offline implementation and independent review.",
+    "items": [
+      {
+        "from_state": "LOCAL_DRAFT",
+        "to_state": "DRAFTABILITY_PASS",
+        "condition": "Actual native readiness gate validates final prompt and spec on synchronized main before any source edit; no PROTECTED certificate for the expected RUNTIME track.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "DRAFTABILITY_PASS",
+        "to_state": "AUTHORIZED",
+        "condition": "Karl explicitly approved B5-A after merged B4 and research; bounded offline grant only after deterministic readiness on exact main. No protected/provider or Lane B scope.",
+        "failure_category": "AUTHORITY_CONTRADICTION"
+      },
+      {
+        "from_state": "AUTHORIZED",
+        "to_state": "IMPLEMENTED_LOCAL",
+        "condition": "Implement exactly 11 paths and R001-R012; actual native fixture, local/full/hosted/posted evidence, then independent Side26 review.",
+        "failure_category": "SEMANTIC_CONTRADICTION"
+      }
+    ]
+  },
+  "failure_precedence": {
+    "applicable": true,
+    "reason": "Fixed WP159 schema-1.0.0 public error precedence, without a new custom error framework.",
+    "items": [
+      {
+        "condition_id": "file_unreadable",
+        "category": "FILE_READ_ERROR",
+        "priority": 10
+      },
+      {
+        "condition_id": "json_invalid",
+        "category": "JSON_PARSE_INVALID",
+        "priority": 20
+      },
+      {
+        "condition_id": "schema_unsupported",
+        "category": "SCHEMA_UNSUPPORTED",
+        "priority": 30
+      },
+      {
+        "condition_id": "unknown_field",
+        "category": "UNKNOWN_FIELD",
+        "priority": 40
+      },
+      {
+        "condition_id": "field_missing",
+        "category": "FIELD_MISSING",
+        "priority": 50
+      },
+      {
+        "condition_id": "field_type_invalid",
+        "category": "FIELD_TYPE_INVALID",
+        "priority": 60
+      },
+      {
+        "condition_id": "field_value_invalid",
+        "category": "FIELD_VALUE_INVALID",
+        "priority": 70
+      },
+      {
+        "condition_id": "certificate_hash_mismatch",
+        "category": "CERTIFICATE_HASH_MISMATCH",
+        "priority": 80
+      },
+      {
+        "condition_id": "draftability_incomplete",
+        "category": "DRAFTABILITY_INCOMPLETE",
+        "priority": 90
+      },
+      {
+        "condition_id": "scope_policy_invalid",
+        "category": "SCOPE_POLICY_INVALID",
+        "priority": 100
+      },
+      {
+        "condition_id": "authority_contradiction",
+        "category": "AUTHORITY_CONTRADICTION",
+        "priority": 110
+      },
+      {
+        "condition_id": "semantic_contradiction",
+        "category": "SEMANTIC_CONTRADICTION",
+        "priority": 120
+      },
+      {
+        "condition_id": "identity_derivation_invalid",
+        "category": "IDENTITY_DERIVATION_INVALID",
+        "priority": 130
+      },
+      {
+        "condition_id": "failure_precedence_invalid",
+        "category": "FAILURE_PRECEDENCE_INVALID",
+        "priority": 140
+      },
+      {
+        "condition_id": "example_truth_invalid",
+        "category": "EXAMPLE_TRUTH_INVALID",
+        "priority": 150
+      }
+    ]
+  },
+  "examples": {
+    "applicable": false,
+    "reason": "Real synthetic fixture witnesses and negative cases are required by R001-R012; no duplicate illustrative examples.",
+    "items": []
+  },
+  "evidence_plan": {
+    "applicable": true,
+    "reason": "Twelve exact pytest nodes; real native synthetic pre-outcome chain and genuine next finite B4 consumer, unconditional negative coverage and final exact-head evidence.",
+    "items": [
+      {
+        "requirement_id": "R001",
+        "source": "pytest",
+        "test": "test_b5a_exact_b4_handoff",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_run_learning_routing.py::test_b5a_exact_b4_handoff",
+        "expected_result": "R001: Cold-verify the actual sealed B4 v1 input through unmodified B4.verify, exact receipt ID and immutable complete input tree; one explicitly selected VERIFIED B2 case with admitted A1–A4 and A8 SKIPPED/W09_PENDING; verify exact handoff campaign/case/task/version/consumer IDs and authorizes NOTHING. Refuse wrong source, case, role, forged rehashed core, refused/missing prerequisites, changed tree, duplicates and old handoff replay within the bounded decision chain. Never mutate B4 or treat a handoff as approval."
+      },
+      {
+        "requirement_id": "R002",
+        "source": "pytest",
+        "test": "test_b5a_frozen_forecast_binding",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_run_learning_routing.py::test_b5a_frozen_forecast_binding",
+        "expected_result": "R002: Derive nested B2/B1-A native forecast scratch from the verified B4 case fixed slot (B2.LAYOUT[\"spine\"]/forecast); use unmodified native FE.verify and SP.bind_forecast semantics. Bind exact spine, W01, forecast receipt/code/cohort/case, grounding/universe, source references, market/event/condition/question/rule/YES orientation, decision clock and original method IDs/status/p_yes from the verified target and methods, not caller aliases. Verify B4 A3 diagnostic lineage and is_a3_child_forecast=false; never infer A3 child p or claim Wang exogenous. Refuse unbound, foreign, changed or absent native identities and non-synthetic, nonselected or ambiguous targets."
+      },
+      {
+        "requirement_id": "R003",
+        "source": "pytest",
+        "test": "test_b5a_native_later_scoring",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_run_learning_routing.py::test_b5a_native_later_scoring",
+        "expected_result": "R003: Use a distinct test-only pre-outcome B1-A/B2/B4 fixture built with existing native fixture builders and approved existing pinned OFFLINE scripted W01 harness during fixture setup only; one selected target, outcome=null and forecast scoring cutoff before later outcome availability, after decision. Seal actual B4 FULL_SHARED_CASE before supplying native SANITIZED_SYNTHETIC outcomes packet; no fresh dispatch in B5 run/verify/next task. Require decision < original cutoff < later known/available <= learning cutoff, resolved > decision, native label identity. Call unmodified LEARN-01 run and verify on exact frozen forecast, native FE.score_one, check frozen probabilities/history/hashes unchanged and exact denominators/score; original n=1 case remains historically unscored, later scorable=1. Exercise missing/late/disputed/duplicate/correction/foreign/clock-invalid/invalid-label cases with native semantics and explicit nonpromotion. No lookahead, refit, real data or fresh calls."
+      },
+      {
+        "requirement_id": "R004",
+        "source": "pytest",
+        "test": "test_b5a_native_proposal_denominators",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_run_learning_routing.py::test_b5a_native_proposal_denominators",
+        "expected_result": "R004: Use real LF.build_learning_core via native runner and its verified FUTURE_RESEARCH_PROPOSAL, category bound to selected target, proposal ID, reasons, group/cohort/member/evidence hashes, score/diagnostic identities, and unknowns. Preserve all selected, scorable, missing, late, excluded, disputed, record and per-method/paired denominators, correction ledger and alpha link status. Single target below native MIN_GROUP_N is INSUFFICIENT_SAMPLE, descriptive only, no automatic change; unavailable or unsafe evidence yields explicit NO_CHANGE/refusal. A8 delivery means verified advisory computation, not forecast improvement."
+      },
+      {
+        "requirement_id": "R005",
+        "source": "pytest",
+        "test": "test_b5a_methods_provenance",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_run_learning_routing.py::test_b5a_methods_provenance",
+        "expected_result": "R005: Cold-verify real B1-B methods integration receipt on existing bound_forecast/methods_run fixture via native FMI CLI, retaining exact fixture receipt/cohort/score convention and parity IDs. Historical B1-B R3-20/22 native actual callable 29/29 parity and R3-06 source-port 29/29 with actual invocation blocked remain disjoint; B4 pre-outcome one-target fixture is not that B1-B corpus, label SEPARATE_FIXTURE_NOT_BOUND and never attach parity to it or rerun upstream for counts. Verify historical exact native receipt identity, no fake invocation, rights or value claim. No optional dependency installation."
+      },
+      {
+        "requirement_id": "R006",
+        "source": "pytest",
+        "test": "test_b5a_reviewed_fixture_policy",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/data_layer/analytical_research/test_learning_routing.py::test_b5a_reviewed_fixture_policy",
+        "expected_result": "R006: Closed immutable test-only route policy and review envelope: version 1 champion SOURCE_REVIEW, version 2 candidate FORECAST_REVIEW only for exact prior handoff/forecast/learning/proposal and synthetic target/category, review outcome APPROVED_DIAGNOSTIC_ONLY by explicitly external test fixture reviewer; review canonical digest must equal the independently supplied expected fixture review ID (not derived from proposed payload), exact prior version, validity window and next-decision binding, no self-approval. Allow only one diagnostic route extension A3/A4 together with mandatory A1/A2 retained, on verified valid scored target and INSUFFICIENT_SAMPLE proposal. Diagnostic attention only, not more samples or better performance; absent approval, unsafe or unscored data means no-change/refusal. Reject forged/stale/missing/mismatched approvals, tampered version, unrelated policy fields, unsafe routes, changed source cutoff, permissions, provider, A4/risk/order/strategy."
+      },
+      {
+        "requirement_id": "R007",
+        "source": "pytest",
+        "test": "test_b5a_actual_next_consumer",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_run_learning_routing.py::test_b5a_actual_next_consumer",
+        "expected_result": "R007: For same verified B2 source and separately declared test-only next-decision key, create actual native valid B4 manifest and inventory via native helpers; evaluate champion SOURCE_REVIEW and candidate FORECAST_REVIEW with real NR.build_plan/decide, not copied tables. Candidate policy must change actual requested/executed A3/A4 pair while retaining A1/A2. Call actual B4.run exactly once for candidate manifest/source and cold B4.verify, verify candidate plan/task/consumer IDs and native terminal projections; native run consumed route selected from exact approved proposal/version, not prose or direct test fake. Compare against actual champion plan; both distinct from prior FULL_SHARED_CASE campaign. This is repeat use of already sealed native evidence in a different finite task, not fresh forecast or observed improvement. No unconsumed proposal, fallback, dummy success, fresh upstream dispatch or no-op claimed as change."
+      },
+      {
+        "requirement_id": "R008",
+        "source": "pytest",
+        "test": "test_b5a_rollback_and_recovery",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_run_learning_routing.py::test_b5a_rollback_and_recovery",
+        "expected_result": "R008: Explicit test-only version 3 rollback review referencing candidate v2, prior v1 and same safe source; consume prior SOURCE_REVIEW in actual native planner for separately identified next decision; verify requested role set and restored native champion plan identity (identical native input legitimately gives same ID). Rollback is planning-only, no duplicated logical run. Persist bounded single writer intent before native learning/candidate run, seal once or quarantine interruption/uncertain attempt without replay or auto retry. No overwrite or repeated logical decision within the frozen caller scratch chain; closed repeat/rehashed/downgrade/unauthorized rollback/stale/partial input refusal. No global replay protection claimed across unrelated scratch roots. Cold verify is not a new attempt. Preserve all prior/candidate outputs."
+      },
+      {
+        "requirement_id": "R009",
+        "source": "pytest",
+        "test": "test_b5a_strict_safety_and_canonical",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_run_learning_routing.py::test_b5a_strict_safety_and_canonical",
+        "expected_result": "R009: Complete run/verify/plan: bounded external scratch, fixed layouts, strict keys/types/IDs/JSON, reject forged/rehashed, bool/int, secrets, aliases/symlinks/hardlinks/overlap/special files and unsafe paths before costly access; no secret echo. B4._guarded or equivalent sticky nested socket denial even if caught in native B4/LEARN/FE/FMI. Any attempt refuses/quarantines. Native LF.verify alone permits rehashed False->0: call LCLI.verify then actual LCLI._evaluate with verified claimed identity and LF.finalize_receipt; compare exact SG.canonical_bytes and native serialized receipt bytes. Test full real receipt tamper seam, no historic edit. New receipt strict recomputation, sealed tree and policy chain; cold verify read-only, no rerun. No new product network/provider/model/host/orders/capital, canonical writes or arbitrary shell."
+      },
+      {
+        "requirement_id": "R010",
+        "source": "pytest",
+        "test": "test_b5a_legacy_compatibility",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_run_learning_routing.py::test_b5a_legacy_compatibility",
+        "expected_result": "R010: Run current existing FE v1/v2, LEARN historical 0d5ddfa and current replay tests, B1-B native parity cold replay and B4 v1 compatibility on frozen prior fixture; exact native original file/tree/receipt IDs, source code bytes unchanged. Reuse original fixtures and historical identities; no historical artifact or native producer edit; reject downgrade/forged identity and type-conflated payload. Preserve all prior scoped limitations, not claim new upstream calls."
+      },
+      {
+        "requirement_id": "R011",
+        "source": "pytest",
+        "test": "test_b5a_paired_diagnostic_accounting",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/data_layer/analytical_research/test_learning_routing.py::test_b5a_paired_diagnostic_accounting",
+        "expected_result": "R011: Expose prior B4 nine terminal slots as unchanged historical denominator with A8/A9 skips; separate A8 successor delivery state plus per-decision actual route/receipt/plan/task/consumer, champion/candidate/rollback planning vs actual execution distinction, native nine slots on candidate, actual outcome/score/paired/sample denominators, explicit no-change/refusal/quarantine. Compare requested/consumed without equating to new independent samples; unknown elapsed/cost explicitly not measured, no false zero; actual new provider/model/order/capital zero. No real calibration/edge/OOS/profit, nine autonomous roles, qualification or paper/live release claim."
+      },
+      {
+        "requirement_id": "R012",
+        "source": "pytest",
+        "test": "test_b5a_scope_and_evidence",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_run_learning_routing.py::test_b5a_scope_and_evidence",
+        "expected_result": "R012: Exact 11 paths and 12 requirements, 36-capability ID-by-ID reconciliation (all historical statuses retained; only R3-06/20/22 scoped W09 diagnostic integration annotations, no upstream promotion; 33 unchanged, R3-21/29 concepts owner pending). All 55 individually discovered/accounted, additional actual skills; all applicable invoked/applied, Ponytail LITE first. Run exact named positive and unconditional negative nodes, native adjacent/full authoritative local, exact final hosted and posted PR refetch/verification. Report truthful blockers, actual hashes, no merge or authority expansion."
+      }
+    ]
+  },
+  "successor_boundary": {
+    "next_wp": "S10-CAP-BOT-IMPROVEMENT-01",
+    "next_title": "B5-B/W10 A9 typed improvement proposals and native Side25 intake; separate after B5-A accepted merge.",
+    "separately_gated": true,
+    "feature_validator_moved_to": "S10-CAP-LEARNING-ROUTING-01",
+    "forbidden_in_this_wp": [
+      "No A9 implementation/intake, autonomous self-edit or schedule, provider/source/model/Hermes dispatch outside existing offline scripted test preparation, dependencies/installation or external source/rights.",
+      "No strategy, thresholds for real trading, paper, OMS, risk, Gate C, execution or live, no real outcome or qualification/value promotion.",
+      "No canonical data writes, native producer/history edits, roadmap CSV, Lane B takeover, or #268 mutation."
+    ]
+  }
+}

@@ -29,6 +29,13 @@ S10-LIVE-CANARY-01 needs a separate exact-merge Karl authorization. WP175 remain
 manual canary path; ALPHA-03 and DATA-03 remain separate and non-blocking; the Control Center
 remains separate and non-canonical; live DISABLED; capital/orders USD 0 / 0; merge NOT AUTHORIZED.
 
+## 2026-11-17 owner-accepted nine-agent + 36-capability completion baseline (current development priority)
+
+**Canonical owner decision:** [`docs/nine_agent_capability_first_owner_direction.md`](nine_agent_capability_first_owner_direction.md).
+**Complete source plan:** [`docs/roadmaps/nine_agent_capability_first_20261117/`](roadmaps/nine_agent_capability_first_20261117/README.md).
+
+Karl accepted the capability-first **implementation roadmap** with four binding refinements: all nine genuine useful on-demand agent roles; extended multi-cycle engineering/restart proof; substantive read-only source/test access for Agent 9; measurable, versioned and rollbackable efficiency improvements. The nine roles and 36 upstream commitments remain **NOT YET FULLY INTEGRATED / NOT ACCEPTED**. Complete capabilities and producer→consumer wiring, then independent `FULL_SYSTEM_INTEGRATION_ACCEPTANCE`; at a credible completion claim **STOP for independent review and Karl's express decision** before new Alpha discovery. The first proposed PROTECTED WP remains `S10-HERMES-DELEGATED-SPECIALISTS-01` for real upstream Forecaster/Falsifier delegation → trusted child evidence → grounded cooperation → native Alpha episode. W01 requires a separate certified exact-byte package and owner implementation authorization; this docs-only plan has no such authority. (This sentence is the 2026-11-17 planning snapshot. For W01 only it is superseded by the later, distinct owner approvals of the 15 → 17 → 18-path offline RUNTIME/Risk3/L package, implemented on PR #282; see the `S10-HERMES-DELEGATED-SPECIALISTS-01` section below.) No provider/model calls, fresh market research, qualification, capital, trading, live or deployment permission is granted. Standing protected boundaries and earlier technical/historical status records are preserved.
+
 ## S10-CC-FOUND-01 Control Center Frontend Foundation (merged historical predecessor: PR #223)
 
 FAST, risk 2, exact 20-path L scope (REV A), deterministic readiness, no certificate. Frozen base
@@ -2329,3 +2336,189 @@ Approved exact-nine-path RUNTIME/Risk3 research package on merged PR264 b678b5c9
 ## S10-WALLET-EPOCH-01
 
 Approved exact-ten-path RUNTIME/Risk3 wire-compatibility repair on merged PR265 7b8d2c895122682bcba915325dd3dd9dafdaa770 (head f7b997e905e80b94a44bed5eee5ddf330b3bbfa7). Frozen prompt/spec: docs/wp_specs/S10-WALLET-EPOCH-01/. Source: src/data_layer/polymarket/public_client.py (ISO UTC -> epoch-second query for /v2/trades and /v2/activity only); tests: tests/data_layer/polymarket/test_public_client.py, tests/data_layer/wallet_intelligence/test_public_ingest.py; contract: docs/wallet_public_evidence_foundation_contract.md section 9; stable evidence: docs/status_entries/S10-WALLET-EPOCH-01.md. Canonical WALLET-01 receipt/run-key/PIT semantics unchanged; no product GET performed.
+
+
+## S10-HERMES-DELEGATED-SPECIALISTS-01
+
+- **Package.** Approved exact-18-path (15 → 17 → 18 owner-approved amendments) RUNTIME/Risk3/L package. Predecessor: merged PR #280 (merge 1c981838c2cc3ff2fcd5991aa97cf78194a10a2f). Implementation: open PR #282, synced with main 743a3b1d2478737a81eb6691e6cf2ec15ee5fd5a (PR #281 merged), pending independent review and Karl's merge decision. Frozen prompt/spec: docs/wp_specs/S10-HERMES-DELEGATED-SPECIALISTS-01/.
+- **Source.** src/research_runtime/hermes_controlled_runtime/delegated_specialists.py (pinned upstream delegate_task witness), plus `DelegatedSpecialistsPolicy` in policy.py and `run_pinned_python_worker` in runner.py.
+- **Tool.** tools/alpha/run_hermes_delegated_specialists.py.
+- **Tests.** tests/research_runtime/hermes_controlled_runtime/test_delegated_specialists.py and tests/tools/alpha/test_hermes_delegated_specialists.py. The native-pin tests need POLYMARKET_HERMES_PIN_ROOT.
+- **Docs.** Contract: docs/hermes_delegated_specialists_contract.md. Stable evidence: docs/status_entries/S10-HERMES-DELEGATED-SPECIALISTS-01.md.
+- **Boundaries.** The H1 web-only profile is unchanged. Evidence class: OFFLINE_NATIVE_DELEGATION_TEST_ONLY; real-provider acceptance is a separate gated WP. Real product GET 0; LIVE DISABLED.
+
+
+## S10-CAP-B1-SOURCE-FORECAST-01
+
+- **Package.** Exact 11-path RUNTIME/Risk3/L package on merged PR #282 (merge b637c00230e698129e8696bcb3927db157106a86). Frozen prompt/spec: docs/wp_specs/S10-CAP-B1-SOURCE-FORECAST-01/. Implementation PR pending Side26 review and Karl's merge decision.
+- **Source.** src/data_layer/analytical_research/source_forecast_spine.py (thin read-only A1/A2 projection and binding; no new canonical store or identity).
+- **Tool.** tools/alpha/run_source_forecast_spine.py.
+- **Tests.** tests/data_layer/analytical_research/test_source_forecast_spine.py and tests/tools/alpha/test_run_source_forecast_spine.py. The pinned parts need POLYMARKET_HERMES_PIN_ROOT.
+- **Docs.** Contract: docs/source_forecast_spine_contract.md. Stable evidence: docs/status_entries/S10-CAP-B1-SOURCE-FORECAST-01.md.
+- **Boundaries.** All W01, source-grounding, forecast, Alpha and market modules are byte-unchanged. Real product GET 0; LIVE DISABLED.
+
+## S10-CAP-B1-METHODS-01
+
+- **Package.** Exact 18-path RUNTIME/Risk3/L package (16 + 2 via Side26 Amendment 01) on merged PR #283 (merge 0d5ddfaada8289454d8b4b2b08548c36ff18b16a). Frozen prompt/spec: docs/wp_specs/S10-CAP-B1-METHODS-01/. Implementation PR pending Side26 review and Karl's merge decision.
+- **Source.** src/data_layer/analytical_research/forecast_methods_integration.py (stdlib method register, sampler/Wang ports, metric parity; no new scorer, store or identity). Additive opt-in `score_diagnostic_candidate` and `LEGACY_V2_CODE_IDENTITY` in forecast_evaluation.py.
+- **Tool.** tools/alpha/run_forecast_methods_integration.py. tools/alpha/run_forecast_evaluation.py gains pinned legacy-v2 replay only. tools/alpha/run_learning_feedback.py gains pinned replay of `0d5ddfa`-sealed LEARN-01 receipts only.
+- **Tests.** tests/data_layer/analytical_research/test_forecast_methods_integration.py and tests/tools/alpha/test_run_forecast_methods_integration.py; additive checks in test_forecast_evaluation.py and test_forecast_wp170_binding.py. Live upstream comparisons need POLYMARKET_UPSTREAM_ROOT.
+- **Docs.** Contract: docs/forecast_methods_integration_contract.md. Stable evidence: docs/status_entries/S10-CAP-B1-METHODS-01.md.
+- **Boundaries.** W01, B1-A, source-grounding, native learning_feedback, experiment_os, Alpha and the roadmap archive are byte-unchanged. Real product GET 0; LIVE DISABLED.
+
+## S10-CAP-B2-RELATIONS-WALLET-01
+
+- **Package.** Exact 11-path RUNTIME/Risk3/L package on merged PR #284 (merge 573ac905b62fd2ee8e577db943503f6d8727b1d7). Frozen prompt/spec: docs/wp_specs/S10-CAP-B2-RELATIONS-WALLET-01/. Implementation PR pending Side26 review and Karl's merge decision.
+- **Source.** src/data_layer/analytical_research/relation_wallet_spine.py (thin shared-PIT A5/A6 consumer; no new canonical store or identity).
+- **Tool.** tools/alpha/run_relation_wallet_spine.py.
+- **Tests.** tests/data_layer/analytical_research/test_relation_wallet_spine.py and tests/tools/alpha/test_run_relation_wallet_spine.py. The pinned parts need POLYMARKET_HERMES_PIN_ROOT.
+- **Docs.** Contract: docs/relation_wallet_spine_contract.md. Stable evidence: docs/status_entries/S10-CAP-B2-RELATIONS-WALLET-01.md.
+- **Boundaries.** B1-A, W01, SRC-01, REL-01, Oracle3, WALLET-01/02/03, Alpha modules and the roadmap archive are byte-unchanged. Real product GET 0; LIVE DISABLED.
+
+## S10-CAP-EXEC-ECONOMICS-01
+
+- **Package.** Exact 11-path offline diagnostic package on merged PR #285 (merge 55fee0293c1687812d3fdf64d5099e4d5b4ab530). The frozen prompt and spec are in docs/wp_specs/S10-CAP-EXEC-ECONOMICS-01/. The implementation PR #286 (head 67b53d6c7444e5fb64631b0ad788746c3f572158) is merged at 5666a3347f6f56215e290f2cbea90926ce9e4877.
+- **Source.** src/data_layer/analytical_research/execution_economics_spine.py: a thin consumer of the B2 A7 leg, the native REL snapshot binder, native execution feasibility and the optional WP167/168/172/173 diagnostic. It adds no new canonical store, identity, fee, fill or market model.
+- **Tool.** tools/alpha/run_execution_economics_spine.py.
+- **Tests.** tests/data_layer/analytical_research/test_execution_economics_spine.py and tests/tools/alpha/test_run_execution_economics_spine.py. The pinned parts need POLYMARKET_HERMES_PIN_ROOT; the replay parts need the pyarrow and nautilus_trader native libraries.
+- **Docs.** Contract: docs/execution_economics_spine_contract.md. Stable evidence: docs/status_entries/S10-CAP-EXEC-ECONOMICS-01.md.
+- **Boundaries.** B2, B1-A, REL-01, Oracle3, the execution_feasibility, WP167/168/170/172/173, paper and strategy modules, and the roadmap archive are byte-unchanged. Real product GET 0; LIVE DISABLED.
+
+## S10-CAP-NINE-ROLE-COORD-01
+
+- **Package.** Exact 11-path RUNTIME/Risk3 offline coordination package on merged PR #286 (merge 5666a3347f6f56215e290f2cbea90926ce9e4877). The frozen prompt and spec are in docs/wp_specs/S10-CAP-NINE-ROLE-COORD-01/. The implementation merged as PR #287 (head af0cf92, merge b352df50b7c5a1e5dfa8a6c68f011de22963f33d).
+- **Source.** src/data_layer/analytical_research/nine_role_coordination.py: pure manifest, plan, routing, seven read-side role consumers (A1-A7), journal state machine and receipt core over cold-verified native B1-A/W01/B2/B3 receipts. It adds no canonical store, provider adapter, dispatcher or free-form role configuration.
+- **Tool.** tools/alpha/run_nine_role_coordination.py (`run`, `resume`, `verify`).
+- **Tests.** tests/data_layer/analytical_research/test_nine_role_coordination.py and tests/tools/alpha/test_run_nine_role_coordination.py. The pinned parts need POLYMARKET_HERMES_PIN_ROOT; the optional historical replay uses POLYMARKET_B4_HISTORICAL_ROOT.
+- **Docs.** Contract: docs/nine_role_coordination_contract.md. Stable evidence: docs/status_entries/S10-CAP-NINE-ROLE-COORD-01.md.
+- **Boundaries.** W01, B1-A, B2, B3, REL-01, Oracle3, WALLET-01/02/03, the execution-feasibility and WP167-173 modules, Hermes runtime and the roadmap archive are byte-unchanged; no native module imports B4. Real product GET 0; LIVE DISABLED.
+
+## S10-CAP-LEARNING-ROUTING-01
+
+- **Package.** Exact 11-path RUNTIME/Risk3 offline B5-A (W09) package on merged PR #287 (merge b352df50b7c5a1e5dfa8a6c68f011de22963f33d). The frozen prompt and spec are in docs/wp_specs/S10-CAP-LEARNING-ROUTING-01/. The implementation PR, corrected by the Side27 follow-up 01 (F1 LEARN input join, F2 capture/seal witness, F3 pre-outcome binding) and follow-up 02 (closed-layout directory commitment; same 11 paths), is pending Side27 independent review and Karl's merge decision.
+- **Source.** src/data_layer/analytical_research/learning_routing.py: pure closed routing/policy/review envelope, exact A8 handoff selection, native forecast re-binding, later-learning facts, methods provenance, native B4 plan simulation, accounting and receipt core. It reuses the native B4/LEARN/FE/FMI/B1-A functions; it adds no scoring, planner, store, provider adapter or dispatcher.
+- **Tool.** tools/alpha/run_learning_routing.py (`run`, `resume`, `verify`).
+- **Tests.** tests/data_layer/analytical_research/test_learning_routing.py (pure, never skips) and tests/tools/alpha/test_run_learning_routing.py (pinned parts need POLYMARKET_HERMES_PIN_ROOT).
+- **Docs.** Contract: docs/learning_routing_contract.md. Stable evidence: docs/status_entries/S10-CAP-LEARNING-ROUTING-01.md.
+- **Boundaries.** B4, LEARN-01, FE, FMI, B1-A, B2, source grounding, W01, Hermes runtime and the roadmap archive are byte-unchanged; no native module imports B5-A. Real product GET 0; LIVE DISABLED.
+
+## S10-CAP-BOT-IMPROVEMENT-01
+
+- **Package.** Exact 24-path (revision 2, Side27 F01 XL amendment; revision 1 had 18) RUNTIME/Risk3 offline B5-B/W10 + B6/W11 package on merged PR #288 (merge 689031553437337729fcc6ebcc3299a3d3d3e9be). The frozen prompt and spec are in docs/wp_specs/S10-CAP-BOT-IMPROVEMENT-01/. The implementation PR is pending Side27 independent review and Karl's merge decision.
+- **Source.** src/data_layer/analytical_research/bot_improvement.py: pure A9 handoff/A8 return binding, closed fact derivatives, localization, six-lane triage, proposal/intake/fixture verdict, evaluation plan, recovery records, capability reconciliation, receipt core and operations projection. src/operator_cockpit_agent_ops.py: stdlib-only pinned projection loader and validator.
+- **Tool.** tools/alpha/run_bot_improvement.py (`run`, `resume`, `verify`, `intake`, `inspect`, `recover`, `export`).
+- **Cockpit.** Opt-in `GET /api/ops/agent-improvement` in src/operator_cockpit.py, registered only with both `--agent-improvement-projection` and `--agent-improvement-projection-sha256`; one read-only panel in the existing `/ops` view.
+- **Tests.** tests/data_layer/analytical_research/test_bot_improvement.py (pure, never skips), tests/tools/alpha/test_run_bot_improvement.py (pinned parts need POLYMARKET_HERMES_PIN_ROOT), tests/test_operator_cockpit_ops.py and tests/test_architecture_boundaries.py.
+- **Docs.** Contract: docs/bot_improvement_operations_contract.md. Stable evidence: docs/status_entries/S10-CAP-BOT-IMPROVEMENT-01.md.
+- **Boundaries.** B4, B5-A, LEARN, FE, FMI, B1-A, B2, B3, source grounding, the WP30/32/34/36 tools, Hermes runtime and the roadmap archive are byte-unchanged; no native module imports A9. Real product GET 0; LIVE DISABLED.
+
+## S10-CAP-FULL-INTEGRATION-ACCEPT-01
+
+- **Package.** Exact eight-path M/FAST/Risk 2 test and documentation package on merged PR #289 (merge 442984e793ae8149c176a60a36541d0ed9d425e6). The frozen prompt and spec are in docs/wp_specs/S10-CAP-FULL-INTEGRATION-ACCEPT-01/. The implementation PR is pending Side27 independent review and Karl's merge decision.
+- **Tests.** tests/tools/alpha/test_full_system_integration_acceptance.py (ten nodes R001-R010; pinned parts need POLYMARKET_HERMES_PIN_ROOT).
+- **Docs.** Contract: docs/full_system_integration_acceptance_contract.md. Stable evidence: docs/status_entries/S10-CAP-FULL-INTEGRATION-ACCEPT-01.md.
+- **Boundaries.** src/, tools/, frontend, existing tests, configuration, locks, workflows and the roadmap archive are byte-unchanged. Generated evidence stays outside the repository. Stage decision: `INTEGRATION_INCOMPLETE`. LIVE DISABLED.
+
+## S10-HERMES-SPECIALIST-PROVIDER-PREP-01
+
+- **Package.** Exact fourteen-path (eleven plus Karl's F02 frontend dependency amendments: two frontend files and one pin test line) L/RUNTIME/Risk 3 package on merged PR #290 (merge a8afedebf751fd16b0626802c6408dcf3da43a67). The frozen prompt and spec are in docs/wp_specs/S10-HERMES-SPECIALIST-PROVIDER-PREP-01/. The implementation PR is pending Side27 independent review and Karl's merge decision.
+- **Source.** src/research_runtime/hermes_controlled_runtime/delegated_specialists.py (`run_wire_specialists`, `wire_evidence`) and tools/alpha/run_hermes_delegated_specialists.py (`run-sdk-mock`, `verify-sdk-mock`).
+- **Tests.** R001-R004 in tests/research_runtime/hermes_controlled_runtime/test_delegated_specialists.py and R005-R007 in tests/tools/alpha/test_hermes_delegated_specialists.py (native parts need POLYMARKET_HERMES_PIN_ROOT).
+- **Docs.** Contract: docs/hermes_delegated_specialists_contract.md. Stable evidence: docs/status_entries/S10-HERMES-SPECIALIST-PROVIDER-PREP-01.md.
+- **Boundaries.** Policy, runner, profile, workflows, all Python dependencies, B1-A, B2-B7 and the roadmap archive are byte-unchanged. No other consumer is wired to v2. Real provider requests 0; LIVE DISABLED.
+
+## S10-ADAPTIVE-WORKFLOW-EVALUATION-01
+
+- **Package.** Exact nine-path L/RUNTIME/Risk 3 package on merged PR #291 (merge 32f8884403fadb959220c7eb9a299045a2e34f6e). The frozen prompt and spec are in docs/wp_specs/S10-ADAPTIVE-WORKFLOW-EVALUATION-01/. The implementation PR is pending Side27 independent review and Karl's merge decision.
+- **Source.** tools/alpha/evaluate_adaptive_workflow.py (`projection`, `te`, `skillopt`, `native`, `context`, `seal`, `verify`); reuses the native A9 cold verify, capture witness and `_unchanged` re-check, intake check, the B4 verifier, native view and role consumers, and the lstat walk unchanged.
+- **Tests.** tests/tools/alpha/test_evaluate_adaptive_workflow.py (seven nodes R001-R007; the R004 and R005 positives need POLYMARKET_HERMES_PIN_ROOT). F01 corrective follow-up: the same seven nodes carry the Side27 negative matrices; no global test-module substitution. F02: the R002, R005 and R006 parts also cover claimed-actual usage provenance, declaration-before-measurement ordering, unproven isolation labels and the context work-directory guard. F03: frozen prompt re-frozen whitespace-only (`0e68649db7f0e70b89be45e6ebb156bfac3a90765ad98cb88c0eb08272d264f1`, three trailing spaces removed by Karl's authorization), spec unchanged; D010 resolved.
+- **Docs.** Startup step: docs/ai/codex/README.md. Stable evidence: docs/status_entries/S10-ADAPTIVE-WORKFLOW-EVALUATION-01.md.
+- **Boundaries.** src/, workflows, configuration, locks, dependencies, policies, active skills and the roadmap archive are byte-unchanged. Spec Kit, TokenEconomizer and SkillOpt live only in external developer environments; their evidence stays outside the repository. LIVE DISABLED.
+
+## S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE
+
+- **Package.** Exact ten-path L/RUNTIME/Risk 3 package on merged PR #292 (merge 1d44c494501b0f6c471a2f987616fb1f2b67e91c). The frozen prompt and spec are in docs/wp_specs/S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE/. The implementation PR is pending Side27 independent review and Karl's merge decision.
+- **Source.** src/research_runtime/hermes_controlled_runtime/delegated_specialists.py:
+  - `ProviderSpecialistsPolicy`, `run_provider_specialists`, `provider_evidence`, `provider_body_refusal` and `provider_gate`;
+  - the worker's `_ProviderBoundary`;
+  - shared v2/v3 sealing and cold checks by lane.
+  tools/alpha/run_hermes_provider_specialists.py adds `run-provider-mock`, `verify-provider-mock`, `plan-real` and `run-real`, reusing the W13 operator unchanged.
+- **Tests.** tests/tools/alpha/test_hermes_provider_specialists.py has seven nodes, R001-R007. The pinned positives need POLYMARKET_HERMES_APPROVED_PIN_ROOT and POLYMARKET_HERMES_NEUTRAL_WORK_ROOT.
+- **Docs.** Contract section 8: docs/hermes_delegated_specialists_contract.md. Stable evidence: docs/status_entries/S10-HERMES-DELEGATED-SPECIALISTS-REAL-ACCEPTANCE.md.
+- **Boundaries.** Byte-unchanged:
+  - policy, runner, profile verifier, OAuth custody and Stage B modules;
+  - workflows, configuration, locks, dependencies and active skills;
+  - the W01/W13 operator.
+  Real provider requests: 0. LIVE DISABLED.
+
+## S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01
+
+- **Package.** Exact fifteen-path L/PROTECTED/Risk 4 package on merged PR #293 (merge 3351ee600e1e10c83a54ca7912e3200df47d5ccb). The certified prompt, spec and certificate are in docs/wp_specs/S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01/. The implementation PR is pending Side27 independent review and Karl's merge decision.
+- **Source.**
+  - src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py: `SpecialistCustody`, `specialist_plan_facts`, the `specialist-dispatch` child phase and its journal;
+  - src/research_runtime/hermes_controlled_runtime/delegated_specialists.py: `run_custody_specialists`, `custody_evidence`, `custody_response`, `CustodySpecialistsPolicy`, `CUSTODY_BOUNDS` and the worker's `_CustodyBoundary`;
+  - tools/alpha/run_hermes_provider_specialists.py: `plan-real`, `run-real`, `verify-real`.
+- **Tests.** R001 is `test_w14bc_protected_custody` in tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py; R002 to R006 are the `test_w14bc_*` nodes in tests/tools/alpha/test_hermes_provider_specialists.py. The child positives need Linux, POLYMARKET_HERMES_APPROVED_PIN_ROOT and POLYMARKET_HERMES_NEUTRAL_WORK_ROOT.
+- **Docs.** Contract section 9: docs/hermes_delegated_specialists_contract.md. Custody phase: docs/hermes_real_provider_stage_b_contract.md. Stable evidence: docs/status_entries/S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01.md.
+- **Boundaries.** Byte-unchanged: runner, policy, profile verifier, existing custody operations, the fixed single-dispatch lane, the W01/W13 operators, workflows, configuration, locks and dependencies. Real provider requests: 0. LIVE DISABLED.
+
+## S10-CAP-INTEGRATED-RESEARCH-QUAL-01
+
+- **Package.** Exact eighteen-path L/RUNTIME/Risk 3 package on merged PR #294 (merge bd360436ca00937f6d4c2b7359a194633d56cb55). The frozen prompt and spec are in docs/wp_specs/S10-CAP-INTEGRATED-RESEARCH-QUAL-01/. The implementation PR is pending Side27 independent review and Karl's merge decision.
+- **Source.**
+  - src/data_layer/analytical_research/integrated_research_campaign.py: pure joins, protocol check, 36 dispositions, gate ledger;
+  - tools/alpha/run_integrated_research_campaign.py: `run`, `learn`, `qualify`, `intake`, `readiness`, `verify`;
+  - tools/git/posted_pr_evidence_verifier.py and tools/git/pr_evidence_consistency_guard.py: optional comments, live head check, structured network declaration.
+- **Tests.** R001 is in tests/tools/git/test_integrated_delivery_reporting.py; R002 to R006 and R008 are in tests/tools/alpha/test_integrated_research_campaign.py; R007 is in tests/data_layer/analytical_research/test_integrated_research_campaign.py. The campaign positives need POLYMARKET_HERMES_PIN_ROOT; the specialist custody positive also needs Linux, POLYMARKET_HERMES_APPROVED_PIN_ROOT and POLYMARKET_HERMES_NEUTRAL_WORK_ROOT.
+- **Docs.** Contract: docs/integrated_research_qualification_contract.md. Delivery policy: docs/ai/codex/README.md. Stable evidence: docs/status_entries/S10-CAP-INTEGRATED-RESEARCH-QUAL-01.md.
+- **Boundaries.** Byte-unchanged: every native discovery, forecast, relation, economics, coordination, learning and specialist module, the cockpit, workflows, configuration, locks and dependencies. Real provider requests: 0. LIVE DISABLED.
+
+## S10-CAP-INTEGRATED-LIVE-OPS-01
+
+- **Package.** Exact thirty-five-path XL/PROTECTED/Risk 4 package on merged PR #295 (merge 035c08ffefdf78ef9a1c42bc2bafb41c345558c5). The frozen prompt, spec and independent certificate are in docs/wp_specs/S10-CAP-INTEGRATED-LIVE-OPS-01/. The implementation PR is pending Side27 independent review and Karl's merge decision.
+- **Source.**
+  - src/data_layer/analytical_research/prospective_study.py: pure rules of capture approval, settlement and the study;
+  - tools/alpha/run_operational_completion.py: `capture`, `study`, `cycle`, `verify`;
+  - real lanes added to the economics, learning, improvement, specialist and campaign operators and their pure modules;
+  - src/live_pilot/autonomous_cycle.py and src/live_pilot/edge_qualifier.py: the dormant hand-off and the empty accepted-edge table;
+  - src/operator_cockpit_agent_ops.py: the read-only `operations` section.
+- **Tests.** R001, R005, R008 and R010 are in tests/tools/alpha/test_operational_completion.py; R002 is in test_hermes_provider_specialists.py, R003 in test_integrated_research_campaign.py, R004 in test_run_execution_economics_spine.py, R006 in test_run_learning_routing.py and R007 in test_run_bot_improvement.py (same folder); R009 is in tests/data_layer/analytical_research/test_integrated_research_campaign.py. R002, R003, R004, R006 and R007 need Linux and the approved Hermes pin.
+- **Docs.** Contracts: docs/integrated_research_qualification_contract.md section 9 and docs/autonomous_live_pilot_contract.md. Stable evidence: docs/status_entries/S10-CAP-INTEGRATED-LIVE-OPS-01.md.
+- **Boundaries.** Byte-unchanged: execution gateway, one-shot pilot, risk engine, paper engine, custody, live authorization, workflows, configuration, locks and dependencies. Accepted edges: 0. Real provider requests: 0. LIVE DISABLED.
+
+## S10-CAP-OPERATIONAL-SCALING-01
+
+- **Package.** An exact twenty-path L/PROTECTED/Risk 4 package on merged PR #298 (merge
+  a5f7c2b7bfc48b7b91930519c41685bc378a7eec), with merged PR #296 in ancestry. The frozen pair and independent R6 certificate are in
+  docs/wp_specs/S10-CAP-OPERATIONAL-SCALING-01/.
+- **Code.**
+  - `src/data_layer/analytical_research/operational_research_session.py` holds the pure session, cohort, Hunter-clock
+    and batch-set rules.
+  - `prospective_study.py` adds the mixed ledger, reservations, policy v2, rule v2 and the HUNTER producer.
+  - `hunter_cycle.entry_choice` is the shared entry rule.
+  - `run_operational_completion.py` adds `session`, `cohort`, `hunter` and `study --step advance`. The driver
+    advances a verified RESEARCH campaign target and verified Hunter outcomes. Policy v2 binds eligible Gamma observations
+    to the successful page and exact market.
+  - `execution_economics_spine.py` uses exact integer nanoseconds in the B3 real case for Hunter decisions.
+  - `run_hermes_provider_specialists.py` adds `run-real-batch` and `verify-real-batch`.
+- **Tests.**
+  - R001, R002, R005, R006 and R007 are in tests/tools/alpha/test_operational_research_session.py.
+  - R003 is in test_hermes_provider_specialists.py.
+  - R004 is in tests/live_pilot/test_hunter_cycle.py.
+  - R008 is in tests/tools/alpha/test_run_nine_role_coordination.py. R6 pins the current B3 digest and separately checks
+    originating-release historical verification and current stale-evidence refusal.
+- **Docs.** docs/integrated_research_qualification_contract.md section 10. Stable evidence:
+  docs/status_entries/S10-CAP-OPERATIONAL-SCALING-01.md.
+
+## S10-CAP-V2-RESEARCH-01
+
+Exact seven-path RUNTIME/Risk 3 research-only software package on PR #297 merge
+`7887e4d744345e87ff661567d63f16b2d5f58fac`. The opt-in V2 path in
+`tools/alpha/run_near_term_market_screener.py` uses Gamma positionIds and index-aligned
+binary outcomes, validates public V2 L2, and binds dated market fee evidence. Its
+separate schema and `V2_RESEARCH_VERIFIED` result cannot be consumed by existing CTF
+cohort or structural paths. No CTF execution sizing or order authority. Default CTF
+replay unchanged. Focused tests: `tests/tools/alpha/test_near_term_market_screener.py`.
+Frozen pair: `docs/wp_specs/S10-CAP-V2-RESEARCH-01/`. Stable evidence:
+`docs/status_entries/S10-CAP-V2-RESEARCH-01.md`. Stage A3, genuine V2 book acceptance,
+capture, settlement and qualification remain separately gated. LIVE DISABLED.

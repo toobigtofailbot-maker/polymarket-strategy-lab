@@ -1,0 +1,100 @@
+Package Identity:
+  WP ID: S10-CAP-V2-RESEARCH-01
+  Title: Protocol V2 research-only market discovery compatibility
+  Repository: toobigtofailbot-maker/polymarket-strategy-lab
+  Base branch: main
+  Suggested branch: codex/s10-cap-v2-research-01
+  Package class: RESEARCH_TOOLING_COMPATIBILITY
+  Package size class: M
+  Evidence mode expected: PUBLIC_VERIFIER_PASS (or native valid alternative)
+  Runtime impact: opt-in finite public read-only research profile; no actual market operation
+  Product impact: V2 discovery observations, no trading path change
+  Network impact: bounded public-read software only; no actual venue API traffic in this WP
+  Credential impact: NONE
+  Dependency impact: NONE
+  Trading impact: zero
+  Governance track expected: RUNTIME
+Recommended Claude/Codex Mode:
+  Model/reasoning: Codex high; Ponytail LITE
+  Reason: targeted protocol identity and cold replay correctness.
+  Escalate to higher reasoning or STOP if: protected compatibility or source evidence cannot be established.
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 3
+workflow_governance: false
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: false
+workflow_files: false
+dependencies: false
+network: true
+credentials: false
+scheduler: false
+hermes_runtime: false
+strategy: false
+paper: false
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+## Objective and ADOPT LOOP
+Close the actual Stage A2 discovery blocker, not a hypothetical redesign. Stage A2 return reports one verified native operation at PR297 merge 7887e4d744345e87ff661567d63f16b2d5f58fac: 20 Gamma GETs, 2,000 unique V2 markets, no CTF/unknown, all 2,000 refused, zero book GETs and no economic evidence. Category absent on all; all observed positionIds pairs equal clobTokenIds, which is not protocol parity evidence. Reported manifest SHA-256 a7f09d832b2f793b5565ec43e1d9afb431c83a1034fdc997095670cd120e920a; private original remains under owner control. Side27 independently read release screener lines 262–276, 339–349, 371–463 and 588–602, shared normalizer and V2 refusal tests; verified remote main and merged PR297. Return is credible but original archive not independently replayed by Side27. Expired fee policy is a second blocker. KEEP native refusal, bounded reads, immutable legacy replay. ADOPT verified metadata only, CONNECT V2 position identity to read-side L2, ADAPT current fee evidence, DEFER operational capture/P2/live, REJECT protocol coercion and fabricated economics.
+
+## Authority / Non-Authority Posture
+Karl's standing development authorization and this WP bootstrap authorize deterministic implementation, in-scope fixes, tests, normal Git/CI and a draft PR; no merge. Native RUNTIME readiness required before product edits. No certificate needed for this track. Implementation/report/export/canonical evidence authority: exact changed-file scope and sanitized local evidence only. Network authority: development of the existing bounded public-read software, official documentation lookup and workflow Git/CI; no actual runtime venue requests. Runtime/scheduler authority: finite opt-in tool software only, no daemon, deployment or actual operation. Paper, execution, live, credentials, dependency-change: none. Reference docs/ai/codex/PROTECTED_PATHS.md Centralized Boundary Group Reference: credentials/secrets, authenticated clients, wallet/account behavior, order placement/cancel, execution gateway, paper engine, scheduler/bot loop, runtime/daemon, dashboard/deployment, dependency/lock changes, external code copying, generated artifacts are not crossed; no src/ product edit or access to secrets. Existing pure helper source may be inspected only to prove compatibility. Preserve original private archive read-only. No real discovery, capture, provider, account, capital, paid data, live/paper activity, activation, or permission circumvention. No new installed tools or dependencies. A2 one-run grant consumed.
+
+## Hard Merge Gate and preflight
+Required predecessor merged PR297 final head 038459386b97e5b019c24ceb96a959cb71aafce7, merge 7887e4d744345e87ff661567d63f16b2d5f58fac. Verified 2026-12-18; refresh main. Continue in existing local repository/session context; do not modify detached original release or clean up another agent's worktree. Use separate dedicated branch/worktree rooted on refreshed main (reuse only matching clean WP worktree by native resume rules). In main worktree: git fetch origin --prune; git checkout main; git pull --ff-only origin main; git rev-parse HEAD; git log -1 --oneline; git status --short --branch. Confirm ancestor head and merge; no conflict/newer overlapping change, no duplicate WP branch or PR and no existing completion. Use native resume if this exact WP already exists; stop if scope conflicts. Follow AGENTS.md, CODEX_START_HERE.md and state machine. Ponytail LITE first, then installed Spec Kit (pinned, if available; do not install); apply wp-predraft-inspector, wp-minimum-test-plan, wp-one-shot-review, wp-readiness-preflight, prompt-optimizer, pr-evidence-reconcile, verification-before-completion, session-handoff-compact, doc-coauthoring and applicable protocol/data, financial invariant, canonical evidence/security skills. Reuse existing skill inventory; record actual used/unavailable and why; no full inventory dump. Copy exact supplied artifacts to docs/wp_specs/S10-CAP-V2-RESEARCH-01/ and run:
+python -B tools/wp/wp_readiness_gate.py --wp docs/wp_specs/S10-CAP-V2-RESEARCH-01/wp_prompt.txt --spec docs/wp_specs/S10-CAP-V2-RESEARCH-01/wp_spec.json --format json
+If FAST/RUNTIME deterministic native checks require same-capability corrections, reconcile in one batch before implementation; no authority expansion, no self-certificate.
+
+## Scope and compatibility / impossibility check
+Exact seven changed paths (including governance evidence):
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/status_entries/S10-CAP-V2-RESEARCH-01.md
+- docs/wp_specs/S10-CAP-V2-RESEARCH-01/wp_prompt.txt
+- docs/wp_specs/S10-CAP-V2-RESEARCH-01/wp_spec.json
+- tests/tools/alpha/test_near_term_market_screener.py
+- tools/alpha/run_near_term_market_screener.py
+Read first startup/status/truth and native governance docs. Read for WP screener, its test, targeted shared public_market normalizer, is_v2 detector and pure mechanics helper; trace consumers of screener schema/summary via rg to demonstrate refusal. Read only if blocked relevant existing tests/contract and official sources. Do not touch any other src/, tools/, workflows, lock files, credentials, deployment or historical spec. No broad repo audit. If a necessary change needs out-of-scope source, consumer changes, protected code, new endpoints or added files, hard stop with precise evidence; do not weaken identity checks to achieve a nonempty result. Prefer reuse of stable public shape validators only where semantics genuinely match, never modify shared protected paths or fake CTF fields. Preserve original default CLI/profile and existing manifest verification; use an explicit opt-in versioned V2 research profile (e.g. --research-v2 on run; verifier derives from committed profile and rejects unsupported/mixed profiles). No broad abstraction or duplicated whole CLI; minimize delta. Distinct schema/profile must not be interpreted by existing downstream capture/Hunter consumers as CTF-ready. If current downstream consumers do not explicitly fail closed, demonstrate isolation and stop for necessary boundary extension.
+
+## Requirements and negative test matrix
+R001 — v2_identity: Add explicit opt-in versioned research profile. Classify V2 independently of CTF; require documented positionIds, exactly two distinct valid identifiers and unambiguous index-aligned binary outcomes, market and condition identity, active/book-enabled status, horizon, negRisk false and conflict-free source. Preserve deterministic selection and denominators. No clobTokenIds equality inference or V2-to-CTF coercion; reject missing/malformed/ambiguous/conflicting protocol/identity, nonbinary or negative-risk.
+
+R002 — v2_book: Use documented public book GET with V2 position ID, bind returned asset_id, condition, protocol and orientation to exact source request, validate timestamps, units, price/size, uncrossed L2, tick/minimum and freshness. Derive bid/ask/spread/depth from validated observations; unsupported fields or shapes remain explicitly unknown. No CTF SDK sizing or execution compatibility claim for V2; distinguish research-selected from mechanically/operationally eligible.
+
+R003 — v2_fee: Bind current applicable fee schedule, formula, units, rounding and applicability to dated official evidence and exact market. Prove calculations against independent fixtures; absent category may remain unknown, never use expired historical fallback, generic feeType or assumed zero; missing/contradictory/expired/unverified inputs yield fee UNKNOWN and no complete economics. Valid observed L2 may remain useful with unknown fees.
+
+R004 — bounded_reads: Keep native URL/method allowlist, finite request/time/body/page/market/book caps and no proxy/redirect/retry. New profile stops before any next request after unavailable, malformed, oversized, identity-invalid, rate limited or expired response; account for untouched books and reason codes with no complete-coverage claim. Prove via controlled transport that no subsequent dispatch occurs.
+
+R005 — replay: Cold verify new profile deterministically with zero network/provider dispatch; bind profile/schema/policy, requests, raw receipts, sources, deadlines, manifest, counts, terminal and index; reject tampering or cross-profile reinterpretation. Preserve old default behavior and exact archived legacy replay at pinned release; new semantics cannot reinterpret existing manifests. Verify prior A2 archive locally with original release and compare reported digest, not re-run discovery.
+
+R006 — non_authority: V2 read-side evidence never enters CTF capture, cohort, Hunter, P2, paper, strategy or execution as an accepted candidate; new profile claims RESEARCH_ONLY, with explicit V2 capture/settlement/actual execution gaps. Existing protected paths byte-identical and old default output compatibility preserved; test consumer refusal of new evidence unless separate future authorized/versioned connection. No fake completeness, edge or financial return.
+Official sources to check (dated and referenced in status fragment): https://docs.polymarket.com/trading/place-orders (only public identity and book example, not order mechanics); https://docs.polymarket.com/api-reference and authoritative fee/market schema pages linked there. Research-only, no actual endpoint tests. Use synthetic fixtures or owner-private offline evidence with redacted aggregates; no raw market rows in repo or ZIP. Existing archive lacks genuine V2 books: synthetic positive proof means compatible implementation only, not real V2 book acceptance. Keep caps 64 requests/240 seconds/2 MiB response/20 pages of 100/10 markets/20 books; no actual API calls. A valid Gamma page with an individually ineligible row is not a transport failure; refuse the row and preserve denominators. A book response with invalid identity or malformed required shape is a hard stop for further sends in the new profile. Current public documentation example may be partial; never weaken mandatory market binding or infer missing metadata. Explicitly show missing/duplicate/reordered/conflicting ID, wrong asset/condition/protocol, unsupported shape, stale/future/crossed/malformed book, tick/minimum mismatch, unknown/expired/contradictory fee, no-next-send, altered digest/profile, old fixtures and downstream refusal. Preserve raw response hashes, outcome orientation and reason denominators. If fee support cannot be proven, keep UNKNOWN and report specific remaining blocker; do not label fee-complete.
+
+## Evidence plan, validation and hard stops
+R001: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_near_term_market_screener.py::test_v2_research_identity_and_selection
+R002: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_near_term_market_screener.py::test_v2_research_books_and_mechanics
+R003: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_near_term_market_screener.py::test_v2_research_fee_evidence
+R004: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_near_term_market_screener.py::test_v2_research_stops_after_failed_receipt
+R005: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_near_term_market_screener.py::test_v2_research_cold_verify_and_legacy_replay
+R006: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_near_term_market_screener.py::test_v2_research_never_promotes_execution
+Each named node must contain substantive assertions for above positive/negative variants. Original A2 offline verification only if private archive accessible: using exact original release and no network, compare manifest, terminal, index hashes and counts to report; record UNAVAILABLE honestly, never request raw upload. Native pinned Linux profile as applicable; standard full suite once on stable candidate and required security/lint/hosted CI; zero required-test skips or evidence substitutions. Demonstrate unaffected CTF regression and consumer rejection, use exact native scope gate (required seven paths); final readiness --check-diff --base <actual verified base> --head HEAD, native diff_scope_summary and posted PR evidence verification per repo instructions. No review-ready if red CI, failed gate, unresolved implementation correctness, compatibility or contradictory origin/evidence. If the original private archive cannot be accessed, report origin replay UNAVAILABLE; do not block an otherwise sound software-only PR solely for that absence, and do not claim independent origin acceptance. An explicitly unknown fee dimension is permissible only where source semantics genuinely remain unproven and the fail-closed behavior is tested; it is not economic acceptance. Report blocked if real compatibility not established by controlled fixtures. No merge; Karl only.
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|research_v2|v2_identity|bounded_research_profile|REQUIRE|verified_or_refused|requirements.r001|R001
+NR002|research_v2|v2_book|bounded_research_profile|REQUIRE|verified_or_refused|requirements.r002|R002
+NR003|research_v2|v2_fee|bounded_research_profile|REQUIRE|verified_or_refused|requirements.r003|R003
+NR004|research_v2|bounded_reads|bounded_research_profile|REQUIRE|verified_or_refused|requirements.r004|R004
+NR005|research_v2|replay|bounded_research_profile|REQUIRE|verified_or_refused|requirements.r005|R005
+NR006|research_v2|non_authority|bounded_research_profile|REQUIRE|verified_or_refused|requirements.r006|R006
+END_NORMATIVE_RULE_MATRIX_V1
+
+## Successor boundary
+Next: S10-LIVE-CANARY-OPS-01, Stage A3 new one-shot approved read-only discovery on merged verified repair, fresh explicit time-bound approval and current source-rights check. No A3 real requests in this WP. Even if A3 passes V2 research, no CTF capture or Hunter use until separate compatibility review of actual V2 capture, fee/settlement and canonical consumer contracts; no P2 or orders. Preserve existing prospective study thresholds; no edge claim based on observed order book alone. No owner grant creation.
+
+## Report-back
+One compact ZIP only: 00_REPORT_BACK.md (decision, exact PR/base/head, R001–R006 outcomes, A2 origin check, explicit remaining V2/fee gaps, ADOPT delta, evidence/test/CI links and skill disposition); exact final wp_prompt.txt + wp_spec.json only if corrected from supplied originals (otherwise hashes); one sanitized machine-readable native readiness/scope + final test/CI summary, and MANIFEST.sha256 over payloads. No copied repo, raw data, long logs, nested ZIP, private path or credentials. Post canonical PR body/status fragment and verify at actual head. Return MERGE-READY or FOLLOW-UP REQUIRED, no merge.

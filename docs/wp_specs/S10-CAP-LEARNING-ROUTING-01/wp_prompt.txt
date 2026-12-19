@@ -1,0 +1,139 @@
+Package Identity:
+  WP ID: S10-CAP-LEARNING-ROUTING-01
+  Title: B5-A — offline A8 learning return and reviewed next-task routing
+  Repository: toobigtofailbot-maker/polymarket-strategy-lab
+  Base branch: main
+  Suggested branch: codex/s10-cap-learning-routing-01
+  Package class: B5A_OFFLINE_LEARNING_ROUTING
+  Package size class: L (11 exact paths; no XL)
+  Risk level: 3
+  Evidence mode expected: PUBLIC_VERIFIER_PASS only on actual final posted verification; otherwise applicable truthful mode or BLOCKED_NOT_READY
+  Runtime impact: finite explicit local read-side A8 return and fixture route consumer; no existing runtime change
+  Product impact: native later synthetic scoring and reviewed diagnostic route consumption, no real improvement assertion
+  Network impact: workflow git/gh/CI only; product network zero
+  Credential impact: NONE
+  Dependency impact: NONE
+  Trading impact: NONE; capital/orders USD 0/0
+  Governance track expected: RUNTIME
+
+Recommended Claude/Codex Mode:
+  Model/reasoning: High for actual native forecast lineage, outcome timing, exact canonical safety and native downstream consumption
+  Reason: reuse LEARN-01 and B4, two opt-in files; no independent framework
+  Escalate to higher reasoning or STOP if exact binding, native consumer, protected boundary or validation cannot be satisfied
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 3
+workflow_governance: false
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: true
+workflow_files: false
+dependencies: false
+network: false
+credentials: false
+scheduler: false
+hermes_runtime: false
+strategy: false
+paper: false
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+1. AUTHORITY / NON-AUTHORITY / HARD MERGE GATE
+
+Karl explicitly approved B5-A after independent B4 acceptance and merge, and approved the continuous-improvement research and separated W09/W10 recommendation. This exact RUNTIME/Risk3/L WP only is authorized after deterministic readiness. CC may implement/test/publish one PR and export report. Karl alone merges after independent Side26 review. No self-issued protected certificate. No B5-B, no live or operational policy change.
+Read AGENTS.md, AI_CODING_AGENT_START_HERE.md, CLAUDE_START_HERE.md, docs/project_status.md, docs/repo_truth_index.md, docs/deferred_items_log.md, docs/ai/codex/README.md, WP_EXECUTION_STATE_MACHINE.md, WP_DRAFTING_STANDARD.md, WP_SPEC_STANDARD.md, WP_BUNDLING_POLICY.md, NEGATIVE_TEST_MATRIX_POLICY.md, PROTECTED_PATHS.md, VALIDATION_MATRIX.md, TOKEN_EFFICIENCY_OPERATING_MODEL.md, PR_EVIDENCE_REPORTING_DISCIPLINE.md, POSTED_GITHUB_EVIDENCE_VERIFICATION.md and security_tooling_status. PROTECTED_PATHS boundary groups credentials/secrets, authenticated clients, wallet/account behavior, order placement/cancel, execution gateway, paper engine, scheduler/bot loop, runtime/daemon, dashboard/deployment, dependency/lock changes, external code copying, generated artifacts: NOT CROSSED. No source/provider network, credentials, real outcomes, host/model calls, new Hermes dispatch (existing approved pinned offline scripted test fixture setup only), risk, strategy, paper, execution, live, scheduler, canonical write, dependency install, external source/license rights, Lane B or #268 mutation. Workflow GitHub git/gh/CI only. No runtime model or prompt self-modification. No capital or orders.
+Verify clean synchronized main exactly b352df50b7c5a1e5dfa8a6c68f011de22963f33d; PR #287 merged reviewed head af0cf928471024e771284721e91fffef81b81d77, merge b352df50b7c5a1e5dfa8a6c68f011de22963f33d; #268 separately OPEN head 9a5a00cd61effa4e28b82f830427440b23aba86c. Fetch origin --prune, main ff-only, confirm exact refs, PR metadata and no conflicting same WP. Separate clean worktree; never alter other work. Verify package SHA256SUMS and copy exact wp_prompt.txt/wp_spec.json to docs/wp_specs/S10-CAP-LEARNING-ROUTING-01/ before sources.
+python -B tools/wp/wp_readiness_gate.py --wp docs/wp_specs/S10-CAP-LEARNING-ROUTING-01/wp_prompt.txt --spec docs/wp_specs/S10-CAP-LEARNING-ROUTING-01/wp_spec.json --repo-root . --format json
+Require exit 0 IMPLEMENTATION_READY, RUNTIME/DETERMINISTIC, no certificate, errors [], 11/12/12. Side26 preflight only; CC reruns on actual main. Any material drift STOP; no broadened source edits.
+
+2. SKILLS — ALL 55 INDIVIDUALLY ACCOUNTED; PONYTAIL LITE FIRST
+
+Read included 02_ALL_SKILLS_PLAN.md. Discover all currently installed CC skills and read each accessible project skill's instructions for applicability before edits; first genuine applicable invocation ponytail LITE. Invoke/apply all applicable available WP, six Ponytail, engineering/testing/security/evidence skills in the appropriate phase, plus applicable actually available built-ins. Account individually for every one of 55 and additional skills with source/version, phase, actual command/action, evidence/result or specific unavailability/inapplicability/manual equivalent; no historical-inventory-as-invocation, no quota, irrelevant UI, skill installation or paid/cross-provider invocation. Missing applicable execution/equivalent or fake evidence blocks completion.
+
+3. OBJECTIVE / NATIVE COMPATIBILITY
+
+Close one bounded offline A8 return loop over a cold-verified B4 A8 W09_PENDING handoff: bind the exact frozen native forecast, score later sanitized synthetic outcomes with LEARN-01, consume a grounded advisory proposal via an explicitly reviewed, versioned diagnostic-only fixture route in the actual native B4 planner and finite consumer, and prove rollback without mutating earlier receipts or granting economic, provider or runtime authority. B5-B/W10 A9 remains separately gated.
+Read roadmap 04_DEPENDENCY_ORDERED_WP_ROADMAP.md, 02_NINE_AGENT_IMPLEMENTATION_BLUEPRINT.md and 03_FULL_36_CAPABILITY_ADOPTION_MATRIX.csv under docs/roadmaps/nine_agent_capability_first_20261117/; owner direction. Read native B4 nine_role_coordination, B1-A source_forecast_spine, B2 relation_wallet_spine, FE forecast_evaluation, LEARN learning_feedback, B1-B forecast_methods_integration actual sources, CLIs, relevant native contracts and existing actual tests. Experiment OS remains only existing research authority; no copy of native scoring/route/identity/registry logic. Use existing native B4 tests/pin preparation, B1-A world builder and forecast_cases, B2 fixture helpers; no edits to them. New fixture setup uses approved native pinned OFFLINE scripted W01 test harness only, ordinary existing test invocation not real external host or provider. Do not modify historic fixture; prepare fresh synthetic pre-outcome fixture in new test only (outcome=None, scoring cutoff strictly before later synthetic label is available); exact case identity native across B1-A -> B2 -> B4. If actual pin unavailable/fixture rejects pre-outcome or real A3/A4 eligibility, STOP rather than fabricate or touch native source. B5 itself never dispatches W01. N=1 sample is insufficient; default no automatic changes. Candidate explicit reviewed diagnostic only; no real improvement or larger cohort claim.
+Native B4 v1 A8 and A9 hard skips preserved. Successor receipt independently records A8 outcome tied to that historical handoff. B4 FULL_SHARED_CASE prior; same sealed B2 input into actual SOURCE_REVIEW champion planning, FORECAST_REVIEW candidate planning+one genuine B4.run, actual SOURCE_REVIEW rollback planning. Native IDs determined solely by native inputs; separate logical decision identity cannot turn deterministic replay into a new native attempt. No new actual forecast. Any native B4 A5/A6/A7 partial/skips stay native; no unrelated roles required for A8 eligibility. Reviewer is explicit test-only external fixture, not bot or real reviewer. Expected review ID is a separately supplied fixture trust anchor; hashing alone does not authenticate a real person, and no production authorization is conferred. No global replay protection claimed across unrelated scratch roots. A8 never writes route to global config, queues or production. Native route planner is the real next-task consumer; no shadow routing implementation.
+
+4. EXACT ALLOWED FILE SCOPE / REQUIREMENTS
+
+Exactly these 11 repository paths; no other tracked edits. No generated receipts, lockfile, pin, legacy files, roadmap CSV, workflow or test helper edits. No historical compatibility exceptions.
+- src/data_layer/analytical_research/learning_routing.py
+- tools/alpha/run_learning_routing.py
+- tests/data_layer/analytical_research/test_learning_routing.py
+- tests/tools/alpha/test_run_learning_routing.py
+- docs/learning_routing_contract.md
+- docs/deferred_items_log.md
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/status_entries/S10-CAP-LEARNING-ROUTING-01.md
+- docs/wp_specs/S10-CAP-LEARNING-ROUTING-01/wp_prompt.txt
+- docs/wp_specs/S10-CAP-LEARNING-ROUTING-01/wp_spec.json
+
+Frozen requirements:
+R001 — Cold-verify the actual sealed B4 v1 input through unmodified B4.verify, exact receipt ID and immutable complete input tree; one explicitly selected VERIFIED B2 case with admitted A1–A4 and A8 SKIPPED/W09_PENDING; verify exact handoff campaign/case/task/version/consumer IDs and authorizes NOTHING. Refuse wrong source, case, role, forged rehashed core, refused/missing prerequisites, changed tree, duplicates and old handoff replay within the bounded decision chain. Never mutate B4 or treat a handoff as approval.
+
+R002 — Derive nested B2/B1-A native forecast scratch from the verified B4 case fixed slot (B2.LAYOUT["spine"]/forecast); use unmodified native FE.verify and SP.bind_forecast semantics. Bind exact spine, W01, forecast receipt/code/cohort/case, grounding/universe, source references, market/event/condition/question/rule/YES orientation, decision clock and original method IDs/status/p_yes from the verified target and methods, not caller aliases. Verify B4 A3 diagnostic lineage and is_a3_child_forecast=false; never infer A3 child p or claim Wang exogenous. Refuse unbound, foreign, changed or absent native identities and non-synthetic, nonselected or ambiguous targets.
+
+R003 — Use a distinct test-only pre-outcome B1-A/B2/B4 fixture built with existing native fixture builders and approved existing pinned OFFLINE scripted W01 harness during fixture setup only; one selected target, outcome=null and forecast scoring cutoff before later outcome availability, after decision. Seal actual B4 FULL_SHARED_CASE before supplying native SANITIZED_SYNTHETIC outcomes packet; no fresh dispatch in B5 run/verify/next task. Require decision < original cutoff < later known/available <= learning cutoff, resolved > decision, native label identity. Call unmodified LEARN-01 run and verify on exact frozen forecast, native FE.score_one, check frozen probabilities/history/hashes unchanged and exact denominators/score; original n=1 case remains historically unscored, later scorable=1. Exercise missing/late/disputed/duplicate/correction/foreign/clock-invalid/invalid-label cases with native semantics and explicit nonpromotion. No lookahead, refit, real data or fresh calls.
+
+R004 — Use real LF.build_learning_core via native runner and its verified FUTURE_RESEARCH_PROPOSAL, category bound to selected target, proposal ID, reasons, group/cohort/member/evidence hashes, score/diagnostic identities, and unknowns. Preserve all selected, scorable, missing, late, excluded, disputed, record and per-method/paired denominators, correction ledger and alpha link status. Single target below native MIN_GROUP_N is INSUFFICIENT_SAMPLE, descriptive only, no automatic change; unavailable or unsafe evidence yields explicit NO_CHANGE/refusal. A8 delivery means verified advisory computation, not forecast improvement.
+
+R005 — Cold-verify real B1-B methods integration receipt on existing bound_forecast/methods_run fixture via native FMI CLI, retaining exact fixture receipt/cohort/score convention and parity IDs. Historical B1-B R3-20/22 native actual callable 29/29 parity and R3-06 source-port 29/29 with actual invocation blocked remain disjoint; B4 pre-outcome one-target fixture is not that B1-B corpus, label SEPARATE_FIXTURE_NOT_BOUND and never attach parity to it or rerun upstream for counts. Verify historical exact native receipt identity, no fake invocation, rights or value claim. No optional dependency installation.
+
+R006 — Closed immutable test-only route policy and review envelope: version 1 champion SOURCE_REVIEW, version 2 candidate FORECAST_REVIEW only for exact prior handoff/forecast/learning/proposal and synthetic target/category, review outcome APPROVED_DIAGNOSTIC_ONLY by explicitly external test fixture reviewer; review canonical digest must equal the independently supplied expected fixture review ID (not derived from proposed payload), exact prior version, validity window and next-decision binding, no self-approval. Allow only one diagnostic route extension A3/A4 together with mandatory A1/A2 retained, on verified valid scored target and INSUFFICIENT_SAMPLE proposal. Diagnostic attention only, not more samples or better performance; absent approval, unsafe or unscored data means no-change/refusal. Reject forged/stale/missing/mismatched approvals, tampered version, unrelated policy fields, unsafe routes, changed source cutoff, permissions, provider, A4/risk/order/strategy.
+
+R007 — For same verified B2 source and separately declared test-only next-decision key, create actual native valid B4 manifest and inventory via native helpers; evaluate champion SOURCE_REVIEW and candidate FORECAST_REVIEW with real NR.build_plan/decide, not copied tables. Candidate policy must change actual requested/executed A3/A4 pair while retaining A1/A2. Call actual B4.run exactly once for candidate manifest/source and cold B4.verify, verify candidate plan/task/consumer IDs and native terminal projections; native run consumed route selected from exact approved proposal/version, not prose or direct test fake. Compare against actual champion plan; both distinct from prior FULL_SHARED_CASE campaign. This is repeat use of already sealed native evidence in a different finite task, not fresh forecast or observed improvement. No unconsumed proposal, fallback, dummy success, fresh upstream dispatch or no-op claimed as change.
+
+R008 — Explicit test-only version 3 rollback review referencing candidate v2, prior v1 and same safe source; consume prior SOURCE_REVIEW in actual native planner for separately identified next decision; verify requested role set and restored native champion plan identity (identical native input legitimately gives same ID). Rollback is planning-only, no duplicated logical run. Persist bounded single writer intent before native learning/candidate run, seal once or quarantine interruption/uncertain attempt without replay or auto retry. No overwrite or repeated logical decision within the frozen caller scratch chain; closed repeat/rehashed/downgrade/unauthorized rollback/stale/partial input refusal. No global replay protection claimed across unrelated scratch roots. Cold verify is not a new attempt. Preserve all prior/candidate outputs.
+
+R009 — Complete run/verify/plan: bounded external scratch, fixed layouts, strict keys/types/IDs/JSON, reject forged/rehashed, bool/int, secrets, aliases/symlinks/hardlinks/overlap/special files and unsafe paths before costly access; no secret echo. B4._guarded or equivalent sticky nested socket denial even if caught in native B4/LEARN/FE/FMI. Any attempt refuses/quarantines. Native LF.verify alone permits rehashed False->0: call LCLI.verify then actual LCLI._evaluate with verified claimed identity and LF.finalize_receipt; compare exact SG.canonical_bytes and native serialized receipt bytes. Test full real receipt tamper seam, no historic edit. New receipt strict recomputation, sealed tree and policy chain; cold verify read-only, no rerun. No new product network/provider/model/host/orders/capital, canonical writes or arbitrary shell.
+
+R010 — Run current existing FE v1/v2, LEARN historical 0d5ddfa and current replay tests, B1-B native parity cold replay and B4 v1 compatibility on frozen prior fixture; exact native original file/tree/receipt IDs, source code bytes unchanged. Reuse original fixtures and historical identities; no historical artifact or native producer edit; reject downgrade/forged identity and type-conflated payload. Preserve all prior scoped limitations, not claim new upstream calls.
+
+R011 — Expose prior B4 nine terminal slots as unchanged historical denominator with A8/A9 skips; separate A8 successor delivery state plus per-decision actual route/receipt/plan/task/consumer, champion/candidate/rollback planning vs actual execution distinction, native nine slots on candidate, actual outcome/score/paired/sample denominators, explicit no-change/refusal/quarantine. Compare requested/consumed without equating to new independent samples; unknown elapsed/cost explicitly not measured, no false zero; actual new provider/model/order/capital zero. No real calibration/edge/OOS/profit, nine autonomous roles, qualification or paper/live release claim.
+
+R012 — Exact 11 paths and 12 requirements, 36-capability ID-by-ID reconciliation (all historical statuses retained; only R3-06/20/22 scoped W09 diagnostic integration annotations, no upstream promotion; 33 unchanged, R3-21/29 concepts owner pending). All 55 individually discovered/accounted, additional actual skills; all applicable invoked/applied, Ponytail LITE first. Run exact named positive and unconditional negative nodes, native adjacent/full authoritative local, exact final hosted and posted PR refetch/verification. Report truthful blockers, actual hashes, no merge or authority expansion.
+
+5. NEGATIVE-TEST MATRIX / FIXTURE EVIDENCE
+
+See exact 12 pytest nodes in wp_spec.json. Positive pin-dependent test setup uses approved existing local pin only; missing required pin is BLOCKED_NOT_READY, not success by skip. Separate unconditional unit and CLI negatives run even without pin as appropriate, using genuine native refusal/tamper and fault-injection paths, not mocks claiming positive evidence. All 12 named nodes must execute; additional parametrized tests allowed within exact paths. R001-002 fake/rehashed handoff, wrong case, foreign/changed nested receipt, source orientation, invalid type and mixed cohort; R003-004 unknown outcome/duplicate/late/disputed/clock/label/refused, score preservation and group sample insufficiency; R005 corpus mismatch and blocked method invocation claims; R006 unapproved/stale/cross-case/forged/rehashed approval, forbidden fields, no-change; R007 candidate authentic B4 plan, actual cold verified route consumer, champion comparison, paired dependency, no fake downstream proof; R008 rollback/downgrade/replay/interruption after intent and after nested result, quarantine, sealed verify no duplicate attempt; R009 native fully rehashed False -> 0 test from actual native learning receipt (not isolated helper only), raw/strict JSON, secrets/symlinks/caught nested socket, no mutation even on failure; R010 exact historical replay; R011 conservation and no economic claim; R012 scope and status discipline. Verify every negative actual result; no result echoing a fixture's self-assertions. Record immutable source and result tree hash before and after verification; no expensive unbounded parse or copy. Use closed 1 selected case and 1 candidate actual native campaign, existing native per-tree limits, bounded JSON <=1 MiB manifests/policies/approval, native packet/receipt cap, <=3 GiB/20000 files per native tree subject to smaller native limits, bounded total caller scratch cap before copy (derive proof, fail closed), fixed receipt/plan/layout and exclusive write. All input paths absolute outside repository and nonoverlapping; no unsafe intermediate directories. Strict return receipt identity from canonical bytes over source/learning/proposal/review/policy/decision/native plan and result IDs, version, full sealed inventory and authority, receipt ID excluded from core. Verify rebuild using native cold verify and pure planner/evaluator, never reexecute logical run. Preserve closed quarantine evidence without exposing paths or secrets.
+Pre-draft isolated reproduction PREDRAFT_SEAM_PROBE.json is a function-level probe only: native LF.verify_receipt accepted rehashed bool->int because Python equality; actual full CLI proof required by R009 on real receipt and wrapper must reject it. Reuse native B4 sticky nested guard; check outer/inner attempts around all native subcalls including caught attempts; if nested guard raises or native verify fails, no seal or success.
+
+6. VALIDATION / FINAL REPORT BACK
+
+Run exact mapped test nodes, native adjacent B4, B1-A, B2, B1-B, FE, LEARN, relevant secure source tests and actual old v1/v2/0d5ddfa fixture compatibility. Local authoritative full suite in existing validated offline Linux container --network none, passwd-backed user and mode-700 HOME, clean final candidate LF clone, no deselection/new dependencies, actual failures/skips. Report environment split and pin evidence truthfully; no borrowed previous head. ruff changed Python, generated-artifact guard, git diff --check, gitleaks range. Run actual readiness plain and final diff gate:
+python -B tools/wp/wp_readiness_gate.py --wp docs/wp_specs/S10-CAP-LEARNING-ROUTING-01/wp_prompt.txt --spec docs/wp_specs/S10-CAP-LEARNING-ROUTING-01/wp_spec.json --check-diff --base origin/main --head HEAD --repo-root . --format json
+python -B tools/git/diff_scope_summary.py --wp-spec docs/wp_specs/S10-CAP-LEARNING-ROUTING-01/wp_spec.json --base origin/main --head HEAD --require-exact-scope
+Exact 11/12/12. One normal PR (draft while modifying), final hosted exact-head all required jobs/logs incl audits and final gate after stable local green; no workflow edits or hosted iterative debugging; any material new commit rerun local and hosted. Publish required A-P PR body with exact base/head, scope, authority, actual commands and receipts, native route and rollback, score denominators and limitations, 36 row preservation, 55 skills, all final CI/security results. Actual published body re-fetch and check:
+python -B tools/git/pr_evidence_consistency_guard.py --pr-body ACTUAL_REFETCHED_BODY --expected-head ACTUAL_FINAL_SHA --require-standard-network-wording --forbid-placeholder-evidence --require-posted-evidence-note --require-guard-result --format json
+python -B tools/git/posted_pr_evidence_verifier.py --repo toobigtofailbot-maker/polymarket-strategy-lab --pr ACTUAL_PR_NUMBER --expected-head ACTUAL_FINAL_SHA --format json
+Replace placeholders with actual values, evidence only. Re-fetch/rerun after body edit; one noncanonical pointer if necessary. PUBLIC_VERIFIER_PASS only on real final proof; private/manual only under existing allowed rules, else BLOCKED_NOT_READY. No merge.
+Return downloadable SIDE26_B5A_CC_REPORT_BACK.md even on STOP: exact repo/branch/head/PR/base, requirement table with commands/status/counts/IDs and all critical negatives, original B4 A8 handoff and unchanged native hash/receipt, original pre-outcome and later label clocks/score and all denominators, method fixture mismatch and preserved parity, proposal+review/v1-v2-v3 policy/actual candidate B4 receipt plus champion and rollback native plan IDs and distinct task sets, sticky network and strict type seam evidence, recovery/quarantine replay proof, skill ledger all 55 plus extras, 36 per-ID deltas including R3-06/20/22 scope-only annotations and 33 unchanged, W10 still pending, local/full/CI/posted final-head evidence and open limitations. Compact INTEGRATION_DELTA_REVIEW with A1–A9 accounting and MIRROR. Final READY_FOR_SIDE26_INDEPENDENT_REVIEW or BLOCKED_NOT_READY. Karl alone merges after review.
+
+7. HARD STOPS / SUCCESSOR BOUNDARY
+
+STOP base drift, missing required pin/real native positive path, mismatch requiring any native edit or protected path, 12th path, unverifiable receipt, unbound forecast/child probability, unsupported outcome, fake proposal/approval/consumer, unsafe inputs/network, uncertain attempt retried, untrue denominator, changed historic identity, unavailable full/hosted/posted required evidence. In-scope corrections allowed before final head; do not silently substitute metadata-only. B5-B/W10 S10-CAP-BOT-IMPROVEMENT-01 A9 typed software proposals to actual Side25 intake separately gated after independent B5-A acceptance and Karl merge; W11/W12 and W07 rights separate. No live, Alpha discovery or Gate C unlock.
+
+8. READINESS STRUCTURE
+Objective: exact identity.objective and section 3. Authority / Non-Authority: section 1 and canonical block. Negative-test matrix section 5; evidence plan R001-R012 in specification; successor boundary section 7; report-back section 6.
+
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|input|b4_handoff|native_verified_exact_case|REQUIRE|immutable_handoff|requirements.r001|R001
+NR002|binding|forecast|exact_native_forecast_lineage|REQUIRE|frozen_forecast_not_child|requirements.r002|R002
+NR003|learning|native_outcome|strict_later_synthetic_label|REQUIRE|native_scored_frozen_cohort|requirements.r003|R003
+NR004|proposal|advisory|verified_exact_group_and_evidence|REQUIRE|complete_native_denominators|requirements.r004|R004
+NR005|parity|methods|separate_fixture_not_bound|PRESERVE_EXACT|historical_parity_only|requirements.r005|R005
+NR006|policy|review|explicit_scoped_fixture_approval|REQUIRE|versioned_diagnostic_only|requirements.r006|R006
+NR007|routing|next_task|actual_native_consumer|REQUIRE|distinct_closed_route|requirements.r007|R007
+NR008|recovery|rollback|reviewed_version_and_uncertain_attempt|REQUIRE|no_retry_prior_route|requirements.r008|R008
+NR009|security|receipt|strict_recompute_or_unsafe|REQUIRE|closed_zero_authority|requirements.r009|R009
+NR010|compat|native_history|legacy_native_replay|PRESERVE_EXACT|unchanged_native_identity|requirements.r010|R010
+NR011|accounting|diagnostics|distinct_slots_and_denominators|REQUIRE|no_value_claim|requirements.r011|R011
+NR012|evidence|scope|exact_head_and_all_skills|REQUIRE|truthful_review_handoff|requirements.r012|R012
+END_NORMATIVE_RULE_MATRIX_V1

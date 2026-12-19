@@ -23,3 +23,7 @@ dddacb7c0b0c9a72756a13ed93f9092e42411ddb:tests/tools/validation/test_validation_
 f5b2dee31e7b6b0aeb1441252b4ef20b58625439:tests/tools/advisory/test_local_advisory_consumer.py:generic-api-key:294
 f5b2dee31e7b6b0aeb1441252b4ef20b58625439:tests/tools/advisory/test_local_advisory_consumer.py:generic-api-key:309
 fd010ef88c87dd452309962bb3b7ed6e4a4acb4d:docs/wp_specs/S10-ALPHA-HUNTER-PILOT-02/wp_spec.json:generic-api-key:211
+c42728c88f46b3bb3f03ee0b14866e500c6f8a6d:docs/wp_specs/S10-CAP-BOT-IMPROVEMENT-01/wp_prompt.txt:generic-api-key:106
+c42728c88f46b3bb3f03ee0b14866e500c6f8a6d:docs/wp_specs/S10-CAP-BOT-IMPROVEMENT-01/wp_spec.json:generic-api-key:377
+c42728c88f46b3bb3f03ee0b14866e500c6f8a6d:docs/wp_specs/S10-CAP-BOT-IMPROVEMENT-01/wp_spec.json:generic-api-key:381
+c42728c88f46b3bb3f03ee0b14866e500c6f8a6d:docs/wp_specs/S10-CAP-BOT-IMPROVEMENT-01/wp_spec.json:generic-api-key:615
