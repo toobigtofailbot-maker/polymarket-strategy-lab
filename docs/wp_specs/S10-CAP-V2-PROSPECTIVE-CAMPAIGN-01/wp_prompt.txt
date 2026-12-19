@@ -1,0 +1,118 @@
+Package Identity:
+  WP ID: S10-CAP-V2-PROSPECTIVE-CAMPAIGN-01
+  Title: Native V2 prospective research campaign — bounded capture, finalized payouts, orientation and qualification bridge
+  Repository: toobigtofailbot-maker/polymarket-strategy-lab
+  Base branch: main
+  Suggested branch: codex/s10-cap-v2-prospective-campaign-01
+  Package class: RESEARCH_TOOLING_COMPATIBILITY
+  Package size class: M
+  Evidence mode expected: PUBLIC_VERIFIER_PASS (or native valid alternative)
+  Runtime impact: opt-in finite public read-only research profile; no actual operation
+  Product impact: native finite V2 prospective research capability
+  Network impact: bounded public-read software only; no actual venue requests
+  Credential impact: NONE
+  Dependency impact: NONE
+  Trading impact: zero
+  Governance track expected: RUNTIME
+Recommended Claude/Codex Mode:
+  Model/reasoning: Codex high; Ponytail LITE
+  Reason: bundled capture, finalized payout and native prospective measurement.
+  Escalate to higher reasoning or STOP if: protected boundary, unverifiable identity or scope conflict.
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 3
+workflow_governance: false
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: true
+workflow_files: false
+dependencies: false
+network: true
+credentials: false
+scheduler: false
+hermes_runtime: false
+strategy: false
+paper: false
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+## Objective and ADOPT LOOP
+PR301 software accepted subject to owner merge: 7/7 requirement nodes, 9 scoped files, 11/11 hosted CI jobs, reported Linux 15,105 passed /108 skipped; A2/A3/A4 replay and private archive digests reportedly unchanged. Side27 independently checked ZIP manifest, exact prompt privacy-only amendment and unchanged spec, PR head and jobs, but not private replay bytes or test logs. PR open when drafted; no merge authority. A4 one usable pair, no fee-complete pair, zero scored independent events. A5 prepares one candidate, nine qualification gates missing. KEEP existing profiles and fail-closed evidence. ADOPT the research adapter and official V2 settlement-source lead. CONNECT scaled capture to frozen prospective protocol, finalized outcomes and existing scoring. ADAPT label orientation and dated fee/rights admission. DEFER real operation until merged and admitted; defer canonical qualification/Hunter/P2/paper/live until genuine evidence passes. REJECT 223 repeated smoke runs, fake origin, fabricated results and unverified source semantics. Complete all in-scope engineering in one PR; do not return after only source research.
+
+## Authority / Non-Authority Posture
+Karl's standing software authorization activated by submission covers all exact scoped changes and in-scope defect fixes, offline fixtures, documentation research, normal Git/CI and a draft PR. New pure source module and explicitly bounded public-read runtime software only. No actual venue/chain RPC/provider calls, capture/settlement/forecast run, grant creation or merge. Reference docs/ai/codex/PROTECTED_PATHS.md centralized groups: no credentials/secrets, authenticated clients, wallet/account behavior, order placement/cancel, execution gateway, paper engine, scheduler/bot loop, runtime/daemon deployment, dashboard/deployment, dependency/lock changes, external code copying or generated artifacts committed. No provider, Hermes, trading or capital effects. Finite command over fixed input only, no background loop, automated retry, unattended service or policy bypass. Do not commit personal owner/jurisdiction details, raw payloads, private IDs or paths. Resolve source access and retention for exact purpose privately; source documentation alone does not confer blanket consent. No email required by default; if material permission remains unresolved, do not run it. Use alternative legitimate data only within source-specific rights and honest coverage.
+
+## Hard stops and native preflight
+Required predecessor PR301 exact accepted head d62343a9b1caf7bcaef0a0407a438d782981a7ce. PR301 was merged by the owner on 2026-12-19 as merge commit 6c79195058075352bc9588abf04fafa545bd1ba5 (current main, base of this WP); accepted head verified as its second parent and 11/11 hosted jobs green. spec merge_sha is that verified merge. Karl must merge first. Before any product change obtain live merged PR metadata, verify accepted head and CI, verify actual main ancestry or exact accepted tree after squash; update ONLY predecessor merge_sha in spec to actual verified merged SHA and replace provisional statement in prompt consistently. Record original/final pair hashes and actual base, rerun full native preflight before edits. Do not use provisional SHA as authority or merge yourself. If not merged, stop with no changes. PR268 remains untouched. Reuse existing repo/session; dedicated WP branch/worktree from refreshed main. Read AGENTS.md, startup, status, truth, native governance. Ponytail LITE first; Spec Kit second if installed; TokenEconomizer and targeted wp-predraft-inspector, wp-minimum-test-plan, wp-one-shot-review, wp-readiness-preflight, prompt-optimizer, pr-evidence-reconcile, verification-before-completion, session-handoff-compact, doc-coauthoring and relevant canonical/runtime/financial skills; record actual use and fallback for unavailable. Place pair at docs/wp_specs/S10-CAP-V2-PROSPECTIVE-CAMPAIGN-01/ then run python -B tools/wp/wp_readiness_gate.py --wp docs/wp_specs/S10-CAP-V2-PROSPECTIVE-CAMPAIGN-01/wp_prompt.txt --spec docs/wp_specs/S10-CAP-V2-PROSPECTIVE-CAMPAIGN-01/wp_spec.json --format json. Native IMPLEMENTATION_READY required, batch nonsemantic corrections, no bypass/self-certify. Stop impacted component on unsupported proof, protected scope or authorization conflict; finish independent components and report one residual batch.
+
+## Exact scope and design
+Ten exact required changed paths:
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/status_entries/S10-CAP-V2-PROSPECTIVE-CAMPAIGN-01.md
+- docs/v2_prospective_campaign_contract.md
+- docs/wp_specs/S10-CAP-V2-PROSPECTIVE-CAMPAIGN-01/wp_prompt.txt
+- docs/wp_specs/S10-CAP-V2-PROSPECTIVE-CAMPAIGN-01/wp_spec.json
+- src/data_layer/analytical_research/v2_prospective_campaign.py
+- tests/data_layer/test_v2_prospective_campaign.py
+- tests/tools/alpha/test_v2_prospective_campaign.py
+- tools/alpha/run_v2_prospective_campaign.py
+
+Use existing V2 screener and offline pipeline as read-only libraries; inspect tools/alpha/run_operational_completion.py, src/data_layer/analytical_research/prospective_study.py, operational_research_session.py, native MarketTruth transport/store, execution_economics_spine and existing tests read-only to reuse compatible functions, not clone frameworks. New CLI and pure versioned module plus contract; no changes to earlier profiles, native CTF capture/study or Hunter. Public source leads (documentation only; verify exact current upstream commit/ABI/license, don't copy external code):
+- https://github.com/Polymarket/polymarket-v2-external/blob/main/docs/modules.md : BinaryModule result vector, denominator, typed ConditionId, getResult/hasResult and ConditionResolved source. Check actual Solidity definition and verified deployment rather than assuming docs match bytecode.
+- https://github.com/Polymarket/polymarket-v2-external/blob/main/docs/position-ids.md ; https://github.com/Polymarket/polymarket-v2-external : position bit layout, routing and deployed addresses. Verify version and identity, no arbitrary address fallback.
+- https://docs.polygon.technology/pos/concepts/finality/finality : finalized block tag; require canonical receipt/block identity and pinned view results, not elapsed time.
+- https://docs.polymarket.com/api-reference/wss/market : market snapshots and resolved events; determine sequence/continuity guarantees, no guess.
+- https://institute.polymarket.com/data ; https://polymarket.com/tos ; https://docs.polymarket.com/api-reference/geoblock ; https://docs.polymarket.com/api-reference/rate-limits ; https://docs.polymarket.com/trading/fees : check source-specific rights and fee provenance; do not assume open access means permitted retention/trading.
+Use official source as research lead, not an independently established runtime result. If actual deployment/ABI requires live check, implement closed verification and require actual evidence after merge. No second generic research-only adapter: implement executable guarded capture and payout paths plus integrated fixture proof, and show precise runtime prerequisites; gaps stay fail-closed. Do not invent continuous capture or native qualification if existing contracts cannot admit V2. Use one contract doc with exact CLI commands, schemas, failure order and operational limits.
+
+## Requirements and negative test matrix
+R001 — source_contract: Resolve source contracts once, using current official references and pinned V2 upstream source/ABI, not guessing. Record exact source, revision, interface, deployment/chain binding, protocol identity, allowed methods, rights/retention and dated fee policy provenance. Owner-specific assessment stays private; public docs contain generic requirements only. Separate software verified, source contract verified, access/retention authorized, and runtime evidence verified. If automated access or archive rights remain ambiguous, do not call source; identify lawful alternatives (explicitly research-licensed datasets or independently permitted public-chain providers), do not conflate their coverage with venue L2 or forecast evidence. Fee-policy expiry 2026-12-26 is real: no automatic extension, only revalidation against dated sources and native policy rules; unknown midpoint remains bounded not exact.
+
+R002 — admission_and_custody: Implement default-off finite research command(s) with separate exact owner plan/approval and typed digest, admitted immutable release, dates/expiry, host/method allowlist, private safe root, read-side purpose, source-specific rights record, zero spend, egress enforcement, total and per-request ceilings, kill/expiry before every dispatch, atomic consumed marker before effect and no automatic retry, even after uncertain failure. Reuse native pure validators, lock/atomic receipt primitives where compatible; version schema rather than weaken existing record. Refuse fixture/recorded mixing, replays, reused consumed A3/A4 grants, changed plans, unapproved hosts, raw data sharing and owner-record generation. Offline verify rederives all identities, counters and admission/receipt relationships from original bytes; never claim independent origin or trusted time solely from hashes.
+
+R003 — scaled_capture: Implement one deterministic finite campaign chunk for discovery and decision capture, not 223 repetitive three-market screens. Use verified native screener parser, shared pure V2 validation and finite public transport; do not edit previous schemas or treat old priority output as capture. Freeze observed candidate order from predeclared selection (event identity, market ID, cutoff; no future outcomes/price hindsight), one eligible market per independent event group; explicitly record unobserved/refused groups and incomplete pagination. Proposed hard software ceilings per future approved chunk: 20 Gamma pages of 100, 32 selected independent markets, 64 book GETs, 84 GETs total, 240 s elapsed, 15 s request, 2 MiB/response, 64 MiB total private raw bytes. Actual approval may be tighter; stop before exhaustion, never widen automatically. Evaluate paired two-sided books per market at a common decision instant before cutoff, unchanged 30 s freshness; well-formed stale-only skips that market, transport/identity/schema/security/future-time/expiry defect hard-stops. No replacement based on observed economics. Explicit finite public market channel capture where native transport and documented message identity support it: subscribe only selected position IDs, bounded connects/frames/bytes/deadline, identify initial snapshots, timestamps, ordered receipts, ping/heartbeat, gaps, disconnect, reconnect refusal. Distinguish point-in-time snapshots, observed continuity and unproven source-level losslessness; no inferred uninterrupted feed or polling-daemon claims. If continuous capture cannot be proven, preserve valid snapshots and keep native continuity gate blocked.
+
+R004 — finalized_outcome: Implement opt-in read-only finalized V2 binary payout evidence adapter against independently pinned official deployed BinaryModule/PositionManager contract and exact ABI. Verify chain ID, module routing/identity, proxy implementation at evidence block or trusted version proof, condition/position index mapping, non-neg-risk non-combinatorial scope, canonical encoding (typed ConditionId vs external hex representation), original rule digest and immutable capture identity. Use documented read-only chain methods only: finalized block header, canonical receipt/log and event block identity, and hasResult/getResult at the pinned finalized block; verify exact event schema from upstream, success, no removed log, block hash/number consistency and finality, resolved-at after committed decision and within protocol. Bound receipt/chain query windows and method/addresses/requests in a separate settlement approval; no signing, wallet, account or state-changing RPC. Derive payout vector using official denominator, length/sum invariants; binary full winner supports binary scoring, split/void preserved as explicit nonbinary/unscored with denominators unchanged unless existing canonical contract explicitly supports it. Websocket market_resolved/Gamma can corroborate, never substitute finality. Reject unknown contract revision, wrong chain/module/index, conflicting evidence, unresolved results, malformed/reorg/unfinalized or unsupported source. If ABI/deployment/receipt cannot be verified, return UNSUPPORTED, not fabricated finality.
+
+R005 — prospective_seal: Implement versioned immutable prospective research protocol and append-only receipt state machine: FREEZE before holdout and any decision, deterministic selection/universe rule, development/selection/holdout, embargo and event-group independence, model/forecast method and cost model digests, horizon, cutoff, window, sample power, size, failure and budget stop thresholds, timing/custody provenance. Require actual precommit evidence external to supplied archive for genuine prospective status (native trusted owner custody/acceptance); synthetic timestamps and self-reported backdating never prove it. Enrol only verified bound pre-cutoff capture, track whole universe and missing cases; commit forecast and reference-market probability before any known outcome; close before settlement evidence opened for scoring, first-look only after fixed window and maturity, never tune on holdout. A4 retrospective sample is development/diagnostic only, not prospective. Separate fixture and recorded evidence through every transition.
+
+R006 — orientation_and_cost: Use native outcome index 0/1 and exact frozen position ID/label binding; non-Yes/No display strings stay unchanged. For binary-only evaluators, index 0 is the explicitly defined oriented event, index 1 complement only where source contract proves complement. Map forecast/reference probability and final payout consistently; refuse swapped ordering, ambiguous labels, event duplicates, stale or missing decision sources. Reuse existing pure native research/economics/feasibility functions and native forecast receipt validation/independent acceptance where actually compatible; no invented forecast source or Hunter admission. Freeze decision rule and compare same-event market baseline; model hypothetical depth/size, exact known fee basis, conservative slippage and delay using admitted data, cost unknown remains unknown; bounded midpoint never exact. No claims of actual executions/fills. Missing accepted forecast producer, exact cost, native continuity or outcome blocks qualification.
+
+R007 — qualification_bridge: Connect immutable prospective rows to existing native prospective_study evaluation/power/quality functions (not a duplicate scoring engine); version crossing adapter and prove orientation, economics and denominator equivalence with fixtures. Keep native thresholds: >=200 scored independent groups AND native power-derived requirement if larger, enrolment >=ceil(required/0.90) and fixed beforehand, >=90% scored, Brier no worse than same-event market, >=90% depth for intended size, all costs/exact fees known, adverse 0.01 and 0.03 one-sided 95% lower bound >=0.01 net USDC per intended share. Verify native current contract and preserve stronger gates. Undisposed, unscored, refused, missing and no-fill outcomes remain accounted; no optional stopping. Distinguish technical fixture measurement, recorded-origin-unproven and independently accepted prospective evidence; output readiness/gaps/measurement only, no canonical study acceptance, Hunter/P2, paper/live admission or self-certification.
+
+R008 — integrated_rehearsal: One end-to-end no-network rehearsal spanning frozen protocol, fixture admission, deterministic discovery/capture and failures, forecast commitment, closed holdout, finalized settlement fixture and native evaluation mapping; plus tamper/negative cases. Demonstrate 32-market bounded chunk and realistic throughput arithmetic, repeated event exclusion, exact budget/expiry, stale/partial capture, unfinalized and wrong-module receipt, fractional payout, swapped labels, backdating, late forecast, early look and fixture promotion refusal. Replay A2/A3/A4 and previous pipeline compatibility against existing release read-only where available. Provide a single executable post-merge operation plan with requested distinct native approval scopes for discovery/capture/settlement/forecast study, concrete finite total and per-chunk request/time/byte/event budgets, no repeated ad hoc approvals for chunks within a valid grant. Never execute an actual data/chain/provider operation in this software WP.
+
+
+## Evidence plan
+R001: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_v2_prospective_campaign.py::test_v2_campaign_source_contract
+R002: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_v2_prospective_campaign.py::test_v2_campaign_admission_and_custody
+R003: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_v2_prospective_campaign.py::test_v2_campaign_scaled_capture
+R004: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_v2_prospective_campaign.py::test_v2_campaign_finalized_outcome
+R005: python -B -m pytest -q -p no:cacheprovider tests/data_layer/test_v2_prospective_campaign.py::test_v2_campaign_prospective_seal
+R006: python -B -m pytest -q -p no:cacheprovider tests/data_layer/test_v2_prospective_campaign.py::test_v2_campaign_orientation_and_cost
+R007: python -B -m pytest -q -p no:cacheprovider tests/data_layer/test_v2_prospective_campaign.py::test_v2_campaign_qualification_bridge
+R008: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_v2_prospective_campaign.py::test_v2_campaign_integrated_rehearsal
+
+Named tests substantive positive/negative; validate affected native predecessor suites and immutable old outputs, exact scope check-diff, lint/security, full standard CI once on stable head, posted verifier on same head. Recompute evidence hashes; no actual endpoints even for smoke; documentation/Git/CI only. If private replay unavailable state precise limitation. Never hide skips or substitute fixture claims for operational proof.
+
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|v2_prospective_campaign|source_contract|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r001|R001
+NR002|v2_prospective_campaign|admission_and_custody|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r002|R002
+NR003|v2_prospective_campaign|scaled_capture|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r003|R003
+NR004|v2_prospective_campaign|finalized_outcome|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r004|R004
+NR005|v2_prospective_campaign|prospective_seal|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r005|R005
+NR006|v2_prospective_campaign|orientation_and_cost|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r006|R006
+NR007|v2_prospective_campaign|qualification_bridge|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r007|R007
+NR008|v2_prospective_campaign|integrated_rehearsal|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r008|R008
+END_NORMATIVE_RULE_MATRIX_V1
+
+## Successor boundary
+After merge, one coordinated Stage A5/A6 operating package with explicit separate native owner records as required (discovery, decision capture, settlement, study; each admitted once for a finite campaign, not each chunk). Require owner confirmation and valid rights/retention, approved host/egress, exact merged release, private custody, dated fee policy, independent precommit and actual source contract. Set conservative total budget based on measured real throughput, not optimistic extrapolation. Prefer first bounded real chunk then assess yield against predeclared scale/quality stop; continue only within granted bounds and correct prospective ordering. Do not create or consume records in this WP. If source rights or finality unresolved, no requests: legitimate alternative or offline research, no bypass. Only independently accepted native prospective evidence can lead to paper/live discussion. No monetary risk.
+
+## Report-back
+One compact ZIP: 00_REPORT_BACK.md with decision, exact PR/base/head, R001–R008, source/ABI references and private rights disposition (no personal attributes), fixture rehearsal counts, legacy replay, operational readiness gaps and concrete postmerge campaign plan, skill disposition/actual effects; validation.json with exact hashes, scope, tests, CI and posted verifier; MANIFEST.sha256. Include final amended pair (predecessor merge binding) only, no raw data/logs/full repo/screenshots/nested ZIP. One PR; Karl merges. Do not request permission for exact-scope engineering fixes.

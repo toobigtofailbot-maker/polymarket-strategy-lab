@@ -1,0 +1,1076 @@
+"""One finite, default-off V2 prospective research campaign in one private state root (S10-CAP-V2-PROSPECTIVE-CAMPAIGN-01).
+
+  admit    --root ROOT --plan FILE --approval FILE       once per scope; the operator types the approval digest
+  chunk    --root ROOT --allow-network                   one discovery and decision-capture chunk
+  channel  --root ROOT --chunk N --allow-network         one bounded market-channel connection for that chunk
+  settle   --root ROOT [--development] --allow-network   one finalized-payout session, at most 32 markets
+  study    --root ROOT --step freeze|witness|enrol|forecast|close|release|result [--input FILE]
+  develop  --root ROOT --input FILE --out FILE           retrospective development rows for a later protocol
+  verify   --root ROOT                                   rebuild everything from the original bytes; no network
+  plan     --events N --usable U --attempted A --seconds-per-request S
+
+Example: python -B tools/alpha/run_v2_prospective_campaign.py plan --events 223 --usable 1 --attempted 3 --seconds-per-request 1
+
+One plan and one approval per scope cover every chunk of the campaign. Each network command consumes one numbered marker
+before its first request, never retries, and stops before any ceiling. Create ``ROOT/KILL`` to stop it. Nothing here signs,
+orders, creates an owner record, shares raw data, or accepts a study. ``verify`` proves consistency, not source origin.
+
+Output is one JSON line without paths or market ids. Exit codes: 0 done, 1 refused.
+"""
+from __future__ import annotations
+
+import asyncio
+from collections import Counter
+from contextlib import contextmanager
+from dataclasses import dataclass
+from decimal import ROUND_CEILING, Decimal, localcontext
+import json
+import os
+from pathlib import Path
+import sys
+import time
+import urllib.error
+import urllib.request
+
+REPO = Path(__file__).resolve().parents[2]
+if str(REPO) not in sys.path:
+    sys.path.insert(0, str(REPO))
+from src.data_layer.analytical_research import prospective_study as PS  # noqa: E402
+from src.data_layer.analytical_research import v2_prospective_campaign as C  # noqa: E402
+from src.data_layer.polymarket import market_truth_onchain as ONCHAIN  # noqa: E402
+from src.data_layer.polymarket import market_truth_websocket as WS  # noqa: E402
+from tools.alpha import run_near_term_market_screener as N  # noqa: E402
+from tools.alpha import run_v2_research_pipeline as P  # noqa: E402
+
+D, NS = Decimal, N.NS
+SCHEMA = "s10-v2-campaign-evidence-v1"
+RPC_URL = ONCHAIN.validate_public_rpc_url("drpc")
+KIND_SCOPE = {"DISCOVERY": "DISCOVERY", "BOOK": "CAPTURE", "RPC": "SETTLEMENT"}
+FOLDERS = {"CHUNK": "chunks", "CHANNEL": "channels", "SETTLEMENT": "settlements"}
+STATUS_CLASSES = ("HTTP_2XX", "HTTP_4XX", "HTTP_5XX", "REDIRECT_REFUSED", "TRANSPORT_UNAVAILABLE", "TIMEOUT", "OVERSIZE", N.READ_DEADLINE)
+PING_SECONDS, HEARTBEAT_LOST_SECONDS, FRAME_BYTES = 10, 30, 1 << 20
+
+
+# ------------------------------------------------------------------ private files, lock, release
+
+
+def _release() -> str:
+    from tools.alpha import run_operational_completion as OC  # the native exact-release check; heavy import, so only when needed
+    return OC._release()
+
+
+def _typed_digest() -> str:
+    from tools.alpha import run_operational_completion as OC
+    return OC._typed_digest()
+
+
+def _hold(root: Path):
+    from tools.alpha import run_operational_completion as OC  # native exclusive flock; it refuses where flock does not exist
+    return OC._hold(root, "LOCK", "CAMPAIGN_BUSY")
+
+
+def _root(path: object, *, create: bool = False) -> Path:
+    root = N.safe(path)
+    if create and not root.exists():
+        root.mkdir(mode=0o700)
+    PS.require(root.is_dir() and (os.name == "nt" or root.stat().st_mode & 0o077 == 0), "ROOT_NOT_PRIVATE")
+    PS.require(os.path.normcase(str(root.resolve())) == os.path.normcase(str(root)), "ROOT_NOT_PRIVATE")
+    return root
+
+
+def _durable(folder: Path) -> None:
+    from tools.alpha.run_nine_role_coordination import _fsync_dir
+    _fsync_dir(folder)
+
+
+def _seal(path: Path, value: object) -> None:
+    """Create once and make durable; a second writer fails."""
+    path.parent.mkdir(mode=0o700, exist_ok=True)
+    N.write(path, value)
+    _durable(path.parent)
+
+
+def _seal_raw(path: Path, raw: bytes) -> None:
+    path.parent.mkdir(mode=0o700, exist_ok=True)
+    with N.safe(path).open("xb") as stream:
+        stream.write(raw)
+        stream.flush()
+        os.fsync(stream.fileno())
+    _durable(path.parent)
+
+
+def _input(path: object) -> tuple[dict, bytes]:
+    raw = N.read_bytes(path, 4 * C.MIB)
+    value = PS._loads(raw)
+    PS.require(type(value) is dict, "INPUT_INVALID")
+    return value, raw
+
+
+def _numbered(folder: Path, pattern: str) -> list[Path]:
+    """Files 1..n of one kind; a gap or a stranger stops everything, and every later read refuses a link."""
+    if not folder.exists():
+        return []
+    paths = sorted(N.safe(folder).iterdir())
+    PS.require([p.name for p in paths] == [pattern.format(i) for i in range(1, len(paths) + 1)], "STATE_LAYOUT_INVALID")
+    return paths
+
+
+# ------------------------------------------------------------------ the state root
+
+
+def admit(root_path: object, plan_path: object, approval_path: object, ports: "Ports") -> dict:
+    """Seal one owner approval for the whole campaign. The software never writes an approval; it only copies the given bytes."""
+    root = _root(root_path, create=True)
+    with _hold(root):
+        plan, plan_raw = _input(plan_path)
+        record, record_raw = _input(approval_path)
+        C.validate_plan(plan)
+        C.validate_approval(record)
+        ports.require_origin(plan)
+        scope, plan_file = record["scope"], root / "plan.json"
+        PS.require(not plan_file.exists() or N.read_bytes(plan_file) == plan_raw, "PLAN_CHANGED")
+        PS.require(not (root / "admissions" / f"{scope}.json").exists(), "SCOPE_ALREADY_ADMITTED")
+        found = C.admit(plan, N.digest(plan_raw), record, N.digest(record_raw), _typed_digest(), _release(), str(root), ports.stamp())
+        PS.require(record["record_id"] not in {r["record_id"] for s, (r, _) in _records(root).items() if s != scope}, "APPROVAL_REUSED")
+        for path, raw in ((plan_file, plan_raw), (root / "approvals" / f"{scope}.json", record_raw)):
+            if path.exists():  # left by an admission that stopped halfway
+                PS.require(N.read_bytes(path) == raw, "APPROVAL_CHANGED")
+            else:
+                _seal_raw(path, raw)
+        _seal(root / "admissions" / f"{scope}.json", found)
+    return {"status": "ADMITTED", "scope": scope, "evidence_origin": plan["evidence_origin"]}
+
+
+def _records(root: Path) -> dict:
+    out = {}
+    folder = root / "approvals"
+    for path in sorted(folder.iterdir()) if folder.exists() else []:
+        record, raw = _input(path)
+        C.validate_approval(record)
+        PS.require(path.name == record["scope"] + ".json", "STATE_LAYOUT_INVALID")
+        out[record["scope"]] = (record, N.digest(raw))
+    return out
+
+
+def load(root: Path) -> dict:
+    """The whole admission chain from its original bytes."""
+    plan, plan_raw = _input(root / "plan.json")
+    C.validate_plan(plan)
+    sha, records, admissions = N.digest(plan_raw), _records(root), {}
+    for scope, (record, record_sha) in records.items():
+        C.check_approval(plan, sha, record, str(root))
+        path = root / "admissions" / f"{scope}.json"
+        if path.exists():  # an approval without its admission was never typed and admits nothing
+            C.validate_admission(N.read_record(path), plan, sha, record, record_sha)
+            admissions[scope] = N.digest(N.read_bytes(path))
+    PS.require(set(p.stem for p in (root / "admissions").iterdir()) == set(admissions) if (root / "admissions").exists() else True,
+               "STATE_LAYOUT_INVALID")
+    markers = [N.read_record(p) for p in _numbered(root / "markers", "{:05d}.json")]
+    C.check_markers(plan, sha, admissions, markers)
+    entries = [N.read_record(p) for p in _numbered(root / "journal", "{:05d}.json")]
+    state = C.replay(entries)
+    if entries:
+        freeze, study = entries[0]["body"], records.get("STUDY")
+        PS.require(study is not None and "STUDY" in admissions and freeze["study_record_sha256"] == study[1]
+                   and study[0]["subject_sha256"] == PS.digest(freeze["protocol"]), "PROTOCOL_NOT_APPROVED")
+        _plan_matches(plan, freeze["protocol"])
+    c = {"root": root, "plan": plan, "plan_sha256": sha, "records": records, "admissions": admissions, "markers": markers, "entries": entries,
+         "state": state, "frozen_at": entries[0]["at"] if entries else None}
+    for operation, folder in FOLDERS.items():
+        names = {p.name for p in (root / folder).iterdir()} if (root / folder).exists() else set()
+        PS.require(names <= {f"{m['ordinal']:04d}" for m in markers if m["operation"] == operation}, "STATE_LAYOUT_INVALID")
+    return c
+
+
+def _folder(c: dict, operation: str, ordinal: int) -> Path:
+    return c["root"] / FOLDERS[operation] / f"{ordinal:04d}"
+
+
+def _marked(c: dict, operation: str) -> list[dict]:
+    return [m for m in c["markers"] if m["operation"] == operation]
+
+
+def _role(c: dict, marker: dict) -> str:
+    """Every chunk after the freeze belongs to the holdout; there is no other way to label one."""
+    return "HOLDOUT" if c["frozen_at"] is not None and PS.when(marker["at"]) >= PS.when(c["frozen_at"]) else "DEVELOPMENT"
+
+
+def _manifest(c: dict, operation: str, ordinal: int) -> dict | None:
+    path = _folder(c, operation, ordinal) / "manifest.json"
+    return N.read_record(path) if path.exists() else None
+
+
+# ------------------------------------------------------------------ ports: the only real transports
+
+
+@dataclass(frozen=True)
+class Ports:
+    """Real transports by default. Any injected part makes the whole operation a controlled fixture."""
+    read: object = None
+    post: object = None
+    connect: object = None
+    clock_ns: object = time.time_ns
+    monotonic: object = time.monotonic
+
+    def require_origin(self, plan: dict) -> None:
+        origin = PS.CAPTURED if self == Ports() else PS.FIXTURE
+        PS.require(plan["evidence_origin"] == origin, "MIXED_EVIDENCE_ORIGIN")
+
+    def now(self) -> int:
+        return self.clock_ns() // 1000 * 1000
+
+    def stamp(self) -> str:
+        return N.utc(self.now())
+
+
+def egress_rule(hosts: list[str]):
+    """Process-wide audit hook: no name lookup outside the plan's hosts and no connection to another port."""
+    def rule(event: str, args: tuple) -> None:
+        if event == "socket.getaddrinfo" and args[0] not in hosts:
+            raise PermissionError("EGRESS_REFUSED")
+        if event == "socket.connect" and type(args[1]) is tuple and args[1][1] != 443:
+            raise PermissionError("EGRESS_REFUSED")
+    return rule
+
+
+def _post(url: str, data: bytes, timeout: float, maximum: int) -> tuple[str, bytes | None]:
+    """One bounded JSON-RPC POST: no proxy, no redirect, one total deadline."""
+    PS.require(url == RPC_URL, "HOST_REFUSED")
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), N.NoRedirect())
+    request = urllib.request.Request(url, data=data, method="POST", headers={"Content-Type": "application/json", "User-Agent": "strategy-lab-research"})
+    deadline = time.monotonic() + timeout
+    try:
+        with opener.open(request, timeout=timeout) as response:
+            raw = bytearray()
+            while chunk := response.read1(min(65536, maximum + 1 - len(raw))):
+                raw.extend(chunk)
+                if len(raw) > maximum:
+                    return "OVERSIZE", None
+                if time.monotonic() >= deadline:
+                    return N.READ_DEADLINE, None
+            return "HTTP_2XX", bytes(raw)
+    except urllib.error.HTTPError as error:
+        error.close()
+        return "HTTP_4XX" if error.code < 500 else "HTTP_5XX", None
+    except (N.RedirectRefused, OSError, ValueError):
+        return "TRANSPORT_UNAVAILABLE", None
+
+
+def _connect(url: str, max_size: int):  # pragma: no cover - network
+    import websockets
+    return websockets.connect(url, max_size=max_size, proxy=None, open_timeout=C.REQUEST_SECONDS, close_timeout=5)
+
+
+# ------------------------------------------------------------------ one numbered operation
+
+
+@contextmanager
+def operation(root_path: object, kind: str, ports: Ports, allow_network: bool, check):
+    """Admission, then the consumed marker, then the body. ``check(c, now)`` may refuse before anything is consumed and
+    returns the operation's own sealed facts."""
+    PS.require(allow_network is True, "NETWORK_NOT_ENABLED")
+    root = _root(root_path)
+    with _hold(root):
+        c = load(root)
+        ports.require_origin(c["plan"])
+        PS.require(_release() == c["plan"]["release"], "RELEASE_MISMATCH")
+        now = ports.now()
+        for scope in C.OPERATIONS[kind]:
+            PS.require(scope in c["admissions"], "SCOPE_NOT_ADMITTED")
+            C.require_open(c["plan"], c["records"][scope][0], PS.when(N.utc(now)))
+        PS.require(not (root / "KILL").exists(), "KILL")
+        facts = check(c, now)
+        marker = C.reserve(c["plan"], c["plan_sha256"], c["admissions"], kind, c["markers"], N.utc(now))
+        if ports == Ports():
+            sys.addaudithook(egress_rule(c["plan"]["egress"]["hosts"]))
+        _seal(root / "markers" / f"{marker['sequence']:05d}.json", marker)  # consumed before any effect, whatever happens next
+        c["markers"].append(marker)
+        folder = _folder(c, kind, marker["ordinal"])
+        folder.parent.mkdir(mode=0o700, exist_ok=True)
+        folder.mkdir(mode=0o700)
+        started = {"schema_version": SCHEMA, "operation": kind, "ordinal": marker["ordinal"], "marker_sha256": PS.digest(marker),
+                   "as_of_ns": now, "as_of_utc": N.utc(now), "started_monotonic_ns": int(ports.monotonic() * NS), "facts": facts}
+        _seal(folder / "started.json", started)
+        yield c, marker, folder, started
+
+
+class Stopped(Exception):
+    """A planned stop before a request; the reason is a stable code."""
+
+
+class Limits:
+    """The stop rule shared by a live tape and its replay."""
+
+    def __init__(self, c: dict, marker: dict, started: dict):
+        self.reserved, self.started = marker["reserved"], started
+        self.used = {scope: Counter() for scope in marker["reserved"]}
+        self.ends_at = min(_end(c, scope) for scope in marker["reserved"])
+        self.seconds = min(each["seconds"] for each in marker["reserved"].values())
+
+    def reason(self, scope: str, now: int, mono: int) -> str | None:
+        each, used = self.reserved[scope], self.used[scope]
+        return ("EXPIRY" if now >= self.ends_at else "DEADLINE" if mono - self.started["started_monotonic_ns"] >= self.seconds * NS else
+                "REQUEST_BUDGET" if used["requests"] >= each["requests"] else
+                "BYTE_BUDGET" if used["bytes"] + C.RESPONSE_BYTES > each["bytes"] else None)
+
+    def account(self, scope: str, size: int) -> None:
+        self.used[scope].update(requests=1, bytes=size)
+
+
+def _end(c: dict, scope: str) -> int:
+    record = c["records"][scope][0]
+    return N.timestamp(C._stamp(C.require_open(c["plan"], record, PS.when(c["markers"][-1]["at"]))))
+
+
+def _body_state(kind: str, raw: bytes) -> str:
+    try:
+        if kind == "RPC":
+            PS.require(type(PS._loads(raw)) is dict, "RPC_RESPONSE_INVALID")
+        else:
+            value = N.venue.decode_public_json(raw)
+            N.canonical(value)
+            N.require(type(value) is dict if kind == "BOOK" else type(value) is list and len(value) <= 100 and all(type(x) is dict for x in value))
+        return "AVAILABLE"
+    except Exception:  # noqa: BLE001 - any unreadable body is one closed state
+        return "INVALID"
+
+
+REQUEST = ("schema_version", "request_index", "endpoint_kind", "url", "rpc", "started_utc", "started_monotonic_ns")
+
+
+class Tape:
+    """The live side: one durable request record before, one receipt after each request."""
+
+    def __init__(self, c: dict, marker: dict, folder: Path, started: dict, ports: Ports):
+        self.limits, self.folder, self.ports, self.kill = Limits(c, marker, started), folder, ports, c["root"] / "KILL"
+        self.receipts, self.bodies, self.stop = [], {}, None
+
+    def body(self, name: str) -> bytes:
+        return self.bodies[name]
+
+    def ask(self, kind: str, url: str, rpc: dict | None = None) -> dict:
+        scope, now, mono = KIND_SCOPE[kind], self.ports.now(), int(self.ports.monotonic() * NS)
+        reason = "KILL" if self.kill.exists() else self.limits.reason(scope, now, mono)
+        if reason is not None:
+            self.stop = {"reason": reason, "scope": scope, "at_ns": now, "monotonic_ns": mono}
+            raise Stopped(reason)
+        index = len(self.receipts) + 1
+        request = {"schema_version": SCHEMA, "request_index": index, "endpoint_kind": kind, "url": url, "rpc": rpc, "started_utc": N.utc(now),
+                   "started_monotonic_ns": mono}
+        _seal(self.folder / f"request-{index:03d}.json", request)
+        left = min(self.limits.seconds * NS - (mono - self.limits.started["started_monotonic_ns"]), self.limits.ends_at - now) / NS
+        status, raw = "TRANSPORT_UNAVAILABLE", None
+        try:
+            if kind == "RPC":
+                status, raw = (self.ports.post or _post)(url, rpc_bytes(rpc, index), min(C.REQUEST_SECONDS, left), C.RESPONSE_BYTES)
+            else:
+                N.checked_url(url, self.limits.started["as_of_ns"])
+                status, raw = (self.ports.read or N.priority_read)(url, min(C.REQUEST_SECONDS, left), C.RESPONSE_BYTES)
+            PS.require(status in STATUS_CLASSES, "TRANSPORT_INVALID")
+        except Exception:  # noqa: BLE001 - an uncertain request is recorded as unavailable and never repeated
+            status, raw = "TRANSPORT_UNAVAILABLE", None
+        arrived, arrived_mono = self.ports.now(), int(self.ports.monotonic() * NS)
+        if status == "HTTP_2XX" and _late(mono, arrived_mono, self.limits):
+            status, raw = N.READ_DEADLINE, None  # frozen before parsing: a late body is never stored or used
+        if status == "OVERSIZE" or type(raw) is bytes and len(raw) > C.RESPONSE_BYTES:
+            status, state, raw = "OVERSIZE", "OVERSIZE", None
+        elif status == "HTTP_2XX" and type(raw) is bytes:
+            state = _body_state(kind, raw)
+        else:
+            status, state, raw = status if status != "HTTP_2XX" else "TRANSPORT_UNAVAILABLE", "UNAVAILABLE", None
+        name = None if raw is None else f"raw-{index:03d}.bin"
+        if raw is not None:
+            _seal_raw(self.folder / name, raw)
+            self.bodies[name] = raw
+        receipt = {**request, "received_utc": N.utc(arrived), "received_monotonic_ns": arrived_mono, "status_class": status, "body_state": state,
+                   "raw_file": name, "raw_sha256": None if raw is None else N.digest(raw), "byte_count": len(raw or b"")}
+        _seal(self.folder / f"receipt-{index:03d}.json", receipt)
+        self.receipts.append(receipt)
+        self.limits.account(scope, receipt["byte_count"])
+        return receipt
+
+    def seal(self, name: str, value: dict) -> None:
+        _seal(self.folder / name, value)
+
+
+def _late(begun: int, received: int, limits: Limits) -> bool:
+    return received - begun >= C.REQUEST_SECONDS * NS or received - limits.started["started_monotonic_ns"] >= limits.seconds * NS
+
+
+def rpc_bytes(rpc: dict, index: int) -> bytes:
+    PS.require(rpc["method"] in C.RPC_METHODS, "RPC_METHOD_REFUSED")
+    return json.dumps({"jsonrpc": "2.0", "id": index, "method": rpc["method"], "params": rpc["params"]}, separators=(",", ":")).encode()
+
+
+class Replay:
+    """The offline side: the same questions must receive the archived answers, in order, inside the same limits."""
+
+    def __init__(self, c: dict, marker: dict, folder: Path, started: dict, stop: dict | None):
+        self.limits, self.folder, self.recorded, self.stop = Limits(c, marker, started), folder, stop, None
+        self.receipts, self.bodies, self.names = [], {}, {"started.json", "manifest.json"}
+        self.last = (started["as_of_ns"], started["started_monotonic_ns"])
+
+    def body(self, name: str) -> bytes:
+        return self.bodies[name]
+
+    def ask(self, kind: str, url: str, rpc: dict | None = None) -> dict:
+        code, index, scope = "EVIDENCE_INVALID", len(self.receipts) + 1, KIND_SCOPE[kind]
+        path = self.folder / f"receipt-{index:03d}.json"
+        if not path.exists():
+            stop = self.recorded
+            PS.require(type(stop) is dict and set(stop) == {"reason", "scope", "at_ns", "monotonic_ns"} and stop["scope"] == scope
+                       and self.last <= (stop["at_ns"], stop["monotonic_ns"]), code)
+            PS.require(stop["reason"] in ("KILL", self.limits.reason(scope, stop["at_ns"], stop["monotonic_ns"])), code)
+            self.stop = stop
+            raise Stopped(stop["reason"])
+        receipt = N.read_record(path)
+        request = {"schema_version": SCHEMA, "request_index": index, "endpoint_kind": kind, "url": url, "rpc": rpc}
+        PS.require(set(receipt) == {*REQUEST, "received_utc", "received_monotonic_ns", "status_class", "body_state", "raw_file", "raw_sha256", "byte_count"}
+                   and all(receipt[k] == v for k, v in request.items())
+                   and N.read_record(self.folder / f"request-{index:03d}.json") == {k: receipt[k] for k in REQUEST}, code)
+        begun, mono, done, done_mono = (N.timestamp(receipt["started_utc"]), receipt["started_monotonic_ns"], N.timestamp(receipt["received_utc"]),
+                                        receipt["received_monotonic_ns"])
+        PS.require(type(mono) is int and type(done_mono) is int and self.last[0] <= begun <= done and self.last[1] <= mono <= done_mono, code)
+        PS.require(self.limits.reason(scope, begun, mono) is None and receipt["status_class"] in STATUS_CLASSES, code)
+        self.names |= {path.name, f"request-{index:03d}.json"}
+        if receipt["raw_file"] is None:
+            PS.require((receipt["body_state"], receipt["raw_sha256"], receipt["byte_count"]) == (
+                "OVERSIZE" if receipt["status_class"] == "OVERSIZE" else "UNAVAILABLE", None, 0) and receipt["status_class"] != "HTTP_2XX", code)
+        else:
+            PS.require(receipt["raw_file"] == f"raw-{index:03d}.bin" and receipt["status_class"] == "HTTP_2XX" and not _late(mono, done_mono, self.limits), code)
+            raw = N.read_bytes(self.folder / receipt["raw_file"], C.RESPONSE_BYTES)
+            PS.require((receipt["raw_sha256"], receipt["byte_count"], receipt["body_state"]) == (N.digest(raw), len(raw), _body_state(kind, raw)), code)
+            self.bodies[receipt["raw_file"]] = raw
+            self.names.add(receipt["raw_file"])
+        self.last = (done, done_mono)
+        self.receipts.append(receipt)
+        self.limits.account(scope, receipt["byte_count"])
+        return receipt
+
+    def seal(self, name: str, value: dict) -> None:
+        PS.require(N.read_record(self.folder / name) == value, "EVIDENCE_INVALID")
+        self.names.add(name)
+
+    def close(self) -> None:
+        PS.require(self.stop == self.recorded and {p.name for p in self.folder.iterdir()} == self.names, "EVIDENCE_INVALID")
+
+
+def _common(marker: dict, started: dict, tape, finished_ns: int) -> dict:
+    """The manifest fields every request-based operation shares."""
+    used = {s: dict(requests=u["requests"], bytes=u["bytes"]) for s, u in tape.limits.used.items()}
+    return {"schema_version": SCHEMA, "operation": marker["operation"], "ordinal": marker["ordinal"], "marker_sha256": PS.digest(marker),
+            "evidence_origin": marker["evidence_origin"], "started_sha256": PS.digest(started), "finished_ns": finished_ns,
+            "sources": [[r["request_index"], r["raw_sha256"], PS.digest(r)] for r in tape.receipts], "used": used, "external_stop": tape.stop}
+
+
+# ------------------------------------------------------------------ chunk: discovery, then paired decision books
+
+UNSELECTED = ("INELIGIBLE", "ID_LAYOUT_UNSUPPORTED", "EVENT_IDENTITY_AMBIGUOUS", "RULE_TEXT_MISSING", "LEAD_TOO_SHORT", "EVENT_GROUP_USED",
+              "EVENT_GROUP_REPEATED", "NOT_REACHED")
+
+
+def _screen(item: tuple, as_of: int, lead: int) -> str | None:
+    market, row, positions, end, *_ = item
+    if row["reason_codes"]:
+        return "INELIGIBLE"
+    try:
+        if C.binary_positions(market["conditionId"]) != list(positions):
+            return "ID_LAYOUT_UNSUPPORTED"
+    except PS.StudyStop:
+        return "ID_LAYOUT_UNSUPPORTED"
+    if P._event(market) is None:
+        return "EVENT_IDENTITY_AMBIGUOUS"
+    if P._terms(market) is None or type(market.get("question")) is not str:
+        return "RULE_TEXT_MISSING"
+    return "LEAD_TOO_SHORT" if end - as_of < lead * NS else None
+
+
+def select(pages: list[dict], body, started: dict) -> tuple[list[tuple], dict]:
+    """The frozen order: cutoff, then market id; the first market of an unused event group; no price is read here."""
+    facts, limits = started["facts"], started["facts"]["limits"]
+    entries, _, coverage = N.catalog(pages, body, started["as_of_ns"], priority=True)
+    counts, ready = Counter(), []
+    for item in entries:
+        state = _screen(item, started["as_of_ns"], limits["min_lead_seconds"])
+        if state is None:
+            ready.append(item)
+        else:
+            counts[state] += 1
+    chosen, waiting, seen = [], [], set()
+    for item in sorted(ready, key=lambda x: (x[3], int(x[1]["market_id"]))):
+        group = P._event(item[0])
+        if group in facts["excluded_groups"] or item[1]["market_id"] in facts["excluded_markets"]:
+            counts["EVENT_GROUP_USED"] += 1
+        elif group in seen:
+            counts["EVENT_GROUP_REPEATED"] += 1
+        elif len(chosen) < limits["max_markets"]:
+            chosen.append(item)
+        else:
+            waiting.append(item)
+            counts["NOT_REACHED"] += 1
+        seen.add(group)
+
+    def listed(items: list) -> list:
+        return [{"market_id": i[1]["market_id"], "event_group": P._event(i[0]), "cutoff": i[1]["end_time_utc"]} for i in items]
+    return chosen, {"selected": listed(chosen), "not_reached": listed(waiting), "unselected": {s: counts[s] for s in UNSELECTED},
+                    "pages": len(pages), "raw_rows": coverage["raw_rows"],
+                    "pagination_complete": bool(pages) and len(N.source_body(pages[-1], body)) < 100, "external_universe_completeness": "UNPROVEN"}
+
+
+def _row(archive: dict, item: tuple) -> dict:
+    """The decision snapshot as the campaign row: source labels, source order, every ask level with its fee state."""
+    market, acquired = item[0], N.timestamp(archive["receipts"][item[1]["source_request_index"] - 1]["received_utc"])
+    books, tick = [], None
+    for position in item[2]:
+        facts = N.v2_book_facts(item, position, archive["books"][position], archive["body"])
+        tick, asks = facts["book_tick_size"], []
+        for price, size in facts["asks"]:
+            found = N.v2_fee_exact(market, D(price), acquired, archive["evaluated"])
+            upper = None if found is None else C.plain(found[1].quantize(N.FEE_QUANTUM, rounding=ROUND_CEILING))
+            asks.append({"price": C.plain(D(price)), "size": C.plain(D(size)), "fee_upper": upper,
+                         "fee": upper if found is not None and found[1] % N.FEE_QUANTUM == 0 else None})
+        books.append({"best_bid": C.plain(D(facts["bids"][0][0])), "asks": asks, "min_shares": C.plain(D(facts["book_min_order_size_raw"]))})
+    row = {"event_group": P._event(market), "market": {"market_id": item[1]["market_id"], "condition_id": market["conditionId"], "token_ids": list(item[2])},
+           "labels": list(N.binary_labels(market["outcomes"])), "cutoff": item[1]["end_time_utc"], "decided_at": N.utc(archive["evaluated"]),
+           "question_sha256": N.digest(market["question"].encode("utf-8")), **P._terms(market), "seconds_delay": P._delay(market),
+           "tick": C.plain(D(tick)), "min_notional": C.plain(N.decimal(market["orderMinSize"])), "books": books}
+    return C.validate_row({**row, "reference_p0": C.plain(C.reference(row))})
+
+
+def chunk_session(started: dict, tape) -> dict:
+    """The whole chunk as one function of the answers. Live run and replay execute exactly this."""
+    pages, books, fingerprints, stop, chosen, selection = [], [], set(), None, [], None
+    results = []
+    try:
+        for offset in range(0, started["facts"]["limits"]["max_pages"] * 100, 100):
+            pages.append(tape.ask("DISCOVERY", N.discovery_url(offset, started["as_of_ns"])))
+            stop = N.v2_receipt_stop(pages[-1], tape.body, started)
+            if stop is not None:
+                break
+            rows = N.source_body(pages[-1], tape.body)
+            mark = N.digest(N.canonical(rows))
+            if len(rows) == 100 and mark in fingerprints:
+                stop = "SORT_OR_PAGINATION_UNVERIFIED"
+                break
+            fingerprints.add(mark)
+            if len(rows) < 100:
+                break
+        if stop is None:
+            chosen, selection = select(pages, tape.body, started)
+            tape.seal("selection.json", selection)  # frozen before the first price is requested
+            for item in chosen:
+                mine: list = []
+                while stop is None:
+                    upcoming, stop, bound, _ = N.v2_pipeline_books([item], mine, tape.body, started)
+                    if upcoming is None or stop is not None:
+                        break
+                    mine.append(tape.ask("BOOK", N.venue.clob_book_url(upcoming[1])))
+                books += mine
+                results.append(_market(started, tape, pages, item, bound, stop))
+                if stop is not None:
+                    break
+    except Stopped as stopped:
+        stop = str(stopped)
+    for item in chosen[len(results):]:
+        results.append({"event_group": P._event(item[0]), "market_id": item[1]["market_id"], "state": "NOT_OBSERVED", "row": None})
+    return {"stop_reason": stop, "selection": selection, "markets": results,
+            "counts": dict(sorted(Counter(r["state"] for r in results).items())), "usable": sum(r["row"] is not None for r in results)}
+
+
+def _market(started: dict, tape, pages: list, item: tuple, bound: dict, stop: str | None) -> dict:
+    out = {"event_group": P._event(item[0]), "market_id": item[1]["market_id"], "state": "BOOK_UNUSABLE", "row": None}
+    if stop is not None:
+        return out
+    # One decision instant per market: the moment its second book arrived.
+    archive = {"receipts": pages, "books": bound, "body": tape.body, "started": started,
+               "evaluated": max(N.timestamp(r["received_utc"]) for r in bound.values())}
+    with localcontext() as context:
+        context.prec = 80
+        state = P._market_state(archive, item, P._legs(archive, item), set())
+        if state != "CANDIDATE":
+            return dict(out, state=state)
+        try:
+            return dict(out, state="USABLE", row=_row(archive, item))
+        except PS.StudyStop as refusal:
+            return dict(out, state=str(refusal))
+
+
+def _chunk_check(c: dict, now: int) -> dict:
+    """What a chunk must not select again, and whether the campaign may still take one."""
+    state, role = c["state"], "DEVELOPMENT"
+    groups, markets = _claimed(c, c["markers"], c["frozen_at"] is not None)
+    if c["frozen_at"] is not None:
+        role, native = "HOLDOUT", state["protocol"]["native"]
+        PS.require(state["phase"] == "OPEN", "HOLDOUT_CLOSED")
+        PS.require(PS.when(native["window"]["starts_at"]) <= PS.when(N.utc(now)) < PS.when(native["window"]["ends_at"]), "WINDOW_CLOSED")
+        PS.require(state["failures"] < native["max_capture_failures"], "STOPPED_CAPTURE_FAILURES")
+        PS.require(len(state["events"]) < native["enrolment_target"], "TARGET_REACHED")
+        PS.require(_holdout(c) == state["chunks"], "CHUNK_NOT_DISPOSED")
+        PS.require(c["plan"]["evidence_origin"] == PS.FIXTURE or C.PRECOMMIT in state["witnesses"], "PRECOMMIT_EVIDENCE_MISSING")
+    return {"role": role, "limits": c["plan"]["limits"], "excluded_groups": groups, "excluded_markets": markets}
+
+
+def _claimed(c: dict, before: list[dict], holdout: bool) -> tuple[list, list]:
+    """Event groups and markets selected by any earlier chunk, finished or not; for the holdout also every declared
+    development event."""
+    groups, markets = set(), set()
+    for marker in before:
+        path = _folder(c, marker["operation"], marker["ordinal"]) / "selection.json"
+        if marker["operation"] == "CHUNK" and path.exists():
+            for item in N.read_record(path)["selected"]:
+                groups.add(item["event_group"])
+                markets.add(item["market_id"])
+    if holdout:
+        for event in c["state"]["protocol"]["native"]["development"]:
+            groups.add(event["event_group"])
+            markets.add(event["market_id"])
+    return sorted(groups), sorted(markets)
+
+
+def _holdout(c: dict) -> list[int]:
+    return [m["ordinal"] for m in _marked(c, "CHUNK") if _role(c, m) == "HOLDOUT"]
+
+
+def chunk(root_path: object, ports: Ports, allow_network: bool) -> dict:
+    with operation(root_path, "CHUNK", ports, allow_network, _chunk_check) as (c, marker, folder, started):
+        tape = Tape(c, marker, folder, started, ports)
+        core = chunk_session(started, tape)
+        manifest = {**_common(marker, started, tape, ports.now()), "role": started["facts"]["role"], "core": core}
+        _seal(folder / "manifest.json", manifest)
+    return {"status": "CHUNK_RECORDED", "ordinal": marker["ordinal"], "role": manifest["role"], "stop_reason": core["stop_reason"],
+            "counts": core["counts"], "unselected": None if core["selection"] is None else core["selection"]["unselected"],
+            "pagination_complete": core["selection"] is not None and core["selection"]["pagination_complete"], "used": manifest["used"]}
+
+
+# ------------------------------------------------------------------ market channel: one connection, no reconnect
+
+
+def _channel_check(number: int):
+    def check(c: dict, _now: int) -> dict:
+        found = _manifest(c, "CHUNK", number) if any(m["ordinal"] == number for m in _marked(c, "CHUNK")) else None
+        PS.require(found is not None, "CHUNK_NOT_RECORDED")
+        for marker in _marked(c, "CHANNEL"):
+            path = _folder(c, "CHANNEL", marker["ordinal"]) / "started.json"
+            PS.require(not path.exists() or N.read_record(path)["facts"]["chunk"] != number, "RECONNECT_REFUSED")
+        return {"chunk": number, "assets": _assets(found)}
+    return check
+
+
+def _assets(manifest: dict) -> dict:
+    rows = [m["row"] for m in manifest["core"]["markets"] if m["row"] is not None]
+    PS.require(bool(rows), "CHUNK_HAS_NO_USABLE_MARKET")
+    return {token: row["market"]["condition_id"] for row in rows for token in row["market"]["token_ids"]}
+
+
+async def _listen(connect, assets: dict, frames: list, store, check, monotonic) -> dict:
+    """Frames in arrival order until a ceiling, a lost heartbeat or the end of this one connection."""
+    beat = {"pings": 0, "pongs": 0}
+    try:
+        async with connect(WS.MARKET_WS_URL, FRAME_BYTES) as socket:
+            await socket.send(WS._initial_payload(sorted(assets, key=int)))
+            pinged = answered = monotonic()
+            while (reason := check()) is None:
+                if monotonic() - pinged >= PING_SECONDS:
+                    if monotonic() - answered >= HEARTBEAT_LOST_SECONDS:
+                        return {**beat, "end_reason": "HEARTBEAT_LOST"}
+                    await socket.send("PING")
+                    pinged, beat["pings"] = monotonic(), beat["pings"] + 1
+                try:
+                    message = await asyncio.wait_for(socket.recv(), 1)
+                except asyncio.TimeoutError:
+                    continue
+                if message in ("PONG", b"PONG"):
+                    answered, beat["pongs"] = monotonic(), beat["pongs"] + 1
+                    continue
+                raw = message.encode("utf-8") if type(message) is str else bytes(message)
+                if len(raw) > FRAME_BYTES:
+                    return {**beat, "end_reason": "FRAME_TOO_LARGE"}
+                store(raw)
+            return {**beat, "end_reason": reason}
+    except Exception:  # noqa: BLE001 - every transport failure ends the one connection; there is no reconnect
+        return {**beat, "end_reason": "DISCONNECTED" if frames else "CONNECT_FAILED"}
+
+
+def channel(root_path: object, number: int, ports: Ports, allow_network: bool) -> dict:
+    with operation(root_path, "CHANNEL", ports, allow_network, _channel_check(number)) as (c, marker, folder, started):
+        limits, each = Limits(c, marker, started), marker["reserved"]["CHANNEL"]
+        limits.account("CHANNEL", 0)
+        index, total = [], 0
+        with N.safe(folder / "frames.bin").open("xb") as stream:
+            def store(raw: bytes) -> None:
+                nonlocal total
+                stream.write(raw)
+                index.append({"received_utc": ports.stamp(), "offset": total, "length": len(raw)})
+                total += len(raw)
+
+            def check() -> str | None:
+                now, mono = ports.now(), int(ports.monotonic() * NS)
+                return ("KILL" if (c["root"] / "KILL").exists() else "EXPIRY" if now >= limits.ends_at else
+                        "DEADLINE" if mono - started["started_monotonic_ns"] >= limits.seconds * NS else
+                        "BYTE_BUDGET" if total + FRAME_BYTES > each["bytes"] else "FRAME_BUDGET" if len(index) >= C.MAX_FRAMES else None)
+            session = asyncio.run(_listen(ports.connect or _connect, started["facts"]["assets"], index, store, check, ports.monotonic))
+            stream.flush()
+            os.fsync(stream.fileno())
+        _seal(folder / "frames.json", {"frames": index})
+        manifest = {"schema_version": SCHEMA, "operation": "CHANNEL", "ordinal": marker["ordinal"], "marker_sha256": PS.digest(marker),
+                    "evidence_origin": marker["evidence_origin"], "started_sha256": PS.digest(started), "finished_ns": ports.now(),
+                    "session": session, "core": _channel_core(folder, started, each)}
+        _seal(folder / "manifest.json", manifest)
+    view = manifest["core"]["view"]
+    return {"status": "CHANNEL_RECORDED", "ordinal": marker["ordinal"], "end_reason": session["end_reason"], "frames": len(index),
+            "refusal": manifest["core"]["refusal"], "states": view and view["states"], "native_continuity_gate": "BLOCKED"}
+
+
+def _channel_core(folder: Path, started: dict, each: dict) -> dict:
+    raw, listed = N.read_bytes(folder / "frames.bin", each["bytes"]), N.read_record(folder / "frames.json")["frames"]
+    frames, offset, last = [], 0, started["as_of_utc"]
+    for item in listed:
+        PS.require(set(item) == {"received_utc", "offset", "length"} and type(item["length"]) is int and item["length"] >= 0
+                   and item["offset"] == offset and PS.when(last) <= PS.when(item["received_utc"]), "EVIDENCE_INVALID")
+        frames.append((item["received_utc"], raw[offset:offset + item["length"]]))
+        offset, last = offset + item["length"], item["received_utc"]
+    PS.require(offset == len(raw), "EVIDENCE_INVALID")
+    out = {"frames": len(frames), "bytes": offset, "frames_sha256": N.digest(raw), "view": None, "refusal": None}
+    try:
+        return dict(out, view=C.channel_view(started["facts"]["assets"], frames))
+    except PS.StudyStop as stop:
+        return dict(out, refusal=str(stop))
+
+
+# ------------------------------------------------------------------ settlement: one finalized-payout session
+
+
+def _final(c: dict, before: list[dict]) -> dict:
+    """Finalized verdicts by condition from the recorded sessions. Two that disagree, or a contradicting venue message, leave
+    the market unresolved; the venue message alone is never a result."""
+    found: dict = {}
+    for marker in before:
+        manifest = _manifest(c, marker["operation"], marker["ordinal"])
+        if marker["operation"] != "SETTLEMENT" or manifest is None:
+            continue
+        for verdict in manifest["core"]["verdicts"]:
+            if verdict["status"].startswith("FINAL_"):
+                whole = {**verdict, "received_at": N.utc(manifest["finished_ns"]), "evidence_sha256": PS.digest(manifest)}
+                first = found.setdefault(verdict["condition_id"], whole)
+                if any(first[k] != whole[k] for k in ("payout", "resolved_at", "transaction_hash")):
+                    found[verdict["condition_id"]] = dict(first, status="UNSUPPORTED", reason="CONFLICTING_SETTLEMENTS")
+    for marker in before:
+        manifest = _manifest(c, marker["operation"], marker["ordinal"])
+        if marker["operation"] != "CHANNEL" or manifest is None or manifest["core"]["view"] is None:
+            continue
+        for message in manifest["core"]["view"]["resolved"]:
+            verdict = found.get(message["condition_id"])
+            if verdict and verdict["status"] == "FINAL_FULL" and \
+                    C.binary_positions(verdict["condition_id"])[verdict["winning_index"]] != message["winning_position_id"]:
+                found[message["condition_id"]] = dict(verdict, status="UNSUPPORTED", reason="CONFLICTING_EVIDENCE")
+    return found
+
+
+def _open_markets(c: dict, before: list[dict], now: int, development: bool) -> list[dict]:
+    """The next at most 32 markets past their cutoff and without a finalized payout: least asked first, then cutoff order, so a
+    market that never resolves cannot take the place of one nobody has asked about."""
+    done, rows, asked = _final(c, before), [], Counter()
+    for marker in before:
+        path = _folder(c, marker["operation"], marker["ordinal"]) / "started.json"
+        if marker["operation"] == "SETTLEMENT" and path.exists():
+            asked.update(m["condition_id"] for m in N.read_record(path)["facts"]["markets"])
+    if development:
+        for marker in before:
+            manifest = _manifest(c, "CHUNK", marker["ordinal"]) if marker["operation"] == "CHUNK" and _role(c, marker) == "DEVELOPMENT" else None
+            for item in manifest["core"]["markets"] if manifest else []:
+                if item["row"] is not None:
+                    rows.append((item["row"], item["row"]["decided_at"], PS.digest(manifest)))
+    else:
+        PS.require(c["state"]["phase"] != "NEW", "CAMPAIGN_NOT_FROZEN")
+        rows = [(e, C.committed_at(e), e["chunk_sha256"]) for e in c["state"]["events"].values()]
+    waiting = [r for r in rows if r[0]["market"]["condition_id"] not in done and N.timestamp(r[0]["cutoff"]) < now]
+    waiting.sort(key=lambda r: (asked[r[0]["market"]["condition_id"]], N.timestamp(r[0]["cutoff"]), int(r[0]["market"]["market_id"])))
+    return [{"event_group": row["event_group"], "market_id": row["market"]["market_id"], "condition_id": row["market"]["condition_id"],
+             "committed_at": committed, "capture_sha256": sha, "rule_sha256": row["rule_sha256"]} for row, committed, sha in waiting[:C.MAX_MARKETS]]
+
+
+def _settle_check(development: bool):
+    def check(c: dict, now: int) -> dict:
+        if not development:  # no outcome may be read while a decision or an enrolment is still possible, or after the due time
+            PS.require(c["state"]["phase"] == "CLOSED", "HOLDOUT_NOT_CLOSED")
+            PS.require(PS.when(N.utc(now)) <= PS.evaluation_at(c["state"]["protocol"]["native"]), "SETTLEMENT_AFTER_DUE")
+        markets = _open_markets(c, c["markers"], now, development)
+        PS.require(bool(markets), "NOTHING_TO_SETTLE")
+        return {"role": "DEVELOPMENT" if development else "HOLDOUT", "markets": markets}
+    return check
+
+
+def settlement_run(marker: dict, started: dict, tape) -> dict:
+    """Drive the pure session with the tape. Any source-wide defect leaves every market of this operation unsupported."""
+    session, value, reason = C.settlement_session(started["facts"]["markets"], marker["reserved"]["SETTLEMENT"]["requests"]), None, None
+    try:
+        while True:
+            method, params = session.send(value)
+            receipt = tape.ask("RPC", RPC_URL, {"method": method, "params": params})
+            PS.require(receipt["body_state"] == "AVAILABLE", "RPC_UNAVAILABLE")
+            value = C.rpc_result(tape.body(receipt["raw_file"]), receipt["request_index"])
+    except StopIteration as done:
+        return {"status": "SESSION_COMPLETE", "reason": None, **done.value}
+    except Stopped as stop:
+        reason = str(stop)
+    except PS.StudyStop as stop:
+        reason = str(stop)
+    session.close()
+    return {"status": "UNSUPPORTED", "reason": reason, "chain_id": None, "finalized": None, "requests": len(tape.receipts), "verdicts": []}
+
+
+def settle(root_path: object, development: bool, ports: Ports, allow_network: bool) -> dict:
+    with operation(root_path, "SETTLEMENT", ports, allow_network, _settle_check(development)) as (c, marker, folder, started):
+        tape = Tape(c, marker, folder, started, ports)
+        core = settlement_run(marker, started, tape)
+        _seal(folder / "manifest.json", {**_common(marker, started, tape, ports.now()), "role": started["facts"]["role"], "core": core})
+    # Counts by final state only; which side won is never printed.
+    return {"status": "SETTLEMENT_RECORDED", "ordinal": marker["ordinal"], "session": core["status"], "reason": core["reason"],
+            "markets": len(started["facts"]["markets"]), "requests": len(tape.receipts),
+            "counts": dict(sorted(Counter(v["status"] for v in core["verdicts"]).items()))}
+
+
+# ------------------------------------------------------------------ study journal steps
+
+
+def study(root_path: object, step: str, input_path: object, ports: Ports) -> dict:
+    root = _root(root_path)
+    with _hold(root):
+        c = load(root)
+        ports.require_origin(c["plan"])
+        PS.require("STUDY" in c["admissions"], "SCOPE_NOT_ADMITTED")
+        record, record_sha = c["records"]["STUDY"]
+        at = ports.stamp()
+        if step in ("freeze", "enrol", "forecast", "close"):
+            C.require_open(c["plan"], record, PS.when(at))
+        PS.require((input_path is not None) == (step in ("freeze", "witness", "forecast")), "USAGE")
+        given = _input(input_path)[0] if input_path is not None else None
+        bodies = _bodies(c, step, given, record_sha, at)
+        for kind, body in bodies:
+            item = C.entry(c["entries"], kind, body, at)
+            c["state"] = C.apply(c["state"], item)  # refused before anything is written
+            if kind == "FREEZE":
+                PS.require(record["subject_sha256"] == PS.digest(body["protocol"]), "PROTOCOL_NOT_APPROVED")
+                _plan_matches(c["plan"], body["protocol"])
+            c["entries"].append(item)
+        for item in c["entries"][len(c["entries"]) - len(bodies):]:
+            _seal(root / "journal" / f"{item['sequence'] + 1:05d}.json", item)
+    found = C.report(c["state"])
+    return {"status": "STEP_RECORDED", "step": step, "entries": len(bodies), "head_sha256": PS.digest(c["entries"][-1]), "phase": found["phase"],
+            "evidence_class": found["evidence_class"], "counts": found["counts"]}
+
+
+def _plan_matches(plan: dict, protocol: dict) -> None:
+    native = protocol["native"]
+    PS.require(native["evidence_origin"] == plan["evidence_origin"] and native["release"] == plan["release"]
+               and protocol["limits"] == plan["limits"], "PROTOCOL_NOT_OF_THIS_PLAN")
+
+
+def _bodies(c: dict, step: str, given: dict | None, record_sha: str, at: str) -> list[tuple[str, dict]]:
+    if step == "freeze":
+        return [("FREEZE", {"protocol": given, "study_record_sha256": record_sha})]
+    PS.require(c["state"]["protocol"] is not None, "CAMPAIGN_NOT_FROZEN")
+    native = c["state"]["protocol"]["native"]
+    if step == "witness":
+        return [("WITNESS", {"acceptance": given})]
+    if step == "enrol":
+        waiting = _holdout(c)[len(c["state"]["chunks"]):]
+        PS.require(bool(waiting), "NOTHING_TO_ENROL")
+        return [("ENROL", _enrolment(c, waiting[0], at))]
+    if step == "forecast":
+        PS.require(set(given) == {"forecasts"} and type(given["forecasts"]) is list and 0 < len(given["forecasts"]) <= C.MAX_MARKETS, "INPUT_INVALID")
+        out = []
+        for item in given["forecasts"]:
+            PS._fields(item, "event_group p0 source_sha256 cost_usd acceptance", "INPUT_INVALID")
+            event = c["state"]["events"].get(item["event_group"]) if type(item["event_group"]) is str else None
+            PS.require(event is not None, "EVENT_NOT_ENROLLED")
+            PS._probability(item["p0"], "FORECAST_INVALID")
+            out.append(("FORECAST", {**item, "reference_p0": event["reference_p0"], "method_sha256": native["method"]["method_sha256"],
+                                     "measure": C.measure(native, event, item["p0"])}))
+        return out
+    if step == "close":
+        PS.require(_holdout(c) == c["state"]["chunks"], "CHUNK_NOT_DISPOSED")
+        return [("CLOSE", {"membership_sha256": C.membership(c["state"])})]
+    if step == "release":
+        return [("RELEASE", {})]
+    PS.require(step == "result", "USAGE")
+    settlements = _settlements(c)
+    return [("RESULT", {"settlements": settlements, "evaluation": C.evaluate(c["state"], settlements)})]
+
+
+def _settlements(c: dict) -> dict:
+    final = _final(c, c["markers"])
+    return {g: final.get(e["market"]["condition_id"]) for g, e in c["state"]["events"].items()}
+
+
+def _enrolment(c: dict, number: int, at: str) -> dict:
+    """Every market the chunk selected, enrolled or refused with its reason. An unfinished chunk is a counted failure."""
+    native, moment, manifest = c["state"]["protocol"]["native"], PS.when(at), _manifest(c, "CHUNK", number)
+    marker = next(m for m in _marked(c, "CHUNK") if m["ordinal"] == number)
+    body = {"chunk": number, "evidence_origin": marker["evidence_origin"], "started_at": marker["at"], "events": [], "refused": [], "unselected": {}}
+    if manifest is None:
+        path = _folder(c, "CHUNK", number) / "selection.json"
+        chosen = N.read_record(path) if path.exists() else {"selected": [], "unselected": {}}
+        refused = [{"event_group": s["event_group"], "market_id": s["market_id"], "reason": "CHUNK_UNCERTAIN"} for s in chosen["selected"]]
+        return {**body, "chunk_sha256": PS.digest(marker), "stop_reason": "CHUNK_UNCERTAIN", "refused": refused, "unselected": chosen["unselected"]}
+    core, room = manifest["core"], native["enrolment_target"] - len(c["state"]["events"])
+    for item in core["markets"]:
+        row, reason = item["row"], item["state"]
+        if row is not None:
+            late = (moment - PS.when(row["decided_at"])).total_seconds() > native["cadence_seconds"] or moment >= PS.when(row["cutoff"])
+            reason = "ENROLMENT_LATE" if late else "TARGET_REACHED" if len(body["events"]) >= room else None
+        if reason is None:
+            body["events"].append(row)
+        else:
+            body["refused"].append({"event_group": item["event_group"], "market_id": item["market_id"], "reason": reason})
+    return {**body, "chunk_sha256": PS.digest(manifest), "stop_reason": core["stop_reason"],
+            "unselected": core["selection"]["unselected"] if core["selection"] else {}}
+
+
+def develop(root_path: object, input_path: object, out_path: object) -> dict:
+    """Turn settled development chunks into the development rows a later protocol must declare."""
+    c, (given, _) = load(_root(root_path)), _input(input_path)
+    PS._fields(given, "decision_rule size cost_usd forecasts", "INPUT_INVALID")
+    PS.require(type(given["forecasts"]) is dict and bool(given["forecasts"]), "INPUT_INVALID")
+    final, rows, out = _final(c, c["markers"]), {}, N.safe(out_path)
+    PS.require(not out.is_relative_to(c["root"]), "OUTPUT_OVERLAPS_INPUT")
+    for marker in _marked(c, "CHUNK"):
+        manifest = _manifest(c, "CHUNK", marker["ordinal"])
+        if _role(c, marker) == "DEVELOPMENT" and manifest is not None:
+            rows.update({m["event_group"]: m["row"] for m in manifest["core"]["markets"] if m["row"] is not None})
+    events = []
+    for group, p0 in sorted(given["forecasts"].items()):
+        PS.require(group in rows and rows[group]["market"]["condition_id"] in final, "DEVELOPMENT_UNSETTLED")
+        PS._probability(p0, "FORECAST_INVALID")
+        events.append(C.development_event(given, rows[group], p0, final[rows[group]["market"]["condition_id"]], given["cost_usd"]))
+    N.write(out, {"claim": "RETROSPECTIVE_DEVELOPMENT_ONLY", "evidence_origin": c["plan"]["evidence_origin"], "development": events})
+    return {"status": "WRITTEN", "events": len(events), "claim": "RETROSPECTIVE_DEVELOPMENT_ONLY"}
+
+
+# ------------------------------------------------------------------ offline verification
+
+
+def verify(root_path: object) -> dict:
+    """Rebuild every operation and journal step from the original bytes. No clock, no network, no write."""
+    c = load(_root(root_path))
+    uncertain, counts = [], Counter()
+    for index, marker in enumerate(c["markers"]):
+        before, kind = c["markers"][:index], marker["operation"]
+        folder = _folder(c, kind, marker["ordinal"])
+        counts[kind] += 1
+        if not (folder / "manifest.json").exists():
+            uncertain.append(kind)
+            continue
+        started, manifest = N.read_record(folder / "started.json"), N.read_record(folder / "manifest.json")
+        past = dict(c, markers=[*before, marker])
+        PS.require(set(started) == {"schema_version", "operation", "ordinal", "marker_sha256", "as_of_ns", "as_of_utc", "started_monotonic_ns", "facts"}
+                   and started["schema_version"] == SCHEMA and started["operation"] == kind and started["ordinal"] == marker["ordinal"]
+                   and started["marker_sha256"] == PS.digest(marker) and type(started["as_of_ns"]) is int
+                   and N.utc(started["as_of_ns"]) == started["as_of_utc"] == marker["at"] and type(started["started_monotonic_ns"]) is int, "EVIDENCE_INVALID")
+        facts, finished = started["facts"], manifest.get("finished_ns")
+        PS.require(type(finished) is int and finished >= started["as_of_ns"], "EVIDENCE_INVALID")
+        if kind == "CHANNEL":
+            PS.require(set(facts) == {"chunk", "assets"} and facts["assets"] == _assets(_manifest(c, "CHUNK", facts["chunk"]))
+                       and any(m["operation"] == "CHUNK" and m["ordinal"] == facts["chunk"] for m in before)
+                       and {p.name for p in folder.iterdir()} == {"started.json", "frames.bin", "frames.json", "manifest.json"}, "EVIDENCE_INVALID")
+            session = manifest.get("session")
+            PS.require(type(session) is dict and set(session) == {"pings", "pongs", "end_reason"}, "EVIDENCE_INVALID")
+            expected = {"schema_version": SCHEMA, "operation": kind, "ordinal": marker["ordinal"], "marker_sha256": PS.digest(marker),
+                        "evidence_origin": marker["evidence_origin"], "started_sha256": PS.digest(started), "finished_ns": finished, "session": session,
+                        "core": _channel_core(folder, started, marker["reserved"]["CHANNEL"])}
+        else:
+            tape = Replay(past, marker, folder, started, manifest.get("external_stop"))
+            if kind == "CHUNK":
+                groups, markets = _claimed(c, before, _role(c, marker) == "HOLDOUT")
+                PS.require(facts == {"role": _role(c, marker), "limits": c["plan"]["limits"], "excluded_groups": groups, "excluded_markets": markets},
+                           "EVIDENCE_INVALID")
+                core = chunk_session(started, tape)
+            else:
+                development = facts.get("role") == "DEVELOPMENT"
+                PS.require(facts == {"role": "DEVELOPMENT" if development else "HOLDOUT",
+                                     "markets": _open_markets(c, before, started["as_of_ns"], development)}, "EVIDENCE_INVALID")
+                PS.require(development or PS.when(marker["at"]) >= _closed_at(c), "HOLDOUT_NOT_CLOSED")
+                core = settlement_run(marker, started, tape)
+            tape.close()
+            PS.require(finished >= tape.last[0], "EVIDENCE_INVALID")
+            expected = {**_common(marker, started, tape, finished), "role": facts["role"], "core": core}
+        PS.require(N.canonical(expected) == N.canonical(manifest), "EVIDENCE_MISMATCH")
+    _verify_journal(c)
+    captured = c["plan"]["evidence_origin"] == PS.CAPTURED
+    result = {"status": "VERIFIED", "evidence_origin": c["plan"]["evidence_origin"], "operations": dict(sorted(counts.items())), "uncertain": len(uncertain),
+              "contract_states": C.contract_states(captured and bool(c["admissions"]), captured and bool(counts["CHUNK"] + counts["SETTLEMENT"])),
+              "source_origin_proven": False, "trusted_time_proven": False, "network_attempts": 0}
+    return {**result, "report": C.report(c["state"]) if c["entries"] else None}
+
+
+def _closed_at(c: dict):
+    found = [e["at"] for e in c["entries"] if e["kind"] == "CLOSE"]
+    PS.require(bool(found), "HOLDOUT_NOT_CLOSED")
+    return PS.when(found[0])
+
+
+def _verify_journal(c: dict) -> None:
+    """The journal's own chain was re-read by ``load``; here its enrolments and labels must equal the sealed evidence."""
+    state = C.new_state()
+    for index, item in enumerate(c["entries"]):
+        past = dict(c, state=state, entries=c["entries"][:index])
+        state = C.apply(state, item)
+        if item["kind"] == "ENROL":
+            PS.require(_holdout(c)[len(past["state"]["chunks"])] == item["body"]["chunk"]
+                       and item["body"] == _enrolment(past, item["body"]["chunk"], item["at"]), "ENROLMENT_MISMATCH")
+        elif item["kind"] == "RESULT":
+            before = [m for m in c["markers"] if PS.when(m["at"]) <= PS.when(item["at"])]
+            PS.require(item["body"]["settlements"] == _settlements(dict(past, markers=before)), "RESULT_MISMATCH")
+        elif item["kind"] == "CLOSE":
+            PS.require(_holdout(c) == past["state"]["chunks"], "CHUNK_NOT_DISPOSED")
+
+
+# ------------------------------------------------------------------ command
+
+
+def run(args) -> dict:
+    ports = Ports()
+    if args.command == "plan":
+        return C.operation_plan(args.events, args.usable, args.attempted, args.seconds_per_request)
+    PS.require(args.root is not None, "USAGE")
+    if args.command == "admit":
+        PS.require(args.plan is not None and args.approval is not None, "USAGE")
+        return admit(args.root, args.plan, args.approval, ports)
+    if args.command == "chunk":
+        return chunk(args.root, ports, args.allow_network)
+    if args.command == "channel":
+        PS.require(args.chunk is not None, "USAGE")
+        return channel(args.root, args.chunk, ports, args.allow_network)
+    if args.command == "settle":
+        return settle(args.root, args.development, ports, args.allow_network)
+    if args.command == "study":
+        PS.require(args.step is not None, "USAGE")
+        return study(args.root, args.step, args.input, ports)
+    if args.command == "develop":
+        PS.require(args.input is not None and args.out is not None, "USAGE")
+        return develop(args.root, args.input, args.out)
+    return verify(args.root)
+
+
+def main(argv: list[str] | None = None) -> int:
+    try:
+        parser = N.Parser(description=__doc__, allow_abbrev=False)
+        parser.add_argument("command", choices=("admit", "chunk", "channel", "settle", "study", "develop", "verify", "plan"))
+        for name in ("--root", "--plan", "--approval", "--input", "--out", "--seconds-per-request"):
+            parser.add_argument(name)
+        for name in ("--chunk", "--events", "--usable", "--attempted"):
+            parser.add_argument(name, type=int)
+        parser.add_argument("--step", choices=("freeze", "witness", "enrol", "forecast", "close", "release", "result"))
+        for name in ("--development", "--allow-network"):
+            parser.add_argument(name, action="store_true")
+        result, code = run(parser.parse_args(argv)), 0
+    except PS.StudyStop as stop:
+        result, code = {"status": "REFUSED", "reason": str(stop)}, 1
+    except Exception:  # noqa: BLE001 - closed refusal; paths, ids and source text are never echoed
+        result, code = {"status": "REFUSED", "reason": "INPUT_REFUSED"}, 1
+    print(N.canonical(result).decode("utf-8"))
+    return code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -2551,3 +2551,17 @@ consumer. Earlier profiles stay byte-identical. Focused tests:
 `docs/wp_specs/S10-CAP-V2-RESEARCH-PIPELINE-01/`. Stable evidence:
 `docs/status_entries/S10-CAP-V2-RESEARCH-PIPELINE-01.md`. V2 capture, settlement, qualification and
 every new operation remain separately gated. LIVE DISABLED.
+
+## S10-CAP-V2-PROSPECTIVE-CAMPAIGN-01
+
+Exact ten-path RUNTIME/Risk 3 research-only software package on PR #301 merge
+`6c79195058075352bc9588abf04fafa545bd1ba5`. Pure rules:
+`src/data_layer/analytical_research/v2_prospective_campaign.py`. Default-off command:
+`tools/alpha/run_v2_prospective_campaign.py`. Contract, schemas and the operation plan:
+`docs/v2_prospective_campaign_contract.md`. It reads the V2 screener and pipeline as libraries and calls
+the native `prospective_study` evaluation unchanged. Its outputs are not read by any native capture, study,
+Hunter or execution consumer. Focused tests: `tests/data_layer/test_v2_prospective_campaign.py` and
+`tests/tools/alpha/test_v2_prospective_campaign.py`. Frozen pair:
+`docs/wp_specs/S10-CAP-V2-PROSPECTIVE-CAMPAIGN-01/`. Stable evidence:
+`docs/status_entries/S10-CAP-V2-PROSPECTIVE-CAMPAIGN-01.md`. Every operation, qualification, paper and live
+step remains separately gated. LIVE DISABLED.
