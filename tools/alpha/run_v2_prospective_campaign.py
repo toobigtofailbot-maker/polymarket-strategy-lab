@@ -838,6 +838,7 @@ def study(root_path: object, step: str, input_path: object, ports: Ports) -> dic
     with _hold(root):
         c = load(root)
         ports.require_origin(c["plan"])
+        PS.require(_release() == c["plan"]["release"], "RELEASE_MISMATCH")  # one campaign, one decision rule
         PS.require("STUDY" in c["admissions"], "SCOPE_NOT_ADMITTED")
         record, record_sha = c["records"]["STUDY"]
         at = ports.stamp()

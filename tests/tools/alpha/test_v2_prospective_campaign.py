@@ -381,6 +381,7 @@ def test_v2_campaign_admission_and_custody(tmp_path, monkeypatch):
     refuses("MIXED_EVIDENCE_ORIGIN", world.chunk, ports=R.Ports())
     monkeypatch.setattr(R, "_release", lambda: "f" * 40)
     refuses("RELEASE_MISMATCH", world.chunk)
+    refuses("RELEASE_MISMATCH", world.study, "enrol")
     monkeypatch.setattr(R, "_release", lambda: T.RELEASE)
     (world.root / "KILL").touch()
     refuses("KILL", world.chunk)
