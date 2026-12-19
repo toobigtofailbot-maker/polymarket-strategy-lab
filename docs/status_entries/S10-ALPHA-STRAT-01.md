@@ -29,6 +29,17 @@ Same offline image, on the merged code:
 
 The local full suite was not repeated on the merge; exact-head hosted CI is the full-suite gate and is reported in the PR body.
 
+## Second main merge, 2026-12-19
+
+Main `de29d0c3af91c2514f025a10f262aa7884ddad29` (PR #300, the prioritized V2 paired-book profile) was merged without a rebase; only the screener conflicted. All profiles are kept, `mode()` also dispatches the priority config, and `--horizon-days`, `--research-v2` and `--research-v2-priority` are mutually exclusive. Two of main's priority tests were adapted to this branch's interface without weakening them: the `catalog` wrapper carries its fourth return value, and the exact CLI dispatch assertion also pins `horizon_days: None`.
+
+Run offline in a real LF clone:
+- The first screener run had 135 passed and 1 failed, on that CLI dispatch assertion. After the update, on `430acc4c287d0083778bd98906ebee14633990da`: 136 passed.
+- The 13 importing modules on the merge commit `34c753c717ed360a6791f2c567e530c8bd3a3b34`: 466 passed, 19 skipped. The only later code change is that screener test assertion.
+- Readiness `--check-diff` against this main: exit 0, scope 7. Gitleaks: no leaks.
+
+The pre-merge head `d914f2b07cda053a97265a5e6ce7cb4274f1e82b` had 11 of 11 hosted jobs green; the new head needs its own hosted run, reported in the PR body.
+
 ## Negative matrix and deferred issues
 
 Required: YES. Covered: forged or unverified tag ids; wrong host, scheme or path; duplicate, extra, missing or reordered query keys; non-whole-day, over-30-day or shifted time bounds; bad order, ascending, limit or offset values; invalid horizon types and ranges; horizon combined with `all_horizons`; reversed, missing and cross-page decreasing endDate; repeated, empty, short, 4XX, 5XX and invalid pages per lane; cap and monotonic budget truncation; identical versus conflicting cross-lane ids; tampered lane, conflict, membership, dedup counts, schema, horizon, lane order, raw bytes, request lane and offset; v2/v3 mixes; tagged receipts under the legacy verifier; neg-risk, no-ask, stale and post-expiry fee; and dispatch through the real transport. Deferred D001-D004 in `docs/deferred_items_log.md`: unverified lanes, the owner gate for real acquisition, neg-risk/book-age mechanics and the Windows validation host.
