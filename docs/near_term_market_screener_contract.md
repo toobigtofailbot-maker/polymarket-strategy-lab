@@ -254,7 +254,7 @@ strings remain untrusted raw evidence and never become structured prose fields.
 `python tools/alpha/run_near_term_market_screener.py run --scratch-dir ABS --horizon-days N`
 (or `run(..., horizon_days=N)`) with integer N in 1..30. Without `--horizon-days`
 every legacy v2 byte, URL, record and verifier path is unchanged; `all_horizons`
-stays as-is, and neither it nor the `--research-v2` profile can be combined with `horizon_days`. `verify` takes no horizon.
+stays as-is, and neither it nor the `--research-v2` and `--research-v2-priority` profiles can be combined with `horizon_days`. `verify` takes no horizon.
 
 Lanes are the four tag-query ids observed to filter Gamma `/markets` on
 2026-11-02 (Side23 method proof): `tag_id=84` Weather, `100328` Economy, `74`

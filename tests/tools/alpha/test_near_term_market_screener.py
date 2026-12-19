@@ -5,6 +5,7 @@ from decimal import Decimal
 import json
 from pathlib import Path
 import socket
+from types import SimpleNamespace
 
 import pytest
 
@@ -1304,7 +1305,7 @@ def test_strat_legacy_default_and_all_horizons_unchanged(tmp_path):
     assert json.loads((root / 'config.json').read_bytes()) == dict(N.CONFIG, window_s=0)
     assert 'tag_id' not in calls[0] and N.verify(root)['status'] == 'VERIFIED'
     # Opt-in conflicts and invalid horizons refuse before any write or dispatch.
-    for days, extra in [(3, dict(all_horizons=True)), (3, dict(research_v2=True)), (0, {}), (31, {}), (True, {}), ('3', {}), (3.0, {}), (-1, {})]:
+    for days, extra in [(3, dict(all_horizons=True)), (3, dict(research_v2=True)), (3, dict(research_v2_priority=True)), (0, {}), (31, {}), (True, {}), ('3', {}), (3.0, {}), (-1, {})]:
         target = tmp_path / ('refused-' + str(len(list(tmp_path.iterdir()))))
         result = N.run(target, transport=lambda *a: pytest.fail('dispatch'), horizon_days=days, **extra)
         assert result['status'] == 'BLOCKED' and not target.exists()
@@ -1740,3 +1741,460 @@ def test_v2_research_never_promotes_execution(tmp_path, monkeypatch):
     monkeypatch.setattr(operational,'_release',lambda:'7887e4d744345e87ff661567d63f16b2d5f58fac')
     with pytest.raises(operational.PS.StudyStop,match='COHORT_INVALID'):
         operational.cohort_freeze('SCREENER',root,tmp_path/'cohort')
+
+
+def priority_execute(tmp_path, pages, *, change_book=None, response=None, clock=V2_NOW, monotonic=lambda: 0):
+    calls = []
+    by_position = {t: m for page in pages for m in page
+                   if isinstance(m.get('positionIds'), list) for t in m['positionIds'] if isinstance(t, str)}
+
+    def transport(url, timeout, maximum):
+        calls.append(url)
+        assert 0 < timeout <= 15 and maximum == 2*1024*1024
+        override = response(url, len(calls)) if response else None
+        if override is not None:
+            return override
+        if '/markets?' in url:
+            i = int(url.split('offset=')[1])//100
+            value = pages[i] if i < len(pages) else []
+        else:
+            position = url.split('token_id=')[1]
+            value = v2_book(by_position[position], position)
+            if change_book:
+                value = change_book(value, len(calls))
+        return 'HTTP_2XX', json.dumps(value).encode()
+
+    root = tmp_path / ('priority-' + str(len(list(tmp_path.iterdir()))))
+    result = N.run(root, transport=transport, clock_ns=clock if callable(clock) else lambda: clock,
+                   monotonic=monotonic, research_v2_priority=True)
+    assert result['status'] == 'COMPLETED' and result['schema_version'] == N.V2_PRIORITY_SCHEMA
+    assert N.verify(root)['status'] == N.V2_PRIORITY_VERIFIED
+    return root, json.loads((root/'op-000001/manifest.json').read_bytes()), calls
+
+
+def refused_page(p):
+    """One full page whose rows are all refused (negative risk)."""
+    return [v2_market(i + 100*p, negRisk=True) for i in range(1, 101)]
+
+
+def gamma(calls):
+    return [u for u in calls if '/markets?' in u]
+
+
+def positions_requested(calls):
+    return [u.split('token_id=')[1] for u in calls if '/book?' in u]
+
+
+def test_v2_priority_binary_outcome_identity(tmp_path):
+    accepted = [['Over', 'Under'], '["Up","Down"]', ['No', 'Yes'], ['São Paulo FC', 'Team B 2.5'], ['x'*128, 'y']]
+    for labels in accepted:
+        good = v2_market(1, outcomes=labels)
+        _, m, calls = priority_execute(tmp_path, [[good]])
+        expected = json.loads(labels) if type(labels) is str else labels
+        assert [(t['outcome_index'], t['outcome'], t['position_id']) for t in m['tokens']] == \
+            [(i, expected[i], good['positionIds'][i]) for i in (0, 1)]
+        assert positions_requested(calls) == good['positionIds']
+    # The label stays with its own index when numeric request order reverses the positions.
+    reversed_ids = v2_market(1, outcomes=['Over', 'Under'], positionIds=['2000', '1000'])
+    _, m, calls = priority_execute(tmp_path, [[reversed_ids]])
+    assert positions_requested(calls) == ['1000', '2000']
+    assert [(t['position_id'], t['outcome_index'], t['outcome']) for t in m['tokens']] == \
+        [('1000', 1, 'Under'), ('2000', 0, 'Over')]
+    refused_labels = [
+        ['Over', 'Over'], ['Over', 'OVER'], ['Straße', 'STRASSE'], ['\uff21', 'a'], ['Team A', 'Team  A'], ['', 'x'],
+        [' ', 'x'], [' Over', 'Under'], ['Over', 'Under '], ['Over\n', 'Under'], ['O\x00ver', 'Under'],
+        ['Ov\u200ber', 'Under'], ['Ov\u202eer', 'Under'], ['O\u00a0ver', 'Under'], ['x'*129, 'y'], ['A'],
+        ['A', 'B', 'C'], [], ['A', None], ['A', 1], ['A', True], [['A'], ['B']], {'A': 1, 'B': 2}, None, 5,
+        'Over,Under', '["A","B"', '"AB"', '["A","B"]' + ' '*4096, '['*4000, '["A","\\ud800"]',
+    ]
+    for labels in refused_labels:
+        assert N.v2_priority_identity(v2_market(1, outcomes=labels))[1] == [], labels
+    _, m, calls = priority_execute(tmp_path, [[v2_market(i+1, outcomes=labels)
+                                               for i, labels in enumerate(refused_labels)]])
+    assert len(calls) == 1 and m['summary']['selected_market_count'] == 0
+    assert m['coverage']['selection_counts']['INELIGIBLE'] == len(refused_labels)
+    labels = ['Over', 'Under']
+    strict = [
+        v2_market(2, outcomes=labels, positionIds=['100', '100']),
+        v2_market(3, outcomes=labels, positionIds=['01', '2']),
+        v2_market(4, outcomes=labels, positionIds=['1', '2', '3']),
+        v2_market(5, outcomes=labels, positionIds='["1","2"]'),
+        v2_market(6, outcomes=labels, version='v1'), v2_market(7, outcomes=labels, version='v3'),
+        v2_market(8, outcomes=labels, version=None), v2_market(9, outcomes=labels, negRisk=True),
+        v2_market(10, outcomes=labels, negRisk=None), v2_market(11, outcomes=labels, active=False),
+        v2_market(12, outcomes=labels, conditionId='bad'),
+        v2_market(13, outcomes=labels, positionIds=['777', '778']),
+        v2_market(14, outcomes=labels, positionIds=['778', '779']),
+        v2_market(15, outcomes=labels, conditionId=v2_market(16)['conditionId']), v2_market(16, outcomes=labels),
+        v2_market(17, outcomes=labels), v2_market(17, outcomes=['Under', 'Over']),
+    ]
+    _, m, calls = priority_execute(tmp_path, [strict])
+    assert len(calls) == 1 and m['coverage']['conflicting_ids'] == 1
+    assert m['coverage']['selection_counts'][N.V2_SELECTED] == 0
+    # The earlier V2 profile still refuses the same labels.
+    _, legacy, _ = v2_execute(tmp_path, [[v2_market(1, outcomes=labels)]])
+    assert legacy['markets'][0]['reason_codes'] == ['IDENTITY_UNKNOWN']
+
+
+def test_v2_priority_first_eligible_page_plan(tmp_path):
+    def closing(mid, seconds):
+        return v2_market(mid, endDate=text_time(V2_NOW+seconds*N.NS))
+    # Page 2 has the first eligible rows: earliest cutoff, then numeric (not text) market ID, three at most.
+    second = refused_page(1)[:95] + [closing(1009, 60), closing(1010, 60), closing(999, 60), closing(998, 90),
+                                     closing(997, 30)]
+    third = [closing(5001, 1)]  # an earlier cutoff on an unrequested page is never substituted
+    _, m, calls = priority_execute(tmp_path, [refused_page(0), second, third])
+    assert calls[:2] == gamma(calls) == [N.discovery_url(0, V2_NOW), N.discovery_url(100, V2_NOW)]
+    frozen = [closing(997, 30), closing(999, 60), closing(1009, 60)]
+    assert positions_requested(calls) == [p for row in frozen for p in row['positionIds']]
+    coverage = m['coverage']
+    assert coverage['stop_reason'] == 'EARLY_ELIGIBLE_PREFIX' and m['acquisition_stop_reason'] == 'BOUNDED_COMPLETE'
+    assert coverage['external_universe_completeness'] == 'UNPROVEN' and coverage['raw_rows'] == 200
+    assert coverage['selection_counts'] == {N.V2_SELECTED: 3, N.V2_UNACQUIRED: 2, 'INELIGIBLE': 195}
+    assert m['summary']['unacquired_market_count'] == 2 and m['summary']['book_count'] == 6
+    config = N.V2_PRIORITY_CONFIG
+    assert (config['market_cap'], config['book_cap']) == (3, 6)
+    changed = ('market_cap', 'book_cap', 'schema_version')
+    assert {k: v for k, v in config.items() if k not in changed} == \
+        {k: v for k, v in N.V2_CONFIG.items() if k not in changed}
+    # A short eligible page is an eligible prefix too.
+    _, m, calls = priority_execute(tmp_path, [[v2_market(1)]])
+    assert len(calls) == 3 and m['coverage']['stop_reason'] == 'EARLY_ELIGIBLE_PREFIX'
+    # Conflicts use the whole observed prefix, including refused rows on earlier pages.
+    claimed = refused_page(0)
+    claimed[0]['positionIds'] = v2_market(500)['positionIds']
+    claimed[1]['conditionId'] = v2_market(501)['conditionId']
+    _, m, calls = priority_execute(tmp_path, [claimed, [v2_market(500), v2_market(501), v2_market(2)]])
+    assert len(calls) == 2 and m['summary']['selected_market_count'] == 0
+    assert m['coverage']['stop_reason'] == 'PAGE_BOUND_REACHED' and m['coverage']['conflicting_ids'] == 1
+    _, m, calls = priority_execute(tmp_path, [claimed, [v2_market(500), v2_market(502)]])
+    assert positions_requested(calls) == v2_market(502)['positionIds']
+    # Without an eligible row: short page, empty page and page cap each finish without a book.
+    for pages, requests, stop in [([refused_page(0), [v2_market(101, negRisk=True)]], 2, 'PAGE_BOUND_REACHED'),
+                                  ([refused_page(0)], 2, 'PAGE_BOUND_REACHED'), ([], 1, 'PAGE_BOUND_REACHED'),
+                                  ([refused_page(p) for p in range(21)], 20, 'COVERAGE_TRUNCATED')]:
+        _, m, calls = priority_execute(tmp_path, pages)
+        assert len(calls) == len(gamma(calls)) == requests
+        assert m['coverage']['stop_reason'] == stop and m['tokens'] == []
+    # A repeated page is a failure, not progress.
+    _, m, calls = priority_execute(tmp_path, [refused_page(0), refused_page(0), [v2_market(900)]])
+    assert len(calls) == 2 and m['acquisition_stop_reason'] == 'SORT_OR_PAGINATION_UNVERIFIED'
+
+
+def fake_reader(monkeypatch, chunks, opening=None):
+    """Drive the real reader with a scripted opener and clock; no socket exists."""
+    now = [0.0]
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+        def read1(self, _size):
+            seconds, value = chunks.pop(0)
+            now[0] += seconds
+            if isinstance(value, Exception):
+                raise value
+            return value
+
+    class Opener:
+        def open(self, _request, timeout):
+            assert timeout == 15
+            if opening is not None:
+                raise opening
+            return Response()
+
+    monkeypatch.setattr(N.urllib.request, 'build_opener', lambda *_: Opener())
+    monkeypatch.setattr(N, 'time', SimpleNamespace(monotonic=lambda: now[0]))
+
+
+def test_v2_priority_deadline_and_stop(tmp_path, monkeypatch):
+    url = N.discovery_url(0, V2_NOW)
+    cases = [  # scripted (seconds, chunk) reads -> priority status, earlier-profile status
+        ([(1, b'[]'), (1, b'')], 'HTTP_2XX', 'HTTP_2XX'),
+        ([(14, b'['), (2, b']'), (0, b'')], N.READ_DEADLINE, 'TRANSPORT_UNAVAILABLE'),
+        ([(1, b'[]'), (15, b'')], N.READ_DEADLINE, 'HTTP_2XX'),  # late final chunk
+        ([(15, b'[]'), (0, b'')], N.READ_DEADLINE, 'HTTP_2XX'),  # exactly at the deadline
+        ([(1, b'['), (3, TimeoutError())], 'TIMEOUT', 'TIMEOUT'),
+        ([(1, OSError())], 'TRANSPORT_UNAVAILABLE', 'TRANSPORT_UNAVAILABLE'),
+        ([(1, b'x'*(2*1024*1024+1))], 'OVERSIZE', 'OVERSIZE'),
+    ]
+    for chunks, strict, earlier in cases:
+        for reader, expected in ((N.priority_read, strict), (N.public_read, earlier)):
+            with monkeypatch.context() as patch:
+                fake_reader(patch, list(chunks))
+                status, raw = reader(url, 15, 2*1024*1024)
+            assert status == expected and (raw is None) == (status != 'HTTP_2XX')
+    for opening, expected in [(N.urllib.error.URLError(OSError('resolver text')), 'TRANSPORT_UNAVAILABLE'),
+                              (N.urllib.error.URLError(TimeoutError()), 'TIMEOUT'),
+                              (N.RedirectRefused(), 'REDIRECT_REFUSED')]:
+        with monkeypatch.context() as patch:
+            fake_reader(patch, [], opening)
+            assert N.priority_read(url, 15, 10) == (expected, None)
+
+    # A3-style page-8 failure: genuine failure before any eligible row still stops everything.
+    def page_eight(target, _n):
+        return ('TRANSPORT_UNAVAILABLE', None) if 'offset=700' in target else None
+    pages = [refused_page(p) for p in range(8)]
+    _, m, calls = priority_execute(tmp_path, pages, response=page_eight)
+    assert len(calls) == 8 and not positions_requested(calls)
+    assert m['acquisition_stop_reason'] == 'RESPONSE_UNAVAILABLE_OR_INVALID'
+    assert m['coverage']['stop_reason'] == 'SOURCE_UNAVAILABLE' and m['tokens'] == []
+    # With an eligible first page, books follow at once and page 8 is never requested.
+    pages[0][5] = v2_market(6, outcomes=['Over', 'Under'])
+    _, m, calls = priority_execute(tmp_path, pages, response=page_eight)
+    assert len(gamma(calls)) == 1 and len(positions_requested(calls)) == 2
+    assert m['pair_counts']['fresh_two_sided_pairs'] == 1
+
+    failures = [('HTTP_4XX', None), ('HTTP_5XX', None), ('TIMEOUT', None), ('TRANSPORT_UNAVAILABLE', None),
+                ('REDIRECT_REFUSED', None), ('OVERSIZE', None), ('HTTP_2XX', b'{invalid'), ('SOURCE_TEXT', None)]
+    for failure in failures:
+        for failed_call, pages in ((2, [refused_page(0), [v2_market(900)]]), (3, [[v2_market(1), v2_market(2)]])):
+            def fail_at(_url, n, failure=failure, failed_call=failed_call):
+                return failure if n == failed_call else None
+            root, m, calls = priority_execute(tmp_path, pages, response=fail_at)
+            assert len(calls) == failed_call
+            assert m['acquisition_stop_reason'] == 'RESPONSE_UNAVAILABLE_OR_INVALID'
+            assert m['pair_counts']['not_acquired_books'] == (0 if failed_call == 2 else 2)
+            assert 'SOURCE_TEXT' not in ''.join(p.read_text('utf8') for p in root.rglob('*.json'))
+    for mutation in ({'asset_id': '999'}, {'version': 'v1'}, {'timestamp': str(V2_NOW//10**6-30001)}):
+        _, m, calls = priority_execute(tmp_path, [[v2_market(1), v2_market(2)]],
+                                       change_book=lambda b, _n, mutation=mutation: dict(b, **mutation))
+        assert len(calls) == 2 and m['acquisition_stop_reason'] == 'V2_BOOK_INVALID'
+
+    # A complete body that arrives late is refused, recorded as a deadline and never stored.
+    for failed_call, seconds in ((1, 15), (2, 16), (3, 15)):
+        clock = [0]
+
+        def slow(_url, n, clock=clock, failed_call=failed_call, seconds=seconds):
+            clock[0] += seconds if n == failed_call else 1
+        root, m, calls = priority_execute(tmp_path, [[v2_market(1), v2_market(2)]], response=slow,
+                                          monotonic=lambda clock=clock: clock[0])
+        receipt = json.loads((root/f'op-000001/receipt-{failed_call:02d}.json').read_bytes())
+        assert len(calls) == failed_call and m['acquisition_stop_reason'] == N.READ_DEADLINE
+        assert (receipt['status_class'], receipt['raw_file'], receipt['byte_count']) == (N.READ_DEADLINE, None, 0)
+    # Total 240 s budget: an eligible but late twentieth page yields no book.
+    total = [0]
+
+    def drain(_url, _n):
+        total[0] += 12
+    pages = [refused_page(p) for p in range(19)] + [[v2_market(5000)]]
+    _, m, calls = priority_execute(tmp_path, pages, response=drain, monotonic=lambda: total[0])
+    assert len(calls) == 20 and m['acquisition_stop_reason'] == N.READ_DEADLINE
+    assert m['summary']['selected_market_count'] == 0 and m['coverage']['raw_rows'] == 1900
+    # Expiry between receipts stops the next dispatch and keeps the partial pair.
+    expired = [False]
+    original = N.v2_receipt_stop
+
+    def expire_after_book(receipt, *args):
+        expired[0] = expired[0] or receipt['endpoint_kind'] == 'BOOK'
+        return original(receipt, *args)
+    with monkeypatch.context() as patch:
+        patch.setattr(N, 'v2_receipt_stop', expire_after_book)
+        _, m, calls = priority_execute(tmp_path, [[v2_market(1)]], monotonic=lambda: 241 if expired[0] else 0)
+    assert len(calls) == 2 and m['acquisition_stop_reason'] == 'ACQUISITION_EXPIRED'
+    assert m['pair_counts']['partial_pairs'] == 1
+
+
+def test_v2_priority_paired_book_observations(tmp_path):
+    good = v2_market(1, outcomes=['Over', 'Under'])
+    _, m, _ = priority_execute(tmp_path, [[good]])
+    keys = ('planned_pairs', 'fresh_two_sided_pairs', 'fee_complete_pairs', 'empty_or_one_sided_pairs',
+            'partial_pairs', 'unobserved_pairs', 'valid_fresh_books', 'unusable_books', 'not_acquired_books')
+
+    def counted(manifest):
+        assert set(manifest['pair_counts']) == set(keys)
+        return tuple(manifest['pair_counts'][k] for k in keys)
+    assert counted(m) == (1, 1, 1, 0, 0, 0, 2, 0, 0)
+    gamma_digest = N.digest(N.canonical(N.venue.decode_public_json(json.dumps(good).encode())))
+    for i, row in enumerate(m['tokens']):
+        assert (row['market_id'], row['condition_id'], row['position_id'], row['outcome_index'], row['outcome']) == \
+            ('1', good['conditionId'], good['positionIds'][i], i, good['outcomes'][i])
+        assert (row['source_request_index'], row['gamma_observed_utc']) == (i+2, N.utc(V2_NOW))
+        assert row['derived_gamma_sha256'] == gamma_digest
+        assert (row['best_bid'], row['best_ask'], row['spread']) == ('0.49', '0.5', '0.01')
+        assert row['bid_depth_shares'] == row['ask_depth_shares'] == '100'
+        assert (row['gamma_min_notional_usdc'], row['book_min_shares'], row['tick_size']) == ('1', '5', '0.01')
+        assert row['age_ns_at_evaluation'] == 0 and row['state'] == 'V2_L2_RESEARCH_ONLY'
+        assert (row['fee_rate'], row['taker_fee_per_share_usdc']) == ('0.05', '0.01250')
+        assert row['dimension_codes']['sdk_grid'] == row['dimension_codes']['minimum'] == 'UNKNOWN'
+    assert m['summary']['possible_count'] == 0
+    # Fee evidence is counted apart from the pair.
+    for fee in ({'feeSchedule': None}, {'category': 'unverified-category'}):
+        _, m, _ = priority_execute(tmp_path, [[v2_market(1, **fee)]])
+        assert counted(m) == (1, 1, 0, 0, 0, 0, 2, 0, 0)
+        assert all(t['taker_fee_per_share_usdc'] is None for t in m['tokens'])
+    # Well-formed empty or one-sided books are gaps; acquisition continues to the other market.
+    for gap in ({'asks': []}, {'bids': []}, {'asks': [], 'bids': []}):
+        _, m, calls = priority_execute(tmp_path, [[v2_market(1), v2_market(2)]],
+                                       change_book=lambda b, n, gap=gap: dict(b, **gap) if n == 2 else b)
+        assert len(calls) == 5 and counted(m) == (2, 1, 1, 1, 0, 0, 4, 0, 0)
+        assert m['acquisition_stop_reason'] == 'BOUNDED_COMPLETE'
+    # An invalid second book stops; the partial pair and unrequested books stay in the denominators.
+    _, m, calls = priority_execute(tmp_path, [[v2_market(i) for i in range(1, 6)]],
+                                   change_book=lambda b, n: dict(b, tick_size='0.001') if n == 3 else b)
+    assert len(calls) == 3 and counted(m) == (3, 0, 0, 0, 1, 2, 1, 1, 4)
+    assert m['coverage']['book_counts']['NOT_ACQUIRED'] == 4
+    assert m['coverage']['selection_counts'][N.V2_UNACQUIRED] == 2
+    # Fresh at receipt but stale at the common evaluation instant is not a fresh pair.
+    clock = [V2_NOW]
+
+    def step(_url, n):
+        clock[0] += 20*N.NS if n == 3 else 0
+
+    def aged(b, n):
+        return dict(b, timestamp=str((V2_NOW-15*N.NS if n == 2 else clock[0])//10**6))
+    _, m, calls = priority_execute(tmp_path, [[v2_market(1)]], response=step, clock=lambda: clock[0], change_book=aged)
+    assert len(calls) == 3 and counted(m) == (1, 0, 0, 0, 1, 0, 1, 1, 0)
+    assert m['tokens'][0]['first_reason'] == 'BOOK_STALE_AT_EVALUATION'
+    # The dated fee policy is neither extended nor replaced by a fallback.
+    after = N.V2_FEE_EXPIRY
+    _, m, _ = priority_execute(tmp_path, [[v2_market(1, endDate=text_time(after+60*N.NS))]], clock=after,
+                               change_book=lambda b, _n: dict(b, timestamp=str(after//10**6)))
+    assert counted(m) == (1, 1, 0, 0, 0, 0, 2, 0, 0)
+
+
+def reseal(root, changes=None, manifest_change=None):
+    """Forge a self-consistent archive: every digest is recomputed after the edit."""
+    op = root/'op-000001'
+
+    def save(path, value):
+        path.write_bytes(N.canonical(value)+b'\n')
+    manifest = json.loads((op/'manifest.json').read_bytes())
+    for index, edit in (changes or {}).items():
+        receipt = dict(json.loads((op/f'receipt-{index:02d}.json').read_bytes()), **edit)
+        save(op/f'receipt-{index:02d}.json', receipt)
+        save(op/f'request-{index:02d}.started.json', {k: receipt[k] for k in N.FIELDS['request']})
+        manifest['sources'][index-1]['receipt_sha256'] = N.digest(N.canonical(receipt)+b'\n')
+    if manifest_change:
+        manifest_change(manifest)
+    save(op/'manifest.json', manifest)
+    save(op/'terminal.json', N.terminal('COMPLETED', N.digest((op/'manifest.json').read_bytes()),
+                                        manifest['summary'], schema=manifest['schema_version']))
+    save(root/'index-op-000001.json', dict(operation='op-000001',
+                                           terminal_sha256=N.digest((op/'terminal.json').read_bytes())))
+
+
+def test_v2_priority_replay_and_legacy_archives(tmp_path, monkeypatch):
+    monkeypatch.setattr(socket, 'socket', lambda *a, **k: pytest.fail('network in verify'))
+    pages = [refused_page(0), [v2_market(901), v2_market(902)]]
+    root, _, _ = priority_execute(tmp_path, pages)
+    before = {p.relative_to(root): p.read_bytes() for p in root.rglob('*') if p.is_file()}
+    checked = N.verify(root)
+    assert checked['status'] == 'V2_PRIORITY_RESEARCH_VERIFIED' != N.V2_VERIFIED
+    assert (checked['schema_version'], checked['network_attempts'], checked['provider_dispatches']) == \
+        (N.V2_PRIORITY_SCHEMA, 0, 0)
+    assert before == {p.relative_to(root): p.read_bytes() for p in root.rglob('*') if p.is_file()}
+    reseal(root)
+    assert N.verify(root)['status'] == N.V2_PRIORITY_VERIFIED  # the forging helper alone changes nothing
+    # A later finish alone is consistent, so the late-receipt edit below fails on the receipt itself.
+    reseal(root, manifest_change=lambda x: x.update(finished_monotonic_ns=16*N.NS))
+    assert N.verify(root)['status'] == N.V2_PRIORITY_VERIFIED
+
+    first, second = (N.venue.clob_book_url(p) for p in v2_market(901)['positionIds'])
+    edits = [dict(changes={3: {'url': second}, 4: {'url': first}}), dict(changes={4: {'url': first}}),
+             dict(changes={4: {'url': N.venue.clob_book_url('424242')}}),
+             dict(changes={2: {'url': N.discovery_url(200, V2_NOW)}}),
+             dict(changes={6: {'received_monotonic_ns': 15*N.NS}},
+                  manifest_change=lambda x: x.update(finished_monotonic_ns=16*N.NS))]
+    for key, value in [('outcome', 'No'), ('outcome_index', 1), ('position_id', '7'), ('fee_rate', '0.01'),
+                       ('taker_fee_per_share_usdc', '0'), ('derived_gamma_sha256', '0'*64), ('best_ask', '0.4')]:
+        edits.append(dict(manifest_change=lambda x, key=key, value=value: x['tokens'][0].update({key: value})))
+    for key, value in [('acquisition_stop_reason', 'ACQUISITION_EXPIRED'), ('fee_policy_version', 'other'),
+                       ('schema_version', N.V2_SCHEMA), ('research_gaps', [])]:
+        edits.append(dict(manifest_change=lambda x, key=key, value=value: x.update({key: value})))
+    edits.append(dict(manifest_change=lambda x: x['pair_counts'].update(fresh_two_sided_pairs=3)))
+    edits.append(dict(manifest_change=lambda x: x['coverage'].update(external_universe_completeness='COMPLETE')))
+    for edit in edits:
+        forged, _, _ = priority_execute(tmp_path, pages)
+        reseal(forged, **edit)
+        assert N.verify(forged)['status'] == 'BLOCKED', edit
+    # A deadline claim must agree with the recorded clock.
+    for elapsed, status in ((14, 'BLOCKED'), (15, N.V2_PRIORITY_VERIFIED)):
+        with monkeypatch.context() as patch:
+            patch.setattr(N, 'late', lambda *_: True)
+            clock = [0]
+
+            def expire(_url, _n, clock=clock, elapsed=elapsed):
+                clock[0] = elapsed
+                return N.READ_DEADLINE, None
+            failed, _, _ = priority_execute(tmp_path, [[]], response=expire, monotonic=lambda clock=clock: clock[0])
+        assert N.verify(failed)['status'] == status
+
+    # Archives from a collector with a different page rule; only the shared decision refuses them.
+    honest = N.v2_priority_step
+
+    def one_page_more(receipts, hashes, body, started):
+        if len(receipts) == 1:
+            return None, False, []
+        return None, True, N.catalog(receipts, body, started['as_of_ns'], priority=True)[1]
+
+    def quits_early(receipts, *args):
+        stop, _, selected = honest(receipts, *args)
+        return stop, True, selected
+
+    full = [v2_market(901)] + refused_page(0)[1:]
+    for rule, forged_pages, requests in [(one_page_more, [full, []], 4), (quits_early, pages, 1)]:
+        with monkeypatch.context() as patch:
+            patch.setattr(N, 'v2_priority_step', rule)
+            forged, _, calls = priority_execute(tmp_path, forged_pages)  # self-consistent under its own rule
+        assert len(calls) == requests and N.verify(forged)['status'] == 'BLOCKED', rule
+    real_catalog = N.catalog
+
+    def other_order(*args, **kwargs):
+        entries, selected, coverage, lane_rows = real_catalog(*args, **kwargs)
+        return entries, selected[::-1], coverage, lane_rows
+    with monkeypatch.context() as patch:
+        patch.setattr(N, 'catalog', other_order)
+        forged, _, _ = priority_execute(tmp_path, pages)
+    assert N.verify(forged)['status'] == 'BLOCKED'
+    for name in ('config.json', 'op-000001/started.json', 'op-000001/raw-01.bin', 'op-000001/receipt-02.json'):
+        forged, _, _ = priority_execute(tmp_path, pages)
+        content = N.canonical(N.V2_CONFIG)+b'\n' if name == 'config.json' else (forged/name).read_bytes()+b' '
+        (forged/name).write_bytes(content)
+        assert N.verify(forged)['status'] == 'BLOCKED', name
+
+    # Both earlier profiles keep byte-identical manifests; digests produced by merged release 45134865.
+    _, result, _, _ = execute(tmp_path, [[market(i) for i in range(1, 101)], [market(101)]], monotonic=lambda: 0)
+    assert result['manifest_sha256'] == '1c48d17e8e09d3e87daf196994604005fe43189f5904c98cb025f36cca6dee94'
+    root, _, calls = v2_execute(tmp_path, [[v2_market(i) for i in range(1, 101)], [v2_market(101)]],
+                                monotonic=lambda: 0)
+    assert N.digest((root/'op-000001/manifest.json').read_bytes()) == \
+        '0a8df7087f601f7948257dddca2301fdcdb8aff8f3016d007b6bd086fa3b9562'
+    assert len(gamma(calls)) == 2 and len(positions_requested(calls)) == 20
+
+
+def test_v2_priority_no_consumer_promotion(tmp_path, monkeypatch, capsys):
+    from src.live_pilot.structural import assess_capture
+    from tools.alpha import run_operational_completion as operational
+    root, m, _ = priority_execute(tmp_path, [[v2_market(1)]])
+    monkeypatch.setattr(socket, 'socket', lambda *a, **k: pytest.fail('network in consumer'))
+    assert m['summary']['claim'] == 'RESEARCH_ONLY' and m['summary']['assessment'] == 'V2_PRIORITY_RESEARCH_ONLY'
+    assert m['summary']['possible_count'] == 0 and set(m['research_gaps']) == set(N.V2_GAPS)
+    assert m['summary']['external_universe_completeness'] == 'UNPROVEN'
+    assert (N.V2_FEE_FROM, N.V2_FEE_EXPIRY-N.V2_FEE_FROM) == (1797638400*N.NS, 7*86400*N.NS)
+    assert assess_capture(root) == dict(status='NO_TRADE', reason='STRUCTURAL_SOURCE_UNVERIFIED',
+                                        execution_eligible=False, source_manifest_sha256=None)
+    monkeypatch.setattr(operational, '_release', lambda: '45134865d0dcdc6027e8e82a427c71959efead3a')
+    for kind, operation in (('SCREENER', None), ('HUNTER_PIT', 'op-000001')):
+        with pytest.raises(operational.PS.StudyStop, match='COHORT_INVALID'):
+            operational.cohort_freeze(kind, root, tmp_path/('cohort-'+kind), operation)
+    # The profile is opt-in, exclusive and only available to run.
+    for flags in ({'research_v2': True}, {'all_horizons': True}):
+        result = N.run(tmp_path/'never', transport=lambda *_: pytest.fail('dispatched'),
+                       research_v2_priority=True, **flags)
+        assert result['status'] == 'BLOCKED' and not any((tmp_path/'never').iterdir())
+    monkeypatch.setattr(N, 'run', lambda path, **kwargs: dict(status='BLOCKED', flags=kwargs))
+    scratch = ['--scratch-dir', str(root)]
+    for flags, expected in [([], (False, False)), (['--research-v2'], (True, False)),
+                            (['--research-v2-priority'], (False, True))]:
+        N.main(['run', *scratch, *flags])
+        assert json.loads(capsys.readouterr().out)['flags'] == \
+            {'research_v2': expected[0], 'research_v2_priority': expected[1]}
+    for command in (['run', *scratch, '--research-v2', '--research-v2-priority'],
+                    ['verify', *scratch, '--research-v2-priority']):
+        assert N.main(command) == 1 and 'flags' not in json.loads(capsys.readouterr().out)
+    assert N.main(['verify', *scratch]) == 0
+    assert json.loads(capsys.readouterr().out)['status'] == N.V2_PRIORITY_VERIFIED
