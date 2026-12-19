@@ -1,0 +1,446 @@
+{
+  "schema_id": "polymarket-work-package-spec",
+  "schema_version": "1.0.0",
+  "identity": {
+    "wp_id": "S10-CAP-V2-RESEARCH-PIPELINE-01",
+    "title": "Bundled V2 research pipeline \u2014 acquisition quality, cohort, settlement and qualification preparation",
+    "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
+    "package_class": "RESEARCH_TOOLING_COMPATIBILITY",
+    "package_size_class": "M",
+    "risk_level": 3,
+    "base_branch": "main",
+    "suggested_branch": "codex/s10-cap-v2-research-pipeline-01",
+    "required_predecessor": {
+      "pr_number": 300,
+      "head_sha": "6e292345d0a05769462955ca95440c7945557d11",
+      "merge_sha": "de29d0c3af91c2514f025a10f262aa7884ddad29"
+    },
+    "objective": "Complete the bounded V2 research-only evidence pipeline offline, including stale handling, fee bounds, immutable research cohort and decision/settlement evidence preparation. Preserve native trading and qualification admission.",
+    "capital_at_risk_usd": 0,
+    "xl_explicit_authorization": false,
+    "xl_authorization_basis": null
+  },
+  "scope": {
+    "required_changed_files": [
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/status_entries/S10-CAP-V2-RESEARCH-PIPELINE-01.md",
+      "docs/wp_specs/S10-CAP-V2-RESEARCH-PIPELINE-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-V2-RESEARCH-PIPELINE-01/wp_spec.json",
+      "tests/tools/alpha/test_near_term_market_screener.py",
+      "tests/tools/alpha/test_v2_research_pipeline.py",
+      "tools/alpha/run_near_term_market_screener.py",
+      "tools/alpha/run_v2_research_pipeline.py"
+    ],
+    "allowed_changed_files": [
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/status_entries/S10-CAP-V2-RESEARCH-PIPELINE-01.md",
+      "docs/wp_specs/S10-CAP-V2-RESEARCH-PIPELINE-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-V2-RESEARCH-PIPELINE-01/wp_spec.json",
+      "tests/tools/alpha/test_near_term_market_screener.py",
+      "tests/tools/alpha/test_v2_research_pipeline.py",
+      "tools/alpha/run_near_term_market_screener.py",
+      "tools/alpha/run_v2_research_pipeline.py"
+    ],
+    "forbidden_prefixes": [
+      "src/",
+      ".github/",
+      "config/",
+      "credentials/",
+      "secrets/",
+      "local_data/",
+      "agent_memory/",
+      "agent_runtime/",
+      "tools/hermes/",
+      "tools/deployment/"
+    ],
+    "max_changed_files": 9,
+    "exact_scope_required": true,
+    "historical_compatibility_edits": [],
+    "rollback_surface": "Revert exact WP paths; preserve all previously verified profiles, archives, consumer boundaries and private evidence.",
+    "mode_boundaries": [
+      {
+        "boundary": "workflow_governance",
+        "crossed": false
+      },
+      {
+        "boundary": "local_offline_tooling",
+        "crossed": true
+      },
+      {
+        "boundary": "canonical_evidence_policy",
+        "crossed": true
+      },
+      {
+        "boundary": "docs",
+        "crossed": true
+      },
+      {
+        "boundary": "tests",
+        "crossed": true
+      },
+      {
+        "boundary": "source_runtime",
+        "crossed": false
+      },
+      {
+        "boundary": "workflow_files",
+        "crossed": false
+      },
+      {
+        "boundary": "dependencies",
+        "crossed": false
+      },
+      {
+        "boundary": "network",
+        "crossed": true
+      },
+      {
+        "boundary": "credentials",
+        "crossed": false
+      },
+      {
+        "boundary": "scheduler",
+        "crossed": false
+      },
+      {
+        "boundary": "hermes_runtime",
+        "crossed": false
+      },
+      {
+        "boundary": "strategy",
+        "crossed": false
+      },
+      {
+        "boundary": "paper",
+        "crossed": false
+      },
+      {
+        "boundary": "execution",
+        "crossed": false
+      },
+      {
+        "boundary": "live",
+        "crossed": false
+      }
+    ]
+  },
+  "authority": {
+    "workflow_governance": false,
+    "local_offline_tooling": true,
+    "canonical_evidence_policy": true,
+    "docs": true,
+    "tests": true,
+    "source_runtime": false,
+    "workflow_files": false,
+    "dependencies": false,
+    "network": true,
+    "credentials": false,
+    "scheduler": false,
+    "hermes_runtime": false,
+    "strategy": false,
+    "paper": false,
+    "execution": false,
+    "live": false
+  },
+  "api_matrix": {
+    "applicable": true,
+    "reason": "Opt-in versioned acquisition plus offline V2 research-only handoff; no legacy consumer admission.",
+    "items": [
+      {
+        "surface": "Native near-term screener run and verify",
+        "before": "Three existing profiles, priority stops at invalid/stale book.",
+        "after": "Fourth opt-in profile separates well-formed staleness and bounded midpoint modeled fees.",
+        "change_authorized": true,
+        "compatibility_requirement": "Existing profiles and archives unchanged; no execution admission.",
+        "authority": "RUNTIME_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "Offline V2 research pipeline CLI",
+        "before": "No V2 verified research cohort, settlement preparation or qualification handoff.",
+        "after": "Cold-verified research-only evidence adapter and gap report.",
+        "change_authorized": true,
+        "compatibility_requirement": "No canonical study, native capture, or Hunter admission; use existing pure contracts when compatible.",
+        "authority": "RUNTIME_SOFTWARE_ONLY"
+      }
+    ]
+  },
+  "semantic_fields": {
+    "applicable": true,
+    "reason": "One semantic rule per required evidence node.",
+    "items": [
+      {
+        "path": "requirements.r001",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Add an opt-in versioned acquisition profile based on priority V2. A strictly schema-, transport-, identity- and bounds-valid book whose only failure is age above the unchanged 30 s threshold receives STALE_AT_RECEIPT; refuse its entire market, skip the remaining position if not requested, proceed only to the next already frozen market. No retries or substitute markets. Empty/one-sided remains observed gap. Future timestamps, invalid shape/identity/transport, redirect, expired grant or bounds violation hard-stop acquisition; failure precedence outranks staleness. Separate intentionally skipped, unrequested and unusable counts. Do not infer timestamp is last change or relax freshness. Preserve A4 profile semantics.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Add an opt-in versioned acquisition profile based on priority V2. A strictly schema-, transport-, identity- and bounds-valid book whose only failure is age above the unchanged 30 s threshold receives STALE_AT_RECEIPT; refuse its entire market, skip the remaining position if not requested, proceed only to the next already frozen market. No retries or substitute markets. Empty/one-sided remains observed gap. Future timestamps, invalid shape/identity/transport, redirect, expired grant or bounds violation hard-stop acquisition; failure precedence outranks staleness. Separate intentionally skipped, unrequested and unusable counts. Do not infer timestamp is last change or relax freshness. Preserve A4 profile semantics.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete research observations; never execution admission.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r002",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Derive exact Decimal research fee interval for documented five-decimal midpoint from admissible native fee parameters; at 0.29 and rate 0.05 the exact 0.010295 gives [0.01029,0.01030] USDC per hypothetical share. Non-midpoint uses existing rule; missing, expired, inconsistent or unsupported fee inputs remain UNKNOWN. Upper endpoint only for conservative modeled cost; distinguish exact fee, bounded modeled fee and unknown, never promote bounded result to fee-complete or actual charge. Keep shares/notional, depth and delays separate and unknown where appropriate.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Derive exact Decimal research fee interval for documented five-decimal midpoint from admissible native fee parameters; at 0.29 and rate 0.05 the exact 0.010295 gives [0.01029,0.01030] USDC per hypothetical share. Non-midpoint uses existing rule; missing, expired, inconsistent or unsupported fee inputs remain UNKNOWN. Upper endpoint only for conservative modeled cost; distinguish exact fee, bounded modeled fee and unknown, never promote bounded result to fee-complete or actual charge. Keep shares/notional, depth and delays separate and unknown where appropriate.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete research observations; never execution admission.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r003",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Use shared run/verifier decision logic and distinct profile/schema, no legacy verifier promotion. Preserve origins, immutable receipts, raw bytes, ordered requests, frozen prefix, evaluation instant and counters. Reconstruct skip/stop/fee decisions from bytes; reject omitted, extra, reordered, stale-promoted, tampered or mismatched evidence. Existing 3-market/6-book, 20-page, 26-request maximum (stricter where native/fence differs), 240 s, 2 MiB, 15 s request, 7200 s horizon ceilings preserved or tightened. No new endpoints or actual calls.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Use shared run/verifier decision logic and distinct profile/schema, no legacy verifier promotion. Preserve origins, immutable receipts, raw bytes, ordered requests, frozen prefix, evaluation instant and counters. Reconstruct skip/stop/fee decisions from bytes; reject omitted, extra, reordered, stale-promoted, tampered or mismatched evidence. Existing 3-market/6-book, 20-page, 26-request maximum (stricter where native/fence differs), 240 s, 2 MiB, 15 s request, 7200 s horizon ceilings preserved or tightened. No new endpoints or actual calls.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete research observations; never execution admission.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r004",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Build an offline research-only CLI using native screener cold verification and exact manifest/receipt binding, not parallel acquisition. Collect immutable candidate cohorts across verified V2 archives: deterministic decision-time order, exact event/market/condition/position/label indices, rule-text digest, cutoff, provenance, attempted/refused/unobserved denominators, one event group per sample, no hindsight and no fabricated capture receipts. Distinguish discovery/decision snapshots from continuous or native capture; prepare bounded decision-capture handoff with explicit unsupported status for missing evidence. Reject duplicate/conflicting identities, unverified files, synthetic/real mixing, inferred labels, ambiguous event identity, post-cutoff decisions, missing rule text, tampered content. No admission to legacy CTF capture/study/Hunter.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Build an offline research-only CLI using native screener cold verification and exact manifest/receipt binding, not parallel acquisition. Collect immutable candidate cohorts across verified V2 archives: deterministic decision-time order, exact event/market/condition/position/label indices, rule-text digest, cutoff, provenance, attempted/refused/unobserved denominators, one event group per sample, no hindsight and no fabricated capture receipts. Distinguish discovery/decision snapshots from continuous or native capture; prepare bounded decision-capture handoff with explicit unsupported status for missing evidence. Reject duplicate/conflicting identities, unverified files, synthetic/real mixing, inferred labels, ambiguous event identity, post-cutoff decisions, missing rule text, tampered content. No admission to legacy CTF capture/study/Hunter.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete research observations; never execution admission.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r005",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Build offline V2 settlement/economics preparation using the existing project pure validation and source-contract conventions where compatible. Prove mapping from outcome index/position, original rules and named authoritative evidence to final resolution, time, finality and provenance; reject premature, ambiguous, contradictory, wrong-market or nonfinal evidence. Never infer resolution from price, metadata end time, token balance or labels. If documented authoritative V2 semantics or verifiable receipt types are absent, return explicit UNSUPPORTED/UNVERIFIED, not invented data or canonical settlement. Model hypothetical conservative costs using observable book depth, exact units and fee upper bounds with adverse slippage, reject unknown dimensions; no fills, no strategy, no actual P&L. Preserve prospective decision/outcome separation and no hindsight; fixtures demonstrate closed cases, not actual settled evidence.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Build offline V2 settlement/economics preparation using the existing project pure validation and source-contract conventions where compatible. Prove mapping from outcome index/position, original rules and named authoritative evidence to final resolution, time, finality and provenance; reject premature, ambiguous, contradictory, wrong-market or nonfinal evidence. Never infer resolution from price, metadata end time, token balance or labels. If documented authoritative V2 semantics or verifiable receipt types are absent, return explicit UNSUPPORTED/UNVERIFIED, not invented data or canonical settlement. Model hypothetical conservative costs using observable book depth, exact units and fee upper bounds with adverse slippage, reject unknown dimensions; no fills, no strategy, no actual P&L. Preserve prospective decision/outcome separation and no hindsight; fixtures demonstrate closed cases, not actual settled evidence.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete research observations; never execution admission.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r006",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Expose a read-only qualification-preparation export/report that maps evidence and gaps to existing native prospective contract, does not write canonical study journals or trigger Hunter/Hermes. Preserve all current acceptance thresholds, denominators, independence, leakage controls and original schema rejection. At least 200 scored independent groups, 90% scored, Brier no worse than market on same events, 90% depth, all fees/costs known, one-sided 95% lower bound net >=0.01 under adverse slippage; confirm exact units/contract from repo; no automatic qualification, no use of bounded-fee estimates as exact fees or unsupported outcomes. Provide concise executable next-operation plan listing source, exact budget, rights, capture, settlement and qualification prerequisites, without starting it.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Expose a read-only qualification-preparation export/report that maps evidence and gaps to existing native prospective contract, does not write canonical study journals or trigger Hunter/Hermes. Preserve all current acceptance thresholds, denominators, independence, leakage controls and original schema rejection. At least 200 scored independent groups, 90% scored, Brier no worse than market on same events, 90% depth, all fees/costs known, one-sided 95% lower bound net >=0.01 under adverse slippage; confirm exact units/contract from repo; no automatic qualification, no use of bounded-fee estimates as exact fees or unsupported outcomes. Provide concise executable next-operation plan listing source, exact budget, rights, capture, settlement and qualification prerequisites, without starting it.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete research observations; never execution admission.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r007",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Regression test existing A2/A3/A4 archives where privately available and unchanged native consumers; new tooling only reads originals, writes to separate explicit scratch output, verifies deterministic digests and refuses overwrite, unsafe paths, cross-origin or corrupted inputs. No src, legacy trading consumer, dependency, workflow, provider, credential, deployment, capital or authority edits. No raw/identifying data committed or redistributed; no real endpoint calls. All outputs label research-only and verified versus synthetic versus unproven precisely.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Regression test existing A2/A3/A4 archives where privately available and unchanged native consumers; new tooling only reads originals, writes to separate explicit scratch output, verifies deterministic digests and refuses overwrite, unsafe paths, cross-origin or corrupted inputs. No src, legacy trading consumer, dependency, workflow, provider, credential, deployment, capital or authority edits. No raw/identifying data committed or redistributed; no real endpoint calls. All outputs label research-only and verified versus synthetic versus unproven precisely.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful incomplete research observations; never execution admission.",
+        "derivation_rule_id": null
+      }
+    ]
+  },
+  "identity_derivations": {
+    "applicable": false,
+    "reason": "Reuse existing exact native receipt and manifest digest algorithms, no new identity derivation algorithm.",
+    "items": []
+  },
+  "state_transitions": {
+    "applicable": true,
+    "reason": "Native deterministic RUNTIME readiness and owner software authorization precede implementation.",
+    "items": [
+      {
+        "from_state": "LOCAL_DRAFT",
+        "to_state": "DRAFTABILITY_PASS",
+        "condition": "Deterministic native RUNTIME readiness on merged predecessor.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "DRAFTABILITY_PASS",
+        "to_state": "AUTHORIZED",
+        "condition": "Karl submits authorized software WP bootstrap; no actual runtime operation.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "AUTHORIZED",
+        "to_state": "IMPLEMENTED_LOCAL",
+        "condition": "All seven requirements tested; exact scope, legacy behavior and protected compatibility verified.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      }
+    ]
+  },
+  "failure_precedence": {
+    "applicable": true,
+    "reason": "Unchanged native spec guard diagnostic order.",
+    "items": [
+      {
+        "condition_id": "file_unreadable",
+        "category": "FILE_READ_ERROR",
+        "priority": 10
+      },
+      {
+        "condition_id": "json_invalid",
+        "category": "JSON_PARSE_INVALID",
+        "priority": 20
+      },
+      {
+        "condition_id": "schema_unsupported",
+        "category": "SCHEMA_UNSUPPORTED",
+        "priority": 30
+      },
+      {
+        "condition_id": "unknown_field",
+        "category": "UNKNOWN_FIELD",
+        "priority": 40
+      },
+      {
+        "condition_id": "field_missing",
+        "category": "FIELD_MISSING",
+        "priority": 50
+      },
+      {
+        "condition_id": "field_type_invalid",
+        "category": "FIELD_TYPE_INVALID",
+        "priority": 60
+      },
+      {
+        "condition_id": "field_value_invalid",
+        "category": "FIELD_VALUE_INVALID",
+        "priority": 70
+      },
+      {
+        "condition_id": "certificate_hash_mismatch",
+        "category": "CERTIFICATE_HASH_MISMATCH",
+        "priority": 80
+      },
+      {
+        "condition_id": "draftability_incomplete",
+        "category": "DRAFTABILITY_INCOMPLETE",
+        "priority": 90
+      },
+      {
+        "condition_id": "scope_policy_invalid",
+        "category": "SCOPE_POLICY_INVALID",
+        "priority": 100
+      },
+      {
+        "condition_id": "authority_contradiction",
+        "category": "AUTHORITY_CONTRADICTION",
+        "priority": 110
+      },
+      {
+        "condition_id": "semantic_contradiction",
+        "category": "SEMANTIC_CONTRADICTION",
+        "priority": 120
+      },
+      {
+        "condition_id": "identity_derivation_invalid",
+        "category": "IDENTITY_DERIVATION_INVALID",
+        "priority": 130
+      },
+      {
+        "condition_id": "failure_precedence_invalid",
+        "category": "FAILURE_PRECEDENCE_INVALID",
+        "priority": 140
+      },
+      {
+        "condition_id": "example_truth_invalid",
+        "category": "EXAMPLE_TRUTH_INVALID",
+        "priority": 150
+      }
+    ]
+  },
+  "examples": {
+    "applicable": false,
+    "reason": "Native positive and adversarial executable tests rather than illustrative receipts.",
+    "items": []
+  },
+  "evidence_plan": {
+    "applicable": true,
+    "reason": "Named positive/negative nodes plus full native governance validation.",
+    "items": [
+      {
+        "requirement_id": "R001",
+        "source": "pytest",
+        "test": "test_v2_pipeline_stale_partition",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_near_term_market_screener.py::test_v2_pipeline_stale_partition",
+        "expected_result": "Add an opt-in versioned acquisition profile based on priority V2. A strictly schema-, transport-, identity- and bounds-valid book whose only failure is age above the unchanged 30 s threshold receives STALE_AT_RECEIPT; refuse its entire market, skip the remaining position if not requested, proceed only to the next already frozen market. No retries or substitute markets. Empty/one-sided remains observed gap. Future timestamps, invalid shape/identity/transport, redirect, expired grant or bounds violation hard-stop acquisition; failure precedence outranks staleness. Separate intentionally skipped, unrequested and unusable counts. Do not infer timestamp is last change or relax freshness. Preserve A4 profile semantics."
+      },
+      {
+        "requirement_id": "R002",
+        "source": "pytest",
+        "test": "test_v2_pipeline_fee_bounds",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_near_term_market_screener.py::test_v2_pipeline_fee_bounds",
+        "expected_result": "Derive exact Decimal research fee interval for documented five-decimal midpoint from admissible native fee parameters; at 0.29 and rate 0.05 the exact 0.010295 gives [0.01029,0.01030] USDC per hypothetical share. Non-midpoint uses existing rule; missing, expired, inconsistent or unsupported fee inputs remain UNKNOWN. Upper endpoint only for conservative modeled cost; distinguish exact fee, bounded modeled fee and unknown, never promote bounded result to fee-complete or actual charge. Keep shares/notional, depth and delays separate and unknown where appropriate."
+      },
+      {
+        "requirement_id": "R003",
+        "source": "pytest",
+        "test": "test_v2_pipeline_versioned_replay",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_near_term_market_screener.py::test_v2_pipeline_versioned_replay",
+        "expected_result": "Use shared run/verifier decision logic and distinct profile/schema, no legacy verifier promotion. Preserve origins, immutable receipts, raw bytes, ordered requests, frozen prefix, evaluation instant and counters. Reconstruct skip/stop/fee decisions from bytes; reject omitted, extra, reordered, stale-promoted, tampered or mismatched evidence. Existing 3-market/6-book, 20-page, 26-request maximum (stricter where native/fence differs), 240 s, 2 MiB, 15 s request, 7200 s horizon ceilings preserved or tightened. No new endpoints or actual calls."
+      },
+      {
+        "requirement_id": "R004",
+        "source": "pytest",
+        "test": "test_v2_pipeline_cohort_and_capture",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_v2_research_pipeline.py::test_v2_pipeline_cohort_and_capture",
+        "expected_result": "Build an offline research-only CLI using native screener cold verification and exact manifest/receipt binding, not parallel acquisition. Collect immutable candidate cohorts across verified V2 archives: deterministic decision-time order, exact event/market/condition/position/label indices, rule-text digest, cutoff, provenance, attempted/refused/unobserved denominators, one event group per sample, no hindsight and no fabricated capture receipts. Distinguish discovery/decision snapshots from continuous or native capture; prepare bounded decision-capture handoff with explicit unsupported status for missing evidence. Reject duplicate/conflicting identities, unverified files, synthetic/real mixing, inferred labels, ambiguous event identity, post-cutoff decisions, missing rule text, tampered content. No admission to legacy CTF capture/study/Hunter."
+      },
+      {
+        "requirement_id": "R005",
+        "source": "pytest",
+        "test": "test_v2_pipeline_settlement_and_economics",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_v2_research_pipeline.py::test_v2_pipeline_settlement_and_economics",
+        "expected_result": "Build offline V2 settlement/economics preparation using the existing project pure validation and source-contract conventions where compatible. Prove mapping from outcome index/position, original rules and named authoritative evidence to final resolution, time, finality and provenance; reject premature, ambiguous, contradictory, wrong-market or nonfinal evidence. Never infer resolution from price, metadata end time, token balance or labels. If documented authoritative V2 semantics or verifiable receipt types are absent, return explicit UNSUPPORTED/UNVERIFIED, not invented data or canonical settlement. Model hypothetical conservative costs using observable book depth, exact units and fee upper bounds with adverse slippage, reject unknown dimensions; no fills, no strategy, no actual P&L. Preserve prospective decision/outcome separation and no hindsight; fixtures demonstrate closed cases, not actual settled evidence."
+      },
+      {
+        "requirement_id": "R006",
+        "source": "pytest",
+        "test": "test_v2_pipeline_qualification_bridge",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_v2_research_pipeline.py::test_v2_pipeline_qualification_bridge",
+        "expected_result": "Expose a read-only qualification-preparation export/report that maps evidence and gaps to existing native prospective contract, does not write canonical study journals or trigger Hunter/Hermes. Preserve all current acceptance thresholds, denominators, independence, leakage controls and original schema rejection. At least 200 scored independent groups, 90% scored, Brier no worse than market on same events, 90% depth, all fees/costs known, one-sided 95% lower bound net >=0.01 under adverse slippage; confirm exact units/contract from repo; no automatic qualification, no use of bounded-fee estimates as exact fees or unsupported outcomes. Provide concise executable next-operation plan listing source, exact budget, rights, capture, settlement and qualification prerequisites, without starting it."
+      },
+      {
+        "requirement_id": "R007",
+        "source": "pytest",
+        "test": "test_v2_pipeline_boundary_regression",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_v2_research_pipeline.py::test_v2_pipeline_boundary_regression",
+        "expected_result": "Regression test existing A2/A3/A4 archives where privately available and unchanged native consumers; new tooling only reads originals, writes to separate explicit scratch output, verifies deterministic digests and refuses overwrite, unsafe paths, cross-origin or corrupted inputs. No src, legacy trading consumer, dependency, workflow, provider, credential, deployment, capital or authority edits. No raw/identifying data committed or redistributed; no real endpoint calls. All outputs label research-only and verified versus synthetic versus unproven precisely."
+      }
+    ]
+  },
+  "successor_boundary": {
+    "next_wp": "S10-LIVE-CANARY-OPS-01",
+    "next_title": "Post-merge bundled Stage A research evidence operation, conditional on source rights and native owner admission",
+    "separately_gated": true,
+    "feature_validator_moved_to": "S10-CAP-V2-RESEARCH-PIPELINE-01",
+    "forbidden_in_this_wp": [
+      "No actual source requests, grant creation, native capture, provider calls, account, credential, paper/live orders or capital.",
+      "No qualification promotion, legacy consumer admission, source/runtime edits, dependency changes, bypass, raw redistribution or merge."
+    ]
+  }
+}

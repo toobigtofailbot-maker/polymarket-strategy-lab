@@ -1,0 +1,107 @@
+Package Identity:
+  WP ID: S10-CAP-V2-RESEARCH-PIPELINE-01
+  Title: Bundled V2 research pipeline — acquisition quality, cohort, settlement and qualification preparation
+  Repository: toobigtofailbot-maker/polymarket-strategy-lab
+  Base branch: main
+  Suggested branch: codex/s10-cap-v2-research-pipeline-01
+  Package class: RESEARCH_TOOLING_COMPATIBILITY
+  Package size class: M
+  Evidence mode expected: PUBLIC_VERIFIER_PASS (or native valid alternative)
+  Runtime impact: opt-in finite public read-only research profile; no actual operation
+  Product impact: V2 research-only evidence pipeline
+  Network impact: bounded public-read software only; no actual venue requests
+  Credential impact: NONE
+  Dependency impact: NONE
+  Trading impact: zero
+  Governance track expected: RUNTIME
+Recommended Claude/Codex Mode:
+  Model/reasoning: Codex high; Ponytail LITE
+  Reason: bundled research acquisition, evidence and qualification preparation.
+  Escalate to higher reasoning or STOP if: protected boundary, unverifiable identity or scope conflict.
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 3
+workflow_governance: false
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: false
+workflow_files: false
+dependencies: false
+network: true
+credentials: false
+scheduler: false
+hermes_runtime: false
+strategy: false
+paper: false
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+## Objective and ADOPT LOOP
+Side27 accepts A4 as a limited verified-reported discovery milestone, not qualification or source-origin proof. PR300 merged; one consumed A4 run: 100 unique eligible V2 markets, 3 selected, 1 Gamma + 3 book GETs, one fresh two-sided pair, zero fee-complete pairs, third book 53.3 s at receipt (30 s maximum), 3 further books unrequested. No real order, provider, credential or capital effects. Manifest b6eb549b4e2592b60f2d0e9270fdd09ec85f4d6ace01ce9fb393675d8a2b6ce0; terminal 9fe46f0bc86ec66fa69620e1942927d4cb60ac1f34d0380299d79ce61c71ed5a; index e68d3db82fa6681a0e9f7e590fc814986d0a68bf703399d8eb470c40f00ad11f. Side27 independently confirmed PR/main, not private raw archive. KEEP provenance, ceilings, freshness and fail-closed boundaries. ADOPT measured pair and non-Yes/No coverage, not any trade claim. CONNECT acquisition to immutable research cohort/decision evidence and settlement/qualification preparation. ADAPT stale-only handling and exact fee interval. DEFER actual capture/settlement operation, Hermes/Hunter admission, P2, paper and live. REJECT fake evidence, repeated attempts, unsupported fees, timestamp guesses and scope bypass. Stop issuing separate tiny engineering WPs: complete all seven requirements together, independently test units then integrate, fix in-scope defects autonomously in the same branch and return one PR. Unknown source semantics remain closed but do not block completing unrelated software.
+
+## Authority / Non-Authority Posture
+Karl's standing software authorization, activated by submission of this package, covers exact scoped development, in-scope defects, fixture tests, Git/CI, and draft PR. This explicitly approves the new profile's stale-only continuation rule as software, NOT a real operation. No merge (Karl owns merge), no actual venue/provider endpoints, capture/settlement run, study execution, Hermes invocation, credentials, paper/live orders, spending or owner grant generation. Research-only adapter cannot grant native admissions. No source-runtime changes, dependencies, workflow, dashboard, execution, scheduler, secrets, policy weakening or bypass. Read current official source documentation if relevant, but do not call data endpoints to investigate. Owner jurisdiction status/close-only and automated access/private retention ambiguity reported by A4 must be resolved for the exact purpose before another operation; source-specific current public documentation or other valid authorization, not mere HTTP success or owner permission. No email requirement by default, but no bypass; if unresolved use only lawfully held offline evidence or propose a legitimately authorized alternative, retain nothing beyond rights. Keep A4 consumed and originals immutable; no raw redistribution.
+
+## Hard stops and preflight
+Required predecessor PR300 head 6e292345d0a05769462955ca95440c7945557d11, merge/main de29d0c3af91c2514f025a10f262aa7884ddad29. Refresh actual repo, check accepted ancestry and no overlapping work; PR268 untouched. Reuse current repo/session, fresh WP branch/worktree from refreshed main (never modify detached A4 release). Read AGENTS.md, startup, status/truth and governance. Ponytail LITE first, pinned Spec Kit second if installed (no installation), TokenEconomizer and targeted wp-predraft-inspector, wp-minimum-test-plan, wp-one-shot-review, wp-readiness-preflight, prompt-optimizer, pr-evidence-reconcile, verification-before-completion, session-handoff-compact, doc-coauthoring and relevant canonical/economic/runtime checks. Record actually applied/unavailable, no inventory. Place exact pair at docs/wp_specs/S10-CAP-V2-RESEARCH-PIPELINE-01/ and run python -B tools/wp/wp_readiness_gate.py --wp docs/wp_specs/S10-CAP-V2-RESEARCH-PIPELINE-01/wp_prompt.txt --spec docs/wp_specs/S10-CAP-V2-RESEARCH-PIPELINE-01/wp_spec.json --format json. Require native IMPLEMENTATION_READY; if native gate differs, batch nonsemantic corrections in one pass before editing product, rerun native gate including certificate-required branch if applicable; no bypass/self-certification. Stop on protected scope crossing, incompatible contracts, evidence integrity or authorization issue; finish independently authorized work where possible, report residual in one batch.
+
+## Exact scope and design
+Nine paths, all required:
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/status_entries/S10-CAP-V2-RESEARCH-PIPELINE-01.md
+- docs/wp_specs/S10-CAP-V2-RESEARCH-PIPELINE-01/wp_prompt.txt
+- docs/wp_specs/S10-CAP-V2-RESEARCH-PIPELINE-01/wp_spec.json
+- tests/tools/alpha/test_near_term_market_screener.py
+- tests/tools/alpha/test_v2_research_pipeline.py
+- tools/alpha/run_near_term_market_screener.py
+- tools/alpha/run_v2_research_pipeline.py
+
+Inspect existing screener, operational completion, operational research session, prospective study and execution economics pure contracts and relevant tests read-only. Use native digest/receipt validation, no new general framework or parallel scraper. New research-only CLI may choose minimal clean subcommands for prepare/verify/report, document runnable examples; exact profile token chosen consistently, mutually exclusive with prior profiles. Do not alter legacy admission or create new native owner records. Prefer reuse over duplication and a simple bounded data contract over a generalized platform. When an actual V2 settlement/capture/qualification semantic is unsupported, expose the exact missing input via a fail-closed disposition and implement all other useful capability in this WP. Do not claim actual capture, settled outcome or operational integration based on fixtures.
+
+## Requirements and negative test matrix
+R001 — stale_partition: Add an opt-in versioned acquisition profile based on priority V2. A strictly schema-, transport-, identity- and bounds-valid book whose only failure is age above the unchanged 30 s threshold receives STALE_AT_RECEIPT; refuse its entire market, skip the remaining position if not requested, proceed only to the next already frozen market. No retries or substitute markets. Empty/one-sided remains observed gap. Future timestamps, invalid shape/identity/transport, redirect, expired grant or bounds violation hard-stop acquisition; failure precedence outranks staleness. Separate intentionally skipped, unrequested and unusable counts. Do not infer timestamp is last change or relax freshness. Preserve A4 profile semantics.
+
+R002 — fee_bounds: Derive exact Decimal research fee interval for documented five-decimal midpoint from admissible native fee parameters; at 0.29 and rate 0.05 the exact 0.010295 gives [0.01029,0.01030] USDC per hypothetical share. Non-midpoint uses existing rule; missing, expired, inconsistent or unsupported fee inputs remain UNKNOWN. Upper endpoint only for conservative modeled cost; distinguish exact fee, bounded modeled fee and unknown, never promote bounded result to fee-complete or actual charge. Keep shares/notional, depth and delays separate and unknown where appropriate.
+
+R003 — versioned_replay: Use shared run/verifier decision logic and distinct profile/schema, no legacy verifier promotion. Preserve origins, immutable receipts, raw bytes, ordered requests, frozen prefix, evaluation instant and counters. Reconstruct skip/stop/fee decisions from bytes; reject omitted, extra, reordered, stale-promoted, tampered or mismatched evidence. Existing 3-market/6-book, 20-page, 26-request maximum (stricter where native/fence differs), 240 s, 2 MiB, 15 s request, 7200 s horizon ceilings preserved or tightened. No new endpoints or actual calls.
+
+R004 — cohort_and_capture: Build an offline research-only CLI using native screener cold verification and exact manifest/receipt binding, not parallel acquisition. Collect immutable candidate cohorts across verified V2 archives: deterministic decision-time order, exact event/market/condition/position/label indices, rule-text digest, cutoff, provenance, attempted/refused/unobserved denominators, one event group per sample, no hindsight and no fabricated capture receipts. Distinguish discovery/decision snapshots from continuous or native capture; prepare bounded decision-capture handoff with explicit unsupported status for missing evidence. Reject duplicate/conflicting identities, unverified files, synthetic/real mixing, inferred labels, ambiguous event identity, post-cutoff decisions, missing rule text, tampered content. No admission to legacy CTF capture/study/Hunter.
+
+R005 — settlement_and_economics: Build offline V2 settlement/economics preparation using the existing project pure validation and source-contract conventions where compatible. Prove mapping from outcome index/position, original rules and named authoritative evidence to final resolution, time, finality and provenance; reject premature, ambiguous, contradictory, wrong-market or nonfinal evidence. Never infer resolution from price, metadata end time, token balance or labels. If documented authoritative V2 semantics or verifiable receipt types are absent, return explicit UNSUPPORTED/UNVERIFIED, not invented data or canonical settlement. Model hypothetical conservative costs using observable book depth, exact units and fee upper bounds with adverse slippage, reject unknown dimensions; no fills, no strategy, no actual P&L. Preserve prospective decision/outcome separation and no hindsight; fixtures demonstrate closed cases, not actual settled evidence.
+
+R006 — qualification_bridge: Expose a read-only qualification-preparation export/report that maps evidence and gaps to existing native prospective contract, does not write canonical study journals or trigger Hunter/Hermes. Preserve all current acceptance thresholds, denominators, independence, leakage controls and original schema rejection. At least 200 scored independent groups, 90% scored, Brier no worse than market on same events, 90% depth, all fees/costs known, one-sided 95% lower bound net >=0.01 under adverse slippage; confirm exact units/contract from repo; no automatic qualification, no use of bounded-fee estimates as exact fees or unsupported outcomes. Provide concise executable next-operation plan listing source, exact budget, rights, capture, settlement and qualification prerequisites, without starting it.
+
+R007 — boundary_regression: Regression test existing A2/A3/A4 archives where privately available and unchanged native consumers; new tooling only reads originals, writes to separate explicit scratch output, verifies deterministic digests and refuses overwrite, unsafe paths, cross-origin or corrupted inputs. No src, legacy trading consumer, dependency, workflow, provider, credential, deployment, capital or authority edits. No raw/identifying data committed or redistributed; no real endpoint calls. All outputs label research-only and verified versus synthetic versus unproven precisely.
+
+
+## Evidence plan
+R001: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_near_term_market_screener.py::test_v2_pipeline_stale_partition
+R002: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_near_term_market_screener.py::test_v2_pipeline_fee_bounds
+R003: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_near_term_market_screener.py::test_v2_pipeline_versioned_replay
+R004: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_v2_research_pipeline.py::test_v2_pipeline_cohort_and_capture
+R005: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_v2_research_pipeline.py::test_v2_pipeline_settlement_and_economics
+R006: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_v2_research_pipeline.py::test_v2_pipeline_qualification_bridge
+R007: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_v2_research_pipeline.py::test_v2_pipeline_boundary_regression
+
+Each named test must include meaningful positive and negative assertions; add parametrized cases as needed. Test legacy profiles, existing consumer refusal and impacted predecessor tests. Replay original A4 privately offline from the accepted release and candidate legacy mode if available; compare digest and counters. Derive stale/fee counterfactual from actual existing bytes only, clearly mark three unknown books as unobserved; never mutate old archive or invent missing data. A2/A3 likewise if available; unavailable report limitation, faithful synthetic fixture otherwise. Run full standard validation once on stable head, native readiness --check-diff on actual base/head, exact scope, lint/security, required hosted CI and evidence verifier same head. No ready on unresolved required test, safety or evidence defect. Do not repeat complete suites unnecessarily.
+
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|research_v2_pipeline|stale_partition|bounded_research_profile|REQUIRE|verified_or_refused|requirements.r001|R001
+NR002|research_v2_pipeline|fee_bounds|bounded_research_profile|REQUIRE|verified_or_refused|requirements.r002|R002
+NR003|research_v2_pipeline|versioned_replay|bounded_research_profile|REQUIRE|verified_or_refused|requirements.r003|R003
+NR004|research_v2_pipeline|cohort_and_capture|bounded_research_profile|REQUIRE|verified_or_refused|requirements.r004|R004
+NR005|research_v2_pipeline|settlement_and_economics|bounded_research_profile|REQUIRE|verified_or_refused|requirements.r005|R005
+NR006|research_v2_pipeline|qualification_bridge|bounded_research_profile|REQUIRE|verified_or_refused|requirements.r006|R006
+NR007|research_v2_pipeline|boundary_regression|bounded_research_profile|REQUIRE|verified_or_refused|requirements.r007|R007
+END_NORMATIVE_RULE_MATRIX_V1
+
+## Successor boundary
+After Karl merges, prefer one bounded Stage A operation package covering admissible acquisition, decision capture and settlement follow-through where the implemented contracts and venue rights support them, not repeated three-book smoke runs by default. Derive realistic independent-event throughput and request/time budgets from measured behavior, with finite limits, freshness and no paid source. Native release, host, source eligibility, retention, owner operation record, fate of consumed A4 grant, egress, kill/expiry and custody must pass before any requests. Do not issue grant or execute in this WP. If real settlement/capture contracts remain unsupported, identify exact residual and authorized alternate data route. No qualification look/claim, P2, paper or live until native prospective evidence and authority pass; software tests are not economic proof.
+
+## Report-back
+One compact ZIP: 00_REPORT_BACK.md (verdict, PR/base/head, R001–R007, ADOPT delta, measured replay aggregates, readiness gaps, next operation plan and actual effects/skills); compact validation JSON (native gate, exact scope, tests, CI, evidence verification and hashes); MANIFEST.sha256. Include amended pair only if changed, otherwise hashes. No raw market data, full repo, logs, nested ZIP, screenshots or secrets. One draft PR; mark merge-ready only after all native checks; Karl merges. Do not stop to request approval for ordinary exact-scope implementation choices or bug fixes.
