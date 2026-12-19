@@ -2522,3 +2522,17 @@ replay unchanged. Focused tests: `tests/tools/alpha/test_near_term_market_screen
 Frozen pair: `docs/wp_specs/S10-CAP-V2-RESEARCH-01/`. Stable evidence:
 `docs/status_entries/S10-CAP-V2-RESEARCH-01.md`. Stage A3, genuine V2 book acceptance,
 capture, settlement and qualification remain separately gated. LIVE DISABLED.
+
+## S10-CAP-V2-PRIORITY-01
+
+Exact seven-path RUNTIME/Risk 3 research-only software package on PR #299 merge
+`45134865d0dcdc6027e8e82a427c71959efead3a`. The opt-in `--research-v2-priority` profile in
+`tools/alpha/run_near_term_market_screener.py` freezes at most three markets from the first
+eligible Gamma page prefix and requests both position books at once. One shared decision
+drives run and cold replay. Schema `near-term-v2-priority-research@1.0.0` and status
+`V2_PRIORITY_RESEARCH_VERIFIED` are refused by existing cohort and structural consumers.
+Both earlier profiles stay byte-identical. Focused tests:
+`tests/tools/alpha/test_near_term_market_screener.py`. Frozen pair:
+`docs/wp_specs/S10-CAP-V2-PRIORITY-01/`. Stable evidence:
+`docs/status_entries/S10-CAP-V2-PRIORITY-01.md`. Stage A4, real V2 books, capture, settlement
+and qualification remain separately gated. LIVE DISABLED.
