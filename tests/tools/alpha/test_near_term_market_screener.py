@@ -2192,8 +2192,7 @@ def test_v2_priority_no_consumer_promotion(tmp_path, monkeypatch, capsys):
                             (['--research-v2-priority'], (False, True))]:
         N.main(['run', *scratch, *flags])
         assert json.loads(capsys.readouterr().out)['flags'] == \
-            {'horizon_days': None, 'research_v2': expected[0], 'research_v2_priority': expected[1],
-             'research_v2_pipeline': False}
+            {'research_v2': expected[0], 'research_v2_priority': expected[1], 'research_v2_pipeline': False}
     for command in (['run', *scratch, '--research-v2', '--research-v2-priority'],
                     ['verify', *scratch, '--research-v2-priority']):
         assert N.main(command) == 1 and 'flags' not in json.loads(capsys.readouterr().out)

@@ -1325,8 +1325,9 @@ def main(argv=None):
         args=parser.parse_args(argv)
         require(args.command=='run' or not (args.horizon_days is not None or args.research_v2
                 or args.research_v2_priority or args.research_v2_pipeline))
-        result=(run(args.scratch_dir,horizon_days=args.horizon_days,research_v2=args.research_v2,
-                    research_v2_priority=args.research_v2_priority,research_v2_pipeline=args.research_v2_pipeline)
+        horizon={} if args.horizon_days is None else dict(horizon_days=args.horizon_days)
+        result=(run(args.scratch_dir,research_v2=args.research_v2,research_v2_priority=args.research_v2_priority,
+                    research_v2_pipeline=args.research_v2_pipeline,**horizon)
                 if args.command=='run' else verify(args.scratch_dir))
     except Exception:
         result=terminal()
