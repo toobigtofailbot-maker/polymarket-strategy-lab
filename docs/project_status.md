@@ -2435,3 +2435,10 @@ Predecessor PR265 is merged at 7b8d2c895122682bcba915325dd3dd9dafdaa770 (head f7
   order or capital activity. LIVE DISABLED. TE stays disabled. Full system state: `INTEGRATION_INCOMPLETE`.
 - **References.** docs/integrated_research_qualification_contract.md section 10;
   docs/status_entries/S10-CAP-OPERATIONAL-SCALING-01.md. Side27 reviews independently; Karl alone merges.
+
+## S10-CAP-V2-RESEARCH-01 — isolated V2 near-term research discovery
+
+- **Base and authority.** PR #297 merged at 7887e4d744345e87ff661567d63f16b2d5f58fac. Karl authorized the exact seven-path M/RUNTIME/Risk 3 software package. Stage A2 recorded 2,000 V2 markets, all refused by the legacy CTF profile, and no books.
+- **Software.** Explicit `run --research-v2` uses documented position IDs and binary outcome orientation. It validates L2 and dated market fee evidence in a separate schema, stops acquisition after an invalid response, and cold-verifies as `V2_RESEARCH_VERIFIED`. Legacy default and replay remain unchanged. Existing CTF cohort and structural consumers refuse this new status.
+- **Evidence and limits.** Controlled fixtures only for V2 books; the original A2 archive was cold-replayed locally on its producing release. Current V2 capture, settlement, real book economics, prospective qualification and provider operation remain separately gated. See `docs/status_entries/S10-CAP-V2-RESEARCH-01.md`.
+- **Authority.** No new venue/provider/customer network effects, orders, live/paper or capital. Workflow network and public documentation lookup only. LIVE DISABLED, `PRODUCTION_METHODS` empty. Stage A3 needs new bounded approval after merge and independent review. Karl alone merges.
