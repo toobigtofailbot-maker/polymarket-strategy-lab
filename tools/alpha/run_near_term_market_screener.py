@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from datetime import datetime, timezone
-from decimal import Decimal, localcontext, ROUND_HALF_UP
+from decimal import Decimal, localcontext, ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP
 import hashlib
 import json
 import os
@@ -51,6 +51,13 @@ V2_VERIFIED = 'V2_RESEARCH_VERIFIED'
 V2_PRIORITY_SCHEMA = 'near-term-v2-priority-research@1.0.0'
 V2_PRIORITY_CONFIG = dict(V2_CONFIG, schema_version=V2_PRIORITY_SCHEMA, market_cap=3, book_cap=6)
 V2_PRIORITY_VERIFIED = 'V2_PRIORITY_RESEARCH_VERIFIED'
+# Pipeline profile: the priority plan, but one well-formed old book refuses its market, not the run.
+V2_PIPELINE_SCHEMA = 'near-term-v2-pipeline-research@1.0.0'
+V2_PIPELINE_CONFIG = dict(V2_PRIORITY_CONFIG, schema_version=V2_PIPELINE_SCHEMA, request_cap=26)
+V2_PIPELINE_VERIFIED = 'V2_PIPELINE_RESEARCH_VERIFIED'
+STALE = 'STALE_AT_RECEIPT'
+SKIPPED = 'SKIPPED_AFTER_STALE'
+FEE_QUANTUM = D('0.00001')
 READ_DEADLINE = 'READ_DEADLINE_EXCEEDED'
 V2_GAPS = ('V2_CAPTURE_UNVERIFIED', 'SETTLEMENT_UNVERIFIED', 'EXECUTION_UNSUPPORTED')
 TIME_STATES = ('MISSING', 'MALFORMED', 'DATE_ONLY', 'TIMEZONE_MISSING', 'EXPIRED',
@@ -113,6 +120,8 @@ def mode(config):
         return V2_SCHEMA,False,None
     if config==V2_PRIORITY_CONFIG:
         return V2_PRIORITY_SCHEMA,False,None
+    if config==V2_PIPELINE_CONFIG:
+        return V2_PIPELINE_SCHEMA,False,None
     require(type(config) is dict and type(config.get('window_s')) is int)
     days=config['window_s']//86400
     require(config==strat_config(days))
@@ -574,8 +583,9 @@ def catalog(receipts, body, as_of, *, all_horizons=False, days=None, research_v2
         invalid=sum(r['body_state'] in ('INVALID','OVERSIZE') for r in pages),raw_rows=raw_rows,
         unique_ids=sum(type(k) is str for k in seen),identical_duplicates=duplicates,
         conflicting_ids=len(conflicts),stop_reason=stop,external_universe_completeness='UNPROVEN')
-    lane_rows=None if days is None else [record('lane',**lane_state[t]) for t,_ in LANES]
-    return entries,selected,coverage,lane_rows
+    if days is not None:
+        coverage['lanes']=[record('lane',**lane_state[t]) for t,_ in LANES]  # analyze moves these to the manifest
+    return entries,selected,coverage
 
 
 def decimal(value, *, positive=False):
@@ -687,7 +697,7 @@ def counts(rows,key,states):
     return {state:observed[state] for state in states}
 
 
-def v2_book_facts(item, position, receipt, body):
+def v2_book_facts(item, position, receipt, body, *, any_age=False):
     """Only the public book shape is shared with the legacy normalizer."""
     market, _, positions, *_ = item
     require(position in positions and receipt['url'] == venue.clob_book_url(position))
@@ -701,12 +711,13 @@ def v2_book_facts(item, position, receipt, body):
     # Gamma minimum is USDC notional; the book minimum is shares. Never equate them.
     decimal(market['orderMinSize'], positive=True)
     decimal(facts['book_min_order_size_raw'], positive=True)
-    require(0 <= timestamp(receipt['received_utc']) - facts['book_timestamp_ns'] <= 30*NS)
+    age = timestamp(receipt['received_utc']) - facts['book_timestamp_ns']
+    require(0 <= age and (any_age or age <= 30*NS))
     return facts
 
 
-def v2_fee(market, ask, acquired, evaluated):
-    """Dated official Gamma feeSchedule + taker fee formula, per one hypothetical share."""
+def v2_fee_exact(market, ask, acquired, evaluated):
+    """(rate, unrounded fee per one hypothetical share) from admissible dated inputs, or None."""
     if not V2_FEE_FROM <= acquired <= evaluated < V2_FEE_EXPIRY:
         return None
     try:
@@ -730,17 +741,36 @@ def v2_fee(market, ask, acquired, evaluated):
                 require(rate == D(rates[key]))
             else:
                 require(key in ('crypto', 'politics') and rate in (D('.01'), D('.05')))
-        # Official docs specify five decimal places but not a midpoint rule.
-        # Keep sub-quantum and exact midpoint cases unknown instead of assuming a charge.
         exact = rate * ask * (1 - ask)
-        quantum = D('0.00001')
-        require(exact == 0 or exact >= quantum and exact % quantum != quantum / 2)
-        return str(rate), str(exact.quantize(quantum, rounding=ROUND_HALF_UP))
+        require(exact == 0 or exact >= FEE_QUANTUM)  # sub-quantum stays unknown
+        return rate, exact
     except (ValueError, TypeError, KeyError, ArithmeticError, venue._Invalid):
         return None
 
 
-def v2_economics(item, position, outcome, receipt, body, evaluated, started, gamma_received):
+def v2_fee(market, ask, acquired, evaluated):
+    """Dated official Gamma feeSchedule + taker fee formula, per one hypothetical share."""
+    found = v2_fee_exact(market, ask, acquired, evaluated)
+    # Official docs specify five decimal places but not a midpoint rule; never assume a charge.
+    if found is None or found[1] % FEE_QUANTUM == FEE_QUANTUM / 2:
+        return None
+    return str(found[0]), str(found[1].quantize(FEE_QUANTUM, rounding=ROUND_HALF_UP))
+
+
+def v2_fee_bounds(market, ask, acquired, evaluated):
+    """(state, rate, lower, upper) in USDC per hypothetical share; the upper end is for cost models only."""
+    exact = v2_fee(market, ask, acquired, evaluated)
+    if exact is not None:
+        return 'EXACT_MODELED', exact[0], exact[1], exact[1]
+    found = v2_fee_exact(market, ask, acquired, evaluated)
+    if found is None:
+        return 'UNKNOWN', None, None, None
+    # Only a midpoint is left: the undocumented rule picks one of these two neighbours.
+    return ('BOUNDED_MIDPOINT', str(found[0]), str(found[1].quantize(FEE_QUANTUM, rounding=ROUND_FLOOR)),
+            str(found[1].quantize(FEE_QUANTUM, rounding=ROUND_CEILING)))
+
+
+def v2_economics(item, position, outcome, receipt, body, evaluated, started, gamma_received, *, pipeline=False):
     market, mrow, *_ = item
     outcomes = market['outcomes']
     if type(outcomes) is str:
@@ -754,14 +784,21 @@ def v2_economics(item, position, outcome, receipt, body, evaluated, started, gam
         gamma_min_notional_usdc=None, book_min_shares=None, tick_size=None, book_timestamp_ns=None,
         age_ns_at_evaluation=None, fee_method='UNKNOWN', fee_rate=None, taker_fee_per_share_usdc=None,
         fee_policy_expiry_utc=utc(V2_FEE_EXPIRY), derived_gamma_sha256=digest(canonical(market)))
+    if pipeline:
+        row.update(fee_state='UNKNOWN', fee_lower_usdc_per_share=None, fee_upper_usdc_per_share=None)
     dimensions = row['dimension_codes']
     if receipt is None or receipt['body_state'] != 'AVAILABLE':
         if receipt is not None:
             row['first_reason'] = 'BOOK_UNAVAILABLE'
         return row
-    stop = v2_receipt_stop(receipt, body, started, item, position)
+    stop = (v2_pipeline_receipt if pipeline else v2_receipt_stop)(receipt, body, started, item, position)
     if stop is not None:
         row['first_reason'] = stop
+        if stop == STALE:
+            # The age is evidence; prices of a refused book are not shown as observations.
+            stale_ns = v2_book_facts(item, position, receipt, body, any_age=True)['book_timestamp_ns']
+            row.update(book_timestamp_ns=stale_ns, age_ns_at_evaluation=evaluated-stale_ns)
+            dimensions.update(identity='PASS', status='PASS', tick='PASS', freshness='FAIL')
         return row
     try:
         facts = v2_book_facts(item, position, receipt, body)
@@ -783,6 +820,11 @@ def v2_economics(item, position, outcome, receipt, body, evaluated, started, gam
             if fee is not None:
                 row.update(fee_method='V2_MARKET_SCHEDULE', fee_rate=fee[0], taker_fee_per_share_usdc=fee[1])
                 dimensions['fee'] = 'PASS'
+            if pipeline:
+                state, rate, low, high = v2_fee_bounds(market, D(row['best_ask']), timestamp(gamma_received), evaluated)
+                row.update(fee_state=state, fee_lower_usdc_per_share=low, fee_upper_usdc_per_share=high)
+                if state == 'BOUNDED_MIDPOINT':  # the fee dimension stays UNKNOWN: a bound is not a fee
+                    row.update(fee_method='V2_MIDPOINT_BOUND', fee_rate=rate)
         if bids and asks:
             row['spread'] = str(D(row['best_ask']) - D(row['best_bid']))
             dimensions['depth'] = 'PASS'
@@ -808,6 +850,42 @@ def v2_receipt_stop(receipt, body, started, item=None, position=None):
         except (ValueError, TypeError, KeyError, ArithmeticError, venue._Invalid):
             return 'V2_BOOK_INVALID'
     return None
+
+
+def v2_pipeline_receipt(receipt, body, started, item, position):
+    """Every hard stop first; STALE only when age is the sole failing rule of a book."""
+    stop = v2_receipt_stop(receipt, body, started, item, position)
+    if stop == 'V2_BOOK_INVALID':
+        try:
+            v2_book_facts(item, position, receipt, body, any_age=True)
+            return STALE
+        except (ValueError, TypeError, KeyError, ArithmeticError, venue._Invalid):
+            pass
+    return stop
+
+
+def v2_pipeline_books(selected, books, body, started):
+    """The one book decision shared by run and replay, re-derived from the receipts so far.
+
+    Returns (next (item, position) or None, hard stop or None, {position: receipt}, skipped positions)."""
+    waiting, bound, skipped = iter(books), {}, []
+    for item in selected:
+        positions = sorted(item[2], key=int)
+        for index, position in enumerate(positions, 1):
+            receipt = next(waiting, None)
+            if receipt is None:
+                return (item, position), None, bound, skipped
+            require(receipt['url'] == venue.clob_book_url(position))
+            bound[position] = receipt
+            stop = v2_pipeline_receipt(receipt, body, started, item, position)
+            if stop == STALE:
+                skipped += positions[index:]
+                break
+            if stop is not None:
+                require(next(waiting, None) is None)
+                return None, stop, bound, skipped
+    require(next(waiting, None) is None)
+    return None, None, bound, skipped
 
 
 def v2_priority_step(pages, page_hashes, body, started):
@@ -844,30 +922,52 @@ def v2_pair_counts(tokens):
         not_acquired_books=sum(t['source_request_index'] is None for t in tokens))
 
 
+def v2_pipeline_counts(tokens, skipped):
+    """The priority counts, with every planned book in exactly one of six disjoint groups."""
+    reasons = Counter(t['first_reason'] for t in tokens)
+    counts_ = v2_pair_counts(tokens)
+    old = reasons[STALE], reasons['BOOK_STALE_AT_EVALUATION']
+    pairs = list(zip(tokens[::2], tokens[1::2]))
+    known = [p for p in pairs if all(t['dimension_codes']['depth'] == 'PASS' and t['fee_state'] != 'UNKNOWN' for t in p)]
+    counts_.update(stale_at_receipt_books=old[0], stale_at_evaluation_books=old[1],
+        unusable_books=counts_['unusable_books']-sum(old), skipped_after_stale_books=len(skipped),
+        unrequested_books=counts_['not_acquired_books']-len(skipped),
+        stale_refused_markets=sum(any(t['first_reason'] == STALE for t in p) for p in pairs),
+        fee_bounded_pairs=sum(any(t['fee_state'] == 'BOUNDED_MIDPOINT' for t in p) for p in known))
+    return counts_
+
+
 def analyze(root,started,receipts,evaluated,finished_monotonic_ns=None):
     config=read_record(root/'config.json')
     schema,all_horizons,days=mode(config)
-    priority = schema == V2_PRIORITY_SCHEMA
+    pipeline = schema == V2_PIPELINE_SCHEMA
+    priority = pipeline or schema == V2_PRIORITY_SCHEMA
     research_v2 = priority or schema == V2_SCHEMA
     body=lambda name:read_bytes(root/'op-000001'/name,CONFIG['max_body_bytes'])
-    entries,selected,coverage,lane_rows=catalog(receipts,body,started['as_of_ns'],
+    entries,selected,coverage=catalog(receipts,body,started['as_of_ns'],
         all_horizons=all_horizons,days=days,research_v2=research_v2,priority=priority)
+    lane_rows=coverage.pop('lanes',None)
     rows=[item[1] for item in entries]
     books=[r for r in receipts if r['endpoint_kind']=='BOOK']
     expected_pairs=[(item,t) for item in selected for t in sorted(item[2],key=int)]
     expected=[venue.clob_book_url(t) for item,t in expected_pairs]
-    require([r['url'] for r in books]==expected[:len(books)])
+    if pipeline:
+        upcoming, book_stop, bound, skipped = v2_pipeline_books(selected, books, body, started)
+    else:
+        require([r['url'] for r in books]==expected[:len(books)])
     tokens=[]
     ordinal=0
     for item in selected:
         original=item[2]
         for token in sorted(original,key=int):
-            receipt=books[ordinal] if ordinal<len(books) else None
+            receipt=bound.get(token) if pipeline else books[ordinal] if ordinal<len(books) else None
             ordinal+=1
             if research_v2:
                 source = receipts[item[1]['source_request_index']-1]
                 tokens.append(v2_economics(item,token,original.index(token),receipt,body,evaluated,
-                                           started,source['received_utc']))
+                                           started,source['received_utc'],pipeline=pipeline))
+                if pipeline and token in skipped:
+                    tokens[-1]['first_reason'] = SKIPPED
             else:
                 tokens.append(economics(item,token,original.index(token),receipt,body,evaluated))
     if research_v2:
@@ -883,6 +983,8 @@ def analyze(root,started,receipts,evaluated,finished_monotonic_ns=None):
                 stopped, paged, _ = v2_priority_step(pages, page_hashes, body, started)
             elif receipt['endpoint_kind'] == 'BOOK':
                 require(not priority or paged)
+                if pipeline:
+                    continue  # order, skips and the stop were re-derived above
                 item, position = expected_pairs[book_index]
                 book_index += 1
                 stopped = v2_receipt_stop(receipt, body, started, item, position)
@@ -894,12 +996,14 @@ def analyze(root,started,receipts,evaluated,finished_monotonic_ns=None):
                     if len(page)==100 and fingerprint in page_hashes:
                         stopped = 'SORT_OR_PAGINATION_UNVERIFIED'
                     page_hashes.add(fingerprint)
+        if pipeline and stopped is None:
+            stopped = book_stop
         expired = finished_monotonic_ns-started['started_monotonic_ns'] >= 240*NS
         if stopped is None and expired:
             stopped = 'ACQUISITION_EXPIRED'
         if stopped is None:
             require((paged if priority else coverage['stop_reason'] in ('PAGE_BOUND_REACHED','COVERAGE_TRUNCATED'))
-                    and len(books) == len(expected))
+                    and (upcoming is None if pipeline else len(books) == len(expected)))
     categories={}
     for market,row,ts,end,label,malformed in entries:
         c=categories.setdefault(row['category_key'],record('category',category_key=row['category_key'],
@@ -913,7 +1017,8 @@ def analyze(root,started,receipts,evaluated,finished_monotonic_ns=None):
         selection_counts=counts(rows,'selection_state',((V2_SELECTED,V2_UNACQUIRED,'INELIGIBLE')
                                  if research_v2 else ('SELECTED','NOT_ACQUIRED','INELIGIBLE'))),
         filter_counts=counts(rows,'filter_state',('MATCH','FILTER_MISMATCH','UNKNOWN')),
-        fee_method_counts=counts(tokens,'fee_method',(('V2_MARKET_SCHEDULE','UNKNOWN') if research_v2 else
+        fee_method_counts=counts(tokens,'fee_method',(('V2_MARKET_SCHEDULE','V2_MIDPOINT_BOUND','UNKNOWN') if pipeline else
+            ('V2_MARKET_SCHEDULE','UNKNOWN') if research_v2 else
             ('TOP_LEVEL_CATEGORY','DOCUMENTED_WORST_CASE_CATEGORY_UNKNOWN','UNKNOWN'))),
         book_counts=dict(AVAILABLE=sum(r['body_state']=='AVAILABLE' for r in books),
             FRESH=sum(t['dimension_codes']['freshness']=='PASS' for t in tokens),
@@ -928,7 +1033,7 @@ def analyze(root,started,receipts,evaluated,finished_monotonic_ns=None):
         or any(r['selection_state']=='NOT_ACQUIRED' or r['time_state'] in TIME_STATES[:4]
                or r['status_state']=='UNKNOWN' or r['protocol_state']=='UNKNOWN' for r in rows)
         or any(r['time_state']=='IN_WINDOW' and r['selection_state']=='INELIGIBLE' for r in rows))
-    summary=record('summary',assessment='V2_PRIORITY_RESEARCH_ONLY' if priority else 'V2_RESEARCH_ONLY' if research_v2 else
+    summary=record('summary',assessment='V2_PIPELINE_RESEARCH_ONLY' if pipeline else 'V2_PRIORITY_RESEARCH_ONLY' if priority else 'V2_RESEARCH_ONLY' if research_v2 else
         'EVIDENCE_INCOMPLETE' if incomplete else 'MECHANICS_OBSERVATIONS_COMPLETE_FOR_CAPTURE',
         category_count=len(categories),market_count=len(rows),in_window_count=sum(r['time_state']=='IN_WINDOW' for r in rows),
         selected_market_count=len(selected),unacquired_market_count=sum(
@@ -949,7 +1054,7 @@ def analyze(root,started,receipts,evaluated,finished_monotonic_ns=None):
         manifest.update(research_gaps=list(V2_GAPS), acquisition_stop_reason=stopped or 'BOUNDED_COMPLETE',
                         finished_monotonic_ns=finished_monotonic_ns)
     if priority:
-        manifest['pair_counts'] = v2_pair_counts(tokens)
+        manifest['pair_counts'] = v2_pipeline_counts(tokens, skipped) if pipeline else v2_pair_counts(tokens)
     return manifest
 
 
@@ -964,22 +1069,25 @@ def terminal(status='BLOCKED',manifest_sha256=None,summary=None,schema=SCHEMA):
 
 
 def run(scratch_dir, *, transport=None, clock_ns=time.time_ns, monotonic=time.monotonic,
-        all_horizons=False, horizon_days=None, research_v2=False, research_v2_priority=False):
+        all_horizons=False, horizon_days=None, research_v2=False, research_v2_priority=False,
+        research_v2_pipeline=False):
     root=None
     owned=False
-    schema=V2_PRIORITY_SCHEMA if research_v2_priority is True else V2_SCHEMA if research_v2 is True else SCHEMA
+    schema=(V2_PIPELINE_SCHEMA if research_v2_pipeline is True else V2_PRIORITY_SCHEMA if research_v2_priority is True
+            else V2_SCHEMA if research_v2 is True else SCHEMA)
     try:
         if horizon_days is not None:
-            require(all_horizons is False and research_v2 is False and research_v2_priority is False)
+            require(all(flag is False for flag in (all_horizons,research_v2,research_v2_priority,research_v2_pipeline)))
             config=strat_config(horizon_days);schema=STRAT_SCHEMA
         root=safe(scratch_dir)
         if not root.exists(): root.mkdir(mode=0o700)
         require(root.is_dir() and not any(root.iterdir()))
-        profiles = (all_horizons, research_v2, research_v2_priority)
+        profiles = (all_horizons, research_v2, research_v2_priority, research_v2_pipeline)
         require(all(type(flag) is bool for flag in profiles) and sum(profiles) <= 1)
-        priority = research_v2_priority
+        pipeline = research_v2_pipeline
+        priority = pipeline or research_v2_priority
         if horizon_days is None:
-            config = V2_PRIORITY_CONFIG if priority else V2_CONFIG if research_v2 else dict(CONFIG,window_s=0) if all_horizons else CONFIG
+            config = V2_PIPELINE_CONFIG if pipeline else V2_PRIORITY_CONFIG if priority else V2_CONFIG if research_v2 else dict(CONFIG,window_s=0) if all_horizons else CONFIG
             schema = config['schema_version']
         write(root/'config.json',config)
         op=root/'op-000001';op.mkdir(mode=0o700)
@@ -992,7 +1100,7 @@ def run(scratch_dir, *, transport=None, clock_ns=time.time_ns, monotonic=time.mo
         receipts=[]
 
         def collect(kind,url):
-            require(len(receipts)<64 and monotonic()<deadline)
+            require(len(receipts)<config['request_cap'] and monotonic()<deadline)
             checked_url(url,as_of)
             i=len(receipts)+1
             start=utc(clock_ns()//1000*1000);sm=int(monotonic()*NS)
@@ -1063,9 +1171,13 @@ def run(scratch_dir, *, transport=None, clock_ns=time.time_ns, monotonic=time.mo
             if len(page)<100 or page_hash in page_hashes:break
             page_hashes.add(page_hash)
         if not priority:
-            _,selected,_,_=catalog(receipts,body,as_of,all_horizons=all_horizons,days=horizon_days,
-                                   research_v2=research_v2)
-        for item in selected:
+            _,selected,_=catalog(receipts,body,as_of,all_horizons=all_horizons,days=horizon_days,research_v2=research_v2)
+        pages=len(receipts)
+        while pipeline and not halted and monotonic()<deadline:
+            upcoming,_,_,_=v2_pipeline_books(selected,receipts[pages:],body,started)
+            if upcoming is None:break
+            collect('BOOK',venue.clob_book_url(upcoming[1]))
+        for item in () if pipeline else selected:
             if halted or len(receipts)+2>64:break
             for token in sorted(item[2],key=int):
                 if monotonic()>=deadline:break
@@ -1104,8 +1216,10 @@ def verify(scratch_dir):
     try:
         root=safe(scratch_dir);op=root/'op-000001'
         require({p.name for p in root.iterdir()}=={'config.json','op-000001','index-op-000001.json'})
-        schema,all_horizons,days=mode(read_record(root/'config.json'))
-        priority = schema == V2_PRIORITY_SCHEMA
+        config=read_record(root/'config.json')
+        schema,all_horizons,days=mode(config)
+        pipeline = schema == V2_PIPELINE_SCHEMA
+        priority = pipeline or schema == V2_PRIORITY_SCHEMA
         research_v2 = priority or schema == V2_SCHEMA
         if research_v2:
             result['schema_version'] = schema
@@ -1120,7 +1234,7 @@ def verify(scratch_dir):
         body=lambda n:read_bytes(op/n,CONFIG['max_body_bytes'])
         discovery_stopped=False;page_hashes=set()
         previous_received=started['started_monotonic_ns']
-        paths=sorted(op.glob('receipt-*.json'));require(len(paths)<=64)
+        paths=sorted(op.glob('receipt-*.json'));require(len(paths)<=config['request_cap'])
         for i,path in enumerate(paths,1):
             require(path.name==f'receipt-{i:02d}.json')
             receipt=read_record(path);require(set(receipt)==set(FIELDS['receipt']))
@@ -1186,7 +1300,7 @@ def verify(scratch_dir):
         sha=digest(read_bytes(op/'manifest.json'))
         require(read_record(op/'terminal.json')==terminal('COMPLETED',sha,derived['summary'],schema=schema))
         require(read_record(root/'index-op-000001.json')==record('index',operation='op-000001',terminal_sha256=digest(read_bytes(op/'terminal.json'))))
-        result.update(status=V2_PRIORITY_VERIFIED if priority else V2_VERIFIED if research_v2 else 'VERIFIED',
+        result.update(status=V2_PIPELINE_VERIFIED if pipeline else V2_PRIORITY_VERIFIED if priority else V2_VERIFIED if research_v2 else 'VERIFIED',
                       error_codes=[],manifest_sha256=sha,verified_operation_count=1)
     except Exception:
         pass
@@ -1207,15 +1321,17 @@ def main(argv=None):
         profile.add_argument('--horizon-days',type=int)
         profile.add_argument('--research-v2',action='store_true')
         profile.add_argument('--research-v2-priority',action='store_true')
+        profile.add_argument('--research-v2-pipeline',action='store_true')
         args=parser.parse_args(argv)
-        require(args.command=='run' or not (args.horizon_days is not None or args.research_v2 or args.research_v2_priority))
+        require(args.command=='run' or not (args.horizon_days is not None or args.research_v2
+                or args.research_v2_priority or args.research_v2_pipeline))
         result=(run(args.scratch_dir,horizon_days=args.horizon_days,research_v2=args.research_v2,
-                    research_v2_priority=args.research_v2_priority)
+                    research_v2_priority=args.research_v2_priority,research_v2_pipeline=args.research_v2_pipeline)
                 if args.command=='run' else verify(args.scratch_dir))
     except Exception:
         result=terminal()
     print(canonical(result).decode('utf-8'))
-    return 0 if result['status'] in ('COMPLETED','VERIFIED',V2_VERIFIED,V2_PRIORITY_VERIFIED) else 1
+    return 0 if result['status'] in ('COMPLETED','VERIFIED',V2_VERIFIED,V2_PRIORITY_VERIFIED,V2_PIPELINE_VERIFIED) else 1
 
 
 if __name__=='__main__':

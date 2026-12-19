@@ -2536,3 +2536,18 @@ Both earlier profiles stay byte-identical. Focused tests:
 `docs/wp_specs/S10-CAP-V2-PRIORITY-01/`. Stable evidence:
 `docs/status_entries/S10-CAP-V2-PRIORITY-01.md`. Stage A4, real V2 books, capture, settlement
 and qualification remain separately gated. LIVE DISABLED.
+
+## S10-CAP-V2-RESEARCH-PIPELINE-01
+
+Exact nine-path RUNTIME/Risk 3 research-only software package on PR #300 merge
+`de29d0c3af91c2514f025a10f262aa7884ddad29`. The opt-in `--research-v2-pipeline` profile in
+`tools/alpha/run_near_term_market_screener.py` (schema `near-term-v2-pipeline-research@1.0.0`, status
+`V2_PIPELINE_RESEARCH_VERIFIED`) separates books that are only stale from hard stops and records fee
+bounds. `tools/alpha/run_v2_research_pipeline.py` is the offline prepare, settle, report and verify
+command over verified V2 archives; its outputs are not read by any capture, study, Hunter or execution
+consumer. Earlier profiles stay byte-identical. Focused tests:
+`tests/tools/alpha/test_near_term_market_screener.py` and
+`tests/tools/alpha/test_v2_research_pipeline.py`. Frozen pair:
+`docs/wp_specs/S10-CAP-V2-RESEARCH-PIPELINE-01/`. Stable evidence:
+`docs/status_entries/S10-CAP-V2-RESEARCH-PIPELINE-01.md`. V2 capture, settlement, qualification and
+every new operation remain separately gated. LIVE DISABLED.
