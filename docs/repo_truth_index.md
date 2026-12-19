@@ -2509,3 +2509,16 @@ Approved exact-ten-path RUNTIME/Risk3 wire-compatibility repair on merged PR265 
     originating-release historical verification and current stale-evidence refusal.
 - **Docs.** docs/integrated_research_qualification_contract.md section 10. Stable evidence:
   docs/status_entries/S10-CAP-OPERATIONAL-SCALING-01.md.
+
+## S10-CAP-V2-RESEARCH-01
+
+Exact seven-path RUNTIME/Risk 3 research-only software package on PR #297 merge
+`7887e4d744345e87ff661567d63f16b2d5f58fac`. The opt-in V2 path in
+`tools/alpha/run_near_term_market_screener.py` uses Gamma positionIds and index-aligned
+binary outcomes, validates public V2 L2, and binds dated market fee evidence. Its
+separate schema and `V2_RESEARCH_VERIFIED` result cannot be consumed by existing CTF
+cohort or structural paths. No CTF execution sizing or order authority. Default CTF
+replay unchanged. Focused tests: `tests/tools/alpha/test_near_term_market_screener.py`.
+Frozen pair: `docs/wp_specs/S10-CAP-V2-RESEARCH-01/`. Stable evidence:
+`docs/status_entries/S10-CAP-V2-RESEARCH-01.md`. Stage A3, genuine V2 book acceptance,
+capture, settlement and qualification remain separately gated. LIVE DISABLED.

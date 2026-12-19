@@ -4,7 +4,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from datetime import datetime, timezone
-from decimal import Decimal, localcontext
+from decimal import Decimal, localcontext, ROUND_HALF_UP
 import hashlib
 import json
 import os
@@ -37,6 +37,16 @@ CONFIG = dict(schema_version=SCHEMA, page_limit=100, page_cap=20, market_cap=10,
               book_cap=20, request_cap=64, max_body_bytes=2*1024*1024,
               socket_timeout_s=15, acquisition_budget_s=240, window_s=7200,
               book_age_s=30, fee_policy_version=FEE_POLICY)
+# This profile is deliberately outside the legacy capture/verification contract.
+V2_SCHEMA = 'near-term-v2-research@1.0.0'
+V2_FEE_POLICY = 'documented-v2-market-fees-20261219'
+V2_FEE_FROM = int(datetime(2026, 12, 19, tzinfo=timezone.utc).timestamp()) * NS
+V2_FEE_EXPIRY = V2_FEE_FROM + 7 * 86400 * NS  # Local documentation review window, not a venue expiry.
+V2_CONFIG = dict(CONFIG, schema_version=V2_SCHEMA, fee_policy_version=V2_FEE_POLICY)
+V2_SELECTED = 'RESEARCH_SELECTED'
+V2_UNACQUIRED = 'RESEARCH_NOT_ACQUIRED'
+V2_VERIFIED = 'V2_RESEARCH_VERIFIED'
+V2_GAPS = ('V2_CAPTURE_UNVERIFIED', 'SETTLEMENT_UNVERIFIED', 'EXECUTION_UNSUPPORTED')
 TIME_STATES = ('MISSING', 'MALFORMED', 'DATE_ONLY', 'TIMEZONE_MISSING', 'EXPIRED',
                'FUTURE_OUTSIDE', 'IN_WINDOW')
 DIMENSIONS = ('identity', 'freshness', 'status', 'tick', 'delay', 'fee', 'minimum', 'depth', 'sdk_grid')
@@ -278,6 +288,28 @@ def identity(market):
         return None, [], 'UNKNOWN'
 
 
+def v2_identity(market):
+    """Use only the documented V2 positionIds and index-aligned binary outcomes."""
+    if market.get('version') != 'v2':
+        return None, [], 'CTF' if market.get('version') in ('ctf', 'v1') else 'UNKNOWN'
+    try:
+        mid = str(market['id']) if type(market['id']) is int else market['id']
+        venue.validate_gamma_market_id(mid)
+        venue.validate_condition_id(market['conditionId'])
+        positions = market['positionIds']
+        require(type(positions) is list and len(positions) == 2 and len(set(positions)) == 2)
+        for position in positions:
+            venue.validate_token_id(position)
+            require(0 < int(position) < 2**256 and str(int(position)) == position)
+        outcomes = market['outcomes']
+        if type(outcomes) is str:
+            outcomes = json.loads(outcomes)
+        require(type(outcomes) is list and len(outcomes) == 2 and set(outcomes) == {'Yes', 'No'})
+        return mid, positions, 'V2'
+    except (ValueError, TypeError, KeyError, venue._Invalid):
+        return None, [], 'V2'
+
+
 def status(market):
     checks = [('active',True),('closed',False),('acceptingOrders',True),('enableOrderBook',True)]
     if any(type(market.get(k)) is not bool for k, v in checks):
@@ -292,8 +324,9 @@ def category(value):
     return digest(canonical(value)), key.upper() if key in FEE_RATES else 'OPAQUE_CATEGORY', False
 
 
-def catalog(receipts, body, as_of, *, all_horizons=False):
+def catalog(receipts, body, as_of, *, all_horizons=False, research_v2=False):
     entries, seen, conflicts, page_hashes = [], {}, set(), set()
+    position_owners, condition_owners = {}, {}
     pages = [r for r in receipts if r['endpoint_kind']=='DISCOVERY']
     raw_rows = duplicates = 0
     stop = 'SOURCE_UNAVAILABLE'
@@ -311,6 +344,18 @@ def catalog(receipts, body, as_of, *, all_horizons=False):
             mid = str(raw_mid) if type(raw_mid) is int else raw_mid
             valid_id = type(mid) is str and re.fullmatch(r'[0-9]{1,32}',mid)
             key = mid if valid_id else ('invalid',r['request_index'],ordinal)
+            _, tokens, protocol = (v2_identity if research_v2 else identity)(market)
+            if research_v2:
+                # Include claims from conflicting duplicates and ineligible rows.
+                condition = market.get('conditionId')
+                if type(condition) is str:
+                    condition_owners.setdefault(condition, set()).add(key)
+                claimed = market.get('positionIds')
+                if type(claimed) is list and len(claimed) <= 64:
+                    for position in claimed:
+                        if type(position) is not str or not re.fullmatch(r'[1-9][0-9]{0,77}',position):
+                            continue
+                        position_owners.setdefault(position, set()).add(key)
             fingerprint = digest(canonical(market))
             if key in seen:
                 if seen[key][0]==fingerprint:
@@ -319,7 +364,6 @@ def catalog(receipts, body, as_of, *, all_horizons=False):
                     conflicts.add(key)
                 continue
             ckey, label, malformed = category(market.get('category'))
-            _, tokens, protocol = identity(market)
             bucket, end = time_bucket(market.get('endDate'),as_of)
             row = record('market',market_id=mid if valid_id else None,
                 source_request_index=r['request_index'],source_row_index=ordinal,category_key=ckey,
@@ -340,17 +384,21 @@ def catalog(receipts, body, as_of, *, all_horizons=False):
         market,row,tokens,end,label,malformed=item
         reasons=row['reason_codes']
         if key in conflicts: reasons.append('PAGE_CONFLICT')
-        if row['market_id'] is None or row['protocol_state']=='UNKNOWN': reasons.append('IDENTITY_UNKNOWN')
+        if row['market_id'] is None or row['protocol_state']=='UNKNOWN' or (research_v2 and not tokens):
+            reasons.append('IDENTITY_UNKNOWN')
+        if research_v2 and tokens and (any(len(position_owners[t]) != 1 for t in tokens)
+                or len(condition_owners[market['conditionId']]) != 1):
+            reasons.append('V2_IDENTITY_CONFLICT')
         if row['status_state']!='ACTIVE': reasons.append('STATUS_NOT_ACTIVE')
-        if row['protocol_state']!='CTF': reasons.append('PROTOCOL_UNSUPPORTED')
+        if row['protocol_state']!=('V2' if research_v2 else 'CTF'): reasons.append('PROTOCOL_UNSUPPORTED')
         if market.get('negRisk') is not False: reasons.append('NEG_RISK_UNSUPPORTED')
         if not all_horizons and row['time_state']!='IN_WINDOW': reasons.append('TIME_UNKNOWN_OR_OUTSIDE')
         if row['filter_state']=='FILTER_MISMATCH': reasons.append('FILTER_MISMATCH')
-        if not reasons: row['selection_state']='NOT_ACQUIRED'
-    candidates = sorted((e for e in entries if not e[1]['reason_codes']),key=(lambda e:(e[3] if e[3] is not None and e[3]>as_of else 2**63, e[1]['market_id'])) if all_horizons else (lambda e:e[3]))
+        if not reasons: row['selection_state']=V2_UNACQUIRED if research_v2 else 'NOT_ACQUIRED'
+    candidates = sorted((e for e in entries if not e[1]['reason_codes']),key=(lambda e:(e[3] if e[3] is not None and e[3]>as_of else 2**63, e[1]['market_id'])) if all_horizons else (lambda e:(e[3], int(e[1]['market_id']))) if research_v2 else (lambda e:e[3]))
     selected=candidates[:10]
     for item in selected:
-        item[1]['selection_state']='SELECTED'
+        item[1]['selection_state']=V2_SELECTED if research_v2 else 'SELECTED'
     coverage=dict(pages_requested=len(pages),available=sum(r['body_state']=='AVAILABLE' for r in pages),
         unavailable=sum(r['body_state']=='UNAVAILABLE' for r in pages),
         invalid=sum(r['body_state'] in ('INVALID','OVERSIZE') for r in pages),raw_rows=raw_rows,
@@ -468,15 +516,139 @@ def counts(rows,key,states):
     return {state:observed[state] for state in states}
 
 
-def analyze(root,started,receipts,evaluated):
+def v2_book_facts(item, position, receipt, body):
+    """Only the public book shape is shared with the legacy normalizer."""
+    market, _, positions, *_ = item
+    require(position in positions and receipt['url'] == venue.clob_book_url(position))
+    raw = source_body(receipt, body)
+    require(raw.get('version') == 'v2' and raw.get('neg_risk') is False)
+    facts = venue.normalize_clob_book(raw, condition_id=market['conditionId'], token_id=position)
+    tick = decimal(facts['book_tick_size'], positive=True)
+    require(tick in map(D, ('0.1','0.01','0.005','0.0025','0.001','0.0001'))
+            and tick == decimal(market['orderPriceMinTickSize'], positive=True)
+            and all(D(p) % tick == 0 for p, _ in (*facts['bids'], *facts['asks'])))
+    # Gamma minimum is USDC notional; the book minimum is shares. Never equate them.
+    decimal(market['orderMinSize'], positive=True)
+    decimal(facts['book_min_order_size_raw'], positive=True)
+    require(0 <= timestamp(receipt['received_utc']) - facts['book_timestamp_ns'] <= 30*NS)
+    return facts
+
+
+def v2_fee(market, ask, acquired, evaluated):
+    """Dated official Gamma feeSchedule + taker fee formula, per one hypothetical share."""
+    if not V2_FEE_FROM <= acquired <= evaluated < V2_FEE_EXPIRY:
+        return None
+    try:
+        schedule = venue._fee_schedule(market['feeSchedule'])
+        rate = decimal(schedule['fee_rate'])
+        enabled = market['feesEnabled']
+        require(type(enabled) is bool and schedule['fee_taker_only'] is True
+                and decimal(schedule['fee_exponent']) == 1
+                and decimal(schedule['fee_rebate_rate']) <= 1
+                and rate in (D('0'), D('.01'), D('.05'))
+                and enabled == (rate > 0))
+        category = market.get('category')
+        if category is not None:
+            # The documented category table has subcategories for crypto and politics.
+            rates = {'sports': '.05', 'finance': '.05', 'tech': '.05',
+                     'economics': '.01', 'culture': '.01', 'weather': '.01',
+                     'mentions': '.01', 'geopolitics': '0', 'other/general': '.05'}
+            require(type(category) is str)
+            key = category.casefold()
+            if key in rates:
+                require(rate == D(rates[key]))
+            else:
+                require(key in ('crypto', 'politics') and rate in (D('.01'), D('.05')))
+        # Official docs specify five decimal places but not a midpoint rule.
+        # Keep sub-quantum and exact midpoint cases unknown instead of assuming a charge.
+        exact = rate * ask * (1 - ask)
+        quantum = D('0.00001')
+        require(exact == 0 or exact >= quantum and exact % quantum != quantum / 2)
+        return str(rate), str(exact.quantize(quantum, rounding=ROUND_HALF_UP))
+    except (ValueError, TypeError, KeyError, ArithmeticError, venue._Invalid):
+        return None
+
+
+def v2_economics(item, position, outcome, receipt, body, evaluated, started, gamma_received):
+    market, mrow, *_ = item
+    outcomes = market['outcomes']
+    if type(outcomes) is str:
+        outcomes = json.loads(outcomes)
+    row = dict(market_id=mrow['market_id'], condition_id=market['conditionId'],
+        position_id=position, outcome_index=outcome, outcome=outcomes[outcome],
+        gamma_observed_utc=gamma_received,
+        source_request_index=None if receipt is None else receipt['request_index'],
+        state=UNKNOWN, first_reason='BOOK_NOT_ACQUIRED', dimension_codes={k:'UNKNOWN' for k in DIMENSIONS},
+        best_bid=None, best_ask=None, spread=None, bid_depth_shares=None, ask_depth_shares=None,
+        gamma_min_notional_usdc=None, book_min_shares=None, tick_size=None, book_timestamp_ns=None,
+        age_ns_at_evaluation=None, fee_method='UNKNOWN', fee_rate=None, taker_fee_per_share_usdc=None,
+        fee_policy_expiry_utc=utc(V2_FEE_EXPIRY), derived_gamma_sha256=digest(canonical(market)))
+    dimensions = row['dimension_codes']
+    if receipt is None or receipt['body_state'] != 'AVAILABLE':
+        if receipt is not None:
+            row['first_reason'] = 'BOOK_UNAVAILABLE'
+        return row
+    stop = v2_receipt_stop(receipt, body, started, item, position)
+    if stop is not None:
+        row['first_reason'] = stop
+        return row
+    try:
+        facts = v2_book_facts(item, position, receipt, body)
+        age = evaluated - facts['book_timestamp_ns']
+        row.update(book_timestamp_ns=facts['book_timestamp_ns'], age_ns_at_evaluation=age,
+                   gamma_min_notional_usdc=str(decimal(market['orderMinSize'], positive=True)),
+                   book_min_shares=facts['book_min_order_size_raw'], tick_size=facts['book_tick_size'])
+        dimensions.update(identity='PASS', status='PASS', tick='PASS',
+                          freshness='PASS' if 0 <= age <= 30*NS else 'FAIL')
+        if dimensions['freshness'] != 'PASS':
+            row['first_reason'] = 'BOOK_STALE_AT_EVALUATION'
+            return row
+        bids, asks = facts['bids'], facts['asks']
+        if bids:
+            row.update(best_bid=bids[0][0], bid_depth_shares=bids[0][1])
+        if asks:
+            row.update(best_ask=asks[0][0], ask_depth_shares=asks[0][1])
+            fee = v2_fee(market, D(row['best_ask']), timestamp(gamma_received), evaluated)
+            if fee is not None:
+                row.update(fee_method='V2_MARKET_SCHEDULE', fee_rate=fee[0], taker_fee_per_share_usdc=fee[1])
+                dimensions['fee'] = 'PASS'
+        if bids and asks:
+            row['spread'] = str(D(row['best_ask']) - D(row['best_bid']))
+            dimensions['depth'] = 'PASS'
+        row.update(state='V2_L2_RESEARCH_ONLY',
+                   first_reason='FEE_UNKNOWN' if dimensions['fee']=='UNKNOWN' else 'EXECUTION_UNSUPPORTED')
+    except (ValueError, TypeError, KeyError, ArithmeticError, venue._Invalid):
+        row['first_reason'] = 'V2_BOOK_INVALID'
+    return row
+
+
+def v2_receipt_stop(receipt, body, started, item=None, position=None):
+    if receipt['body_state'] != 'AVAILABLE':
+        return 'RESPONSE_UNAVAILABLE_OR_INVALID'
+    if receipt['received_monotonic_ns'] - started['started_monotonic_ns'] >= 240*NS:
+        return 'ACQUISITION_EXPIRED'
+    if receipt['received_monotonic_ns'] - receipt['started_monotonic_ns'] > 15*NS:
+        return 'RESPONSE_TIMEOUT'
+    if receipt['endpoint_kind'] == 'BOOK':
+        try:
+            v2_book_facts(item, position, receipt, body)
+        except (ValueError, TypeError, KeyError, ArithmeticError, venue._Invalid):
+            return 'V2_BOOK_INVALID'
+    return None
+
+
+def analyze(root,started,receipts,evaluated,finished_monotonic_ns=None):
     config=read_record(root/'config.json')
-    require(config in (CONFIG, dict(CONFIG, window_s=0)))
+    require(config in (CONFIG, dict(CONFIG, window_s=0), V2_CONFIG))
+    research_v2 = config == V2_CONFIG
     all_horizons=config['window_s']==0
     body=lambda name:read_bytes(root/'op-000001'/name,CONFIG['max_body_bytes'])
-    entries,selected,coverage=catalog(receipts,body,started['as_of_ns'],all_horizons=all_horizons)
+    entries,selected,coverage=catalog(receipts,body,started['as_of_ns'],
+                                      all_horizons=all_horizons,research_v2=research_v2)
     rows=[item[1] for item in entries]
     books=[r for r in receipts if r['endpoint_kind']=='BOOK']
-    expected=[venue.clob_book_url(t) for item in selected for t in sorted(item[2],key=int)]
+    expected_pairs=[(item,t) for item in selected for t in sorted(item[2],key=int)]
+    expected=[venue.clob_book_url(t) for item,t in expected_pairs]
     require([r['url'] for r in books]==expected[:len(books)])
     tokens=[]
     ordinal=0
@@ -485,7 +657,36 @@ def analyze(root,started,receipts,evaluated):
         for token in sorted(original,key=int):
             receipt=books[ordinal] if ordinal<len(books) else None
             ordinal+=1
-            tokens.append(economics(item,token,original.index(token),receipt,body,evaluated))
+            if research_v2:
+                source = receipts[item[1]['source_request_index']-1]
+                tokens.append(v2_economics(item,token,original.index(token),receipt,body,evaluated,
+                                           started,source['received_utc']))
+            else:
+                tokens.append(economics(item,token,original.index(token),receipt,body,evaluated))
+    if research_v2:
+        require(type(finished_monotonic_ns) is int and finished_monotonic_ns >=
+                max((r['received_monotonic_ns'] for r in receipts), default=started['started_monotonic_ns']))
+        stopped, book_index, page_hashes = None, 0, set()
+        for receipt in receipts:
+            require(stopped is None)
+            if receipt['endpoint_kind'] == 'BOOK':
+                item, position = expected_pairs[book_index]
+                book_index += 1
+                stopped = v2_receipt_stop(receipt, body, started, item, position)
+            else:
+                stopped = v2_receipt_stop(receipt, body, started)
+                if stopped is None:
+                    page = source_body(receipt, body)
+                    fingerprint = digest(canonical(page))
+                    if len(page)==100 and fingerprint in page_hashes:
+                        stopped = 'SORT_OR_PAGINATION_UNVERIFIED'
+                    page_hashes.add(fingerprint)
+        expired = finished_monotonic_ns-started['started_monotonic_ns'] >= 240*NS
+        if stopped is None and expired:
+            stopped = 'ACQUISITION_EXPIRED'
+        if stopped is None:
+            require(coverage['stop_reason'] in ('PAGE_BOUND_REACHED','COVERAGE_TRUNCATED')
+                    and len(books) == len(expected))
     categories={}
     for market,row,ts,end,label,malformed in entries:
         c=categories.setdefault(row['category_key'],record('category',category_key=row['category_key'],
@@ -496,9 +697,11 @@ def analyze(root,started,receipts,evaluated):
     coverage.update(status_counts=counts(rows,'status_state',('ACTIVE','INACTIVE','UNKNOWN')),
         protocol_counts=counts(rows,'protocol_state',('CTF','V2','UNKNOWN')),
         time_counts=counts(rows,'time_state',TIME_STATES),
-        selection_counts=counts(rows,'selection_state',('SELECTED','NOT_ACQUIRED','INELIGIBLE')),
+        selection_counts=counts(rows,'selection_state',((V2_SELECTED,V2_UNACQUIRED,'INELIGIBLE')
+                                 if research_v2 else ('SELECTED','NOT_ACQUIRED','INELIGIBLE'))),
         filter_counts=counts(rows,'filter_state',('MATCH','FILTER_MISMATCH','UNKNOWN')),
-        fee_method_counts=counts(tokens,'fee_method',('TOP_LEVEL_CATEGORY','DOCUMENTED_WORST_CASE_CATEGORY_UNKNOWN','UNKNOWN')),
+        fee_method_counts=counts(tokens,'fee_method',(('V2_MARKET_SCHEDULE','UNKNOWN') if research_v2 else
+            ('TOP_LEVEL_CATEGORY','DOCUMENTED_WORST_CASE_CATEGORY_UNKNOWN','UNKNOWN'))),
         book_counts=dict(AVAILABLE=sum(r['body_state']=='AVAILABLE' for r in books),
             FRESH=sum(t['dimension_codes']['freshness']=='PASS' for t in tokens),
             STALE=sum(t['dimension_codes']['freshness']=='FAIL' for t in tokens),
@@ -512,40 +715,51 @@ def analyze(root,started,receipts,evaluated):
         or any(r['selection_state']=='NOT_ACQUIRED' or r['time_state'] in TIME_STATES[:4]
                or r['status_state']=='UNKNOWN' or r['protocol_state']=='UNKNOWN' for r in rows)
         or any(r['time_state']=='IN_WINDOW' and r['selection_state']=='INELIGIBLE' for r in rows))
-    summary=record('summary',assessment='EVIDENCE_INCOMPLETE' if incomplete else 'MECHANICS_OBSERVATIONS_COMPLETE_FOR_CAPTURE',
+    summary=record('summary',assessment='V2_RESEARCH_ONLY' if research_v2 else
+        'EVIDENCE_INCOMPLETE' if incomplete else 'MECHANICS_OBSERVATIONS_COMPLETE_FOR_CAPTURE',
         category_count=len(categories),market_count=len(rows),in_window_count=sum(r['time_state']=='IN_WINDOW' for r in rows),
-        selected_market_count=len(selected),unacquired_market_count=sum(r['selection_state']=='NOT_ACQUIRED' for r in rows),
+        selected_market_count=len(selected),unacquired_market_count=sum(
+            r['selection_state']==(V2_UNACQUIRED if research_v2 else 'NOT_ACQUIRED') for r in rows),
         book_count=len(books),fresh_book_count=coverage['book_counts']['FRESH'],
         possible_count=sum(t['state']==POSSIBLE for t in tokens),minimum_failure_count=sum(t['state']==MINIMUM for t in tokens),
-        inconclusive_count=sum(t['state']==UNKNOWN for t in tokens),resolution_within_120m_confirmed_count=0,
+        inconclusive_count=len(tokens) if research_v2 else sum(t['state']==UNKNOWN for t in tokens),
+        resolution_within_120m_confirmed_count=0,
         external_universe_completeness='UNPROVEN',claim='RESEARCH_ONLY')
-    return record('manifest',schema_version=SCHEMA,config_sha256=started['config_sha256'],
+    manifest=record('manifest',schema_version=config['schema_version'],config_sha256=started['config_sha256'],
         started_sha256=digest(read_bytes(root/'op-000001/started.json')),as_of_utc=started['as_of_utc'],
-        mechanics_evaluated_ns=evaluated,fee_policy_version=FEE_POLICY,
+        mechanics_evaluated_ns=evaluated,fee_policy_version=config['fee_policy_version'],
         sources=[record('source',request_index=r['request_index'],receipt_sha256=digest(canonical(r)+b'\n'),
                         raw_sha256=r['raw_sha256']) for r in receipts],coverage=record('coverage',**coverage),
         categories=category_rows,markets=rows,tokens=tokens,summary=summary)
+    if research_v2:
+        manifest.update(research_gaps=list(V2_GAPS), acquisition_stop_reason=stopped or 'BOUNDED_COMPLETE',
+                        finished_monotonic_ns=finished_monotonic_ns)
+    return manifest
 
 
-def terminal(status='BLOCKED',manifest_sha256=None,summary=None):
-    return record('terminal',schema_version=SCHEMA,status=status,
+def terminal(status='BLOCKED',manifest_sha256=None,summary=None,*,schema=SCHEMA):
+    return record('terminal',schema_version=schema,status=status,
         error_codes=[] if status=='COMPLETED' else ['CAPTURE_REFUSED'],manifest_sha256=manifest_sha256,summary=summary)
 
 
-def run(scratch_dir, *, transport=None, clock_ns=time.time_ns, monotonic=time.monotonic, all_horizons=False):
+def run(scratch_dir, *, transport=None, clock_ns=time.time_ns, monotonic=time.monotonic,
+        all_horizons=False, research_v2=False):
     root=None
     owned=False
     try:
         root=safe(scratch_dir)
         if not root.exists(): root.mkdir(mode=0o700)
         require(root.is_dir() and not any(root.iterdir()))
-        require(type(all_horizons) is bool)
-        write(root/'config.json',dict(CONFIG,window_s=0) if all_horizons else CONFIG)
+        require(type(all_horizons) is bool and type(research_v2) is bool
+                and not (all_horizons and research_v2))
+        config = V2_CONFIG if research_v2 else dict(CONFIG,window_s=0) if all_horizons else CONFIG
+        schema = config['schema_version']
+        write(root/'config.json',config)
         op=root/'op-000001';op.mkdir(mode=0o700)
         owned=True
         as_of=clock_ns()//1000*1000
         mono=monotonic();deadline=mono+240
-        started=record('started',schema_version=SCHEMA,as_of_utc=utc(as_of),as_of_ns=as_of,
+        started=record('started',schema_version=schema,as_of_utc=utc(as_of),as_of_ns=as_of,
             started_monotonic_ns=int(mono*NS),config_sha256=digest(read_bytes(root/'config.json')))
         write(op/'started.json',started)
         receipts=[]
@@ -555,7 +769,7 @@ def run(scratch_dir, *, transport=None, clock_ns=time.time_ns, monotonic=time.mo
             checked_url(url,as_of)
             i=len(receipts)+1
             start=utc(clock_ns()//1000*1000);sm=int(monotonic()*NS)
-            request=record('request',schema_version=SCHEMA,request_index=i,endpoint_kind=kind,
+            request=record('request',schema_version=schema,request_index=i,endpoint_kind=kind,
                 url=url,started_utc=start,started_monotonic_ns=sm)
             write(op/f'request-{i:02d}.started.json',request)
             status_class,raw='TRANSPORT_UNAVAILABLE',None
@@ -586,32 +800,43 @@ def run(scratch_dir, *, transport=None, clock_ns=time.time_ns, monotonic=time.mo
             return receipt
 
         page_hashes=set()
+        body=lambda n:read_bytes(op/n,CONFIG['max_body_bytes'])
+        halted=False
         for offset in range(0,2000,100):
             if monotonic()>=deadline:break
             receipt=collect('DISCOVERY',discovery_url(offset,as_of,all_horizons=all_horizons))
+            if research_v2 and v2_receipt_stop(receipt,body,started):
+                halted=True
+                break
             if receipt['body_state']!='AVAILABLE':break
-            page=source_body(receipt,lambda n:read_bytes(op/n,CONFIG['max_body_bytes']))
+            page=source_body(receipt,body)
             page_hash=digest(canonical(page))
+            if research_v2 and len(page)==100 and page_hash in page_hashes:
+                halted=True
             if len(page)<100 or page_hash in page_hashes:break
             page_hashes.add(page_hash)
-        _,selected,_=catalog(receipts,lambda n:read_bytes(op/n,CONFIG['max_body_bytes']),as_of,all_horizons=all_horizons)
+        _,selected,_=catalog(receipts,body,as_of,all_horizons=all_horizons,research_v2=research_v2)
         for item in selected:
-            if len(receipts)+2>64:break
+            if halted or len(receipts)+2>64:break
             for token in sorted(item[2],key=int):
                 if monotonic()>=deadline:break
-                collect('BOOK',venue.clob_book_url(token))
+                receipt=collect('BOOK',venue.clob_book_url(token))
+                if research_v2 and v2_receipt_stop(receipt,body,started,item,token):
+                    halted=True
+                    break
         evaluated=clock_ns()//1000*1000
         with localcontext() as context:
             context.prec=80
-            manifest=analyze(root,started,receipts,evaluated)
+            manifest=analyze(root,started,receipts,evaluated,
+                             int(monotonic()*NS) if research_v2 else None)
         write(op/'manifest.json',manifest)
-        result=terminal('COMPLETED',digest(read_bytes(op/'manifest.json')),manifest['summary'])
+        result=terminal('COMPLETED',digest(read_bytes(op/'manifest.json')),manifest['summary'],schema=schema)
         write(op/'terminal.json',result)
         write(root/'index-op-000001.json',record('index',operation='op-000001',terminal_sha256=digest(read_bytes(op/'terminal.json'))))
         return result
     except Exception:
         # Never repair a partial operation or expose input/exception text.
-        result=terminal()
+        result=terminal(schema=V2_SCHEMA if research_v2 is True else SCHEMA)
         if owned:
             try:
                 if not (op/'terminal.json').exists():
@@ -631,10 +856,13 @@ def verify(scratch_dir):
         root=safe(scratch_dir);op=root/'op-000001'
         require({p.name for p in root.iterdir()}=={'config.json','op-000001','index-op-000001.json'})
         config=read_record(root/'config.json')
-        require(config in (CONFIG,dict(CONFIG,window_s=0)))
+        require(config in (CONFIG,dict(CONFIG,window_s=0),V2_CONFIG))
+        research_v2 = config == V2_CONFIG
+        schema = config['schema_version']
+        result['schema_version'] = schema
         all_horizons=config['window_s']==0
         started=read_record(op/'started.json')
-        require(set(started)==set(FIELDS['started']) and started['schema_version']==SCHEMA
+        require(set(started)==set(FIELDS['started']) and started['schema_version']==schema
             and type(started['as_of_ns']) is int and utc(started['as_of_ns'])==started['as_of_utc']
             and started['config_sha256']==digest(read_bytes(root/'config.json')))
         manifest=read_record(op/'manifest.json')
@@ -648,10 +876,12 @@ def verify(scratch_dir):
             require(path.name==f'receipt-{i:02d}.json')
             receipt=read_record(path);require(set(receipt)==set(FIELDS['receipt']))
             require(type(receipt['request_index']) is int and receipt['request_index']==i
-                and receipt['schema_version']==SCHEMA and receipt['endpoint_kind'] in ('DISCOVERY','BOOK'))
+                and receipt['schema_version']==schema and receipt['endpoint_kind'] in ('DISCOVERY','BOOK'))
             if receipt['endpoint_kind']=='DISCOVERY':
                 require(not books and not discovery_stopped and pages<20 and receipt['url']==discovery_url(pages*100,started['as_of_ns'],all_horizons=all_horizons));pages+=1
-            else:books=True
+            else:
+                require(not research_v2 or discovery_stopped or pages==20)
+                books=True
             checked_url(receipt['url'],started['as_of_ns'])
             require(started['as_of_ns']<=timestamp(receipt['started_utc'])<=timestamp(receipt['received_utc'])<=evaluated)
             require(type(receipt['started_monotonic_ns']) is int and type(receipt['received_monotonic_ns']) is int
@@ -692,12 +922,14 @@ def verify(scratch_dir):
         require({p.name for p in op.iterdir()}==expected_files)
         with localcontext() as context:
             context.prec=80
-            derived=analyze(root,started,receipts,evaluated)
+            derived=analyze(root,started,receipts,evaluated,
+                            manifest.get('finished_monotonic_ns') if research_v2 else None)
         require(canonical(derived)==canonical(manifest))
         sha=digest(read_bytes(op/'manifest.json'))
-        require(read_record(op/'terminal.json')==terminal('COMPLETED',sha,derived['summary']))
+        require(read_record(op/'terminal.json')==terminal('COMPLETED',sha,derived['summary'],schema=schema))
         require(read_record(root/'index-op-000001.json')==record('index',operation='op-000001',terminal_sha256=digest(read_bytes(op/'terminal.json'))))
-        result.update(status='VERIFIED',error_codes=[],manifest_sha256=sha,verified_operation_count=1)
+        result.update(status=V2_VERIFIED if research_v2 else 'VERIFIED',
+                      error_codes=[],manifest_sha256=sha,verified_operation_count=1)
     except Exception:
         pass
     return result
@@ -713,12 +945,14 @@ def main(argv=None):
         parser=Parser(description=__doc__)
         parser.add_argument('command',choices=['run','verify'])
         parser.add_argument('--scratch-dir',required=True)
+        parser.add_argument('--research-v2',action='store_true')
         args=parser.parse_args(argv)
-        result=run(args.scratch_dir) if args.command=='run' else verify(args.scratch_dir)
+        require(not args.research_v2 or args.command=='run')
+        result=run(args.scratch_dir,research_v2=args.research_v2) if args.command=='run' else verify(args.scratch_dir)
     except Exception:
         result=terminal()
     print(canonical(result).decode('utf-8'))
-    return 0 if result['status'] in ('COMPLETED','VERIFIED') else 1
+    return 0 if result['status'] in ('COMPLETED','VERIFIED',V2_VERIFIED) else 1
 
 
 if __name__=='__main__':
