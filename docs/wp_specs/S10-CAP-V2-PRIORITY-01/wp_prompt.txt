@@ -1,0 +1,101 @@
+Package Identity:
+  WP ID: S10-CAP-V2-PRIORITY-01
+  Title: Prioritized V2 paired-book discovery and binary outcome coverage
+  Repository: toobigtofailbot-maker/polymarket-strategy-lab
+  Base branch: main
+  Suggested branch: codex/s10-cap-v2-priority-01
+  Package class: RESEARCH_TOOLING_COMPATIBILITY
+  Package size class: M
+  Evidence mode expected: PUBLIC_VERIFIER_PASS (or native valid alternative)
+  Runtime impact: opt-in finite public read-only research profile; no actual operation
+  Product impact: prioritized V2 paired-book research observations
+  Network impact: bounded public-read software only; no actual venue requests
+  Credential impact: NONE
+  Dependency impact: NONE
+  Trading impact: zero
+  Governance track expected: RUNTIME
+Recommended Claude/Codex Mode:
+  Model/reasoning: Codex high; Ponytail LITE
+  Reason: tightly scoped deterministic acquisition and replay semantics.
+  Escalate to higher reasoning or STOP if: protected boundary, unverifiable identity or scope conflict.
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 3
+workflow_governance: false
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: false
+workflow_files: false
+dependencies: false
+network: true
+credentials: false
+scheduler: false
+hermes_runtime: false
+strategy: false
+paper: false
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+## Objective and ADOPT LOOP
+Stage A3 on merged PR299: one consumed attempt, native V2_RESEARCH_VERIFIED, 700 unique active V2 rows, 3 selected, 568 refused solely by label according to the offline diagnostic, 129 neg-risk refused, 6 planned books, 0 requested; Gamma page 8 returned TRANSPORT_UNAVAILABLE after 15.54s. No retry, no economic evidence. Manifest c7f5279cde250d4c0296418429f97fbc83e1430b0027df0731148163ccbcb3fd; terminal d47e2ba1b4f7b2818318cf4ceb914b2cb6d8074d6f78e7adb8b70efb1d311786; index f78263efc21e1cd95abfb9ad4fd3636179a6710a4b6846c6e79c88f7563af9b4. Side27 verified live merged #299/main and inspected screener lines 228–257, 291–309, 327–407, 802–833. Private evidence not independently accessed by Side27. Cause of page-8 failure remains unproven. KEEP hard stop and versioned verifier. ADOPT recorded metadata only. CONNECT early valid prefix to paired books. ADAPT binary labels and deadline diagnostics. DEFER capture, settlement, P2 and live. REJECT relabeling, retry and global completeness claims. Prioritize obtaining the first genuine paired L2 observations, not scanning entire universe; three markets max is an intentional pilot design decision.
+
+## Authority / Non-Authority Posture
+Karl's standing development authorization and submission of bootstrap authorize exact offline software work, scoped fixes, tests, normal Git/CI and draft PR; no merge. Native deterministic RUNTIME readiness before product changes; no independent certificate required. Implementation/report/export/canonical evidence authority: only exact scope and sanitized evidence. Network authority: software for existing finite public reads, official documentation and workflow Git/CI only; no actual venue/API operation in this WP. Runtime/scheduler authority: no actual runtime deployment, scheduler or daemon. Paper, execution, live, credentials, dependency changes: none. Per docs/ai/codex/PROTECTED_PATHS.md centralized boundary table, do not cross credentials/secrets, authenticated clients, wallet/account behavior, order placement/cancel, execution gateway, paper engine, scheduler/bot loop, runtime/daemon, dashboard/deployment, dependency/lock changes, external code copying or generated artifacts. No src/ edit, protected access, actual research run, capture, provider calls, raw redistribution, restrictions bypass, spending. A3 attempt consumed. Preserve private archives read-only.
+
+## Hard Merge Gate and preflight
+Required predecessor PR299 final head 50e420f65a0cea122290413ce1041195818b0074, merge 45134865d0dcdc6027e8e82a427c71959efead3a. Side27 verified remote main 45134865d0dcdc6027e8e82a427c71959efead3a. Refresh actual main and predecessor; confirm exact accepted ancestry, no newer overlapping change, no duplicate active WP branch/PR or completion. Reuse current repository/session context, dedicated WP branch/worktree based on refreshed main; do not alter other worktree or original detached evidence release. Native resume if exact WP already exists; stop on conflict. In main worktree: git fetch origin --prune; git checkout main; git pull --ff-only origin main; git rev-parse HEAD; git log -1 --oneline; git status --short --branch. Read AGENTS.md, CODEX_START_HERE.md or CLAUDE_START_HERE.md, state machine. Ponytail LITE first; pinned Spec Kit if installed, no install; relevant wp-predraft-inspector, wp-minimum-test-plan, wp-one-shot-review, wp-readiness-preflight, prompt-optimizer, pr-evidence-reconcile, verification-before-completion, session-handoff-compact, doc-coauthoring, canonical/financial/runtime boundary skills. Record actually applied/unavailable, no full inventory. Place supplied exact files at docs/wp_specs/S10-CAP-V2-PRIORITY-01/ and run:
+python -B tools/wp/wp_readiness_gate.py --wp docs/wp_specs/S10-CAP-V2-PRIORITY-01/wp_prompt.txt --spec docs/wp_specs/S10-CAP-V2-PRIORITY-01/wp_spec.json --format json
+Same-capability local RUNTIME preflight corrections in one batch if required by native gate, no self-certification or scope widening.
+
+## Scope and compatibility/impossibility check
+Exact seven changed files:
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/status_entries/S10-CAP-V2-PRIORITY-01.md
+- docs/wp_specs/S10-CAP-V2-PRIORITY-01/wp_prompt.txt
+- docs/wp_specs/S10-CAP-V2-PRIORITY-01/wp_spec.json
+- tests/tools/alpha/test_near_term_market_screener.py
+- tools/alpha/run_near_term_market_screener.py
+Read first startup/status/truth/governance docs. Read for WP existing screener/test and targeted previously approved pure shared normalizer/consumer contracts only for compatibility proof. Read only if blocked exact native tests and dated official identity/read docs; no broad research. Do not touch other tools/, src/, workflow, dependencies, historical specs, credentials, deployment. If out-of-scope code or consumer changes required, hard stop with precise reason. Reuse native catalog/receipts/verifier/transport, no separate scraper or copied code. Add explicit opt-in CLI --research-v2-priority (mutually exclusive with --research-v2, run only), new versioned config/schema e.g. near-term-v2-priority-research@1.0.0; cold verify derives profile from immutable config and returns distinct V2_PRIORITY_RESEARCH_VERIFIED on success (never legacy VERIFIED or V2_RESEARCH_VERIFIED). Old default and --research-v2 remain unchanged and replay old archives; new schema must fail closed in legacy capture/cohort/Hunter. V2 fee policy unchanged, no automatic expiry extension. No new endpoints.
+
+## Requirements and negative test matrix
+R001 — binary_identity: New priority profile accepts exactly two distinct nonempty bounded string labels in documented index-aligned list or JSON list; preserve exact display strings, position IDs, and indices, never rewrite to Yes/No or infer complement semantics. Reject whitespace-only, ambiguous normalized/casefold-equivalent, leading/trailing whitespace, control/invalid/unbounded labels, duplicates, malformed list, nonbinary identity, conflicting market/condition/position ownership, negative-risk or unknown protocol. All previous strict gates retained. Legacy V2 label behavior unchanged.
+
+R002 — priority_plan: Deterministically stop Gamma pagination on first successfully received non-repeated prefix containing at least one strictly eligible research market, after computing conflicts across complete observed prefix (including ineligible rows). Freeze earliest cutoff then numeric market ID, max three markets from that prefix; acquire both positions per market in native numeric position order. No more Gamma calls after selection, no later-page substitution, no outcome/price hindsight; report intentional EARLY_ELIGIBLE_PREFIX, unobserved universe UNPROVEN and observed unacquired/refused counts. If no eligible market, continue only until short/empty page, cap, failed receipt or expiry; no book calls after failure. Lower caps 3 markets / 6 books; unchanged 20 pages of 100, 64 total, 240 s, 2 MiB response, 15 s request, 7200 s horizon. No scope expansion.
+
+R003 — receipt_failure: Distinguish positively observed total-read-deadline expiry READ_DEADLINE_EXCEEDED from socket TIMEOUT and other TRANSPORT_UNAVAILABLE without guessing past cause. Check monotonic deadline before and after reads including final chunk, and before next dispatch, record closed sanitized status; never accept late response. Preserve existing behavior/results for older profiles. Stop entire acquisition after any failed receipt, identity-invalid or stale-at-receipt book, repeated page, overlimit, redirect or expiry. No retry, alternate endpoints or fallback. Controlled page-8-failure witness: earlier eligible page causes book calls instead, and genuine failure before eligibility still stops all.
+
+R004 — research_book_evidence: Reuse exact approved V2 public book/fee validators, no execution logic. Bind both positions to exact market, condition, original outcome index/label, request and Gamma digest; preserve bid/ask/depth, units, tick, native freshness and fee evidence/UNKNOWN. Count at least one market with both valid fresh two-sided observations at common evaluation instant, separately count fee-complete pair(s); no inference of continuous tradability or actual fees/fills; no fee policy extension or fallback. Well-formed empty/one-sided books are observed gaps, not pair success; invalid book stops. Denominators retain not-acquired books and partial pair.
+
+R005 — versioned_replay: New opt-in schema/profile clearly distinct from CTF default and V2 v1; verifier derives exact early-page plan, request order and stop condition from original receipts and rejects extra pages after first eligible prefix, early unexplained stop, duplicate/reordered/foreign/late requests, wrong outcome, profile/digest/fee tampering. Preserve byte-identical legacy default and old V2 v1 manifest replay. Offline-only original A2/A3 archive replay, compare original digests; then derive priority plan as explicitly noncanonical counterfactual from archived successful page prefix, never add fictitious books or call new verifier on mutated originals. If archives unavailable, report and test faithful synthetic equivalents; no independent origin claim.
+
+R006 — consumer_isolation: Explicit RESEARCH_ONLY unproven scope with V2 capture, settlement and execution gaps; old V2/CTF consumer rejection and native cohort freeze/structural consumer refuse priority output. No protected-path changes, actual requests, study, provider, paper, wallet/account/orders or capital. No merge. Preserve actual fee-policy expiry and existing approval boundaries.
+Use one shared deterministic selection decision for run and verifier rather than duplicate policy or trust a manifest plan. After each successful page, before another Gamma request, apply eligibility including conflicts across observed prefix. Stop at the first eligible prefix (including short final eligible page), freeze selection and request books immediately. If short/empty page without eligible rows, no books; repeated page takes failure precedence; failed or expired receipt takes precedence even if earlier prefix had rows. Proof of prefix completeness only, never global completeness. Use original outcome labels as data; safe status/error output, not arbitrary source text; raw data stays private. Report book pair freshness at final native evaluation, not retrospective current time; preserve unknown if no usable books. Source of position/label alignment is documented market outcome index and positionIds; don't equate clobTokenIds or assume arbitrary two outcomes imply economic complements. Existing fee formula, policy and bounds remain unchanged. No actual market-data requests even to test the new transport: fixture/mock transport and mocked reader/clock only.
+
+## Evidence plan, validation and hard stops
+R001: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_near_term_market_screener.py::test_v2_priority_binary_outcome_identity
+R002: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_near_term_market_screener.py::test_v2_priority_first_eligible_page_plan
+R003: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_near_term_market_screener.py::test_v2_priority_deadline_and_stop
+R004: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_near_term_market_screener.py::test_v2_priority_paired_book_observations
+R005: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_near_term_market_screener.py::test_v2_priority_replay_and_legacy_archives
+R006: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_near_term_market_screener.py::test_v2_priority_no_consumer_promotion
+Use substantive positive/negative assertions in each named node; preserve prior 122-test screener suite, relevant operational and calibration consumer tests. Report controlled request trace for A3-style failure avoided vs genuine earlier failure still halts. Replay original local A2/A3 only on no-network read-only original release and candidate; A2 manifest a7f09d832b2f793b5565ec43e1d9afb431c83a1034fdc997095670cd120e920a, A3 digest above. Derive plan using actual successful-page prefixes only, report page offset/eligible counts/selected count and planned books, no private labels/IDs. Compare before/after without changing originals. If archive unavailable, report precise limit and don't block otherwise valid software solely for absence; no invented replay. Full standard validation once on stable head, exact scope, native readiness --check-diff --base actual verified base --head HEAD, lint/security and required hosted CI with exact-head posted evidence verification; no required-test skip substitution, no duplicate full runs. No ready if unresolved correctness/security/compatibility/evidence defects or failing CI. Zero real network effects except Git/CI/docs, zero orders/capital.
+
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|research_v2_priority|binary_identity|bounded_research_profile|REQUIRE|verified_or_refused|requirements.r001|R001
+NR002|research_v2_priority|priority_plan|bounded_research_profile|REQUIRE|verified_or_refused|requirements.r002|R002
+NR003|research_v2_priority|receipt_failure|bounded_research_profile|REQUIRE|verified_or_refused|requirements.r003|R003
+NR004|research_v2_priority|research_book_evidence|bounded_research_profile|REQUIRE|verified_or_refused|requirements.r004|R004
+NR005|research_v2_priority|versioned_replay|bounded_research_profile|REQUIRE|verified_or_refused|requirements.r005|R005
+NR006|research_v2_priority|consumer_isolation|bounded_research_profile|REQUIRE|verified_or_refused|requirements.r006|R006
+END_NORMATIVE_RULE_MATRIX_V1
+
+## Successor boundary
+Stage A4 after Karl merges this WP: ONE new explicitly authorized bounded V2 priority discovery using exact merged release, current source-rights/host/fee-policy check and new attempt. Do not reuse consumed A3 grant. No actual run in this WP. Success metric: actual valid, fresh, identity-bound two-sided books for both positions of at least one market, separately fee evidence/UNKNOWN; not trading eligibility. Capture/settlement/consumer connection only after actual evidence supports separately scoped work. No qualification look, P2, paper or live. Preserve existing independent-event thresholds.
+
+## Report-back
+One minimal ZIP only: 00_REPORT_BACK.md (decision, exact PR/base/head, R001–R006, counterfactual archive plan aggregates, blockers/ADOPT/actual effects/skills), one compact validation JSON (native readiness, scope, exact commands/test/CI/posted verification and hashes), MANIFEST.sha256. Include final pair only if changed; otherwise hashes. No raw data, full repo, logs, private host paths, nested ZIP or screenshots. Canonical PR body/status fragment on exact head; MERGE-READY or FOLLOW-UP REQUIRED. Karl merges only.
