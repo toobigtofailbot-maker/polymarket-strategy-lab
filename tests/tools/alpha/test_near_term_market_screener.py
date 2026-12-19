@@ -1892,9 +1892,259 @@ def test_v2_priority_no_consumer_promotion(tmp_path, monkeypatch, capsys):
                             (['--research-v2-priority'], (False, True))]:
         N.main(['run', *scratch, *flags])
         assert json.loads(capsys.readouterr().out)['flags'] == \
-            {'research_v2': expected[0], 'research_v2_priority': expected[1]}
+            {'research_v2': expected[0], 'research_v2_priority': expected[1], 'research_v2_pipeline': False}
     for command in (['run', *scratch, '--research-v2', '--research-v2-priority'],
                     ['verify', *scratch, '--research-v2-priority']):
         assert N.main(command) == 1 and 'flags' not in json.loads(capsys.readouterr().out)
     assert N.main(['verify', *scratch]) == 0
     assert json.loads(capsys.readouterr().out)['status'] == N.V2_PRIORITY_VERIFIED
+
+
+def pipeline_execute(tmp_path, pages, *, change_book=None, response=None, clock=V2_NOW, monotonic=lambda: 0, verified=True):
+    """The opt-in pipeline profile over the same synthetic venue as the priority tests."""
+    calls = []
+    by_position = {t: m for page in pages for m in page
+                   if isinstance(m.get('positionIds'), list) for t in m['positionIds']}
+
+    def transport(url, timeout, maximum):
+        calls.append(url)
+        assert 0 < timeout <= 15 and maximum == 2*1024*1024
+        override = response(url, len(calls)) if response else None
+        if override is not None:
+            return override
+        if '/markets?' in url:
+            i = int(url.split('offset=')[1])//100
+            value = pages[i] if i < len(pages) else []
+        else:
+            position = url.split('token_id=')[1]
+            value = v2_book(by_position[position], position)
+            value = change_book(value, len(calls)) if change_book else value
+        return 'HTTP_2XX', json.dumps(value).encode()
+
+    root = tmp_path / ('pipeline-' + str(len(list(tmp_path.iterdir()))))
+    result = N.run(root, transport=transport, clock_ns=clock if callable(clock) else lambda: clock,
+                   monotonic=monotonic, research_v2_pipeline=True)
+    assert result['status'] == 'COMPLETED' and result['schema_version'] == N.V2_PIPELINE_SCHEMA
+    assert not verified or N.verify(root)['status'] == 'V2_PIPELINE_RESEARCH_VERIFIED'
+    return root, json.loads((root/'op-000001/manifest.json').read_bytes()), calls
+
+
+def made_old(*calls, ms=30001):
+    """Move the venue timestamp of the books of these calls into the past; everything else stays well formed."""
+    return lambda b, n: dict(b, timestamp=str(V2_NOW//10**6-ms)) if n in calls else b
+
+
+BOOK_GROUPS = ('valid_fresh_books', 'stale_at_receipt_books', 'stale_at_evaluation_books', 'unusable_books',
+               'skipped_after_stale_books', 'unrequested_books')
+
+
+def book_groups(m):
+    counts = m['pair_counts']
+    assert sum(counts[k] for k in BOOK_GROUPS) == 2*counts['planned_pairs']  # disjoint and complete
+    assert counts['not_acquired_books'] == counts['skipped_after_stale_books']+counts['unrequested_books']
+    return tuple(counts[k] for k in BOOK_GROUPS)
+
+
+def test_v2_pipeline_stale_partition(tmp_path):
+    three = [[v2_market(i) for i in range(1, 6)]]
+    ids = [v2_market(i)['positionIds'] for i in (1, 2, 3)]
+    # The A4 pattern: the third book is old, so its market is refused and the next frozen market is still observed.
+    _, m, calls = pipeline_execute(tmp_path, three, change_book=made_old(4))
+    assert positions_requested(calls) == [*ids[0], ids[1][0], *ids[2]] and len(gamma(calls)) == 1
+    assert m['acquisition_stop_reason'] == 'BOUNDED_COMPLETE' and book_groups(m) == (4, 1, 0, 0, 1, 0)
+    assert (m['pair_counts']['fresh_two_sided_pairs'], m['pair_counts']['stale_refused_markets']) == (2, 1)
+    assert [t['first_reason'] for t in m['tokens'][2:4]] == [N.STALE, N.SKIPPED]
+    old = m['tokens'][2]
+    assert (old['state'], old['best_bid'], old['best_ask'], old['fee_state']) == (UNKNOWN, None, None, 'UNKNOWN')
+    assert old['age_ns_at_evaluation'] == 30001*10**6 and old['dimension_codes']['freshness'] == 'FAIL'
+    assert m['coverage']['book_counts']['STALE'] == 1
+    # The earlier profile still stops on exactly the same books.
+    _, before, calls = priority_execute(tmp_path, three, change_book=made_old(4))
+    assert len(calls) == 4 and before['acquisition_stop_reason'] == 'V2_BOOK_INVALID'
+    assert before['tokens'][2]['first_reason'] == 'V2_BOOK_INVALID'
+    # An old second book refuses the market too; its fresh first book never makes a pair.
+    _, m, calls = pipeline_execute(tmp_path, three, change_book=made_old(3))
+    assert len(calls) == 7 and book_groups(m) == (5, 1, 0, 0, 0, 0)
+    assert (m['pair_counts']['fresh_two_sided_pairs'], m['pair_counts']['partial_pairs']) == (2, 1)
+    # All three markets old: one request each, no substitute market, no retry.
+    _, m, calls = pipeline_execute(tmp_path, three, change_book=made_old(2, 3, 4))
+    assert positions_requested(calls) == [pair[0] for pair in ids] and book_groups(m) == (0, 3, 0, 0, 3, 0)
+    assert m['acquisition_stop_reason'] == 'BOUNDED_COMPLETE' and m['pair_counts']['stale_refused_markets'] == 3
+    # The 30 s threshold itself is unchanged.
+    _, m, _ = pipeline_execute(tmp_path, three, change_book=made_old(2, ms=30000))
+    assert book_groups(m) == (6, 0, 0, 0, 0, 0)
+    # An empty or one-sided book stays an observed gap.
+    _, m, calls = pipeline_execute(tmp_path, three, change_book=lambda b, n: dict(b, asks=[]) if n == 2 else b)
+    assert len(calls) == 7 and m['pair_counts']['empty_or_one_sided_pairs'] == 1 and book_groups(m)[0] == 6
+
+    # Any other defect stops everything, also when the same book is old as well.
+    defects = [{'asset_id': '999'}, {'market': '0x'+'0'*64}, {'version': 'v1'}, {'version': None}, {'neg_risk': True},
+               {'tick_size': '0.001'}, {'min_order_size': '0'}, {'asks': [{'price': '0.505', 'size': '1'}]},
+               {'bids': [{'price': '0.60', 'size': '1'}]}, {'hash': ''}, {'timestamp': 'yesterday'}, {'timestamp': None},
+               {'timestamp': str(V2_NOW//10**6+1)}]
+    for defect in defects:
+        for aged in ({}, {'timestamp': str(V2_NOW//10**6-60000)}):
+            _, m, calls = pipeline_execute(tmp_path, three, change_book=lambda b, n, d=defect, a=aged:
+                                           {**b, **a, **d} if n == 2 else b)
+            assert len(calls) == 2 and m['acquisition_stop_reason'] == 'V2_BOOK_INVALID', defect
+            assert book_groups(m) == (0, 0, 0, 1, 0, 5) and m['pair_counts']['stale_refused_markets'] == 0
+    for failure in [('HTTP_4XX', None), ('HTTP_5XX', None), ('TIMEOUT', None), ('REDIRECT_REFUSED', None), ('OVERSIZE', None),
+                    ('TRANSPORT_UNAVAILABLE', None), ('HTTP_2XX', b'{invalid')]:
+        # A stale market first: continuing after it never weakens the next hard stop.
+        _, m, calls = pipeline_execute(tmp_path, three, change_book=made_old(2),
+                                       response=lambda _u, n, f=failure: f if n == 3 else None)
+        assert len(calls) == 3 and m['acquisition_stop_reason'] == 'RESPONSE_UNAVAILABLE_OR_INVALID'
+        assert book_groups(m) == (0, 1, 0, 1, 1, 3)
+    # A late body is a deadline, never staleness; the 240 s grant ends the run between books.
+    clock = [0]
+
+    def slow(_url, n):
+        clock[0] += 16 if n == 2 else 0
+    _, m, calls = pipeline_execute(tmp_path, three, response=slow, monotonic=lambda: clock[0], change_book=made_old(2))
+    assert len(calls) == 2 and m['acquisition_stop_reason'] == N.READ_DEADLINE
+    ticks = [0]
+
+    def drain(_url, _n):
+        ticks[0] += 14
+    pages = [refused_page(p) for p in range(15)] + [[v2_market(i) for i in (5001, 5002, 5003)]]
+    _, m, calls = pipeline_execute(tmp_path, pages, response=drain, monotonic=lambda: ticks[0], change_book=made_old(17))
+    assert len(calls) == 18 and m['acquisition_stop_reason'] == N.READ_DEADLINE and book_groups(m) == (0, 1, 0, 1, 1, 3)
+    # Most requests one run can ever make.
+    pages = [refused_page(p) for p in range(19)] + [[v2_market(i) for i in range(5001, 5101)]]
+    _, m, calls = pipeline_execute(tmp_path, pages)
+    assert len(calls) == 26 == N.V2_PIPELINE_CONFIG['request_cap'] and m['summary']['selected_market_count'] == 3
+
+
+def asking(price):
+    return lambda b, _n: dict(b, bids=[{'price': str(Decimal(price)-Decimal('0.01')), 'size': '100'}],
+                              asks=[{'price': price, 'size': '100'}])
+
+
+def test_v2_pipeline_fee_bounds(tmp_path):
+    now = V2_NOW
+
+    def bounds(ask, **changes):
+        return N.v2_fee_bounds(v2_market(1, **changes), Decimal(ask), now, now)
+    assert bounds('0.29') == ('BOUNDED_MIDPOINT', '0.05', '0.01029', '0.01030')  # exactly 0.010295
+    assert bounds('0.71') == bounds('0.29') and bounds('0.72') == ('EXACT_MODELED', '0.05', '0.01008', '0.01008')
+    assert bounds('0.50') == ('EXACT_MODELED', '0.05', '0.01250', '0.01250')
+    free = dict(feesEnabled=False, category='Geopolitics', feeSchedule={'rate': '0', 'exponent': 1, 'takerOnly': True, 'rebateRate': '0'})
+    assert bounds('0.29', **free)[0] == 'EXACT_MODELED' and Decimal(bounds('0.29', **free)[3]) == 0
+    for cents in range(1, 100):  # the interval always contains the unrounded fee and is at most one quantum wide
+        ask = Decimal(cents)/100
+        state, _, low, high = bounds(str(ask))
+        exact = Decimal('0.05')*ask*(1-ask)
+        assert Decimal(high)-Decimal(low) == (N.FEE_QUANTUM if state == 'BOUNDED_MIDPOINT' else 0)
+        assert state != 'BOUNDED_MIDPOINT' or Decimal(low) < exact < Decimal(high)
+        assert (state == 'EXACT_MODELED') == (N.v2_fee(v2_market(1), ask, now, now) is not None)
+    schedule = v2_market(1)['feeSchedule']
+    closed = ('UNKNOWN', None, None, None)
+    for changes in (dict(feeSchedule=None), dict(feeSchedule={}), dict(feesEnabled=False), dict(feesEnabled=None), dict(feesEnabled='true'),
+                    dict(category='Politics-like'), dict(category='Weather'), *(dict(feeSchedule=dict(schedule, **bad)) for bad in (
+                        {'rate': '0.07'}, {'rate': None}, {'rate': '-0.05'}, {'exponent': 2}, {'takerOnly': False}, {'rebateRate': '2'}))):
+        assert bounds('0.29', **changes) == closed, changes
+    for acquired, evaluated in ((N.V2_FEE_FROM-1, now), (now, N.V2_FEE_EXPIRY), (now, now-1)):
+        assert N.v2_fee_bounds(v2_market(1), Decimal('0.29'), acquired, evaluated) == closed
+    assert N.v2_fee_bounds(v2_market(1), Decimal('0.0001'), now, now) == closed  # below one quantum
+
+    # In a run a bound is visible, and it is never a complete fee.
+    _, m, _ = pipeline_execute(tmp_path, [[v2_market(1)]], change_book=asking('0.29'))
+    for t in m['tokens']:
+        assert (t['fee_state'], t['fee_lower_usdc_per_share'], t['fee_upper_usdc_per_share']) == ('BOUNDED_MIDPOINT', '0.01029', '0.01030')
+        assert t['taker_fee_per_share_usdc'] is None and t['dimension_codes']['fee'] == 'UNKNOWN' and t['fee_method'] == 'V2_MIDPOINT_BOUND'
+        assert all(t['dimension_codes'][k] == 'UNKNOWN' for k in ('minimum', 'delay', 'sdk_grid'))
+    assert (m['pair_counts']['fee_complete_pairs'], m['pair_counts']['fee_bounded_pairs']) == (0, 1)
+    assert m['coverage']['fee_method_counts'] == {'V2_MARKET_SCHEDULE': 0, 'V2_MIDPOINT_BOUND': 2, 'UNKNOWN': 0}
+    _, m, _ = pipeline_execute(tmp_path, [[v2_market(1)]], change_book=asking('0.72'))
+    assert (m['pair_counts']['fee_complete_pairs'], m['pair_counts']['fee_bounded_pairs']) == (1, 0)
+    _, m, _ = pipeline_execute(tmp_path, [[v2_market(1, feeSchedule=None)]], change_book=asking('0.29'))
+    assert (m['pair_counts']['fee_complete_pairs'], m['pair_counts']['fee_bounded_pairs']) == (0, 0)
+    assert {t['fee_state'] for t in m['tokens']} == {'UNKNOWN'}
+    _, m, _ = priority_execute(tmp_path, [[v2_market(1)]], change_book=asking('0.29'))
+    assert 'fee_state' not in m['tokens'][0] and m['tokens'][0]['taker_fee_per_share_usdc'] is None  # earlier profile unchanged
+
+
+def test_v2_pipeline_versioned_replay(tmp_path, monkeypatch, capsys):
+    from src.live_pilot.structural import assess_capture
+    from tools.alpha import run_operational_completion as operational
+    monkeypatch.setattr(socket, 'socket', lambda *a, **k: pytest.fail('network'))
+    pages = [refused_page(0), [v2_market(i) for i in (901, 902, 903)]]
+
+    def stale_run(**kwargs):  # calls: two pages, pair 901, old first book of 902, pair 903
+        return pipeline_execute(tmp_path, pages, change_book=made_old(5), **kwargs)
+    root, m, calls = stale_run()
+    assert len(calls) == 7 and book_groups(m) == (4, 1, 0, 0, 1, 0)
+    checked = N.verify(root)
+    assert (checked['schema_version'], checked['network_attempts'], checked['provider_dispatches']) == (N.V2_PIPELINE_SCHEMA, 0, 0)
+    assert N.V2_PIPELINE_VERIFIED not in (N.V2_PRIORITY_VERIFIED, N.V2_VERIFIED, 'VERIFIED')
+    for key in ('page_cap', 'market_cap', 'book_cap', 'max_body_bytes', 'socket_timeout_s', 'acquisition_budget_s', 'window_s',
+                'book_age_s', 'fee_policy_version'):
+        assert N.V2_PIPELINE_CONFIG[key] == N.V2_PRIORITY_CONFIG[key]
+    reseal(root)
+    assert N.verify(root)['status'] == N.V2_PIPELINE_VERIFIED  # the forging helper alone changes nothing
+
+    urls = [N.venue.clob_book_url(p) for i in (901, 902, 903) for p in v2_market(i)['positionIds']]
+    edits = [dict(changes={3: {'url': urls[1]}, 4: {'url': urls[0]}}),  # reordered
+             dict(changes={6: {'url': urls[3]}}),  # the skipped position claimed as requested
+             dict(changes={5: {'url': urls[4]}}),  # the refused market hidden
+             dict(changes={7: {'url': N.venue.clob_book_url('424242')}})]
+    for index, key, value in [(2, 'first_reason', 'V2_BOOK_INVALID'), (2, 'state', 'V2_L2_RESEARCH_ONLY'), (2, 'best_ask', '0.5'),
+                              (3, 'first_reason', 'BOOK_NOT_ACQUIRED'), (0, 'fee_state', 'BOUNDED_MIDPOINT'),
+                              (0, 'fee_upper_usdc_per_share', '0'), (0, 'outcome', 'No'), (2, 'age_ns_at_evaluation', 0)]:
+        edits.append(dict(manifest_change=lambda x, i=index, k=key, v=value: x['tokens'][i].update({k: v})))
+    for key, value in [('stale_refused_markets', 0), ('skipped_after_stale_books', 0), ('fee_complete_pairs', 3), ('fee_bounded_pairs', 1)]:
+        edits.append(dict(manifest_change=lambda x, k=key, v=value: x['pair_counts'].update({k: v})))
+    for key, value in [('acquisition_stop_reason', 'V2_BOOK_INVALID'), ('schema_version', N.V2_PRIORITY_SCHEMA), ('research_gaps', [])]:
+        edits.append(dict(manifest_change=lambda x, k=key, v=value: x.update({k: v})))
+    for edit in edits:
+        forged, _, _ = stale_run()
+        reseal(forged, **edit)
+        assert N.verify(forged)['status'] == 'BLOCKED', edit
+    for name in ('op-000001/raw-05.bin', 'op-000001/receipt-05.json', 'op-000001/request-06.started.json', 'op-000001/started.json'):
+        for remove in (False, True):
+            forged, _, _ = stale_run()
+            (forged/name).unlink() if remove else (forged/name).write_bytes((forged/name).read_bytes()+b' ')
+            assert N.verify(forged)['status'] == 'BLOCKED', name
+    forged, _, _ = stale_run()
+    (forged/'op-000001/raw-08.bin').write_bytes(b'{}')
+    assert N.verify(forged)['status'] == 'BLOCKED'  # extra file
+    for config in (N.V2_PRIORITY_CONFIG, dict(N.V2_PIPELINE_CONFIG, book_age_s=60)):  # relabelled or relaxed profile
+        forged, _, _ = stale_run()
+        (forged/'config.json').write_bytes(N.canonical(config)+b'\n')
+        assert N.verify(forged)['status'] == 'BLOCKED'
+    # Self-consistent archives of collectors with another stale rule: only the shared decision refuses them.
+    honest = N.v2_pipeline_receipt
+
+    def accepts_old(*args):
+        stop = honest(*args)
+        return None if stop == N.STALE else stop
+
+    def stops_on_old(*args):
+        stop = honest(*args)
+        return 'V2_BOOK_INVALID' if stop == N.STALE else stop
+    for rule, requests in ((accepts_old, 8), (stops_on_old, 5)):
+        with monkeypatch.context() as patch:
+            patch.setattr(N, 'v2_pipeline_receipt', rule)
+            if rule is accepts_old:
+                patch.setattr(N, 'v2_book_facts', lambda *a, _f=N.v2_book_facts, **k: _f(*a, **dict(k, any_age=True)))
+            forged, _, calls = stale_run()
+        assert len(calls) == requests and N.verify(forged)['status'] == 'BLOCKED'
+
+    # Existing consumers refuse the profile, and it is opt-in and exclusive.
+    assert assess_capture(root)['reason'] == 'STRUCTURAL_SOURCE_UNVERIFIED'
+    monkeypatch.setattr(operational, '_release', lambda: 'de29d0c3af91c2514f025a10f262aa7884ddad29')
+    for kind, operation in (('SCREENER', None), ('HUNTER_PIT', 'op-000001')):
+        with pytest.raises(operational.PS.StudyStop, match='COHORT_INVALID'):
+            operational.cohort_freeze(kind, root, tmp_path/('refused-'+kind), operation)
+    for flags in ({'research_v2': True}, {'research_v2_priority': True}, {'all_horizons': True}):
+        result = N.run(tmp_path/'never', transport=lambda *_: pytest.fail('dispatched'), research_v2_pipeline=True, **flags)
+        assert result['status'] == 'BLOCKED' and not any((tmp_path/'never').iterdir())
+    monkeypatch.setattr(N, 'run', lambda path, **kwargs: dict(status='BLOCKED', flags=kwargs))
+    scratch = ['--scratch-dir', str(root)]
+    N.main(['run', *scratch, '--research-v2-pipeline'])
+    assert json.loads(capsys.readouterr().out)['flags'] == \
+        {'research_v2': False, 'research_v2_priority': False, 'research_v2_pipeline': True}
+    for command in (['run', *scratch, '--research-v2-priority', '--research-v2-pipeline'], ['verify', *scratch, '--research-v2-pipeline']):
+        assert N.main(command) == 1 and 'flags' not in json.loads(capsys.readouterr().out)
+    assert N.main(['verify', *scratch]) == 0
+    assert json.loads(capsys.readouterr().out)['status'] == N.V2_PIPELINE_VERIFIED
