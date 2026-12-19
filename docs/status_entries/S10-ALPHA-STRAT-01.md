@@ -40,6 +40,19 @@ Run offline in a real LF clone:
 
 The pre-merge head `d914f2b07cda053a97265a5e6ce7cb4274f1e82b` had 11 of 11 hosted jobs green; the new head needs its own hosted run, reported in the PR body.
 
+## Third main merge, 2026-12-19
+
+Main `6c79195058075352bc9588abf04fafa545bd1ba5` (PR 301, the V2 stale-partition pipeline profile and its offline tool) was merged without a rebase; the screener and one test assertion conflicted. All profiles are kept, `mode()` also dispatches the pipeline config, and `--horizon-days` is mutually exclusive with `--research-v2`, `--research-v2-priority` and `--research-v2-pipeline`.
+
+The new `tools/alpha/run_v2_research_pipeline.py` unpacks three values from `catalog`, so `catalog` returns three again: stratified lane rows travel inside coverage until `analyze` moves them to the manifest `lanes` field. The CLI passes `horizon_days` only when it is given. Both earlier adaptations of main's tests are therefore reverted, and this PR's test diff against main is additions only.
+
+Offline in a real LF clone:
+- First screener run, on merge commit `fbb9517932197c5935af42a37ba0cf93e4b2c416`: 138 passed, 1 failed, on an exact CLI dispatch assertion. After the CLI fix, on `168d5d5cce491ff2477467665d853fd9a5fce4d5`: 139 passed.
+- The 14 importing modules on `168d5d5cce491ff2477467665d853fd9a5fce4d5`, including the new pipeline module: 470 passed, 19 skipped.
+- Readiness `--check-diff` against this main: exit 0, scope 7. Gitleaks: no leaks.
+
+The previous head `67883e1d55f20e332e8237ca76748f0948995822` had 11 of 11 hosted jobs green (run 50525884330); the new head needs its own hosted run, reported in the PR body.
+
 ## Negative matrix and deferred issues
 
 Required: YES. Covered: forged or unverified tag ids; wrong host, scheme or path; duplicate, extra, missing or reordered query keys; non-whole-day, over-30-day or shifted time bounds; bad order, ascending, limit or offset values; invalid horizon types and ranges; horizon combined with `all_horizons`; reversed, missing and cross-page decreasing endDate; repeated, empty, short, 4XX, 5XX and invalid pages per lane; cap and monotonic budget truncation; identical versus conflicting cross-lane ids; tampered lane, conflict, membership, dedup counts, schema, horizon, lane order, raw bytes, request lane and offset; v2/v3 mixes; tagged receipts under the legacy verifier; neg-risk, no-ask, stale and post-expiry fee; and dispatch through the real transport. Deferred D001-D004 in `docs/deferred_items_log.md`: unverified lanes, the owner gate for real acquisition, neg-risk/book-age mechanics and the Windows validation host.
