@@ -17,6 +17,18 @@ Native readiness `--check-diff --base a0d54384ad7ef293336a5cf646bc80be0cccf1e1 -
 
 Review: ponytail-review found one dead per-lane truncation branch, removed in `1c1e995`. An independent fresh-context implementation reviewer then returned PASS_WITH_NOTES with LOW notes only: this fragment's results were still pending; lane `new_unique` includes rows without a valid id while coverage `unique_ids` does not (now documented in the contract); FILTER_MISMATCH rows from a tagged page keep the lane PAGE_BOUND_REACHED but the assessment EVIDENCE_INCOMPLETE (documented). Live head, exact-head hosted checks, evidence mode and the Ready decision belong in the PR body.
 
+## Main merge, 2026-12-18
+
+The results above are for the pre-merge head. Merge commit `e1c1f274dcbdbe926f49328b39512da7b97264fa` brings in main `45134865d0dcdc6027e8e82a427c71959efead3a`, without a rebase. The only conflicts were in the screener and its tests, against the Protocol V2 research profile (S10-CAP-V2-RESEARCH-01, commit `50e420f`). Both modes are kept. `mode()` is now the one closed config dispatcher for legacy, all-horizons, V2 research and stratified captures. Combining `--horizon-days` with `--research-v2` is refused before any write, and that refusal is tested. The frozen pair is byte-identical, and the diff against main is still the same seven paths.
+
+Same offline image, on the merged code:
+- Screener module: 130 passed, including the eight strat nodes and main's V2 tests.
+- The 13 modules that import the screener or its consumers, run from the linked worktree: 465 passed, 18 skipped, 2 failed. Both failures were `git rev-parse HEAD` (exit 128), because a linked worktree's git directory is not reachable inside the container.
+- The two affected modules rerun in a real LF clone of the merge commit: 29 passed, 17 skipped; and 19 passed, 2 skipped. Skips are for the absent approved-profile pin, work root and pinned Hermes checkout.
+- Readiness `--check-diff` against the new main: exit 0, IMPLEMENTATION_READY, scope 7. Gitleaks over the branch range: no leaks.
+
+The local full suite was not repeated on the merge; exact-head hosted CI is the full-suite gate and is reported in the PR body.
+
 ## Negative matrix and deferred issues
 
 Required: YES. Covered: forged or unverified tag ids; wrong host, scheme or path; duplicate, extra, missing or reordered query keys; non-whole-day, over-30-day or shifted time bounds; bad order, ascending, limit or offset values; invalid horizon types and ranges; horizon combined with `all_horizons`; reversed, missing and cross-page decreasing endDate; repeated, empty, short, 4XX, 5XX and invalid pages per lane; cap and monotonic budget truncation; identical versus conflicting cross-lane ids; tampered lane, conflict, membership, dedup counts, schema, horizon, lane order, raw bytes, request lane and offset; v2/v3 mixes; tagged receipts under the legacy verifier; neg-risk, no-ask, stale and post-expiry fee; and dispatch through the real transport. Deferred D001-D004 in `docs/deferred_items_log.md`: unverified lanes, the owner gate for real acquisition, neg-risk/book-age mechanics and the Windows validation host.
