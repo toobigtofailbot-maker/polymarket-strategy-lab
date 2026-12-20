@@ -2148,3 +2148,48 @@ def test_v2_pipeline_versioned_replay(tmp_path, monkeypatch, capsys):
         assert N.main(command) == 1 and 'flags' not in json.loads(capsys.readouterr().out)
     assert N.main(['verify', *scratch]) == 0
     assert json.loads(capsys.readouterr().out)['status'] == N.V2_PIPELINE_VERIFIED
+
+
+def test_v2_readiness_dated_fee_policy():
+    """One reviewed, dated policy as explicit input; the built-in review keeps every old result."""
+    from src.data_layer.analytical_research import prospective_study as PS
+    from src.data_layer.analytical_research import v2_prospective_campaign as C
+    from tests.data_layer.test_v2_prospective_campaign import fee_policy
+
+    # Same window and rates: the same answers as the built-in policy, for every state.
+    same = N.v2_fee_policy(fee_policy(rates={k: list(v) for k, v in N.V2_FEE_RATES.items()}))
+    assert same == N.V2_BUILT_IN
+    for ask in ('.5', '.07', '.001', '.0001', '.33'):
+        for changes in ({}, dict(category='Politics'), dict(category='unknown'), dict(feesEnabled=False), dict(feeSchedule=None)):
+            market, args = v2_market(1, **changes), (Decimal(ask), V2_NOW, V2_NOW)
+            assert N.v2_fee_bounds(market, *args) == N.v2_fee_bounds(market, *args, same)
+    # A later review opens its own window only: not one nanosecond before the review or at its end.
+    later = fee_policy(reviewed_at='2026-12-27T10:00:00Z', valid_until='2027-01-03T10:00:00Z')
+    policy, inside = N.v2_fee_policy(later), N.timestamp('2026-12-27T10:00:00Z')
+    market, half = v2_market(), Decimal('.5')
+    assert N.v2_fee(market, half, inside, inside) is None  # the built-in review has ended
+    assert N.v2_fee_bounds(market, half, inside, inside, policy) == ('EXACT_MODELED', '0.05', '0.01250', '0.01250')
+    for acquired, evaluated in ((inside-1, inside), (inside, inside+7*86400*N.NS), (inside+1, inside), (V2_NOW, V2_NOW)):
+        assert N.v2_fee_bounds(market, half, acquired, evaluated, policy)[0] == 'UNKNOWN'
+    # Exact, bounded and unknown stay three states; a rate or category the review does not name is unknown.
+    states = {N.v2_fee_bounds(market, Decimal(ask), inside, inside, policy)[0] for ask in ('.5', '.0001')}
+    assert states == {'EXACT_MODELED', 'UNKNOWN'}
+    midpoint = next(a for a in (Decimal(i)/1000 for i in range(1, 1000)) if Decimal('.05')*a*(1-a) % N.FEE_QUANTUM == N.FEE_QUANTUM/2)
+    state, _, low, high = N.v2_fee_bounds(market, midpoint, inside, inside, policy)
+    assert state == 'BOUNDED_MIDPOINT' and Decimal(high)-Decimal(low) == N.FEE_QUANTUM and N.v2_fee(market, midpoint, inside, inside, policy) is None
+    narrow = N.v2_fee_policy({**later, 'rates': {'politics': ['0.01']}})
+    assert N.v2_fee_bounds(market, half, inside, inside, narrow)[0] == 'UNKNOWN'
+
+    # No long, renewed, forward-dated, anonymous, reworded or unpriced review.
+    for code, changes in (
+            ('FEE_POLICY_WINDOW_INVALID', dict(valid_until='2026-12-26T00:00:00.000001Z')), ('FEE_POLICY_WINDOW_INVALID', dict(valid_until='2026-12-19T00:00:00Z')),
+            ('FEE_POLICY_INVALID', dict(valid_from='2026-12-20T00:00:00Z')), ('FEE_POLICY_INVALID', dict(reviewer=' ')), ('FEE_POLICY_INVALID', dict(reviewed_at=None)),
+            ('FEE_POLICY_INVALID', dict(formula='fee = C * feeRate')), ('FEE_POLICY_INVALID', dict(quantum='0.0001')), ('FEE_POLICY_INVALID', dict(unit='SHARES')),
+            ('FEE_POLICY_INVALID', dict(midpoint='HALF_UP')), ('FEE_POLICY_INVALID', dict(documentation='https://example.test/fees')),
+            ('FEE_POLICY_INVALID', dict(page_sha256='')), ('FEE_POLICY_INVALID', dict(review_record_sha256=None)), ('FEE_POLICY_INVALID', dict(rates={})),
+            ('FEE_POLICY_INVALID', dict(rates={'sports': []})), ('FEE_POLICY_INVALID', dict(rates={'sports': ['0.2']})), ('FEE_POLICY_INVALID', dict(rates={'sports': [0.05]})),
+            ('FEE_POLICY_INVALID', dict(rates={'Sports': ['0.05']})), ('FEE_POLICY_INVALID', dict(schema_id='s10-v2-fee-policy-v0'))):
+        with pytest.raises(PS.StudyStop, match=f'^{code}$'):
+            N.v2_fee_policy(fee_policy(**changes))
+    assert (N.V2_FEE_POLICY, N.V2_CONFIG['fee_policy_version']) == ('documented-v2-market-fees-20261219',)*2
+    assert C.SOURCE_CONTRACT_SHA256 == 'e1cacdf07c78ba80764e93fb6e758cfb9b67b1e9a94507f2430b5112e60b3f89'

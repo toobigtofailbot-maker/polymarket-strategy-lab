@@ -2565,3 +2565,18 @@ Hunter or execution consumer. Focused tests: `tests/data_layer/test_v2_prospecti
 `docs/wp_specs/S10-CAP-V2-PROSPECTIVE-CAMPAIGN-01/`. Stable evidence:
 `docs/status_entries/S10-CAP-V2-PROSPECTIVE-CAMPAIGN-01.md`. Every operation, qualification, paper and live
 step remains separately gated. LIVE DISABLED.
+
+## S10-CAP-V2-FORECAST-READINESS-01
+
+Exact fourteen-path RUNTIME/Risk 3 research-only software package on PR #302 merge
+`ebff1250daf7a17c1fceb2540bd2b6f93a6b4020`. It adds version 2 of the campaign plan and protocol to
+`src/data_layer/analytical_research/v2_prospective_campaign.py` and
+`tools/alpha/run_v2_prospective_campaign.py`, a reviewed fee policy as explicit input to
+`tools/alpha/run_near_term_market_screener.py`, and the offline bridge
+`tools/alpha/run_v2_forecast_bridge.py`, which reads native P2 receipts. Contract:
+`docs/v2_prospective_campaign_contract.md` section 9. Focused tests:
+`tests/tools/alpha/test_v2_forecast_bridge.py`, `tests/tools/alpha/test_v2_prospective_campaign.py`,
+`tests/data_layer/test_v2_prospective_campaign.py` and `tests/tools/alpha/test_near_term_market_screener.py`.
+Frozen pair: `docs/wp_specs/S10-CAP-V2-FORECAST-READINESS-01/`. Stable evidence:
+`docs/status_entries/S10-CAP-V2-FORECAST-READINESS-01.md`. Every operation, provider call, qualification,
+paper and live step remains separately gated. LIVE DISABLED.

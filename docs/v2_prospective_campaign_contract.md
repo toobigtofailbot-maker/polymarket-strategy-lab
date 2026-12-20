@@ -251,3 +251,129 @@ its own second book, and the chunk itself uses part of that time.
   Older results stay `UNSUPPORTED` with `RESOLUTION_EVENT_SEARCH_BUDGET`.
 - No accepted forecast producer, native V2 continuity contract or study acceptance exists. No qualification is possible yet.
 - Neg-risk, combinatorial and other modules are not supported.
+
+## 9. Second version: from one decision to one verified forecast (S10-CAP-V2-FORECAST-READINESS-01)
+
+Plan `s10-v2-campaign-plan-v2` and protocol `s10-v2-campaign-protocol-v2`. Sections 1 to 8 still hold where this section does
+not differ. Version 1 documents, digests and replays do not change. The two versions never mix in one root.
+
+### 9.1 Source admission
+
+`sources [--input rights.json]` prints one row per source. It makes no request and cannot resolve a right.
+
+| Source | Exact host | Use | State now |
+|---|---|---|---|
+| `GAMMA_MARKETS` | `gamma-api.polymarket.com` | market, rule and fee-schedule pages that select a market | `BLOCKED_RIGHTS`, no owner determination |
+| `CLOB_BOOK` | `clob.polymarket.com` | two order books per market at one decision instant | `BLOCKED_RIGHTS`, no owner determination |
+| `MARKET_CHANNEL` | `ws-subscriptions-clob.polymarket.com` | one bounded connection per chunk | `BLOCKED_RIGHTS`, no owner determination |
+| `POLYGON_RPC` | `polygon.drpc.org` | finalized payout questions | `BLOCKED_RIGHTS`, no owner determination |
+
+Each rights row of a v2 plan has the version 1 fields and also `host`, `use`, `locality` (`OWNER_PRIVATE_STORAGE_ONLY`),
+`terms_sha256` (the exact terms that the owner read) and `retain_until`. The retention must cover the campaign. The software
+does not delete data when `retain_until` passes; the owner does that.
+
+**One other licensed route: Dune query results** (public pages read on 2026-12-19, `https://docs.dune.com`). It covers trades,
+positions, market metadata, resolution fields and hourly prices. It has no order books, no forecasts and no decision instant,
+so it cannot replace a capture. Its terms give a limited, revocable licence through its own interface. Storage period and
+sharing are not stated. The API needs a trial or a paid plan; the price was not readable. State: `NOT_ADMITTED`.
+
+### 9.2 Reviewed fee policy
+
+The plan holds one `fee_policy` (`s10-v2-fee-policy-v1`): `policy_id documentation formula unit quantum midpoint rates page_sha256
+reviewer review_record_sha256 reviewed_at valid_until`.
+
+- The window is `reviewed_at` (included) to `valid_until` (excluded) and at most seven days. There is no separate start date, so
+  a review cannot be dated ahead. Nothing renews it.
+- The fee inputs of the screener take the policy as an argument. Both the capture time and the evaluation time must be inside the
+  window. Its digest is in the plan, the protocol and every chunk record, and offline replay uses only that policy.
+- `EXACT_MODELED`, `BOUNDED_MIDPOINT` and `UNKNOWN` stay apart. A rate or category that the review does not name is `UNKNOWN`.
+- The reviewer name is recorded, not authenticated.
+- The native embargo of at least seven days is independent. A holdout is a new plan and root with a fresh review at its start;
+  development rows go into its protocol through `develop`.
+
+### 9.3 Which events can have a forecast
+
+The native P2 forecaster answers "the market resolves YES". This is outcome index 0 only when the source itself labels index 0
+`Yes` and index 1 `No`. Two more states exist before any price is read, and both stay counted:
+
+| State | Meaning |
+|---|---|
+| `PROPOSITION_NOT_INDEX_0_YES` | other labels, or another order. Labels are never renamed. |
+| `RULE_NOT_SUPPLIABLE_TO_P2` | the rule is above 3,000 bytes, has a blank 300-character piece, or has text that the native secret check refuses |
+
+### 9.4 The bridge
+
+`tools/alpha/run_v2_forecast_bridge.py` is offline. It has no transport, grant, credential or acceptance writer.
+
+```text
+python -B tools/alpha/run_v2_forecast_bridge.py method  --origin RECORDED_CAPTURE
+python -B tools/alpha/run_v2_forecast_bridge.py prepare --root ROOT --event event:ID --sources sources.json --out CASE
+python -B tools/alpha/run_v2_forecast_bridge.py subject --root ROOT --event event:ID --batch BATCH --registry REGISTRY --specialist-acceptance accepted.json
+python -B tools/alpha/run_v2_prospective_campaign.py study --root ROOT --step forecast --input forecasts.json
+python -B tools/alpha/run_v2_prospective_campaign.py next  --root ROOT
+```
+
+1. `method` gives the digest of the native producer (contract, policy, route, worker). The protocol names it before the window.
+2. `prepare` rebuilds the market from the original page bytes. It writes a native point-in-time store, a campaign-local Alpha
+   registry, native grounding and the exact P2 case. The case holds the question, the whole rule, "outcome index 0, labeled Yes"
+   and the decision instant as cutoff. Every source needs a rights basis that allows sending it to the provider. A source that the
+   native check leaves out (for example, seen after the decision) refuses the case.
+3. The owner runs `run_hermes_provider_specialists.py` with its own native grant. This command is not started here.
+4. Side27 writes the native specialist acceptance. `subject` then prints the digest for the forecast acceptance. That second
+   acceptance must come from the reviewer whom the protocol names. This reviewer must not have approved any scope.
+5. `study --step forecast` takes `{"forecasts": [{"event_group", "batch", "registry", "specialist_acceptance", "acceptance"}]}`.
+
+Step 5 copies the evidence once into `forecasts/NNNN/`, reads it with the native cold verifier, compares every identity with the
+captured event, and derives the whole journal entry: `p0`, method, reference midpoint, measure and source digest. Nobody can type
+a probability, digest or cost. A refused attempt stays in the root with its reason. `verify` opens the kept evidence again.
+
+- The probability is the forecaster's own. The falsifier's number is not averaged in.
+- The native receipt states the provider cost as `UNKNOWN`. The journal keeps it as missing, so the native cost gate fails.
+- Controlled fixtures always stay `FIXTURE_ACCEPTANCE_NOT_INDEPENDENT`.
+- Version 1 roots with recorded evidence no longer accept a typed forecast. Their existing journals still replay.
+- The report names every enrolled event without a forecast by digest (`missing_forecasts`). It stays in each denominator.
+
+### 9.5 Decision evidence and continuity
+
+Each usable v2 market records both books (raw digest, receipt digest, receipt time, venue time, age at the decision), the skew
+between them and the page that selected it. `verify` adds what a connection for that chunk showed: `NOT_OBSERVED`, `UNNUMBERED`,
+`GAP`, `STARTED_AFTER_DECISION`, `ENDED_BEFORE_DECISION` or `NUMBERED_SPAN_COVERS_DECISION`. The channel starts after its chunk, so
+it normally does not cover the decision. Source completeness stays `UNPROVEN` and the native continuity gate stays `BLOCKED`.
+
+`POINT_IN_TIME_PROPOSAL` proposes a smaller research contract: two fresh books at one instant, instead of a continuous stream.
+Its state is `PROPOSED_NOT_ACCEPTED`, and no gate reads it. It needs its own independent review.
+
+### 9.6 Throughput
+
+| Part of the 300 s | Worst case |
+|---|---|
+| prepare case | 15 s (assumption) |
+| native batch, two requests | 180 s (native host limit) |
+| independent review | 90 s (assumption) |
+| journal | 15 s (assumption) |
+
+Native batches run one after another. Therefore one v2 chunk holds **one** market, not 32. `validate_protocol` refuses more
+(`CHUNK_ABOVE_FORECAST_CAPACITY`). `next` prints the next step and the seconds that are left.
+
+`plan ... --prepare-seconds 15 --review-seconds 90 --record-seconds 15` reserves capture, native batches, reviews and settlement
+apart. For 223 events with every attempt usable and 0.5 s per request, which is a **scenario and not a forecast**: 223 chunks, 223 owner
+grants, 446 provider requests, 223 reviews and about 19 attended hours. No yield of Yes/No markets has been measured.
+
+One settlement session of 32 markets looks back about four days (91 windows). Older results stay unscored.
+
+### 9.7 Open blocker for real use
+
+The native grant binds the exact plan of one batch. That plan exists only after the decision. So the owner would have to check and
+type each grant, and the reviewer would have to accept each receipt, inside the same five minutes. The software measures this with
+fixtures; people have not shown it. A two-stage native grant, or a longer reviewed decision window, would be a separate protected
+change. Until then no real holdout should start.
+
+### 9.8 Plan after merge
+
+Nothing here is started or authorized.
+
+1. The owner records a determination per source. Missing: all four.
+2. Stage A5, development only: at most 64 events, before its fee review ends. Measure the yield of Yes/No markets.
+3. A rehearsal of one real P2 batch on a development event, with its own native grant, to measure the four parts in 9.6.
+4. An independent review of the point-in-time proposal and of the grant timing.
+5. Only then Stage A6: a fresh fee review, a new root, the frozen method digest and reviewer, five approvals and the freeze witness.

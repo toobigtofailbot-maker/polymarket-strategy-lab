@@ -17,6 +17,7 @@ import re
 
 from src.data_layer.analytical_research import operational_research_session as ORS
 from src.data_layer.analytical_research import prospective_study as PS
+from src.data_layer.analytical_research import source_grounding as SG
 from src.data_layer.analytical_research.prospective_study import _fields, _match, count, digest, number, require, when
 from src.execution_feasibility import evaluator as EV
 
@@ -25,6 +26,9 @@ PLAN_SCHEMA, APPROVAL_SCHEMA = "s10-v2-campaign-plan-v1", "s10-v2-campaign-appro
 ADMISSION_SCHEMA, MARKER_SCHEMA = "s10-v2-campaign-admission-v1", "s10-v2-campaign-marker-v1"
 PROTOCOL_SCHEMA, JOURNAL_SCHEMA = "s10-v2-campaign-protocol-v1", "s10-v2-campaign-journal-v1"
 PURPOSE = "PRIVATE_READ_ONLY_RESEARCH"
+# Second version: one reviewed fee policy, per-source use and retention, and a forecast that only a verified native receipt supplies.
+# Every v1 schema, digest and replay above stays as it was.
+PLAN_SCHEMA_V2, PROTOCOL_SCHEMA_V2, FEE_POLICY_SCHEMA = "s10-v2-campaign-plan-v2", "s10-v2-campaign-protocol-v2", "s10-v2-fee-policy-v1"
 MIB = 1 << 20
 
 # ------------------------------------------------------------------ source contract (public facts only, reviewed 2026-12-19)
@@ -84,6 +88,66 @@ def binary_positions(condition_id: object) -> list[str]:
     return [str(value), str(value | 1)]
 
 
+# ------------------------------------------------------------------ source admission and the reviewed fee policy
+
+SOURCE_USE = {"CLOB_BOOK": "two public order books per selected market at one decision instant",
+              "GAMMA_MARKETS": "public market, rule and fee-schedule pages that select a market",
+              "MARKET_CHANNEL": "one bounded public market connection per chunk",
+              "POLYGON_RPC": "read-only finalized payout questions"}
+LOCALITY = "OWNER_PRIVATE_STORAGE_ONLY"
+# Reviewed 2026-12-19 from the provider's public pages. It is a separate licence, never a way around an unresolved source.
+ALTERNATE_ROUTE = {"route": "DUNE_LICENSED_QUERY_RESULTS", "documentation": "https://docs.dune.com", "reviewed_on": "2026-12-19",
+                   "covers": ["trades", "positions", "market metadata and resolution fields", "hourly prices"],
+                   "does_not_cover": ["order books", "forecasts", "the decision instant"],
+                   "rights": "a limited revocable licence through the provided interface only; storage period and sharing are not stated",
+                   "cost": "API needs a trial or a paid plan; the price was not readable", "state": "NOT_ADMITTED"}
+FEE_DOCUMENTATION, FEE_FORMULA = "https://docs.polymarket.com/trading/fees", "fee = C * feeRate * p * (1 - p)"
+FEE_UNIT, FEE_QUANTUM, FEE_REVIEW_SECONDS = "USDC_TAKER", "0.00001", 7 * 86400
+
+
+def source_admission(rights: list, at: str) -> dict:
+    """One row per source. Passing software or a reachable page never resolves a right; only the owner's own record does."""
+    rows, now = [], when(at)
+    require(type(rights) is list and all(type(r) is dict for r in rights), "RIGHTS_UNRESOLVED")
+    require(len({str(r.get("source")) for r in rights}) == len(rights) and {r.get("source") for r in rights} <= set(SOURCES), "RIGHTS_UNRESOLVED")
+    given = {r["source"]: r for r in rights}
+    for source, host in SOURCES.items():
+        state, reason = "OWNER_RECORDED", None
+        try:
+            require(source in given, "OWNER_DETERMINATION_MISSING")
+            _right_v2(given[source])
+            require(when(given[source]["reviewed_at"]) <= now < when(given[source]["valid_until"]), "OWNER_DETERMINATION_NOT_CURRENT")
+        except PS.StudyStop as stop:
+            state, reason = "BLOCKED_RIGHTS", str(stop)
+        rows.append({"source": source, "host": host, "purpose": PURPOSE, "use": SOURCE_USE[source], "locality": LOCALITY, "state": state, "reason": reason})
+    blocked = [r["source"] for r in rows if r["state"] != "OWNER_RECORDED"]
+    return {"sources": rows, "blocked": blocked, "scopes_blocked": sorted(s for s, need in SCOPE_SOURCES.items() if set(need) & set(blocked)),
+            "alternate": ALTERNATE_ROUTE, "states": contract_states(not blocked, False)}
+
+
+def validate_fee_policy(value: object) -> dict:
+    """One reading of the official fee page by a named reviewer. It starts at the real review time and ends at most seven days
+    later; nothing renews it. The page states five decimals but no rounding direction, so a midpoint stays bounded."""
+    code = "FEE_POLICY_INVALID"
+    p = _fields(value, "schema_id policy_id documentation formula unit quantum midpoint rates page_sha256 reviewer review_record_sha256 reviewed_at "
+                       "valid_until", code)
+    require((p["schema_id"], p["documentation"], p["formula"], p["unit"], p["quantum"], p["midpoint"]) == (
+        FEE_POLICY_SCHEMA, FEE_DOCUMENTATION, FEE_FORMULA, FEE_UNIT, FEE_QUANTUM, "BOUNDED_NOT_EXACT"), code)
+    _match(PS._NAME_RE, p["policy_id"], code)
+    _text(p["reviewer"], code)
+    for key in ("page_sha256", "review_record_sha256"):
+        _match(PS._SHA_RE, p[key], code)
+    require(type(p["rates"]) is dict and 0 < len(p["rates"]) <= 32, code)
+    for category, rates in p["rates"].items():
+        require(type(category) is str and 0 < len(category) <= 40 and category == category.casefold().strip(), code)
+        require(type(rates) is list and 0 < len(rates) <= 4 and len(set(map(str, rates))) == len(rates), code)
+        for rate in rates:
+            number(rate, code, "0", "0.1")
+    begins, ends = when(p["reviewed_at"], code), when(p["valid_until"], code)
+    require(begins < ends <= begins + timedelta(seconds=FEE_REVIEW_SECONDS), "FEE_POLICY_WINDOW_INVALID")
+    return p
+
+
 # ------------------------------------------------------------------ plan, approvals, admission, markers
 
 # Hard software ceilings of one operation. A plan may only be tighter.
@@ -115,9 +179,12 @@ def _budget(scope: str, value: object) -> None:
 
 def validate_plan(value: object) -> dict:
     code = "PLAN_INVALID"
+    second = is_v2(value)
     plan = _fields(value, "schema_id campaign_id release evidence_origin source_contract_sha256 purpose rights egress limits budgets "
-                          "starts_at ends_at", code)
-    require(plan["schema_id"] == PLAN_SCHEMA and plan["evidence_origin"] in (PS.FIXTURE, PS.CAPTURED) and plan["purpose"] == PURPOSE, code)
+                          "starts_at ends_at" + " fee_policy" * second, code)
+    if second:
+        validate_fee_policy(plan["fee_policy"])
+    require(plan["schema_id"] == (PLAN_SCHEMA_V2 if second else PLAN_SCHEMA) and plan["evidence_origin"] in (PS.FIXTURE, PS.CAPTURED) and plan["purpose"] == PURPOSE, code)
     _match(PS._NAME_RE, plan["campaign_id"], code)
     _match(PS._RELEASE_RE, plan["release"], code)
     require(plan["source_contract_sha256"] == SOURCE_CONTRACT_SHA256, "SOURCE_CONTRACT_MISMATCH")
@@ -135,8 +202,27 @@ def validate_plan(value: object) -> dict:
     require(type(plan["rights"]) is list and all(type(r) is dict for r in plan["rights"])
             and [r.get("source") for r in plan["rights"]] == sources, "RIGHTS_UNRESOLVED")
     for right in plan["rights"]:
-        _right(right)
+        (_right_v2 if second else _right)(right)
+        require(not second or when(right["retain_until"], code) >= when(plan["ends_at"], code), "RETENTION_ENDS_BEFORE_CAMPAIGN")
     return plan
+
+
+def is_v2(document: object) -> bool:
+    """Plan or protocol of the second version."""
+    return type(document) is dict and document.get("schema_id") in (PLAN_SCHEMA_V2, PROTOCOL_SCHEMA_V2)
+
+
+def fee_policy_sha256(plan: dict) -> str:
+    return digest(plan["fee_policy"])
+
+
+def _right_v2(value: object) -> None:
+    code, extra = "RIGHTS_UNRESOLVED", ("host", "use", "locality", "terms_sha256", "retain_until")
+    require(type(value) is dict and set(extra) <= set(value), code)
+    _right({k: v for k, v in value.items() if k not in extra})
+    require((value["host"], value["use"], value["locality"]) == (SOURCES.get(value["source"]), SOURCE_USE.get(value["source"]), LOCALITY), code)
+    _match(PS._SHA_RE, value["terms_sha256"], code)
+    require(when(value["reviewed_at"], code) < when(value["retain_until"], code), code)
 
 
 def _right(value: object) -> None:
@@ -194,8 +280,8 @@ def require_open(plan: dict, record: dict, now: datetime) -> datetime:
     starts = [plan["starts_at"], record["valid_from"], *(r["reviewed_at"] for r in rights)]
     ends = [plan["ends_at"], record["valid_until"], *(r["valid_until"] for r in rights)]
     if record["scope"] in FEE_BOUND_SCOPES:
-        starts.append(FEE_FROM)
-        ends.append(FEE_UNTIL)
+        starts.append(plan["fee_policy"]["reviewed_at"] if is_v2(plan) else FEE_FROM)
+        ends.append(plan["fee_policy"]["valid_until"] if is_v2(plan) else FEE_UNTIL)
     require(max(map(when, starts)) <= now, "GRANT_NOT_OPEN")
     require(now < min(map(when, ends)), "GRANT_EXPIRED")
     return min(map(when, ends))
@@ -320,6 +406,56 @@ def channel_view(assets: dict, frames: list[tuple[str, bytes]]) -> dict:
                     row["state"] = "GAP"
     return {"positions": found, "states": {s: sum(r["state"] == s for r in found.values()) for s in CHANNEL_STATES}, "resolved": resolved,
             "source_losslessness": "UNPROVEN", "native_continuity_gate": "BLOCKED"}
+
+
+# A proposal only. Nothing accepts it here, and no gate reads it.
+POINT_IN_TIME_PROPOSAL = {
+    "schema_id": "s10-v2-point-in-time-proposal-v1", "status": "PROPOSED_NOT_ACCEPTED",
+    "question": "may a research decision rest on two fresh REST books instead of a continuous stream?",
+    "evidence": ["both books of one market by raw digest", "receipt time and venue time of each", "age of each book at the decision",
+                 "time between the two receipts", "the decision instant is the later receipt"],
+    "limits": {"max_book_age_ms": 30_000, "max_pair_skew_ms": 30_000},
+    "does_not_show": ["what happened between two observations", "that the source published everything", "a fill"],
+    "needs": "a separate independent review; it would not change the native continuity qualification"}
+
+
+def decision_evidence(row: dict, books: list[dict], selected: dict) -> dict:
+    """The exact pair of books behind one decision, bound to its event, positions and clock."""
+    code = "DECISION_EVIDENCE_INVALID"
+    require([b["position_id"] for b in books] == row["market"]["token_ids"], code)
+    decided, out = when(row["decided_at"]), []
+    for book in books:
+        received, stamped = when(book["received_at"]), PS._venue_time(book["venue_time_ms"])
+        age = (decided - stamped) // timedelta(milliseconds=1)
+        require(stamped <= received <= decided and 0 <= age <= POINT_IN_TIME_PROPOSAL["limits"]["max_book_age_ms"], code)
+        out.append({**book, "age_ms_at_decision": age})
+    first, second = sorted(when(b["received_at"]) for b in books)
+    skew = (second - first) // timedelta(milliseconds=1)
+    require(second == decided and skew <= POINT_IN_TIME_PROPOSAL["limits"]["max_pair_skew_ms"], code)
+    return {"event_group": row["event_group"], "condition_id": row["market"]["condition_id"], "decided_at": row["decided_at"], "selected_from": selected,
+            "books": out, "pair_skew_ms": skew, "grade": "POINT_IN_TIME_PAIR", "source_completeness": "UNPROVEN", "native_continuity_gate": "BLOCKED"}
+
+
+def decision_continuity(row: dict, view: dict | None, end_reason: str | None) -> dict:
+    """What one recorded connection adds to one decision. Only a numbered run that began before the decision and still changed
+    after it could cover that instant; a connection opened after the chunk never does."""
+    out, decided = [], when(row["decided_at"])
+    for position in row["market"]["token_ids"]:
+        seen = None if view is None else view["positions"].get(position)
+        if seen is None or seen["state"] == "NO_SNAPSHOT":
+            state = "NOT_OBSERVED"
+        elif seen["state"] in ("GAP", "UNNUMBERED"):
+            state = seen["state"]
+        elif when(seen["first_at"]) > decided:
+            state = "STARTED_AFTER_DECISION"
+        elif seen["state"] != "OBSERVED_CONTINUOUS" or when(seen["last_at"]) < decided:
+            state = "ENDED_BEFORE_DECISION"
+        else:
+            state = "NUMBERED_SPAN_COVERS_DECISION"
+        out.append({"position_id": position, "state": state})
+    return {"positions": out, "covers_decision": all(x["state"] == "NUMBERED_SPAN_COVERS_DECISION" for x in out), "connection_end": end_reason,
+            "connection_lost": end_reason in ("DISCONNECTED", "HEARTBEAT_LOST", "CONNECT_FAILED", "FRAME_TOO_LARGE"),
+            "source_completeness": "UNPROVEN", "native_continuity_gate": "BLOCKED"}
 
 
 # ------------------------------------------------------------------ finalized payout: one read-only chain session
@@ -512,8 +648,9 @@ def native_protocol(protocol: dict, universe_ids: list[str]) -> dict:
 def validate_protocol(value: object) -> dict:
     """Frozen before the window. Every native rule (split, embargo, power, size, stops) is checked by the native validator."""
     code = "CAMPAIGN_PROTOCOL_INVALID"
-    p = _fields(value, "schema_id source_contract_sha256 orientation selection limits refusals native", code)
-    require(p["schema_id"] == PROTOCOL_SCHEMA and p["orientation"] == ORIENTATION and p["selection"] == SELECTION
+    second = is_v2(value)
+    p = _fields(value, "schema_id source_contract_sha256 orientation selection limits refusals native" + " fee_policy_sha256 producer" * second, code)
+    require(p["schema_id"] == (PROTOCOL_SCHEMA_V2 if second else PROTOCOL_SCHEMA) and p["orientation"] == ORIENTATION and p["selection"] == SELECTION
             and p["refusals"] == REFUSALS and type(p["native"]) is dict, code)
     require(p["source_contract_sha256"] == SOURCE_CONTRACT_SHA256, "SOURCE_CONTRACT_MISMATCH")
     validate_limits(p["limits"])
@@ -521,7 +658,46 @@ def validate_protocol(value: object) -> dict:
     PS.validate_protocol(native_protocol(p, ["1"]))
     require(not PS.hunter_rule(p["native"]), "HUNTER_RULE_REFUSED")
     require(p["native"]["window"]["longest_horizon_seconds"] >= 7200, code)  # the two-hour discovery window must fit
+    if second:
+        _match(PS._SHA_RE, p["fee_policy_sha256"], code)
+        producer = _fields(p["producer"], "contract labels reviewer workflow", "PRODUCER_INVALID")
+        require(producer["contract"] == P2_CONTRACT and producer["labels"] == P2_LABELS, "PRODUCER_INVALID")
+        _text(producer["reviewer"], "PRODUCER_INVALID")
+        require(p["limits"]["max_markets"] <= chunk_capacity(producer["workflow"], p["native"]["cadence_seconds"]), "CHUNK_ABOVE_FORECAST_CAPACITY")
     return p
+
+
+# The native P2 goal asks for "the probability that the market resolves YES". That is the index-0 event only where the source
+# itself labels index 0 Yes and index 1 No; every other label pair is refused before a price is read, and never renamed.
+P2_CONTRACT, P2_LABELS = "role-output-p2-v1", ["Yes", "No"]
+P2_INELIGIBLE = "PROPOSITION_NOT_INDEX_0_YES"
+P2_RULE_REASON, P2_RULE_BYTES, P2_ITEM = "RULE_NOT_SUPPLIABLE_TO_P2", 3000, 300
+P2_HOST_SECONDS = 180  # the native custody host limit of one batch; batches run one after another
+
+
+def p2_ineligible(labels: list, question: str, rule: str) -> str | None:
+    """Declared before any price is read. The forecaster must see the whole question and rule, and the index-0 event must be Yes."""
+    if list(labels) != P2_LABELS:
+        return P2_INELIGIBLE
+    plainly = SG.SECRET_RE.search(question + "\n" + rule) is None and all(x["text"].strip() for x in rule_items(rule))
+    return None if plainly and len(rule.encode("utf-8")) <= P2_RULE_BYTES else P2_RULE_REASON
+
+
+def rule_items(rule: str) -> list[dict]:
+    """The exact rule text as native supplied facts; joining the pieces gives the same bytes back."""
+    return [{"id": f"rule-{i // P2_ITEM + 1:02d}", "text": rule[i:i + P2_ITEM]} for i in range(0, len(rule), P2_ITEM)]
+
+
+def chunk_capacity(workflow: object, cadence_seconds: int) -> int:
+    """How many events of one chunk can have a forecast, its review and its journal entry inside the cadence, worst case."""
+    code = "WORKFLOW_INVALID"
+    w = _fields(workflow, "prepare_seconds batch_seconds review_seconds record_seconds", code)
+    count(w["prepare_seconds"], code, 1, 300)
+    count(w["record_seconds"], code, 1, 300)
+    count(w["review_seconds"], code, 1, 300)
+    count(w["batch_seconds"], code, P2_HOST_SECONDS, 3600)
+    each = w["prepare_seconds"] + w["batch_seconds"] + w["review_seconds"] + w["record_seconds"]
+    return max(0, cadence_seconds // each)
 
 
 ROW = ("event_group market labels cutoff decided_at reference_p0 question_sha256 rule_sha256 rule_text_sha256 seconds_delay tick "
@@ -604,8 +780,9 @@ def measure(native: dict, row: dict, p0: str) -> dict:
 KINDS = {"FREEZE": "protocol study_record_sha256", "WITNESS": "acceptance",
          "ENROL": "chunk chunk_sha256 evidence_origin started_at stop_reason events refused unselected",
          "FORECAST": "event_group p0 reference_p0 source_sha256 method_sha256 cost_usd acceptance measure",
+         "FORECAST_P2": "event_group p0 reference_p0 source_sha256 method_sha256 cost_usd acceptance measure producer",
          "CLOSE": "membership_sha256", "RELEASE": "", "RESULT": "settlements evaluation"}
-PHASES = {"FREEZE": ("NEW",), "WITNESS": ("OPEN", "CLOSED"), "ENROL": ("OPEN",), "FORECAST": ("OPEN",), "CLOSE": ("OPEN",),
+PHASES = {"FREEZE": ("NEW",), "WITNESS": ("OPEN", "CLOSED"), "ENROL": ("OPEN",), "FORECAST": ("OPEN",), "FORECAST_P2": ("OPEN",), "CLOSE": ("OPEN",),
           "RELEASE": ("CLOSED",), "RESULT": ("RELEASED",)}
 PRECOMMIT, CLOSED_SUBJECT, FORECAST_SUBJECT = "V2_CAMPAIGN_PRECOMMIT", "V2_CAMPAIGN_CLOSED_HOLDOUT", "V2_CAMPAIGN_FORECAST"
 
@@ -652,7 +829,10 @@ def apply(state: dict, item: dict) -> dict:
         return dict(state, witnesses=state["witnesses"] | {subject})
     if kind == "ENROL":
         return _enrol(state, native, body, at)
-    if kind == "FORECAST":
+    if kind in ("FORECAST", "FORECAST_P2"):
+        require((kind == "FORECAST_P2") == is_v2(state["protocol"]), "FORECAST_PRODUCER_UNVERIFIED")
+        if kind == "FORECAST_P2":
+            _producer(state, native, body)
         return _forecast(state, native, body, at)
     if kind == "CLOSE":
         done = len(state["events"]) == native["enrolment_target"] or state["failures"] >= native["max_capture_failures"]
@@ -712,6 +892,37 @@ def _enrol(state: dict, native: dict, body: dict, at: str) -> dict:
 def forecast_subject(body: dict) -> str:
     """What an independent producer acceptance must name: this probability for this event from this source and method."""
     return digest({k: body[k] for k in ("event_group", "p0", "source_sha256", "method_sha256")})
+
+
+PRODUCER = ("evidence evidence_sha256 receipt_id rubric_commitment specialist_acceptance_sha256 specialist_state grounding_receipt_id case_sha256 "
+            "registry_head plan_sha256 as_of")
+
+
+def producer_sha256(producer: dict) -> str:
+    """The source one acceptance names: everything but the number of the folder the evidence is kept in."""
+    return digest({k: v for k, v in producer.items() if k != "evidence"})
+
+
+def _producer(state: dict, native: dict, body: dict) -> None:
+    """The native receipt this probability came from. The digest of these facts is the source an acceptance must name."""
+    code = "FORECAST_PRODUCER_INVALID"
+    made = _fields(body["producer"], PRODUCER, code)
+    count(made["evidence"], code, 1, MAX_OPERATIONS)
+    for key in ("evidence_sha256", "specialist_acceptance_sha256", "case_sha256", "plan_sha256"):
+        _match(PS._SHA_RE, made[key], code)
+    for key in ("receipt_id", "rubric_commitment", "grounding_receipt_id", "registry_head"):  # native prefixed identities
+        _text(made[key], code)
+    require(body["source_sha256"] == producer_sha256(made), code)
+    event = state["events"].get(body["event_group"]) if type(body["event_group"]) is str else None
+    require(event is not None, "EVENT_NOT_ENROLLED")
+    require(event["labels"] == P2_LABELS, P2_INELIGIBLE)
+    require(when(made["as_of"], code) == when(event["decided_at"]), code)
+    if native["evidence_origin"] != PS.CAPTURED:  # a fixture can be rehearsed, never accepted
+        require(body["acceptance"] is None and made["specialist_state"] == "FIXTURE_ACCEPTANCE_NOT_INDEPENDENT", "FIXTURE_PROMOTION_REFUSED")
+        return
+    require(made["specialist_state"] == "INDEPENDENTLY_ACCEPTED_AS_RECORDED" and type(body["acceptance"]) is dict, "FORECAST_NOT_ACCEPTED")
+    require(body["acceptance"].get("accepted_by") == state["protocol"]["producer"]["reviewer"], "REVIEWER_MISMATCH")
+    require(when(body["acceptance"].get("accepted_at"), code) >= when(event["decided_at"]), "FORECAST_ACCEPTANCE_INVALID")
 
 
 def _forecast(state: dict, native: dict, body: dict, at: str) -> dict:
@@ -846,8 +1057,11 @@ def report(state: dict) -> dict:
         gate("EVIDENCE_ORIGIN", "INDEPENDENTLY_ACCEPTED_AS_RECORDED", not missing, "MET_AS_RECORDED"),
         gate("NATIVE_CONTINUITY", "a native V2 continuity contract", False),
         gate("CANONICAL_STUDY_ACCEPTANCE", "a separate independent decision", False)]
-    return {"status": "MEASUREMENT_ONLY" if found else "IN_PROGRESS", "phase": state["phase"], "evidence_class": grade, "origin_gaps": missing,
-            "counts": counts, "gates": gates, "measurement": found, "study_accepted": False, "hunter_or_p2": False, "paper_or_live": False}
+    out = {"status": "MEASUREMENT_ONLY" if found else "IN_PROGRESS", "phase": state["phase"], "evidence_class": grade, "origin_gaps": missing,
+           "counts": counts, "gates": gates, "measurement": found, "study_accepted": False, "hunter_or_p2": False, "paper_or_live": False}
+    if is_v2(state["protocol"]):  # every enrolled event without a verified forecast, named by digest; it stays in each denominator
+        out["missing_forecasts"] = sorted(digest(g) for g, e in state["events"].items() if e["forecast"] is None)
+    return out
 
 
 # ------------------------------------------------------------------ campaign arithmetic
@@ -878,3 +1092,43 @@ def operation_plan(enrolment_target: int, usable: int, attempted: int, seconds_p
             # Development rows captured under this fee review cannot be followed by a holdout under it: the embargo is as long.
             "minimum_embargo_seconds": PS.MIN_EMBARGO,
             "holdout_needs_fee_revalidation": when(FEE_FROM) + timedelta(seconds=PS.MIN_EMBARGO) >= when(FEE_UNTIL)}
+
+
+BLOCK_SECONDS = 2  # Polygon's nominal block time, for planning only
+
+
+def settlement_lookback(markets: int, max_requests: int = CEILINGS["SETTLEMENT"]["requests"]) -> dict:
+    """How far back one session can search for a resolution event when every one of its markets has a result."""
+    count(markets, "PLAN_INPUT_INVALID", 1, MAX_MARKETS)
+    pages = max(0, (max_requests - 8 - 2 * markets - (2 * markets + 3)) // 2 + 1)
+    return {"markets": markets, "log_queries": pages, "seconds": pages * BLOCK_SPAN * BLOCK_SECONDS, "later": "UNSUPPORTED_STAYS_UNSCORED"}
+
+
+def forecast_plan(enrolment_target: int, usable: int, attempted: int, seconds_per_request: str, workflow: dict, measured: bool = False) -> dict:
+    """The second-version campaign: one native batch, one review and one settlement per event, each reserved on its own.
+    Without a measured yield this is a scenario. A blocker here means the campaign must not start as planned."""
+    code = "PLAN_INPUT_INVALID"
+    count(enrolment_target, code, 1, PS.MAX_EVENTS)
+    count(attempted, code)
+    count(usable, code, 1, attempted)
+    pace, each = number(seconds_per_request, code, "0.01", "15"), chunk_capacity(workflow, PS.MAX_CADENCE)
+    blockers = ["CADENCE_TOO_SHORT_FOR_ONE_FORECAST"] if each == 0 else []
+    size = min(max(each, 1), MAX_MARKETS)
+    chunks = -(-enrolment_target * attempted // (usable * size))
+    if chunks > MAX_OPERATIONS:
+        blockers.append("OPERATIONS_ABOVE_CEILING")
+    capture = ((MAX_PAGES + 2 * size) * pace).to_integral_value(rounding=ROUND_CEILING)
+    span = chunks * (int(capture) + sum(workflow.values()) * size)
+    if span > FEE_REVIEW_SECONDS:
+        blockers.append("LONGER_THAN_ONE_FEE_REVIEW")
+    settled = min(MAX_MARKETS, enrolment_target)
+    return {"status": "NOT_STARTED_NOT_AUTHORIZED", "basis": "MEASURED_YIELD" if measured else "SCENARIO_NOT_FORECAST",
+            "yield_basis": {"usable": usable, "attempted": attempted}, "enrolment_target": enrolment_target,
+            "chunk": {"markets": size, "requests": MAX_PAGES + 2 * size, "seconds": str(capture), "cadence_seconds": PS.MAX_CADENCE, "workflow": workflow},
+            "reserved": {"CHUNK": {"operations": chunks, "requests": chunks * (MAX_PAGES + 2 * size)},
+                         "NATIVE_P2_BATCH": {"plans": enrolment_target, "provider_requests": 2 * enrolment_target, "owner_grants": enrolment_target,
+                                             "cost": "UNKNOWN_SUBSCRIPTION_QUOTA", "retries": 0},
+                         "INDEPENDENT_REVIEW": {"receipts": enrolment_target, "seconds": enrolment_target * workflow["review_seconds"]},
+                         "SETTLEMENT": {"sessions": 2 * -(-enrolment_target // MAX_MARKETS), "requests_each": CEILINGS["SETTLEMENT"]["requests"]}},
+            "attended_seconds": span, "settlement_lookback": settlement_lookback(settled), "blockers": blockers, "spend_usd": 0,
+            "embargo": {"seconds": PS.MIN_EMBARGO, "fee_review": "read the fee page again at the holdout start; it is never dated ahead"}}

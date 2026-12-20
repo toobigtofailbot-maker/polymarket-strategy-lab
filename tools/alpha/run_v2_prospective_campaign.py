@@ -7,7 +7,12 @@
   study    --root ROOT --step freeze|witness|enrol|forecast|close|release|result [--input FILE]
   develop  --root ROOT --input FILE --out FILE           retrospective development rows for a later protocol
   verify   --root ROOT                                   rebuild everything from the original bytes; no network
-  plan     --events N --usable U --attempted A --seconds-per-request S
+  next     --root ROOT                                   the one next step of a second-version campaign and its deadline; read-only
+  sources  [--input FILE]                                per-source admission state of given owner rights rows; no network
+  plan     --events N --usable U --attempted A --seconds-per-request S [--prepare-seconds P --review-seconds R --record-seconds C]
+
+A second-version plan (``s10-v2-campaign-plan-v2``) carries one reviewed fee policy, and its forecast step takes only native P2
+batch folders, which ``run_v2_forecast_bridge.py`` verifies and this command keeps under ``forecasts/``.
 
 Example: python -B tools/alpha/run_v2_prospective_campaign.py plan --events 223 --usable 1 --attempted 3 --seconds-per-request 1
 
@@ -132,6 +137,8 @@ def admit(root_path: object, plan_path: object, approval_path: object, ports: "P
         PS.require(not (root / "admissions" / f"{scope}.json").exists(), "SCOPE_ALREADY_ADMITTED")
         found = C.admit(plan, N.digest(plan_raw), record, N.digest(record_raw), _typed_digest(), _release(), str(root), ports.stamp())
         PS.require(record["record_id"] not in {r["record_id"] for s, (r, _) in _records(root).items() if s != scope}, "APPROVAL_REUSED")
+        if plan_file.exists() and (frozen := load(root)["state"]["protocol"]) is not None:
+            _reviewer_apart({scope: (record, "")}, frozen)  # before any write, so a later approval cannot close the root
         for path, raw in ((plan_file, plan_raw), (root / "approvals" / f"{scope}.json", record_raw)):
             if path.exists():  # left by an admission that stopped halfway
                 PS.require(N.read_bytes(path) == raw, "APPROVAL_CHANGED")
@@ -174,12 +181,26 @@ def load(root: Path) -> dict:
         PS.require(study is not None and "STUDY" in admissions and freeze["study_record_sha256"] == study[1]
                    and study[0]["subject_sha256"] == PS.digest(freeze["protocol"]), "PROTOCOL_NOT_APPROVED")
         _plan_matches(plan, freeze["protocol"])
+        _reviewer_apart(records, freeze["protocol"])
     c = {"root": root, "plan": plan, "plan_sha256": sha, "records": records, "admissions": admissions, "markers": markers, "entries": entries,
          "state": state, "frozen_at": entries[0]["at"] if entries else None}
     for operation, folder in FOLDERS.items():
         names = {p.name for p in (root / folder).iterdir()} if (root / folder).exists() else set()
         PS.require(names <= {f"{m['ordinal']:04d}" for m in markers if m["operation"] == operation}, "STATE_LAYOUT_INVALID")
+    kept, used = _evidence(root), [e["body"]["producer"]["evidence"] for e in entries if e["kind"] == "FORECAST_P2"]
+    PS.require((C.is_v2(plan) or not kept) and len(set(used)) == len(used) and set(used) <= set(range(1, len(kept) + 1)), "STATE_LAYOUT_INVALID")
     return c
+
+
+def _evidence(root: Path) -> list[Path]:
+    """Every forecast attempt ever kept, admitted or not."""
+    return _numbered(root / "forecasts", "{:04d}")
+
+
+def _reviewer_apart(records: dict, protocol: dict) -> None:
+    """The predeclared forecast reviewer is not the person who approved any scope. Names are as recorded, not authenticated."""
+    PS.require(not C.is_v2(protocol) or protocol["producer"]["reviewer"].strip().casefold() not in
+               {r["approver"].strip().casefold() for r, _ in records.values()}, "REVIEWER_NOT_INDEPENDENT")
 
 
 def _folder(c: dict, operation: str, ordinal: int) -> Path:
@@ -469,7 +490,7 @@ UNSELECTED = ("INELIGIBLE", "ID_LAYOUT_UNSUPPORTED", "EVENT_IDENTITY_AMBIGUOUS",
               "EVENT_GROUP_REPEATED", "NOT_REACHED")
 
 
-def _screen(item: tuple, as_of: int, lead: int) -> str | None:
+def _screen(item: tuple, as_of: int, lead: int, second: bool = False) -> str | None:
     market, row, positions, end, *_ = item
     if row["reason_codes"]:
         return "INELIGIBLE"
@@ -482,6 +503,8 @@ def _screen(item: tuple, as_of: int, lead: int) -> str | None:
         return "EVENT_IDENTITY_AMBIGUOUS"
     if P._terms(market) is None or type(market.get("question")) is not str:
         return "RULE_TEXT_MISSING"
+    if second and (reason := C.p2_ineligible(N.binary_labels(market["outcomes"]), market["question"], market["description"])):
+        return reason
     return "LEAD_TOO_SHORT" if end - as_of < lead * NS else None
 
 
@@ -489,9 +512,9 @@ def select(pages: list[dict], body, started: dict) -> tuple[list[tuple], dict]:
     """The frozen order: cutoff, then market id; the first market of an unused event group; no price is read here."""
     facts, limits = started["facts"], started["facts"]["limits"]
     entries, _, coverage = N.catalog(pages, body, started["as_of_ns"], priority=True)
-    counts, ready = Counter(), []
+    counts, ready, second = Counter(), [], "fee_policy_sha256" in facts
     for item in entries:
-        state = _screen(item, started["as_of_ns"], limits["min_lead_seconds"])
+        state = _screen(item, started["as_of_ns"], limits["min_lead_seconds"], second)
         if state is None:
             ready.append(item)
         else:
@@ -512,7 +535,8 @@ def select(pages: list[dict], body, started: dict) -> tuple[list[tuple], dict]:
 
     def listed(items: list) -> list:
         return [{"market_id": i[1]["market_id"], "event_group": P._event(i[0]), "cutoff": i[1]["end_time_utc"]} for i in items]
-    return chosen, {"selected": listed(chosen), "not_reached": listed(waiting), "unselected": {s: counts[s] for s in UNSELECTED},
+    states = UNSELECTED + (C.P2_INELIGIBLE, C.P2_RULE_REASON) * second
+    return chosen, {"selected": listed(chosen), "not_reached": listed(waiting), "unselected": {s: counts[s] for s in states},
                     "pages": len(pages), "raw_rows": coverage["raw_rows"],
                     "pagination_complete": bool(pages) and len(N.source_body(pages[-1], body)) < 100, "external_universe_completeness": "UNPROVEN"}
 
@@ -525,7 +549,7 @@ def _row(archive: dict, item: tuple) -> dict:
         facts = N.v2_book_facts(item, position, archive["books"][position], archive["body"])
         tick, asks = facts["book_tick_size"], []
         for price, size in facts["asks"]:
-            found = N.v2_fee_exact(market, D(price), acquired, archive["evaluated"])
+            found = N.v2_fee_exact(market, D(price), acquired, archive["evaluated"], archive["policy"])
             upper = None if found is None else C.plain(found[1].quantize(N.FEE_QUANTUM, rounding=ROUND_CEILING))
             asks.append({"price": C.plain(D(price)), "size": C.plain(D(size)), "fee_upper": upper,
                          "fee": upper if found is not None and found[1] % N.FEE_QUANTUM == 0 else None})
@@ -537,8 +561,9 @@ def _row(archive: dict, item: tuple) -> dict:
     return C.validate_row({**row, "reference_p0": C.plain(C.reference(row))})
 
 
-def chunk_session(started: dict, tape) -> dict:
+def chunk_session(started: dict, tape, plan: dict) -> dict:
     """The whole chunk as one function of the answers. Live run and replay execute exactly this."""
+    policy = N.v2_fee_policy(plan["fee_policy"]) if C.is_v2(plan) else N.V2_BUILT_IN
     pages, books, fingerprints, stop, chosen, selection = [], [], set(), None, [], None
     results = []
     try:
@@ -566,7 +591,7 @@ def chunk_session(started: dict, tape) -> dict:
                         break
                     mine.append(tape.ask("BOOK", N.venue.clob_book_url(upcoming[1])))
                 books += mine
-                results.append(_market(started, tape, pages, item, bound, stop))
+                results.append(_market(started, tape, pages, item, bound, stop, policy))
                 if stop is not None:
                     break
     except Stopped as stopped:
@@ -577,12 +602,12 @@ def chunk_session(started: dict, tape) -> dict:
             "counts": dict(sorted(Counter(r["state"] for r in results).items())), "usable": sum(r["row"] is not None for r in results)}
 
 
-def _market(started: dict, tape, pages: list, item: tuple, bound: dict, stop: str | None) -> dict:
+def _market(started: dict, tape, pages: list, item: tuple, bound: dict, stop: str | None, policy) -> dict:
     out = {"event_group": P._event(item[0]), "market_id": item[1]["market_id"], "state": "BOOK_UNUSABLE", "row": None}
     if stop is not None:
         return out
     # One decision instant per market: the moment its second book arrived.
-    archive = {"receipts": pages, "books": bound, "body": tape.body, "started": started,
+    archive = {"receipts": pages, "books": bound, "body": tape.body, "started": started, "policy": policy,
                "evaluated": max(N.timestamp(r["received_utc"]) for r in bound.values())}
     with localcontext() as context:
         context.prec = 80
@@ -590,9 +615,28 @@ def _market(started: dict, tape, pages: list, item: tuple, bound: dict, stop: st
         if state != "CANDIDATE":
             return dict(out, state=state)
         try:
-            return dict(out, state="USABLE", row=_row(archive, item))
+            row = _row(archive, item)
+            if "fee_policy_sha256" not in started["facts"]:
+                return dict(out, state="USABLE", row=row)
+            return dict(out, state="USABLE", row=row, decision=_pair(archive, item, row))
         except PS.StudyStop as refusal:
             return dict(out, state=str(refusal))
+
+
+def _pair(archive: dict, item: tuple, row: dict) -> dict:
+    """Both book receipts and the market page behind one decision."""
+    page, books = archive["receipts"][item[1]["source_request_index"] - 1], []
+    for position in item[2]:
+        receipt = archive["books"][position]
+        stamp = N.v2_book_facts(item, position, receipt, archive["body"])["book_timestamp_ns"] // 10**6
+        books.append({"position_id": position, "raw_sha256": receipt["raw_sha256"], "receipt_sha256": PS.digest(receipt),
+                      "received_at": receipt["received_utc"], "venue_time_ms": stamp})
+    return C.decision_evidence(row, books, {"raw_sha256": page["raw_sha256"], "receipt_sha256": PS.digest(page), "received_at": page["received_utc"]})
+
+
+def _chunk_facts(c: dict, role: str, groups: list, markets: list) -> dict:
+    facts = {"role": role, "limits": c["plan"]["limits"], "excluded_groups": groups, "excluded_markets": markets}
+    return {**facts, "fee_policy_sha256": C.fee_policy_sha256(c["plan"])} if C.is_v2(c["plan"]) else facts
 
 
 def _chunk_check(c: dict, now: int) -> dict:
@@ -607,7 +651,7 @@ def _chunk_check(c: dict, now: int) -> dict:
         PS.require(len(state["events"]) < native["enrolment_target"], "TARGET_REACHED")
         PS.require(_holdout(c) == state["chunks"], "CHUNK_NOT_DISPOSED")
         PS.require(c["plan"]["evidence_origin"] == PS.FIXTURE or C.PRECOMMIT in state["witnesses"], "PRECOMMIT_EVIDENCE_MISSING")
-    return {"role": role, "limits": c["plan"]["limits"], "excluded_groups": groups, "excluded_markets": markets}
+    return _chunk_facts(c, role, groups, markets)
 
 
 def _claimed(c: dict, before: list[dict], holdout: bool) -> tuple[list, list]:
@@ -634,7 +678,7 @@ def _holdout(c: dict) -> list[int]:
 def chunk(root_path: object, ports: Ports, allow_network: bool) -> dict:
     with operation(root_path, "CHUNK", ports, allow_network, _chunk_check) as (c, marker, folder, started):
         tape = Tape(c, marker, folder, started, ports)
-        core = chunk_session(started, tape)
+        core = chunk_session(started, tape, c["plan"])
         manifest = {**_common(marker, started, tape, ports.now()), "role": started["facts"]["role"], "core": core}
         _seal(folder / "manifest.json", manifest)
     return {"status": "CHUNK_RECORDED", "ordinal": marker["ordinal"], "role": manifest["role"], "stop_reason": core["stop_reason"],
@@ -846,7 +890,15 @@ def study(root_path: object, step: str, input_path: object, ports: Ports) -> dic
             C.require_open(c["plan"], record, PS.when(at))
         PS.require((input_path is not None) == (step in ("freeze", "witness", "forecast")), "USAGE")
         given = _input(input_path)[0] if input_path is not None else None
-        bodies = _bodies(c, step, given, record_sha, at)
+        if step == "freeze":
+            _reviewer_apart(c["records"], given)
+        if step == "forecast" and C.is_v2(c["state"]["protocol"]):
+            bodies, at = _verified_forecasts(c, given), ports.stamp()  # verification takes time, and the deadline counts it
+            C.require_open(c["plan"], record, PS.when(at))
+        else:
+            # A recorded campaign never takes a typed probability; only the second version has a verified producer.
+            PS.require(step != "forecast" or c["plan"]["evidence_origin"] != PS.CAPTURED, "FORECAST_PRODUCER_UNVERIFIED")
+            bodies = _bodies(c, step, given, record_sha, at)
         for kind, body in bodies:
             item = C.entry(c["entries"], kind, body, at)
             c["state"] = C.apply(c["state"], item)  # refused before anything is written
@@ -863,6 +915,8 @@ def study(root_path: object, step: str, input_path: object, ports: Ports) -> dic
 
 def _plan_matches(plan: dict, protocol: dict) -> None:
     native = protocol["native"]
+    PS.require(C.is_v2(plan) == C.is_v2(protocol) and (not C.is_v2(plan) or protocol["fee_policy_sha256"] == C.fee_policy_sha256(plan)),
+               "PROTOCOL_NOT_OF_THIS_PLAN")
     PS.require(native["evidence_origin"] == plan["evidence_origin"] and native["release"] == plan["release"]
                and protocol["limits"] == plan["limits"], "PROTOCOL_NOT_OF_THIS_PLAN")
 
@@ -897,6 +951,32 @@ def _bodies(c: dict, step: str, given: dict | None, record_sha: str, at: str) ->
     PS.require(step == "result", "USAGE")
     settlements = _settlements(c)
     return [("RESULT", {"settlements": settlements, "evaluation": C.evaluate(c["state"], settlements)})]
+
+
+def _verified_forecasts(c: dict, given: dict) -> list[tuple[str, dict]]:
+    """Keep the given native evidence write-once, then read the forecast from the kept copy. A refused attempt stays in the
+    root with its reason and leaves the event without a forecast."""
+    from tools.alpha import run_v2_forecast_bridge as B
+    PS.require(set(given) == {"forecasts"} and type(given["forecasts"]) is list and 0 < len(given["forecasts"]) <= C.MAX_MARKETS, "INPUT_INVALID")
+    out = []
+    for item in given["forecasts"]:
+        PS._fields(item, "event_group batch registry specialist_acceptance acceptance", "INPUT_INVALID")
+        event = c["state"]["events"].get(item["event_group"]) if type(item["event_group"]) is str else None
+        PS.require(event is not None, "EVENT_NOT_ENROLLED")
+        PS.require(event["forecast"] is None, "FORECAST_REPEATED")
+        number = len(_evidence(c["root"])) + 1
+        PS.require(number <= C.MAX_OPERATIONS, "FORECAST_ATTEMPTS_EXHAUSTED")
+        folder = c["root"] / "forecasts" / f"{number:04d}"
+        folder.parent.mkdir(mode=0o700, exist_ok=True)
+        folder.mkdir(mode=0o700)
+        try:
+            B.keep(item, folder)
+            body = B.forecast_body(c, item["event_group"], number)
+        except PS.StudyStop as stop:
+            _seal(folder / "refused.json", {"event_group": item["event_group"], "reason": str(stop)})
+            raise
+        out.append(("FORECAST_P2", body))
+    return out
 
 
 def _settlements(c: dict) -> dict:
@@ -951,57 +1031,119 @@ def develop(root_path: object, input_path: object, out_path: object) -> dict:
 # ------------------------------------------------------------------ offline verification
 
 
+def _recheck(c: dict, index: int) -> dict | None:
+    """Rebuild one numbered operation from its original bytes, or None when it never finished."""
+    marker, before, kind = c["markers"][index], c["markers"][:index], c["markers"][index]["operation"]
+    folder = _folder(c, kind, marker["ordinal"])
+    if not (folder / "manifest.json").exists():
+        return None
+    started, manifest = N.read_record(folder / "started.json"), N.read_record(folder / "manifest.json")
+    past = dict(c, markers=[*before, marker])
+    PS.require(set(started) == {"schema_version", "operation", "ordinal", "marker_sha256", "as_of_ns", "as_of_utc", "started_monotonic_ns", "facts"}
+               and started["schema_version"] == SCHEMA and started["operation"] == kind and started["ordinal"] == marker["ordinal"]
+               and started["marker_sha256"] == PS.digest(marker) and type(started["as_of_ns"]) is int
+               and N.utc(started["as_of_ns"]) == started["as_of_utc"] == marker["at"] and type(started["started_monotonic_ns"]) is int, "EVIDENCE_INVALID")
+    facts, finished = started["facts"], manifest.get("finished_ns")
+    PS.require(type(finished) is int and finished >= started["as_of_ns"], "EVIDENCE_INVALID")
+    tape = None
+    if kind == "CHANNEL":
+        PS.require(set(facts) == {"chunk", "assets"} and facts["assets"] == _assets(_manifest(c, "CHUNK", facts["chunk"]))
+                   and any(m["operation"] == "CHUNK" and m["ordinal"] == facts["chunk"] for m in before)
+                   and {p.name for p in folder.iterdir()} == {"started.json", "frames.bin", "frames.json", "manifest.json"}, "EVIDENCE_INVALID")
+        session = manifest.get("session")
+        PS.require(type(session) is dict and set(session) == {"pings", "pongs", "end_reason"}, "EVIDENCE_INVALID")
+        expected = {"schema_version": SCHEMA, "operation": kind, "ordinal": marker["ordinal"], "marker_sha256": PS.digest(marker),
+                    "evidence_origin": marker["evidence_origin"], "started_sha256": PS.digest(started), "finished_ns": finished, "session": session,
+                    "core": _channel_core(folder, started, marker["reserved"]["CHANNEL"])}
+    else:
+        tape = Replay(past, marker, folder, started, manifest.get("external_stop"))
+        if kind == "CHUNK":
+            role = _role(c, marker)
+            PS.require(facts == _chunk_facts(c, role, *_claimed(c, before, role == "HOLDOUT")), "EVIDENCE_INVALID")
+            core = chunk_session(started, tape, c["plan"])
+        else:
+            development = facts.get("role") == "DEVELOPMENT"
+            PS.require(facts == {"role": "DEVELOPMENT" if development else "HOLDOUT",
+                                 "markets": _open_markets(c, before, started["as_of_ns"], development)}, "EVIDENCE_INVALID")
+            PS.require(development or PS.when(marker["at"]) >= _closed_at(c), "HOLDOUT_NOT_CLOSED")
+            core = settlement_run(marker, started, tape)
+        tape.close()
+        PS.require(finished >= tape.last[0], "EVIDENCE_INVALID")
+        expected = {**_common(marker, started, tape, finished), "role": facts["role"], "core": core}
+    PS.require(N.canonical(expected) == N.canonical(manifest), "EVIDENCE_MISMATCH")
+    return {"tape": tape, "manifest": manifest}
+
+
 def verify(root_path: object) -> dict:
     """Rebuild every operation and journal step from the original bytes. No clock, no network, no write."""
     c = load(_root(root_path))
     uncertain, counts = [], Counter()
     for index, marker in enumerate(c["markers"]):
-        before, kind = c["markers"][:index], marker["operation"]
-        folder = _folder(c, kind, marker["ordinal"])
-        counts[kind] += 1
-        if not (folder / "manifest.json").exists():
-            uncertain.append(kind)
-            continue
-        started, manifest = N.read_record(folder / "started.json"), N.read_record(folder / "manifest.json")
-        past = dict(c, markers=[*before, marker])
-        PS.require(set(started) == {"schema_version", "operation", "ordinal", "marker_sha256", "as_of_ns", "as_of_utc", "started_monotonic_ns", "facts"}
-                   and started["schema_version"] == SCHEMA and started["operation"] == kind and started["ordinal"] == marker["ordinal"]
-                   and started["marker_sha256"] == PS.digest(marker) and type(started["as_of_ns"]) is int
-                   and N.utc(started["as_of_ns"]) == started["as_of_utc"] == marker["at"] and type(started["started_monotonic_ns"]) is int, "EVIDENCE_INVALID")
-        facts, finished = started["facts"], manifest.get("finished_ns")
-        PS.require(type(finished) is int and finished >= started["as_of_ns"], "EVIDENCE_INVALID")
-        if kind == "CHANNEL":
-            PS.require(set(facts) == {"chunk", "assets"} and facts["assets"] == _assets(_manifest(c, "CHUNK", facts["chunk"]))
-                       and any(m["operation"] == "CHUNK" and m["ordinal"] == facts["chunk"] for m in before)
-                       and {p.name for p in folder.iterdir()} == {"started.json", "frames.bin", "frames.json", "manifest.json"}, "EVIDENCE_INVALID")
-            session = manifest.get("session")
-            PS.require(type(session) is dict and set(session) == {"pings", "pongs", "end_reason"}, "EVIDENCE_INVALID")
-            expected = {"schema_version": SCHEMA, "operation": kind, "ordinal": marker["ordinal"], "marker_sha256": PS.digest(marker),
-                        "evidence_origin": marker["evidence_origin"], "started_sha256": PS.digest(started), "finished_ns": finished, "session": session,
-                        "core": _channel_core(folder, started, marker["reserved"]["CHANNEL"])}
-        else:
-            tape = Replay(past, marker, folder, started, manifest.get("external_stop"))
-            if kind == "CHUNK":
-                groups, markets = _claimed(c, before, _role(c, marker) == "HOLDOUT")
-                PS.require(facts == {"role": _role(c, marker), "limits": c["plan"]["limits"], "excluded_groups": groups, "excluded_markets": markets},
-                           "EVIDENCE_INVALID")
-                core = chunk_session(started, tape)
-            else:
-                development = facts.get("role") == "DEVELOPMENT"
-                PS.require(facts == {"role": "DEVELOPMENT" if development else "HOLDOUT",
-                                     "markets": _open_markets(c, before, started["as_of_ns"], development)}, "EVIDENCE_INVALID")
-                PS.require(development or PS.when(marker["at"]) >= _closed_at(c), "HOLDOUT_NOT_CLOSED")
-                core = settlement_run(marker, started, tape)
-            tape.close()
-            PS.require(finished >= tape.last[0], "EVIDENCE_INVALID")
-            expected = {**_common(marker, started, tape, finished), "role": facts["role"], "core": core}
-        PS.require(N.canonical(expected) == N.canonical(manifest), "EVIDENCE_MISMATCH")
+        counts[marker["operation"]] += 1
+        if _recheck(c, index) is None:
+            uncertain.append(marker["operation"])
     _verify_journal(c)
     captured = c["plan"]["evidence_origin"] == PS.CAPTURED
     result = {"status": "VERIFIED", "evidence_origin": c["plan"]["evidence_origin"], "operations": dict(sorted(counts.items())), "uncertain": len(uncertain),
               "contract_states": C.contract_states(captured and bool(c["admissions"]), captured and bool(counts["CHUNK"] + counts["SETTLEMENT"])),
               "source_origin_proven": False, "trusted_time_proven": False, "network_attempts": 0}
+    if C.is_v2(c["plan"]):
+        result.update(fee_policy={"policy_id": c["plan"]["fee_policy"]["policy_id"], "valid_until": c["plan"]["fee_policy"]["valid_until"]},
+                      decision_evidence=_decisions(c), forecast_attempts=_attempts(c))
     return {**result, "report": C.report(c["state"]) if c["entries"] else None}
+
+
+def _decisions(c: dict) -> dict:
+    """How each usable decision is supported: the pair itself, and whatever a connection for its chunk added."""
+    grades: Counter = Counter()
+    connections = [m for m in (_manifest(c, "CHANNEL", x["ordinal"]) for x in _marked(c, "CHANNEL")) if m is not None]
+    by_chunk = {N.read_record(_folder(c, "CHANNEL", m["ordinal"]) / "started.json")["facts"]["chunk"]: m for m in connections}
+    for marker in _marked(c, "CHUNK"):
+        manifest, one = _manifest(c, "CHUNK", marker["ordinal"]), by_chunk.get(marker["ordinal"])
+        for item in manifest["core"]["markets"] if manifest else []:
+            if item["row"] is not None:
+                found = C.decision_continuity(item["row"], one and one["core"]["view"], one and one["session"]["end_reason"])
+                grades.update([item["decision"]["grade"], *(p["state"] for p in found["positions"])])
+    return {"counts": dict(sorted(grades.items())), "source_completeness": "UNPROVEN", "native_continuity_gate": "BLOCKED",
+            "proposal": C.POINT_IN_TIME_PROPOSAL["status"]}
+
+
+def _attempts(c: dict) -> dict:
+    used = {e["body"]["producer"]["evidence"] for e in c["entries"] if e["kind"] == "FORECAST_P2"}
+    unused = [p for i, p in enumerate(_evidence(c["root"]), 1) if i not in used]
+    reasons = Counter(N.read_record(p / "refused.json")["reason"] if (p / "refused.json").exists() else "NOT_JOURNALED" for p in unused)
+    return {"admitted": len(used), "not_admitted": dict(sorted(reasons.items()))}
+
+
+def next_step(root_path: object, ports: Ports) -> dict:
+    """What the attended workflow does next. It reads the root and decides nothing."""
+    c, now = load(_root(root_path)), PS.when(ports.stamp())
+    PS.require(C.is_v2(c["plan"]), "SECOND_VERSION_ONLY")
+    state, out = c["state"], {"status": "NEXT_STEP", "seconds_left": None, "waiting": 0}
+    if state["phase"] == "NEW":
+        return {**out, "step": "FREEZE"}
+    native = state["protocol"]["native"]
+    window = native["window"]
+    if state["phase"] == "OPEN":
+        open_events = [left for e in state["events"].values() if e["forecast"] is None and (left := min(
+            PS.when(e["decided_at"]).timestamp() + native["cadence_seconds"], PS.when(e["cutoff"]).timestamp()) - now.timestamp()) > 0]
+        if _holdout(c) != state["chunks"]:
+            return {**out, "step": "ENROL"}
+        if open_events:
+            return {**out, "step": "PREPARE_BATCH_REVIEW_FORECAST", "seconds_left": int(min(open_events)), "waiting": len(open_events)}
+        if len(state["events"]) >= native["enrolment_target"] or state["failures"] >= native["max_capture_failures"] or now >= PS.when(window["ends_at"]):
+            return {**out, "step": "CLOSE"}
+        if c["plan"]["evidence_origin"] == PS.CAPTURED and C.PRECOMMIT not in state["witnesses"]:
+            return {**out, "step": "WITNESS"}
+        if now >= PS.when(c["plan"]["fee_policy"]["valid_until"]):
+            return {**out, "step": "WAIT_FOR_WINDOW_END", "seconds_left": int((PS.when(window["ends_at"]) - now).total_seconds())}
+        return {**out, "step": "CHUNK" if now >= PS.when(window["starts_at"]) else "WAIT_FOR_WINDOW_START",
+                "seconds_left": int((PS.when(window["ends_at" if now >= PS.when(window["starts_at"]) else "starts_at"]) - now).total_seconds())}
+    if state["phase"] == "CLOSED":
+        due, left = PS.evaluation_at(native), int((PS.evaluation_at(native) - now).total_seconds())
+        waiting = len(_open_markets(c, c["markers"], N.timestamp(ports.stamp()), False))
+        return {**out, "step": "RELEASE" if now >= due else "SETTLE" if waiting else "WAIT_FOR_RELEASE", "seconds_left": max(left, 0), "waiting": waiting}
+    return {**out, "step": "RESULT" if state["phase"] == "RELEASED" else "VERIFY"}
 
 
 def _closed_at(c: dict):
@@ -1019,6 +1161,9 @@ def _verify_journal(c: dict) -> None:
         if item["kind"] == "ENROL":
             PS.require(_holdout(c)[len(past["state"]["chunks"])] == item["body"]["chunk"]
                        and item["body"] == _enrolment(past, item["body"]["chunk"], item["at"]), "ENROLMENT_MISMATCH")
+        elif item["kind"] == "FORECAST_P2":
+            from tools.alpha import run_v2_forecast_bridge as B  # the kept native evidence is opened and checked again
+            PS.require(item["body"] == B.forecast_body(past, item["body"]["event_group"], item["body"]["producer"]["evidence"]), "FORECAST_MISMATCH")
         elif item["kind"] == "RESULT":
             before = [m for m in c["markers"] if PS.when(m["at"]) <= PS.when(item["at"])]
             PS.require(item["body"]["settlements"] == _settlements(dict(past, markers=before)), "RESULT_MISMATCH")
@@ -1032,8 +1177,18 @@ def _verify_journal(c: dict) -> None:
 def run(args) -> dict:
     ports = Ports()
     if args.command == "plan":
+        chosen = (args.prepare_seconds, args.review_seconds, args.record_seconds)
+        if any(x is not None for x in chosen):
+            return C.forecast_plan(args.events, args.usable, args.attempted, args.seconds_per_request, {
+                "prepare_seconds": chosen[0], "batch_seconds": C.P2_HOST_SECONDS, "review_seconds": chosen[1], "record_seconds": chosen[2]})
         return C.operation_plan(args.events, args.usable, args.attempted, args.seconds_per_request)
+    if args.command == "sources":
+        given = _input(args.input)[0] if args.input is not None else {"rights": []}
+        PS.require(set(given) == {"rights"}, "INPUT_INVALID")
+        return C.source_admission(given["rights"], ports.stamp())
     PS.require(args.root is not None, "USAGE")
+    if args.command == "next":
+        return next_step(args.root, ports)
     if args.command == "admit":
         PS.require(args.plan is not None and args.approval is not None, "USAGE")
         return admit(args.root, args.plan, args.approval, ports)
@@ -1056,10 +1211,10 @@ def run(args) -> dict:
 def main(argv: list[str] | None = None) -> int:
     try:
         parser = N.Parser(description=__doc__, allow_abbrev=False)
-        parser.add_argument("command", choices=("admit", "chunk", "channel", "settle", "study", "develop", "verify", "plan"))
+        parser.add_argument("command", choices=("admit", "chunk", "channel", "settle", "study", "develop", "verify", "plan", "next", "sources"))
         for name in ("--root", "--plan", "--approval", "--input", "--out", "--seconds-per-request"):
             parser.add_argument(name)
-        for name in ("--chunk", "--events", "--usable", "--attempted"):
+        for name in ("--chunk", "--events", "--usable", "--attempted", "--prepare-seconds", "--review-seconds", "--record-seconds"):
             parser.add_argument(name, type=int)
         parser.add_argument("--step", choices=("freeze", "witness", "enrol", "forecast", "close", "release", "result"))
         for name in ("--development", "--allow-network"):

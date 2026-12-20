@@ -1,0 +1,116 @@
+Package Identity:
+  WP ID: S10-CAP-V2-FORECAST-READINESS-01
+  Title: V2 campaign operational readiness — P2 forecast receipt bridge, dated fees, continuity evidence and development campaign
+  Repository: toobigtofailbot-maker/polymarket-strategy-lab
+  Base branch: main
+  Suggested branch: codex/s10-cap-v2-forecast-readiness-01
+  Package class: RESEARCH_TOOLING_COMPATIBILITY
+  Package size class: L
+  Evidence mode expected: PUBLIC_VERIFIER_PASS (or native valid alternative)
+  Runtime impact: opt-in finite public read-only research profile; no actual operation
+  Product impact: native finite V2 prospective research capability
+  Network impact: bounded public-read software only; no actual venue requests
+  Credential impact: NONE
+  Dependency impact: NONE
+  Trading impact: zero
+  Governance track expected: RUNTIME
+Recommended Claude/Codex Mode:
+  Model/reasoning: Codex high; Ponytail LITE
+  Reason: native forecast evidence, fee review lifecycle and operational readiness.
+  Escalate to higher reasoning or STOP if: protected boundary, unverifiable identity or scope conflict.
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 3
+workflow_governance: false
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: true
+workflow_files: false
+dependencies: false
+network: true
+credentials: false
+scheduler: false
+hermes_runtime: false
+strategy: false
+paper: false
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+## Objective and ADOPT LOOP
+PR302 software accepted conditional on Karl merge: 8/8 requirements, 10 exact files, 11/11 hosted jobs, Linux 15,113 passed/108 skipped as reported. Side27 independently checked ZIP manifest, exact predecessor-only pair amendment, PR and jobs. Private A2/A3/A4 originals and full logs not independently inspected. Offline rehearsal 224 selected/223 enrolled/219 scored/4 unresolved; no real scored events, no accepted forecast producer, native continuity and canonical acceptance missing. Rights unresolved; fee review ends 2026-12-26 UTC. KEEP fixture distinction, prior profiles, native power/embargo/economics and admissible V2 settlement. ADOPT the native scaled capture and settlement software. CONNECT the existing genuine P2 maker/falsifier producer to V2 journal. ADAPT dated fee review, useful continuity evidence, throughput and admissions. DEFER actual operation to separate native owner record and merged release, canonical qualification/P2 real invocation, Hunter, paper and live. REJECT additional isolated discovery WPs and arbitrary source hashes as genuine forecasts. Complete all engineering requirements together, defect fixes in scope autonomous, one PR. Optional Stage A5 annex may be processed independently from this WP on the merged PR302 release, not the new worktree.
+
+## Authority / Non-Authority Posture
+Karl's standing authorization activated by submission covers exact-scope software, in-scope fixes, offline tests, documentation research, normal Git/CI and draft PR. Source-runtime changes authorized only for listed read-only pure/CLI paths. The new bridge consumes native specialist receipts, not a new Hermes runtime/provider. This software WP authorizes NO actual venue, chain, provider, Hermes, capture, settlement, study invocation, owner grant creation or merge. Reference docs/ai/codex/PROTECTED_PATHS.md centralized boundaries: no credentials/secrets, authenticated clients, wallet/account behavior, order placement/cancel, execution gateway, paper engine, scheduler/bot loop, runtime/daemon deployment, dashboard/deployment, dependency/lock changes, external code copying or committed generated artifacts. No network except Git/CI and documentation research. No personal details, private paths, raw venue contents or owner determinations in Git. Stage A5 annex is separate, not software authority or valid owner record; do not execute absent all native explicit approvals and rights. No bypass or email requirement by default; preserve genuinely lawful alternative route. No trading/paid inference/capital.
+
+## Hard stops and native preflight
+Required predecessor PR302 exact head 4335217c802be8327ad4f13a53b39474ca3e4f21. At drafting open, main 6c79195058075352bc9588abf04fafa545bd1ba5; actual verified merge ebff1250daf7a17c1fceb2540bd2b6f93a6b4020. Karl merges. Before editing verify actual merged metadata, accepted head/CI, main ancestry or accepted tree after squash; replace provisional spec merge_sha and matching prompt statement with actual verified merge SHA, record original/final pair hashes and actual base, rerun native readiness. Do not merge yourself. If not merged, stop. Use existing repo/session, dedicated new worktree from refreshed main; preserve PR268 and all previous evidence. Read AGENTS.md/startup/status/truth; Ponytail LITE first, Spec Kit second if installed, TokenEconomizer and relevant wp-predraft-inspector, wp-minimum-test-plan, wp-one-shot-review, wp-readiness-preflight, prompt-optimizer, pr-evidence-reconcile, verification-before-completion, session-handoff-compact, doc-coauthoring, canonical/economic/runtime skills. Record actual applied/unavailable; manual native equivalent where absent. Run python -B tools/wp/wp_readiness_gate.py --wp docs/wp_specs/S10-CAP-V2-FORECAST-READINESS-01/wp_prompt.txt --spec docs/wp_specs/S10-CAP-V2-FORECAST-READINESS-01/wp_spec.json --format json. IMPLEMENTATION_READY required. If native track changes, respect actual certification gate; no self-certify. Batch minor corrections rather than individual stop; stop affected component on unsupported proof or protected crossing, finish other authorized items.
+
+## Exact scope and design
+Fourteen exact required paths:
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/status_entries/S10-CAP-V2-FORECAST-READINESS-01.md
+- docs/v2_prospective_campaign_contract.md
+- docs/wp_specs/S10-CAP-V2-FORECAST-READINESS-01/wp_prompt.txt
+- docs/wp_specs/S10-CAP-V2-FORECAST-READINESS-01/wp_spec.json
+- src/data_layer/analytical_research/v2_prospective_campaign.py
+- tests/data_layer/test_v2_prospective_campaign.py
+- tests/tools/alpha/test_near_term_market_screener.py
+- tests/tools/alpha/test_v2_forecast_bridge.py
+- tests/tools/alpha/test_v2_prospective_campaign.py
+- tools/alpha/run_near_term_market_screener.py
+- tools/alpha/run_v2_forecast_bridge.py
+- tools/alpha/run_v2_prospective_campaign.py
+
+Read existing tools/alpha/run_hermes_provider_specialists.py (read_batch, plan_real, role-output-p2-v1, verify_real, run_real_batch), src/data_layer/analytical_research/integrated_research_campaign.py (join_specialist, accept_specialist, specialist_method), tools/alpha/run_integrated_research_campaign.py, run_operational_completion.py, operational_research_session.py (validate_acceptance, batch_set) and existing native specialist tests read-only. Reuse native verifier and source grounding, not duplicate or modify specialist producer or credential bridge. Existing V2 campaign v1 fixed source digest, require_open fee dates, _row calls screener v2_fee_exact, _forecast accepts source_sha256 and optional acceptance; new versioned mode must bind retained verified receipt, not silently reinterpret old archives. Keep code compact, use exact existing interfaces, version source/plan/protocol/receipt only as required. Preserve no auto-renewal, no new monetary permission. Source leads: https://institute.polymarket.com/data ; https://polymarket.com/tos ; https://docs.polymarket.com/api-reference/geoblock ; https://docs.polymarket.com/trading/fees ; https://docs.polymarket.com/api-reference/wss/market ; official V2 module/Polygon references from PR302. Official public research docs support a narrow research-access investigation but do not resolve all exact-purpose/retention restrictions. No legal conclusion from a mere URL.
+
+## Requirements and negative test matrix
+R001 — source_admission: Prepare a private per-source admission matrix for actual purpose, locality, automated use and minimal retention; current published API/research guidance and applicable terms, no inference from unauthenticated access or private development. No personal details/raw payload in Git. Source-specific owner determination and independent lawful basis are separate from software validation; unresolved source stays blocked. Identify one legitimate alternate licensed data route with exact coverage/rights/cost limits, no substitution for missing L2 or forecasts, no bypass. Produce no owner attestations or fake permission. Distinguish software, source contract, rights and actual evidence.
+
+R002 — dated_fee_policy: Introduce an explicitly versioned reviewed fee-policy input for the new campaign path and shared V2 fee derivation; old screener profiles/archives and campaign v1 digests/results unchanged. Policy binds dated official formula, rate categories, precision/units, provenance digest, reviewer record, actual review time and finite expiry (maximum existing seven-day review window unless separately accepted native policy). No forward-dating or auto-renewal. Require active policy at capture/evaluation time, bind its identity to plan, protocol, receipts and cold replay; expire fails closed, retired policy only replays within its original time. Keep exact, bounded and unknown separate, no guessed rounding, sub-quantum or aggregation, no fee-complete promotion. Stage A6 embargo is independent of review window: arrange actual review close to eligible capture dates; never compress embargo or pre-date review.
+
+R003 — p2_input_binding: Create one versioned offline V2 forecast bridge that prepares/validates the exact native P2 maker/falsifier case from cold-verified campaign capture and permitted as-of source facts; bind release, market/event/condition/ordered positions, original question/rule text and hashes, index-0 event proposition, cutoff and decision clock, source/grounding receipt and campaign identity. Reuse existing native grounding, plan_real and role-output-p2-v1 interfaces, no parallel agent framework. Prove exact P2 p_yes proposition corresponds to index 0; if non-Yes/No mapping cannot be demonstrated using existing native input contract, refuse with explicit predeclared eligibility reason, never rename or infer. No unapproved raw data transfer, provider call, grant creation or credential usage.
+
+R004 — p2_verified_receipt: Native read_batch cold verification, verified source/grounding and accepted maker/falsifier/citation checks; reuse integrated_research_campaign specialist_method and join/acceptance validation when compatible. Bind exact case/target/question/rule/market/ordered position, source cutoff, release, provider route/method, registry and cost. Construct sealed forecast input from actual P2 receipt only, not asserted p0/source_sha256; require independently supplied acceptance bound to actual receipt/rubric and exact forecast subject before cutoff/deadline. Check reviewer identity/custody provenance and retain native limitation that self-reported acceptance is not cryptographic origin. Keep missing/rejected/late/foreign/fixture inputs non-admitted. Producer must not create own acceptance.
+
+R005 — journal_consumer: Wire new versioned campaign forecast path to the native verified producer bridge and retained immutable evidence; legacy v1 journal/replay unchanged. Derive p0, method, exact reference midpoint, cost, measure, times from verified sources; verify offline reopens and revalidates retained evidence, not just claimed digest. Real forecast evidence cannot enter accepted class through caller-supplied probability/hash or self-attested acceptance. For development retrospective inputs remain explicitly diagnostic, never holdout. Preserve journal witness/deadline/cadence, no late acceptance or post-outcome imports. Report every missing forecast and reject/retain denominator.
+
+R006 — decision_and_continuity: Close decision-evidence gaps with precise source contract: per-pair capture/clock binding, receipt freshness, observed numbered or unnumbered channel spans, disconnect/gap/heartbeat/snapshot consistency and separate source-level completeness. Bind evidence to exact event/positions/decision, no continuity claim from unnumbered messages or hashes. Native continuity remains BLOCKED absent an existing independently authorized compatible proof; if source provides no sequence, propose explicit separately reviewed point-in-time research contract, not silent relaxation of native qualification. Preserve fee/latency/minimum/depth refusals, exact fees vs modeled bounds and unknown delays, no fake fills.
+
+R007 — throughput_and_settlement: Produce executable bounded operator workflow for chunk/case preparation/native P2 batch/acceptance/forecast/settlement/replay, with measured timing in fixtures and any separately authorized development return. Freeze smaller chunk size if native 300-second/cutoff deadlines cannot support 32 events with actual maker/falsifier and external review; do not extend cadence, retry or choose cases after outcomes. Reserve each native batch and operation ceiling, provider budget and independent review capacity separately; no actual invocation in software WP. Account for settlement lookback limit and schedule timely bounded sessions; older unsupported results stay unscored. Derive Stage A6 target from real yield only if available, otherwise scenario not forecast.
+
+R008 — integrated_readiness: End-to-end offline fixture proof: capture to native P2 plan/cold verified specialist receipt and forecast journal then finalized settlement/evaluation; use actual established native fixture path, not fabricated acceptance/receipt. Test malformed source/fee review, expired policy, wrong label/order/target/method/grounding/cost, missing reviewer, fixture promotion, late forecast, stale/unnumbered/gap, prior archive replay. Show actual admissible software path and explicit blockers, never call provider/venue/chain. Deliver one compact postmerge operational plan, exact native admission prerequisites and finite stage budgets; no claim of proven intelligence, continuity, qualification or profitability.
+
+
+## Evidence plan
+R001: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_v2_prospective_campaign.py::test_v2_readiness_source_admission
+R002: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_near_term_market_screener.py::test_v2_readiness_dated_fee_policy
+R003: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_v2_forecast_bridge.py::test_v2_readiness_p2_input_binding
+R004: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_v2_forecast_bridge.py::test_v2_readiness_p2_verified_receipt
+R005: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_v2_prospective_campaign.py::test_v2_readiness_journal_consumer
+R006: python -B -m pytest -q -p no:cacheprovider tests/data_layer/test_v2_prospective_campaign.py::test_v2_readiness_decision_and_continuity
+R007: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_v2_prospective_campaign.py::test_v2_readiness_throughput_and_settlement
+R008: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_v2_forecast_bridge.py::test_v2_readiness_integrated_rehearsal
+
+Named substantive positive/negative tests including actual native fixture verifier; affected and predecessor tests, immutable archive replay where privately available, native readiness --check-diff, exact scope, lint/security, full hosted CI once on stable head, posted verifier same head. Report any skips, previous read-only mount failures and actual pass status separately. No venue/chain/provider calls in software tests. Preserve privacy.
+
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|v2_forecast_readiness|source_admission|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r001|R001
+NR002|v2_forecast_readiness|dated_fee_policy|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r002|R002
+NR003|v2_forecast_readiness|p2_input_binding|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r003|R003
+NR004|v2_forecast_readiness|p2_verified_receipt|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r004|R004
+NR005|v2_forecast_readiness|journal_consumer|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r005|R005
+NR006|v2_forecast_readiness|decision_and_continuity|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r006|R006
+NR007|v2_forecast_readiness|throughput_and_settlement|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r007|R007
+NR008|v2_forecast_readiness|integrated_readiness|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r008|R008
+END_NORMATIVE_RULE_MATRIX_V1
+
+## Successor boundary
+Stage A5 development-only annex uses already accepted PR302 **after owner merge**, on separate detached read-only release, only before fee expiry and independent source rights/typed scope admissions. It may run while engineering work proceeds if those gates pass; no holdout, true P2/provider, study or live. If blocked, keep unused and complete software. Later A6 requires actual fresh dated fee review covering capture, completed development and selection + native embargo, actual independently accepted specialist method, verified source and cadence, freeze witness, separately admitted finite study/forecast/provider/capture/settlement budgets. Exact frozen sample power >=200 scored independent groups (or larger native power), enrolment >=ceil(required/0.9), scored/depth >=90%, Brier no worse than market, all costs/exact fees known, adverse 0.01 and 0.03 lower one-sided 95% bound >=0.01. Native continuity and independent canonical acceptance remain separately enforced. No self-acceptance, Hunter/P2 actual call without native grant, paper or live.
+
+## Report-back
+One compact ZIP: 00_REPORT_BACK.md decision/PR/base/head/R001–R008, actual source review/fee expiry, verified forecast bridge fixture, continuity disposition, throughput scenario vs measured, exact next operational plan, skills and effects; validation.json with pair and exact scope hashes/tests/CI/posted verifier; MANIFEST.sha256. Include final amended pair due to predecessor binding only. If separate annex executed include concise A5 development summary and evidence hashes, distinguish effects and rights/consumed/unused; no raw/personal/private material. One draft PR; Karl merges. No duplicate archives/logs/repo.
