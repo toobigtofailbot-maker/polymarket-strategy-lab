@@ -169,7 +169,8 @@ def second_right(right: dict, **changes) -> dict:
 class World:
     """One campaign in one private root, with its own clock, venue, chain and typed digests."""
 
-    def __init__(self, tmp_path, monkeypatch, *, seconds: float = -3600, budgets: dict | None = None, policy: dict | None = None, **plan):
+    def __init__(self, tmp_path, monkeypatch, *, seconds: float = -3600, budgets: dict | None = None, policy: dict | None = None, protocol=T.protocol_v2,
+                 **plan):
         self.dir = tmp_path / f"world-{len(list(tmp_path.iterdir()))}"
         self.dir.mkdir()
         self.root, self.ns, self.mono = self.dir / "state", START + int(seconds * NS), 0.0
@@ -178,7 +179,7 @@ class World:
         chosen = budgets or C.operation_plan(223, 1, 1, "0.5")["budgets"]
         sources = sorted({s for scope in chosen for s in C.SCOPE_SOURCES[scope]})
         native = plan.pop("native", {})
-        self.protocol = T.protocol_v2(policy, **native) if policy else T.protocol(**native)
+        self.protocol = protocol(policy, **native) if policy else T.protocol(**native)
         self.plan = {"schema_id": C.PLAN_SCHEMA, "campaign_id": "fixture-campaign", "release": T.RELEASE, "evidence_origin": PS.FIXTURE,
                      "source_contract_sha256": C.SOURCE_CONTRACT_SHA256, "purpose": C.PURPOSE, "budgets": chosen, "limits": self.protocol["limits"],
                      "egress": {"control": "fixture network policy", "hosts": sorted(C.SOURCES[s] for s in sources)},
@@ -259,6 +260,12 @@ class World:
     def channel(self, number: int, *script) -> dict:
         self.script = list(script)
         return R.channel(self.root, number, self.ports, True)
+
+    def reserve(self) -> dict:
+        return R.reserve(self.root, self.ports, True)
+
+    def decide(self) -> dict:
+        return R.decide(self.root, self.ports, True)
 
     def settle(self, development: bool = False) -> dict:
         return R.settle(self.root, development, self.ports, True)
@@ -1028,7 +1035,8 @@ def stand_in_verifier(c: dict, group: str, batch, registry, acceptance) -> dict:
     return {"p0": found["p0"], "method_sha256": T.METHOD, "producer": {
         "receipt_id": "receipt-" + group, "rubric_commitment": "sha256:" + "2" * 64, "specialist_acceptance_sha256": PS.digest(acceptance),
         "specialist_state": "FIXTURE_ACCEPTANCE_NOT_INDEPENDENT", "grounding_receipt_id": "grounding", "case_sha256": "4" * 64, "registry_head": "5" * 64,
-        "plan_sha256": "6" * 64, "as_of": event["decided_at"]}}
+        "plan_sha256": "6" * 64, "as_of": B._known_at(event),
+        **({"reservation_sha256": event["chunk_sha256"], "oldest_source_at": event["reserved_at"]} if "reserved_at" in event else {})}}
 
 
 def test_v2_readiness_journal_consumer(tmp_path, monkeypatch):
@@ -1217,3 +1225,373 @@ def test_v2_readiness_throughput_and_settlement(tmp_path, monkeypatch, capsys):
     argv = ["plan", "--events", "200", "--usable", "1", "--attempted", "1", "--seconds-per-request", "1"]
     assert R.main([*argv, "--prepare-seconds", "15", "--review-seconds", "90", "--record-seconds", "15"]) == 0
     assert json.loads(capsys.readouterr().out) == plan
+
+
+# ------------------------------------------------------------------ third version: reserve, commit, then read one price
+
+
+def third(tmp_path, monkeypatch, *, captured: bool = False, **plan) -> World:
+    world = World(tmp_path, monkeypatch, policy=T.fee_policy(), budgets=C.operation_plan(223, 1, 5, "0.5")["budgets"], protocol=T.protocol_v3, **plan)
+    world.plan["schema_id"] = C.PLAN_SCHEMA_V3
+    return world
+
+
+def venue(world: World, *ids: int, lead: float = 3600, **changes) -> None:
+    """The published markets now, each closing ``lead`` seconds from now."""
+    seconds = (world.ns - START) / NS
+    world.pages = [[market(i, seconds + lead, **{**YES_NO, **changes}) for i in ids]]
+
+
+def commit(world: World, *groups: str, **item) -> dict:
+    return world.study("forecast", {"forecasts": [stand_in(world, g, **item) for g in groups]})
+
+
+def test_v2_predecision_reservation(tmp_path, monkeypatch):
+    monkeypatch.setattr(B, "verified", stand_in_verifier)
+    world = third(tmp_path, monkeypatch)
+    venue(world, 90)
+    refuses("NETWORK_NOT_ENABLED", R.reserve, world.root if world.root.exists() else tmp_path, world.ports, False)
+    world.admit("DISCOVERY")
+    refuses("SCOPE_NOT_ADMITTED", world.reserve)  # nothing is taken that could never be priced
+    world.admit("CAPTURE", "STUDY", "SETTLEMENT", "CHANNEL")
+    refuses("OPERATION_INVALID", world.chunk)  # the older price-first operation does not exist here
+    assert world.urls == [] and not (world.root / "markers").exists()
+
+    # A plan and a protocol of different versions never meet.
+    refuses("PROTOCOL_NOT_OF_THIS_PLAN", R._plan_matches, {**world.plan, "schema_id": C.PLAN_SCHEMA_V2}, world.protocol)
+    refuses("PROTOCOL_NOT_OF_THIS_PLAN", R._plan_matches, world.plan, {**world.protocol, "schema_id": C.PROTOCOL_SCHEMA_V2})
+
+    # Before the freeze everything is development. The markets taken there can never come back into the holdout.
+    assert world.reserve()["role"] == "DEVELOPMENT"
+    world.study("freeze", world.protocol)
+    refuses("WINDOW_CLOSED", world.reserve)
+
+    # One page set with every kind of market. Nothing but the pages is asked, and each market that is not taken has one counted reason.
+    world.at(600)
+    rows = [market(1, 4200, **YES_NO), market(2, 4100, **YES_NO), market(3, 4100, event=2, **YES_NO), market(4, 4300, **YES_NO), market(5, 4000),
+            market(6, 4000, outcomes='["No", "Yes"]'), market(7, 4000, description="r" * 3001, **YES_NO), market(8, 900, **YES_NO),
+            market(90, 4000, **YES_NO), market(9, 4000, event="elsewhere", **YES_NO), market(10, 4000, events=[], **YES_NO),
+            market(11, 4000, description="", **YES_NO)]
+    before, world.pages = len(world.urls), [rows]
+    made = world.reserve()
+    assert (made["role"], made["counts"], made["used"].keys()) == ("HOLDOUT", {"RESERVED": 2}, {"DISCOVERY"})
+    assert books_of(world) == 0 and all("/markets?" in u for u in world.urls[before:])
+    core = world.manifest("reservations", 2)["core"]
+    assert [e["event_group"] for e in core["events"]] == ["event:2", "event:1"]  # cutoff first, then market id; no price was known
+    assert {k: v for k, v in core["selection"]["unselected"].items() if v} == {
+        C.P2_INELIGIBLE: 2, C.P2_RULE_REASON: 1, "LEAD_TOO_SHORT": 1, "EVENT_GROUP_USED": 2, "EVENT_GROUP_REPEATED": 1, "NOT_REACHED": 1,
+        "EVENT_IDENTITY_AMBIGUOUS": 1, "RULE_TEXT_MISSING": 1}
+    assert sum(core["selection"]["unselected"].values()) + 2 == core["selection"]["raw_rows"] == len(rows) and core["selection"]["pagination_complete"]
+    one = core["events"][0]
+    page = json.loads((world.root / "reservations/0002/receipt-001.json").read_bytes())
+    assert one["page"] == {"raw_sha256": page["raw_sha256"], "receipt_sha256": PS.digest(page), "received_at": core["reserved_at"]}
+    assert one["market"] == {"market_id": "2", "condition_id": T.condition(2), "token_ids": C.binary_positions(T.condition(2))}
+    assert not {"reference_p0", "books", "tick"} & set(one)
+    facts = json.loads((world.root / "reservations/0002/started.json").read_bytes())["facts"]
+    assert facts["expires_at"] == "2026-12-26T00:00:00.000000Z" or PS.when(facts["expires_at"]) == PS.when("2026-12-26T00:00:00Z")  # the fee review ends first
+
+    # It must be journaled as it is, then every market of it disposed of, before another one can start.
+    refuses("RESERVATION_NOT_DISPOSED", world.reserve)
+    assert R.next_step(world.root, world.ports)["step"] == "JOURNAL_RESERVATION"
+    world.study("reserve")
+    refuses("NOTHING_TO_RESERVE", world.study, "reserve")
+    refuses("RESERVATION_NOT_DISPOSED", world.reserve)
+    refuses("USAGE", world.study, "enrol")
+    world.study("missing")
+    refuses("RESERVATION_NOT_DISPOSED", world.reserve)  # stated missing, but their one price attempt is still owed
+    for _ in range(2):
+        world.tick(1)
+        world.decide()
+        world.study("decide")
+
+    # A reservation that dies after its marker is spent. Its markets stay refused, its failure is counted, and nothing is retried.
+    world.at(2000)
+    venue(world, 20, 21)
+    seal = R._seal
+
+    def crash(path, value):
+        if path.name == "manifest.json":
+            raise KeyboardInterrupt
+        seal(path, value)
+    monkeypatch.setattr(R, "_seal", crash)
+    with pytest.raises(KeyboardInterrupt):
+        world.reserve()
+    monkeypatch.setattr(R, "_seal", seal)
+    refuses("RESERVATION_NOT_DISPOSED", world.reserve)
+    world.study("reserve")
+    world.at(2100)
+    venue(world, 20, 21, 22)
+    world.reserve()
+    last = world.manifest("reservations", 4)["core"]
+    assert [e["event_group"] for e in last["events"]] == ["event:22"] and last["selection"]["unselected"]["EVENT_GROUP_USED"] == 2
+    world.study("reserve")
+    found = world.verify()
+    counts = found["report"]["counts"]
+    assert (counts["enrolled"], counts["refused"], counts["failures"], found["uncertain"]) == (3, 2, 1, 1)
+
+    # Deadline, kill and expiry stop before the next request; the grant and the window are checked before the marker.
+    world.study("missing")
+    world.tick(1)
+    world.decide()
+    world.study("decide")
+    (world.root / "KILL").touch()
+    refuses("KILL", world.reserve)
+    (world.root / "KILL").unlink()
+    world.at(3 * 86400)
+    refuses("WINDOW_CLOSED", world.reserve)
+    spent = third(tmp_path, monkeypatch, seconds=7 * 86400)
+    refuses("GRANT_EXPIRED", spent.admit, "DISCOVERY")
+
+    # Any changed identity, order, exclusion or count in the sealed reservation is found offline.
+    folder = world.root / "reservations/0002"
+    for name, change in (("manifest.json", lambda v: v["core"]["events"].reverse()), ("manifest.json", lambda v: v["core"]["events"][0].update(terms_sha256="0" * 64)),
+                         ("selection.json", lambda v: v["unselected"].update(NOT_REACHED=0)), ("started.json", lambda v: v["facts"].update(journal=2)),
+                         ("started.json", lambda v: v["facts"].update(excluded_groups=[])), ("started.json", lambda v: v["facts"].update(expires_at=T.at(0)))):
+        kept = (folder / name).read_bytes()
+        value = json.loads(kept)
+        change(value)
+        (folder / name).write_bytes(N.canonical(value) + b"\n")
+        with pytest.raises((PS.StudyStop, ValueError)):
+            R.verify(world.root)
+        (folder / name).write_bytes(kept)
+    world.verify()
+
+
+def test_v2_predecision_fresh_decision_capture(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(B, "verified", stand_in_verifier)
+    world = third(tmp_path, monkeypatch)
+    world.admit(*SCOPES)
+    world.study("freeze", world.protocol)
+    ordinal, priced = iter(range(1, 99)), iter(range(1, 99))
+
+    def ahead(step: str) -> None:
+        assert R.next_step(world.root, world.ports)["step"] == step
+
+    def taken(seconds: float, *ids: int) -> None:
+        world.at(seconds)
+        venue(world, *ids)
+        ahead("RESERVE")
+        assert world.reserve()["ordinal"] == next(ordinal)
+        world.study("reserve")
+        ahead("PREPARE_SET_APPROVE_BATCH_REVIEW_FORECAST")
+
+    def once(state: str, *, books: int = 2) -> dict:
+        """One attempt: its state, and exactly how many books it asked for."""
+        before = books_of(world)
+        ahead("DECIDE")
+        made = world.decide()
+        assert (made["counts"], books_of(world) - before) == ({state: 1}, books) and made["ordinal"] == next(priced)
+        return made
+    taken(600, 1, 2)
+    refuses("FORECASTS_NOT_COMMITTED", world.decide)  # no price before both forecasts stand
+    commit(world, "event:1")
+    refuses("FORECASTS_NOT_COMMITTED", world.decide)
+    refuses("FORECAST_REPEATED", world.study, "forecast", {"forecasts": [stand_in(world, "event:1", p0="0.2")]})
+    commit(world, "event:2", p0="0.5")
+    assert books_of(world) == 0
+    world.tick(600)
+
+    # The next market in the frozen order, its two books, one instant, the frozen rule on the committed number.
+    once("USABLE")
+    refuses("DECISION_NOT_DISPOSED", world.decide)  # its journal entry comes before any other price
+    ahead("JOURNAL_DECISION")
+    world.study("decide")
+    entry = R.load(world.root)["entries"][-1]["body"]
+    manifest = world.manifest("decisions")["core"]["markets"][0]
+    assert entry["event_group"] == "event:1" and entry["row"] == manifest["row"] and entry["measure"]["decision"] == "TRADE"
+    assert (manifest["decision"]["grade"], len(manifest["decision"]["books"])) == ("POINT_IN_TIME_PAIR", 2)
+    assert max(b["age_ms_at_decision"] for b in manifest["decision"]["books"]) <= 30_000
+    once("USABLE")
+    world.study("decide")
+    assert R.load(world.root)["entries"][-1]["body"]["measure"]["reason"] == "EDGE_BELOW_RULE"
+    refuses("NOTHING_TO_DECIDE", world.decide)
+
+    # A changed market is never priced: its books are not even asked for. The attempt is spent and the market stays counted.
+    for n, (state, change) in enumerate((("TERMS_CHANGED", dict(description="Another rule.")), ("TERMS_CHANGED", dict(orderPriceMinTickSize="0.001")),
+                                         ("TERMS_CHANGED", dict(feeSchedule={"rate": "0.07", "exponent": 1, "takerOnly": True, "rebateRate": "0"})),
+                                         ("MARKET_NOT_LISTED", None), ("INELIGIBLE", dict(closed=True)), (C.P2_INELIGIBLE, dict(outcomes='["No", "Yes"]')))):
+        i = 10 + n
+        taken(2000 + 100 * n, i)
+        commit(world, f"event:{i}")
+        world.tick(20)
+        world.pages = [[{**m, **change} for m in world.pages[0]] if change else []]
+        once(state, books=0)
+        world.study("decide")
+        assert (R.load(world.root)["entries"][-1]["body"]["reason"], R.load(world.root)["entries"][-1]["body"]["row"]) == (state, None)
+
+    # Stale books, a stop inside the pair and a crash are one spent attempt each. None is asked again.
+    taken(3000, 20)
+    commit(world, "event:20")
+    world.change = lambda b, n: dict(b, timestamp=str(world.ns // 10**6 - 31_000))
+    once("STALE_AT_RECEIPT", books=1)
+    world.study("decide")
+    world.change = lambda b, n: b
+    taken(3100, 21)
+    commit(world, "event:21")
+    world.response = lambda url, n: ("TIMEOUT", None) if "/book?" in url else None
+    made = once("BOOK_UNUSABLE", books=1)
+    world.response = None
+    world.study("decide")
+    assert made["stop_reason"] is not None and C.report(R.load(world.root)["state"])["counts"]["failures"] == 1
+    taken(3200, 22)
+    commit(world, "event:22")
+
+    def crash(url, number):
+        if "/book?" in url:
+            raise KeyboardInterrupt
+    world.response = crash
+    with pytest.raises(KeyboardInterrupt):
+        world.decide()
+    world.response, _ = None, next(priced)
+    refuses("DECISION_NOT_DISPOSED", world.decide)
+    world.study("decide")
+    assert R.load(world.root)["entries"][-1]["body"]["reason"] == "DECISION_UNCERTAIN"
+
+    # Priced, but journaled too late: the price is not used and not read again.
+    taken(3300, 23)
+    commit(world, "event:23")
+    once("USABLE")
+    world.tick(301)
+    world.study("decide")
+    assert (R.load(world.root)["entries"][-1]["body"]["reason"], R.load(world.root)["entries"][-1]["body"]["measure"]) == ("DECISION_LATE", None)
+    # A missing forecast keeps its market, its price attempt and its place in the denominator, and gives no measurement.
+    taken(3700, 24)
+    world.study("missing")
+    once("USABLE")
+    world.study("decide")
+    assert (R.load(world.root)["entries"][-1]["body"]["reason"], R.load(world.root)["entries"][-1]["body"]["measure"]) == ("FORECAST_MISSING", None)
+    # The committed number is too old when the price is read.
+    taken(3800, 25)
+    commit(world, "event:25")
+    world.tick(3001)
+    once("USABLE")
+    world.study("decide")
+    assert R.load(world.root)["entries"][-1]["body"]["reason"] == "FORECAST_STALE"
+    # Nobody asked before the cutoff: the market is disposed of with that reason, and only then.
+    taken(7000, 26)
+    commit(world, "event:26")
+    refuses("DECISION_STILL_POSSIBLE", world.study, "decide")
+    world.tick(3600)
+    refuses("CUTOFF_PASSED", world.decide)
+    world.study("decide")
+    # Without a forecast its absence is stated first, and no provider call is suggested for a price that cannot be read any more.
+    taken(11_000, 27)
+    world.tick(3600)
+    ahead("JOURNAL_MISSING")
+    refuses("FORECASTS_NOT_COMMITTED", world.study, "decide")
+    world.study("missing")
+    ahead("JOURNAL_DECISION")
+    world.study("decide")
+
+    found = world.verify()
+    sequence, counts = found["report"]["sequence"], found["report"]["counts"]
+    assert (sequence["reserved"], sequence["committed_before_price"], sequence["stated_missing"], sequence["undecided"]) == (16, 14, 2, 0)
+    assert counts["enrolled"] == 16 and counts["missing_forecast"] == 14 and len(found["report"]["missing_forecasts"]) == 14
+    assert sequence["without_measurement"] == {
+        "TERMS_CHANGED": 3, "MARKET_NOT_LISTED": 1, "INELIGIBLE": 1, C.P2_INELIGIBLE: 1, "STALE_AT_RECEIPT": 1, "BOOK_UNUSABLE": 1, "DECISION_UNCERTAIN": 1,
+        "DECISION_LATE": 1, "FORECAST_MISSING": 1, "FORECAST_STALE": 1, "CUTOFF_PASSED": 2}
+    assert found["operations"] == {"DECISION": 14, "RESERVATION": 15} and found["uncertain"] == 1
+
+    # Offline, a swapped price, commitment, reason or order is found.
+    journal = world.root / "journal"
+    for name, old, new in (("decisions/0001/manifest.json", b'"reference_p0":"0.', b'"reference_p0":"0.0'),
+                           ("decisions/0001/started.json", b'"commitment_sha256":"', b'"commitment_sha256":"0'),
+                           ("journal/00003.json", b'"p0":"0.9"', b'"p0":"0.8"')):
+        kept = (world.root / name).read_bytes()
+        assert old in kept, name
+        (world.root / name).write_bytes(kept.replace(old, new))
+        with pytest.raises((PS.StudyStop, ValueError)):
+            R.verify(world.root)
+        (world.root / name).write_bytes(kept)
+    assert len(list(journal.iterdir())) == len(R.load(world.root)["entries"]) and world.verify() == found
+
+    # A recorded campaign cannot even start before the outside review of this order, whatever a caller passes.
+    c = R.load(world.root)
+    real = copy.deepcopy(c["state"])
+    real["protocol"]["native"]["evidence_origin"], real["witnesses"] = PS.CAPTURED, {C.PRECOMMIT}
+    for check in (R._reservation_check, R._decision_check):
+        refuses("SEQUENCING_NOT_ACCEPTED", check, dict(c, state=real), world.ns)
+    refuses("MIXED_EVIDENCE_ORIGIN", R.decide, world.root, R.Ports(), True)
+    for command in ("reserve", "decide"):
+        assert R.main([command, "--root", "x"]) == 1
+        assert json.loads(capsys.readouterr().out) == {"status": "REFUSED", "reason": "NETWORK_NOT_ENABLED"}
+
+
+def test_v2_predecision_continuity_and_admission(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(B, "verified", stand_in_verifier)
+    # With no plan at all, every outside record is named once as missing, and nothing claims a right.
+    assert R.main(["checklist"]) == 0
+    nothing = json.loads(capsys.readouterr().out)
+    assert nothing["open"] == len(nothing["items"]) and [i["state"] for i in nothing["items"] if i["item"] == "SOURCE_RIGHTS"] == ["BLOCKED_RIGHTS"] * 4
+    assert {i["item"] for i in nothing["items"]} == {
+        "SOURCE_RIGHTS", "FEE_REVIEW", "EGRESS_CONTROL", "SCOPE_APPROVAL", "PROVIDER_TRANSFER_RIGHTS", "NATIVE_GRANT", "PREFLIGHT_OPERATOR_RECORD",
+        "SPECIALIST_OPERATOR_RECORD", "RUBRIC_COMMITMENT", "TYPED_SET_DIGEST", "SPECIALIST_ACCEPTANCE", "FORECAST_ACCEPTANCE", "OUTSIDE_WITNESS",
+        "NATIVE_CONTINUITY", "EXACT_COST"}
+
+    world = third(tmp_path, monkeypatch)
+    world.admit("DISCOVERY", "CAPTURE", "CHANNEL", "STUDY")
+    world.study("freeze", world.protocol)
+    given = {(i["item"], i["subject"]): i["state"] for i in R.checklist(world.root, world.ports)["items"]}
+    assert given[("SCOPE_APPROVAL", "CAPTURE")] == "RECORDED" and given[("SCOPE_APPROVAL", "SETTLEMENT")] == "MISSING"
+    assert given[("FEE_REVIEW", None)] == "RECORDED" and given[("OUTSIDE_WITNESS", C.SEQUENCING_REVIEW)] == "MISSING"
+    assert (given[("NATIVE_CONTINUITY", None)], given[("EXACT_COST", None)]) == ("BLOCKED", "UNKNOWN")
+    # The fee review ends on its own date. Nothing renews it, for a request or for the list.
+    late = replace(world.ports, clock_ns=lambda: N.timestamp("2026-12-26T00:00:00Z"))
+    assert {i["state"] for i in R.checklist(world.root, late)["items"] if i["item"] == "FEE_REVIEW"} == {"MISSING"}
+
+    world.at(600)
+    venue(world, 1, 2)
+    world.reserve()
+    world.study("reserve")
+    commit(world, "event:1", "event:2")
+    for _ in range(2):
+        world.tick(1)
+        world.decide()
+        world.study("decide")
+    # A connection opened after the decision shows nothing about that instant; a gap is named as a gap.
+    refuses("CHUNK_NOT_RECORDED", world.channel, 3)
+    tokens = C.binary_positions(T.condition(1))
+    world.channel(1, *(frame(event_type="book", asset_id=t, market=T.condition(1), bids=[{"price": "0.48", "size": "100"}],
+                             asks=[{"price": "0.50", "size": "100"}], hash="h") for t in tokens))
+
+    out = world.dir / "packet.json"
+    before = {p: p.read_bytes() for p in world.root.rglob("*") if p.is_file()}
+    said = R.review(world.root, out)
+    assert {p: p.read_bytes() for p in world.root.rglob("*") if p.is_file()} == before and len(json.dumps(said)) < 300
+    packet = json.loads(out.read_bytes())
+    assert (said["accepted"], said["decisions"], packet["status"]) == (False, 2, "AWAITING_INDEPENDENT_REVIEW")
+    # The packet puts the three uses apart and names exactly what a reviewer would have to accept for this protocol.
+    assert set(packet["sequencing"]["proposal"]["uses"]) == {"development_testing", "prospective_point_in_time", "canonical_native_study"}
+    assert packet["sequencing"]["subject_sha256"] == C.sequencing_subject(world.protocol) and packet["sequencing"]["recorded"] is False
+    first, other = packet["decisions"]
+    assert {x["state"] for x in first["stream"]["positions"]} <= {"STARTED_AFTER_DECISION", "UNNUMBERED"} and first["stream"]["covers_decision"] is False
+    assert {x["state"] for x in other["stream"]["positions"]} == {"NOT_OBSERVED"}
+    assert all({"raw_sha256", "receipt_sha256", "received_at", "venue_time_ms", "age_ms_at_decision"} <= set(b) for b in first["decision"]["books"])
+    assert (packet["lossless_stream"]["shown"], packet["native_continuity_gate"], packet["canonical_study_acceptance"]) == (False, "BLOCKED", "MISSING")
+    assert packet["decision_point"]["status"] == packet["sequencing"]["proposal"]["status"] == "PROPOSED_NOT_ACCEPTED"
+    refuses("OUTPUT_OVERLAPS_INPUT", R.review, world.root, out)
+    refuses("OUTPUT_OVERLAPS_INPUT", R.review, world.root, world.root / "packet.json")
+
+    # The cost state from the same root: unknown without a receipt, and the approver cannot review it.
+    assert R.cost(world.root, None)["state"] == "UNKNOWN" and R.cost(world.root, None)["kept_attempts"] == 2
+    bill = {"schema_id": C.COST_SCHEMA, "campaign_id": "fixture-campaign", "release": T.RELEASE, "method_sha256": T.METHOD, "provider": "fixture provider",
+            "basis": "PROVIDER_USAGE_RECORD", "rule": C.COST_RULE, "period_from": T.at(0), "period_until": T.at(3 * 86400), "charge_usd": "0.2",
+            "overhead_usd": "0.05", "document_sha256": "1" * 64, "reviewer": "fixture cost reviewer", "review_record_sha256": "2" * 64,
+            "reviewed_at": T.at(4 * 86400), "consumers": [{"campaign_id": "fixture-campaign", "completed": 2, "failed": 1, "refused": 0}]}
+    billed = R.cost(world.root, world.file(bill))
+    assert (billed["state"], billed["evidenced_allocation_usd"], billed["native_cost_gate"]) == ("ALLOCATION_PROPOSED_NOT_ACCEPTED", "0.25", "UNKNOWN")
+    refuses("REVIEWER_NOT_INDEPENDENT", R.cost, world.root, world.file({**bill, "reviewer": "fixture owner"}))
+    refuses("COST_ATTEMPTS_OMITTED", R.cost, world.root, world.file({**bill, "consumers": [{**bill["consumers"][0], "completed": 1, "failed": 0}]}))
+
+    # Neither the packet, the list nor the cost moved a gate.
+    gates = {g["gate"]: g["state"] for g in world.verify()["report"]["gates"]}
+    assert (gates["NATIVE_CONTINUITY"], gates["CANONICAL_STUDY_ACCEPTANCE"], gates["ALL_COSTS_AND_EXACT_FEES"]) == ("MISSING",) * 3
+    # Holdout before the native embargo has passed is refused by the native rule itself.
+    early = T.protocol_v3()
+    early["native"]["split"]["development_end"] = "2026-12-01T00:00:00Z"
+    refuses("PROTOCOL_EMBARGO_INVALID", C.validate_protocol, early)
+    # Older roots have no such packet.
+    old = second(tmp_path, monkeypatch)
+    old.admit("DISCOVERY", "CAPTURE")
+    refuses("THIRD_VERSION_ONLY", R.review, old.root, old.dir / "packet.json")
+    refuses("OPERATION_INVALID", old.reserve)

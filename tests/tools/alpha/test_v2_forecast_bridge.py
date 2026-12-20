@@ -6,9 +6,12 @@ from __future__ import annotations
 
 import copy
 from datetime import datetime
+import hashlib
 import json
 from pathlib import Path
+import re
 import socket
+import time
 
 import pytest
 
@@ -16,6 +19,7 @@ from tests.data_layer import test_v2_prospective_campaign as T
 from tests.tools.alpha import test_hermes_provider_specialists as W14
 from tests.tools.alpha import test_v2_prospective_campaign as V
 from tests.tools.alpha.test_hermes_delegated_specialists import CON, PRO, _brief, _claims
+from tests.tools.alpha.test_operational_completion import OPS, terminal
 from tools.alpha import run_v2_forecast_bridge as B
 
 C, N, PS, R, IC, SG = B.C, B.N, B.PS, B.R, B.IC, B.SG
@@ -322,3 +326,317 @@ def test_v2_readiness_integrated_rehearsal(tmp_path, monkeypatch, capsys):
         "NOT_STARTED_NOT_AUTHORIZED", "SCENARIO_NOT_FORECAST", 0, 400)
     text = Path(B.__file__).read_text(encoding="utf-8").casefold()
     assert not any(word in text for word in ("place_order", "private_key", "urlopen", "requests.", "grant_path", "signer"))
+
+
+# ------------------------------------------------------------------ third version: the forecast is committed before the price exists
+
+
+def predecision(tmp_path, monkeypatch, **native) -> V.World:
+    """A frozen third-version campaign of this commit, inside its window."""
+    head = W14.STAGE_B.specialist_release(W14.STAGE_B.LINUX_PROFILE)[0]
+    method = {"method_id": IC.SPECIALIST_METHOD, "method_sha256": B.method(PS.FIXTURE)}
+    world = V.third(tmp_path, monkeypatch, release=head, native={"release": head, "method": method, **native})
+    world.admit(*V.SCOPES)
+    world.study("freeze", world.protocol)
+    return world
+
+
+def reserved(world: V.World, seconds: float, *ids: int) -> list[str]:
+    world.at(seconds)
+    world.pages = [[V.market(i, seconds + 3600, question=f"Will the Reds win match {i}?", description=f"Resolves Yes if the Reds win match {i}.\nOtherwise No.",
+                             **V.YES_NO) for i in ids]]
+    assert world.reserve()["counts"] == {"RESERVED": len(ids)}
+    world.study("reserve")
+    return [f"event:{i}" for i in ids]
+
+
+def prepared_set(world: V.World, groups: list, name: str) -> Path:
+    out = world.dir / name
+    made = B.prepare_set(world.root, world.file({"events": {g: sources(world) for g in groups}}), out)
+    assert (made["status"], made["cases"], made["safe_plans"], made["native_plan_limit"], made["provider_calls"]) == ("SET_PREPARED", len(groups), 2, 8, 0)
+    assert str(world.dir) not in json.dumps(made)
+    return out
+
+
+def native_set(world: V.World, prepared: Path, base: Path, *, replies: dict | None = None, spoil: int | None = None) -> tuple[dict, dict, Path]:
+    """The owner's part, played by the native synthetic owner: exact plans, one grant and two records per plan, one typed set digest, and the
+    unchanged native batch. ``spoil`` gives that plan a grant that ends inside the native margin."""
+    W14._need_custody()
+    with pytest.MonkeyPatch.context() as patch, W14.STAGE_B.siwc_posix_root() as directory:
+        assert W14.STAGE_B.specialist_fixture_hooks(patch, W14.APPROVED) == W14.STAGE_B.LINUX_PROFILE
+        owner = W14.STAGE_B.SpecialistWorld(directory, pin=W14.APPROVED, release=W14.STAGE_B.specialist_release(W14.STAGE_B.LINUX_PROFILE))
+        made = B.plans(world.root, prepared, W14.APPROVED, W14.WORK, owner.selection, base)
+        assert (made["status"], made["approved"], made["provider_calls"], made["operator_records_needed"]) == ("PLANS_WRITTEN", False, 0, 2 * made["plans"])
+        unsigned, inputs, mocks, listed = json.loads((base / "checklist.json").read_bytes()), {}, {}, []
+        for number, row in enumerate(unsigned["plans"]):
+            raw = Path(row["inputs"]["plan"]).read_bytes()
+            assert hashlib.sha256(raw).hexdigest() == row["plan_sha256"]
+            owned = owner.owner_files(raw, **({"grant_path": owner.grant(raw, valid_until_ns=time.time_ns() + 100 * NS)} if number == spoil else {}))
+            inputs[row["plan_sha256"]] = {**row["inputs"], "grant": str(owned["grant_path"]), "preflight_record": str(owned["preflight_record"]),
+                                          "specialist_record": str(owned["specialist_record"])}
+            mocks[row["plan_sha256"]] = owner.mock(*(dict(status=200, chunks=W14._stream(a, role=i, response_id=f"resp_synthetic_{number}_{i}"))
+                                                     for i, a in enumerate((replies or {}).get(row["event_group"]) or answers())))
+            listed.append({"plan_sha256": row["plan_sha256"], "contract": row["contract"],
+                           "rubric_commitment": json.loads(owned["grant_path"].read_bytes())["rubric_commitment"]})
+        (base / "sets").mkdir()
+        blank = unsigned["batch_set"]
+        whole = {**blank, "set_id": "fixture-set", "approved_by": "synthetic owner", "host_id": owner.host, "set_root": str(base / "sets"),
+                 "valid_until_ns": time.time_ns() + 800 * NS, "plans": listed}
+        (base / "inputs.json").write_text(json.dumps(inputs), encoding="utf-8")
+        patch.setattr(OPS, "_release", lambda: world.plan["release"])
+        (base / "blank.json").write_text(json.dumps(blank), encoding="utf-8")
+        with pytest.raises(B.HC.CoopStop, match="^SET_INVALID$"):  # the unsigned list itself is never an approval
+            B.OP._batch_admit(base / "blank.json", base / "inputs.json", base / "batch")
+        path = base / "set.json"
+        path.write_text(json.dumps(whole), encoding="utf-8")
+        registry = Path(unsigned["registry"])
+        with terminal(hashlib.sha256(path.read_bytes()).hexdigest()):
+            result = B.OP.run_real_batch(path, base / "inputs.json", registry, Path(W14.APPROVED), Path(W14.WORK), base / "batch",
+                                         mode=B.DS.CUSTODY_SYNTHETIC, mocks=mocks)
+    receipts = {row["event_group"]: base / "batch" / f"plan-{i:02d}" for i, row in enumerate(unsigned["plans"])}
+    return result, {g: p for g, p in receipts.items() if (p / "receipt.json").exists()}, registry
+
+
+def test_v2_predecision_native_batch_preparation(tmp_path, monkeypatch, capsys):
+    world = predecision(tmp_path, monkeypatch)
+    groups = reserved(world, 600, 1, 2)
+    out = prepared_set(world, groups, "set")
+    c, listed = R.load(world.root), json.loads((out / "set.json").read_bytes())["events"]
+    assert [e["event_group"] for e in listed] == groups and V.books_of(world) == 0
+
+    # Each case is the exact reserved market, at the reservation instant, with the whole rule and without any price.
+    for item in listed:
+        event, facts = c["state"]["events"][item["event_group"]], B._event(c, item["event_group"])
+        folder = out / item["folder"]
+        case, grounding = json.loads((folder / "case.json").read_bytes()), B.SP.load_grounding(folder / "grounding")
+        assert datetime.fromisoformat(facts["as_of"]) == PS.when(event["reserved_at"]) and case["question"]["source_cutoff"] == grounding["as_of"] == facts["as_of"]
+        assert "".join(x["text"] for x in case["supplied"]["FORECASTER"]) == facts["rule"] and 'outcome index 0, labeled "Yes"' in case["research_question"]
+        assert B._target(facts, grounding, case)["grounding_receipt_id"] == item["grounding_receipt_id"]
+        text = (folder / "case.json").read_text(encoding="utf-8") + (folder / "grounding_case.json").read_text(encoding="utf-8")
+        assert not any(word in text for word in ("reference_p0", "best_bid", "midpoint", "bestAsk"))
+        B.OP.parse_real_case((folder / "case.json").read_bytes())
+    first, second = (B._event(c, g) for g in groups)
+    with pytest.raises(PS.StudyStop):
+        B._target(second, B.SP.load_grounding(out / "event-01/grounding"), json.loads((out / "event-01/case.json").read_bytes()))
+    # Both cases stand in one registry, so one native set can append to it plan after plan.
+    records = B.AFR.load_and_verify_alpha_factory_registry(out / "alpha.sqlite3").snapshot
+    assert {first["market_id"], second["market_id"]} <= set(re.findall(r"market:polymarket:\d+", repr(records)))
+
+    # Missing rights, an old or a later source, an unknown market or too many markets stop before any native file exists.
+    def refused(code: str, value: object, root=None) -> None:
+        refuses(code, B.prepare_set, root or world.root, world.file(value), world.dir / "refused")
+        assert not (world.dir / "refused").exists()
+    refused("SOURCE_RIGHTS_UNRESOLVED", {"events": {groups[0]: sources(world, provider_transfer_allowed=False)}})
+    refused("SOURCE_STALE", {"events": {groups[0]: sources(world, local_first_seen_time=T.at(600 - 86_401))}})
+    refused("EVENT_NOT_WAITING", {"events": {"event:9": sources(world)}})
+    refused("EVENT_NOT_WAITING", {"events": {}})
+    refused("SOURCES_INVALID", {"events": {groups[0]: {"sources": []}}})
+    late = dict(public_available_time=T.at(700), local_first_seen_time=T.at(700), ingestion_time=T.at(700))
+    refuses("SOURCE_NOT_GROUNDED", B.prepare_set, world.root, world.file({"events": {groups[0]: sources(world, **late)}}), world.dir / "late")
+    refuses("OUTPUT_OVERLAPS_INPUT", B.prepare_set, world.root, world.file({"events": {groups[0]: sources(world)}}), world.root / "inside")
+    head = world.plan["release"]
+    develop = V.third(tmp_path, monkeypatch, release=head, native={"release": head})  # without a frozen workflow only one plan at a time is safe
+    develop.admit("DISCOVERY", "CAPTURE")
+    develop.pages = [[V.market(i, 0, question=f"Will it rain on day {i}?", description="Resolves Yes if it rains.", **V.YES_NO) for i in (1, 2)]]
+    develop.reserve()
+    both = {g: sources(develop, public_available_time=T.at(-9000), local_first_seen_time=T.at(-8000)) for g in ("event:1", "event:2")}
+    refuses("SET_ABOVE_CAPACITY", B.prepare_set, develop.root, develop.file({"events": both}), develop.dir / "two")
+    assert B.prepare_set(develop.root, develop.file({"events": {"event:1": both["event:1"]}}), develop.dir / "one")["without_sources"] == 1
+
+    # The plans come from the native command. What only the owner can add stays empty, and no software fills it in.
+    made, seen = iter(("1" * 64, "2" * 64)), []
+
+    def plan_real(case, grounding, scratch, pin, work, selection, *, mode):
+        assert mode == B.DS.CUSTODY_SYNTHETIC and case.parent == grounding.parent
+        scratch.mkdir()
+        (scratch / "operator_plan.json").write_bytes(b"{}")
+        seen.append(case.parent.name)
+        digest = next(made)
+        return {"status": "PLAN_WRITTEN", "plan_sha256": digest, "preflight_alias": f"sp-{digest[:32]}-p", "specialist_alias": f"sp-{digest[:32]}-g",
+                "source_commit": world.plan["release"], "runtime_profile_sha256": "3" * 64, "code_identity": "code"}
+    with monkeypatch.context() as patch:
+        patch.setattr(B.OP, "plan_real", plan_real)
+        answer = B.plans(world.root, out, world.dir, world.dir, world.dir / "selection.json", world.dir / "plans")
+    assert (answer["owner_grants_needed"], answer["operator_records_needed"], answer["approved"], seen) == (2, 4, False, ["event-01", "event-02"])
+    unsigned = json.loads((world.dir / "plans/checklist.json").read_bytes())
+    assert unsigned["status"] == "UNSIGNED_NOTHING_APPROVED" and [p["event_group"] for p in unsigned["plans"]] == groups
+    blank = unsigned["batch_set"]
+    assert [k for k, v in blank.items() if v is None] and {k for k, v in blank.items() if v is None} == {"set_id", "approved_by", "host_id", "set_root", "valid_until_ns"}
+    assert all(p["rubric_commitment"] is None for p in blank["plans"])
+    assert all(p["inputs"][k] is None for p in unsigned["plans"] for k in ("grant", "preflight_record", "specialist_record"))
+    refuses("SET_INVALID", B.ORS.validate_batch_set, blank)
+    assert (unsigned["limits"]["safe_plans"], unsigned["limits"]["grant_seconds"], unsigned["limits"]["seconds_left_at_each_admission"]) == (2, 900, 300)
+
+    # A changed case, another campaign or a market that is already disposed of gets no plan.
+    case = out / "event-01/case.json"
+    saved = case.read_bytes()
+    case.chmod(0o600)
+    case.write_bytes(saved.replace(b"Reds", b"Blue"))
+    refuses("PREPARED_SET_INVALID", B.plans, world.root, out, world.dir, world.dir, world.dir / "s", world.dir / "changed")
+    case.write_bytes(saved)
+    listing = out / "set.json"
+    listing.chmod(0o600)
+    kept = listing.read_bytes()
+    listing.write_bytes(N.canonical({**json.loads(kept), "plan_sha256": "0" * 64}) + b"\n")
+    refuses("PREPARED_SET_INVALID", B.plans, world.root, out, world.dir, world.dir, world.dir / "s", world.dir / "foreign")
+    listing.write_bytes(kept)
+    world.study("missing")
+    refuses("EVENT_NOT_WAITING", B.plans, world.root, out, world.dir, world.dir, world.dir / "s", world.dir / "late-plans")
+    old = campaign(tmp_path, monkeypatch)
+    refuses("THIRD_VERSION_ONLY", B.prepare_set, old.root, old.file({"events": {}}), old.dir / "x")
+    for argv in (["prepare-set", "--root", "x"], ["plans", "--root", "x"]):
+        assert B.main(argv) == 1 and json.loads(capsys.readouterr().out) == {"status": "REFUSED", "reason": "USAGE"}
+
+
+def test_v2_predecision_immutable_forecast(tmp_path, monkeypatch):
+    world = predecision(tmp_path, monkeypatch)
+    one, two = reserved(world, 600, 1, 2)
+    scratch, registry = native_batch(prepared(world, one), world.dir / "native")
+    c = R.load(world.root)
+    event, made = c["state"]["events"][one], B.verified(c, one, scratch, registry, accepted(scratch))
+    producer = made["producer"]
+    assert (made["p0"], producer["as_of"], producer["reservation_sha256"]) == ("0.9", event["reserved_at"], event["chunk_sha256"])
+    assert PS.when(producer["oldest_source_at"]) == PS.when(T.at(-8000)) and producer["specialist_state"] == "FIXTURE_ACCEPTANCE_NOT_INDEPENDENT"
+
+    # The reviewer's subject exists before any price, names the reservation through its source, and asking for it writes nothing.
+    before = sorted(p.name for p in world.root.iterdir())
+    named = B.subject(world.root, one, scratch, registry, world.file(accepted(scratch)))
+    assert named["status"] == "AWAITING_INDEPENDENT_ACCEPTANCE" and sorted(p.name for p in world.root.iterdir()) == before
+
+    # Another market, another rule, a native rejection, a missing acceptance or a changed byte gives no forecast.
+    for call in (lambda: B.verified(c, two, scratch, registry, accepted(scratch)), lambda: B.verified(c, one, scratch, registry, None) or pytest.fail("x"),
+                 lambda: B.verified(c, one, scratch, registry, accepted(scratch, decision="REJECTED")),
+                 lambda: B.verified(c, one, scratch, registry, accepted(scratch, rubric_commitment="sha256:" + "0" * 64)),
+                 lambda: B.verified(dict(c, plan={**c["plan"], "evidence_origin": PS.CAPTURED}), one, scratch, registry, accepted(scratch)),
+                 lambda: B.verified(dict(c, plan={**c["plan"], "release": "f" * 40}), one, scratch, registry, accepted(scratch))):
+        with pytest.raises(PS.StudyStop):
+            call()
+    receipt = scratch / "receipt.json"
+    saved = receipt.read_bytes()
+    receipt.chmod(0o600)
+    receipt.write_bytes(saved.replace(b"0.9", b"0.8"))
+    with pytest.raises(PS.StudyStop):
+        B.verified(c, one, scratch, registry, accepted(scratch))
+    receipt.write_bytes(saved)
+
+    # Once journaled it is final, and it holds no price. A later batch for the same market is refused before it is even kept.
+    world.tick(240)
+    world.study("forecast", given(one, scratch, registry))
+    entry = R.load(world.root)["entries"][-1]
+    assert entry["kind"] == "FORECAST_COMMIT" and set(entry["body"]) == {"event_group", "p0", "source_sha256", "method_sha256", "cost_usd", "acceptance", "producer"}
+    assert named["subject_sha256"] == C.forecast_subject(entry["body"]) and entry["body"]["cost_usd"] is None
+    kept = len(list((world.root / "forecasts").iterdir()))
+    refuses("FORECAST_REPEATED", world.study, "forecast", given(one, scratch, registry))
+    assert len(list((world.root / "forecasts").iterdir())) == kept and V.books_of(world) == 0
+    refuses("FORECASTS_NOT_COMMITTED", world.decide)
+
+    # A refused maker gives no number, and nothing replaces it: the market is stated missing with that reason.
+    broken = native_batch(prepared(world, two), world.dir / "broken", answers("1", "0.8", "0.95"))
+    with pytest.raises(PS.StudyStop):
+        world.study("forecast", given(two, *broken))
+    world.study("missing")
+    assert R.load(world.root)["entries"][-1]["body"] == {"event_group": two, "reason": "FORECAST_REFUSED"}
+    refuses("FORECAST_REPEATED", world.study, "forecast", given(two, *broken))
+    for _ in range(2):
+        world.tick(1)
+        world.decide()
+        world.study("decide")
+
+    # A good forecast that arrives after its bound is late, and a late forecast is a missing one.
+    three = reserved(world, 2000, 3)[0]
+    late = native_batch(prepared(world, three), world.dir / "late")
+    world.tick(3001)
+    refuses("FORECAST_LATE", world.study, "forecast", given(three, *late))
+    world.study("missing")
+    found = world.verify()
+    assert found["forecast_attempts"]["admitted"] == 1 and sum(found["forecast_attempts"]["not_admitted"].values()) == 2
+    assert found["report"]["sequence"]["committed_before_price"] == 1 and found["report"]["sequence"]["stated_missing"] == 2
+
+
+def test_v2_predecision_integrated_workflow(tmp_path, monkeypatch):
+    """Reservation, native cases, exact plans, one native set, both fixture reviews, commitment, fresh prices, payout, one look, cold replay."""
+    W14._need_custody()
+    world, spent = predecision(tmp_path, monkeypatch), {}
+
+    def timed(name: str, call, *args, **kwargs):
+        begun = time.monotonic()
+        result = call(*args, **kwargs)
+        spent[name] = round(time.monotonic() - begun, 2)
+        return result
+    groups = timed("reserve_and_journal", reserved, world, 600, 1, 2)
+    out = timed("prepare_set_of_2", prepared_set, world, groups, "set")
+    result, receipts, registry = timed("plans_and_native_set_of_2", native_set, world, out, world.dir / "native")
+    assert (result["status"], result["plans_run"], sorted(receipts)) == ("RUN_COMPLETE", 2, groups)
+    native = {p: p.read_bytes() for path in receipts.values() for p in sorted(path.rglob("*")) if p.is_file()}
+    world.tick(900)
+    refuses("FORECASTS_NOT_COMMITTED", world.decide)  # a finished native set is not a commitment
+    both = {"forecasts": [given(g, receipts[g], registry)["forecasts"][0] for g in groups]}
+    crossed = {"forecasts": [{**both["forecasts"][0], "batch": both["forecasts"][1]["batch"]}]}
+    with pytest.raises(PS.StudyStop):
+        world.study("forecast", crossed)  # one market's receipt never answers the other
+    timed("verify_and_commit_2", world.study, "forecast", both)
+    assert {p: p.read_bytes() for p in native} == native and V.books_of(world) == 0
+    for n in (1, 2):
+        world.tick(5)
+        timed(f"decide_{n}", world.decide)
+        timed(f"journal_decision_{n}", world.study, "decide")
+    entries = R.load(world.root)["entries"]
+    commits, decisions = ([e for e in entries if e["kind"] == k] for k in ("FORECAST_COMMIT", "DECIDE"))
+    assert max(PS.when(e["at"]) for e in commits) <= min(PS.when(e["body"]["started_at"]) for e in decisions)
+    assert all(e["body"]["measure"]["decision"] == "TRADE" for e in decisions)
+
+    # A grant that ends inside the native margin stops its set. The plan before it keeps its receipt; the market behind it is missing.
+    later = reserved(world, 4000, 3, 4)
+    stopped, some, book = native_set(world, prepared_set(world, later, "later"), world.dir / "stopped", spoil=1)
+    assert (stopped["status"], stopped["reason_code"], list(some)) == ("STOPPED", "SET_STOPPED", later[:1])
+    world.study("forecast", given(later[0], some[later[0]], book))
+    world.study("missing")
+    world.tick(10)
+    # The rule of the first market changed after its forecast, and it is not priced. The other one is priced without a measurement.
+    world.pages = [[{**m, "description": m["description"] + " Amended."} if m["id"] == 3 or str(m["id"]) == "3" else m for m in world.pages[0]]]
+    for state in ("TERMS_CHANGED", "USABLE"):
+        assert world.decide()["counts"] == {state: 1}
+        world.study("decide")
+        world.tick(1)
+
+    world.at(3 * 86400)
+    world.study("close")
+    world.chain.events = [(T.condition(i), (1_000_000, 0), START + 10_000 * NS, i) for i in (1, 2, 3, 4)]
+    assert world.settle()["counts"] == {"FINAL_FULL": 4}
+    world.at(3 * 86400 + 7200 + 86400)
+    world.study("release")
+    assert world.study("result")["evidence_class"] == "TECHNICAL_FIXTURE_MEASUREMENT"
+    found = timed("cold_replay", world.verify)
+    report = found["report"]
+    assert (found["operations"], found["uncertain"]) == ({"DECISION": 4, "RESERVATION": 2, "SETTLEMENT": 1}, 0)
+    assert report["sequence"] == {"reserved": 4, "committed_before_price": 3, "stated_missing": 1, "priced": 3, "undecided": 0, "review_recorded": False,
+                                  "proposal": "PROPOSED_NOT_ACCEPTED", "without_measurement": {"FORECAST_MISSING": 1, "TERMS_CHANGED": 1}}
+    assert (report["counts"]["enrolled"], report["counts"]["missing_forecast"], report["measurement"]["counts"]["enrolled"]) == (4, 2, 4)
+    assert {"COST_UNKNOWN", "DECISION_MISSING"} <= set(report["measurement"]["blockers"]) and report["measurement"]["status"] != "PASS"
+    gates = {g["gate"]: g["state"] for g in report["gates"]}
+    assert (gates["EVIDENCE_ORIGIN"], gates["NATIVE_CONTINUITY"], gates["CANONICAL_STUDY_ACCEPTANCE"], gates["ALL_COSTS_AND_EXACT_FEES"]) == ("MISSING",) * 4
+    assert (report["study_accepted"], report["hunter_or_p2"], report["paper_or_live"]) == (False, False, False)
+
+    # Every kept native byte, commitment and reservation is checked again offline.
+    commit = next(p for p in sorted((world.root / "journal").iterdir()) if json.loads(p.read_bytes())["kind"] == "FORECAST_COMMIT")
+    for path, old_text, new_text in ((world.root / f"forecasts/{commits[0]['body']['producer']['evidence']:04d}/batch/receipt.json", b"0.9", b"0.8"),
+                                     (commit, b'"p0":"0.9"', b'"p0":"0.8"'), (world.root / "reservations/0001/manifest.json", b'"terms_sha256":"', b'"terms_sha256":"0')):
+        saved = path.read_bytes()
+        assert old_text in saved
+        path.chmod(0o600)
+        path.write_bytes(saved.replace(old_text, new_text))
+        with pytest.raises((PS.StudyStop, ValueError)):
+            R.verify(world.root)
+        path.write_bytes(saved)
+    assert world.verify() == found
+
+    # What 223 markets would need. With sets of two it is 112 typed sets and 223 exact grants; eight per set is only the native ceiling.
+    plan = C.predecision_plan(223, 9, 10, "1", T.WORKFLOW_V3)
+    assert (plan["basis"], plan["set"]["safe_plans"], plan["set"]["native_plan_limit"], plan["blockers"]) == ("SCENARIO_NOT_FORECAST", 2, 8, [])
+    assert (plan["reserved"]["NATIVE_P2_BATCH"]["sets"], plan["reserved"]["NATIVE_P2_BATCH"]["owner_grants"],
+            plan["reserved"]["NATIVE_P2_BATCH"]["operator_records"]) == (112, 223, 446)
+    assert plan["reserved"]["RESERVATION"]["operations"] + plan["reserved"]["DECISION"]["operations"] == 335 and plan["spend_usd"] == 0
+    assert "OPERATIONS_ABOVE_CEILING" in C.predecision_plan(223, 9, 10, "1", {**T.WORKFLOW_V3, "approve_seconds": 400})["blockers"]
+    assert "SCORED_COVERAGE_NOT_REACHED" in C.predecision_plan(223, 1, 2, "1", T.WORKFLOW_V3)["blockers"]
+    assert "CAPTURE_SLOWER_THAN_PLANNED" in C.predecision_plan(223, 9, 10, "3", T.WORKFLOW_V3)["blockers"]
+    print(json.dumps({"fixture_rehearsal_seconds": spent}))

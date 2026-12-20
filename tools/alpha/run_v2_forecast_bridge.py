@@ -5,6 +5,10 @@
                                                          native grounding and the exact native P2 case for one enrolled event
   subject  --root ROOT --event GROUP --batch DIR --registry FILE --specialist-acceptance FILE
                                                          what an independent reviewer must name; it writes nothing
+Third-version campaigns, which forecast a reserved market before its price is read:
+  prepare-set  --root ROOT --sources FILE --out DIR      one case per waiting market of the last reservation, over one registry
+  plans        --root ROOT --prepared DIR --pin-root DIR --work-root DIR --selection FILE --out DIR
+                                                         the exact native plans and the unsigned list of what the owner must supply
 
 Example: python -B tools/alpha/run_v2_forecast_bridge.py method --origin RECORDED_CAPTURE
 
@@ -27,6 +31,7 @@ from src.data_layer import point_in_time_market_research as PIT  # noqa: E402
 from src.data_layer.analytical_research import alpha_factory as AF  # noqa: E402
 from src.data_layer.analytical_research import alpha_factory_registry as AFR  # noqa: E402
 from src.data_layer.analytical_research import integrated_research_campaign as IC  # noqa: E402
+from src.data_layer.analytical_research import operational_research_session as ORS  # noqa: E402
 from src.data_layer.analytical_research import prospective_study as PS  # noqa: E402
 from src.data_layer.analytical_research import research_cooperation as HC  # noqa: E402
 from src.data_layer.analytical_research import source_forecast_spine as SP  # noqa: E402
@@ -64,6 +69,8 @@ def method(origin: str) -> str:
 
 def _event(c: dict, group: str) -> dict:
     """The enrolled row and the exact Gamma market it came from, rebuilt from the chunk's original bytes."""
+    if C.is_v3(c["plan"]):
+        return _reserved_event(c, group)
     PS.require(c["state"]["protocol"] is not None and C.is_v2(c["state"]["protocol"]), "SECOND_VERSION_ONLY")
     event = c["state"]["events"].get(group)
     PS.require(event is not None, "EVENT_NOT_ENROLLED")
@@ -76,6 +83,32 @@ def _event(c: dict, group: str) -> dict:
     tape = R._recheck(c, index)["tape"]
     rows = [r for item in manifest["core"]["markets"] if (r := item["row"]) is not None and r["event_group"] == group]
     PS.require(len(rows) == 1 and all(event[k] == v for k, v in rows[0].items()), "CAPTURE_ROW_MISMATCH")
+    return _source(tape, event)
+
+
+def _reserved_event(c: dict, group: str) -> dict:
+    """The same for a reserved market, which has no price yet. After the freeze it must also stand in the journal."""
+    for index, marker in enumerate(c["markers"]):
+        manifest = R._manifest(c, "RESERVATION", marker["ordinal"]) if marker["operation"] == "RESERVATION" else None
+        rows = [] if manifest is None else [e for e in manifest["core"]["events"] if e["event_group"] == group]
+        if rows:
+            break
+    else:
+        raise PS.StudyStop("EVENT_NOT_ENROLLED")
+    event = {**rows[0], "reserved_at": manifest["core"]["reserved_at"], "chunk_sha256": PS.digest(manifest)}
+    if R._role(c, marker) == "HOLDOUT":
+        kept = c["state"]["events"].get(group)
+        PS.require(kept is not None, "EVENT_NOT_ENROLLED")
+        PS.require(all(kept[k] == v for k, v in event.items()), "CAPTURE_ROW_MISMATCH")
+    return _source(R._recheck(c, index)["tape"], event)
+
+
+def _known_at(event: dict) -> str:
+    """The instant the forecaster may know everything up to: the reservation, or in the older version the decision."""
+    return event["reserved_at"] if "reserved_at" in event else event["decided_at"]
+
+
+def _source(tape, event: dict) -> dict:
     for receipt in tape.receipts:
         if receipt["endpoint_kind"] != "DISCOVERY" or receipt["raw_file"] is None:
             continue
@@ -94,7 +127,7 @@ def _facts(event: dict, market: dict, receipt: dict) -> dict:
     PS.require(reason is None, str(reason))
     return {"event": event, "question": question, "rule": rule, "received_at": receipt["received_utc"], "page_sha256": receipt["raw_sha256"],
             "page_bytes": receipt["byte_count"], "url": receipt["url"], "category": str(market.get("category") or "uncategorized").casefold(),
-            "as_of": RP.canonicalize_utc_timestamp(event["decided_at"]), "market_id": "market:polymarket:" + event["market"]["market_id"],
+            "as_of": RP.canonicalize_utc_timestamp(_known_at(event)), "market_id": "market:polymarket:" + event["market"]["market_id"],
             "event_id": "event:polymarket:" + event["event_group"].split(":", 1)[1]}
 
 
@@ -181,25 +214,54 @@ SOURCE_FIELDS = ("label file url http_status media_type source_publish_time publ
 def prepare(root: object, group: str, sources_path: object, out_path: object) -> dict:
     """Native grounding plus the exact P2 case in a new private folder. The given sources must predate the decision."""
     c, (given, _) = R.load(R._root(root)), R._input(sources_path)
-    facts, out = _event(c, group), N.safe(out_path)
+    facts, out = _event(c, group), _new_folder(c, out_path)
+    entries = _entries(c, facts, given)
+    out.mkdir(mode=0o700)
+    _registry(out / "alpha.sqlite3", [facts])
+    made = _case(c, facts, entries, given["rights_statement"], out, out / "alpha.sqlite3")
+    return {"status": "CASE_PREPARED", **made, "contract": C.P2_CONTRACT, "proposition": "INDEX_0_YES", "as_of": facts["as_of"], "sources": len(entries),
+            "provider_calls": 0}
+
+
+def _new_folder(c: dict, path: object) -> Path:
+    out = N.safe(path)
     PS.require(not out.exists() and not out.is_relative_to(c["root"]) and not c["root"].is_relative_to(out), "OUTPUT_OVERLAPS_INPUT")
+    return out
+
+
+def _entries(c: dict, facts: dict, given: object) -> list[dict]:
+    """The given local sources as native grounding entries: each with a rights basis that covers the provider, and none too old."""
     PS._fields(given, "rights_statement sources", "SOURCES_INVALID")
     PS.require(type(given["sources"]) is list and 0 < len(given["sources"]) <= 8, "SOURCES_INVALID")
-    entries = []
+    protocol, entries = c["state"]["protocol"], []
+    bound = protocol["sequencing"]["source_age_seconds"] if C.is_v3(protocol) else C.NATIVE_FORECAST_AGE if C.is_v3(c["plan"]) else None
     for item in given["sources"]:
         PS._fields(item, SOURCE_FIELDS, "SOURCES_INVALID")
         PS._match(PS._SHA_RE, item["rights_basis_sha256"], "SOURCE_RIGHTS_UNRESOLVED")
         PS.require(item["provider_transfer_allowed"] is True, "SOURCE_RIGHTS_UNRESOLVED")
+        PS.require(bound is None or (PS.when(_known_at(facts["event"])) - PS.when(item["local_first_seen_time"], "SOURCES_INVALID")).total_seconds() <= bound,
+                   "SOURCE_STALE")
         raw = N.read_bytes(item["file"], SOURCE_BYTES)
         entries.append({"source_label": item["label"], "market_id": facts["market_id"], "file": str(N.safe(item["file"])),
                         **{k: item[k] for k in SOURCE_FIELDS.split()[2:9]}, "capture_mode": "PROSPECTIVE_LOCAL_CAPTURE",
                         "declared_sha256": SG.sha256_hex(raw), "revision_time": None})
+    return entries
+
+
+def _registry(path: Path, all_facts: list[dict]) -> None:
+    """One native registry with the records of every given market; a page or family that two markets share is one record."""
+    records: list = []
+    for facts in all_facts:
+        records += [r for r in _alpha_records(facts) if r not in records]
+    PS.require(AFR.initialize_alpha_factory_registry(path).is_valid and AFR.append_alpha_factory_records(path, records).is_valid, "NATIVE_STORE_REFUSED")
+
+
+def _case(c: dict, facts: dict, entries: list, rights: str, out: Path, alpha: Path) -> dict:
+    """The native record store, grounding and case of one market inside ``out``."""
     captured = c["plan"]["evidence_origin"] == PS.CAPTURED
-    out.mkdir(mode=0o700)
-    pit, alpha, rule = out / "pit.sqlite3", out / "alpha.sqlite3", out / "rule.txt"
-    PS.require(PIT.initialize_point_in_time_record_store(pit).is_valid and PIT.append_point_in_time_records(pit, _pit_records(facts, captured)).is_valid
-               and AFR.initialize_alpha_factory_registry(alpha).is_valid
-               and AFR.append_alpha_factory_records(alpha, list(_alpha_records(facts))).is_valid, "NATIVE_STORE_REFUSED")
+    pit, rule = out / "pit.sqlite3", out / "rule.txt"
+    PS.require(PIT.initialize_point_in_time_record_store(pit).is_valid and PIT.append_point_in_time_records(pit, _pit_records(facts, captured)).is_valid,
+               "NATIVE_STORE_REFUSED")
     R._seal_raw(rule, facts["rule"].encode("utf-8"))
     R._seal_raw(out / "grounding_case.json", SG.canonical_bytes({
         "schema_id": SG.CASE_SCHEMA, "case_label": "v2-campaign", "corpus_class": "LOCAL_REAL_PIT" if captured else "SANITIZED_SYNTHETIC",
@@ -208,12 +270,90 @@ def prepare(root: object, group: str, sources_path: object, out_path: object) ->
         "queries": [{"query_id": "q-" + facts["event"]["market"]["market_id"], "text": facts["question"], "category_hint": None,
                      "relevant_market_ids": [facts["market_id"]]}]}))
     SGCLI.run(out / "grounding_case.json", out / "grounding")
-    case = p2_case(facts, sorted(e["source_label"] for e in entries), given["rights_statement"])
+    case = p2_case(facts, sorted(e["source_label"] for e in entries), rights)
     target = _target(facts, SP.load_grounding(out / "grounding"), case)
     R._seal_raw(out / "case.json", SG.canonical_bytes(case))
     OP.parse_real_case((out / "case.json").read_bytes())
-    return {"status": "CASE_PREPARED", "case_sha256": SG.sha256_hex((out / "case.json").read_bytes()), "grounding_receipt_id": target["grounding_receipt_id"],
-            "contract": C.P2_CONTRACT, "proposition": "INDEX_0_YES", "as_of": facts["as_of"], "sources": len(entries), "provider_calls": 0}
+    return {"case_sha256": SG.sha256_hex((out / "case.json").read_bytes()), "grounding_receipt_id": target["grounding_receipt_id"]}
+
+
+# ------------------------------------------------------------------ one bounded set: cases, exact native plans, unsigned owner list
+
+PREPARED_SCHEMA, CHECKLIST_SCHEMA = "s10-v2-prepared-set-v1", "s10-v2-specialist-set-checklist-v1"
+
+
+def _waiting(c: dict) -> tuple[list[str], int]:
+    """(markets of the last reservation without a forecast, in the frozen order; how many one native set can hold)."""
+    protocol = c["state"]["protocol"]
+    if protocol is not None:
+        return [g for g, e in c["state"]["events"].items() if e["disposed_at"] is None], C.set_capacity(protocol["producer"]["workflow"])
+    found = [m for x in R._marked(c, "RESERVATION") if (m := R._manifest(c, "RESERVATION", x["ordinal"])) is not None]
+    return [e["event_group"] for e in found[-1]["core"]["events"]] if found else [], 1  # development has no measured workflow yet
+
+
+def prepare_set(root: object, sources_path: object, out_path: object) -> dict:
+    """One native case per named market. A waiting market without sources is left out here and later stated missing, never replaced."""
+    c, (given, _) = R.load(R._root(root)), R._input(sources_path)
+    PS.require(C.is_v3(c["plan"]), "THIRD_VERSION_ONLY")
+    waiting, capacity = _waiting(c)
+    PS._fields(given, "events", "SOURCES_INVALID")
+    PS.require(type(given["events"]) is dict and bool(given["events"]) and set(given["events"]) <= set(waiting), "EVENT_NOT_WAITING")
+    PS.require(len(given["events"]) <= capacity, "SET_ABOVE_CAPACITY")
+    out, chosen = _new_folder(c, out_path), [g for g in waiting if g in given["events"]]
+    all_facts = [_event(c, g) for g in chosen]
+    entries = [_entries(c, f, given["events"][g]) for f, g in zip(all_facts, chosen)]
+    out.mkdir(mode=0o700)
+    _registry(out / "alpha.sqlite3", all_facts)
+    rows = []
+    for number, (group, facts, sources) in enumerate(zip(chosen, all_facts, entries), 1):
+        folder = out / f"event-{number:02d}"
+        folder.mkdir(mode=0o700)
+        rows.append({"event_group": group, "folder": folder.name,
+                     **_case(c, facts, sources, given["events"][group]["rights_statement"], folder, out / "alpha.sqlite3")})
+    R._seal(out / "set.json", {"schema_id": PREPARED_SCHEMA, "plan_sha256": c["plan_sha256"], "events": rows})
+    return {"status": "SET_PREPARED", "cases": len(rows), "waiting": len(waiting), "without_sources": len(waiting) - len(rows), "safe_plans": capacity,
+            "native_plan_limit": ORS.MAX_PLANS, "provider_calls": 0}
+
+
+def plans(root: object, prepared_path: object, pin_root: object, work_root: object, selection: object, out_path: object) -> dict:
+    """The native ``plan_real`` for each prepared case, and one unsigned list of everything only the owner can add. The native
+    command writes the plans; no grant, operator record, rubric, set id, host or approval is filled in here."""
+    c, prepared = R.load(R._root(root)), N.safe(prepared_path)
+    found = N.read_record(prepared / "set.json")
+    PS._fields(found, "schema_id plan_sha256 events", "PREPARED_SET_INVALID")
+    PS.require(found["schema_id"] == PREPARED_SCHEMA and found["plan_sha256"] == c["plan_sha256"], "PREPARED_SET_INVALID")
+    waiting, capacity = _waiting(c)
+    PS.require([e["event_group"] for e in found["events"]] == [g for g in waiting if g in {e["event_group"] for e in found["events"]}]
+               and 0 < len(found["events"]) <= capacity, "EVENT_NOT_WAITING")
+    out = _new_folder(c, out_path)
+    out.mkdir(mode=0o700)
+    mode, rows, skipped = {PS.FIXTURE: DS.CUSTODY_SYNTHETIC, PS.CAPTURED: DS.CUSTODY_REAL}[c["plan"]["evidence_origin"]], [], []
+    for number, item in enumerate(found["events"], 1):
+        folder, scratch = prepared / item["folder"], out / f"plan-{number:02d}"
+        PS.require(SG.sha256_hex(N.read_bytes(folder / "case.json")) == item["case_sha256"], "PREPARED_SET_INVALID")
+        made = OP.plan_real(folder / "case.json", folder / "grounding", scratch, Path(pin_root), Path(work_root), Path(selection), mode=mode)
+        if made["status"] != "PLAN_WRITTEN":
+            skipped.append({"contract": made["contract"], "reason_code": made["reason_code"], "case_sha256": item["case_sha256"]})
+            continue
+        PS.require(made["source_commit"] == c["plan"]["release"], "RELEASE_MISMATCH")
+        rows.append({"event_group": item["event_group"], "contract": C.P2_CONTRACT, "case_sha256": item["case_sha256"],
+                     **{k: made[k] for k in ("plan_sha256", "preflight_alias", "specialist_alias", "runtime_profile_sha256", "code_identity")},
+                     "inputs": {"plan": str(scratch / "operator_plan.json"), "case": str(folder / "case.json"), "grounding_scratch": str(folder / "grounding"),
+                                "selection": str(selection), "grant": None, "preflight_record": None, "specialist_record": None}})
+    workflow = c["state"]["protocol"]["producer"]["workflow"] if c["state"]["protocol"] else None
+    R._seal(out / "checklist.json", {
+        "schema_id": CHECKLIST_SCHEMA, "status": "UNSIGNED_NOTHING_APPROVED", "registry": str(prepared / "alpha.sqlite3"), "plans": rows,
+        # The native set document as far as software can know it. Every null is the owner's, and the native command refuses a null.
+        "batch_set": {"schema_id": ORS.SET_SCHEMA, "set_id": None, "approved_by": None, "release": c["plan"]["release"], "host_id": None, "set_root": None,
+                      "valid_until_ns": None, "skipped": skipped,
+                      "plans": [{"plan_sha256": r["plan_sha256"], "contract": r["contract"], "rubric_commitment": None} for r in rows]},
+        "owner_supplies": {"per_plan": ["grant", "preflight_record", "specialist_record", "rubric_commitment"],
+                           "per_set": ["set_id", "approved_by", "host_id", "set_root", "valid_until_ns", "typed digest of the exact set bytes"]},
+        "limits": {"safe_plans": capacity, "native_plan_limit": ORS.MAX_PLANS, "grant_seconds": C.GRANT_SECONDS,
+                   "seconds_left_at_each_admission": C.ADMISSION_MARGIN, "batch_seconds": C.P2_HOST_SECONDS, "workflow": workflow}})
+    return {"status": "PLANS_WRITTEN", "plans": len(rows), "skipped": len(skipped), "safe_plans": capacity, "owner_grants_needed": len(rows),
+            "operator_records_needed": 2 * len(rows), "checklist_sha256": SG.sha256_hex(N.read_bytes(out / "checklist.json")), "approved": False,
+            "provider_calls": 0}
 
 
 def _target(facts: dict, grounding: dict, case: dict) -> dict:
@@ -266,7 +406,15 @@ def verified(c: dict, group: str, batch_path: Path, registry: Path, acceptance: 
                          "specialist_acceptance_sha256": IC.sha_json(acceptance), "specialist_state": joined["forecast_acceptance"],
                          "grounding_receipt_id": grounding["receipt_id"], "case_sha256": batch["plan"]["case_sha256"],
                          "registry_head": batch["core"]["registry_head_after"], "plan_sha256": batch["core"]["custody"]["plan_sha256"],
-                         "as_of": facts["event"]["decided_at"]}}
+                         "as_of": _known_at(facts["event"]), **_reservation(facts["event"], grounding)}}
+
+
+def _reservation(event: dict, grounding: dict) -> dict:
+    """What binds a forecast made before its price: the sealed reservation, and how old its oldest source was."""
+    if "reserved_at" not in event:
+        return {}
+    return {"reservation_sha256": event["chunk_sha256"],
+            "oldest_source_at": C._stamp(min(PS.when(s["local_first_seen_time"]) for s in grounding["frozen"]["sources"]))}
 
 
 def _files(folder: Path) -> list[Path]:
@@ -312,7 +460,11 @@ def _body(c: dict, group: str, batch: Path, registry: Path, specialist: object, 
     before = _evidence_sha256(batch, registry)
     made = verified(c, group, batch, registry, specialist)
     PS.require(_evidence_sha256(batch, registry) == before, "EVIDENCE_CHANGED")
-    event, producer = c["state"]["events"][group], {"evidence": number, "evidence_sha256": before, **made["producer"]}
+    producer = {"evidence": number, "evidence_sha256": before, **made["producer"]}
+    if C.is_v3(c["plan"]):  # no price exists yet, so none can be named
+        return {"event_group": group, "p0": made["p0"], "source_sha256": C.producer_sha256(producer), "method_sha256": made["method_sha256"],
+                "cost_usd": None, "acceptance": acceptance, "producer": producer}
+    event = c["state"]["events"][group]
     # An acceptance that names another subject, or comes too late, is refused by the journal rule itself.
     return {"event_group": group, "p0": made["p0"], "reference_p0": event["reference_p0"], "source_sha256": C.producer_sha256(producer),
             "method_sha256": made["method_sha256"], "cost_usd": None, "acceptance": acceptance,
@@ -325,7 +477,7 @@ def subject(root: object, group: str, batch: object, registry: object, acceptanc
     body = _body(c, group, N.safe(batch), N.safe(registry), None if acceptance_path is None else R._input(acceptance_path)[0], None, 0)
     return {"status": "AWAITING_INDEPENDENT_ACCEPTANCE", "subject_kind": C.FORECAST_SUBJECT, "subject_sha256": C.forecast_subject(body),
             "receipt_id": body["producer"]["receipt_id"], "rubric_commitment": body["producer"]["rubric_commitment"],
-            "release": c["plan"]["release"], "reviewer": c["state"]["protocol"]["producer"]["reviewer"]}
+            "release": c["plan"]["release"], "reviewer": c["state"]["protocol"]["producer"]["reviewer"] if c["state"]["protocol"] else None}
 
 
 # ------------------------------------------------------------------ command
@@ -334,7 +486,15 @@ def subject(root: object, group: str, batch: object, registry: object, acceptanc
 def run(args) -> dict:
     if args.command == "method":
         return {"status": "METHOD", "method_id": IC.SPECIALIST_METHOD, "method_sha256": method(args.origin), "labels": C.P2_LABELS}
-    PS.require(args.root is not None and args.event is not None, "USAGE")
+    PS.require(args.root is not None, "USAGE")
+    if args.command == "prepare-set":
+        PS.require(args.sources is not None and args.out is not None, "USAGE")
+        return prepare_set(args.root, args.sources, args.out)
+    if args.command == "plans":
+        given = (args.prepared, args.pin_root, args.work_root, args.selection, args.out)
+        PS.require(None not in given, "USAGE")
+        return plans(args.root, *given)
+    PS.require(args.event is not None, "USAGE")
     if args.command == "prepare":
         PS.require(args.sources is not None and args.out is not None, "USAGE")
         return prepare(args.root, args.event, args.sources, args.out)
@@ -345,8 +505,9 @@ def run(args) -> dict:
 def main(argv: list[str] | None = None) -> int:
     try:
         parser = N.Parser(description=__doc__, allow_abbrev=False)
-        parser.add_argument("command", choices=("method", "prepare", "subject"))
-        for name in ("--root", "--event", "--sources", "--out", "--batch", "--registry", "--specialist-acceptance", "--origin"):
+        parser.add_argument("command", choices=("method", "prepare", "subject", "prepare-set", "plans"))
+        for name in ("--root", "--event", "--sources", "--out", "--batch", "--registry", "--specialist-acceptance", "--origin",
+                     "--prepared", "--pin-root", "--work-root", "--selection"):
             parser.add_argument(name)
         result, code = run(parser.parse_args(argv)), 0
     except (PS.StudyStop, *STOPS) as stop:
