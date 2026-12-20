@@ -2580,3 +2580,15 @@ Exact fourteen-path RUNTIME/Risk 3 research-only software package on PR #302 mer
 Frozen pair: `docs/wp_specs/S10-CAP-V2-FORECAST-READINESS-01/`. Stable evidence:
 `docs/status_entries/S10-CAP-V2-FORECAST-READINESS-01.md`. Every operation, provider call, qualification,
 paper and live step remains separately gated. LIVE DISABLED.
+
+## S10-CAP-V2-PREDECISION-01
+
+Exact twelve-path RUNTIME/Risk 3 research-only software package on PR #303 merge
+`4f28c92d45a0c28d129d60ca15a820c5946c17ee`. It adds version 3 of the campaign plan, protocol and journal to
+`src/data_layer/analytical_research/v2_prospective_campaign.py` and
+`tools/alpha/run_v2_prospective_campaign.py` (reserve, commit, then one fresh price), and native set preparation to
+`tools/alpha/run_v2_forecast_bridge.py`. Contract: `docs/v2_prospective_campaign_contract.md` section 10. Focused tests:
+`tests/data_layer/test_v2_prospective_campaign.py`, `tests/tools/alpha/test_v2_prospective_campaign.py` and
+`tests/tools/alpha/test_v2_forecast_bridge.py`. Frozen pair: `docs/wp_specs/S10-CAP-V2-PREDECISION-01/`. Stable evidence:
+`docs/status_entries/S10-CAP-V2-PREDECISION-01.md`. Every operation, provider call, qualification, paper and live step
+remains separately gated. LIVE DISABLED.

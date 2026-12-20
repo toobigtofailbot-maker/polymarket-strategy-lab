@@ -377,3 +377,138 @@ Nothing here is started or authorized.
 3. A rehearsal of one real P2 batch on a development event, with its own native grant, to measure the four parts in 9.6.
 4. An independent review of the point-in-time proposal and of the grant timing.
 5. Only then Stage A6: a fresh fee review, a new root, the frozen method digest and reviewer, five approvals and the freeze witness.
+
+## 10. Third version: forecast first, price second (S10-CAP-V2-PREDECISION-01)
+
+Plan `s10-v2-campaign-plan-v3`, protocol `s10-v2-campaign-protocol-v3`, journal `s10-v2-campaign-journal-v3`. Fee, rights, producer
+and native rules of section 9 stay in force. Versions 1 and 2 keep their documents, digests and replays. Versions never mix in one
+root or between one plan and one protocol.
+
+The reason is section 9.7: a native grant binds a plan that exists only after the decision, so grant, batch and review would have to
+fit in five minutes. Version 3 changes the order. It does not change a native limit.
+
+### 10.1 The order
+
+| Step | Operation | What it does | What it cannot do |
+|---|---|---|---|
+| 1 | `reserve` | reads Gamma pages and seals the next markets: identity, rule, terms and cutoff | ask for a book |
+| 2 | `study --step reserve` | journals every reserved market; from here each one is in every denominator | leave one out |
+| 3 | `prepare-set`, `plans` | native grounding, cases and exact plans at the reservation instant | approve anything |
+| 4 | owner and native batch set | one grant and two records per plan, one typed set digest | run here |
+| 5 | two independent acceptances | the native receipt acceptance and the forecast acceptance | be written here |
+| 6 | `study --step forecast` or `missing` | commits the forecast, or states for good that there is none | be changed afterwards |
+| 7 | `decide` | the same market again, then its two books, once | run before every market of step 2 is settled in step 6 |
+| 8 | `study --step decide` | the frozen rule on the committed number and the fresh price, within the native 300 s | use a second price |
+
+`next` prints the step that is due and the seconds left. The order of markets is fixed: cutoff, then market id. Forecasts, prices and
+results cannot change it.
+
+### 10.2 What the protocol freezes in addition
+
+- `sequencing`: the digest of the order proposal, `forecast_age_seconds` (at most 86,400, the native limit) and `source_age_seconds`.
+- The seven workflow times. The worst case of one whole set must fit `forecast_age_seconds` and `limits.min_lead_seconds`
+  (`SEQUENCE_DOES_NOT_FIT`), and the reservation must fit one native set (`RESERVATION_ABOVE_SET_CAPACITY`).
+- `used_elsewhere`: event groups already used for tuning or in another study. The operator declares them; the software cannot find
+  an undeclared one.
+- `cost_rule`: `EQUAL_SHARE_PER_STARTED_ATTEMPT`.
+
+Native cadence, cost gate, power, coverage, embargo and study acceptance are unchanged.
+
+### 10.3 Missing, late and changed markets
+
+Every market gets exactly one end state, and all of them stay enrolled. No market is replaced.
+
+| Reason | Meaning |
+|---|---|
+| `FORECAST_MISSING`, `FORECAST_REFUSED` | stated before the price; the market is still priced once, without a measurement |
+| `FORECAST_STALE` | the forecast or its oldest source was too old at the price |
+| `TERMS_CHANGED`, `MARKET_NOT_LISTED`, `INELIGIBLE` | the market is not as reserved; no book is asked for |
+| `STALE_AT_RECEIPT`, `BOOK_UNUSABLE`, other book states | the one price attempt did not work; it is spent |
+| `DECISION_UNCERTAIN`, `DECISION_LATE` | the attempt crashed, or its price was journaled after 300 s |
+| `CUTOFF_PASSED`, `WINDOW_CLOSED`, `ADMISSION_EXPIRED`, `STOPPED_CAPTURE_FAILURES` | no attempt can start any more |
+
+A reservation that crashes is a counted failure. The markets it had chosen stay refused.
+
+### 10.4 One native set
+
+```text
+python -B tools/alpha/run_v2_prospective_campaign.py reserve --root ROOT --allow-network
+python -B tools/alpha/run_v2_prospective_campaign.py study --root ROOT --step reserve
+python -B tools/alpha/run_v2_forecast_bridge.py prepare-set --root ROOT --sources sources.json --out SET
+python -B tools/alpha/run_v2_forecast_bridge.py plans --root ROOT --prepared SET --pin-root PIN --work-root WORK --selection selection.json --out PLANS
+python -B tools/alpha/run_v2_prospective_campaign.py study --root ROOT --step forecast --input forecasts.json
+python -B tools/alpha/run_v2_prospective_campaign.py study --root ROOT --step missing
+python -B tools/alpha/run_v2_prospective_campaign.py decide --root ROOT --allow-network
+python -B tools/alpha/run_v2_prospective_campaign.py study --root ROOT --step decide
+```
+
+`sources.json` is `{"events": {"event:ID": {"rights_statement", "sources"}}}`. `plans` writes the native operator plans and one private
+`checklist.json`. In that list every field that belongs to the owner is `null`, and the native command refuses a `null`. `status` says
+`UNSIGNED_NOTHING_APPROVED`.
+
+How many plans one typed set can hold, worst case: all grants start together (at most 900 s), plans run one after another, and each
+admission still needs 300 s. With approval time `a`, batch 180 s and overhead 120 s the number is `1 + (600 - a) // 300`, at most 8.
+So it is **2** for `a` up to 300 s, 1 for `a` up to 600 s, and 0 above. The native limit of 8 plans cannot be reached with these limits.
+
+### 10.5 Evidence for an independent review
+
+`review --root ROOT --out FILE` verifies the root and writes a private packet. It keeps three uses apart: development testing,
+a prospective point-in-time study, and the canonical native study. It names the subject that a reviewer must accept
+(`V2_CAMPAIGN_SEQUENCING_REVIEW`: the proposal text and this exact protocol) and shows, per decision, both book digests, receipt times,
+venue times, ages and whatever a connection showed. It states that no lossless stream was shown.
+
+A protocol with recorded evidence refuses its first reservation until both outside records exist: the protocol witness and this review.
+Even then native continuity stays `BLOCKED` and the canonical study acceptance stays `MISSING`.
+
+### 10.6 Cost
+
+The native receipt says `UNKNOWN`. The journal takes no figure, not even zero. `cost --input receipt.json` checks one private receipt:
+campaign, release, method, provider, period, whole charge, overhead, digests, every user of the same charge, and a reviewer who
+approved nothing. It returns two numbers that never mix:
+
+- `evidenced_allocation_usd`: the charge shared equally over all started attempts (completed, failed and refused), plus overhead;
+- `conservative_bound_usd`: the whole charge plus overhead.
+
+State `ALLOCATION_PROPOSED_NOT_ACCEPTED`. `native_cost_gate` stays `UNKNOWN`. Missing overhead is unknown, not zero.
+
+### 10.7 What a real run still needs
+
+`checklist [--root ROOT]` lists every outside record as found or missing: four source rights, fee review, egress control, five typed
+scope approvals, provider transfer rights per research source, per-plan grant, operator records and rubric, the typed set digest, both
+acceptances per receipt, two outside witnesses, native continuity and exact cost. It resolves nothing.
+
+### 10.8 Capacity
+
+```text
+python -B tools/alpha/run_v2_prospective_campaign.py plan --events 223 --usable 9 --attempted 10 --seconds-per-request 1 --prepare-seconds 60 --approve-seconds 120 --overhead-seconds 120 --review-seconds 90 --capture-seconds 44 --record-seconds 15
+```
+
+This is a **scenario, not a forecast**. It gives 112 reservations, 112 typed sets of at most 2 plans, 223 exact grants, 446 operator
+records, 446 provider requests, 446 acceptances, 223 price operations and about 35 attended hours. With one plan per set the same
+campaign needs 446 discovery operations and the ceiling is 400, so it does not fit in one plan.
+
+Only fixture time was measured. Times for approval, review and preparation are assumptions. Sources, enough short Yes/No markets, and
+people who are present for 35 hours inside one seven-day fee review are not shown. `--usable 9 --attempted 10` is the lowest share that
+the native coverage rule allows.
+
+### 10.9 Known limits
+
+- A person who runs the command can withhold a verified forecast and state the market missing. That lowers coverage and is counted,
+  but the software cannot prove the motive. Several receipts for one market are possible; only the first committed one counts, and
+  each attempt given to the journal is kept.
+- Gamma pages contain the venue's own indicative prices in their raw bytes. They are kept as evidence. Selection, case and journal do
+  not read them, but a person could.
+- Times are local clock times. Nothing proves them to an outsider.
+- Reviewer and approver names are recorded text.
+- The kept copy of a refused attempt is counted but not opened again by `verify`.
+
+### 10.10 Plan after merge
+
+Nothing here is started or authorized.
+
+1. The owner records a determination per source. Missing: all four.
+2. Stage A5, development only: measure the share of usable Yes/No markets.
+3. One development rehearsal of a real set with one plan, then two, to measure the seven times.
+4. An independent review of the order in 10.1 and of the point-in-time proposal, from the `review` packet.
+5. A cost receipt from the provider's own record, and a separate decision whether it can be an exact cost.
+6. Only then a holdout: fresh fee review, new root, the embargo of at least seven days, and both outside witnesses.

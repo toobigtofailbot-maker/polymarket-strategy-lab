@@ -9,6 +9,7 @@ import socket
 
 import pytest
 
+from src.data_layer.analytical_research import integrated_research_campaign as IC
 from src.data_layer.analytical_research import operational_research_session as ORS
 from src.data_layer.analytical_research import prospective_study as PS
 from src.data_layer.analytical_research import v2_prospective_campaign as C
@@ -529,3 +530,262 @@ def test_v2_readiness_decision_and_continuity():
     fixture.refuses("FIXTURE_PROMOTION_REFUSED", "FORECAST_P2", body(), at(200))
     blue = Journal(recorded).add("ENROL", enrol(1, 99, [row(1, 100)], evidence_origin=PS.CAPTURED), at(101))
     blue.refuses(C.P2_INELIGIBLE, "FORECAST_P2", body(), at(200))
+
+
+# ------------------------------------------------------------------ third version: forecast first, price second
+
+WORKFLOW_V3 = {"prepare_seconds": 60, "approve_seconds": 120, "batch_seconds": 180, "overhead_seconds": 120, "review_seconds": 90,
+               "capture_seconds": 44, "record_seconds": 15}
+
+
+def protocol_v3(policy: dict | None = None, **native) -> dict:
+    found = protocol_v2(policy, **native)
+    return {**found, "schema_id": C.PROTOCOL_SCHEMA_V3, "limits": {**found["limits"], "max_markets": 2, "min_lead_seconds": 1800},
+            "producer": {**found["producer"], "workflow": WORKFLOW_V3}, "cost_rule": C.COST_RULE, "used_elsewhere": ["event:elsewhere"],
+            "sequencing": {"proposal_sha256": C.SEQUENCING_SHA256, "forecast_age_seconds": 3000, "source_age_seconds": 86_400}}
+
+
+def reserved(i: int, seen: float, **changes) -> dict:
+    return {"event_group": f"event:{i}", "market": {"market_id": str(i), "condition_id": condition(i), "token_ids": C.binary_positions(condition(i))},
+            "labels": ["Yes", "No"], "cutoff": at(seen + 3600), "question_sha256": "1" * 64, "rule_sha256": "2" * 64, "rule_text_sha256": "3" * 64,
+            "terms_sha256": "4" * 64, "page": {"raw_sha256": "5" * 64, "receipt_sha256": "6" * 64, "received_at": at(seen)}, **changes}
+
+
+def reservation(number: int, started: float, rows: list, **changes) -> dict:
+    return {"operation": number, "operation_sha256": format(number, "064x"), "evidence_origin": PS.FIXTURE, "started_at": at(started), "stop_reason": None,
+            "reserved_at": at(started + 5), "expires_at": at(5 * 86400), "events": rows, "refused": [], "unselected": {"NOT_REACHED": 1}, **changes}
+
+
+def commitment(state: dict, group: str, p0: str = "0.9", reviewer: str = "SIDE27", accepted: str | None = None, **changes) -> dict:
+    event, real = state["events"][group], state["protocol"]["native"]["evidence_origin"] == PS.CAPTURED
+    producer = {"evidence": 1, "evidence_sha256": "a" * 64, "receipt_id": "receipt", "rubric_commitment": "rubric", "specialist_acceptance_sha256": "b" * 64,
+                "specialist_state": "INDEPENDENTLY_ACCEPTED_AS_RECORDED" if real else "FIXTURE_ACCEPTANCE_NOT_INDEPENDENT", "grounding_receipt_id": "grounding",
+                "case_sha256": "c" * 64, "registry_head": "head", "plan_sha256": "d" * 64, "as_of": event["reserved_at"],
+                "reservation_sha256": event["chunk_sha256"], "oldest_source_at": C._stamp(PS.when(event["reserved_at"]) - timedelta(hours=1)), **changes}
+    body = {"event_group": group, "p0": p0, "source_sha256": C.producer_sha256(producer), "method_sha256": METHOD, "cost_usd": None, "acceptance": None,
+            "producer": producer}
+    if real:
+        body["acceptance"] = acceptance(C.FORECAST_SUBJECT, C.forecast_subject(body), accepted or event["reserved_at"], accepted_by=reviewer)
+    return body
+
+
+def decision(state: dict, group: str, number: int, started: float, **changes) -> dict:
+    event = state["events"][group]
+    priced = row(int(event["market"]["market_id"]), started + 3, labels=["Yes", "No"], cutoff=event["cutoff"])
+    reason, made = C.decision_result(state, event, priced)
+    return {"event_group": group, "operation": number, "operation_sha256": "e" * 64, "started_at": at(started), "stop_reason": None, "reason": reason,
+            "row": priced, "measure": made, **changes}
+
+
+def test_v2_predecision_protocol():
+    found = protocol_v3()
+    assert C.validate_protocol(found) == found and C.is_v2(found) and C.is_v3(found) and not C.is_v3(protocol_v2())
+
+    def bad(code: str, change) -> None:
+        value = copy.deepcopy(found)
+        change(value)
+        with pytest.raises(PS.StudyStop, match=f"^{code}$"):
+            Journal(value)
+    # Everything that could be tuned later is frozen: the order, both ages, the set size, the workflow, the split and the power.
+    bad("SEQUENCING_INVALID", lambda p: p["sequencing"].update(proposal_sha256="0" * 64))
+    bad("SEQUENCING_INVALID", lambda p: p["sequencing"].update(forecast_age_seconds=86_401))
+    bad("SEQUENCING_INVALID", lambda p: p["sequencing"].update(source_age_seconds=2999))
+    bad("SEQUENCING_INVALID", lambda p: p.update(cost_rule="CHEAPEST"))
+    bad("SEQUENCING_INVALID", lambda p: p.update(used_elsewhere=["event:2", "event:1"]))
+    bad("RESERVATION_ABOVE_SET_CAPACITY", lambda p: p["limits"].update(max_markets=3))
+    bad("SEQUENCE_DOES_NOT_FIT", lambda p: p["limits"].update(min_lead_seconds=1000))
+    bad("SEQUENCE_DOES_NOT_FIT", lambda p: p["sequencing"].update(forecast_age_seconds=1000))
+    bad("WORKFLOW_INVALID", lambda p: p["producer"]["workflow"].update(batch_seconds=179))
+    bad("WORKFLOW_INVALID", lambda p: p["producer"]["workflow"].update(overhead_seconds=119))
+    bad("PROTOCOL_POWER_INVALID", lambda p: p["native"].update(enrolment_target=222))
+    bad("PROTOCOL_EMBARGO_INVALID", lambda p: p["native"]["split"].update(embargo_seconds=86400))
+    bad("PROTOCOL_STOP_INVALID", lambda p: p["native"].update(cadence_seconds=301))  # the native cadence is not relaxed
+    bad("CAMPAIGN_PROTOCOL_INVALID", lambda p: p.pop("sequencing"))
+    assert C.NATIVE_FORECAST_AGE == IC.MAX_FORECAST_AGE_SECONDS
+
+    # The safe set size comes from the native limits. Eight plans never fit the worst case.
+    assert C.set_capacity(WORKFLOW_V3) == 2 and C.cycle_seconds(WORKFLOW_V3, 2) == 1093
+    assert C.set_capacity({**WORKFLOW_V3, "approve_seconds": 600}) == 1 and C.set_capacity({**WORKFLOW_V3, "approve_seconds": 601}) == 0
+    assert max(C.set_capacity({**WORKFLOW_V3, "approve_seconds": x}) for x in range(1, 901)) == 2 < ORS.MAX_PLANS
+
+    journal = Journal(found)
+    assert journal.entries[0]["schema_id"] == C.JOURNAL_SCHEMA_V3
+    first = reservation(1, 10, [reserved(1, 12), reserved(2, 12, cutoff=at(3700))])
+    for changed, code, moment in (
+            (first, "WINDOW_CLOSED", at(9)), (dict(first, events=[reserved(1, 12), reserved(1, 12)]), "EVENT_REPEATED", at(20)),
+            (dict(first, events=first["events"][::-1]), "RESERVATION_ORDER_INVALID", at(20)),  # cutoff, then market id; no other order
+            (dict(first, events=[reserved(1, 12, event_group="event:elsewhere")]), "EVENT_REPEATED", at(20)),
+            (dict(first, events=[reserved(1, 12, event_group="event:dev-0")]), "EVENT_REPEATED", at(20)),
+            (dict(first, events=[reserved(i, 12) for i in (1, 2, 3)]), "JOURNAL_INVALID", at(20)),
+            (dict(first, events=[reserved(1, 12, labels=["No", "Yes"])]), C.P2_INELIGIBLE, at(20)),
+            (dict(first, events=[reserved(1, 12, reference_p0="0.5")]), "RESERVATION_ROW_INVALID", at(20)),  # a reservation has no price
+            (dict(first, events=[reserved(1, 12, cutoff=at(8000))]), "HORIZON_INVALID", at(20)),
+            (dict(first, expires_at=None), "JOURNAL_INVALID", at(20)), (dict(first, evidence_origin=PS.CAPTURED), "MIXED_EVIDENCE_ORIGIN", at(20))):
+        journal.refuses(code, "RESERVE", changed, moment)
+    journal.refuses("JOURNAL_ORDER_INVALID", "ENROL", enrol(1, 10, [row(1, 12)]), at(20))  # price first belongs to the older versions
+    journal.add("RESERVE", first, at(20))
+    journal.refuses("RESERVATION_NOT_DISPOSED", "RESERVE", reservation(2, 30, [reserved(3, 32)]), at(40))
+
+    # No price of either market can be journaled before both have a forecast or a stated absence.
+    one, two = "event:1", "event:2"
+    body = commitment(journal.state, one)
+    peek = {"event_group": one, "operation": 1, "operation_sha256": "e" * 64, "started_at": at(30), "stop_reason": None, "reason": "X", "row": None, "measure": None}
+    journal.refuses("FORECASTS_NOT_COMMITTED", "DECIDE", peek, at(40))
+    for changed, code, moment in (
+            (dict(body, reference_p0="0.49"), "JOURNAL_INVALID", at(100)), (dict(body, cost_usd="0.01"), "TYPED_COST_REFUSED", at(100)),
+            (dict(body, method_sha256="0" * 64), "METHOD_MISMATCH", at(100)), (dict(body, p0="1"), "FORECAST_INVALID", at(100)),
+            (dict(body, event_group="event:9"), "EVENT_NOT_ENROLLED", at(100)), (body, "FORECAST_LATE", at(3016)),
+            (commitment(journal.state, one, as_of=at(14)), "FORECAST_PRODUCER_INVALID", at(100)),
+            (commitment(journal.state, one, reservation_sha256="0" * 64), "FORECAST_PRODUCER_INVALID", at(100)),
+            (commitment(journal.state, one, oldest_source_at=at(-86_400)), "SOURCE_STALE", at(100)),
+            (commitment(journal.state, one, oldest_source_at=at(16)), "SOURCE_STALE", at(100)),  # nothing from after the reservation
+            (commitment(journal.state, one, specialist_state="INDEPENDENTLY_ACCEPTED_AS_RECORDED"), "FIXTURE_PROMOTION_REFUSED", at(100))):
+        journal.refuses(code, "FORECAST_COMMIT", changed, moment)
+    journal.add("FORECAST_COMMIT", body, at(100))
+    journal.refuses("FORECAST_REPEATED", "FORECAST_COMMIT", commitment(journal.state, one, "0.8"), at(101))
+    journal.refuses("FORECAST_REPEATED", "MISSING", {"event_group": one, "reason": "FORECAST_MISSING"}, at(101))
+    journal.refuses("JOURNAL_INVALID", "MISSING", {"event_group": two, "reason": "PRICE_UNATTRACTIVE"}, at(101))
+    journal.add("MISSING", {"event_group": two, "reason": "FORECAST_MISSING"}, at(110))
+    journal.refuses("FORECAST_REPEATED", "FORECAST_COMMIT", commitment(journal.state, two), at(111))
+
+    # One price per market, in the frozen order, after the last commitment, with exactly the reserved identity.
+    good = decision(journal.state, one, 1, 200)
+    assert good["measure"]["decision"] == "TRADE"
+    for changed, code, moment in (
+            (decision(journal.state, two, 1, 200), "DECISION_ORDER_INVALID", at(210)), (decision(journal.state, one, 1, 109), "PRICE_BEFORE_COMMITMENT", at(120)),
+            (dict(good, row=row(1, 203, labels=["Yes", "No"], cutoff=at(3612), rule_sha256="9" * 64)), "RESERVATION_MISMATCH", at(210)),
+            (dict(good, measure=None), "DECISION_RULE_MISMATCH", at(210)), (dict(good, reason="FORECAST_MISSING", measure=None), "DECISION_RULE_MISMATCH", at(210)),
+            (good, "DECISION_LATE", at(504)), (dict(good, stop_reason="KILL"), "RESERVATION_MISMATCH", at(210)),
+            (dict(peek, operation=None, operation_sha256=None, started_at=None, reason="CUTOFF_PASSED"), "DECISION_STILL_POSSIBLE", at(210))):
+        journal.refuses(code, "DECIDE", changed, moment)
+    journal.add("DECIDE", good, at(210))
+    journal.refuses("DECISION_ORDER_INVALID", "DECIDE", decision(journal.state, one, 2, 220), at(230))  # the one attempt is spent
+    journal.refuses("DECISION_NOT_DISPOSED", "DECIDE", decision(journal.state, two, 3, 220), at(230))
+    late = decision(journal.state, two, 2, 220)
+    assert (late["reason"], late["measure"]) == ("FORECAST_MISSING", None)  # priced, never measured
+    journal.add("DECIDE", late, at(230))
+    assert journal.state["events"][one]["forecast"]["reference_p0"] == good["row"]["reference_p0"] and journal.state["events"][two]["forecast"] is None
+
+    # A forecast or a source that is too old at the price gives no measurement. A market that can no longer be asked says why.
+    journal.add("RESERVE", reservation(2, 3600, [reserved(3, 3602), reserved(4, 3602)]), at(3610))
+    for group in ("event:3", "event:4"):
+        journal.add("FORECAST_COMMIT", commitment(journal.state, group), at(3700))
+    stale = decision(journal.state, "event:3", 3, 3605 + 3000)
+    assert (stale["reason"], stale["measure"]) == ("FORECAST_STALE", None)
+    journal.add("DECIDE", stale, at(6620))
+    gone = dict(peek, event_group="event:4", operation=None, operation_sha256=None, started_at=None)
+    journal.refuses("DECISION_STILL_POSSIBLE", "DECIDE", dict(gone, reason="WINDOW_CLOSED"), at(7203))
+    journal.add("DECIDE", dict(gone, reason="CUTOFF_PASSED"), at(7203))
+    said = C.report(journal.state)
+    assert said["sequence"] == {"reserved": 4, "committed_before_price": 3, "stated_missing": 1, "priced": 3, "undecided": 0, "proposal": "PROPOSED_NOT_ACCEPTED",
+                                "review_recorded": False, "without_measurement": {"CUTOFF_PASSED": 1, "FORECAST_MISSING": 1, "FORECAST_STALE": 1}}
+    assert (said["counts"]["enrolled"], said["counts"]["forecast"], said["counts"]["missing_forecast"]) == (4, 1, 3)  # every market stays counted
+    journal.refuses("WINDOW_OPEN", "CLOSE", {"membership_sha256": C.membership(journal.state)}, at(7300))
+    assert C.replay(journal.entries) == journal.state
+    for edit in (lambda e: e[2]["body"].update(p0="0.8"), lambda e: e.insert(2, e.pop(3)), lambda e: e[0].update(schema_id=C.JOURNAL_SCHEMA)):
+        entries = copy.deepcopy(journal.entries)
+        edit(entries)
+        with pytest.raises(PS.StudyStop):
+            C.replay(entries)
+
+    # A recorded campaign needs the outside review of this order as well, and both named acceptances before any price.
+    real = Journal(protocol_v3(evidence_origin=PS.CAPTURED))
+    taken = reservation(1, 10, [reserved(1, 12)], evidence_origin=PS.CAPTURED)
+    real.refuses("PRECOMMIT_EVIDENCE_MISSING", "RESERVE", taken, at(20))
+    real.add("WITNESS", {"acceptance": acceptance(C.PRECOMMIT, PS.digest(real.entries[0]), "2026-12-19T13:00:00Z")}, "2026-12-19T14:00:00Z")
+    real.refuses("SEQUENCING_NOT_ACCEPTED", "RESERVE", taken, at(20))
+    subject = C.sequencing_subject(real.state["protocol"])
+    real.refuses("WITNESS_INVALID", "WITNESS", {"acceptance": acceptance(C.SEQUENCING_REVIEW, C.SEQUENCING_SHA256, at(1))}, at(2))  # this exact protocol
+    real.refuses("WITNESS_TIME_INVALID", "WITNESS", {"acceptance": acceptance(C.SEQUENCING_REVIEW, subject, at(3))}, at(2))
+    real.add("WITNESS", {"acceptance": acceptance(C.SEQUENCING_REVIEW, subject, at(1))}, at(2))
+    real.add("RESERVE", taken, at(20))
+    accepted = commitment(real.state, one, accepted=at(50))
+    real.refuses("FORECAST_NOT_ACCEPTED", "FORECAST_COMMIT", dict(accepted, acceptance=None), at(100))
+    real.refuses("REVIEWER_MISMATCH", "FORECAST_COMMIT", commitment(real.state, one, reviewer="somebody"), at(100))
+    real.refuses("FORECAST_ACCEPTANCE_INVALID", "FORECAST_COMMIT", accepted, at(49))  # accepted later than the journal entry
+    real.refuses("FORECAST_ACCEPTANCE_INVALID", "FORECAST_COMMIT", commitment(real.state, one, accepted=at(14)), at(100))  # before the reservation
+    real.refuses("FORECAST_ACCEPTANCE_INVALID", "FORECAST_COMMIT", dict(accepted, p0="0.8"), at(100))
+    real.add("FORECAST_COMMIT", accepted, at(100))
+    # Nor does it become more than that: continuity and the study decision stay outside.
+    gates = {g["gate"]: g["state"] for g in C.report(real.state)["gates"]}
+    assert gates["NATIVE_CONTINUITY"] == gates["CANONICAL_STUDY_ACCEPTANCE"] == "MISSING"
+    assert "SEQUENCING_NOT_INDEPENDENTLY_ACCEPTED" in C.evidence_class(dict(real.state, witnesses={C.PRECOMMIT}))[1]
+
+    # The whole campaign meets the unchanged native scorer: the same rows in the first version's order give the same numbers.
+    sequence, settled = predecision_campaign()
+    measured = finish(sequence, settled)["measurement"]
+    old, payouts = campaign(cost=None)
+    assert measured["counts"] == finish(old, payouts)["measurement"]["counts"] and measured["counts"]["scored"] == 223
+    assert measured["status"] != "PASS" and "COST_UNKNOWN" in measured["blockers"]
+    assert native_journal(old, payouts)["reported_only"] == measured["reported_only"]
+    # The older versions have no forecast-first step, plan operation or journal schema.
+    v2 = Journal(protocol_v2())
+    v2.refuses("JOURNAL_ORDER_INVALID", "RESERVE", first, at(20))
+    assert v2.entries[0]["schema_id"] == C.JOURNAL_SCHEMA and "sequence" not in C.report(v2.state)
+    assert C.operations_of({"schema_id": C.PLAN_SCHEMA_V2}) == ("CHUNK", "CHANNEL", "SETTLEMENT")
+    assert C.operations_of({"schema_id": C.PLAN_SCHEMA_V3}) == ("RESERVATION", "DECISION", "CHANNEL", "SETTLEMENT")
+
+
+def predecision_campaign(total: int = 223) -> tuple[Journal, dict]:
+    journal, priced = Journal(protocol_v3()), 0
+    for number, begin in enumerate(range(1, total + 1, 2), 1):
+        started, ids = 1200 * number, [i for i in (begin, begin + 1) if i <= total]
+        journal.add("RESERVE", reservation(number, started, [reserved(i, started + 2) for i in ids]), at(started + 10))
+        for i in ids:
+            journal.add("FORECAST_COMMIT", commitment(journal.state, f"event:{i}"), at(started + 600))
+        for i in ids:
+            priced += 1
+            journal.add("DECIDE", decision(journal.state, f"event:{i}", priced, started + 610), at(started + 620))
+    end = 3 * 86400
+    journal.add("CLOSE", {"membership_sha256": C.membership(journal.state)}, at(end))
+    journal.add("RELEASE", {}, at(end + 7200 + 86400))
+    return journal, {g: verdict(e, 0 if int(e["market"]["market_id"]) % 10 else 1, C._stamp(PS.when(e["cutoff"]) + timedelta(seconds=60)),
+                                received_at=at(end + 3600)) for g, e in journal.state["events"].items()}
+
+
+def test_v2_predecision_cost_evidence():
+    mine = {"campaign_id": "fixture-campaign", "release": RELEASE, "method_sha256": METHOD, "starts_at": at(0), "ends_at": at(3 * 86400), "attempts": 3}
+
+    def receipt(**changes) -> dict:
+        return {"schema_id": C.COST_SCHEMA, "campaign_id": "fixture-campaign", "release": RELEASE, "method_sha256": METHOD, "provider": "fixture provider",
+                "basis": "SUBSCRIPTION_PERIOD_CHARGE", "rule": C.COST_RULE, "period_from": at(-86400), "period_until": at(30 * 86400), "charge_usd": "20",
+                "overhead_usd": "1", "document_sha256": "1" * 64, "reviewer": "fixture cost reviewer", "review_record_sha256": "2" * 64,
+                "reviewed_at": at(31 * 86400), "consumers": [{"campaign_id": "fixture-campaign", "completed": 2, "failed": 1, "refused": 1},
+                                                              {"campaign_id": "another-user", "completed": 6, "failed": 0, "refused": 2}], **changes}
+
+    def state(value) -> dict:
+        return C.cost_evidence(value, campaign=mine, approvers=["Fixture Owner"])
+    # Nothing given is unknown, with one named need; it is never zero.
+    none = state(None)
+    assert (none["state"], none["evidenced_allocation_usd"], none["conservative_bound_usd"], none["needs"]) == ("UNKNOWN", None, None, C.COST_NEED)
+    # 4 of 12 started attempts carry a third of 20, failures and refusals included, plus the overhead. The whole charge is the bound.
+    found = state(receipt())
+    assert (found["state"], found["evidenced_allocation_usd"], found["conservative_bound_usd"]) == ("ALLOCATION_PROPOSED_NOT_ACCEPTED", "7.666667", "21")
+    usage = state(receipt(basis="PROVIDER_USAGE_RECORD", consumers=receipt()["consumers"][:1], charge_usd="0.4", overhead_usd="0"))
+    assert usage["evidenced_allocation_usd"] == usage["conservative_bound_usd"] == "0.4"
+    assert {x["native_receipt"] for x in (none, found, usage)} == {x["native_cost_gate"] for x in (none, found, usage)} == {"UNKNOWN"}
+    missing = state(receipt(overhead_usd=None))
+    assert (missing["state"], missing["evidenced_allocation_usd"]) == ("UNKNOWN", None) and "overhead" in missing["needs"]
+
+    alone = {"campaign_id": "fixture-campaign", "completed": 1, "failed": 0, "refused": 0}
+    for code, changes in (
+            ("COST_OF_ANOTHER_CAMPAIGN", {"campaign_id": "other"}), ("COST_OF_ANOTHER_CAMPAIGN", {"release": "f" * 40}),
+            ("COST_OF_ANOTHER_CAMPAIGN", {"method_sha256": "0" * 64}), ("COST_ZERO_NOT_EVIDENCED", {"charge_usd": "0"}),
+            ("COST_EVIDENCE_INVALID", {"charge_usd": -1}), ("COST_EVIDENCE_INVALID", {"charge_usd": 20}), ("COST_EVIDENCE_INVALID", {"basis": "ESTIMATE"}),
+            ("COST_EVIDENCE_INVALID", {"rule": "BY_SUCCESS_ONLY"}), ("COST_EVIDENCE_INVALID", {"document_sha256": "screenshot"}),
+            ("COST_EVIDENCE_INVALID", {"account": "private"}), ("COST_PERIOD_INCOMPLETE", {"period_until": at(86400)}),
+            ("COST_PERIOD_INCOMPLETE", {"period_from": at(60)}), ("COST_PERIOD_INCOMPLETE", {"reviewed_at": at(86400)}),
+            ("REVIEWER_NOT_INDEPENDENT", {"reviewer": " fixture owner "}), ("COST_ATTEMPTS_OMITTED", {"consumers": [alone]}),
+            ("COST_ATTEMPTS_OMITTED", {"consumers": [dict(alone, campaign_id="other", completed=9)]}),
+            ("COST_COUNTED_TWICE", {"consumers": [dict(alone, completed=3)] * 2}), ("COST_COUNTED_TWICE", {"basis": "PROVIDER_USAGE_RECORD"})):
+        with pytest.raises(PS.StudyStop, match=f"^{code}$"):
+            state(receipt(**changes))
+
+    # The journal takes no figure at all, and the native evaluation keeps its own blocker whatever a receipt says.
+    journal = Journal(protocol_v3())
+    journal.add("RESERVE", reservation(1, 10, [reserved(1, 12)]), at(20))
+    body = commitment(journal.state, "event:1")
+    for figure in ("0", "0.01", found["evidenced_allocation_usd"], found["conservative_bound_usd"]):
+        journal.refuses("TYPED_COST_REFUSED", "FORECAST_COMMIT", dict(body, cost_usd=figure), at(100))
+    journal.add("FORECAST_COMMIT", body, at(100))
+    assert C.report(journal.state)["cost"] == {"native_receipt": "UNKNOWN", "native_cost_gate": "UNKNOWN", "rule": C.COST_RULE}
