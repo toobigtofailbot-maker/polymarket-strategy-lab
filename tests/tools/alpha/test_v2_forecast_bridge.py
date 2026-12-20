@@ -53,7 +53,7 @@ def sources(world: V.World, **changes) -> dict:
     """Two local briefings with an owner rights basis. They were public before the decision."""
     rows = []
     for kind, line in (("pro", PRO), ("con", CON)):
-        path = world.dir / f"{kind}.html"
+        path = world.dir / f"brief-{kind}.html"  # a bare "con" is a device name on Windows
         path.write_bytes(_brief(line))
         rows.append({"label": f"cpi-{kind}", "file": str(path), "url": f"https://example.test/{kind}", "http_status": 200, "media_type": "text/html",
                      "source_publish_time": T.at(-9000), "public_available_time": T.at(-9000), "local_first_seen_time": T.at(-8000),
