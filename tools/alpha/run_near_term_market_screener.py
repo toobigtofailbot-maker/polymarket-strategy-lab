@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import argparse
-from collections import Counter
+from collections import Counter, namedtuple
 from datetime import datetime, timezone
 from decimal import Decimal, localcontext, ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP
 import hashlib
@@ -43,6 +43,10 @@ V2_SCHEMA = 'near-term-v2-research@1.0.0'
 V2_FEE_POLICY = 'documented-v2-market-fees-20261219'
 V2_FEE_FROM = int(datetime(2026, 12, 19, tzinfo=timezone.utc).timestamp()) * NS
 V2_FEE_EXPIRY = V2_FEE_FROM + 7 * 86400 * NS  # Local documentation review window, not a venue expiry.
+# Documented rates per category; crypto and politics have subcategories with two rates.
+V2_FEE_RATES = dict(sports=('0.05',), finance=('0.05',), tech=('0.05',), economics=('0.01',), culture=('0.01',),
+                    weather=('0.01',), mentions=('0.01',), geopolitics=('0',), crypto=('0.01', '0.05'),
+                    politics=('0.01', '0.05'), **{'other/general': ('0.05',)})
 V2_CONFIG = dict(CONFIG, schema_version=V2_SCHEMA, fee_policy_version=V2_FEE_POLICY)
 V2_SELECTED = 'RESEARCH_SELECTED'
 V2_UNACQUIRED = 'RESEARCH_NOT_ACQUIRED'
@@ -596,9 +600,22 @@ def v2_book_facts(item, position, receipt, body, *, any_age=False):
     return facts
 
 
-def v2_fee_exact(market, ask, acquired, evaluated):
-    """(rate, unrounded fee per one hypothetical share) from admissible dated inputs, or None."""
-    if not V2_FEE_FROM <= acquired <= evaluated < V2_FEE_EXPIRY:
+FeePolicy = namedtuple('FeePolicy', 'from_ns until_ns rates')
+V2_BUILT_IN = FeePolicy(V2_FEE_FROM, V2_FEE_EXPIRY, {k: frozenset(map(D, v)) for k, v in V2_FEE_RATES.items()})
+
+
+def v2_fee_policy(document):
+    """One reviewed, dated policy document as the input of the fee functions below; a malformed or stretched one is refused."""
+    from src.data_layer.analytical_research import v2_prospective_campaign as campaign  # only the reviewed-policy path needs it
+    found = campaign.validate_fee_policy(document)
+    return FeePolicy(timestamp(found['reviewed_at']), timestamp(found['valid_until']),
+                     {k: frozenset(map(D, v)) for k, v in found['rates'].items()})
+
+
+def v2_fee_exact(market, ask, acquired, evaluated, policy=V2_BUILT_IN):
+    """(rate, unrounded fee per one hypothetical share) from admissible dated inputs, or None. Without a reviewed policy the
+    built-in review of 2026-12-19 applies; neither one extends itself."""
+    if not policy.from_ns <= acquired <= evaluated < policy.until_ns:
         return None
     try:
         schedule = venue._fee_schedule(market['feeSchedule'])
@@ -607,20 +624,11 @@ def v2_fee_exact(market, ask, acquired, evaluated):
         require(type(enabled) is bool and schedule['fee_taker_only'] is True
                 and decimal(schedule['fee_exponent']) == 1
                 and decimal(schedule['fee_rebate_rate']) <= 1
-                and rate in (D('0'), D('.01'), D('.05'))
+                and any(rate in rates for rates in policy.rates.values())
                 and enabled == (rate > 0))
         category = market.get('category')
         if category is not None:
-            # The documented category table has subcategories for crypto and politics.
-            rates = {'sports': '.05', 'finance': '.05', 'tech': '.05',
-                     'economics': '.01', 'culture': '.01', 'weather': '.01',
-                     'mentions': '.01', 'geopolitics': '0', 'other/general': '.05'}
-            require(type(category) is str)
-            key = category.casefold()
-            if key in rates:
-                require(rate == D(rates[key]))
-            else:
-                require(key in ('crypto', 'politics') and rate in (D('.01'), D('.05')))
+            require(type(category) is str and rate in policy.rates.get(category.casefold(), ()))
         exact = rate * ask * (1 - ask)
         require(exact == 0 or exact >= FEE_QUANTUM)  # sub-quantum stays unknown
         return rate, exact
@@ -628,21 +636,21 @@ def v2_fee_exact(market, ask, acquired, evaluated):
         return None
 
 
-def v2_fee(market, ask, acquired, evaluated):
+def v2_fee(market, ask, acquired, evaluated, policy=V2_BUILT_IN):
     """Dated official Gamma feeSchedule + taker fee formula, per one hypothetical share."""
-    found = v2_fee_exact(market, ask, acquired, evaluated)
+    found = v2_fee_exact(market, ask, acquired, evaluated, policy)
     # Official docs specify five decimal places but not a midpoint rule; never assume a charge.
     if found is None or found[1] % FEE_QUANTUM == FEE_QUANTUM / 2:
         return None
     return str(found[0]), str(found[1].quantize(FEE_QUANTUM, rounding=ROUND_HALF_UP))
 
 
-def v2_fee_bounds(market, ask, acquired, evaluated):
+def v2_fee_bounds(market, ask, acquired, evaluated, policy=V2_BUILT_IN):
     """(state, rate, lower, upper) in USDC per hypothetical share; the upper end is for cost models only."""
-    exact = v2_fee(market, ask, acquired, evaluated)
+    exact = v2_fee(market, ask, acquired, evaluated, policy)
     if exact is not None:
         return 'EXACT_MODELED', exact[0], exact[1], exact[1]
-    found = v2_fee_exact(market, ask, acquired, evaluated)
+    found = v2_fee_exact(market, ask, acquired, evaluated, policy)
     if found is None:
         return 'UNKNOWN', None, None, None
     # Only a midpoint is left: the undocumented rule picks one of these two neighbours.

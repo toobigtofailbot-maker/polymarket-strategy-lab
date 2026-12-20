@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+import json
 import socket
 
 import pytest
@@ -47,6 +48,24 @@ def protocol(**native) -> dict:
     return {"schema_id": C.PROTOCOL_SCHEMA, "source_contract_sha256": C.SOURCE_CONTRACT_SHA256, "orientation": C.ORIENTATION,
             "selection": C.SELECTION, "limits": {"max_pages": 20, "max_markets": 32, "min_lead_seconds": 900}, "refusals": C.REFUSALS,
             "native": value}
+
+
+RATES = {"sports": ["0.05"], "politics": ["0.01", "0.05"], "geopolitics": ["0"], "other/general": ["0.05"]}
+WORKFLOW = {"prepare_seconds": 15, "batch_seconds": 180, "review_seconds": 90, "record_seconds": 15}
+
+
+def fee_policy(**changes) -> dict:
+    return {"schema_id": C.FEE_POLICY_SCHEMA, "policy_id": "fixture-fee-review", "documentation": C.FEE_DOCUMENTATION, "formula": C.FEE_FORMULA,
+            "unit": C.FEE_UNIT, "quantum": C.FEE_QUANTUM, "midpoint": "BOUNDED_NOT_EXACT", "rates": RATES, "page_sha256": "8" * 64,
+            "reviewer": "fixture fee reviewer", "review_record_sha256": "9" * 64, "reviewed_at": "2026-12-19T00:00:00Z",
+            "valid_until": "2026-12-26T00:00:00Z", **changes}
+
+
+def protocol_v2(policy: dict | None = None, **native) -> dict:
+    found = protocol(**native)
+    return {**found, "schema_id": C.PROTOCOL_SCHEMA_V2, "limits": {**found["limits"], "max_markets": 1},
+            "fee_policy_sha256": PS.digest(policy or fee_policy()),
+            "producer": {"contract": C.P2_CONTRACT, "labels": ["Yes", "No"], "reviewer": "SIDE27", "workflow": WORKFLOW}}
 
 
 def level(price: str, size: str = "100", rate: str = "0.05") -> dict:
@@ -401,3 +420,112 @@ def test_v2_campaign_qualification_bridge():
     journal.refuses("RESULT_MISMATCH", "RESULT", {"settlements": settlements, "evaluation": dict(made, status="PASS")}, at(5 * 86400))
     late = {g: dict(v, received_at=at(4.1 * 86400)) for g, v in settlements.items()}  # evidence after the due time is no label
     assert C.evaluate(journal.state, late)["counts"]["unresolved"] == 40
+
+
+# ------------------------------------------------------------------ second version
+
+
+def refused(code: str, call, *args) -> None:
+    with pytest.raises(PS.StudyStop, match=f"^{code}$"):
+        call(*args)
+
+
+def test_v2_readiness_decision_and_continuity():
+    found = row(1, 100, labels=["Yes", "No"])
+    positions = found["market"]["token_ids"]
+    epoch = int(START.timestamp() * 1000)
+
+    def pair(first=(99, 95), second=(100, 98), order=(0, 1)) -> list:
+        return [{"position_id": positions[i], "raw_sha256": "1" * 64, "receipt_sha256": "2" * 64, "received_at": at(r), "venue_time_ms": epoch + int(v * 1000)}
+                for i, (r, v) in zip(order, (first, second))]
+    page = {"raw_sha256": "3" * 64, "receipt_sha256": "4" * 64, "received_at": at(90)}
+    made = C.decision_evidence(found, pair(), page)
+    assert [b["age_ms_at_decision"] for b in made["books"]] == [5000, 2000] and made["pair_skew_ms"] == 1000
+    assert (made["event_group"], made["condition_id"], made["decided_at"]) == ("event:1", found["market"]["condition_id"], found["decided_at"])
+    assert (made["source_completeness"], made["native_continuity_gate"]) == ("UNPROVEN", "BLOCKED")
+    # Wrong order, stale, future, not the decision instant, or a pair too far apart is not evidence of this decision.
+    for books in (pair(order=(1, 0)), pair()[:1], pair(first=(99, 69.9)), pair(second=(100, 100.5)), pair(second=(99.5, 98)), pair(second=(101, 98)),
+                  pair(first=(69, 68))):
+        refused("DECISION_EVIDENCE_INVALID", C.decision_evidence, found, books, page)
+
+    assets = {p: found["market"]["condition_id"] for p in positions}
+
+    def frames(*items) -> dict:
+        out = []
+        for seconds, position, kind, seq in items:
+            book = {"event_type": "book", "asset_id": positions[position], "bids": [], "asks": []}
+            change = {"event_type": "price_change", "price_changes": [{"asset_id": positions[position], **({} if seq is None else {"epoch": "e", "seq": seq})}]}
+            body = {**book, **({} if seq is None else {"epoch": "e", "seq": seq})} if kind == "book" else change
+            out.append((at(seconds), json.dumps({**body, "market": found["market"]["condition_id"], "timestamp": str(epoch + int(seconds * 1000))}).encode()))
+        return C.channel_view(assets, out)
+
+    def states(view, end="DEADLINE") -> list:
+        got = C.decision_continuity(found, view, end)
+        assert (got["source_completeness"], got["native_continuity_gate"]) == ("UNPROVEN", "BLOCKED")
+        assert got["covers_decision"] == ([x["state"] for x in got["positions"]] == ["NUMBERED_SPAN_COVERS_DECISION"] * 2)
+        return [x["state"] for x in got["positions"]]
+    both = [(50, 0, "book", 1), (50, 1, "book", 1), (101, 0, "change", 2), (101, 1, "change", 2)]
+    assert states(frames(*both)) == ["NUMBERED_SPAN_COVERS_DECISION"] * 2
+    assert states(None) == ["NOT_OBSERVED"] * 2 and states(frames((101, 1, "change", 1))) == ["NOT_OBSERVED"] * 2
+    assert states(frames((50, 0, "book", None), (101, 0, "change", None))) == ["UNNUMBERED", "NOT_OBSERVED"]
+    assert states(frames((50, 0, "book", 1), (60, 0, "change", 3), (50, 1, "book", 1), (60, 1, "book", 2))) == ["GAP", "GAP"]
+    assert states(frames((101, 0, "book", 1), (102, 0, "change", 2), (50, 1, "book", 1))) == ["STARTED_AFTER_DECISION", "ENDED_BEFORE_DECISION"]
+    assert states(frames((50, 0, "book", 1), (60, 0, "change", 2), *both[1::2])) == ["ENDED_BEFORE_DECISION", "NUMBERED_SPAN_COVERS_DECISION"]
+    for end, lost in (("DISCONNECTED", True), ("HEARTBEAT_LOST", True), ("CONNECT_FAILED", True), ("DEADLINE", False), (None, False)):
+        assert C.decision_continuity(found, None, end)["connection_lost"] is lost
+    # The smaller contract is a proposal that nothing in the code accepts.
+    assert C.POINT_IN_TIME_PROPOSAL["status"] == "PROPOSED_NOT_ACCEPTED"
+
+    # The refusals of v1 hold for the second version: no exact fee, unknown delay, minimum size, tick and depth.
+    second = protocol_v2()
+    C.validate_protocol(second)
+    native = second["native"]
+    for change, reason in (({"seconds_delay": None}, "DELAY_UNKNOWN"), ({"seconds_delay": 3}, "DELAY_NOT_MODELED"),
+                           ({"books": [book(min_shares="11"), book()]}, "BELOW_BOOK_MINIMUM"),
+                           ({"books": [book("0.48", dict(level("0.5"), fee=None)), book()]}, "FEE_NOT_EXACT"), ({"min_notional": "6"}, "BELOW_MINIMUM_NOTIONAL")):
+        assert C.measure(native, row(1, 100, **change), "0.9")["reason"] == reason
+    thin = C.measure(native, row(1, 100, books=[book("0.48", level("0.5", "3")), book()]), "0.9")
+    assert thin["depth_for_size"] is False and thin["filled"] == "3"  # what was there, never a full fill
+    journal = Journal(second).add("ENROL", enrol(1, 99, [row(1, 100, labels=["Yes", "No"])]), at(101))
+    made = C.report(journal.state)
+    assert made["missing_forecasts"] == [PS.digest("event:1")] and made["counts"]["missing_forecast"] == 1
+    assert {g["gate"]: g["state"] for g in made["gates"]}["NATIVE_CONTINUITY"] == "MISSING"
+    journal.refuses("FORECAST_PRODUCER_UNVERIFIED", "FORECAST", journal.forecast("event:1", "0.9"), at(102))  # a typed probability has no way in
+    Journal(protocol()).add("ENROL", enrol(1, 99, [row(1, 100)]), at(101)).refuses(
+        "FORECAST_PRODUCER_UNVERIFIED", "FORECAST_P2", {**journal.forecast("event:1", "0.9"), "producer": {}}, at(102))
+
+    for code, change in (("CAMPAIGN_PROTOCOL_INVALID", lambda p: p.pop("producer")), ("PRODUCER_INVALID", lambda p: p["producer"].update(labels=["No", "Yes"])),
+                         ("PRODUCER_INVALID", lambda p: p["producer"].update(contract="role-output-p1-v1")),
+                         ("CHUNK_ABOVE_FORECAST_CAPACITY", lambda p: p["limits"].update(max_markets=2)),
+                         ("WORKFLOW_INVALID", lambda p: p["producer"]["workflow"].update(batch_seconds=179)),
+                         ("CHUNK_ABOVE_FORECAST_CAPACITY", lambda p: p["producer"]["workflow"].update(review_seconds=91))):
+        changed = copy.deepcopy(second)
+        change(changed)
+        refused(code, C.validate_protocol, changed)
+
+    # A recorded campaign needs both acceptances by the predeclared reviewer, inside the decision's own five minutes.
+    recorded = protocol_v2(evidence_origin=PS.CAPTURED)
+    live = Journal(recorded).add("ENROL", enrol(1, 99, [row(1, 100, labels=["Yes", "No"])], evidence_origin=PS.CAPTURED), at(101))
+    producer = {"evidence": 1, "evidence_sha256": "1" * 64, "receipt_id": "r", "rubric_commitment": "sha256:" + "2" * 64, "specialist_acceptance_sha256": "3" * 64,
+                "specialist_state": "INDEPENDENTLY_ACCEPTED_AS_RECORDED", "grounding_receipt_id": "g", "case_sha256": "4" * 64, "registry_head": "5" * 64,
+                "plan_sha256": "6" * 64, "as_of": at(100)}
+
+    def body(given=None, reviewer="SIDE27", accepted=150, **changes) -> dict:
+        made = {**producer, **changes}
+        out = {**live.forecast("event:1", "0.9", None), "producer": made, "source_sha256": C.producer_sha256(made)}
+        out["acceptance"] = given or acceptance(C.FORECAST_SUBJECT, C.forecast_subject(out), at(accepted), accepted_by=reviewer)
+        return out
+    copy.deepcopy(live).add("FORECAST_P2", body(), at(200))
+    copy.deepcopy(live).add("FORECAST_P2", body(), at(400))
+    for code, value, moment in (("FORECAST_LATE", body(), 401), ("REVIEWER_MISMATCH", body(reviewer="owner"), 200), ("FORECAST_ACCEPTANCE_INVALID", body(accepted=201), 200),
+                                ("FORECAST_ACCEPTANCE_INVALID", body(accepted=99), 200), ("FORECAST_NOT_ACCEPTED", {**body(), "acceptance": None}, 200),
+                                ("FORECAST_NOT_ACCEPTED", body(specialist_state="FIXTURE_ACCEPTANCE_NOT_INDEPENDENT"), 200),
+                                ("FORECAST_PRODUCER_INVALID", {**body(), "source_sha256": "4" * 64}, 200), ("FORECAST_PRODUCER_INVALID", body(as_of=at(99)), 200),
+                                ("FORECAST_ACCEPTANCE_INVALID", {**body(), "p0": "0.8", "measure": C.measure(recorded["native"], live.state["events"]["event:1"], "0.8")}, 200),
+                                ("METHOD_MISMATCH", {**body(), "method_sha256": "0" * 64}, 200), ("DECISION_RULE_MISMATCH", {**body(), "measure": {}}, 200),
+                                ("EVENT_NOT_ENROLLED", {**body(), "event_group": "event:2"}, 200)):
+        live.refuses(code, "FORECAST_P2", value, at(moment))
+    fixture = Journal(second).add("ENROL", enrol(1, 99, [row(1, 100, labels=["Yes", "No"])]), at(101))
+    fixture.refuses("FIXTURE_PROMOTION_REFUSED", "FORECAST_P2", body(), at(200))
+    blue = Journal(recorded).add("ENROL", enrol(1, 99, [row(1, 100)], evidence_origin=PS.CAPTURED), at(101))
+    blue.refuses(C.P2_INELIGIBLE, "FORECAST_P2", body(), at(200))

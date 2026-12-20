@@ -18,6 +18,7 @@ import pytest
 
 from tests.data_layer import test_v2_prospective_campaign as T
 from tests.tools.alpha import test_near_term_market_screener as S
+from tools.alpha import run_v2_forecast_bridge as B
 from tools.alpha import run_v2_prospective_campaign as R
 
 C, N, PS, NS = R.C, R.N, R.PS, R.NS
@@ -159,10 +160,16 @@ class Socket:
         return item
 
 
+def second_right(right: dict, **changes) -> dict:
+    """The owner's per-source row of the second version."""
+    return {**right, "host": C.SOURCES[right["source"]], "use": C.SOURCE_USE[right["source"]], "locality": C.LOCALITY, "terms_sha256": "7" * 64,
+            "retain_until": "2027-03-01T00:00:00Z", **changes}
+
+
 class World:
     """One campaign in one private root, with its own clock, venue, chain and typed digests."""
 
-    def __init__(self, tmp_path, monkeypatch, *, seconds: float = -3600, budgets: dict | None = None, **plan):
+    def __init__(self, tmp_path, monkeypatch, *, seconds: float = -3600, budgets: dict | None = None, policy: dict | None = None, **plan):
         self.dir = tmp_path / f"world-{len(list(tmp_path.iterdir()))}"
         self.dir.mkdir()
         self.root, self.ns, self.mono = self.dir / "state", START + int(seconds * NS), 0.0
@@ -170,15 +177,18 @@ class World:
         self.urls, self.connections, self.typed, self.chain, self.script = [], [], None, Chain(self), []
         chosen = budgets or C.operation_plan(223, 1, 1, "0.5")["budgets"]
         sources = sorted({s for scope in chosen for s in C.SCOPE_SOURCES[scope]})
-        self.protocol = T.protocol(**plan.pop("native", {}))
+        native = plan.pop("native", {})
+        self.protocol = T.protocol_v2(policy, **native) if policy else T.protocol(**native)
         self.plan = {"schema_id": C.PLAN_SCHEMA, "campaign_id": "fixture-campaign", "release": T.RELEASE, "evidence_origin": PS.FIXTURE,
                      "source_contract_sha256": C.SOURCE_CONTRACT_SHA256, "purpose": C.PURPOSE, "budgets": chosen, "limits": self.protocol["limits"],
                      "egress": {"control": "fixture network policy", "hosts": sorted(C.SOURCES[s] for s in sources)},
                      "rights": [{"source": s, "purpose": C.PURPOSE, "basis_sha256": "9" * 64, "automated_access": True, "private_retention": True,
                                  "redistribution": False, "reviewed_at": "2026-12-19T00:00:00Z", "valid_until": "2027-01-19T00:00:00Z"} for s in sources],
                      "starts_at": "2026-12-19T00:00:00Z", "ends_at": "2026-12-26T00:00:00Z", **plan}
+        if policy:
+            self.plan.update(schema_id=C.PLAN_SCHEMA_V2, fee_policy=policy, rights=[second_right(r) for r in self.plan["rights"]])
         self.ports = R.Ports(read=self.read, post=self.post, connect=self.connect, clock_ns=lambda: self.ns, monotonic=lambda: self.mono)
-        monkeypatch.setattr(R, "_release", lambda: T.RELEASE)
+        monkeypatch.setattr(R, "_release", lambda: self.plan["release"])
         if os.name == "nt":  # the native lock is POSIX only; the Linux run uses the real one
             monkeypatch.setattr(R, "_hold", lambda root: nullcontext())
         self.monkeypatch = monkeypatch
@@ -919,3 +929,291 @@ def test_v2_campaign_integrated_rehearsal(tmp_path, monkeypatch, capsys):
     assert not C.operation_plan(223, 1, 3, "3")["chunk_fits_deadline"]  # three seconds a request would not fit 84 of them
     refuses("PLAN_INPUT_INVALID", C.operation_plan, 223, 0, 3, "1")
     assert PS.when(C.FEE_FROM) + timedelta(seconds=PS.MIN_EMBARGO) >= PS.when(C.FEE_UNTIL)
+
+
+# ------------------------------------------------------------------ second version: source admission, journal consumer, throughput
+
+
+YES_NO = {"outcomes": '["Yes", "No"]'}
+
+
+def second(tmp_path, monkeypatch, **plan) -> World:
+    return World(tmp_path, monkeypatch, policy=T.fee_policy(), **plan)
+
+
+def test_v2_readiness_source_admission(tmp_path, monkeypatch, capsys):
+    world, now = second(tmp_path, monkeypatch), T.at(0)
+    rights = world.plan["rights"]
+    assert C.validate_plan(world.plan) == world.plan and {r["source"] for r in rights} == set(C.SOURCES)
+
+    # Nothing given: every source and every scope that needs one is blocked, each with its own missing condition.
+    none = C.source_admission([], now)
+    assert [(r["state"], r["reason"]) for r in none["sources"]] == [("BLOCKED_RIGHTS", "OWNER_DETERMINATION_MISSING")] * 4
+    assert none["scopes_blocked"] == sorted(s for s, need in C.SCOPE_SOURCES.items() if need)
+    assert {(r["source"], r["host"], r["purpose"], r["locality"]) for r in none["sources"]} == {(s, h, C.PURPOSE, C.LOCALITY) for s, h in C.SOURCES.items()}
+    full = C.source_admission(rights, now)
+    assert full["blocked"] == full["scopes_blocked"] == [] and {r["state"] for r in full["sources"]} == {"OWNER_RECORDED"}
+    # Software, the source contract, rights and evidence stay four separate answers.
+    assert none["states"] == {"software": "VERIFIED_BY_FIXTURES_ONLY", "source_contract": "VERIFIED_AGAINST_PUBLISHED_SOURCE",
+                              "access_and_retention": "UNRESOLVED_NO_REQUEST", "runtime_evidence": "ABSENT"}
+    assert full["states"] == {**none["states"], "access_and_retention": C.contract_states(True, False)["access_and_retention"]}
+    assert full["states"]["runtime_evidence"] == "ABSENT"
+
+    # One unresolved source blocks only its own scopes; a wrong row blocks the source and the whole plan.
+    for source, scopes in (("CLOB_BOOK", ["CAPTURE"]), ("POLYGON_RPC", ["SETTLEMENT"]), ("MARKET_CHANNEL", ["CHANNEL"]), ("GAMMA_MARKETS", ["DISCOVERY"])):
+        found = C.source_admission([r for r in rights if r["source"] != source], now)
+        assert found["blocked"] == [source] and set(scopes) <= set(found["scopes_blocked"])
+    wrong = (dict(host="example.test"), dict(use="anything"), dict(locality="SHARED"), dict(terms_sha256="unknown"), dict(retain_until="2026-12-18T00:00:00Z"),
+             dict(automated_access=False), dict(private_retention=False), dict(redistribution=True), dict(basis_sha256=None), dict(purpose="TRADING"))
+    for change in wrong:
+        row = {**rights[0], **change}
+        assert C.source_admission([row, *rights[1:]], now)["blocked"] == [row["source"]]
+        with pytest.raises(PS.StudyStop):
+            C.validate_plan({**world.plan, "rights": [row, *rights[1:]]})
+    missing = {k: v for k, v in rights[0].items() if k != "terms_sha256"}
+    refuses("RIGHTS_UNRESOLVED", C.validate_plan, {**world.plan, "rights": [missing, *rights[1:]]})
+    refuses("RETENTION_ENDS_BEFORE_CAMPAIGN", C.validate_plan, {**world.plan, "rights": [{**rights[0], "retain_until": "2026-12-25T00:00:00Z"}, *rights[1:]]})
+    for when in ("2026-12-18T23:59:59Z", "2027-01-19T00:00:00Z"):
+        assert {r["reason"] for r in C.source_admission(rights, when)["sources"]} == {"OWNER_DETERMINATION_NOT_CURRENT"}
+    for given in ([rights[0], rights[0]], [{"source": "OTHER"}], {}, [None]):
+        refuses("RIGHTS_UNRESOLVED", C.source_admission, given, now)
+
+    # The other licensed route is described with its limits; it is not admitted and no host of it can be reached.
+    route = none["alternate"]
+    assert route["state"] == "NOT_ADMITTED" and {"order books", "forecasts"} <= set(route["does_not_cover"]) and route["cost"] and route["rights"]
+    assert not any("dune" in host for host in C.SOURCES.values())
+
+    # The reviewed fee policy belongs to the plan; v1 and v2 never mix.
+    for code, change in (("PLAN_INVALID", lambda p: p.pop("fee_policy")), ("FEE_POLICY_INVALID", lambda p: p["fee_policy"].update(reviewer="")),
+                         ("FEE_POLICY_WINDOW_INVALID", lambda p: p["fee_policy"].update(valid_until="2027-01-19T00:00:00Z")),
+                         ("PLAN_INVALID", lambda p: p.update(schema_id=C.PLAN_SCHEMA))):
+        plan = copy.deepcopy(world.plan)
+        change(plan)
+        refuses(code, C.validate_plan, plan)
+    world.admit("DISCOVERY", "CAPTURE", "STUDY")
+    old = World(tmp_path, monkeypatch)
+    refuses("PROTOCOL_NOT_OF_THIS_PLAN", R._plan_matches, world.plan, old.protocol)
+    refuses("PROTOCOL_NOT_OF_THIS_PLAN", R._plan_matches, old.plan, world.protocol)
+    refuses("PROTOCOL_NOT_OF_THIS_PLAN", R._plan_matches, world.plan, T.protocol_v2(T.fee_policy(policy_id="another-review")))
+
+    # After the review ends nothing is captured, and the refusal comes before the first request.
+    late = second(tmp_path, monkeypatch, starts_at="2026-12-19T00:00:00Z", ends_at="2026-12-28T00:00:00Z")
+    late.admit("DISCOVERY", "CAPTURE")
+    late.at(6 * 86400)
+    with pytest.raises(PS.StudyStop):
+        late.chunk()
+    assert late.urls == [] and world.urls == []
+
+    path = world.file({"rights": rights[1:]})
+    assert R.main(["sources", "--input", str(path)]) == 0
+    printed = json.loads(capsys.readouterr().out)
+    assert rights[0]["source"] in printed["blocked"] and str(tmp_path) not in json.dumps(printed)
+
+
+def stand_in(world: World, group: str, p0: str = "0.9", **item) -> dict:
+    """A forecast input whose native verifier is replaced (the bridge suite runs the real one). Custody and journal are real."""
+    folder = world.dir / f"batch-{len(list(world.dir.iterdir()))}"
+    (folder / "inputs").mkdir(parents=True)
+    (folder / "receipt.json").write_text(json.dumps({"group": group, "p0": p0}), encoding="utf-8")
+    registry = world.dir / f"registry-{len(list(world.dir.iterdir()))}.sqlite3"
+    registry.write_bytes(b"registry")
+    return {"event_group": group, "batch": str(folder), "registry": str(registry), "specialist_acceptance": {"decision": "ACCEPTED"}, "acceptance": None, **item}
+
+
+def stand_in_verifier(c: dict, group: str, batch, registry, acceptance) -> dict:
+    found = json.loads((batch / "receipt.json").read_bytes())
+    PS.require(found["group"] == group, "CASE_NOT_THIS_EVENT")
+    PS.require(type(acceptance) is dict, "SPECIALIST_ACCEPTANCE_MISSING")
+    event = c["state"]["events"][group]
+    return {"p0": found["p0"], "method_sha256": T.METHOD, "producer": {
+        "receipt_id": "receipt-" + group, "rubric_commitment": "sha256:" + "2" * 64, "specialist_acceptance_sha256": PS.digest(acceptance),
+        "specialist_state": "FIXTURE_ACCEPTANCE_NOT_INDEPENDENT", "grounding_receipt_id": "grounding", "case_sha256": "4" * 64, "registry_head": "5" * 64,
+        "plan_sha256": "6" * 64, "as_of": event["decided_at"]}}
+
+
+def test_v2_readiness_journal_consumer(tmp_path, monkeypatch):
+    monkeypatch.setattr(B, "verified", stand_in_verifier)
+    world = second(tmp_path, monkeypatch)
+    world.admit(*SCOPES)
+    world.study("freeze", world.protocol)
+    groups = []
+    for n in range(1, 5):
+        world.at(600 * n)
+        # A market whose index 0 is not Yes, or whose rule cannot be given whole, is left out by name before any price.
+        world.pages = [[market(50 + n, 600 * n + 3000), market(60 + n, 600 * n + 3000, outcomes='["No", "Yes"]'),
+                        market(70 + n, 600 * n + 3000, description="r" * 3001, **YES_NO), market(n, 600 * n + 3600, **YES_NO)]]
+        before = books_of(world)
+        result = world.chunk()
+        assert result["counts"] == {"USABLE": 1} and books_of(world) - before == 2
+        assert (result["unselected"][C.P2_INELIGIBLE], result["unselected"][C.P2_RULE_REASON]) == (2, 1)
+        world.study("enrol")
+        groups.append(f"event:{n}")
+        if n == 1:
+            # No typed probability, digest or method gets in: the input names evidence, and everything else is derived from it.
+            typed = {"event_group": "event:1", "p0": "0.9", "source_sha256": "4" * 64, "cost_usd": "0.01", "acceptance": None}
+            for given in (typed, {**stand_in(world, "event:1"), "p0": "0.9"}, {k: v for k, v in stand_in(world, "event:1").items() if k != "batch"}):
+                refuses("INPUT_INVALID", world.study, "forecast", {"forecasts": [given]})
+            refuses("EVENT_NOT_ENROLLED", world.study, "forecast", {"forecasts": [stand_in(world, "event:99")]})
+            assert not (world.root / "forecasts").exists()
+            # A refused attempt stays in the root with its reason; the event can still be answered by another batch.
+            refuses("CASE_NOT_THIS_EVENT", world.study, "forecast", {"forecasts": [{**stand_in(world, "event:2"), "event_group": "event:1"}]})
+            refuses("SPECIALIST_ACCEPTANCE_MISSING", world.study, "forecast", {"forecasts": [stand_in(world, "event:1", specialist_acceptance=None)]})
+            made = world.study("forecast", {"forecasts": [stand_in(world, "event:1")]})
+            assert made["evidence_class"] == "TECHNICAL_FIXTURE_MEASUREMENT"
+            refuses("FORECAST_REPEATED", world.study, "forecast", {"forecasts": [stand_in(world, "event:1", "0.8")]})
+        if n == 2:
+            refuses("FIXTURE_PROMOTION_REFUSED", world.study, "forecast",
+                    {"forecasts": [stand_in(world, "event:2", acceptance=T.acceptance(C.FORECAST_SUBJECT, "1" * 64, T.at(1210)))]})
+            world.at(600 * n + 320)
+            refuses("FORECAST_LATE", world.study, "forecast", {"forecasts": [stand_in(world, "event:2")]})
+        if n == 3:
+            world.study("forecast", {"forecasts": [stand_in(world, "event:3", "0.52")]})
+
+    c = R.load(world.root)
+    body = next(e["body"] for e in c["entries"] if e["kind"] == "FORECAST_P2")
+    event = c["state"]["events"]["event:1"]
+    assert (body["p0"], body["reference_p0"], body["cost_usd"], body["method_sha256"]) == ("0.9", event["reference_p0"], None, T.METHOD)
+    assert body["measure"] == C.measure(c["state"]["protocol"]["native"], event, "0.9") and body["source_sha256"] == C.producer_sha256(body["producer"])
+    found = world.verify()
+    assert found["forecast_attempts"] == {"admitted": 2, "not_admitted": {"CASE_NOT_THIS_EVENT": 1, "NOT_JOURNALED": 2, "SPECIALIST_ACCEPTANCE_MISSING": 1}}
+    assert found["report"]["missing_forecasts"] == sorted(PS.digest(g) for g in ("event:2", "event:4"))
+    assert (found["report"]["counts"]["enrolled"], found["report"]["counts"]["missing_forecast"]) == (4, 2)
+    assert found["decision_evidence"] == {"counts": {"NOT_OBSERVED": 8, "POINT_IN_TIME_PAIR": 4}, "source_completeness": "UNPROVEN",
+                                          "native_continuity_gate": "BLOCKED", "proposal": "PROPOSED_NOT_ACCEPTED"}
+
+    # The verifier opens the kept evidence again: any changed byte, missing file, extra file or rewritten journal body is found.
+    kept = world.root / "forecasts" / f"{body['producer']['evidence']:04d}"
+    for path, value in ((kept / "batch/receipt.json", b'{"group":"event:1","p0":"0.8"}'), (kept / "batch/receipt.json", b'{"group": "event:1", "p0": "0.9"} '),
+                        (kept / "registry.sqlite3", b"other"), (kept / "record.json", b"{}"), (kept / "batch/extra.json", b"{}"), (kept / "extra.json", b"{}")):
+        saved = path.read_bytes() if path.exists() else None
+        path.unlink(missing_ok=True)
+        path.write_bytes(value)
+        with pytest.raises((PS.StudyStop, ValueError, KeyError, TypeError)):
+            R.verify(world.root)
+        path.unlink()
+        if saved is not None:
+            path.write_bytes(saved)
+    entry_path = next(p for p in (world.root / "journal").iterdir() if json.loads(p.read_bytes())["kind"] == "FORECAST_P2")
+    original, value = entry_path.read_bytes(), json.loads(entry_path.read_bytes())
+    value["body"]["p0"] = "0.8"
+    entry_path.write_bytes(N.canonical(value) + b"\n")
+    with pytest.raises(PS.StudyStop):
+        R.verify(world.root)
+    entry_path.write_bytes(original)
+    assert world.verify() == found
+
+    # Every enrolled event stays in the denominator. The two without a forecast are missing, not dropped.
+    world.at(3 * 86400)
+    world.study("close")
+    world.chain.events = [(T.condition(i), (1_000_000, 0), START + 5 * 3600 * NS, i) for i in range(1, 5)]
+    assert world.settle()["counts"] == {"FINAL_FULL": 4}
+    world.at(3 * 86400 + 7200 + 86400)
+    world.study("release")
+    world.study("result")
+    counts = world.verify()["report"]["measurement"]["counts"]
+    assert counts["enrolled"] == 4 and counts["scored"] < 4
+
+    # A recorded campaign of the first version takes no typed probability any more. Its old journals still replay.
+    monkeypatch.setattr(R.Ports, "require_origin", lambda self, plan: None)
+    recorded = World(tmp_path, monkeypatch, evidence_origin=PS.CAPTURED, native={"evidence_origin": PS.CAPTURED})
+    recorded.admit("STUDY")
+    recorded.study("freeze", recorded.protocol)
+    refuses("FORECAST_PRODUCER_UNVERIFIED", recorded.study, "forecast", {"forecasts": [typed]})
+    # The named reviewer cannot be the owner who approved a scope.
+    same = second(tmp_path, monkeypatch)
+    same.protocol["producer"]["reviewer"] = "Fixture Owner "
+    same.admit("STUDY")
+    refuses("REVIEWER_NOT_INDEPENDENT", same.study, "freeze", same.protocol)
+    after = second(tmp_path, monkeypatch)
+    after.admit("STUDY")
+    after.study("freeze", after.protocol)
+    refuses("REVIEWER_NOT_INDEPENDENT", after.admit, "SETTLEMENT", approver="side27")
+    assert after.verify()["status"] == "VERIFIED"  # the refused approval was not written
+    after.admit("SETTLEMENT")
+
+
+def test_v2_readiness_throughput_and_settlement(tmp_path, monkeypatch, capsys):
+    # The native host limit of one batch decides the chunk size: one event per five minutes, worst case, never 32.
+    assert C.chunk_capacity(T.WORKFLOW, 300) == 1 and C.P2_HOST_SECONDS == 180
+    assert C.chunk_capacity({**T.WORKFLOW, "review_seconds": 91}, 300) == 0
+    for change in (dict(batch_seconds=60), dict(prepare_seconds=0), dict(review_seconds="90")):
+        refuses("WORKFLOW_INVALID", C.chunk_capacity, {**T.WORKFLOW, **change}, 300)
+
+    monkeypatch.setattr(B, "verified", stand_in_verifier)
+    world = second(tmp_path, monkeypatch)
+    world.admit(*SCOPES)
+
+    def ahead(step: str, **facts) -> dict:
+        found = R.next_step(world.root, world.ports)
+        assert found["step"] == step and all(found[k] == v for k, v in facts.items()), found
+        return found
+    ahead("FREEZE")
+    world.study("freeze", world.protocol)
+    ahead("WAIT_FOR_WINDOW_START", seconds_left=3600)
+    spent = []
+    for n in range(1, 5):
+        world.at(400 * n)
+        ahead("CHUNK")
+        world.pages = [[market(n, 400 * n + 3600, **YES_NO), market(100 + n, 400 * n + 3600, **YES_NO)]]  # one is taken, the other stays counted
+        begun = world.ns
+        world.chunk()
+        ahead("ENROL")
+        world.study("enrol")
+        left = ahead("PREPARE_BATCH_REVIEW_FORECAST", waiting=1)["seconds_left"]
+        assert 290 <= left <= 300
+        # Prepare, one native batch at its host limit, the independent review: the forecast still lands inside the cadence.
+        for part in ("prepare_seconds", "batch_seconds", "review_seconds"):
+            world.tick(T.WORKFLOW[part] + (16 if n == 3 and part == "review_seconds" else 0))
+        given = {"forecasts": [stand_in(world, f"event:{n}")]}
+        if n == 3:  # sixteen seconds too many: late, refused and reported missing
+            refuses("FORECAST_LATE", world.study, "forecast", given)
+            ahead("CHUNK")
+        else:
+            world.study("forecast", given)
+            spent.append((world.ns - begun) / NS)
+    assert max(spent) < 300
+    world.at(3 * 86400 - 1)
+    ahead("CHUNK", seconds_left=1)
+    world.at(3 * 86400)
+    ahead("CLOSE")
+    world.study("close")
+    world.chain.events = [(T.condition(i), (1_000_000, 0), START + (3 * 86400 - 3600) * NS, i) for i in range(1, 5)]
+    world.at(3 * 86400 + 600)
+    ahead("SETTLE", waiting=4)
+    assert world.settle()["counts"] == {"FINAL_FULL": 4}
+    ahead("WAIT_FOR_RELEASE", waiting=0)
+    world.at(3 * 86400 + 7200 + 86400)
+    ahead("RELEASE")
+    world.study("release")
+    ahead("RESULT")
+    world.study("result")
+    ahead("VERIFY")
+    report = world.verify()["report"]
+    assert (report["counts"]["enrolled"], report["counts"]["missing_forecast"]) == (4, 1) and report["missing_forecasts"] == [PS.digest("event:3")]
+    refuses("SECOND_VERSION_ONLY", lambda: (lambda w: (w.admit("STUDY"), R.next_step(w.root, w.ports)))(World(tmp_path, monkeypatch)))
+
+    # How far back one session finds a payout is a stated limit, measured here against the real session.
+    chain = World(tmp_path, monkeypatch).at(30 * 86400)
+    for markets in (1, 4, 32):
+        chain.chain.calls.clear()
+        chain.chain.events = [(T.condition(i), (1_000_000, 0), START, i) for i in range(1, markets + 1)]
+        settle_one(chain, *(bound(i) for i in range(1, markets + 1)))
+        queries = sum(m == "eth_getLogs" for m, _ in chain.chain.calls)
+        stated = C.settlement_lookback(markets)
+        assert queries >= stated["log_queries"] and stated["seconds"] == stated["log_queries"] * C.BLOCK_SPAN * C.BLOCK_SECONDS, (queries, stated)
+        chain.chain.events = [(T.condition(i), (1_000_000, 0), chain.ns - (stated["seconds"] - 600) * NS, i) for i in range(1, markets + 1)]
+        found = settle_one(chain, *(bound(i) for i in range(1, markets + 1)))
+        assert {v["status"] for v in found["verdicts"]} == {"FINAL_FULL"}, found
+
+    # Capture, provider batches, reviews and settlement are reserved apart. Without a measured yield it is only a scenario.
+    plan = C.forecast_plan(200, 1, 1, "1", T.WORKFLOW)
+    assert (plan["basis"], plan["status"], plan["chunk"]["markets"], plan["blockers"]) == ("SCENARIO_NOT_FORECAST", "NOT_STARTED_NOT_AUTHORIZED", 1, [])
+    assert plan["reserved"]["NATIVE_P2_BATCH"] == {"plans": 200, "provider_requests": 400, "owner_grants": 200, "cost": "UNKNOWN_SUBSCRIPTION_QUOTA", "retries": 0}
+    assert plan["reserved"]["INDEPENDENT_REVIEW"]["receipts"] == 200 and plan["attended_seconds"] == 200 * (22 + 300)
+    assert C.forecast_plan(200, 1, 1, "1", T.WORKFLOW, True)["basis"] == "MEASURED_YIELD"
+    assert "CADENCE_TOO_SHORT_FOR_ONE_FORECAST" in C.forecast_plan(200, 1, 1, "1", {**T.WORKFLOW, "review_seconds": 120})["blockers"]
+    assert "OPERATIONS_ABOVE_CEILING" in C.forecast_plan(200, 1, 10, "1", T.WORKFLOW)["blockers"]
+    refuses("PLAN_INPUT_INVALID", C.forecast_plan, 200, 2, 1, "1", T.WORKFLOW)
+    argv = ["plan", "--events", "200", "--usable", "1", "--attempted", "1", "--seconds-per-request", "1"]
+    assert R.main([*argv, "--prepare-seconds", "15", "--review-seconds", "90", "--record-seconds", "15"]) == 0
+    assert json.loads(capsys.readouterr().out) == plan
