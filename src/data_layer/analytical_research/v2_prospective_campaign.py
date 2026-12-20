@@ -1498,12 +1498,14 @@ DIAGNOSTIC_ADVERSE = ("0", "0.01", "0.03", "0.05")  # a stated scenario per shar
 
 
 def _fee_span(used: list) -> dict:
-    """The taker fee of the levels a hypothetical size would use. Each rounded share fee lies within one quantum of its upper end."""
+    """The taker fee of the levels a hypothetical size would use. Each rounded share fee lies within one quantum of its upper end, and
+    a part of a share is rounded once more, so both ends of every level are rounded outward."""
     if any(x["fee_upper"] is None for x, _ in used):
         return {"state": "UNKNOWN", "lower": None, "upper": None}
+    step = Decimal(FEE_QUANTUM)
     exact = all(x["fee"] is not None and q == q.to_integral_value() for x, q in used)
-    high = sum((Decimal(x["fee_upper"]) * q for x, q in used), Decimal(0))
-    low = high if exact else sum((max(Decimal(0), Decimal(x["fee_upper"]) - Decimal(FEE_QUANTUM)) * q for x, q in used), Decimal(0))
+    high = sum(((Decimal(x["fee_upper"]) * q).quantize(step, ROUND_CEILING) for x, q in used), Decimal(0))
+    low = high if exact else sum(((max(Decimal(0), Decimal(x["fee_upper"]) - step) * q).quantize(step, ROUND_FLOOR) for x, q in used), Decimal(0))
     return {"state": "EXACT" if exact else "BOUNDED", "lower": plain(low), "upper": plain(high)}
 
 

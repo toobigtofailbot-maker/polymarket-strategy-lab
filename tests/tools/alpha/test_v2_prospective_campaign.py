@@ -1835,6 +1835,9 @@ def test_v2_development_decision_diagnostics(tmp_path, monkeypatch, capsys):
     assert (thin["covers_size"], thin["visible_ask_shares"], thin["modelled_margin_per_share"]) == (False, "4", None)
     split = C.decision_diagnostics(native, T.row(1, 0, books=[T.book("0.48", T.level("0.5", "4"), T.level("0.6", "50")), T.book()]), "0.9")["sides"][0]
     assert split["principal"] == "5.6" and split["fee"]["state"] == "EXACT" and split["fee"]["upper"] == "0.122"
+    # Parts of a share are rounded per level: 9.9999 at 0.0125 is 0.12499875 and may be charged as 0.125, so both ends go outward.
+    part = C.decision_diagnostics(native, T.row(1, 0, books=[T.book("0.48", T.level("0.5", "9.9999"), T.level("0.6", "50")), T.book()]), "0.9")["sides"][0]
+    assert part["fee"] == {"state": "BOUNDED", "lower": "0.12489", "upper": "0.12501"}
     assert C.decision_diagnostics(native, T.row(1, 0, seconds_delay=None), "0.9")["delay"] == {"state": "UNKNOWN", "seconds": None, "cost": "UNKNOWN"}
 
     # A stale book and a price that is journaled too late are spent attempts of their own.
