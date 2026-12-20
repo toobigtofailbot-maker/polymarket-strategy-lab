@@ -1,0 +1,253 @@
+# V2 prospective campaign contract (S10-CAP-V2-PROSPECTIVE-CAMPAIGN-01)
+
+One finite research campaign over public Polymarket V2 binary markets: bounded capture, finalized payouts, and a
+measurement by the unchanged native prospective study rules. It is default-off and read-only.
+
+- Pure rules: `src/data_layer/analytical_research/v2_prospective_campaign.py`.
+- Command: `tools/alpha/run_v2_prospective_campaign.py`.
+
+It does not trade, sign, use an account, start a service, create an owner record, or accept a study. No real request has
+been made with it. All evidence in this repository is controlled fixture evidence.
+
+## 1. Source contract
+
+`SOURCE_CONTRACT` in the pure module holds these facts, and every plan and protocol must name its digest
+(`source_contract_sha256`). Reviewed on 2026-12-19 from public documentation only.
+
+| Fact | Value |
+|---|---|
+| Upstream | `Polymarket/polymarket-v2-external` at `741f8bbe88c3f29a1c55d1248a3dd411f622f111`, licence BUSL-1.1. Used for facts; no code copied. |
+| Chain | Polygon PoS, chain id 137, `finalized` block tag |
+| PositionManager | proxy `0x006f54f7f9a22e0000cc2ab60031000000ae9fef`, implementation `0xcc5de1e9d14a7ab75e872e23fc9d605518bac2d0` |
+| BinaryModule (module id 1) | proxy `0x1000008dd9001b968442c1000017eae6e0da00ba`, implementation `0xf6428c0b5fa9361c0708cddb95468cf54c56e9a2` |
+| Views | `hasResult(bytes31)`, `getResult(bytes31)`, `moduleById(uint256)`, `moduleId()`, `POSITION_MANAGER()`, `RESOLUTION_CHAIN()` |
+| Event | `ConditionResolved(bytes31,uint256[])` |
+| Result | two weights, outcome index 0 first, sum 1,000,000 |
+| Condition id | `module(8) base hash(128) arity(16) reserved(64) resolution chain(16) condition index(16) outcome index(8)`. Only a plain binary id is accepted: module 1 and zero in every field after the base hash. Position ids are that value with outcome index 0 and 1. |
+| Read sources | Gamma `/markets`, CLOB `/book`, the public market channel, one public Polygon RPC host. Exact hosts are in `SOURCES`. |
+| Fees | The dated review covers 2026-12-19 to 2026-12-26 UTC. Nothing extends it. A midpoint rounding is a bound, not an exact fee. |
+
+The four states below are separate, and one never implies another:
+
+| State | Value now |
+|---|---|
+| Software | verified by fixtures only |
+| Source contract | verified against the published source. The deployed bytecode is checked again, at the evidence block, in every settlement. |
+| Access and retention | unresolved. The owner must record a private determination for each source and the exact purpose. |
+| Runtime evidence | absent |
+
+**Rights.** The published terms restrict automated access and redistribution. Public documentation is not permission. A
+plan without a current, unambiguous owner determination for a source is refused (`RIGHTS_UNRESOLVED`), and no request is
+made. Raw data is never shared. Lawful alternatives are limited:
+
+| Alternative | It covers | It does not cover |
+|---|---|---|
+| Independently permitted public-chain data providers | trades, positions, results | venue order books, forecasts |
+| Separately licensed research datasets | the history and fields that their licence names | prospective V2 order books, forecasts |
+
+## 2. Owner records
+
+There is one plan for the campaign and one approval per scope. Chunks inside a valid grant need no new approval. The
+software never writes a plan or an approval.
+
+| Scope | Allows | Per operation (hard ceiling) |
+|---|---|---|
+| `DISCOVERY` | Gamma pages | 20 requests, 40 MiB, 240 s |
+| `CAPTURE` | decision books | 64 requests, 64 MiB, 240 s |
+| `CHANNEL` | one market-channel connection | 1 connection, 32 MiB, 900 s, 100,000 frames |
+| `SETTLEMENT` | finalized payout reads | 320 requests, 32 MiB, 600 s |
+| `STUDY` | freezing one exact protocol and running its journal | no network |
+
+Every request is also limited to 15 s and 2 MiB. Discovery and capture of one chunk share 240 s, and their byte limits add
+up to at most 64 MiB. A plan can only be tighter.
+
+**Plan** (`s10-v2-campaign-plan-v1`): `schema_id campaign_id release evidence_origin source_contract_sha256 purpose rights
+egress limits budgets starts_at ends_at`.
+
+- `rights`: one row per source, sorted: `source purpose basis_sha256 automated_access private_retention redistribution
+  reviewed_at valid_until`. `basis_sha256` is the digest of the private determination. Never put its text in the plan.
+- `egress`: `control` (the name of the outer network control) and the exact sorted `hosts`.
+- `limits`: `max_pages max_markets min_lead_seconds` (at most 20, at most 32, 300 to 7,000).
+- `budgets`: per scope `operations requests bytes seconds per_operation{requests bytes seconds}`.
+
+**Approval** (`s10-v2-campaign-approval-v1`): `schema_id record_id approver scope plan_sha256 subject_sha256 release sources
+rights_sha256 budget state_root purpose valid_from valid_until cost_ceiling_usd`. The cost ceiling is 0. `subject_sha256` is
+null, except for `STUDY`, where it is the digest of the exact protocol. Records of Stage A2, A3 and A4 have other schemas
+and are refused.
+
+## 3. Commands
+
+Run on Linux, from a clean checkout of the named release, with an absolute private root (mode 0700) outside the
+repository. `ROOT` is that folder.
+
+```text
+python -B tools/alpha/run_v2_prospective_campaign.py admit   --root ROOT --plan plan.json --approval approval-DISCOVERY.json
+python -B tools/alpha/run_v2_prospective_campaign.py chunk   --root ROOT --allow-network
+python -B tools/alpha/run_v2_prospective_campaign.py channel --root ROOT --chunk 1 --allow-network
+python -B tools/alpha/run_v2_prospective_campaign.py settle  --root ROOT --development --allow-network
+python -B tools/alpha/run_v2_prospective_campaign.py settle  --root ROOT --allow-network
+python -B tools/alpha/run_v2_prospective_campaign.py study   --root ROOT --step freeze --input protocol.json
+python -B tools/alpha/run_v2_prospective_campaign.py develop --root ROOT --input forecasts.json --out development.json
+python -B tools/alpha/run_v2_prospective_campaign.py verify  --root ROOT
+python -B tools/alpha/run_v2_prospective_campaign.py plan    --events 223 --usable 1 --attempted 3 --seconds-per-request 1
+```
+
+`--plan`, `--approval`, `--input` and `--out` are absolute paths outside the repository. Each command prints one JSON line
+without paths, market ids or winners, and exits 0 (done) or 1 (refused). Create `ROOT/KILL` to stop before the next request.
+
+**State root.** `plan.json`, `approvals/SCOPE.json`, `admissions/SCOPE.json`, `markers/NNNNN.json`,
+`chunks/NNNN/`, `channels/NNNN/`, `settlements/NNNN/`, `journal/NNNNN.json`, `LOCK`. Every file is created once.
+
+**Order of checks for a network command.** A refusal at any step before the marker consumes nothing.
+
+1. `--allow-network`, a private root, the exclusive lock.
+2. The whole retained state is read again and checked.
+3. The evidence origin fits the transport, and the checkout is the exact release.
+4. Each scope is admitted, and plan, approval, rights and fee dates are open.
+5. `KILL`, then the operation's own conditions.
+6. The finite budget, reserved at the full per-operation ceiling.
+7. The numbered marker is written and made durable. **From here the operation is consumed.**
+8. Before every request: `KILL`, expiry, deadline, request budget, byte budget. A request record is durable before the
+   request, and a receipt after it.
+
+There is no retry and no reconnect. A lost process leaves an uncertain operation: it stays counted, and `verify` reports
+it. In a process with the real transports, an audit hook also refuses any name lookup outside the plan's hosts and any
+port other than 443. This hook does not replace the outer network control.
+
+## 4. Capture
+
+One chunk reads at most 20 Gamma pages for the next two hours, freezes the selection, and then reads both books of at most
+32 markets.
+
+- **Selection.** Order: cutoff, then numeric market id. One market per event group. An event group that any earlier
+  chunk selected, or that the protocol lists as development, is never selected again. The selection is written before the
+  first price is requested. No market replaces a refused one.
+- **Counts.** Every row has exactly one state: selected, or `INELIGIBLE`, `ID_LAYOUT_UNSUPPORTED`,
+  `EVENT_IDENTITY_AMBIGUOUS`, `RULE_TEXT_MISSING`, `LEAD_TOO_SHORT`, `EVENT_GROUP_USED`, `EVENT_GROUP_REPEATED`,
+  `NOT_REACHED`. `pagination_complete` is false when the page limit was reached. Completeness of the venue's universe stays
+  `UNPROVEN`.
+- **Decision instant.** The arrival of the second book of that market. Both books must be at most 30 s old then.
+- **Refusals.** A well-formed book that is only too old, empty or one-sided refuses its market only. A transport,
+  identity, schema, future-time or crossed-book defect stops the chunk. Earlier valid pairs stay valid; the rest are
+  `NOT_OBSERVED`.
+
+**Market channel.** One connection for the positions of one recorded chunk. Per position the result is `NO_SNAPSHOT`,
+`SNAPSHOT_ONLY`, `OBSERVED_CONTINUOUS`, `UNNUMBERED` or `GAP`. `OBSERVED_CONTINUOUS` means: a numbered snapshot, then every
+change one higher in the same epoch, as received. It does not prove that the source published everything. Therefore
+`source_losslessness` is always `UNPROVEN`, and the native continuity gate is always `BLOCKED`.
+
+## 5. Finalized payout
+
+One session handles at most 32 markets after their cutoff. Markets that were asked about least often come first.
+
+1. Chain id is 137. Take one finalized block and use it for every view.
+2. The implementation slot of both proxies holds the pinned address. The PositionManager routes module 1 to the pinned
+   BinaryModule, and that module names its own id, its manager and resolution chain 0.
+3. `hasResult`, then `getResult`: canonical encoding, two weights, sum 1,000,000.
+4. The resolution event is searched backwards in windows of 2,000 blocks until the commitment time.
+5. Exactly one event with the same weights; a successful receipt with the same log; the block hash is canonical; the block
+   time is after the commitment.
+6. The finalized block is read again and must be unchanged.
+
+| Verdict | Meaning |
+|---|---|
+| `FINAL_FULL` | One outcome has the full denominator. This is the only label for scoring. |
+| `FINAL_NONBINARY` | A split. It stays in every denominator and is not scored. |
+| `UNRESOLVED` | No result at the finalized block |
+| `UNSUPPORTED` | Any proof is missing or conflicts. The reason is stated. |
+
+A wrong chain, an unknown contract revision, wrong routing, a removed log or a changed finalized block makes the whole
+session `UNSUPPORTED`. A venue `market_resolved` message can only contradict: a conflict removes the label. It is never a
+label by itself.
+
+## 6. Study
+
+**Protocol** (`s10-v2-campaign-protocol-v1`): `schema_id source_contract_sha256 orientation selection limits refusals native`.
+`native` is the native prospective protocol without `discovery_policy`, because the universe is observed and not declared;
+the selection rule is frozen instead. The native validator checks everything else: split, embargo, sample power, size,
+cadence and stops. The Hunter rule is refused.
+
+**Orientation.** Outcome index 0 is the event. It takes the native `yes` slot. Index 1 is its exact complement in the
+result contract. Display labels keep their own text. A swapped order, an ambiguous label or a foreign position stops the
+chunk or journal.
+
+| Journal step | Rule |
+|---|---|
+| `freeze` | Before the window opens, and only the protocol that the STUDY approval names |
+| `witness` | An acceptance record from outside: of the freeze before the window opens, or of the closed holdout |
+| `enrol` | The next chunk, in order, each once. Within the native cadence (at most 300 s) after each decision instant. A stopped or uncertain chunk is a counted failure; five end the campaign. |
+| `forecast` | One per event, within the same 300 s, from the frozen method. It commits the forecast, the market's own index-0 midpoint and the derived decision. |
+| `close` | Target reached, failure limit reached or window over |
+| `release` | Only at the one evaluation time: window end, plus longest horizon, plus grace |
+| `result` | The native evaluation over every enrolled event, once |
+
+For real evidence, a holdout chunk also needs the freeze witness first. Holdout payouts can only be read after `close`.
+
+**Decision and cost.** The native rule decides. The size is hypothetical and is swept through the observed asks up to the
+limit. An exact fee needs a per-share fee that is a multiple of 0.00001 and whole shares per level; then every split into
+whole shares costs the same. Otherwise the trade is refused as `FEE_NOT_EXACT` before any outcome is known. An order delay
+that is unknown or above zero is refused too. Refused, missing, unfilled and unresolved events stay in every denominator.
+No number here is an order or a fill.
+
+**Evidence class.**
+
+| Class | When |
+|---|---|
+| `TECHNICAL_FIXTURE_MEASUREMENT` | Controlled fixtures. They can never be promoted. |
+| `RECORDED_ORIGIN_UNPROVEN` | Real capture without all three outside acceptances (freeze, closed holdout, each forecast) |
+| `INDEPENDENTLY_ACCEPTED_AS_RECORDED` | All three exist. This is still not an accepted study. |
+
+**Gates.** The native thresholds are unchanged: at least 200 scored independent groups, or the larger power-derived number;
+enrolment fixed before the window at 1/0.90 of that; 90 percent scored; Brier no worse than the market on the same events;
+90 percent depth; all costs and exact fees known; and a one-sided 95 percent lower bound of at least 0.01 net USDC per
+intended share at adverse 0.01 and 0.03. Two gates are never met by this software: `NATIVE_CONTINUITY` and
+`CANONICAL_STUDY_ACCEPTANCE`.
+
+`verify` rebuilds every operation and journal step from the original bytes. It proves consistency. It does not prove who
+served the bytes or what the time was.
+
+## 7. Operation plan after merge
+
+Nothing here is started or authorized. Each stage is one finite grant with its own private root.
+
+**Before Stage A5:** the owner confirms access and retention for each source and purpose, names the outer egress control,
+and names the merged release.
+
+**Stage A5, development only, before 2026-12-26 00:00 UTC.** Four approvals: DISCOVERY, CAPTURE, CHANNEL, SETTLEMENT.
+
+| Scope | Operations | Requests | Bytes | Seconds |
+|---|---|---|---|---|
+| DISCOVERY | 2 | 40 (20 each) | 48 MiB (24 each) | 480 (240 each) |
+| CAPTURE | 2 | 128 (64 each) | 80 MiB (40 each) | 480 (240 each) |
+| CHANNEL | 2 | 2 (1 each) | 16 MiB (8 each) | 600 (300 each) |
+| SETTLEMENT | 4 | 1,280 (320 each) | 128 MiB (32 each) | 2,400 (600 each) |
+
+Run chunk 1, channel 1, `verify`. Go on to chunk 2 only if the first chunk has no stop reason, at least 8 of 32 markets are
+usable and the mean request time is at most 2 s. After the cutoffs run `settle --development`, and use the measured yield
+in `plan`. At most 64 events can come from this stage. They are development evidence.
+
+**Stage A6, the holdout.** Five approvals, one each. It cannot start under the present fee review: the native embargo is at
+least 7 days, and the fee review lasts 7 days. It needs a new dated fee review in a reviewed change, development and
+selection rows separated by the embargo, an accepted forecast method, and the freeze witness. The budget comes from `plan`.
+For 223 events at the single A4 yield of 1 in 3 (a guess from three markets, not a measurement):
+
+| Scope | Operations | Requests | Bytes | Seconds |
+|---|---|---|---|---|
+| DISCOVERY | 23 | 460 | 552 MiB | 5,520 |
+| CAPTURE | 23 | 1,472 | 920 MiB | 5,520 |
+| CHANNEL | 2 | 2 | 16 MiB | 600 |
+| SETTLEMENT | 16 | 5,120 | 512 MiB | 9,600 |
+| STUDY | 1 | 0 | 0 | 0 |
+
+**Throughput.** 84 requests fit 240 s only below 2.85 s each. Archived mean request times were 1.23 s (A2), 3.29 s (A3) and
+0.38 s (A4), so a slow day such as A3 ends a full chunk early. Forecasts for the first market of a chunk are due 300 s after
+its own second book, and the chunk itself uses part of that time.
+
+## 8. Known limits
+
+- Every public-chain call, the market channel and the two public HTTP sources are untested against real servers here.
+- Exact fees exclude every price whose fee needs rounding. This lowers the number of trades; it is frozen before outcomes.
+- A settlement of 32 markets can look back about 90 windows of 2,000 blocks, roughly four days at two seconds per block.
+  Older results stay `UNSUPPORTED` with `RESOLUTION_EVENT_SEARCH_BUDGET`.
+- No accepted forecast producer, native V2 continuity contract or study acceptance exists. No qualification is possible yet.
+- Neg-risk, combinatorial and other modules are not supported.
