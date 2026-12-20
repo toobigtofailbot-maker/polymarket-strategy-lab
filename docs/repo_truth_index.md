@@ -2592,3 +2592,15 @@ Exact twelve-path RUNTIME/Risk 3 research-only software package on PR #303 merge
 `tests/tools/alpha/test_v2_forecast_bridge.py`. Frozen pair: `docs/wp_specs/S10-CAP-V2-PREDECISION-01/`. Stable evidence:
 `docs/status_entries/S10-CAP-V2-PREDECISION-01.md`. Every operation, provider call, qualification, paper and live step
 remains separately gated. LIVE DISABLED.
+
+## S10-CAP-V2-DEVELOPMENT-01
+
+Exact twelve-path RUNTIME/Risk 3 research-only software package on PR #304 merge
+`d4a32ebbdb6e74eee1f270d6bec9a737d3a9240a`. It adds the development version of the campaign plan, protocol and journal to
+`src/data_layer/analytical_research/v2_prospective_campaign.py` and
+`tools/alpha/run_v2_prospective_campaign.py` (census, supply, one finite rehearsal, diagnostics, power), and lets
+`tools/alpha/run_v2_forecast_bridge.py` serve it. Contract: `docs/v2_prospective_campaign_contract.md` section 11. Focused tests:
+`tests/data_layer/test_v2_prospective_campaign.py`, `tests/tools/alpha/test_v2_prospective_campaign.py` and
+`tests/tools/alpha/test_v2_forecast_bridge.py`. Frozen pair: `docs/wp_specs/S10-CAP-V2-DEVELOPMENT-01/`. Stable evidence:
+`docs/status_entries/S10-CAP-V2-DEVELOPMENT-01.md`. A rehearsal never qualifies for a holdout. Every operation, provider call,
+qualification, paper and live step remains separately gated. LIVE DISABLED.

@@ -9,10 +9,12 @@ import copy
 import io
 from dataclasses import replace
 from datetime import timedelta
+from decimal import Decimal as D
 import json
 import os
 import socket
 import sys
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -243,7 +245,7 @@ class World:
         return {"schema_id": C.APPROVAL_SCHEMA, "record_id": f"fixture-{scope.lower()}", "approver": "fixture owner", "scope": scope,
                 "plan_sha256": N.digest(plan_raw), "subject_sha256": PS.digest(self.protocol) if scope == "STUDY" else None, "release": plan["release"],
                 "sources": C.SCOPE_SOURCES[scope], "rights_sha256": PS.digest(C.rights_of(plan, scope)), "budget": plan["budgets"][scope],
-                "state_root": str(self.root), "purpose": C.PURPOSE, "valid_from": "2026-12-19T00:00:00Z", "valid_until": "2027-01-10T00:00:00Z",
+                "state_root": str(self.root), "purpose": plan["purpose"], "valid_from": "2026-12-19T00:00:00Z", "valid_until": "2027-01-10T00:00:00Z",
                 "cost_ceiling_usd": 0, **changes}
 
     def admit(self, *scopes: str, typed: str | None = None, plan: dict | None = None, ports=None, **changes) -> dict:
@@ -1595,3 +1597,274 @@ def test_v2_predecision_continuity_and_admission(tmp_path, monkeypatch, capsys):
     old.admit("DISCOVERY", "CAPTURE")
     refuses("THIRD_VERSION_ONLY", R.review, old.root, old.dir / "packet.json")
     refuses("OPERATION_INVALID", old.reserve)
+
+
+# ------------------------------------------------------------------ development version: census, then one finite rehearsal
+
+
+DEVELOPMENT_BUDGETS = {s: {"operations": n, **{k: n * v for k, v in each.items()}, "per_operation": each} for s, n, each in (
+    ("DISCOVERY", 30, {"requests": 20, "bytes": 24 * C.MIB, "seconds": 240}), ("CAPTURE", 6, {"requests": 8, "bytes": 16 * C.MIB, "seconds": 240}),
+    ("CHANNEL", 1, {"requests": 1, "bytes": 8 * C.MIB, "seconds": 300}), ("SETTLEMENT", 3, C.CEILINGS["SETTLEMENT"]), ("STUDY", 1, C.CEILINGS["STUDY"]))}
+
+
+def development(tmp_path, monkeypatch, *, cohort: str = "UP_TO_2H", sets: tuple = (1, 2), budgets: dict | None = None, **plan) -> World:
+    """An empty development root with its own plan and protocol. No holdout document exists anywhere."""
+    world = World(tmp_path, monkeypatch, policy=T.fee_policy(), budgets=budgets or DEVELOPMENT_BUDGETS,
+                  protocol=lambda policy, **native: T.protocol_development(policy, cohort=cohort, sets=sets, **native), **plan)
+    world.plan.update(schema_id=C.PLAN_SCHEMA_DEVELOPMENT, purpose=C.DEVELOPMENT_PURPOSE, cohorts=list(C.COHORTS))
+    return world
+
+
+def listed(world: World, rows: list) -> None:
+    """A venue that answers the real end-date filter and offset, in a stable order."""
+    world.pages = [rows]
+
+    def answer(url: str, _number: int):
+        if "/markets?" not in url:
+            return None
+        asked = {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
+        inside = [m for m in rows if type(m.get("endDate")) is not str or N.timestamp(asked["end_date_min"]) <= N.timestamp(m["endDate"]) <= N.timestamp(asked["end_date_max"])]
+        return "HTTP_2XX", json.dumps(inside[int(asked["offset"]):][:100]).encode()
+    world.response = answer
+
+
+def begun(world: World) -> World:
+    world.admit(*SCOPES)
+    world.study("start", {"protocol": world.protocol, "review": None})
+    return world
+
+
+def census(world: World, cohort: str) -> dict:
+    return R._attempt(world.root, "CENSUS", world.ports, True, cohort)
+
+
+def test_v2_development_market_supply(tmp_path, monkeypatch, capsys):
+    world = development(tmp_path, monkeypatch, budgets={**DEVELOPMENT_BUDGETS})
+    world.at(0)
+    hour = 3600
+    yes = dict(YES_NO)
+    rows = [market(1, hour, **yes), market(2, hour, event=1, **yes), market(3, hour), market(4, hour, outcomes='["No", "Yes"]'), market(5, 600, **yes),
+            market(6, hour, description="", **yes), market(7, hour, description="r" * 3001, **yes), market(8, hour, events=[], **yes),
+            market(9, hour, negRisk=True, **yes), market(10, hour, version="v1", **yes), market(11, hour, active=False, **yes),
+            market(12, hour, secondsDelay=1, **yes), market(13, hour, secondsDelay="soon", **yes), market(14, hour, feeSchedule=None, **yes),
+            market(15, hour + 1, conditionId="0x02" + T.condition(15)[4:], **yes),
+            market(20, 5 * hour, event=1, **yes), market(21, 2 * hour, **yes), market(22, 4 * hour, **yes), market(30, 48 * hour, **yes),
+             market(23, 10 * hour, **yes), market(23, 14 * hour, **yes), market(24, 20 * hour, feeSchedule={"rate": 0.05, "exponent": 1, "takerOnly": True, "rebateRate": 0}, **yes)]
+    rows += [dict(rows[0])]  # the source repeats one row
+    listed(world, rows)
+    refuses("DEVELOPMENT_PLAN_ONLY", census, _second_root(tmp_path, monkeypatch), "UP_TO_2H")
+    world.admit("DISCOVERY")  # a census needs no price scope, no study and no protocol
+    refuses("COHORT_INVALID", census, world, "ANY")
+    refuses("COHORT_INVALID", census, world, None)
+    assert R.supply(world.root)["supply"] is None
+
+    made = census(world, "UP_TO_2H")
+    assert (made["status"], made["role"], made["stop_reason"], made["counts"]["SLICES_COMPLETE"]) == ("CENSUS_RECORDED", "DEVELOPMENT", None, 1)
+    refuses("CENSUS_COMPLETE", census, world, "UP_TO_2H")
+    made = census(world, "OVER_2H_TO_24H")
+    assert made["counts"]["PAGES"] == 11 and books_of(world) == 0
+    found = R.supply(world.root)["supply"]
+    short, longer = found["cohorts"]["UP_TO_2H"], found["cohorts"]["OVER_2H_TO_24H"]
+    # Each row is counted once, with one reason, and the counts add up.
+    assert short["excluded"] == {C.P2_INELIGIBLE: 2, "LEAD_TOO_SHORT": 1, "RULE_TEXT_MISSING": 1, C.P2_RULE_REASON: 1, "EVENT_IDENTITY_AMBIGUOUS": 1,
+                                 "NEG_RISK_UNSUPPORTED": 1, "IDENTITY_UNKNOWN": 1, "STATUS_NOT_ACTIVE": 1, "ID_LAYOUT_UNSUPPORTED": 1}
+    assert (short["raw_rows"], short["unique_rows"], short["repeated_rows"], short["changed_between_reads"]) == (17, 16, 1, 0)
+    assert sum(short["excluded"].values()) + short["eligible_markets"] == short["unique_rows"]
+    assert (short["eligible_markets"], short["eligible_groups"]) == (6, 5)  # two markets of one event are one independent group
+    assert short["delay"] == {"NONE": 4, "POSITIVE": 1, "UNKNOWN": 1} and sum(short["fee"].values()) == 6 and short["fee"]["UNKNOWN"] == 1
+    assert short["groups_without_delay_and_with_an_exact_cent"] == 2 and short["pagination_complete"]
+    # The row exactly on the bound is listed by both filters. It belongs to the first cohort only.
+    # One id with two different rows in two filters is a conflict, as it is inside one filter; a numeric fee rate keeps its value.
+    assert longer["excluded"] == {"OUTSIDE_COHORT": 1, "PAGE_CONFLICT": 1} and (longer["eligible_markets"], longer["eligible_groups"]) == (3, 3)
+    assert longer["fee"] == {"EXACT_AT_SOME_CENTS": 3} and longer["pagination_complete"]
+    assert (found["rows_in_several_cohorts"], found["groups_in_several_cohorts"], found["distinct_eligible_groups"]) == (1, 1, 7)
+    assert found["not_read"] == ["OVER_24H_TO_7D"] and found["claim"] == "DEVELOPMENT_COUNTS_NOT_REPRESENTATIVE"
+    assert found["external_universe_completeness"] == "UNPROVEN" and not any(x in json.dumps(found) for x in ("event:", "0x01", "midpoint"))
+
+    # Seven days are 72 filters. One operation reads at most its page limit, the next one goes on where it stopped, and the plan ends it.
+    parts = [census(world, "OVER_24H_TO_7D") for _ in range(4)]
+    assert [p["counts"]["PAGES"] for p in parts] == [20, 20, 20, 12]
+    refuses("CENSUS_COMPLETE", census, world, "OVER_24H_TO_7D")
+    week = R.supply(world.root)["supply"]["cohorts"]["OVER_24H_TO_7D"]
+    assert week["slices"] == {"total": 72, "read": 72, "complete": 72} and week["eligible_groups"] == 1
+    checked = world.verify()
+    assert checked["supply"] == R.supply(world.root)["supply"] and checked["qualifies_for_holdout"] is False and checked["report"] is None
+    assert R.main(["supply", "--root", str(world.root)]) == 0 and str(world.dir) not in capsys.readouterr().out
+    for name, change in (("manifest.json", lambda v: v["core"].update(next_slice=None)), ("manifest.json", lambda v: v["core"]["counts"].update(ROWS=0)),
+                         ("started.json", lambda v: v["facts"].update(first_slice=5)), ("started.json", lambda v: v["facts"].update(cohort="UP_TO_2H")),
+                         ("started.json", lambda v: v["facts"].update(anchor_ns=v["facts"]["anchor_ns"] + NS))):
+        path = world.root / "census/0003" / name
+        kept = path.read_bytes()
+        value = json.loads(kept)
+        change(value)
+        path.write_bytes(N.canonical(value) + b"\n")
+        with pytest.raises((PS.StudyStop, ValueError)):
+            R.verify(world.root)
+        path.write_bytes(kept)
+
+    # A cut-off page list is partial and says so; a failed page is not asked again; a census that takes too long ends.
+    crowded = development(tmp_path, monkeypatch)
+    crowded.plan["limits"] = crowded.protocol["limits"] = {**crowded.plan["limits"], "max_pages": 3}
+    listed(crowded.at(0), [market(i, hour, **yes) for i in range(1, 401)])
+    crowded.admit("DISCOVERY")
+    assert census(crowded, "UP_TO_2H")["counts"] == {"PAGES": 3, "ROWS": 300, "SLICES_COMPLETE": 0}
+    refuses("CENSUS_COMPLETE", census, crowded, "UP_TO_2H")
+    partial = R.supply(crowded.root)["supply"]["cohorts"]["UP_TO_2H"]
+    assert (partial["pagination_complete"], partial["slices"], partial["eligible_groups"]) == (False, {"total": 1, "read": 1, "complete": 0}, 300)
+    crowded.response = lambda url, n: ("HTTP_5XX", None)
+    assert census(crowded, "OVER_2H_TO_24H")["stop_reason"] == "RESPONSE_UNAVAILABLE_OR_INVALID"
+    assert crowded.manifest("census", 2)["core"]["next_slice"] == 1
+    crowded.tick(C.CENSUS_SECONDS)
+    refuses("CENSUS_OVER", census, crowded, "OVER_2H_TO_24H")
+    crowded.verify()
+
+    # A rehearsal names one cohort before capture. It takes the earliest usable cutoffs, then market id, and replaces nothing.
+    rehearsal = begun(development(tmp_path, monkeypatch, cohort="OVER_2H_TO_24H")).at(0)
+    listed(rehearsal, [market(41, 9 * hour, **yes), market(40, 9 * hour, **yes), market(42, 3 * hour), market(43, hour, **yes), market(44, 30 * hour, **yes),
+                       market(45, 5 * hour, event=40, **yes), market(46, 6 * hour, secondsDelay=3, **yes)])
+    rehearsal.reserve()
+    core = rehearsal.manifest("reservations")["core"]
+    assert [e["market"]["market_id"] for e in core["events"]] == ["45"] and core["selection"]["cohort"] == "OVER_2H_TO_24H"
+    assert core["selection"]["unselected"][C.P2_INELIGIBLE] == 1 and core["selection"]["unselected"]["EVENT_GROUP_REPEATED"] == 1
+    assert core["selection"]["pagination_complete"] and len(core["selection"]["slices"]) == 11 and books_of(rehearsal) == 0
+    # A delay is no reason to pick another market: it stays in the fixed order and is judged later.
+    assert core["selection"]["unselected"]["NOT_REACHED"] == 2
+    narrow = development(tmp_path, monkeypatch, cohort="OVER_24H_TO_7D")
+    narrow.plan["cohorts"] = ["UP_TO_2H"]
+    narrow.admit(*SCOPES)
+    refuses("PROTOCOL_NOT_OF_THIS_PLAN", narrow.study, "start", {"protocol": narrow.protocol, "review": None})
+    for cohorts in ([], ["UP_TO_2H", "UP_TO_2H"], ["OVER_2H_TO_24H", "UP_TO_2H"], ["ANY"], "UP_TO_2H"):
+        refuses("COHORT_INVALID", C.validate_plan, {**world.plan, "cohorts": cohorts})
+    wide = copy.deepcopy(world.plan)
+    wide["budgets"]["DISCOVERY"].update(operations=41)
+    refuses("BUDGET_ABOVE_CEILING", C.validate_plan, wide)
+
+
+def _second_root(tmp_path, monkeypatch) -> World:
+    old = third(tmp_path, monkeypatch)
+    old.admit("DISCOVERY", "CAPTURE")
+    return old
+
+
+def test_v2_development_decision_diagnostics(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(B, "verified", stand_in_verifier)
+    world = development(tmp_path, monkeypatch)
+    venue(world, 1)
+    world.admit(*SCOPES)
+    for call in (world.reserve, world.decide):
+        refuses("REHEARSAL_NOT_STARTED", call)
+    assert world.urls == [] and R.next_step(world.root, world.ports)["step"] == "REVIEW_AND_START"
+    world.study("start", {"protocol": world.protocol, "review": None})
+    refuses("WINDOW_CLOSED", world.reserve)
+
+    # One market first. Its delay is published as one second, so the native rule refuses and no diagnostic puts a price on that second.
+    world.at(600)
+    venue(world, 1, 2, secondsDelay=1)
+    assert world.reserve()["counts"] == {"RESERVED": 1}
+    assert R.next_step(world.root, world.ports)["step"] == "JOURNAL_RESERVATION"
+    world.study("reserve")
+    refuses("FORECASTS_NOT_COMMITTED", world.decide)
+    commit(world, "event:1")
+    world.tick(1)
+    assert R.next_step(world.root, world.ports)["step"] == "DECIDE"
+    books = books_of(world)
+    assert world.decide()["counts"] == {"USABLE": 1} and books_of(world) == books + 2
+    refuses("DECISION_NOT_DISPOSED", world.decide)
+    world.study("decide")
+    refuses("NOTHING_TO_DECIDE", world.decide)  # one price per market
+    one = R.verify(world.root)["report"]["decisions"][0]
+    assert (one["forecast"], one["decision"], one["reason"]) == ("COMMITTED", "REFUSED", "DELAY_NOT_MODELED")
+    assert one["diagnostics"]["delay"] == {"state": "POSITIVE", "seconds": 1, "cost": "UNKNOWN"}
+    assert one["diagnostics"]["margin_basis"] == "OBSERVED_BOOK_WITHOUT_THE_UNKNOWN_COST_OF_THE_DELAY"
+    assert one["diagnostics"]["claim"] == "DIAGNOSTIC_ONLY_NOT_AN_EXECUTION" and not {"filled", "payout", "pnl"} & set(one["diagnostics"])
+
+    # Then two: one without a forecast, one whose rule changes after it. Both stay counted, and nothing takes their place.
+    world.at(2000)
+    venue(world, 5, 6, 7)
+    assert world.reserve()["counts"] == {"RESERVED": 2}
+    world.study("reserve")
+    commit(world, "event:6")
+    world.study("missing")
+    world.tick(1)
+    world.pages = [[{**m, "description": m["description"] + " Amended."} if str(m["id"]) == "6" else m for m in world.pages[0]]]
+    for state in ("USABLE", "TERMS_CHANGED"):
+        assert world.decide()["counts"] == {state: 1}
+        world.study("decide")
+        world.tick(1)
+    refuses("REHEARSAL_SETS_USED", world.reserve)
+    refuses("REHEARSAL_NOT_FINISHED", world.settle, True)
+    assert R.next_step(world.root, world.ports)["step"] == "FINISH"
+    world.study("finish")
+    assert R.next_step(world.root, world.ports)["step"] == "VERIFY"
+    refuses("REHEARSAL_FINISHED", world.reserve)
+    found = world.verify()
+    report = found["report"]
+    assert report["sequence"] == {"reserved": 3, "committed_before_price": 2, "stated_missing": 1, "priced": 2, "undecided": 0,
+                                  "without_measurement": {"FORECAST_MISSING": 1, "TERMS_CHANGED": 1}}
+    assert [d["diagnostics"] is None for d in report["decisions"]] == [False, False, True]
+    assert report["decisions"][1]["diagnostics"]["sides"][0]["modelled_margin_per_share"] is None  # no forecast, no margin
+    assert report["cost"] == {"native_receipt": "UNKNOWN", "native_cost_gate": "UNKNOWN", "rule": C.COST_RULE} and R.cost(world.root, None)["state"] == "UNKNOWN"
+    assert report["delay_evidence"]["status"] == "REQUIRED_NOT_AVAILABLE"
+    assert found["settlements"] == {"NOT_OBSERVED": 3} and found["qualifies_for_holdout"] is False
+
+    # Payouts are read only now, and only as development.
+    world.at(3 * 3600)
+    assert R.next_step(world.root, world.ports)["step"] == "SETTLE"
+    refuses("DEVELOPMENT_NEVER_QUALIFIES", world.settle)
+    world.chain.events = [(T.condition(1), (1_000_000, 0), START + 10_000 * NS, 1)]
+    world.settle(True)
+    assert world.verify()["settlements"] == {"FINAL_FULL": 1, "NOT_OBSERVED": 2}
+    refuses("DEVELOPMENT_NEVER_QUALIFIES", R.develop, world.root, world.file({}), world.dir / "rows.json")
+
+    # Fee states are told apart: exact, bounded by rounding, unknown. A bounded fee never becomes a charge, and the rule still refuses it.
+    native = world.protocol["native"]
+    exact, bounded = T.row(1, 0), T.row(1, 0, books=[T.book("0.48", T.level("0.51")), T.book("0.48", T.level("0.51"))])
+    unknown = copy.deepcopy(exact)
+    unknown["books"][0]["asks"][0].update(fee=None, fee_upper=None)
+    fees = {name: C.decision_diagnostics(native, row, "0.9")["sides"][0] for name, row in (("EXACT", exact), ("BOUNDED", bounded), ("UNKNOWN", unknown))}
+    assert {k: v["fee"]["state"] for k, v in fees.items()} == {k: k for k in fees}
+    true = D("0.05") * D("0.51") * D("0.49") * 10
+    assert D(fees["BOUNDED"]["fee"]["lower"]) < true < D(fees["BOUNDED"]["fee"]["upper"])
+    assert fees["EXACT"]["fee"] == {"state": "EXACT", "lower": "0.125", "upper": "0.125"} and fees["UNKNOWN"]["modelled_margin_per_share"] is None
+    assert (C.measure(native, bounded, "0.9")["reason"], C.measure(native, unknown, "0.9")["reason"]) == ("FEE_NOT_EXACT",) * 2
+    # 0.9 against ten shares at 0.5 and a fee of 0.0125 each; every stated adverse step costs exactly that much.
+    assert fees["EXACT"]["modelled_margin_per_share"] == {"0": "0.3875", "0.01": "0.3775", "0.03": "0.3575", "0.05": "0.3375"}
+    other = C.decision_diagnostics(native, exact, "0.9")["sides"][1]
+    assert other["modelled_margin_per_share"]["0"] == "-0.4125" and (other["spread"], other["visible_ask_shares"]) == ("0.02", "100")
+    thin = C.decision_diagnostics(native, T.row(1, 0, books=[T.book("0.48", T.level("0.5", "4")), T.book()]), "0.9")["sides"][0]
+    assert (thin["covers_size"], thin["visible_ask_shares"], thin["modelled_margin_per_share"]) == (False, "4", None)
+    split = C.decision_diagnostics(native, T.row(1, 0, books=[T.book("0.48", T.level("0.5", "4"), T.level("0.6", "50")), T.book()]), "0.9")["sides"][0]
+    assert split["principal"] == "5.6" and split["fee"]["state"] == "EXACT" and split["fee"]["upper"] == "0.122"
+    # Parts of a share are rounded per level: 9.9999 at 0.0125 is 0.12499875 and may be charged as 0.125, so both ends go outward.
+    part = C.decision_diagnostics(native, T.row(1, 0, books=[T.book("0.48", T.level("0.5", "9.9999"), T.level("0.6", "50")), T.book()]), "0.9")["sides"][0]
+    assert part["fee"] == {"state": "BOUNDED", "lower": "0.12489", "upper": "0.12501"}
+    assert C.decision_diagnostics(native, T.row(1, 0, seconds_delay=None), "0.9")["delay"] == {"state": "UNKNOWN", "seconds": None, "cost": "UNKNOWN"}
+
+    # A stale book and a price that is journaled too late are spent attempts of their own.
+    late = begun(development(tmp_path, monkeypatch, sets=(1, 2))).at(600)
+    venue(late, 1)
+    late.reserve()
+    late.study("reserve")
+    commit(late, "event:1")
+    late.change = lambda body, n: {**body, "timestamp": str(int(body["timestamp"]) - 31_000)}
+    assert late.decide()["counts"] == {"STALE_AT_RECEIPT": 1}
+    late.study("decide")
+    late.change = lambda body, n: body
+    venue(late, 2, 3)
+    late.reserve()
+    late.study("reserve")
+    commit(late, "event:2", "event:3")
+    late.decide()
+    late.tick(301)
+    late.study("decide")
+    late.at(4300)
+    assert R.next_step(late.root, late.ports)["step"] == "JOURNAL_DECISION"
+    late.study("decide")
+    late.study("finish")
+    assert late.verify()["report"]["sequence"]["without_measurement"] == {"CUTOFF_PASSED": 1, "DECISION_LATE": 1, "STALE_AT_RECEIPT": 1}
+
+    # The native planning command, from one private file and without a root.
+    given = late.file({"workflow": T.WORKFLOW_V3, "seconds_per_request": "1", "groups": {"UP_TO_2H": 3}})
+    capsys.readouterr()
+    assert R.main(["power", "--input", str(given)]) == 0 and json.loads(capsys.readouterr().out)["targets"][0]["supply"]["UP_TO_2H"]["looks"] == 75
+    assert R.main(["power"]) == 1 and json.loads(capsys.readouterr().out)["reason"] == "USAGE"

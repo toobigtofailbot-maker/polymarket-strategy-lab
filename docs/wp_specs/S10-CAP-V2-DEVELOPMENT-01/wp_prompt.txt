@@ -1,0 +1,107 @@
+Package Identity:
+  WP ID: S10-CAP-V2-DEVELOPMENT-01
+  Title: V2 development-first research feasibility — independent rehearsal, broader market supply and realistic economics
+  Repository: toobigtofailbot-maker/polymarket-strategy-lab
+  Base branch: main
+  Suggested branch: codex/s10-cap-v2-development-01
+  Package class: RESEARCH_TOOLING_COMPATIBILITY
+  Package size class: L
+  Evidence mode expected: PUBLIC_VERIFIER_PASS (or native valid alternative)
+  Runtime impact: opt-in finite public read-only research profile; no actual operation
+  Product impact: native finite V2 prospective research capability
+  Network impact: bounded public-read software only; no actual venue requests
+  Credential impact: NONE
+  Dependency impact: NONE
+  Trading impact: zero
+  Governance track expected: RUNTIME
+Recommended Claude/Codex Mode:
+  Model/reasoning: Codex high; Ponytail LITE
+  Reason: development rehearsal and market supply feasibility.
+  Escalate to higher reasoning or STOP if: protected boundary, unverifiable identity or scope conflict.
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 3
+workflow_governance: false
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: true
+workflow_files: false
+dependencies: false
+network: true
+credentials: false
+scheduler: false
+hermes_runtime: false
+strategy: false
+paper: false
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+## Objective and ADOPT LOOP
+PR304 merged; live main d4a32ebbdb6e74eee1f270d6bec9a737d3a9240a, accepted head b58c0c0e252aa525b183e714e266efcf71990fd1, CI 50581344478 11/11. A5 return manifest verified. 23 targeted tests reported pass; 0 real requests, 0 real development or scored events. In three archived snapshots: A2 2000 rows, 618 Yes/No rule-usable, only 5 independent groups at 300s lead and 3 at 1093s; A3 700 rows/0 groups; A4 100 rows/1 group, eligible delay 1s. Partial snapshots not representative. At 3 groups/2h, 223 enrolled needs 75 windows (~150h coverage), not the earlier unconstrained 35 attended-hour scenario. Native development forecast currently requires holdout freeze and development rows already settled over a split/embargo: impossible for a 3-attempt rehearsal. Fee rounding and nonzero delay reduce usable decisions; native SD .50 assumptions give 200/967/3865 scored for target .10/.05/.03. Rights remain unresolved and no real provider cost. Do not send another A5 run.
+KEEP native eligibility identities, grants, risk, power, embargo and old archives. ADOPT native V3 precommit and existing exact verifier. CONNECT development forecast without holdout. ADAPT breadth via deterministic longer development horizons and measured supply, not forced eligibility. DEFER actual market/provider, canonical study, channel protocol changes, protected native modifications, paper/live. REJECT assuming permission, fake forecasts, lowering power, classifying bounded fees/costs as exact. One bundled PR, autonomy for in-scope defects. The longer cohorts are an explicit proposed development design, not accepted holdout criteria.
+
+## Authority / Non-Authority Posture
+Karl's software authorization by submitting this WP covers exact scope implementation/tests/doc research/Git and CI. New finite read-only development profile software only. No actual venue, RPC, provider, account or trading actions. No owner records, independent acceptances, merge, subscription, capital. Reference docs/ai/codex/PROTECTED_PATHS.md: no credentials/secrets, authenticated clients, wallet/account behavior, order placement/cancel, execution gateway, paper engine, scheduler/bot loop, runtime/daemon deployment, dashboard/deployment, dependency/lock changes, external code copying or generated artifacts committed. No actual credential use, modification of native Hermes custody, provider contract or native prospective study. Never widen rights/retention or transfer. A5 unsigned records remain unconsumed; earlier grants consumed. Use only lawfully retained data; ambiguous archive rights require aggregate return figures or fixtures instead. Do not contact venue, create account or acquire dataset in this WP; owner prefers no email. If independent licence already exists, document exact supported scope; no generic repeated rights search, no workaround. No protected change without independently certified exact scope.
+
+## Hard stops and native preflight
+Verify merged PR304 exact accepted head b58c0c0e252aa525b183e714e266efcf71990fd1, actual main d4a32ebbdb6e74eee1f270d6bec9a737d3a9240a, accepted tree and CI. If advanced, verify applicable ancestry and rebind only with evidence. PR268 untouched, Karl merges. Use dedicated new WP worktree. Read AGENTS.md/status/truth, existing campaign contract sections 1–10, native study and P2 bridge/commands. Ponytail LITE first, Spec Kit second if installed, TokenEconomizer and relevant wp-predraft-inspector, wp-minimum-test-plan, wp-one-shot-review, wp-readiness-preflight, prompt-optimizer, pr-evidence-reconcile, verification-before-completion, session-handoff-compact, doc-coauthoring, hermes-alpha-reuse-check, canonical/financial/runtime-boundary review. Record actual skill use or manual equivalent. Exact frozen pair at docs/wp_specs/S10-CAP-V2-DEVELOPMENT-01/. Run python -B tools/wp/wp_readiness_gate.py --wp docs/wp_specs/S10-CAP-V2-DEVELOPMENT-01/wp_prompt.txt --spec docs/wp_specs/S10-CAP-V2-DEVELOPMENT-01/wp_spec.json --format json, require IMPLEMENTATION_READY, exact native diff guard. If protected track or unavoidable extra path, stop impacted work and return one precise amended scope for independent certification; do not self-certify. Do not treat unverified provisional schema as authorization.
+
+## Exact scope and design
+Twelve exact required paths:
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/status_entries/S10-CAP-V2-DEVELOPMENT-01.md
+- docs/v2_prospective_campaign_contract.md
+- docs/wp_specs/S10-CAP-V2-DEVELOPMENT-01/wp_prompt.txt
+- docs/wp_specs/S10-CAP-V2-DEVELOPMENT-01/wp_spec.json
+- src/data_layer/analytical_research/v2_prospective_campaign.py
+- tests/data_layer/test_v2_prospective_campaign.py
+- tests/tools/alpha/test_v2_forecast_bridge.py
+- tests/tools/alpha/test_v2_prospective_campaign.py
+- tools/alpha/run_v2_forecast_bridge.py
+- tools/alpha/run_v2_prospective_campaign.py
+
+Use existing pure campaign contract, CLI and bridge; one new versioned development-only route and finite diagnostic output, no parallel research framework. Reuse native bounded transport controls, receipt/custody, read-only source verification and risk controls. Development state must not become HOLDOUT through a caller-controlled string. A valid real development review is independent of the holdout sequencing witness but still binds exact plan/method/subject and cannot be written by tool. Real source admissions remain external. Distinguish census feasibility from rehearsal; census can use broader predeclared cohorts, and a rehearsal can choose a single cohort prior to capture with strict capacity. Preserve earlier version bytes and output. Do not implement source switching, multiweek holdout aggregation, actual delay/stream changes, non-Yes/No P2 or relaxed settlement in this WP. These require separate evidence/review if justified. If no genuine supply after admission, stop rather than build further.
+
+## Requirements and negative test matrix
+R001 — development_protocol: Introduce a separately versioned finite DEVELOPMENT_ONLY plan/protocol/journal using existing native source admission, budgets, durable markers and verified identities. It can start with no settled development rows or holdout freeze, maximum three event attempts in one rehearsal (one then two), and never freeze/witness/close/release/result as qualifying holdout. Explicit purpose and separate private root, no journal/schema mixing or evidence promotion. Native real operation still requires existing actual rights, grant, egress, fee and independent review records. Bind the independent development review to the exact development plan/protocol and method before any recorded reservation; do not require a holdout protocol to review development. Missing records refuse. Prove old v1-v3 behavior and holdout validator unchanged.
+
+R002 — market_supply: Add finite fixed-cohort development-only candidate census for exact Yes/No binary markets with predeclared cutoff horizons <=2h, >2h to 24h, >24h to 7d; count every row, independent event group, label/rule/identity/lead/delay/fee exclusions, partial pagination and cross-cohort duplicates. Use existing documented Gamma filter/pagination; no outcome/price selection or representative-universe claim. Within selected development cohort freeze deterministic cutoff/id ordering, lead >= reviewed workflow bound, no replacements. Preserve exact index-0 Yes and index-1 No for native P2; other labels diagnostic only; no silent relabeling or extension of qualification. No new transport or source. Longer horizon cases outside native settlement proof budget remain unscored; do not weaken chain proof. Fixtures or lawfully retained data only; otherwise supplied aggregate counts.
+
+R003 — rehearsal_forecast: Connect development-only reservation to V3 prepare-set/plans, exact native plan/grant/operator records and batch-set verification, both independent forecast acceptances, immutable forecast or permanently missing outcome before one fresh price. Reuse native P2 custody and role contract unchanged; <=900 s grant TTL, 300 s remaining admission, <=2 plans per set. No protected writer, hidden provider call, typed probability/acceptance, reuse, self-signing or real invocation. Cold replay all attempts including refused retained bytes where possible; count any unverifiable refusal explicitly. Distinguish observed evidence from synthetic fixtures; no promotion. Prove genuine development path structurally possible from empty root without a native holdout protocol, while admission refuses unapproved recorded activity.
+
+R004 — decision_diagnostics: Reuse one-shot V3 terms check, fresh paired books <=30s, forecast precommit, <=300s decision journaling and existing durable request budgets. No orders/fills. Provide development-only fee and delay diagnostics: exact vs bounded rounding vs unknown under reviewed policy; native refusal if secondsDelay >0 stays unchanged. Report depth, delay, spread and adverse scenario sensitivity with no hypothetical claim of execution; without independently evidenced post-delay book, delay cost unknown, no manufactured fill. State exact future delay evidence required. Preserve unknown native provider cost even with conservative receipt estimate; no inferred zero. All missing/stale/refused attempts counted.
+
+R005 — continuity_and_power: Produce versioned development evidence review packet distinguishing paired decision evidence from continuity. Specify predecision channel snapshot/sequence alignment, timing, gaps and resync as a proposed independent review contract using official documented semantics; do not implement stream changes or mark losslessness/native continuity passed. Report native power-derived event requirements for 0.10/0.05/0.03 USDC target assumptions, required enrolled counts ceil(scored/0.90), scenario feasibility across cohorts, 400-op cap, actual unknown supply/time/cost, fee-policy window and >=7-day split plus >=7-day embargo. Keep native acceptance and exact cost/fee gate unchanged. Plan settlement and multiple distinct development roots with date-valid reviews and immutable exclusions; no aggregation/relabeling into holdout.
+
+R006 — integrated_development: Run exact-head approved Linux Hermes pin native integrated offline fixture from empty development root through one set of one then one set of two, native custody cold verifier/both fixture acceptances, missing/refused handling, fresh decision and finite close/diagnostic verifier. Demonstrate no holdout freeze or actual provider needed, but reject recorded missing rights/review/approvals, stale grant/price, changed rule/order, mixed mode and attempted qualification through every entrypoint. Verify negative tests on old study thresholds and archived replay where lawfully accessible. Report exact native command sequence to perform one future genuine development rehearsal; independent reviews and owner grants remain external. No actual network data/provider activity.
+
+
+## Evidence plan
+R001: python -B -m pytest -q -p no:cacheprovider tests/data_layer/test_v2_prospective_campaign.py::test_v2_development_development_protocol
+R002: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_v2_prospective_campaign.py::test_v2_development_market_supply
+R003: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_v2_forecast_bridge.py::test_v2_development_rehearsal_forecast
+R004: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_v2_prospective_campaign.py::test_v2_development_decision_diagnostics
+R005: python -B -m pytest -q -p no:cacheprovider tests/data_layer/test_v2_prospective_campaign.py::test_v2_development_continuity_and_power
+R006: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_v2_forecast_bridge.py::test_v2_development_integrated_development
+
+Named tests must be substantive positive/negative; pin-dependent tests locally on exact final head, not hosted skip. Native full affected/predecessor regressions, archive cold replay if retained lawfully, local known mismatch baseline (11 old failures/errors on prior environment only, reproduce if present), lint/security, exact scope guard and 11-job hosted CI, posted verifier same head. Do not claim source/pricing/forecast performance based on fixtures. Report no actual requests.
+
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|v2_development|development_protocol|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r001|R001
+NR002|v2_development|market_supply|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r002|R002
+NR003|v2_development|rehearsal_forecast|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r003|R003
+NR004|v2_development|decision_diagnostics|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r004|R004
+NR005|v2_development|continuity_and_power|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r005|R005
+NR006|v2_development|integrated_development|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r006|R006
+END_NORMATIVE_RULE_MATRIX_V1
+
+## Successor boundary
+After Karl merges, do not start A5 again without demonstrable per-source access/retention and provider-transfer rights, exact fees/reviewer, egress, genuine owner scope and exact native grants/acceptances. Existing unsigned packet is the single owner action; if no authoritative basis, leave blocked and present a viable independent licensed source only if actually evidenced, not another speculative WP. No actual spend, credential access or external operation authorized here. If admissions pass, future finite development census and one set of one then one set of two, genuine timestamps/yield/actual billing. Development never qualifies. Only after genuine data and native split/embargo, independent review, cost/continuity and power requirements, separately propose holdout. Native thresholds unchanged. No paper/live/Hunter.
+
+## Report-back
+Return one small ZIP only: 00_REPORT_BACK.md (verdict, PR/base/head, six requirements, actual skills, concrete development command sequence, observed vs fixture supply and economic constraints, one consolidated remaining external decision); validation.json (exact pair/scope/CI/test hashes, verifier, archive status and counts), MANIFEST.sha256. Include final pair only if changed. No real data, full repo, old archives, raw logs, nested ZIPs or screenshots. One PR, Karl merges. No auto re-run of blocked operations.

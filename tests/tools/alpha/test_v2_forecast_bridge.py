@@ -640,3 +640,235 @@ def test_v2_predecision_integrated_workflow(tmp_path, monkeypatch):
     assert "SCORED_COVERAGE_NOT_REACHED" in C.predecision_plan(223, 1, 2, "1", T.WORKFLOW_V3)["blockers"]
     assert "CAPTURE_SLOWER_THAN_PLANNED" in C.predecision_plan(223, 9, 10, "3", T.WORKFLOW_V3)["blockers"]
     print(json.dumps({"fixture_rehearsal_seconds": spent}))
+
+
+# ------------------------------------------------------------------ development version: the same order from an empty root, without a holdout
+
+
+def development(tmp_path, monkeypatch, *, origin: str = PS.FIXTURE, **native) -> V.World:
+    """An admitted, empty development root of this commit. It has no protocol yet, and no holdout document is made anywhere."""
+    head = W14.STAGE_B.specialist_release(W14.STAGE_B.LINUX_PROFILE)[0]
+    method = {"method_id": IC.SPECIALIST_METHOD, "method_sha256": B.method(origin)}
+    return V.development(tmp_path, monkeypatch, release=head, evidence_origin=origin, native={"release": head, "method": method, "evidence_origin": origin, **native})
+
+
+def clocked(world: V.World, monkeypatch) -> R.Ports:
+    """The real ports, whose transports stay blocked by ``offline``, read at this world's fixed time."""
+    native = R.Ports.now
+    monkeypatch.setattr(R.Ports, "now", lambda self: world.ns if self.read is None else native(self))
+    return R.Ports()
+
+
+def test_v2_development_rehearsal_forecast(tmp_path, monkeypatch, capsys):
+    # With recorded evidence nothing is reserved before every approval and the outside review of this exact plan and protocol stand.
+    real = development(tmp_path, monkeypatch, origin=PS.CAPTURED)
+    ports = clocked(real, monkeypatch)
+    refuses("MIXED_EVIDENCE_ORIGIN", real.admit, "DISCOVERY")  # fixture transports never admit a recorded plan
+    real.admit("DISCOVERY", ports=ports)
+    real.at(600)
+    refuses("REHEARSAL_NOT_STARTED", R.reserve, real.root, ports, True)
+    start = {"protocol": real.protocol, "review": None}
+    refuses("SCOPE_NOT_ADMITTED", R.study, real.root, "start", real.file(start), ports)
+    for scope in ("CAPTURE", "STUDY", "SETTLEMENT", "CHANNEL"):
+        real.admit(scope, ports=ports)
+    refuses("DEVELOPMENT_REVIEW_MISSING", R.study, real.root, "start", real.file(start), ports)
+    packet = real.dir / "packet.json"
+    refuses("USAGE", R.review, real.root, packet)
+    named = R.review(real.root, packet, real.file(real.protocol))
+    raw = N.digest(N.read_bytes(real.root / "plan.json"))
+    assert named["subject_sha256"] == C.development_subject(raw, real.protocol) and (named["subject_kind"], named["accepted"]) == (C.DEVELOPMENT_REVIEW, False)
+    good = {**T.acceptance(C.DEVELOPMENT_REVIEW, named["subject_sha256"], T.at(500)), "release": real.plan["release"]}
+    for code, review in (("DEVELOPMENT_REVIEW_INVALID", {**good, "subject_sha256": "0" * 64}), ("REVIEWER_NOT_INDEPENDENT", {**good, "accepted_by": "Fixture Owner"}),
+                         ("DEVELOPMENT_REVIEW_INVALID", {**good, "accepted_at": T.at(700)}), ("DEVELOPMENT_REVIEW_INVALID", {**good, "evidence_origin": PS.FIXTURE})):
+        refuses(code, R.study, real.root, "start", real.file({**start, "review": review}), ports)
+    changed = copy.deepcopy(real.protocol)
+    changed["native"]["decision_rule"]["min_edge"] = "0.25"  # an approval or review of one protocol is not one of another
+    refuses("DEVELOPMENT_REVIEW_INVALID", R.study, real.root, "start", real.file({"protocol": changed, "review": good}), ports)
+    again = {**good, "subject_sha256": C.development_subject(raw, changed)}
+    refuses("PROTOCOL_NOT_APPROVED", R.study, real.root, "start", real.file({"protocol": changed, "review": again}), ports)
+    assert not (real.root / "markers").exists() and not (real.root / "journal").exists()
+    R.study(real.root, "start", real.file({**start, "review": good}), ports)
+    facts = R._reservation_check(R.load(real.root), real.ns)  # now, and only now, the first set of one could be read
+    assert (facts["role"], facts["limits"]["max_markets"], facts["cohort"]) == ("DEVELOPMENT", 1, "UP_TO_2H")
+    refuses("MIXED_EVIDENCE_ORIGIN", real.reserve)
+    real.at(8 * 86400)
+    with pytest.raises(PS.StudyStop):  # after the rights, the fee review or the window ends there is no reservation
+        R._reservation_check(R.load(real.root), real.ns)
+
+    # A fixture root: reservation, then the native cases and the unsigned plan list, for one market and from nothing else.
+    world = development(tmp_path, monkeypatch)
+    V.begun(world)
+    one = reserved(world, 600, 1)[0]
+    event = R.load(world.root)["state"]["events"][one]
+    out = prepared_set(world, [one], "first")
+    facts = B._event(R.load(world.root), one)
+    case = json.loads((out / "event-01/case.json").read_bytes())
+    assert datetime.fromisoformat(case["question"]["source_cutoff"]) == PS.when(event["reserved_at"])
+    assert "".join(x["text"] for x in case["supplied"]["FORECASTER"]) == facts["rule"] and V.books_of(world) == 0
+    typed = {"event_group": one, "p0": "0.9", "cost_usd": "0"}
+    for code, value in (("INPUT_INVALID", {"forecasts": [typed]}), ("INPUT_INVALID", {"forecasts": []})):  # a number typed by hand has no way in
+        refuses(code, world.study, "forecast", value)
+    refuses("SOURCE_RIGHTS_UNRESOLVED", B.prepare_set, world.root, world.file({"events": {one: sources(world, provider_transfer_allowed=False)}}), world.dir / "no")
+
+    # The native set, its verified receipt and both reviews. Every attempt is kept, refused ones too.
+    result, receipts, registry = native_set(world, out, world.dir / "native")
+    assert (result["status"], list(receipts)) == ("RUN_COMPLETE", [one])
+    world.tick(700)
+    scratch = receipts[one]
+    with pytest.raises(PS.StudyStop):
+        world.study("forecast", given(one, scratch, registry, specialist_acceptance=accepted(scratch, decision="REJECTED")))
+    cut = world.dir / "cut"
+    _copy(scratch, cut)
+    (cut / "receipt.json").chmod(0o600)
+    (cut / "receipt.json").write_bytes((cut / "receipt.json").read_bytes().replace(b"0.9", b"0.8"))
+    with pytest.raises(PS.StudyStop):
+        world.study("forecast", given(one, cut, registry, specialist_acceptance=accepted(scratch)))
+    assert world.verify()["refused_attempts"] == {"REFUSED_AGAIN_FOR_THE_SAME_REASON": 2}
+    world.study("forecast", given(one, scratch, registry))
+    refuses("FORECAST_REPEATED", world.study, "forecast", given(one, scratch, registry))
+    found = world.verify()
+    assert (found["forecast_attempts"]["admitted"], found["refused_attempts"]) == (1, {"REFUSED_AGAIN_FOR_THE_SAME_REASON": 2})
+    entry = next(e["body"] for e in R.load(world.root)["entries"] if e["kind"] == "FORECAST_COMMIT")
+    assert entry["p0"] == "0.9" and entry["producer"]["reservation_sha256"] == event["chunk_sha256"] and entry["cost_usd"] is None
+
+    # A refused attempt whose kept copy is incomplete cannot be checked and is counted as that; one whose reason changed stops verification.
+    first = world.root / "forecasts/0001"
+    record, reason = first / "record.json", first / "refused.json"
+    saved = record.read_bytes()
+    record.unlink()
+    assert world.verify()["refused_attempts"] == {"REFUSED_AGAIN_FOR_THE_SAME_REASON": 1, "UNVERIFIABLE_INCOMPLETE_COPY": 1}
+    record.write_bytes(saved)
+    kept = reason.read_bytes()
+    reason.chmod(0o600)
+    reason.write_bytes(kept.replace(json.loads(kept)["reason"].encode(), b"ANOTHER_REASON"))
+    refuses("REFUSAL_MISMATCH", world.verify)
+    reason.write_bytes(kept)
+    assert world.verify() == found
+
+
+def _copy(source: Path, target: Path) -> None:
+    for path in sorted(source.rglob("*")):
+        place = target / path.relative_to(source)
+        if path.is_file():
+            place.parent.mkdir(parents=True, exist_ok=True)
+            place.write_bytes(path.read_bytes())
+
+
+def test_v2_development_integrated_development(tmp_path, monkeypatch, capsys):
+    """Empty root, census, start, a set of one, a set of two with a missing and a refused market, finite end, payouts, cold verification."""
+    world = development(tmp_path, monkeypatch)
+    empty = world.root
+    for call in (lambda: R.study(empty, "reserve", None, world.ports), lambda: R.reserve(empty, world.ports, True), lambda: R.verify(empty)):
+        with pytest.raises((PS.StudyStop, N.Refused, OSError, ValueError)):
+            call()
+    world.admit(*V.SCOPES)
+    world.at(-600)
+    world.pages = [[V.market(i, 3000, **V.YES_NO) for i in (1, 2, 3)]]
+    R._attempt(world.root, "CENSUS", world.ports, True, "UP_TO_2H")
+    world.study("start", {"protocol": world.protocol, "review": None})
+
+    def never_a_holdout() -> None:
+        """Every entrypoint that could turn this root into a study refuses, in every phase."""
+        v3 = V.third(world.dir, monkeypatch, release=world.plan["release"], native={"release": world.plan["release"]})
+        monkeypatch.setattr(R, "_release", lambda: world.plan["release"])
+        for step, value in (("freeze", v3.protocol), ("witness", {}), ("enrol", None), ("close", None), ("release", None), ("result", None)):
+            refuses("DEVELOPMENT_NEVER_QUALIFIES", world.study, step, value)
+        refuses("DEVELOPMENT_NEVER_QUALIFIES", R.develop, world.root, world.file({}), world.dir / "rows.json")
+        for call in (world.chunk, world.settle):  # the older price-first operation, and payouts for a holdout
+            with pytest.raises(PS.StudyStop):
+                call()
+        refuses("PLAN_CHANGED", world.admit, "DISCOVERY", plan=v3.plan)
+        refuses("SCOPE_ALREADY_ADMITTED", world.admit, "DISCOVERY")
+    never_a_holdout()
+    if B.os.name != "posix":
+        W14._need_custody()
+
+    # One market first: reservation, case, native plan, grant, two records, typed set, receipt, commitment, one fresh price.
+    one = reserved(world, 600, 1)[0]
+    result, receipts, registry = native_set(world, prepared_set(world, [one], "first"), world.dir / "native-1")
+    assert (result["status"], result["plans_run"]) == ("RUN_COMPLETE", 1)
+    world.tick(700)
+    refuses("FORECASTS_NOT_COMMITTED", world.decide)
+    world.study("forecast", given(one, receipts[one], registry))
+    world.tick(5)
+    assert world.decide()["counts"] == {"USABLE": 1}
+    world.study("decide")
+    refuses("WINDOW_OPEN", world.study, "finish")
+
+    # Then two. The second plan's grant ends inside the native margin, so its market has no receipt and is stated missing.
+    later = reserved(world, 4000, 2, 3)
+    stopped, some, book = native_set(world, prepared_set(world, later, "second"), world.dir / "native-2", spoil=1)
+    assert (stopped["status"], stopped["reason_code"], list(some)) == ("STOPPED", "SET_STOPPED", later[:1])
+    world.tick(700)
+    with pytest.raises(PS.StudyStop):
+        world.study("forecast", given(later[1], some[later[0]], book))  # one market's receipt never answers the other
+    world.study("forecast", given(later[0], some[later[0]], book))
+    world.study("missing")
+    world.tick(5)
+    world.pages = [[{**m, "description": m["description"] + " Amended."} if str(m["id"]) == "2" else m for m in world.pages[0]]]
+    assert world.decide()["counts"] == {"TERMS_CHANGED": 1}
+    world.study("decide")
+    world.tick(1)
+    world.change = lambda body, n: {**body, "timestamp": str(int(body["timestamp"]) - 31_000)}
+    assert world.decide()["counts"] == {"STALE_AT_RECEIPT": 1}
+    world.change = lambda body, n: body
+    world.study("decide")
+    refuses("REHEARSAL_SETS_USED", world.reserve)
+    never_a_holdout()
+    world.study("finish")
+    never_a_holdout()
+
+    world.at(3 * 3600)
+    world.chain.events = [(T.condition(i), (1_000_000, 0), START + 10_000 * NS, i) for i in (1, 2, 3)]
+    world.settle(True)
+    found = world.verify()
+    report = found["report"]
+    assert found["operations"] == {"CENSUS": 1, "DECISION": 3, "RESERVATION": 2, "SETTLEMENT": 1} and found["uncertain"] == 0
+    assert (report["status"], report["phase"], report["counts"]["enrolled"], report["counts"]["traded"]) == ("DEVELOPMENT_ONLY", "REHEARSED", 3, 1)
+    assert report["sequence"] == {"reserved": 3, "committed_before_price": 2, "stated_missing": 1, "priced": 1, "undecided": 0,
+                                  "without_measurement": {"STALE_AT_RECEIPT": 1, "TERMS_CHANGED": 1}}
+    assert found["settlements"] == {"FINAL_FULL": 3} and not any(report[k] for k in ("qualifies_for_holdout", "study_accepted", "hunter_or_p2", "paper_or_live"))
+    assert found["refused_attempts"] == {"REFUSED_AGAIN_FOR_THE_SAME_REASON": 1} and "gates" not in report and "measurement" not in report
+    assert R.next_step(world.root, world.ports)["step"] == "VERIFY"
+
+    # The packet for a reviewer: what was seen, what is missing, which events later roots must leave out. It accepts nothing.
+    out = world.dir / "packet.json"
+    made = R.review(world.root, out)
+    packet = json.loads(out.read_bytes())
+    assert (made["accepted"], packet["status"], packet["qualifies_for_holdout"]) == (False, "AWAITING_INDEPENDENT_REVIEW", False)
+    assert packet["groups_for_used_elsewhere"] == ["event:1", "event:2", "event:3", "event:elsewhere"] and packet["continuity"]["native_continuity_gate"] == "BLOCKED"
+    assert packet["supply"]["cohorts"]["UP_TO_2H"]["eligible_groups"] == 3 and packet["power"]["targets"][0]["enrolled"] == 223
+    refuses("OUTPUT_OVERLAPS_INPUT", R.review, world.root, out)
+    assert {r["item"] for r in R.checklist(world.root, world.ports)["items"]} and str(world.dir) not in json.dumps(made)
+
+    # Its journal, plan or protocol inside another root, or under another name, is refused; so is any changed kept byte.
+    start = next(p for p in sorted((world.root / "journal").iterdir()) if json.loads(p.read_bytes())["kind"] == "START")
+    commits = [e["body"]["producer"]["evidence"] for e in R.load(world.root)["entries"] if e["kind"] == "FORECAST_COMMIT"]
+    for path, old_text, new_text in ((world.root / "plan.json", C.PLAN_SCHEMA_DEVELOPMENT.encode(), C.PLAN_SCHEMA_V3.encode()),
+                                     (world.root / "plan.json", C.DEVELOPMENT_PURPOSE.encode(), C.PURPOSE.encode()),
+                                     (start, C.PROTOCOL_SCHEMA_DEVELOPMENT.encode(), C.PROTOCOL_SCHEMA_V3.encode()), (start, b'"START"', b'"FREEZE"'),
+                                     (world.root / f"forecasts/{commits[0]:04d}/batch/receipt.json", b"0.9", b"0.8"),
+                                     (world.root / "census/0001/manifest.json", b'"ROWS":3', b'"ROWS":4'),
+                                     (world.root / "decisions/0001/manifest.json", b'"USABLE"', b'"TERMS_CHANGED"')):
+        saved = path.read_bytes()
+        assert old_text in saved, path.name
+        path.chmod(0o600)
+        path.write_bytes(saved.replace(old_text, new_text))
+        with pytest.raises((PS.StudyStop, ValueError)):
+            R.verify(world.root)
+        path.write_bytes(saved)
+    assert world.verify() == found
+    holdout = V.third(tmp_path, monkeypatch, release=world.plan["release"], native={"release": world.plan["release"]})
+    holdout.admit(*V.SCOPES)
+    for step in ("start", "finish"):
+        refuses("DEVELOPMENT_PLAN_ONLY", holdout.study, step, {"protocol": world.protocol, "review": None} if step == "start" else None)
+    refuses("DEVELOPMENT_NEVER_QUALIFIES", holdout.study, "freeze", world.protocol)
+    (holdout.root / "journal").mkdir(mode=0o700)
+    (holdout.root / "journal" / start.name).write_bytes(start.read_bytes())
+    with pytest.raises(PS.StudyStop):
+        R.load(holdout.root)
+
+    # The commands of a later, separately approved rehearsal, in their order; each refuses here without a root, a file or the network flag.
+    for argv in (["census", "--root", str(world.root), "--cohort", "UP_TO_2H"], ["reserve", "--root", str(world.root)], ["decide", "--root", str(world.root)]):
+        assert R.main(argv) == 1 and json.loads(capsys.readouterr().out)["reason"] == "NETWORK_NOT_ENABLED"
+    assert R.main(["verify", "--root", str(world.root)]) == 0 and json.loads(capsys.readouterr().out)["qualifies_for_holdout"] is False
