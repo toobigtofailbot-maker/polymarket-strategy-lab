@@ -5,7 +5,7 @@
                                                          native grounding and the exact native P2 case for one enrolled event
   subject  --root ROOT --event GROUP --batch DIR --registry FILE --specialist-acceptance FILE
                                                          what an independent reviewer must name; it writes nothing
-Third-version campaigns, which forecast a reserved market before its price is read:
+Third-version campaigns and development rehearsals, which forecast a reserved market before its price is read:
   prepare-set  --root ROOT --sources FILE --out DIR      one case per waiting market of the last reservation, over one registry
   plans        --root ROOT --prepared DIR --pin-root DIR --work-root DIR --selection FILE --out DIR
                                                          the exact native plans and the unsigned list of what the owner must supply
@@ -96,7 +96,7 @@ def _reserved_event(c: dict, group: str) -> dict:
     else:
         raise PS.StudyStop("EVENT_NOT_ENROLLED")
     event = {**rows[0], "reserved_at": manifest["core"]["reserved_at"], "chunk_sha256": PS.digest(manifest)}
-    if R._role(c, marker) == "HOLDOUT":
+    if R._counted(c, marker):
         kept = c["state"]["events"].get(group)
         PS.require(kept is not None, "EVENT_NOT_ENROLLED")
         PS.require(all(kept[k] == v for k, v in event.items()), "CAPTURE_ROW_MISMATCH")

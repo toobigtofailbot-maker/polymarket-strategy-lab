@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import datetime, timedelta, timezone
-from decimal import ROUND_CEILING, Decimal, localcontext
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, localcontext
 import re
 
 from src.data_layer.analytical_research import operational_research_session as ORS
@@ -31,6 +31,10 @@ PURPOSE = "PRIVATE_READ_ONLY_RESEARCH"
 PLAN_SCHEMA_V2, PROTOCOL_SCHEMA_V2, FEE_POLICY_SCHEMA = "s10-v2-campaign-plan-v2", "s10-v2-campaign-protocol-v2", "s10-v2-fee-policy-v1"
 # Third version (S10-CAP-V2-PREDECISION-01): reserve markets, commit every verified forecast, and only then read one fresh price per market.
 PLAN_SCHEMA_V3, PROTOCOL_SCHEMA_V3, JOURNAL_SCHEMA_V3 = "s10-v2-campaign-plan-v3", "s10-v2-campaign-protocol-v3", "s10-v2-campaign-journal-v3"
+# Development version (S10-CAP-V2-DEVELOPMENT-01): the third version's order for at most three events, from an empty root. It has its own
+# documents, purpose and journal kinds, so no text in a file can turn it into a holdout.
+PLAN_SCHEMA_DEVELOPMENT, PROTOCOL_SCHEMA_DEVELOPMENT = "s10-v2-development-plan-v1", "s10-v2-development-protocol-v1"
+JOURNAL_SCHEMA_DEVELOPMENT, DEVELOPMENT_PURPOSE = "s10-v2-development-journal-v1", "DEVELOPMENT_ONLY_READ_ONLY_REHEARSAL"
 MIB = 1 << 20
 
 # ------------------------------------------------------------------ source contract (public facts only, reviewed 2026-12-19)
@@ -161,7 +165,11 @@ MAX_OPERATIONS, MAX_PAGES, MAX_MARKETS, MAX_FRAMES = 400, 20, 32, 100_000
 SCOPE_SOURCES = {"DISCOVERY": ["GAMMA_MARKETS"], "CAPTURE": ["CLOB_BOOK"], "CHANNEL": ["MARKET_CHANNEL"], "SETTLEMENT": ["POLYGON_RPC"],
                  "STUDY": []}
 OPERATIONS = {"CHUNK": ("DISCOVERY", "CAPTURE"), "CHANNEL": ("CHANNEL",), "SETTLEMENT": ("SETTLEMENT",),
-              "RESERVATION": ("DISCOVERY",), "DECISION": ("DISCOVERY", "CAPTURE")}
+              "RESERVATION": ("DISCOVERY",), "DECISION": ("DISCOVERY", "CAPTURE"), "CENSUS": ("DISCOVERY",)}
+# Fixed before any page is read: seconds from the start, above the first bound and up to the second.
+COHORTS = {"UP_TO_2H": (0, 7200), "OVER_2H_TO_24H": (7200, 86_400), "OVER_24H_TO_7D": (86_400, 604_800)}
+SLICE_SECONDS = 7200  # the one documented Gamma end-date filter in use here spans two hours; a longer cohort is read slice by slice
+DEVELOPMENT_OPERATIONS, CENSUS_SECONDS = 40, 3600  # operations per scope, and how long one census may take from its first page
 FEE_BOUND_SCOPES = ("DISCOVERY", "CAPTURE")
 
 
@@ -184,10 +192,11 @@ def validate_plan(value: object) -> dict:
     code = "PLAN_INVALID"
     second = is_v2(value)
     plan = _fields(value, "schema_id campaign_id release evidence_origin source_contract_sha256 purpose rights egress limits budgets "
-                          "starts_at ends_at" + " fee_policy" * second, code)
+                          "starts_at ends_at" + " fee_policy" * second + " cohorts" * is_development(value), code)
     if second:
         validate_fee_policy(plan["fee_policy"])
-    require((second or plan["schema_id"] == PLAN_SCHEMA) and plan["evidence_origin"] in (PS.FIXTURE, PS.CAPTURED) and plan["purpose"] == PURPOSE, code)
+    require((second or plan["schema_id"] == PLAN_SCHEMA) and plan["evidence_origin"] in (PS.FIXTURE, PS.CAPTURED)
+            and plan["purpose"] == purpose_of(plan), code)
     _match(PS._NAME_RE, plan["campaign_id"], code)
     _match(PS._RELEASE_RE, plan["release"], code)
     require(plan["source_contract_sha256"] == SOURCE_CONTRACT_SHA256, "SOURCE_CONTRACT_MISMATCH")
@@ -195,6 +204,9 @@ def validate_plan(value: object) -> dict:
     require(type(plan["budgets"]) is dict and 0 < len(plan["budgets"]) and set(plan["budgets"]) <= set(CEILINGS), code)
     for scope, budget in plan["budgets"].items():
         _budget(scope, budget)
+        require(not is_development(plan) or budget["operations"] <= DEVELOPMENT_OPERATIONS, "BUDGET_ABOVE_CEILING")
+    require(not is_development(plan) or type(plan["cohorts"]) is list and 0 < len(plan["cohorts"])
+            and plan["cohorts"] == [c for c in COHORTS if c in plan["cohorts"]], "COHORT_INVALID")
     chunk = [plan["budgets"][s]["per_operation"]["bytes"] for s in OPERATIONS["CHUNK"] if s in plan["budgets"]]
     require(sum(chunk) <= CHUNK_BYTES, "BUDGET_ABOVE_CEILING")
     validate_limits(plan["limits"])
@@ -216,13 +228,22 @@ def is_v2(document: object) -> bool:
 
 
 def is_v3(document: object) -> bool:
-    """Plan or protocol that commits forecasts before the decision price is read."""
-    return type(document) is dict and document.get("schema_id") in (PLAN_SCHEMA_V3, PROTOCOL_SCHEMA_V3)
+    """Plan or protocol that commits forecasts before the decision price is read: the third version, or a development rehearsal of it."""
+    return is_development(document) or type(document) is dict and document.get("schema_id") in (PLAN_SCHEMA_V3, PROTOCOL_SCHEMA_V3)
+
+
+def is_development(document: object) -> bool:
+    """Plan or protocol of the development version, which has no holdout."""
+    return type(document) is dict and document.get("schema_id") in (PLAN_SCHEMA_DEVELOPMENT, PROTOCOL_SCHEMA_DEVELOPMENT)
+
+
+def purpose_of(plan: dict) -> str:
+    return DEVELOPMENT_PURPOSE if is_development(plan) else PURPOSE
 
 
 def operations_of(plan: dict) -> tuple:
     """One version never runs the other's sequence."""
-    return (("RESERVATION", "DECISION") if is_v3(plan) else ("CHUNK",)) + ("CHANNEL", "SETTLEMENT")
+    return (("RESERVATION", "DECISION") if is_v3(plan) else ("CHUNK",)) + ("CHANNEL", "SETTLEMENT") + ("CENSUS",) * is_development(plan)
 
 
 def fee_policy_sha256(plan: dict) -> str:
@@ -261,7 +282,7 @@ def validate_approval(value: object) -> dict:
     record = _fields(value, "schema_id record_id approver scope plan_sha256 subject_sha256 release sources rights_sha256 budget state_root "
                             "purpose valid_from valid_until cost_ceiling_usd", code)
     require(record["schema_id"] == APPROVAL_SCHEMA and type(record["scope"]) is str and record["scope"] in CEILINGS
-            and record["purpose"] == PURPOSE, code)
+            and record["purpose"] in (PURPOSE, DEVELOPMENT_PURPOSE), code)
     _match(PS._NAME_RE, record["record_id"], code)
     _text(record["approver"], code)
     _text(record["state_root"], code, 1024)
@@ -284,7 +305,8 @@ def check_approval(plan: dict, plan_sha256: str, record: dict, state_root: str) 
     scope = record["scope"]
     require(scope in plan["budgets"] and record["plan_sha256"] == plan_sha256 and record["release"] == plan["release"]
             and record["sources"] == SCOPE_SOURCES[scope] and record["rights_sha256"] == digest(rights_of(plan, scope))
-            and record["budget"] == plan["budgets"][scope] and record["state_root"] == state_root, "APPROVAL_MISMATCH")
+            and record["budget"] == plan["budgets"][scope] and record["state_root"] == state_root and record["purpose"] == purpose_of(plan),
+            "APPROVAL_MISMATCH")
 
 
 def require_open(plan: dict, record: dict, now: datetime) -> datetime:
@@ -661,6 +683,7 @@ def native_protocol(protocol: dict, universe_ids: list[str]) -> dict:
 def validate_protocol(value: object) -> dict:
     """Frozen before the window. Every native rule (split, embargo, power, size, stops) is checked by the native validator."""
     code = "CAMPAIGN_PROTOCOL_INVALID"
+    require(not is_development(value), "DEVELOPMENT_NEVER_QUALIFIES")
     second = is_v2(value)
     p = _fields(value, "schema_id source_contract_sha256 orientation selection limits refusals native" + " fee_policy_sha256 producer" * second
                 + " sequencing used_elsewhere cost_rule" * is_v3(value), code)
@@ -742,6 +765,72 @@ def _sequencing(p: dict) -> None:
         type(g) is str and PS._NAME_RE.fullmatch(g) for g in p["used_elsewhere"]) and p["used_elsewhere"] == sorted(set(p["used_elsewhere"])), code)
     require(size <= set_capacity(p["producer"]["workflow"]), "RESERVATION_ABOVE_SET_CAPACITY")
     require(cycle_seconds(p["producer"]["workflow"], size) <= min(age, p["limits"]["min_lead_seconds"]), "SEQUENCE_DOES_NOT_FIT")
+
+
+# ------------------------------------------------------------------ development version: one rehearsal of at most three events
+
+DEVELOPMENT_SELECTION = "ONE_COHORT_ALL_USABLE_V2_YES_NO_BY_CUTOFF_THEN_MARKET_ID_ONE_PER_EVENT_GROUP_NO_REPLACEMENT"
+DEVELOPMENT_SETS = ([1], [1, 2])  # one market first, then at most two
+DEVELOPMENT_REVIEW = "V2_DEVELOPMENT_REVIEW"
+
+
+def validate_development(value: object) -> dict:
+    """The fixed rules of one rehearsal. It needs no settled development row and no holdout freeze, and it can never be one:
+    the native study validator is not asked, because nothing here is a study."""
+    code = "DEVELOPMENT_PROTOCOL_INVALID"
+    p = _fields(value, "schema_id claim source_contract_sha256 orientation selection cohort sets limits refusals native fee_policy_sha256 producer "
+                       "sequencing used_elsewhere cost_rule", code)
+    require((p["schema_id"], p["claim"], p["orientation"], p["selection"], p["refusals"]) == (
+        PROTOCOL_SCHEMA_DEVELOPMENT, "DEVELOPMENT_ONLY", ORIENTATION, DEVELOPMENT_SELECTION, REFUSALS), code)
+    require(p["source_contract_sha256"] == SOURCE_CONTRACT_SHA256, "SOURCE_CONTRACT_MISMATCH")
+    require(type(p["cohort"]) is str and p["cohort"] in COHORTS, "COHORT_INVALID")
+    require(p["sets"] in DEVELOPMENT_SETS and all(type(n) is int for n in p["sets"]), "DEVELOPMENT_SETS_INVALID")
+    require(validate_limits(p["limits"])["max_markets"] == max(p["sets"]), "DEVELOPMENT_SETS_INVALID")
+    native = _fields(p["native"], "release evidence_origin method decision_rule size window cadence_seconds max_capture_failures enrolment_target "
+                                  "development", code)
+    require(native["evidence_origin"] in (PS.FIXTURE, PS.CAPTURED) and native["development"] == []
+            and type(native["enrolment_target"]) is int and native["enrolment_target"] == sum(p["sets"]), code)
+    _match(PS._RELEASE_RE, native["release"], code)
+    method = _fields(native["method"], "method_id method_sha256", code)
+    _match(PS._NAME_RE, method["method_id"], code)
+    _match(PS._SHA_RE, method["method_sha256"], code)
+    rule = _fields(native["decision_rule"], "schema_id rule min_edge tick", code)
+    require((rule["schema_id"], rule["rule"]) == (PS.RULE_SCHEMA, PS.DECISION), code)
+    number(rule["min_edge"], code, "0.001", "0.5")
+    number(rule["tick"], code, "0.0001", "0.1")
+    size = _fields(native["size"], "shares min_price max_price", code)
+    low, high = (number(size[k], code) for k in ("min_price", "max_price"))
+    require(0 < low <= high < 1 and count(size["shares"], code, 10, 1_000_000) * high <= 100, code)  # the native hypothetical size
+    count(native["cadence_seconds"], code, 1, PS.MAX_CADENCE)
+    count(native["max_capture_failures"], code, 1, PS.MAX_FAILURES)
+    window = _fields(native["window"], "starts_at ends_at longest_horizon_seconds", code)
+    begins, ends = when(window["starts_at"], code), when(window["ends_at"], code)
+    require(begins < ends <= begins + timedelta(seconds=FEE_REVIEW_SECONDS), code)
+    require(type(window["longest_horizon_seconds"]) is int and window["longest_horizon_seconds"] == COHORTS[p["cohort"]][1], "COHORT_INVALID")
+    _match(PS._SHA_RE, p["fee_policy_sha256"], code)
+    producer = _fields(p["producer"], "contract labels reviewer workflow", "PRODUCER_INVALID")
+    require(producer["contract"] == P2_CONTRACT and producer["labels"] == P2_LABELS, "PRODUCER_INVALID")
+    _text(producer["reviewer"], "PRODUCER_INVALID")
+    _sequencing(p)  # the same two ages, native set capacity and worst-case time as the third version
+    return p
+
+
+def development_subject(plan_sha256: str, protocol: dict) -> str:
+    """What the independent development review must name: this plan, this protocol, its method and the order they use. It is no
+    holdout witness, and no holdout protocol is needed for it."""
+    return digest({"purpose": DEVELOPMENT_PURPOSE, "plan_sha256": plan_sha256, "protocol_sha256": digest(protocol),
+                   "method_sha256": protocol["native"]["method"]["method_sha256"], "proposal_sha256": SEQUENCING_SHA256})
+
+
+def next_set(state: dict) -> int:
+    """How many markets the next reservation of this rehearsal may take; 0 when all are used. A failed one is used too."""
+    sets = state["protocol"]["sets"]
+    return sets[len(state["chunks"])] if len(state["chunks"]) < len(sets) else 0
+
+
+def rehearsal_over(state: dict, moment: datetime) -> bool:
+    native = state["protocol"]["native"]
+    return next_set(state) == 0 or state["failures"] >= native["max_capture_failures"] or moment >= when(native["window"]["ends_at"])
 
 
 def sequencing_subject(protocol: dict) -> str:
@@ -900,10 +989,11 @@ KINDS = {"FREEZE": "protocol study_record_sha256", "WITNESS": "acceptance",
          "RESERVE": "operation operation_sha256 evidence_origin started_at stop_reason reserved_at expires_at events refused unselected",
          "FORECAST_COMMIT": "event_group p0 source_sha256 method_sha256 cost_usd acceptance producer", "MISSING": "event_group reason",
          "DECIDE": "event_group operation operation_sha256 started_at stop_reason reason row measure",
-         "CLOSE": "membership_sha256", "RELEASE": "", "RESULT": "settlements evaluation"}
+         "CLOSE": "membership_sha256", "RELEASE": "", "RESULT": "settlements evaluation",
+         "START": "protocol plan_sha256 study_record_sha256 review", "FINISH": "membership_sha256"}  # the development version only
 PHASES = {"FREEZE": ("NEW",), "WITNESS": ("OPEN", "CLOSED"), "ENROL": ("OPEN",), "FORECAST": ("OPEN",), "FORECAST_P2": ("OPEN",), "CLOSE": ("OPEN",),
-          "RESERVE": ("OPEN",), "FORECAST_COMMIT": ("OPEN",), "MISSING": ("OPEN",), "DECIDE": ("OPEN",),
-          "RELEASE": ("CLOSED",), "RESULT": ("RELEASED",)}
+          **dict.fromkeys(("RESERVE", "FORECAST_COMMIT", "MISSING", "DECIDE"), ("OPEN", "REHEARSAL")),
+          "RELEASE": ("CLOSED",), "RESULT": ("RELEASED",), "START": ("NEW",), "FINISH": ("REHEARSAL",)}
 PRECOMMIT, CLOSED_SUBJECT, FORECAST_SUBJECT = "V2_CAMPAIGN_PRECOMMIT", "V2_CAMPAIGN_CLOSED_HOLDOUT", "V2_CAMPAIGN_FORECAST"
 SEQUENCING_REVIEW = "V2_CAMPAIGN_SEQUENCING_REVIEW"
 PRICE_FIRST, FORECAST_FIRST = ("ENROL", "FORECAST", "FORECAST_P2"), ("RESERVE", "FORECAST_COMMIT", "MISSING", "DECIDE")
@@ -916,8 +1006,9 @@ def new_state() -> dict:
 
 def entry(entries: list[dict], kind: str, body: dict, at: str) -> dict:
     first = entries[0]["body"] if entries else body
-    third = type(first) is dict and is_v3(first.get("protocol"))
-    return {"schema_id": JOURNAL_SCHEMA_V3 if third else JOURNAL_SCHEMA, "sequence": len(entries), "previous": digest(entries[-1]) if entries else None,
+    found = first.get("protocol") if type(first) is dict else None
+    schema = JOURNAL_SCHEMA_DEVELOPMENT if is_development(found) else JOURNAL_SCHEMA_V3 if is_v3(found) else JOURNAL_SCHEMA
+    return {"schema_id": schema, "sequence": len(entries), "previous": digest(entries[-1]) if entries else None,
             "kind": kind, "body": body, "at": at}
 
 
@@ -943,6 +1034,8 @@ def apply(state: dict, item: dict) -> dict:
         _match(PS._SHA_RE, body["study_record_sha256"], "JOURNAL_INVALID")
         require(moment < when(p["native"]["window"]["starts_at"]), "NOT_PROSPECTIVE")
         return dict(state, protocol=p, phase="OPEN", sealed=digest(item), sealed_at=at)
+    if kind == "START":
+        return _start(state, body, item)
     native = state["protocol"]["native"]
     window, third = native["window"], is_v3(state["protocol"])
     require(kind not in (FORECAST_FIRST if not third else PRICE_FIRST), "JOURNAL_ORDER_INVALID")
@@ -966,6 +1059,11 @@ def apply(state: dict, item: dict) -> dict:
         if kind == "FORECAST_P2":
             _producer(state, native, body)
         return _forecast(state, native, body, at)
+    if kind == "FINISH":
+        require(open_market(state) is None, "RESERVATION_NOT_DISPOSED")
+        require(rehearsal_over(state, moment), "WINDOW_OPEN")
+        require(body["membership_sha256"] == membership(state), "MEMBERSHIP_MISMATCH")
+        return dict(state, phase="REHEARSED", sealed=digest(item), sealed_at=at)
     if kind == "CLOSE":
         done = len(state["events"]) == native["enrolment_target"] or state["failures"] >= native["max_capture_failures"]
         require(done or moment >= when(window["ends_at"]), "WINDOW_OPEN")
@@ -978,6 +1076,22 @@ def apply(state: dict, item: dict) -> dict:
         return dict(state, phase="RELEASED")
     require(body["evaluation"] == evaluate(state, body["settlements"]), "RESULT_MISMATCH")
     return dict(state, phase="COMPLETE", result=body)
+
+
+def _start(state: dict, body: dict, item: dict) -> dict:
+    """Open one rehearsal. With recorded evidence an outside review of this exact plan, protocol and method comes first."""
+    p, moment = validate_development(body["protocol"]), when(item["at"])
+    for key in ("plan_sha256", "study_record_sha256"):
+        _match(PS._SHA_RE, body[key], "JOURNAL_INVALID")
+    require(moment < when(p["native"]["window"]["ends_at"]), "WINDOW_CLOSED")
+    captured, review = p["native"]["evidence_origin"] == PS.CAPTURED, body["review"]
+    if captured:
+        require(review is not None, "DEVELOPMENT_REVIEW_MISSING")
+        require(ORS.validate_acceptance(review, DEVELOPMENT_REVIEW, development_subject(body["plan_sha256"], p), p["native"]["release"])
+                and when(review["accepted_at"]) <= moment, "DEVELOPMENT_REVIEW_INVALID")
+    else:
+        require(review is None, "FIXTURE_PROMOTION_REFUSED")  # a fixture is rehearsed, never accepted
+    return dict(state, protocol=p, phase="REHEARSAL", sealed=digest(item), sealed_at=item["at"], witnesses={DEVELOPMENT_REVIEW} if captured else set())
 
 
 def _enrol(state: dict, native: dict, body: dict, at: str) -> dict:
@@ -1026,7 +1140,12 @@ def _reserve(state: dict, native: dict, body: dict, item: dict) -> dict:
     """Every market of one reservation, before any forecast or price. From here each one stays in every denominator."""
     code, at, window = "JOURNAL_INVALID", item["at"], native["window"]
     moment, started = when(at), when(body["started_at"], "JOURNAL_INVALID")
-    if native["evidence_origin"] == PS.CAPTURED:  # nothing prospective is real before both outside records exist
+    rehearsal, room = is_development(state["protocol"]), state["protocol"]["limits"]["max_markets"]
+    if rehearsal:
+        room = next_set(state)
+        require(room > 0, "REHEARSAL_SETS_USED")
+        require(native["evidence_origin"] != PS.CAPTURED or DEVELOPMENT_REVIEW in state["witnesses"], "DEVELOPMENT_REVIEW_MISSING")
+    elif native["evidence_origin"] == PS.CAPTURED:  # nothing prospective is real before both outside records exist
         require(PRECOMMIT in state["witnesses"], "PRECOMMIT_EVIDENCE_MISSING")
         require(SEQUENCING_REVIEW in state["witnesses"], "SEQUENCING_NOT_ACCEPTED")
     require(open_market(state) is None, "RESERVATION_NOT_DISPOSED")
@@ -1037,7 +1156,7 @@ def _reserve(state: dict, native: dict, body: dict, item: dict) -> dict:
     require(body["evidence_origin"] == native["evidence_origin"], "MIXED_EVIDENCE_ORIGIN")
     _match(PS._SHA_RE, body["operation_sha256"], code)
     require(type(body["events"]) is list and type(body["refused"]) is list and type(body["unselected"]) is dict
-            and len(body["events"]) + len(body["refused"]) <= state["protocol"]["limits"]["max_markets"], code)
+            and len(body["events"]) + len(body["refused"]) <= room, code)
     for reason, total in body["unselected"].items():
         _match(PS._NAME_RE, reason, code)
         count(total, code, 0)
@@ -1055,7 +1174,8 @@ def _reserve(state: dict, native: dict, body: dict, item: dict) -> dict:
         row, reserved = validate_reserved(row), when(body["reserved_at"], code)
         claim(row["event_group"], row["market"]["market_id"])
         require(started <= when(row["page"]["received_at"]) <= reserved <= moment, code)
-        require(started < when(row["cutoff"]) <= started + timedelta(seconds=window["longest_horizon_seconds"]), "HORIZON_INVALID")
+        nearest = started + timedelta(seconds=COHORTS[state["protocol"]["cohort"]][0] if rehearsal else 0)
+        require(nearest < when(row["cutoff"]) <= started + timedelta(seconds=window["longest_horizon_seconds"]), "HORIZON_INVALID")
         order.append((when(row["cutoff"]), int(row["market"]["market_id"])))
         events[row["event_group"]] = {**row, "chunk_sha256": body["operation_sha256"], "reserved_at": body["reserved_at"], "expires_at": body["expires_at"],
                                       "enrolled_at": at, "commit": None, "missing": None, "disposed_at": None, "disposed_sha256": None,
@@ -1319,6 +1439,8 @@ def evidence_class(state: dict) -> tuple[str, list[str]]:
 def report(state: dict) -> dict:
     """Readiness, gaps and the measurement. No status here is an acceptance, and the last two gates are never met here."""
     require(state["protocol"] is not None, "CAMPAIGN_NOT_FROZEN")
+    if is_development(state["protocol"]):
+        return rehearsal_report(state)
     native = state["protocol"]["native"]
     grade, missing = evidence_class(state)
     found = state["result"]["evaluation"] if state["result"] else None
@@ -1352,14 +1474,144 @@ def report(state: dict) -> dict:
         out["missing_forecasts"] = sorted(digest(g) for g, e in state["events"].items() if e["forecast"] is None)
     if is_v3(state["protocol"]):
         rows = state["events"].values()
-        out["sequence"] = {
-            "reserved": len(rows), "committed_before_price": sum(e["commit"] is not None for e in rows),
-            "stated_missing": sum(e["missing"] is not None for e in rows), "priced": sum(bool(e["decision"] and e["decision"]["row"]) for e in rows),
-            "undecided": sum(e["decision"] is None for e in rows),
-            "without_measurement": dict(sorted(Counter(e["decision"]["reason"] for e in rows if e["decision"] and e["decision"]["reason"]).items())),
-            "proposal": SEQUENCING_PROPOSAL["status"], "review_recorded": SEQUENCING_REVIEW in state["witnesses"]}
+        out["sequence"] = {**_sequence_counts(rows), "proposal": SEQUENCING_PROPOSAL["status"], "review_recorded": SEQUENCING_REVIEW in state["witnesses"]}
         out["cost"] = {"native_receipt": "UNKNOWN", "native_cost_gate": "UNKNOWN", "rule": COST_RULE}
     return out
+
+
+def _sequence_counts(rows) -> dict:
+    return {"reserved": len(rows), "committed_before_price": sum(e["commit"] is not None for e in rows),
+            "stated_missing": sum(e["missing"] is not None for e in rows), "priced": sum(bool(e["decision"] and e["decision"]["row"]) for e in rows),
+            "undecided": sum(e["decision"] is None for e in rows),
+            "without_measurement": dict(sorted(Counter(e["decision"]["reason"] for e in rows if e["decision"] and e["decision"]["reason"]).items()))}
+
+
+# ------------------------------------------------------------------ development diagnostics: what one priced market would have faced
+
+DELAY_EVIDENCE = {
+    "status": "REQUIRED_NOT_AVAILABLE", "applies_when": "secondsDelay is above zero or not published",
+    "needs": ["the published delay of the exact market, read at the decision", "a numbered channel snapshot of both positions before the decision",
+              "every numbered change from that snapshot to the end of the delay, in one epoch and without a gap",
+              "receipt and venue time of each, on one clock with a stated error", "an independent review of that span"],
+    "does_not_count": ["a second book read later", "the decision book itself", "an assumed price move"]}
+DIAGNOSTIC_ADVERSE = ("0", "0.01", "0.03", "0.05")  # a stated scenario per share, not an estimate
+
+
+def _fee_span(used: list) -> dict:
+    """The taker fee of the levels a hypothetical size would use. Each rounded share fee lies within one quantum of its upper end."""
+    if any(x["fee_upper"] is None for x, _ in used):
+        return {"state": "UNKNOWN", "lower": None, "upper": None}
+    exact = all(x["fee"] is not None and q == q.to_integral_value() for x, q in used)
+    high = sum((Decimal(x["fee_upper"]) * q for x, q in used), Decimal(0))
+    low = high if exact else sum((max(Decimal(0), Decimal(x["fee_upper"]) - Decimal(FEE_QUANTUM)) * q for x, q in used), Decimal(0))
+    return {"state": "EXACT" if exact else "BOUNDED", "lower": plain(low), "upper": plain(high)}
+
+
+def decision_diagnostics(native: dict, row: dict, p0: str | None) -> dict:
+    """Both sides of one observed pair at the frozen hypothetical size. Nothing here is an order, a fill or a return, and no native
+    refusal changes: a bounded fee stays bounded and the price of a delay stays unknown."""
+    shares, delay, sides = Decimal(native["size"]["shares"]), row["seconds_delay"], []
+    with localcontext() as context:
+        context.prec = 50
+        for side, book in enumerate(row["books"]):
+            fills, visible, _ = EV._sweep(tuple((x["price"], x["size"]) for x in book["asks"]), lambda price: True, shares)
+            filled, principal = sum((q for _, q in fills), Decimal(0)), sum((p * q for p, q in fills), Decimal(0))
+            levels, margins = {Decimal(x["price"]): x for x in book["asks"]}, None
+            fee = _fee_span([(levels[p], q) for p, q in fills])
+            if p0 is not None and filled == shares and fee["upper"] is not None:
+                each = (Decimal(p0) if side == 0 else 1 - Decimal(p0)) - (principal + Decimal(fee["upper"])) / filled
+                margins = {a: plain((each - Decimal(a)).quantize(Decimal("0.000001"), ROUND_FLOOR)) for a in DIAGNOSTIC_ADVERSE}
+            best = book["asks"][0]["price"]
+            sides.append({"side_index": side, "best_bid": book["best_bid"], "best_ask": best, "spread": plain(Decimal(best) - Decimal(book["best_bid"])),
+                          "visible_ask_shares": plain(visible), "covers_size": filled == shares, "principal": plain(principal), "fee": fee,
+                          "modelled_margin_per_share": margins})
+    state = "UNKNOWN" if delay is None else "POSITIVE" if delay else "NONE"
+    return {"claim": "DIAGNOSTIC_ONLY_NOT_AN_EXECUTION", "shares": native["size"]["shares"], "sides": sides,
+            "delay": {"state": state, "seconds": delay, "cost": "NOT_APPLICABLE" if state == "NONE" else "UNKNOWN"},
+            "margin_basis": "OBSERVED_BOOK" if state == "NONE" else "OBSERVED_BOOK_WITHOUT_THE_UNKNOWN_COST_OF_THE_DELAY", "provider_cost": "UNKNOWN"}
+
+
+def rehearsal_report(state: dict) -> dict:
+    """What one rehearsal did. Every attempt is counted, and no field here can pass a native gate."""
+    p, rows, decisions = state["protocol"], list(state["events"].values()), []
+    made = [e["forecast"]["measure"]["decision"] for e in rows if e["forecast"] is not None]
+    for event in rows:
+        decision, commit, measured = event["decision"] or {}, event["commit"], event["forecast"] and event["forecast"]["measure"]
+        decisions.append({"event": digest(event["event_group"]), "forecast": "COMMITTED" if commit else event["missing"] or "NOT_YET",
+                          "decision": measured and measured["decision"], "reason": measured["reason"] if measured else decision.get("reason"),
+                          "diagnostics": decision_diagnostics(p["native"], decision["row"], commit and commit["p0"]) if decision.get("row") else None})
+    captured = p["native"]["evidence_origin"] == PS.CAPTURED
+    return {"status": "DEVELOPMENT_ONLY", "phase": state["phase"],
+            "evidence_class": "DEVELOPMENT_RECORDED_ORIGIN_UNPROVEN" if captured else "DEVELOPMENT_FIXTURE",
+            "cohort": p["cohort"], "sets": {"planned": p["sets"], "used": len(state["chunks"])}, "review_recorded": DEVELOPMENT_REVIEW in state["witnesses"],
+            "counts": {"selected": len(rows) + len(state["refused"]), "enrolled": len(rows), "refused": len(state["refused"]), "forecast": len(made),
+                       "traded": made.count("TRADE"), "refused_by_rule": made.count("REFUSED"), "missing_forecast": len(rows) - len(made),
+                       "failures": state["failures"], "unselected": dict(sorted(state["unselected"].items()))},
+            "sequence": _sequence_counts(rows), "decisions": decisions, "delay_evidence": DELAY_EVIDENCE,
+            "cost": {"native_receipt": "UNKNOWN", "native_cost_gate": "UNKNOWN", "rule": COST_RULE},
+            "native_continuity_gate": "BLOCKED", "qualifies_for_holdout": False, "study_accepted": False, "hunter_or_p2": False, "paper_or_live": False}
+
+
+# ------------------------------------------------------------------ development planning: the proposed stream review, and native power
+
+CONTINUITY_PROPOSAL = {
+    "schema_id": "s10-v2-decision-continuity-proposal-v1", "status": "PROPOSED_NOT_ACCEPTED",
+    "question": "which recorded channel evidence would show the state of both positions around one decision?",
+    "documentation": "https://docs.polymarket.com/market-data/realtime-data",
+    "documented": ["a change number rises by one within an epoch; the epoch changes when the publisher restarts",
+                   "numbers are compared only within one epoch",
+                   "a subscription snapshot may carry no number; a gap before the first numbered change cannot be seen then",
+                   "after a missed change, a restart, a change without a number or a disconnect, start again from a fresh snapshot",
+                   "a change and its mirror on the other outcome share one number"],
+    "would_need": {
+        "start": "one numbered snapshot per position, received before the decision",
+        "alignment": "every change from the snapshot number + 1, without a gap, in the same epoch, to a change received after the decision",
+        "pair": "both REST books equal the rebuilt state at a number inside the span, and that number is the same for both positions",
+        "timing": "receipt time on one local clock with a stated error, venue time of each frame, and the decision between two received changes",
+        "gap": "any gap, unnumbered frame, epoch change, missed heartbeat or disconnect ends the span; a decision after it is not covered",
+        "resync": "a fresh numbered snapshot starts a new span; spans are never joined"},
+    "does_not_show": ["that the source published everything", "a fill", "the state after a delay unless the span reaches past it"],
+    "current_tool": "the bounded connection opens after a decision and cannot give this evidence; no stream code changes in this version",
+    "needs": "a separate independent review and its own work package; native continuity stays BLOCKED"}
+DEVELOPMENT_ROOTS = {
+    "status": "PLAN_ONLY", "events_per_root": 3,
+    "each_root_needs": ["its own plan, protocol, state root and typed approvals", "source rights and a fee review that are valid on its own dates",
+                        "its own independent development review", "every event group of all earlier roots in used_elsewhere"],
+    "native_split": "settled development groups on both sides of a split of at least seven days, then at least seven days before a holdout",
+    "settlement": "after FINISH only, in the same root; a payout outside one chain search stays unscored",
+    "never": "rows of these roots are not added up and not relabelled as holdout; a later protocol needs a separate decision on them"}
+POWER_TARGETS = ("0.10", "0.05", "0.03")
+
+
+def power_plan(workflow: dict, seconds_per_request: str, groups: dict) -> dict:
+    """What the unchanged native rules ask for. ``groups`` is the number of usable independent groups seen in one look at a cohort, or
+    None where nobody has measured it. One observed number is a scenario, never a forecast of supply."""
+    code = "PLAN_INPUT_INVALID"
+    pace, size = number(seconds_per_request, code, "0.01", "15"), set_capacity(workflow)
+    require(size > 0, "GRANT_TOO_SHORT_FOR_ONE_PLAN")
+    require(type(groups) is dict and set(groups) <= set(COHORTS), code)
+    for found in groups.values():
+        found is None or count(found, code, 0, 100_000)
+    cycle, pages, targets = cycle_seconds(workflow, size), int((MAX_PAGES * pace).to_integral_value(rounding=ROUND_CEILING)), []
+    for target in POWER_TARGETS:
+        scored, supply = PS.required_events(Decimal(target), PS.DEFAULT_SD), {}
+        enrolled = int((scored / PS.COVERAGE).to_integral_value(rounding=ROUND_CEILING))
+        sets = -(-enrolled // size)
+        for cohort, (low, high) in COHORTS.items():
+            seen = groups.get(cohort)
+            looks = -(-enrolled // seen) if seen else None
+            span = looks and looks * (high - low)  # a new look shows new markets only after the cohort's own width has passed
+            supply[cohort] = {"groups_per_look": seen, "looks": looks, "coverage_seconds": span,
+                              "state": "SUPPLY_UNKNOWN" if seen is None else "NO_SUPPLY_SEEN" if seen == 0 else
+                              "FITS_ONE_FEE_REVIEW" if span <= FEE_REVIEW_SECONDS else "LONGER_THAN_ONE_FEE_REVIEW"}
+        targets.append({"target_usdc_per_share": target, "assumed_deviation": str(PS.DEFAULT_SD), "scored": scored, "enrolled": enrolled, "sets": sets,
+                        "grants": enrolled, "operations": sets + enrolled, "above_operation_ceiling": sets + enrolled > MAX_OPERATIONS,
+                        "above_native_event_maximum": enrolled > PS.MAX_EVENTS, "attended_seconds": sets * (pages + cycle), "supply": supply,
+                        "provider_cost": "UNKNOWN"})
+    return {"status": "SCENARIO_NOT_FORECAST", "targets": targets, "operation_ceiling": MAX_OPERATIONS, "safe_plans": size, "cycle_seconds": cycle,
+            "fee_review_seconds": FEE_REVIEW_SECONDS, "minimum_calendar_seconds": {"development_split": PS.MIN_EMBARGO, "embargo": PS.MIN_EMBARGO},
+            "settlement_lookback": settlement_lookback(sum(DEVELOPMENT_SETS[-1])), "roots": DEVELOPMENT_ROOTS,
+            "unknown": ["supply over time", "real seconds of approval, batch and review", "provider cost"], "native_gates": "UNCHANGED", "spend_usd": 0}
 
 
 # ------------------------------------------------------------------ cost evidence, kept apart from the native gate
@@ -1435,8 +1687,11 @@ def prerequisites(plan: dict | None, admitted: list[str], at: str, witnesses: se
     add("TYPED_SET_DIGEST", "PER_BATCH_SET", "owner", "the digest of the exact ordered set, typed at a terminal")
     add("SPECIALIST_ACCEPTANCE", "PER_RECEIPT", "independent reviewer", "the native acceptance of the receipt and its rubric")
     add("FORECAST_ACCEPTANCE", "PER_RECEIPT", "independent reviewer", "the acceptance of the forecast subject, before any price request")
-    for subject, needs in ((PRECOMMIT, "the frozen protocol, held outside before the window"),
-                           (SEQUENCING_REVIEW, "a review of the forecast-first order and the point-in-time scope")):
+    outside = ((PRECOMMIT, "the frozen protocol, held outside before the window"),
+               (SEQUENCING_REVIEW, "a review of the forecast-first order and the point-in-time scope"))
+    if is_development(plan):
+        outside = ((DEVELOPMENT_REVIEW, "a review of the exact development plan, protocol and method, before the first reservation"),)
+    for subject, needs in outside:
         add("OUTSIDE_WITNESS", "RECORDED" if subject in witnesses else "MISSING", "independent reviewer", needs, subject)
     add("NATIVE_CONTINUITY", "BLOCKED", "independent reviewer", "a native V2 continuity contract; two books at one instant are not a lossless stream")
     add("EXACT_COST", "UNKNOWN", "cost reviewer", COST_NEED)

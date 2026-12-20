@@ -512,3 +512,126 @@ Nothing here is started or authorized.
 4. An independent review of the order in 10.1 and of the point-in-time proposal, from the `review` packet.
 5. A cost receipt from the provider's own record, and a separate decision whether it can be an exact cost.
 6. Only then a holdout: fresh fee review, new root, the embargo of at least seven days, and both outside witnesses.
+
+## 11. Development version: rehearse before any study (S10-CAP-V2-DEVELOPMENT-01)
+
+Plan `s10-v2-development-plan-v1`, protocol `s10-v2-development-protocol-v1`, journal `s10-v2-development-journal-v1`, purpose
+`DEVELOPMENT_ONLY_READ_ONLY_REHEARSAL`. Versions 1 to 3, the native study validator and every threshold are unchanged.
+
+The reason is a circle in version 3. Its first recorded reservation needs a frozen holdout protocol, the freeze needs settled
+development rows, and those rows need the very workflow that was never rehearsed. This version rehearses the order of section 10 from
+an empty root. Its result is a measurement of the workflow. It is never a study result.
+
+### 11.1 What it can and cannot do
+
+| Can | Cannot |
+|---|---|
+| count three fixed cohorts (`census`, `supply`) | use an outcome or price to choose a market |
+| reserve one market, then at most two: three events per root | take a fourth event or replace one |
+| run the native set, both acceptances, one price per market | accept a typed probability, shorten a check or sign anything |
+| end (`finish`) and then read payouts with `settle --development` | freeze, witness, enrol, close, release or give a result |
+
+`freeze`, `witness`, `enrol`, `close`, `release`, `result`, `develop` and a holdout settlement refuse in such a root. `start` and
+`finish` refuse in every other root. The holdout validator refuses the document (`DEVELOPMENT_NEVER_QUALIFIES`). A plan, protocol or
+journal entry that is renamed or copied between versions is refused when it is read. A scope approval names the purpose of its plan.
+
+### 11.2 Records before a recorded rehearsal
+
+Source rights, fee review, egress control and the typed scope approvals are the same as in sections 2 and 9. In addition one outside
+review is needed before `start`: `V2_DEVELOPMENT_REVIEW`. It names one digest of the exact plan, protocol, method and order.
+`review --root ROOT --input PROTOCOL --out FILE` writes the packet with that digest. The reviewer must not be an approver. No holdout
+protocol is needed for it. A fixture rehearsal refuses such a review, so a fixture can never look accepted.
+
+### 11.3 Market supply
+
+| Cohort | Cutoff from the start | Two-hour filters |
+|---|---|---|
+| `UP_TO_2H` | above 0, up to 2 h | 1 |
+| `OVER_2H_TO_24H` | above 2 h, up to 24 h | 11 |
+| `OVER_24H_TO_7D` | above 24 h, up to 7 days | 72 |
+
+Only the Gamma end-date filter of the older versions is used, one two-hour slice after another. All cohorts of a root count from its
+first census, and a census may take at most one hour. `census` reads the next slices, up to the page limit of one operation. A slice
+that the page limit cut off is read again from its start by the next operation, unless it fills a whole operation. Such a slice, and one
+that failed, is marked incomplete and not read again. `supply` reads the kept pages and counts every row once per cohort:
+
+- rows that are no exact Yes then No market, with an unusable rule, identity or status, or with too little lead, by first reason;
+- usable markets and independent event groups, rows and groups that appear in several cohorts;
+- delay: none, positive or unknown; fee: exact at every cent, at some cents, only bounded, or unknown;
+- complete and incomplete slices. `external_universe_completeness` stays `UNPROVEN`, and the counts are not representative.
+
+A protocol names one cohort before any page is read. Its order is cutoff, then market id, one market per event group. A published delay
+is no reason to take another market. A payout that lies outside the one bounded chain search of section 5 (about 6.9 days for three
+markets) stays unscored.
+
+### 11.4 Diagnostics of one price
+
+The report shows, for both sides of a priced market at the frozen hypothetical size: best bid and ask, spread, visible depth, whether
+it covers the size, the fee span, and the modelled margin per share after 0, 0.01, 0.03 and 0.05 of adverse price. The fee is `EXACT`,
+`BOUNDED` by rounding or `UNKNOWN`. Nothing is an order or a fill. The native refusal for a bounded fee or a positive `secondsDelay` is
+unchanged, and the cost of a delay is `UNKNOWN`. Evidence for it would have to be numbered changes of both positions, without a gap,
+from before the decision to the end of the published delay. A second book read later is not enough. Provider cost stays `UNKNOWN`.
+
+### 11.5 Continuity proposal
+
+The packet holds `s10-v2-decision-continuity-proposal-v1`, a proposed contract for a separate review: a numbered snapshot per position
+before the decision, every next number in the same epoch until after it, equality with both REST books, one clock with a stated error.
+Any gap, change without a number, epoch change, missed heartbeat or disconnect ends the span, and spans are never joined. The present
+tool opens its connection after the decision and cannot show this. Native continuity stays `BLOCKED`.
+
+### 11.6 What a study would need
+
+`power --input FILE` takes `{"workflow", "seconds_per_request", "groups"}` and applies the unchanged native formula (deviation 0.50):
+
+| Target per share | Scored | Enrolled | Sets of two | Operations | Fits 400 operations |
+|---|---:|---:|---:|---:|---|
+| 0.10 USDC | 200 | 223 | 112 | 335 | yes |
+| 0.05 USDC | 967 | 1,075 | 538 | 1,613 | no |
+| 0.03 USDC | 3,865 | 4,295 | 2,148 | 6,443 | no; also above the native event maximum |
+
+`groups` is what one look at a cohort showed. With 3 usable groups per two hours, 223 events need 75 looks and 150 hours, which is just
+inside one seven-day fee review before any pause. A cohort nobody has measured is `SUPPLY_UNKNOWN`. Two calendar spans come first:
+at least seven days between the two development parts and at least seven days of embargo.
+
+Several rehearsals need several roots, each with its own approvals, valid dates and outside review, and with the event groups of all
+earlier roots in `used_elsewhere` (the packet lists them). Their rows are not added up here and are not holdout evidence.
+
+### 11.7 Commands of one rehearsal
+
+Nothing here is started or authorized. `R` is `python -B tools/alpha/run_v2_prospective_campaign.py`, `B` is
+`python -B tools/alpha/run_v2_forecast_bridge.py`.
+
+```text
+R admit --root ROOT --plan plan.json --approval SCOPE.json          five scopes, each digest typed by the owner
+R census --root ROOT --cohort COHORT --allow-network                until CENSUS_COMPLETE, per cohort
+R supply --root ROOT
+R review --root ROOT --input protocol.json --out packet.json        to the independent reviewer
+R study --root ROOT --step start --input start.json                 {"protocol", "review"}
+
+R reserve --root ROOT --allow-network                               first one market, in the second round two
+R study --root ROOT --step reserve
+B prepare-set --root ROOT --sources sources.json --out SET
+B plans --root ROOT --prepared SET --pin-root PIN --work-root WORK --selection selection.json --out PLANS
+   owner: one grant and two operator records per plan, one typed set digest; then the native batch command
+   reviewer: native receipt acceptance, then the forecast acceptance (digest from B subject)
+R study --root ROOT --step forecast --input forecasts.json
+R study --root ROOT --step missing
+R decide --root ROOT --allow-network                                once per market
+R study --root ROOT --step decide                                   within 300 seconds
+
+R study --root ROOT --step finish
+R settle --root ROOT --development --allow-network                  after the cutoffs
+R verify --root ROOT
+R review --root ROOT --out final-packet.json
+```
+
+`verify` opens every kept refused forecast attempt again. Its counts say which were refused for the same reason, which could be read but
+were never journaled (for example late ones), and which cannot be checked because the copy is incomplete.
+
+### 11.8 Known limits
+
+- Every number in the tests is controlled fixture evidence. No venue, chain or provider was asked in this work package.
+- All four source determinations, the fee review after 2026-12-26, the outside review and the provider cost are missing.
+- One census is one look. It says nothing about other hours or days.
+- A long cohort is read slice by slice over several minutes, so rows can change between slices. Changes are counted.
+- Reviewer and approver names, and all times, are recorded text without proof.

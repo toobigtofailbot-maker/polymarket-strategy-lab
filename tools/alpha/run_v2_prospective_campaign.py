@@ -20,6 +20,14 @@ Third-version plans (``s10-v2-campaign-plan-v3``) commit every forecast before i
   checklist [--root ROOT]                                every outside record a real run still needs
   cost     --root ROOT [--input FILE]                    one private cost receipt, kept apart from the native cost gate
 
+Development plans (``s10-v2-development-plan-v1``) rehearse that order on at most three events and never become a holdout:
+  census   --root ROOT --cohort UP_TO_2H|OVER_2H_TO_24H|OVER_24H_TO_7D --allow-network
+                                                         the next pages of one fixed cohort; nothing is selected
+  supply   --root ROOT                                   what all census pages show, by reason; no network
+  study    --root ROOT --step start|reserve|forecast|missing|decide|finish [--input FILE]
+  review   --root ROOT --input PROTOCOL --out FILE       before ``start``: what an independent reviewer must name
+  power    --input FILE                                  native event counts against a stated supply; no network
+
 A second-version plan (``s10-v2-campaign-plan-v2``) carries one reviewed fee policy, and its forecast step takes only native P2
 batch folders, which ``run_v2_forecast_bridge.py`` verifies and this command keeps under ``forecasts/``.
 
@@ -61,7 +69,8 @@ D, NS = Decimal, N.NS
 SCHEMA = "s10-v2-campaign-evidence-v1"
 RPC_URL = ONCHAIN.validate_public_rpc_url("drpc")
 KIND_SCOPE = {"DISCOVERY": "DISCOVERY", "BOOK": "CAPTURE", "RPC": "SETTLEMENT"}
-FOLDERS = {"CHUNK": "chunks", "CHANNEL": "channels", "SETTLEMENT": "settlements", "RESERVATION": "reservations", "DECISION": "decisions"}
+FOLDERS = {"CHUNK": "chunks", "CHANNEL": "channels", "SETTLEMENT": "settlements", "RESERVATION": "reservations", "DECISION": "decisions",
+           "CENSUS": "census"}
 SELECTS, PRICES = ("CHUNK", "RESERVATION"), ("CHUNK", "DECISION")  # one operation of the older versions is both
 P2_KINDS = ("FORECAST_P2", "FORECAST_COMMIT")
 STATUS_CLASSES = ("HTTP_2XX", "HTTP_4XX", "HTTP_5XX", "REDIRECT_REFUSED", "TRANSPORT_UNAVAILABLE", "TIMEOUT", "OVERSIZE", N.READ_DEADLINE)
@@ -149,8 +158,8 @@ def admit(root_path: object, plan_path: object, approval_path: object, ports: "P
         PS.require(not (root / "admissions" / f"{scope}.json").exists(), "SCOPE_ALREADY_ADMITTED")
         found = C.admit(plan, N.digest(plan_raw), record, N.digest(record_raw), _typed_digest(), _release(), str(root), ports.stamp())
         PS.require(record["record_id"] not in {r["record_id"] for s, (r, _) in _records(root).items() if s != scope}, "APPROVAL_REUSED")
-        if plan_file.exists() and (frozen := load(root)["state"]["protocol"]) is not None:
-            _reviewer_apart({scope: (record, "")}, frozen)  # before any write, so a later approval cannot close the root
+        if plan_file.exists() and (begun := load(root)["entries"]):  # before any write, so a later approval cannot close the root
+            _reviewer_apart({scope: (record, "")}, begun[0]["body"]["protocol"], begun[0]["body"].get("review"))
         for path, raw in ((plan_file, plan_raw), (root / "approvals" / f"{scope}.json", record_raw)):
             if path.exists():  # left by an admission that stopped halfway
                 PS.require(N.read_bytes(path) == raw, "APPROVAL_CHANGED")
@@ -193,7 +202,8 @@ def load(root: Path) -> dict:
         PS.require(study is not None and "STUDY" in admissions and freeze["study_record_sha256"] == study[1]
                    and study[0]["subject_sha256"] == PS.digest(freeze["protocol"]), "PROTOCOL_NOT_APPROVED")
         _plan_matches(plan, freeze["protocol"])
-        _reviewer_apart(records, freeze["protocol"])
+        PS.require(freeze.get("plan_sha256", sha) == sha, "PROTOCOL_NOT_OF_THIS_PLAN")
+        _reviewer_apart(records, freeze["protocol"], freeze.get("review"))
     c = {"root": root, "plan": plan, "plan_sha256": sha, "records": records, "admissions": admissions, "markers": markers, "entries": entries,
          "state": state, "frozen_at": entries[0]["at"] if entries else None}
     for operation, folder in FOLDERS.items():
@@ -209,10 +219,12 @@ def _evidence(root: Path) -> list[Path]:
     return _numbered(root / "forecasts", "{:04d}")
 
 
-def _reviewer_apart(records: dict, protocol: dict) -> None:
-    """The predeclared forecast reviewer is not the person who approved any scope. Names are as recorded, not authenticated."""
-    PS.require(not C.is_v2(protocol) or protocol["producer"]["reviewer"].strip().casefold() not in
-               {r["approver"].strip().casefold() for r, _ in records.values()}, "REVIEWER_NOT_INDEPENDENT")
+def _reviewer_apart(records: dict, protocol: dict, review: dict | None = None) -> None:
+    """The predeclared forecast reviewer, and who reviewed a development protocol, did not approve any scope. Names are as
+    recorded, not authenticated."""
+    names = [protocol["producer"]["reviewer"]] if C.is_v2(protocol) else []
+    names += [str(review.get("accepted_by"))] if type(review) is dict else []
+    PS.require(not {n.strip().casefold() for n in names} & {r["approver"].strip().casefold() for r, _ in records.values()}, "REVIEWER_NOT_INDEPENDENT")
 
 
 def _folder(c: dict, operation: str, ordinal: int) -> Path:
@@ -228,9 +240,14 @@ def _marked(c: dict, operation: str) -> list[dict]:
     return [m for m in c["markers"] if m["operation"] == operation]
 
 
+def _counted(c: dict, marker: dict) -> bool:
+    """Every operation after the journal began belongs to it."""
+    return c["frozen_at"] is not None and PS.when(marker["at"]) >= PS.when(c["frozen_at"])
+
+
 def _role(c: dict, marker: dict) -> str:
-    """Every chunk after the freeze belongs to the holdout; there is no other way to label one."""
-    return "HOLDOUT" if c["frozen_at"] is not None and PS.when(marker["at"]) >= PS.when(c["frozen_at"]) else "DEVELOPMENT"
+    """Every chunk after the freeze belongs to the holdout; there is no other way to label one. A development plan has no holdout."""
+    return "HOLDOUT" if _counted(c, marker) and not C.is_development(c["plan"]) else "DEVELOPMENT"
 
 
 def _manifest(c: dict, operation: str, ordinal: int) -> dict | None:
@@ -382,6 +399,7 @@ class Tape:
     def __init__(self, c: dict, marker: dict, folder: Path, started: dict, ports: Ports):
         self.limits, self.folder, self.ports, self.kill = Limits(c, marker, started), folder, ports, c["root"] / "KILL"
         self.receipts, self.bodies, self.stop = [], {}, None
+        self.pinned = None if "cohort" in started["facts"] else started["as_of_ns"]  # a cohort is read in slices that start later
 
     def body(self, name: str) -> bytes:
         return self.bodies[name]
@@ -402,7 +420,7 @@ class Tape:
             if kind == "RPC":
                 status, raw = (self.ports.post or _post)(url, rpc_bytes(rpc, index), min(C.REQUEST_SECONDS, left), C.RESPONSE_BYTES)
             else:
-                N.checked_url(url, self.limits.started["as_of_ns"])
+                N.checked_url(url, self.pinned)
                 status, raw = (self.ports.read or N.priority_read)(url, min(C.REQUEST_SECONDS, left), C.RESPONSE_BYTES)
             PS.require(status in STATUS_CLASSES, "TRANSPORT_INVALID")
         except Exception:  # noqa: BLE001 - an uncertain request is recorded as unavailable and never repeated
@@ -507,10 +525,17 @@ UNSELECTED = ("INELIGIBLE", "ID_LAYOUT_UNSUPPORTED", "EVENT_IDENTITY_AMBIGUOUS",
               "EVENT_GROUP_REPEATED", "NOT_REACHED")
 
 
-def _screen(item: tuple, as_of: int, lead: int, second: bool = False) -> str | None:
+def _span(cohort: str, begin: int) -> tuple[int, int]:
+    """(after, up to) in nanoseconds for one fixed cohort counted from ``begin``."""
+    return tuple(begin + seconds * NS for seconds in C.COHORTS[cohort])
+
+
+def _screen(item: tuple, as_of: int, lead: int, second: bool = False, span: tuple | None = None) -> str | None:
     market, row, positions, end, *_ = item
     if row["reason_codes"]:
         return "INELIGIBLE"
+    if span is not None and (end is None or not span[0] < end <= span[1]):
+        return "TIME_UNKNOWN" if end is None else "OUTSIDE_COHORT"
     try:
         if C.binary_positions(market["conditionId"]) != list(positions):
             return "ID_LAYOUT_UNSUPPORTED"
@@ -525,13 +550,33 @@ def _screen(item: tuple, as_of: int, lead: int, second: bool = False) -> str | N
     return "LEAD_TOO_SHORT" if end - as_of < lead * NS else None
 
 
+def _entries(pages: list[dict], body, started: dict) -> tuple[list[tuple], int]:
+    """Native catalog rows of one operation, and how many raw rows they came from. The native catalog ends at the first short page, which
+    is the end of one filter but not of a cohort, so the rows of all slices are paged again before it checks them together."""
+    facts, as_of = started["facts"], started["as_of_ns"]
+    if "cohort" not in facts:
+        entries, _, coverage = N.catalog(pages, body, as_of, priority=True)
+        return entries, coverage["raw_rows"]
+    rows = [(page["request_index"], n, m) for page in pages for n, m in enumerate(N.source_body(page, body) or [])]
+    parts = {str(k): N.canonical([m for _, _, m in rows[k:k + 100]]) for k in range(0, len(rows), 100)}
+    joined = [{"endpoint_kind": "DISCOVERY", "body_state": "AVAILABLE", "raw_file": k, "request_index": int(k)} for k in parts]
+    entries, _, coverage = N.catalog(joined, parts.__getitem__, as_of, priority=True, all_horizons=True)
+    PS.require(coverage["raw_rows"] == len(rows), "CATALOG_INCOMPLETE")
+    found = []
+    for _, row, *rest in entries:  # repaging writes decimals as text, so each row goes on with the market exactly as it was received
+        row["source_request_index"], row["source_row_index"], market = rows[row["source_request_index"] + row["source_row_index"]]
+        found.append((market, row, *rest))
+    return found, len(rows)
+
+
 def select(pages: list[dict], body, started: dict) -> tuple[list[tuple], dict]:
     """The frozen order: cutoff, then market id; the first market of an unused event group; no price is read here."""
     facts, limits = started["facts"], started["facts"]["limits"]
-    entries, _, coverage = N.catalog(pages, body, started["as_of_ns"], priority=True)
-    counts, ready, second = Counter(), [], "fee_policy_sha256" in facts
+    cohort = facts.get("cohort")
+    entries, raw_rows = _entries(pages, body, started)
+    counts, ready, second, span = Counter(), [], "fee_policy_sha256" in facts, cohort and _span(cohort, started["as_of_ns"])
     for item in entries:
-        state = _screen(item, started["as_of_ns"], limits["min_lead_seconds"], second)
+        state = _screen(item, started["as_of_ns"], limits["min_lead_seconds"], second, span)
         if state is None:
             ready.append(item)
         else:
@@ -552,10 +597,12 @@ def select(pages: list[dict], body, started: dict) -> tuple[list[tuple], dict]:
 
     def listed(items: list) -> list:
         return [{"market_id": i[1]["market_id"], "event_group": P._event(i[0]), "cutoff": i[1]["end_time_utc"]} for i in items]
-    states = UNSELECTED + (C.P2_INELIGIBLE, C.P2_RULE_REASON) * second
+    states = UNSELECTED + (C.P2_INELIGIBLE, C.P2_RULE_REASON) * second + ("TIME_UNKNOWN", "OUTSIDE_COHORT") * (cohort is not None)
+    slices = _coverage(started, pages, body)
     return chosen, {"selected": listed(chosen), "not_reached": listed(waiting), "unselected": {s: counts[s] for s in states},
-                    "pages": len(pages), "raw_rows": coverage["raw_rows"],
-                    "pagination_complete": bool(pages) and len(N.source_body(pages[-1], body)) < 100, "external_universe_completeness": "UNPROVEN"}
+                    "pages": len(pages), "raw_rows": raw_rows,
+                    "pagination_complete": len(slices) == len(_begins(started)) and all(s["complete"] for s in slices),
+                    "external_universe_completeness": "UNPROVEN", **({"cohort": cohort, "slices": slices} if cohort else {})}
 
 
 def _row(archive: dict, item: tuple) -> dict:
@@ -578,21 +625,46 @@ def _row(archive: dict, item: tuple) -> dict:
     return C.validate_row({**row, "reference_p0": C.plain(C.reference(row))})
 
 
+def _begins(started: dict) -> list[int]:
+    """The start of every two-hour end-date filter of one operation, in time order. Older versions have exactly one."""
+    facts, as_of = started["facts"], started["as_of_ns"]
+    if "cohort" not in facts:
+        return [as_of]
+    if "event" in facts:  # one reserved market: the filter around its own cutoff
+        return [N.timestamp(facts["event"]["cutoff"]) - C.SLICE_SECONDS // 2 * NS]
+    first = [facts.get("anchor_ns", as_of) + seconds * NS for seconds in range(*C.COHORTS[facts["cohort"]], C.SLICE_SECONDS)]
+    return first[facts.get("first_slice", 0):]
+
+
+def _coverage(started: dict, pages: list, body) -> list[dict]:
+    """Per filter that was asked: its number, pages, rows, and whether its last page was short."""
+    out, first = [], started["facts"].get("first_slice", 0)
+    for number, begin in enumerate(_begins(started), first):
+        mine = [p for p in pages if p["url"].rsplit("offset=", 1)[0] == N.discovery_url(0, begin).rsplit("offset=", 1)[0]]
+        rows = [N.source_body(p, body) for p in mine]
+        if mine:
+            out.append({"slice": number, "pages": len(mine), "rows": sum(len(r or []) for r in rows), "complete": rows[-1] is not None and len(rows[-1]) < 100})
+    return out
+
+
 def _discover(started: dict, tape, pages: list) -> str | None:
     """The whole bounded discovery prefix into ``pages``, or the reason it cannot be used."""
     fingerprints: set = set()
-    for offset in range(0, started["facts"]["limits"]["max_pages"] * 100, 100):
-        pages.append(tape.ask("DISCOVERY", N.discovery_url(offset, started["as_of_ns"])))
-        stop = N.v2_receipt_stop(pages[-1], tape.body, started)
-        if stop is not None:
-            return stop
-        rows = N.source_body(pages[-1], tape.body)
-        mark = N.digest(N.canonical(rows))
-        if len(rows) == 100 and mark in fingerprints:
-            return "SORT_OR_PAGINATION_UNVERIFIED"
-        fingerprints.add(mark)
-        if len(rows) < 100:
-            break
+    for begin in _begins(started):
+        for offset in range(0, C.MAX_PAGES * 100, 100):
+            if len(pages) == started["facts"]["limits"]["max_pages"]:
+                return None
+            pages.append(tape.ask("DISCOVERY", N.discovery_url(offset, begin)))
+            stop = N.v2_receipt_stop(pages[-1], tape.body, started)
+            if stop is not None:
+                return stop
+            rows = N.source_body(pages[-1], tape.body)
+            mark = N.digest(N.canonical(rows))
+            if len(rows) == 100 and mark in fingerprints:
+                return "SORT_OR_PAGINATION_UNVERIFIED"
+            fingerprints.add(mark)
+            if len(rows) < 100:
+                break
     return None
 
 
@@ -698,7 +770,8 @@ def _claimed(c: dict, before: list[dict], holdout: bool) -> tuple[list, list]:
 
 
 def _holdout(c: dict, kind: str = "CHUNK") -> list[int]:
-    return [m["ordinal"] for m in _marked(c, kind) if _role(c, m) == "HOLDOUT"]
+    """The operations the journal must account for. In a development root these are its own, and none of them is a holdout."""
+    return [m["ordinal"] for m in _marked(c, kind) if _counted(c, m)]
 
 
 def chunk(root_path: object, ports: Ports, allow_network: bool) -> dict:
@@ -752,7 +825,7 @@ def decision_session(started: dict, tape, plan: dict) -> dict:
         stop = _discover(started, tape, pages)
         if stop is None:
             complete = len(N.source_body(pages[-1], tape.body)) < 100
-            found = [i for i in N.catalog(pages, tape.body, started["as_of_ns"], priority=True)[0] if i[1]["market_id"] == result["market_id"]]
+            found = [i for i in _entries(pages, tape.body, started)[0] if i[1]["market_id"] == result["market_id"]]
             state = _unchanged(pages, found, event, started["as_of_ns"])
             if state is not None:
                 result["state"] = state
@@ -775,11 +848,13 @@ def _unchanged(pages: list, found: list, event: dict, as_of: int) -> str | None:
 
 
 def _open_study(c: dict, moment) -> None:
-    state, native = c["state"], c["state"]["protocol"]["native"]
-    PS.require(state["phase"] == "OPEN", "HOLDOUT_CLOSED")
+    state, native, rehearsal = c["state"], c["state"]["protocol"]["native"], C.is_development(c["plan"])
+    PS.require(state["phase"] == ("REHEARSAL" if rehearsal else "OPEN"), "REHEARSAL_FINISHED" if rehearsal else "HOLDOUT_CLOSED")
     PS.require(PS.when(native["window"]["starts_at"]) <= moment < PS.when(native["window"]["ends_at"]), "WINDOW_CLOSED")
     PS.require(state["failures"] < native["max_capture_failures"], "STOPPED_CAPTURE_FAILURES")
-    if native["evidence_origin"] == PS.CAPTURED:  # nothing prospective is real before both outside records exist
+    if rehearsal:
+        PS.require(native["evidence_origin"] != PS.CAPTURED or C.DEVELOPMENT_REVIEW in state["witnesses"], "DEVELOPMENT_REVIEW_MISSING")
+    elif native["evidence_origin"] == PS.CAPTURED:  # nothing prospective is real before both outside records exist
         PS.require(C.PRECOMMIT in state["witnesses"], "PRECOMMIT_EVIDENCE_MISSING")
         PS.require(C.SEQUENCING_REVIEW in state["witnesses"], "SEQUENCING_NOT_ACCEPTED")
 
@@ -787,23 +862,30 @@ def _open_study(c: dict, moment) -> None:
 def _reservation_check(c: dict, now: int) -> dict:
     """What a reservation may take. Live run and replay both ask exactly this, at the same journal length."""
     state, plan, moment, frozen = c["state"], c["plan"], PS.when(N.utc(now)), c["frozen_at"] is not None
+    rehearsal = C.is_development(plan)
+    PS.require(frozen or not rehearsal, "REHEARSAL_NOT_STARTED")
     PS.require({"DISCOVERY", "CAPTURE"} <= set(c["admissions"]), "SCOPE_NOT_ADMITTED")  # no market is taken that could never be priced
     expires = min(C.require_open(plan, c["records"][s][0], moment) for s in ("DISCOVERY", "CAPTURE"))
     (groups, markets), limits = _claimed(c, c["markers"], frozen), plan["limits"]
     if frozen:
         _open_study(c, moment)
         PS.require(_holdout(c, "RESERVATION") == state["chunks"] and C.open_market(state) is None, "RESERVATION_NOT_DISPOSED")
-        room = state["protocol"]["native"]["enrolment_target"] - len(state["events"])
-        PS.require(room > 0, "TARGET_REACHED")
+        room = C.next_set(state) if rehearsal else state["protocol"]["native"]["enrolment_target"] - len(state["events"])
+        PS.require(room > 0, "REHEARSAL_SETS_USED" if rehearsal else "TARGET_REACHED")
         limits = {**limits, "max_markets": min(room, limits["max_markets"])}
         groups = sorted({*groups, *state["protocol"]["used_elsewhere"]})
-    return {"role": "HOLDOUT" if frozen else "DEVELOPMENT", "limits": limits, "excluded_groups": groups, "excluded_markets": markets,
-            "fee_policy_sha256": C.fee_policy_sha256(plan), "journal": len(c["entries"]), "expires_at": C._stamp(expires)}
+    return {"role": "HOLDOUT" if frozen and not rehearsal else "DEVELOPMENT", "limits": limits, "excluded_groups": groups, "excluded_markets": markets,
+            "fee_policy_sha256": C.fee_policy_sha256(plan), "journal": len(c["entries"]), "expires_at": C._stamp(expires), **_cohort(c)}
+
+
+def _cohort(c: dict) -> dict:
+    return {"cohort": c["state"]["protocol"]["cohort"]} if C.is_development(c["plan"]) else {}
 
 
 def _decision_check(c: dict, now: int) -> dict:
     """The one market whose price may be read now: the next in the frozen order, and only after every forecast is settled."""
     state, plan, moment, commitment = c["state"], c["plan"], PS.when(N.utc(now)), None
+    PS.require(c["frozen_at"] is not None or not C.is_development(plan), "REHEARSAL_NOT_STARTED")
     if c["frozen_at"] is not None:
         _open_study(c, moment)
         PS.require(_holdout(c, "RESERVATION") == state["chunks"], "RESERVATION_NOT_DISPOSED")
@@ -820,7 +902,8 @@ def _decision_check(c: dict, now: int) -> dict:
                    for e in found["core"]["events"] if e["market"]["market_id"] not in tried and PS.when(e["cutoff"]) > moment]
         PS.require(bool(waiting), "NOTHING_TO_DECIDE")
         event, source = waiting[0]
-    return {"role": "DEVELOPMENT" if c["frozen_at"] is None else "HOLDOUT", "limits": plan["limits"], "fee_policy_sha256": C.fee_policy_sha256(plan),
+    holdout = c["frozen_at"] is not None and not C.is_development(plan)
+    return {"role": "HOLDOUT" if holdout else "DEVELOPMENT", "limits": plan["limits"], "fee_policy_sha256": C.fee_policy_sha256(plan), **_cohort(c),
             "journal": len(c["entries"]), "event": {k: event[k] for k in C.RESERVED.split()}, "reservation_sha256": source,
             "commitment_sha256": commitment}
 
@@ -828,8 +911,12 @@ def _decision_check(c: dict, now: int) -> dict:
 SESSIONS = {"RESERVATION": (_reservation_check, reservation_session), "DECISION": (_decision_check, decision_session)}
 
 
-def _attempt(root_path: object, kind: str, ports: Ports, allow_network: bool) -> dict:
-    check, session = SESSIONS[kind]
+def _session(kind: str, cohort: object) -> tuple:
+    return (_census_check(cohort), census_session) if kind == "CENSUS" else SESSIONS[kind]
+
+
+def _attempt(root_path: object, kind: str, ports: Ports, allow_network: bool, cohort: object = None) -> dict:
+    check, session = _session(kind, cohort)
     with operation(root_path, kind, ports, allow_network, check) as (c, marker, folder, started):
         tape = Tape(c, marker, folder, started, ports)
         core = session(started, tape, c["plan"])
@@ -845,6 +932,114 @@ def reserve(root_path: object, ports: Ports, allow_network: bool) -> dict:
 
 def decide(root_path: object, ports: Ports, allow_network: bool) -> dict:
     return _attempt(root_path, "DECISION", ports, allow_network)
+
+
+# ------------------------------------------------------------------ development census: what three fixed cohorts contain
+
+
+def _census_check(cohort: object):
+    """The next unread part of one cohort. All cohorts count from the first census of this root, so none can be moved later."""
+    def check(c: dict, now: int) -> dict:
+        PS.require(C.is_development(c["plan"]), "DEVELOPMENT_PLAN_ONLY")
+        PS.require(type(cohort) is str and cohort in c["plan"]["cohorts"], "COHORT_INVALID")
+        earlier = [(N.read_record(path)["facts"], _manifest(c, "CENSUS", m["ordinal"])) for m in _marked(c, "CENSUS")
+                   if (path := _folder(c, "CENSUS", m["ordinal"]) / "started.json").exists()]
+        anchor, first = earlier[0][0]["anchor_ns"] if earlier else now, 0
+        PS.require(0 <= now - anchor <= C.CENSUS_SECONDS * NS, "CENSUS_OVER")
+        for facts, manifest in earlier:
+            if facts["cohort"] == cohort:  # an attempt that never finished is not repeated; its first slice stays unread
+                first = facts["first_slice"] + 1 if manifest is None else manifest["core"]["next_slice"]
+        total = len(range(*C.COHORTS[cohort], C.SLICE_SECONDS))
+        PS.require(first is not None and first < total, "CENSUS_COMPLETE")
+        return {"role": "DEVELOPMENT", "limits": c["plan"]["limits"], "cohort": cohort, "anchor_ns": anchor, "first_slice": first,
+                "fee_policy_sha256": C.fee_policy_sha256(c["plan"]), "journal": len(c["entries"])}
+    return check
+
+
+def census_session(started: dict, tape, _plan: dict) -> dict:
+    """Pages only, slice after slice. It selects nothing and asks for no book."""
+    pages, stop, hard = [], None, False
+    try:
+        stop = _discover(started, tape, pages)
+        hard = stop is not None
+    except Stopped as stopped:
+        stop = str(stopped)
+    slices, upcoming = _coverage(started, pages, tape.body), started["facts"]["first_slice"]
+    if slices:
+        last = slices[-1]
+        # A slice cut off by this operation's own limit is read again from its start. One that failed, or that fills a whole operation, is not.
+        upcoming = last["slice"] + (last["complete"] or hard or len(slices) == 1)
+    total = started["facts"]["first_slice"] + len(_begins(started))
+    return {"stop_reason": stop, "slices": slices, "next_slice": upcoming if upcoming < total else None,
+            "counts": {"PAGES": len(pages), "ROWS": sum(s["rows"] for s in slices), "SLICES_COMPLETE": sum(s["complete"] for s in slices)}}
+
+
+def _fee_reach(market: dict, at: int, policy) -> str:
+    """Whether the reviewed policy gives an exact fee for one share at whole-cent prices. No book is needed and no price is guessed."""
+    found = [N.v2_fee_exact(market, D(cent) / 100, at, at, policy) for cent in range(1, 100)]
+    exact = sum(f is not None and f[1] % N.FEE_QUANTUM == 0 for f in found)
+    return "EXACT_AT_EVERY_CENT" if exact == 99 else "EXACT_AT_SOME_CENTS" if exact else "UNKNOWN" if all(f is None for f in found) else "BOUNDED_ONLY"
+
+
+def _supply(c: dict) -> dict | None:
+    """Every row of every census page, counted once per cohort under its first reason. Counts only: no id, title or price."""
+    policy, cohorts, first_seen, groups_in = N.v2_fee_policy(c["plan"]["fee_policy"]), {}, {}, {}
+    for index, marker in enumerate(c["markers"]):
+        if marker["operation"] != "CENSUS" or (found := _recheck(c, index)) is None:
+            continue
+        started = N.read_record(_folder(c, "CENSUS", marker["ordinal"]) / "started.json")
+        facts, tape = started["facts"], found["tape"]
+        one = cohorts.setdefault(facts["cohort"], {"slices": {}, "raw": 0, "seen": set(), "excluded": Counter(), "eligible": 0, "groups": set(), "clean": set(),
+                                                   "delay": Counter(), "fee": Counter(), "changed": 0})
+        for part in found["manifest"]["core"]["slices"]:
+            one["slices"][part["slice"]] = one["slices"].get(part["slice"], False) or part["complete"]
+        pages = [r for r in tape.receipts if r["body_state"] == "AVAILABLE"]
+        entries, raw_rows = _entries(pages, tape.body, started)
+        one["raw"] += raw_rows
+        for item in entries:
+            market, row = item[0], item[1]
+            key, mark = row["market_id"] or (index, row["source_request_index"], row["source_row_index"]), N.digest(N.canonical(market))
+            where = first_seen.setdefault(key, {"mark": mark, "cohorts": set()})
+            where["cohorts"].add(facts["cohort"])
+            if key in one["seen"]:
+                one["changed"] += where["mark"] != mark
+                continue
+            one["seen"].add(key)
+            reason = _screen(item, started["as_of_ns"], facts["limits"]["min_lead_seconds"], True, _span(facts["cohort"], facts["anchor_ns"]))
+            if reason is not None:
+                one["excluded"][row["reason_codes"][0] if reason == "INELIGIBLE" else reason] += 1
+                continue
+            group, delay = P._event(market), P._delay(market)
+            delay = "UNKNOWN" if delay is None else "POSITIVE" if delay else "NONE"
+            received = next(N.timestamp(r["received_utc"]) for r in pages if r["request_index"] == row["source_request_index"])
+            fee = _fee_reach(market, received, policy)
+            one["eligible"] += 1
+            one["groups"].add(group)
+            one["delay"][delay] += 1
+            one["fee"][fee] += 1
+            groups_in.setdefault(group, set()).add(facts["cohort"])
+            if delay == "NONE" and fee.startswith("EXACT"):
+                one["clean"].add(group)
+    if not cohorts:
+        return None
+    out = {}
+    for name in (n for n in C.COHORTS if n in cohorts):
+        one, total = cohorts[name], len(range(*C.COHORTS[name], C.SLICE_SECONDS))
+        out[name] = {"slices": {"total": total, "read": len(one["slices"]), "complete": sum(one["slices"].values())},
+                     "pagination_complete": sum(one["slices"].values()) == total, "raw_rows": one["raw"], "unique_rows": len(one["seen"]),
+                     "repeated_rows": one["raw"] - len(one["seen"]), "changed_between_reads": one["changed"], "excluded": dict(sorted(one["excluded"].items())),
+                     "eligible_markets": one["eligible"], "eligible_groups": len(one["groups"]), "delay": dict(sorted(one["delay"].items())),
+                     "fee": dict(sorted(one["fee"].items())), "groups_without_delay_and_with_an_exact_cent": len(one["clean"])}
+    return {"claim": "DEVELOPMENT_COUNTS_NOT_REPRESENTATIVE", "cohorts": out, "not_read": [n for n in c["plan"]["cohorts"] if n not in cohorts],
+            "rows_in_several_cohorts": sum(len(v["cohorts"]) > 1 for v in first_seen.values()),
+            "groups_in_several_cohorts": sum(len(v) > 1 for v in groups_in.values()),
+            "distinct_eligible_groups": len(groups_in), "external_universe_completeness": "UNPROVEN"}
+
+
+def supply(root_path: object) -> dict:
+    c = load(_root(root_path))
+    PS.require(C.is_development(c["plan"]), "DEVELOPMENT_PLAN_ONLY")
+    return {"status": "SUPPLY", "evidence_origin": c["plan"]["evidence_origin"], "supply": _supply(c)}
 
 
 def _as_then(c: dict, before: list[dict], marker: dict, count: object) -> dict:
@@ -992,7 +1187,7 @@ def _open_markets(c: dict, before: list[dict], now: int, development: bool) -> l
         path = _folder(c, marker["operation"], marker["ordinal"]) / "started.json"
         if marker["operation"] == "SETTLEMENT" and path.exists():
             asked.update(m["condition_id"] for m in N.read_record(path)["facts"]["markets"])
-    if development:
+    if development and not C.is_development(c["plan"]):  # a rehearsal asks about every reserved event, priced or not, like a holdout
         for marker in before:
             manifest = _manifest(c, marker["operation"], marker["ordinal"]) if marker["operation"] in PRICES and _role(c, marker) == "DEVELOPMENT" else None
             for item in manifest["core"]["markets"] if manifest else []:
@@ -1009,7 +1204,10 @@ def _open_markets(c: dict, before: list[dict], now: int, development: bool) -> l
 
 def _settle_check(development: bool):
     def check(c: dict, now: int) -> dict:
-        if not development:  # no outcome may be read while a decision or an enrolment is still possible, or after the due time
+        if C.is_development(c["plan"]):  # no outcome of a rehearsal is read while one of its decisions is still possible
+            PS.require(development, "DEVELOPMENT_NEVER_QUALIFIES")
+            PS.require(c["state"]["phase"] == "REHEARSED", "REHEARSAL_NOT_FINISHED")
+        elif not development:  # no outcome may be read while a decision or an enrolment is still possible, or after the due time
             PS.require(c["state"]["phase"] == "CLOSED", "HOLDOUT_NOT_CLOSED")
             PS.require(PS.when(N.utc(now)) <= PS.evaluation_at(c["state"]["protocol"]["native"]), "SETTLEMENT_AFTER_DUE")
         markets = _open_markets(c, c["markers"], now, development)
@@ -1055,17 +1253,24 @@ def study(root_path: object, step: str, input_path: object, ports: Ports) -> dic
     root = _root(root_path)
     with _hold(root):
         c = load(root)
+        rehearsal = C.is_development(c["plan"])
+        PS.require(rehearsal or step not in ("start", "finish"), "DEVELOPMENT_PLAN_ONLY")
+        PS.require(not rehearsal or step in ("start", "finish", "forecast", *SEQUENCE), "DEVELOPMENT_NEVER_QUALIFIES")
         ports.require_origin(c["plan"])
         PS.require(_release() == c["plan"]["release"], "RELEASE_MISMATCH")  # one campaign, one decision rule
         PS.require("STUDY" in c["admissions"], "SCOPE_NOT_ADMITTED")
         record, record_sha = c["records"]["STUDY"]
         at = ports.stamp()
-        if step in ("freeze", "enrol", "forecast", "close", *SEQUENCE):
+        if step in ("freeze", "start", "enrol", "forecast", "close", "finish", *SEQUENCE):
             C.require_open(c["plan"], record, PS.when(at))
-        PS.require((input_path is not None) == (step in ("freeze", "witness", "forecast")), "USAGE")
+        PS.require((input_path is not None) == (step in ("freeze", "start", "witness", "forecast")), "USAGE")
         given = _input(input_path)[0] if input_path is not None else None
         if step == "freeze":
             _reviewer_apart(c["records"], given)
+        if step == "start":
+            PS._fields(given, "protocol review", "INPUT_INVALID")
+            C.validate_development(given["protocol"])
+            _reviewer_apart(c["records"], given["protocol"], given["review"])
         if step == "forecast" and C.is_v2(c["state"]["protocol"]):
             bodies, at = _verified_forecasts(c, given), ports.stamp()  # verification takes time, and the deadline counts it
             C.require_open(c["plan"], record, PS.when(at))
@@ -1076,7 +1281,7 @@ def study(root_path: object, step: str, input_path: object, ports: Ports) -> dic
         for kind, body in bodies:
             item = C.entry(c["entries"], kind, body, at)
             c["state"] = C.apply(c["state"], item)  # refused before anything is written
-            if kind == "FREEZE":
+            if kind in ("FREEZE", "START"):
                 PS.require(record["subject_sha256"] == PS.digest(body["protocol"]), "PROTOCOL_NOT_APPROVED")
                 _plan_matches(c["plan"], body["protocol"])
             c["entries"].append(item)
@@ -1089,6 +1294,8 @@ def study(root_path: object, step: str, input_path: object, ports: Ports) -> dic
 
 def _plan_matches(plan: dict, protocol: dict) -> None:
     native = protocol["native"]
+    PS.require(C.is_development(plan) == C.is_development(protocol) and (not C.is_development(plan) or protocol["cohort"] in plan["cohorts"]),
+               "PROTOCOL_NOT_OF_THIS_PLAN")
     PS.require(C.is_v2(plan) == C.is_v2(protocol) and C.is_v3(plan) == C.is_v3(protocol) and (not C.is_v2(plan) or protocol["fee_policy_sha256"] == C.fee_policy_sha256(plan)),
                "PROTOCOL_NOT_OF_THIS_PLAN")
     PS.require(native["evidence_origin"] == plan["evidence_origin"] and native["release"] == plan["release"]
@@ -1098,6 +1305,8 @@ def _plan_matches(plan: dict, protocol: dict) -> None:
 def _bodies(c: dict, step: str, given: dict | None, record_sha: str, at: str) -> list[tuple[str, dict]]:
     if step == "freeze":
         return [("FREEZE", {"protocol": given, "study_record_sha256": record_sha})]
+    if step == "start":
+        return [("START", {**given, "plan_sha256": c["plan_sha256"], "study_record_sha256": record_sha})]
     PS.require(c["state"]["protocol"] is not None, "CAMPAIGN_NOT_FROZEN")
     native = c["state"]["protocol"]["native"]
     if step == "witness":
@@ -1121,9 +1330,9 @@ def _bodies(c: dict, step: str, given: dict | None, record_sha: str, at: str) ->
             out.append(("FORECAST", {**item, "reference_p0": event["reference_p0"], "method_sha256": native["method"]["method_sha256"],
                                      "measure": C.measure(native, event, item["p0"])}))
         return out
-    if step == "close":
+    if step in ("close", "finish"):
         _all_journaled(c, c["state"])
-        return [("CLOSE", {"membership_sha256": C.membership(c["state"])})]
+        return [("CLOSE" if step == "close" else "FINISH", {"membership_sha256": C.membership(c["state"])})]
     if step == "release":
         return [("RELEASE", {})]
     PS.require(step == "result", "USAGE")
@@ -1254,6 +1463,7 @@ def _enrolment(c: dict, number: int, at: str) -> dict:
 def develop(root_path: object, input_path: object, out_path: object) -> dict:
     """Turn settled development chunks into the development rows a later protocol must declare."""
     c, (given, _) = load(_root(root_path)), _input(input_path)
+    PS.require(not C.is_development(c["plan"]), "DEVELOPMENT_NEVER_QUALIFIES")  # a rehearsal takes no typed forecast or cost, and feeds no protocol
     PS._fields(given, "decision_rule size cost_usd forecasts", "INPUT_INVALID")
     PS.require(type(given["forecasts"]) is dict and bool(given["forecasts"]), "INPUT_INVALID")
     final, rows, out = _final(c, c["markers"]), {}, N.safe(out_path)
@@ -1304,15 +1514,15 @@ def _recheck(c: dict, index: int) -> dict | None:
             role = _role(c, marker)
             PS.require(facts == _chunk_facts(c, role, *_claimed(c, before, role == "HOLDOUT")), "EVIDENCE_INVALID")
             core = chunk_session(started, tape, c["plan"])
-        elif kind in SESSIONS:
-            check, session = SESSIONS[kind]
+        elif kind in (*SESSIONS, "CENSUS"):
+            check, session = _session(kind, facts.get("cohort") if type(facts) is dict else None)
             PS.require(type(facts) is dict and facts == check(_as_then(c, before, marker, facts.get("journal")), started["as_of_ns"]), "EVIDENCE_INVALID")
             core = session(started, tape, c["plan"])
         else:
             development = facts.get("role") == "DEVELOPMENT"
             PS.require(facts == {"role": "DEVELOPMENT" if development else "HOLDOUT",
                                  "markets": _open_markets(c, before, started["as_of_ns"], development)}, "EVIDENCE_INVALID")
-            PS.require(development or PS.when(marker["at"]) >= _closed_at(c), "HOLDOUT_NOT_CLOSED")
+            PS.require(development and not C.is_development(c["plan"]) or PS.when(marker["at"]) >= _closed_at(c), "HOLDOUT_NOT_CLOSED")
             core = settlement_run(marker, started, tape)
         tape.close()
         PS.require(finished >= tape.last[0], "EVIDENCE_INVALID")
@@ -1332,11 +1542,14 @@ def verify(root_path: object) -> dict:
     _verify_journal(c)
     captured = c["plan"]["evidence_origin"] == PS.CAPTURED
     result = {"status": "VERIFIED", "evidence_origin": c["plan"]["evidence_origin"], "operations": dict(sorted(counts.items())), "uncertain": len(uncertain),
-              "contract_states": C.contract_states(captured and bool(c["admissions"]), captured and any(counts[k] for k in (*SELECTS, "DECISION", "SETTLEMENT"))),
+              "contract_states": C.contract_states(captured and bool(c["admissions"]), captured and any(counts[k] for k in (*SELECTS, "DECISION", "SETTLEMENT", "CENSUS"))),
               "source_origin_proven": False, "trusted_time_proven": False, "network_attempts": 0}
     if C.is_v2(c["plan"]):
         result.update(fee_policy={"policy_id": c["plan"]["fee_policy"]["policy_id"], "valid_until": c["plan"]["fee_policy"]["valid_until"]},
                       decision_evidence=_decisions(c), forecast_attempts=_attempts(c))
+    if C.is_development(c["plan"]):
+        settled = Counter("NOT_OBSERVED" if v is None else v["status"] for v in _settlements(c).values()) if c["entries"] else {}
+        result.update(supply=_supply(c), refused_attempts=_refusals(c), settlements=dict(sorted(settled.items())), qualifies_for_holdout=False)
     return {**result, "report": C.report(c["state"]) if c["entries"] else None}
 
 
@@ -1367,17 +1580,43 @@ def _attempts(c: dict) -> dict:
     return {"admitted": len(used), "not_admitted": dict(sorted(reasons.items()))}
 
 
+def _refusals(c: dict) -> dict:
+    """Open every kept attempt that gave no forecast once more. One whose copy is incomplete cannot be checked and is counted as that."""
+    from tools.alpha import run_v2_forecast_bridge as B
+    used, out = {e["body"]["producer"]["evidence"] for e in c["entries"] if e["kind"] in P2_KINDS}, Counter()
+    for number, folder in enumerate(_evidence(c["root"]), 1):
+        if number in used:
+            continue
+        reason = N.read_record(folder / "refused.json")["reason"] if (folder / "refused.json").exists() else None
+        if not (folder / "record.json").exists():  # written last, so everything before it is there when it is
+            out["UNVERIFIABLE_INCOMPLETE_COPY"] += 1
+            continue
+        record = N.read_record(folder / "record.json")
+        try:
+            B._body(c, record["event_group"], folder / "batch", folder / "registry.sqlite3", record["specialist_acceptance"], record["acceptance"], number)
+            again = None
+        except PS.StudyStop as stop:
+            again = str(stop)
+        PS.require(again == reason or reason is None, "REFUSAL_MISMATCH")
+        out["REFUSED_AGAIN_FOR_THE_SAME_REASON" if reason else "READABLE_NOT_JOURNALED" if again is None else "UNVERIFIABLE_NO_REASON_KEPT"] += 1
+    return dict(sorted(out.items()))
+
+
 def next_step(root_path: object, ports: Ports) -> dict:
     """What the attended workflow does next. It reads the root and decides nothing."""
     c, now = load(_root(root_path)), PS.when(ports.stamp())
     PS.require(C.is_v2(c["plan"]), "SECOND_VERSION_ONLY")
     state, out = c["state"], {"status": "NEXT_STEP", "seconds_left": None, "waiting": 0}
+    rehearsal = C.is_development(c["plan"])
     if state["phase"] == "NEW":
-        return {**out, "step": "FREEZE"}
+        return {**out, "step": "REVIEW_AND_START" if rehearsal else "FREEZE"}
     native = state["protocol"]["native"]
     window = native["window"]
-    if state["phase"] == "OPEN" and C.is_v3(c["plan"]):
+    if state["phase"] in ("OPEN", "REHEARSAL") and C.is_v3(c["plan"]):
         return {**out, **_next_open(c, now)}
+    if rehearsal:
+        waiting = len(_open_markets(c, c["markers"], N.timestamp(ports.stamp()), True))
+        return {**out, "step": "SETTLE" if waiting else "VERIFY", "waiting": waiting}
     if state["phase"] == "OPEN":
         open_events = [left for e in state["events"].values() if e["forecast"] is None and (left := min(
             PS.when(e["decided_at"]).timestamp() + native["cadence_seconds"], PS.when(e["cutoff"]).timestamp()) - now.timestamp()) > 0]
@@ -1422,9 +1661,12 @@ def _next_open(c: dict, now) -> dict:
         gone = C.unreachable(state, event, now)
         return {"step": "JOURNAL_DECISION" if gone else "DECIDE", "waiting": sum(e["decision"] is None for e in state["events"].values()),
                 "seconds_left": None if gone else left(ends, PS.when(event["cutoff"]), PS.when(event["expires_at"]))}
-    if len(state["events"]) >= native["enrolment_target"] or state["failures"] >= native["max_capture_failures"] or now >= ends:
+    if C.is_development(c["plan"]):
+        if C.rehearsal_over(state, now):
+            return {"step": "FINISH"}
+    elif len(state["events"]) >= native["enrolment_target"] or state["failures"] >= native["max_capture_failures"] or now >= ends:
         return {"step": "CLOSE"}
-    if native["evidence_origin"] == PS.CAPTURED and not {C.PRECOMMIT, C.SEQUENCING_REVIEW} <= state["witnesses"]:
+    elif native["evidence_origin"] == PS.CAPTURED and not {C.PRECOMMIT, C.SEQUENCING_REVIEW} <= state["witnesses"]:
         return {"step": "WITNESS", "seconds_left": max(left(starts), 0)}
     if now >= PS.when(c["plan"]["fee_policy"]["valid_until"]):
         return {"step": "WAIT_FOR_WINDOW_END", "seconds_left": left(ends)}
@@ -1434,12 +1676,15 @@ def _next_open(c: dict, now) -> dict:
 # ------------------------------------------------------------------ what people outside this software still decide
 
 
-def review(root_path: object, out_path: object) -> dict:
+def review(root_path: object, out_path: object, input_path: object = None) -> dict:
     """One private packet: what the order and the decision evidence are, what they do not show, and what a reviewer would have to
     name. The root is verified first. The packet accepts nothing and changes no native gate."""
     checked, c, out = verify(root_path), load(_root(root_path)), N.safe(out_path)
     PS.require(C.is_v3(c["plan"]), "THIRD_VERSION_ONLY")
     PS.require(not out.exists() and not out.is_relative_to(c["root"]), "OUTPUT_OVERLAPS_INPUT")
+    if C.is_development(c["plan"]):
+        return _development_review(c, checked, out, input_path)
+    PS.require(input_path is None, "USAGE")
     protocol, rows = c["state"]["protocol"], [{"decision": decision, "stream": stream} for decision, stream in _decision_rows(c)]
     packet = {"schema_id": "s10-v2-review-packet-v1", "status": "AWAITING_INDEPENDENT_REVIEW", "campaign_id": c["plan"]["campaign_id"],
               "release": c["plan"]["release"], "evidence_origin": c["plan"]["evidence_origin"], "plan_sha256": c["plan_sha256"],
@@ -1452,6 +1697,31 @@ def review(root_path: object, out_path: object) -> dict:
               "source_origin_proven": False, "trusted_time_proven": False, "native_continuity_gate": "BLOCKED", "canonical_study_acceptance": "MISSING"}
     N.write(out, packet)
     return {"status": "WRITTEN", "packet_sha256": PS.digest(packet), "decisions": len(rows), "native_continuity_gate": "BLOCKED", "accepted": False}
+
+
+def _development_review(c: dict, checked: dict, out: Path, input_path: object) -> dict:
+    """The packet of one rehearsal. Before ``start`` it names what the reviewer must accept; afterwards it puts the paired evidence and
+    the missing continuity side by side."""
+    protocol = c["state"]["protocol"]
+    PS.require((input_path is None) == (protocol is not None), "USAGE")
+    if protocol is None:
+        protocol = C.validate_development(_input(input_path)[0])
+        _plan_matches(c["plan"], protocol)
+    rows = [{"decision": decision, "stream": stream} for decision, stream in _decision_rows(c)]
+    packet = {"schema_id": "s10-v2-development-review-packet-v1", "status": "AWAITING_INDEPENDENT_REVIEW", "purpose": C.DEVELOPMENT_PURPOSE,
+              "campaign_id": c["plan"]["campaign_id"], "release": c["plan"]["release"], "evidence_origin": c["plan"]["evidence_origin"],
+              "plan_sha256": c["plan_sha256"], "protocol_sha256": PS.digest(protocol), "method": protocol["native"]["method"],
+              "subject_kind": C.DEVELOPMENT_REVIEW, "subject_sha256": C.development_subject(c["plan_sha256"], protocol),
+              "recorded": C.DEVELOPMENT_REVIEW in c["state"]["witnesses"], "sequencing": C.SEQUENCING_PROPOSAL, "protocol": protocol,
+              "paired_decisions": {"grade": "POINT_IN_TIME_PAIR", "proposal": C.POINT_IN_TIME_PROPOSAL, "rows": rows, "summary": checked["decision_evidence"]},
+              "continuity": {"shown": False, "native_continuity_gate": "BLOCKED", "proposal": C.CONTINUITY_PROPOSAL}, "delay_evidence": C.DELAY_EVIDENCE,
+              "supply": checked["supply"], "power": C.power_plan(protocol["producer"]["workflow"], "1", {
+                  name: one["groups_without_delay_and_with_an_exact_cent"] for name, one in (checked["supply"] or {"cohorts": {}})["cohorts"].items()}),
+              "groups_for_used_elsewhere": sorted({*protocol["used_elsewhere"], *_claimed(c, c["markers"], False)[0]}),
+              "qualifies_for_holdout": False, "source_origin_proven": False, "trusted_time_proven": False, "canonical_study_acceptance": "MISSING"}
+    N.write(out, packet)
+    return {"status": "WRITTEN", "packet_sha256": PS.digest(packet), "subject_kind": C.DEVELOPMENT_REVIEW, "subject_sha256": packet["subject_sha256"],
+            "decisions": len(rows), "native_continuity_gate": "BLOCKED", "accepted": False}
 
 
 def checklist(root_path: object, ports: Ports) -> dict:
@@ -1474,7 +1744,7 @@ def cost(root_path: object, input_path: object) -> dict:
 
 
 def _closed_at(c: dict):
-    found = [e["at"] for e in c["entries"] if e["kind"] == "CLOSE"]
+    found = [e["at"] for e in c["entries"] if e["kind"] in ("CLOSE", "FINISH")]
     PS.require(bool(found), "HOLDOUT_NOT_CLOSED")
     return PS.when(found[0])
 
@@ -1499,7 +1769,7 @@ def _verify_journal(c: dict) -> None:
         elif item["kind"] == "RESULT":
             before = [m for m in c["markers"] if PS.when(m["at"]) <= PS.when(item["at"])]
             PS.require(item["body"]["settlements"] == _settlements(dict(past, markers=before)), "RESULT_MISMATCH")
-        elif item["kind"] == "CLOSE":
+        elif item["kind"] in ("CLOSE", "FINISH"):
             _all_journaled(c, past["state"])
 
 
@@ -1525,7 +1795,16 @@ def run(args) -> dict:
         return C.source_admission(given["rights"], ports.stamp())
     if args.command == "checklist":
         return checklist(args.root, ports)
+    if args.command == "power":
+        PS.require(args.input is not None, "USAGE")
+        given = _input(args.input)[0]
+        PS._fields(given, "workflow seconds_per_request groups", "INPUT_INVALID")
+        return C.power_plan(given["workflow"], given["seconds_per_request"], given["groups"])
     PS.require(args.root is not None, "USAGE")
+    if args.command == "census":
+        return _attempt(args.root, "CENSUS", ports, args.allow_network, args.cohort)
+    if args.command == "supply":
+        return supply(args.root)
     if args.command == "reserve":
         return reserve(args.root, ports, args.allow_network)
     if args.command == "decide":
@@ -1534,7 +1813,7 @@ def run(args) -> dict:
         return cost(args.root, args.input)
     if args.command == "review":
         PS.require(args.out is not None, "USAGE")
-        return review(args.root, args.out)
+        return review(args.root, args.out, args.input)
     if args.command == "next":
         return next_step(args.root, ports)
     if args.command == "admit":
@@ -1560,13 +1839,14 @@ def main(argv: list[str] | None = None) -> int:
     try:
         parser = N.Parser(description=__doc__, allow_abbrev=False)
         parser.add_argument("command", choices=("admit", "chunk", "channel", "settle", "study", "develop", "verify", "plan", "next", "sources",
-                                                "reserve", "decide", "review", "checklist", "cost"))
+                                                "reserve", "decide", "review", "checklist", "cost", "census", "supply", "power"))
         for name in ("--root", "--plan", "--approval", "--input", "--out", "--seconds-per-request"):
             parser.add_argument(name)
+        parser.add_argument("--cohort", choices=tuple(C.COHORTS))
         for name in ("--chunk", "--events", "--usable", "--attempted", "--prepare-seconds", "--review-seconds", "--record-seconds",
                      "--approve-seconds", "--overhead-seconds", "--capture-seconds"):
             parser.add_argument(name, type=int)
-        parser.add_argument("--step", choices=("freeze", "witness", "enrol", "forecast", "close", "release", "result", *SEQUENCE))
+        parser.add_argument("--step", choices=("freeze", "witness", "enrol", "forecast", "close", "release", "result", "start", "finish", *SEQUENCE))
         for name in ("--development", "--allow-network"):
             parser.add_argument(name, action="store_true")
         result, code = run(parser.parse_args(argv)), 0

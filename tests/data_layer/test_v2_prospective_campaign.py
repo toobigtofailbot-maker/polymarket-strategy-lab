@@ -789,3 +789,207 @@ def test_v2_predecision_cost_evidence():
         journal.refuses("TYPED_COST_REFUSED", "FORECAST_COMMIT", dict(body, cost_usd=figure), at(100))
     journal.add("FORECAST_COMMIT", body, at(100))
     assert C.report(journal.state)["cost"] == {"native_receipt": "UNKNOWN", "native_cost_gate": "UNKNOWN", "rule": C.COST_RULE}
+
+
+# ------------------------------------------------------------------ development version: a rehearsal that is never a holdout
+
+
+def protocol_development(policy: dict | None = None, *, cohort: str = "UP_TO_2H", sets: tuple = (1, 2), **native) -> dict:
+    """The third version's order without a study: no development rows, no split, no embargo, no power."""
+    found = protocol_v3(policy)
+    kept = {k: found["native"][k] for k in ("release", "evidence_origin", "method", "decision_rule", "size", "cadence_seconds", "max_capture_failures")}
+    return {**{k: found[k] for k in ("source_contract_sha256", "orientation", "refusals", "fee_policy_sha256", "producer", "sequencing", "used_elsewhere", "cost_rule")},
+            "schema_id": C.PROTOCOL_SCHEMA_DEVELOPMENT, "claim": "DEVELOPMENT_ONLY", "selection": C.DEVELOPMENT_SELECTION, "cohort": cohort, "sets": list(sets),
+            "limits": {**found["limits"], "max_markets": max(sets)},
+            "native": {**kept, "window": {"starts_at": at(0), "ends_at": at(3 * 86400), "longest_horizon_seconds": C.COHORTS[cohort][1]},
+                       "enrolment_target": sum(sets), "development": [], **native}}
+
+
+PLAN = "c" * 64
+
+
+def start(found: dict, review: dict | None = None) -> dict:
+    return {"protocol": found, "plan_sha256": PLAN, "study_record_sha256": RECORD, "review": review}
+
+
+def rehearsal(found: dict | None = None, review: dict | None = None) -> Journal:
+    return Journal().add("START", start(found or protocol_development(), review), FROZEN)
+
+
+def test_v2_development_development_protocol():
+    found = protocol_development()
+    assert C.validate_development(found) == found and C.is_development(found) and C.is_v3(found) and C.is_v2(found)
+    assert not any(C.is_development(p()) for p in (protocol, protocol_v2, protocol_v3))
+    # The very same study rules that a holdout needs are absent here, and the holdout validator takes no such document under any name.
+    assert found["native"]["development"] == [] and not {"split", "target_mean", "study_label"} & set(found["native"])
+    refused("DEVELOPMENT_NEVER_QUALIFIES", C.validate_protocol, found)
+    for schema in (C.PROTOCOL_SCHEMA, C.PROTOCOL_SCHEMA_V2, C.PROTOCOL_SCHEMA_V3):
+        refused("CAMPAIGN_PROTOCOL_INVALID", C.validate_protocol, {**found, "schema_id": schema})
+        refused("DEVELOPMENT_PROTOCOL_INVALID", C.validate_development, {**found, "schema_id": schema})
+    for other in (protocol(), protocol_v2(), protocol_v3(), {**protocol_v3(), "schema_id": C.PROTOCOL_SCHEMA_DEVELOPMENT}):
+        refused("DEVELOPMENT_PROTOCOL_INVALID", C.validate_development, other)
+    with pytest.raises(PS.StudyStop):
+        PS.validate_protocol(C.native_protocol(found, ["1"]))
+
+    def bad(code: str, change) -> None:
+        value = copy.deepcopy(found)
+        change(value)
+        refused(code, C.validate_development, value)
+    bad("DEVELOPMENT_PROTOCOL_INVALID", lambda p: p.update(claim="HOLDOUT"))
+    bad("DEVELOPMENT_PROTOCOL_INVALID", lambda p: p.update(selection=C.SELECTION))
+    bad("DEVELOPMENT_PROTOCOL_INVALID", lambda p: p.update(role="HOLDOUT"))
+    bad("DEVELOPMENT_PROTOCOL_INVALID", lambda p: p["native"].update(enrolment_target=223))
+    bad("DEVELOPMENT_PROTOCOL_INVALID", lambda p: p["native"].update(development=protocol()["native"]["development"]))
+    bad("DEVELOPMENT_PROTOCOL_INVALID", lambda p: p["native"]["window"].update(ends_at=at(8 * 86400)))
+    bad("DEVELOPMENT_PROTOCOL_INVALID", lambda p: p["native"]["size"].update(shares=9))
+    bad("DEVELOPMENT_PROTOCOL_INVALID", lambda p: p["native"].update(cadence_seconds=301))
+    bad("SOURCE_CONTRACT_MISMATCH", lambda p: p.update(source_contract_sha256="0" * 64))
+    for sets in ([], [2], [1, 1], [2, 1], [1, 3], [1, 2, 1], [True, 2], "12"):  # one market, then at most two, and nothing else
+        bad("DEVELOPMENT_SETS_INVALID", lambda p: p.update(sets=sets))
+    bad("DEVELOPMENT_SETS_INVALID", lambda p: p["limits"].update(max_markets=3))
+    bad("COHORT_INVALID", lambda p: p.update(cohort="ANY"))
+    bad("COHORT_INVALID", lambda p: p.update(cohort="OVER_24H_TO_7D"))  # its horizon is frozen with it
+    bad("PRODUCER_INVALID", lambda p: p["producer"].update(labels=["Up", "Down"]))
+    bad("SEQUENCE_DOES_NOT_FIT", lambda p: p["limits"].update(min_lead_seconds=1000))
+    bad("RESERVATION_ABOVE_SET_CAPACITY", lambda p: p["producer"]["workflow"].update(approve_seconds=400))
+
+    # From an empty journal: start, one market, then two, then a finite end. Each kind of holdout entry is refused in every phase.
+    journal = Journal()
+    journal.refuses("DEVELOPMENT_NEVER_QUALIFIES", "FREEZE", {"protocol": found, "study_record_sha256": RECORD}, FROZEN)
+    journal.refuses("DEVELOPMENT_PROTOCOL_INVALID", "START", start(protocol_v3()), FROZEN)
+    journal.refuses("FIXTURE_PROMOTION_REFUSED", "START", start(found, acceptance(C.DEVELOPMENT_REVIEW, "0" * 64, FROZEN)), FROZEN)
+    journal.refuses("WINDOW_CLOSED", "START", start(found), at(3 * 86400))
+    journal.add("START", start(found), FROZEN)
+    assert journal.entries[0]["schema_id"] == C.JOURNAL_SCHEMA_DEVELOPMENT and journal.state["phase"] == "REHEARSAL"
+
+    def no_holdout() -> None:
+        witness = acceptance(C.PRECOMMIT, journal.state["sealed"], FROZEN)
+        for kind, body in (("FREEZE", {"protocol": protocol_v3(), "study_record_sha256": RECORD}), ("WITNESS", {"acceptance": witness}), ("CLOSE", {"membership_sha256": "0" * 64}),
+                           ("RELEASE", {}), ("RESULT", {"settlements": {}, "evaluation": {}}), ("ENROL", enrol(1, 0, [])), ("START", start(found))):
+            journal.refuses("JOURNAL_ORDER_INVALID", kind, body, at(4 * 86400))
+    no_holdout()
+    journal.refuses("JOURNAL_INVALID", "RESERVE", reservation(1, 600, [reserved(1, 602), reserved(2, 602)]), at(610))  # the first set holds one
+    journal.refuses("HORIZON_INVALID", "RESERVE", reservation(1, 600, [reserved(1, 602, cutoff=at(600 + 7201))]), at(610))
+    journal.add("RESERVE", reservation(1, 600, [reserved(1, 602)]), at(610))
+    journal.refuses("RESERVATION_NOT_DISPOSED", "FINISH", {"membership_sha256": C.membership(journal.state)}, at(620))
+    journal.refuses("FORECASTS_NOT_COMMITTED", "DECIDE", {**decision({**journal.state, "events": {"event:1": {**journal.state["events"]["event:1"], "missing": "FORECAST_MISSING"}}},
+                                                                     "event:1", 1, 620)}, at(630))
+    journal.add("FORECAST_COMMIT", commitment(journal.state, "event:1"), at(1200))
+    journal.refuses("FORECAST_REPEATED", "FORECAST_COMMIT", commitment(journal.state, "event:1", "0.8"), at(1201))
+    journal.add("DECIDE", decision(journal.state, "event:1", 1, 1210), at(1220))
+    journal.refuses("WINDOW_OPEN", "FINISH", {"membership_sha256": C.membership(journal.state)}, at(1230))
+    journal.refuses("JOURNAL_INVALID", "RESERVE", reservation(2, 2000, [reserved(i, 2002) for i in (2, 3, 4)]), at(2010))
+    journal.refuses("EVENT_REPEATED", "RESERVE", reservation(2, 2000, [reserved(1, 2002)]), at(2010))
+    journal.add("RESERVE", reservation(2, 2000, [reserved(2, 2002), reserved(3, 2002)]), at(2010))
+    journal.add("MISSING", {"event_group": "event:2", "reason": "FORECAST_MISSING"}, at(2500))
+    journal.add("FORECAST_COMMIT", commitment(journal.state, "event:3"), at(2600))
+    for number, i in ((2, 2), (3, 3)):
+        journal.add("DECIDE", decision(journal.state, f"event:{i}", number, 2600 + 10 * number), at(2605 + 10 * number))
+    journal.refuses("REHEARSAL_SETS_USED", "RESERVE", reservation(3, 3000, [reserved(4, 3002)]), at(3010))  # three events, and never a fourth
+    journal.refuses("MEMBERSHIP_MISMATCH", "FINISH", {"membership_sha256": "0" * 64}, at(3100))
+    journal.add("FINISH", {"membership_sha256": C.membership(journal.state)}, at(3100))
+    no_holdout()
+    journal.refuses("JOURNAL_ORDER_INVALID", "RESERVE", reservation(3, 3200, [reserved(4, 3202)]), at(3210))
+    report = C.report(journal.state)
+    assert (report["status"], report["phase"], report["evidence_class"]) == ("DEVELOPMENT_ONLY", "REHEARSED", "DEVELOPMENT_FIXTURE")
+    assert (report["counts"]["enrolled"], report["counts"]["traded"], report["counts"]["missing_forecast"]) == (3, 2, 1)
+    assert report["sequence"]["without_measurement"] == {"FORECAST_MISSING": 1} and "gates" not in report
+    assert not any(report[k] for k in ("qualifies_for_holdout", "study_accepted", "hunter_or_p2", "paper_or_live"))
+    refused("JOURNAL_INVALID", C.replay, [{**journal.entries[0], "schema_id": C.JOURNAL_SCHEMA_V3}, *journal.entries[1:]])
+    assert C.replay(journal.entries)["sealed"] == journal.state["sealed"]
+    # The older versions have neither step, in no phase.
+    journal_v3 = Journal(protocol_v3())
+    journal_v3.refuses("JOURNAL_ORDER_INVALID", "START", start(found), FROZEN)
+    journal_v3.refuses("JOURNAL_ORDER_INVALID", "FINISH", {"membership_sha256": "0" * 64}, at(1))
+
+    # With recorded evidence an outside review of exactly this plan, protocol and method comes first. It is not a holdout witness.
+    real = protocol_development(evidence_origin=PS.CAPTURED)
+    subject, empty = C.development_subject(PLAN, real), Journal()
+    good = acceptance(C.DEVELOPMENT_REVIEW, subject, FROZEN)
+    empty.refuses("DEVELOPMENT_REVIEW_MISSING", "START", start(real), FROZEN)
+    other_method = protocol_development(evidence_origin=PS.CAPTURED, method={"method_id": "fixture-method", "method_sha256": "0" * 64})
+    for wrong in ({**good, "subject_sha256": C.development_subject("0" * 64, real)}, {**good, "subject_sha256": C.development_subject(PLAN, other_method)},
+                  {**good, "subject_kind": C.SEQUENCING_REVIEW}, {**good, "subject_kind": C.PRECOMMIT}, {**good, "release": "0" * 40},
+                  {**good, "evidence_origin": PS.FIXTURE}, {**good, "accepted_at": at(0)}, {}, "ACCEPTED"):
+        with pytest.raises(PS.StudyStop):
+            C.apply(empty.state, C.entry([], "START", start(real, wrong), FROZEN))
+    reviewed = rehearsal(real, good)
+    assert reviewed.state["witnesses"] == {C.DEVELOPMENT_REVIEW}
+    reviewed.add("RESERVE", reservation(1, 600, [reserved(1, 602)], evidence_origin=PS.CAPTURED), at(610))
+    unreviewed = {**rehearsal(real, good).state, "witnesses": set()}
+    refused("DEVELOPMENT_REVIEW_MISSING", C.apply, unreviewed, C.entry(reviewed.entries[:1], "RESERVE", reviewed.entries[1]["body"], at(610)))
+    reviewed.refuses("FORECAST_NOT_ACCEPTED", "FORECAST_COMMIT", {**commitment(reviewed.state, "event:1"), "acceptance": None}, at(1200))
+    reviewed.refuses("REVIEWER_MISMATCH", "FORECAST_COMMIT", commitment(reviewed.state, "event:1", reviewer="someone else"), at(1200))
+    reviewed.add("FORECAST_COMMIT", commitment(reviewed.state, "event:1"), at(1200))
+    assert C.report(reviewed.state)["evidence_class"] == "DEVELOPMENT_RECORDED_ORIGIN_UNPROVEN"
+
+    # A longer cohort keeps both of its bounds.
+    longer = rehearsal(protocol_development(cohort="OVER_2H_TO_24H"))
+    longer.refuses("HORIZON_INVALID", "RESERVE", reservation(1, 600, [reserved(1, 602, cutoff=at(600 + 7200))]), at(610))
+    longer.add("RESERVE", reservation(1, 600, [reserved(1, 602, cutoff=at(600 + 86_400))]), at(610))
+
+    # Versions 1 to 3 write the same bytes and reports as before this version existed (digests taken from the base commit).
+    for make, entries, summary in ((campaign, "4d82681d8e6f3192", "0d7bd7f1bcfe1428"), (predecision_campaign, "0d8a7cc87d0b9057", "c7261653053a6eb4")):
+        old = make()[0]
+        assert (PS.digest(old.entries)[:16], PS.digest(C.report(old.state))[:16]) == (entries, summary)
+    second = C.entry([], "FREEZE", {"protocol": protocol_v2(), "study_record_sha256": "a" * 64}, FROZEN)
+    assert (PS.digest(second)[:16], PS.digest(C.report(C.apply(C.new_state(), second)))[:16]) == ("5d5fd4f096ecc802", "d6095ec18c1d33e9")
+    assert PS.digest(C.prerequisites(None, [], at(0)))[:16] == "fd0d19c635f1ace4"
+    for code, change in (("PROTOCOL_DEVELOPMENT_INVALID", {"development": []}), ("PROTOCOL_POWER_INVALID", {"enrolment_target": 3}), ("PROTOCOL_POWER_INVALID", {"target_mean": "0.05"})):
+        refused(code, C.validate_protocol, protocol_v3(**change))
+
+
+def test_v2_development_continuity_and_power():
+    plan = C.power_plan(WORKFLOW_V3, "1", {"UP_TO_2H": 3, "OVER_2H_TO_24H": 0})
+    targets = {t["target_usdc_per_share"]: t for t in plan["targets"]}
+    assert [(t["scored"], t["enrolled"]) for t in plan["targets"]] == [(200, 223), (967, 1075), (3865, 4295)]
+    for target, found in targets.items():  # the native formula and coverage, not a copy of them
+        assert found["scored"] == PS.required_events(Decimal(target), PS.DEFAULT_SD)
+        assert (found["enrolled"] - 1) * PS.COVERAGE < found["scored"] <= found["enrolled"] * PS.COVERAGE
+    assert [t["above_operation_ceiling"] for t in plan["targets"]] == [False, True, True]
+    assert [t["above_native_event_maximum"] for t in plan["targets"]] == [False, False, True]
+    first = targets["0.10"]["supply"]
+    assert (first["UP_TO_2H"]["looks"], first["UP_TO_2H"]["coverage_seconds"]) == (75, 150 * 3600) and first["UP_TO_2H"]["state"] == "FITS_ONE_FEE_REVIEW"
+    assert first["OVER_2H_TO_24H"]["state"] == "NO_SUPPLY_SEEN" and first["OVER_24H_TO_7D"] == {
+        "groups_per_look": None, "looks": None, "coverage_seconds": None, "state": "SUPPLY_UNKNOWN"}  # nobody measured it, so no number is made up
+    assert targets["0.05"]["supply"]["UP_TO_2H"]["state"] == "LONGER_THAN_ONE_FEE_REVIEW"
+    assert all(t["provider_cost"] == "UNKNOWN" for t in plan["targets"]) and "provider cost" in plan["unknown"] and plan["spend_usd"] == 0
+    assert plan["minimum_calendar_seconds"] == {"development_split": 7 * 86400, "embargo": 7 * 86400} and plan["native_gates"] == "UNCHANGED"
+    assert plan["settlement_lookback"]["markets"] == 3 and plan["settlement_lookback"]["seconds"] < C.COHORTS["OVER_24H_TO_7D"][1]
+    assert plan["roots"]["status"] == "PLAN_ONLY" and plan["roots"]["events_per_root"] == 3 and "not relabelled" in plan["roots"]["never"]
+    assert C.power_plan(WORKFLOW_V3, "1", {})["targets"][0]["supply"]["UP_TO_2H"]["state"] == "SUPPLY_UNKNOWN"
+    for groups in ({"UP_TO_2H": -1}, {"UP_TO_2H": "3"}, {"UP_TO_2H": True}, {"EVERYTHING": 3}, []):
+        refused("PLAN_INPUT_INVALID", C.power_plan, WORKFLOW_V3, "1", groups)
+    refused("GRANT_TOO_SHORT_FOR_ONE_PLAN", C.power_plan, {**WORKFLOW_V3, "approve_seconds": 700}, "1", {})
+    # The thresholds behind it are the native ones and did not move.
+    assert (PS.MIN_EVENTS, PS.COVERAGE, PS.MIN_EMBARGO, PS.MAX_CADENCE, C.MAX_OPERATIONS, C.FEE_REVIEW_SECONDS) == (200, Decimal("0.90"), 604_800, 300, 400, 604_800)
+
+    # The stream review is a proposal. It asks for a span that this tool's own connection cannot give, and it passes nothing.
+    proposal = C.CONTINUITY_PROPOSAL
+    assert proposal["status"] == "PROPOSED_NOT_ACCEPTED" and set(proposal["would_need"]) == {"start", "alignment", "pair", "timing", "gap", "resync"}
+    assert "BLOCKED" in proposal["needs"] and "that the source published everything" in proposal["does_not_show"]
+    priced = row(1, 600, labels=["Yes", "No"])
+    tokens = {t: condition(1) for t in priced["market"]["token_ids"]}
+
+    def frames(*items) -> list:
+        return [(at(s), json.dumps({"market": condition(1), "timestamp": str(int((START + timedelta(seconds=s)).timestamp() * 1000)), **m}).encode()) for s, m in items]
+
+    def book(token, seq, epoch="e1") -> dict:
+        return {"event_type": "book", "asset_id": token, "bids": [], "asks": [], **({} if seq is None else {"epoch": epoch, "seq": seq})}
+
+    def change(token, seq, epoch="e1") -> dict:
+        return {"event_type": "price_change", "price_changes": [{"asset_id": token, "epoch": epoch, "seq": seq}]}
+
+    def seen(*moves) -> dict:
+        return C.decision_continuity(priced, C.channel_view(tokens, frames(*((s, m(t, *rest)) for t in tokens for s, m, *rest in moves))), "DEADLINE")
+    cases = {"NUMBERED_SPAN_COVERS_DECISION": ((500, book, 41), (550, change, 42), (650, change, 43)), "GAP": ((500, book, 41), (650, change, 43)),
+             "UNNUMBERED": ((500, book, None), (650, change, 43)), "ENDED_BEFORE_DECISION": ((500, book, 41), (550, change, 42)),
+             "STARTED_AFTER_DECISION": ((601, book, 41), (650, change, 42))}
+    for state, moves in cases.items():
+        found = seen(*moves)
+        assert {p["state"] for p in found["positions"]} == {state}, state
+        # Even a numbered span across the decision leaves source completeness unproven and the native gate blocked.
+        assert (found["source_completeness"], found["native_continuity_gate"], found["covers_decision"]) == ("UNPROVEN", "BLOCKED", state.startswith("NUMBERED"))
+    restarted = seen((500, book, 41), (550, change, 42, "e2"), (650, change, 43, "e2"))
+    resynced = seen((500, book, 41), (550, change, 43), (560, book, 50), (650, change, 51))
+    assert {p["state"] for p in (*restarted["positions"], *resynced["positions"])} == {"GAP"}  # two spans are never joined
