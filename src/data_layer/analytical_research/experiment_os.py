@@ -923,12 +923,10 @@ def _build_external_dataset_binding(
 ) -> ExperimentControlResult:
     """Construct/validate a provenance-separated :class:`ExternalDatasetBinding`.
 
-    Private/internal WP170 helper. The ONLY public construction paths are the PMXT
-    bridge (`build_pmxt_v2_dataset_binding` / `build_pmxt_v2_research_dataset_manifest`)
-    and the HF-L2 bridge (`build_hf_l2_dataset_binding` /
-    `build_hf_l2_research_dataset_manifest`) in
-    ``research_runtime.nautilus_offline.experiment_bridge``, which supply these fields
-    from a validated ``PmxtV2ResearchLineage`` or a verified ``HfL2ResearchLineage``. It is intentionally not exported
+    Private/internal WP170 helper. The ONLY public construction path is the PMXT
+    bridge (`build_pmxt_v2_dataset_binding` / `build_pmxt_v2_research_dataset_manifest`
+    in ``research_runtime.nautilus_offline.experiment_bridge``), which supplies these
+    fields from a validated ``PmxtV2ResearchLineage``. It is intentionally not exported
     from the package root so arbitrary caller-supplied external metadata cannot
     construct an ``ExternalDatasetBinding`` outside the validated bridge. Never creates
     a DatasetSnapshotReference and never claims canonical-PIT authority.
