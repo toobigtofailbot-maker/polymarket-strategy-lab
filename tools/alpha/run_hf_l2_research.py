@@ -88,6 +88,7 @@ def _load_one(source: H.HfL2SourceFile) -> tuple[list, list]:
     """Worker: one book file -> canonical numbered rows reduced natively (levels truncated)."""
     rows, _counts = H.load_hf_l2_file_books(source)
     numbered, _dups = H.order_and_number(rows)
+    del rows
     events = H.reduce_book_rows(numbered)
     slim = [replace(e, bids=_truncate(e.bids), asks=_truncate(e.asks)) for e in events]
     return slim, [((r[1]["capture"], r[1]["source_rowid"]), r[0]) for r in numbered]
@@ -98,7 +99,8 @@ def load_dataset(sources: list[H.HfL2SourceFile], workers: int) -> H.HfL2Dataset
     books = sorted((s for s in sources if s.object_name.split("/")[2] == "books"), key=lambda s: s.object_name)
     trades = [s for s in sources if s.object_name.split("/")[2] == "trades"]
     if workers > 1:
-        with ProcessPoolExecutor(max_workers=workers) as pool:
+        # One file per worker process: a decoded hour peaks near 4 GB and a long-lived worker keeps its heap.
+        with ProcessPoolExecutor(max_workers=workers, max_tasks_per_child=1) as pool:
             parts = list(pool.map(_load_one, books))
     else:
         parts = [_load_one(s) for s in books]
