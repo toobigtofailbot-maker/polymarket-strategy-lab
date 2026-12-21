@@ -170,3 +170,20 @@ The bridge has a second, separately typed source. It never reuses the PMXT ident
 - **Consumer.** `tools/alpha/run_hf_l2_research.py` (`verify`, `run`) reads the frozen plan and development protocol and the
   local bytes, and writes aggregate JSON only. Its development test is gross of unknown fees, its markouts are not fills or
   settlement, Up/Down is never Yes/No, and nothing it produces qualifies.
+
+## HF-L2 trades and the passive-quote screen (S10-CAP-HF-L2-VALIDATION-01)
+
+- **Trades.** `iter_hf_l2_file_trades(source)` returns typed `HfL2TradeEvent` rows with the same checks as `count_trades`
+  (pinned digest, partition, exact trade schema, identity, finite receive time not before the event, price in (0, 1),
+  positive size, side `BUY` or `SELL`) plus a canonical row digest. `unique_hf_l2_trades(trades, tokens)` maps them to the
+  binary pairs, refuses a capture row id seen with other content or a token of another market, counts unmapped tokens and
+  collapses the same print seen by two captures (market, token, event time, price, size, side), which can only lower volume.
+  Side follows the native WP168 conversion (`BUY` is the buyer aggressor) and is checked against causal fresh books before
+  any fill proxy is trusted. Every PR306 function and output is unchanged.
+- **Screen.** `tools/alpha/run_hf_l2_passive.py` reuses the PR306 loader, reducer, state rule and imbalance signal and
+  models one hypothetical passive bid per signal: placed after a fixed latency only if still non-marketable, never
+  repriced, expiring after 10 s, exited at 30 s on fresh displayed bids. A full modeled entry needs same-token
+  SELL-aggressor prints strictly below the bid, received and executed inside the live window, totalling the quote size,
+  with the book continuously fresh. Unresolved exposure takes the worst of zero and the full-size outcome; a missing exit
+  values the shares at zero. It is a counterfactual proxy (queue position unknown), gross of unknown fees, with no rebate,
+  and it has no execution authority. A challenge run is refused unless a development result cleared the frozen screen.

@@ -2615,3 +2615,12 @@ Contract: `docs/external_historical_research_bridge_contract.md` (second source)
 `tests/research_runtime/nautilus_offline/test_hf_l2_bridge.py`, `tests/tools/alpha/test_hf_l2_research.py`. Frozen pair:
 `docs/wp_specs/S10-CAP-HF-L2-RESEARCH-01/`. Stable evidence: `docs/status_entries/S10-CAP-HF-L2-RESEARCH-01.md`. HF data is
 external, never canonical PIT, never PMXT. Every qualification, paper and live step remains separately gated. LIVE DISABLED.
+
+## S10-CAP-HF-L2-VALIDATION-01
+
+Exact ten-path RUNTIME/Risk 3 research-only package on PR #306 merge `a883ee7d88c833633264f39303a925fb6bed36ae`. It adds the typed
+trade iterator `iter_hf_l2_file_trades` and `unique_hf_l2_trades` to `src/data_layer/analytical_research/hf_l2.py` and the offline
+passive-quote screen `tools/alpha/run_hf_l2_passive.py`. Contract: `docs/external_historical_research_bridge_contract.md` (HF-L2
+trades and the passive-quote screen). Focused tests: `tests/tools/alpha/test_hf_l2_passive.py`. Frozen pair:
+`docs/wp_specs/S10-CAP-HF-L2-VALIDATION-01/`. Stable evidence: `docs/status_entries/S10-CAP-HF-L2-VALIDATION-01.md`. Development
+verdict INCONCLUSIVE with failing economics; candidate closed; challenge dates untouched. LIVE DISABLED.
