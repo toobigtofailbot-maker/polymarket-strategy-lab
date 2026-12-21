@@ -35,6 +35,7 @@
       "tests/data_layer/test_hf_l2.py",
       "tests/research_runtime/nautilus_offline/test_hf_l2_bridge.py",
       "tests/tools/alpha/test_hf_l2_research.py",
+      "tests/tools/alpha/test_run_forecast_methods_integration.py",
       "tools/alpha/run_hf_l2_research.py"
     ],
     "allowed_changed_files": [
@@ -51,6 +52,7 @@
       "tests/data_layer/test_hf_l2.py",
       "tests/research_runtime/nautilus_offline/test_hf_l2_bridge.py",
       "tests/tools/alpha/test_hf_l2_research.py",
+      "tests/tools/alpha/test_run_forecast_methods_integration.py",
       "tools/alpha/run_hf_l2_research.py"
     ],
     "forbidden_prefixes": [
@@ -64,10 +66,10 @@
       "tools/hermes/",
       "tools/deployment/"
     ],
-    "max_changed_files": 14,
+    "max_changed_files": 15,
     "exact_scope_required": true,
     "historical_compatibility_edits": [],
-    "rollback_surface": "Revert the exact 14 paths; PMXT, canonical binding, registry schema and all earlier records are unchanged.",
+    "rollback_surface": "Revert the exact 15 paths; PMXT, canonical binding, registry schema and all earlier records are unchanged.",
     "mode_boundaries": [
       {
         "boundary": "workflow_governance",

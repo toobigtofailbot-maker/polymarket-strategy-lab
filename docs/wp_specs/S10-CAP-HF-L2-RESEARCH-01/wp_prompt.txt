@@ -50,7 +50,7 @@ Karl's standing scope covers bounded zero-cost acquisition, local offline resear
 Verify merged PR305 accepted head e152dc158a418ed36c4a26051543f986aecf6b90 and main 260686f8c8e456e7ca810a787ce693c74eea9375. Run python -B tools/wp/wp_readiness_gate.py --wp docs/wp_specs/S10-CAP-HF-L2-RESEARCH-01/wp_prompt.txt --spec docs/wp_specs/S10-CAP-HF-L2-RESEARCH-01/wp_spec.json --format json and require IMPLEMENTATION_READY, plus the exact native diff guard. A protected or extra path stops the impacted work and returns one precise amended scope; no self-certification.
 
 ## Exact scope and design
-Fourteen exact required paths:
+Fifteen exact required paths (Amendment 01 added the fifteenth before it was edited):
 - docs/deferred_items_log.md
 - docs/external_historical_research_bridge_contract.md
 - docs/project_status.md
@@ -64,9 +64,12 @@ Fourteen exact required paths:
 - tests/data_layer/test_hf_l2.py
 - tests/research_runtime/nautilus_offline/test_hf_l2_bridge.py
 - tests/tools/alpha/test_hf_l2_research.py
+- tests/tools/alpha/test_run_forecast_methods_integration.py
 - tools/alpha/run_hf_l2_research.py
 
 The adapter is additive in src/data_layer/analytical_research/hf_l2.py. experiment_os gains one closed source kind; the private binding builder stays private. experiment_bridge gains build_hf_l2_dataset_binding and build_hf_l2_research_dataset_manifest that share the PMXT admission code and recompute the HF lineage before binding. The CLI tools/alpha/run_hf_l2_research.py has no transport and reads only pinned local bytes, the frozen acquisition plan and the frozen development protocol. No PMXT parser, V2 campaign, execution, paper, credential, risk, CI or dependency change.
+
+Amendment 01 (frozen before the edit): the earlier B1-METHODS-01 test tests/tools/alpha/test_run_forecast_methods_integration.py::test_legacy_v1_v2_receipts_and_b1a_compatibility pins experiment_os.py byte for byte to commit 0d5ddfaada8289454d8b4b2b08548c36ff18b16a. The closed HF kind cannot be added without that file, because registry decoding enforces the kind enum. The pin is narrowed: experiment_os.py must equal the pinned bytes after the single additive HF hunk is removed, so every earlier byte stays pinned. The three other pinned files keep their exact byte pin.
 
 ## Requirements and negative test matrix
 R001 — data_custody: Pinned Hugging Face revision 16f1ba8d8073d4eba275d75d71d81392d3e9e7c7 (declared CC BY 4.0) only. The offline tool reads a frozen acquisition plan and local bytes in an owner-private root outside Git, verifies every file digest, byte length and partition against the plan, and refuses any mismatch, unpinned revision, missing file or path outside the plan. The tool has no transport; acquisition receipts stay outside Git. The already-seen seed hour is never a holdout.
