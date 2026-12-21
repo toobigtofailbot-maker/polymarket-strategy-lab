@@ -419,6 +419,81 @@ def count_trades(sources: list[HfL2SourceFile], tokens: dict[str, str]) -> tuple
     return total, per_market, unmapped
 
 
+@dataclass(frozen=True)
+class HfL2TradeEvent:
+    """One validated last-trade print (S10-CAP-HF-L2-VALIDATION-01). ``side`` is the
+    aggressor side under the native WP168 Nautilus mapping (BUY = buyer aggressor).
+    ``duplicate_key`` ignores capture, row id and receive time, so the same print seen
+    by two captures collapses (conservative: it can only lower traded volume)."""
+
+    source_row_digest: str
+    capture: str
+    source_rowid: int
+    market_id: str
+    asset_id: str
+    event_time_ns: int
+    availability_time_ns: int
+    price: Decimal
+    size: Decimal
+    side: str
+
+    @property
+    def duplicate_key(self) -> tuple:
+        return (self.market_id, self.asset_id, self.event_time_ns, self.price, self.size, self.side)
+
+
+def iter_hf_l2_file_trades(source: HfL2SourceFile) -> list[HfL2TradeEvent]:
+    """Validated typed trades of one pinned trade file, same checks as :func:`count_trades`."""
+    table, _partition, start_ms = _check_file(source)
+    if table != "trades":
+        raise HfL2Error("HF_L2_PARTITION_INVALID")
+    out = []
+    for row in _read_rows(source, table):
+        _row_identity(row, table)
+        ev_ns, recv_ns = _row_times(row, start_ms)
+        try:
+            price, size = Decimal(row["price"]), Decimal(row["size"])
+        except (InvalidOperation, TypeError):
+            raise HfL2Error("HF_L2_IDENTITY_INVALID") from None
+        if not (price.is_finite() and size.is_finite() and 0 < price < 1 and size > 0
+                and row["side"] in ("BUY", "SELL")):
+            raise HfL2Error("HF_L2_IDENTITY_INVALID")
+        canonical = {"capture": row["capture"], "market": row["market"], "asset_id": row["asset_id"],
+                     "source_rowid": row["source_rowid"], "event_time_ns": ev_ns,
+                     "availability_time_ns": recv_ns, "price": row["price"], "size": row["size"],
+                     "side": row["side"]}
+        out.append(HfL2TradeEvent(hashlib.sha256(canonical_json_bytes(canonical)).hexdigest(), row["capture"],
+                                  row["source_rowid"], row["market"], row["asset_id"], ev_ns, recv_ns,
+                                  price, size, row["side"]))
+    return out
+
+
+def unique_hf_l2_trades(trades: list[HfL2TradeEvent],
+                        tokens: dict[str, str]) -> tuple[list[HfL2TradeEvent], dict[str, int]]:
+    """Mapped, de-duplicated trades in (availability, event, digest) order.
+
+    A capture row id seen with two different digests refuses; a token mapped to another
+    market refuses; unmapped tokens and cross-capture duplicates are counted, not kept."""
+    by_rowid: dict[tuple[str, int], str] = {}
+    first: dict[tuple, HfL2TradeEvent] = {}
+    counts = {"TRADE_TOKEN_UNMAPPED": 0, "TRADE_DUPLICATE_COLLAPSED": 0}
+    for trade in sorted(trades, key=lambda t: (t.availability_time_ns, t.event_time_ns, t.source_row_digest)):
+        key = (trade.capture, trade.source_rowid)
+        if by_rowid.setdefault(key, trade.source_row_digest) != trade.source_row_digest:
+            raise HfL2Error("HF_L2_DUPLICATE_CONFLICT")
+        mapped = tokens.get(trade.asset_id)
+        if mapped is None:
+            counts["TRADE_TOKEN_UNMAPPED"] += 1
+            continue
+        if mapped != trade.market_id:
+            raise HfL2Error("HF_L2_MAPPING_INVALID")
+        if trade.duplicate_key in first:
+            counts["TRADE_DUPLICATE_COLLAPSED"] += 1
+            continue
+        first[trade.duplicate_key] = trade
+    return list(first.values()), counts
+
+
 def load_hf_l2_dataset(sources: object) -> HfL2Dataset:
     """Validate the exact pinned file set and reduce every book natively."""
     dataset_id, objects = describe_files(sources)
