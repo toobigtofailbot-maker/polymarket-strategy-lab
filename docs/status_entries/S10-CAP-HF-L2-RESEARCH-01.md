@@ -6,13 +6,13 @@
 - Branch: claude/s10-cap-hf-l2-research-01
 - PR and current live head: see GitHub PR metadata and PR body.
 - Base commit: 260686f8c8e456e7ca810a787ce693c74eea9375 (PR #305 merge, accepted head e152dc158a418ed36c4a26051543f986aecf6b90).
-- Committed prompt SHA-256 dad06448b9ba663cc537092e3e25c5a19d609c581674e00a46e235261678fcb6.
-- Committed spec SHA-256 7db1f711cbe7ee1059d88eb9ae34a4c0f8eb5ad307a26a1e2bea695f342927ac.
-- Native deterministic RUNTIME readiness: IMPLEMENTATION_READY (14 files, 5 evidence items); certificate required false.
+- Committed prompt SHA-256 6c1808f31efbd94cdc31d3db6d4a6149bf01622afb2b17eeafaaa9c15ed2b120 (Amendment 01).
+- Committed spec SHA-256 690a51f5eb1a91d9706d89c9a1192250adc1711602e8f683a66a00b59300255e (Amendment 01).
+- Native deterministic RUNTIME readiness: IMPLEMENTATION_READY (15 files, 5 evidence items); certificate required false.
 - Final suite, security and hosted result: see exact-head PR body.
 - Merge and independent acceptance: pending Karl and Side27; no merge authority.
 
-Exact fourteen paths in the frozen pair. No provider, venue, account, credential, scheduler, paper, execution, workflow, dependency
+Exact fifteen paths in the frozen pair (fourteen at first freeze, one added by Amendment 01 before it was edited). No provider, venue, account, credential, scheduler, paper, execution, workflow, dependency
 or lock file changed. Workflow network: Git synchronization, PR publication and CI. Runtime network: none; the committed software
 never makes a request. The separately authorized acquisition made 98 ledgered unauthenticated public GET attempts (196 requests
 with redirect hops, 338,809,702 bytes, 2026-12-20T23:51Z to 2026-12-21T00:00Z) plus the pre-plan revision metadata read, all against
@@ -62,6 +62,12 @@ read (protocol SHA-256 `ad8e946c…6812`, full value in the run report).
   qualification, no paper or live consequence.
 
 ## Found and fixed in this package
+
+- Amendment 01. The full suite showed that an earlier B1-METHODS-01 test pins `experiment_os.py` byte for byte to commit
+  `0d5ddfaada8289454d8b4b2b08548c36ff18b16a`. The closed HF kind needs that file, because registry decoding enforces the kind
+  enum. The pair was re-frozen with that test as the fifteenth path before it was edited. The pin now undoes exactly the HF
+  additions (one constant block and two allowed-kind tuples) and compares every other byte. The other three pinned files keep
+  their exact byte pin. A docstring edit in `experiment_os.py` was reverted to keep the pinned change minimal.
 
 - The first run with 20 workers exhausted memory: one decoded hour peaks near 4 GB, and long-lived workers kept their heaps. Each
   worker now handles one file and exits; the run used 4 workers. It produced no output before the fix, and the protocol and

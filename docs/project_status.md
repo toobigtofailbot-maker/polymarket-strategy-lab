@@ -2487,7 +2487,7 @@ Predecessor PR265 is merged at 7b8d2c895122682bcba915325dd3dd9dafdaa770 (head f7
 
 ## S10-CAP-HF-L2-RESEARCH-01 — free HF-L2 order-book data bound and one development test
 
-- **Base and authority.** PR #305 merged at 260686f8c8e456e7ca810a787ce693c74eea9375. Karl's standing scope covers the exact fourteen-path L/RUNTIME/Risk 3 software package and bounded zero-cost acquisition.
+- **Base and authority.** PR #305 merged at 260686f8c8e456e7ca810a787ce693c74eea9375. Karl's standing scope covers the exact fifteen-path (Amendment 01) L/RUNTIME/Risk 3 software package and bounded zero-cost acquisition.
 - **Software.** The pinned CC BY 4.0 Hugging Face L2 dataset gets its own adapter, a closed external binding kind next to PMXT, HF bridge constructors and an offline research tool. Books go only through the native WP169 reducer; continuity stays unproven. PMXT and canonical bindings are unchanged.
 - **Evidence and limits.** Real bytes: a fixed 48-hour development window (2026-11-18 to 2026-11-20 UTC), 96 pinned files, read and bound natively. Fees are UNKNOWN, figures are gross, markouts are not fills or settlement, and the window never qualifies. See `docs/status_entries/S10-CAP-HF-L2-RESEARCH-01.md`.
 - **Authority.** No venue, provider or account network effects, orders, paper, live or capital. PMXT not retried. LIVE DISABLED, `PRODUCTION_METHODS` empty. Karl alone merges.
