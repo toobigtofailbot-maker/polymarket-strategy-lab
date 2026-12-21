@@ -1,0 +1,131 @@
+Package Identity:
+  WP ID: S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01
+  Title: Bounded autonomous research supervisor, research timer and deployed specialist release identity
+  Repository: toobigtofailbot-maker/polymarket-strategy-lab
+  Base branch: main
+  Suggested branch: claude/s10-cap-autonomous-research-operations-01
+  Package class: OPERATIONAL_RESEARCH_SCHEDULER
+  Package size class: L
+  Evidence mode expected: PUBLIC_VERIFIER_PASS
+  Runtime impact: one default-off oneshot research cycle service and a 3-hourly timer that only an operator enables
+  Product impact: restart-safe autonomous research cycles over admitted sources and granted native specialist batches
+  Network impact: none in the supervisor; the only lane that may reach a provider is the unchanged native granted specialist batch
+  Credential impact: protected custody file edited only to derive the deployed release identity from the verified release manifest; no credential is read, moved or created
+  Dependency impact: NONE
+  Trading impact: zero; no order, paper session, risk or execution path
+  Governance track expected: PROTECTED
+Recommended Claude/Codex Mode:
+  Model/reasoning: Claude high; Ponytail LITE
+  Reason: first recurring research scheduler and a protected custody identity edit.
+  Escalate to higher reasoning or STOP if: protected boundary, unverifiable identity, grant weakening or scope conflict.
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 4
+workflow_governance: false
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: true
+workflow_files: false
+dependencies: false
+network: false
+credentials: true
+scheduler: true
+hermes_runtime: true
+strategy: false
+paper: false
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+## Objective and ADOPT LOOP
+SIDE27 S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01 ends manual strategy screening as the primary workflow. Main 1ec6c37e9a0494cc3872e23aaabecdd8c10684ec is deployed on the approved research host (strict currentness EXECUTION_HOST_CURRENT). Two facts block autonomous research there: (1) the only recurring scheduler is the telemetry timer, so nothing runs research cycles; (2) on the deployed release `_specialist_release` in oauth_plan_stage_b.py runs `git rev-parse HEAD` in the release root, which has no .git, and the host has no git, so `plan-real`, `run-real` and `run-real-batch` refuse before any provider work (observed on the host: FileNotFoundError).
+KEEP the telemetry timer, research slice limits, native release build/verify, the specialist custody lane, one-use grants, two operator records, plan hashes, batch limit (8 plans per set), economics spine, qualification and learning receipts. ADOPT the persistent state root /var/lib/polymarket and the native research slice. CONNECT timer -> one locked cycle -> admitted-source refresh -> research-memory queue -> preregistered trial -> closed native lane -> durable outcome -> learning inbox and qualification handoff. ADAPT the release identity to the verified release manifest when no git checkout exists. DEFER new evaluation methods, provider schedules beyond native grant validity and any capital decision. REJECT model-generated commands, self-approval, repeated tuning on one holdout, relabelling an exact failed hypothesis as new, fabricated fills or values.
+
+## Authority / Non-Authority Posture
+Karl's direction in the SIDE27 work package authorizes research deployment on the owned host, source integration and autonomous research with zero additional spend; it does not authorize orders, funding, paper order submission or live execution, and it is not a certificate. Independent exact-pair certification precedes any edit; Karl merges. Reference docs/ai/codex/PROTECTED_PATHS.md:
+
+| Boundary group | This WP |
+|---|---|
+| credentials/secrets | oauth_plan_stage_b.py changes only `_specialist_release`; no credential read, path, bearer, grant or record semantics change |
+| authenticated clients, wallet/account | none |
+| order placement/cancel, execution gateway, risk, paper | none edited, none called |
+| scheduler/bot loop | one oneshot service per timer tick; no `while True`, no in-process sleep loop, no retry loop; explicit stop file, deadline, start and resource caps, kill switch = timer disable plus stop file |
+| runtime/daemon, deployment | two unit files and their bootstrap install; bootstrap never enables or starts the new timer |
+| dependency/lock, workflow files, external code, generated artifacts | none |
+
+## Hard stops and native preflight
+Verify merged PR307 head 9ba97367eec1a20a736e7920f1c6b8af6d052045 and main 1ec6c37e9a0494cc3872e23aaabecdd8c10684ec. Run python -B tools/wp/wp_readiness_gate.py --wp docs/wp_specs/S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01/wp_prompt.txt --spec docs/wp_specs/S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01/wp_spec.json --certificate docs/wp_specs/S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01/draftability_certificate.json --format json and require IMPLEMENTATION_READY, plus the exact native diff guard. Stop on: a needed path outside the eighteen below, any weakening of a native grant, plan, budget or custody check, a timer that can start without an operator, or deployment of an unmerged head to the host. No self-certification.
+
+## Exact scope and design
+Eighteen exact required paths:
+- docs/deferred_items_log.md
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/research_platform_runtime_baseline_contract.md
+- docs/status_entries/S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01.md
+- docs/wp_specs/S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01/draftability_certificate.json
+- docs/wp_specs/S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01/wp_prompt.txt
+- docs/wp_specs/S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01/wp_spec.json
+- src/data_layer/analytical_research/research_cycle.py
+- src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py
+- tests/deployment/test_research_cycle.py
+- tests/deployment/test_runtime_baseline.py
+- tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py
+- tools/deployment/bootstrap_ubuntu_24_04.sh
+- tools/deployment/run_research_cycle.py
+- tools/deployment/runtime_baseline.py
+- tools/deployment/systemd/polymarket-research-cycle.service
+- tools/deployment/systemd/polymarket-research-cycle.timer
+
+research_cycle.py is pure (no file, clock, process or network access): pilot record validation, ledger replay, source verdicts, queue ranking, trial preregistration identity and outcome classification. run_research_cycle.py is the only I/O surface, with commands `tick`, `status`, `stop`, `register-source` and `verify`, all under one state root (default /var/lib/polymarket/research_ops). The service is Type=oneshot, User=polymarket, Slice=polymarket-research.slice, KillMode=control-group, TimeoutStartSec=95min, ProtectSystem=strict with ReadWritePaths limited to the state root. The timer uses OnCalendar every 3 hours, Persistent=false, and is WantedBy=timers.target, never by polymarket-research.target. Bootstrap installs and `systemd-analyze verify`s both units and never enables, starts or stops the cycle timer. runtime_baseline.py adds both units to the bound unit hashes. `_specialist_release` keeps `git rev-parse HEAD` when the release root is a git checkout; otherwise it returns the repo_sha of DEPLOYMENT_MANIFEST.json only after the native verify-release (activation artifacts allowed) returns RELEASE_VERIFIED for exactly that sha, else it refuses RELEASE_IDENTITY_UNAVAILABLE.
+
+## Requirements and negative test matrix
+R001 — pilot_authority_and_limits: A tick runs only under an owner pilot record (schema s10-research-pilot-v1: pilot id, approver, exact release sha, valid_from, valid_until at most 7 days later, interval 3 h, max_starts at most 24, cycle budget at most 5400 s, disk and memory floors, admitted source ids, optional native specialist set reference). Missing, malformed, foreign-release, not-yet-valid or expired records, a stop file, exhausted starts, disk or memory below floor each record one closed BLOCKED or STOPPED ledger entry and do no research. At expiry the pilot is PAUSED; renewal is a new owner record. The record cannot raise a native grant, provider, source or task budget.
+
+R002 — locked_restart_safe_ledger: One non-blocking exclusive lock per state root; a concurrent tick records OVERLAP_SKIPPED and exits. Every start is appended and fsynced before work and counts toward max_starts, including interrupted cycles. A start without an end is closed as INTERRUPTED on the next tick exactly once; recovery never reruns a consumed grant, plan or trial and never writes a second outcome for one trial. Ledger lines are canonical JSON with ordinal and previous-line digest; gaps, duplicates, reordering or edits refuse LEDGER_INVALID. Children are bounded by the remaining cycle budget and killed with their control group.
+
+R003 — admitted_source_refresh: Each registered source has SOURCE.json (source id, licence or terms class, revision, acquisition receipt digest, research purposes, limitations, status) and MANIFEST.sha256 under the state root. Each cycle rehashes every file and returns ADMITTED_FOR_RESEARCH, or BLOCKED for a missing, extra, resized or altered file, a symlink, a path outside the source, or a sealed or challenge path named in the pilot record (DATA-03, evaluation and frozen challenge windows), which `register-source` also refuses. Statuses LOCAL_ONLY and MISSING are recorded without bytes. No source is canonical PIT through this path.
+
+R004 — research_memory_queue_and_selection: The queue is an append-only content-addressed card log (card id = sha256 of the canonical exact hypothesis, mechanism, family, required sources, lane, holdout and metric). Card origins: ADOPTED_FINDING, AGENT_PROPOSAL (bound to a verified native specialist receipt digest) or NATIVE_DISCOVERY; never an operator ranking. Eligible = OPEN or REOPENED, all required sources admitted, lane in the closed lane table. Rank by fewest family attempts, then oldest last attempt, then card id; the family of the previous cycle is skipped while another family is eligible; a REJECTED exact card is never eligible again, and a card that duplicates its canonical hypothesis is refused DUPLICATE_HYPOTHESIS. No eligible card is a recorded NO_ELIGIBLE_CANDIDATE cycle.
+
+R005 — preregistered_trial_and_closed_lanes: Before a lane runs, a trial record binds card id, trial ordinal, source manifest digests, as-of window, independent holdout, execution model, metric and trial budget; its digest is the plan identity and is written once. Lanes are a closed table of native finite operators invoked as argv lists without a shell: SPECIALIST_BATCH runs the unchanged `run_hermes_provider_specialists.py run-real-batch` only when the pilot names an owner set and the native set admission accepts it, otherwise BLOCKED with the native code and zero calls; lanes without a native evaluator record NOT_TESTABLE with the missing input named. Model output and card text are data only: they never select argv, paths, environment, budgets or authority. Native refusal codes propagate unchanged. Missing fees, fills, liquidity or latency make the outcome NOT_TESTABLE or INCONCLUSIVE, never a value.
+
+R006 — outcomes_learning_and_handoff: Each trial ends in exactly one of NOT_TESTABLE, INCONCLUSIVE, REJECTED or PROMISING_RESEARCH_ONLY with reasons, receipts, costs as recorded (UNKNOWN when unknown) and trial count per family for later multiple-testing review. Every outcome appends one pending learning-inbox record; PROMISING_RESEARCH_ONLY also appends one PENDING_INDEPENDENT_QUALIFICATION handoff that the cycle itself can never approve, accept or promote. No paper, order, parameter promotion or deployment.
+
+R007 — operator_surface_and_units: `status` reports pilot, starts used, last outcome, next scheduled UTC tick and deadline from records only; `stop` writes the stop file; `verify` recomputes the ledger, queue, trials and source verdicts offline. Unit files match the stated hardening, the timer is not wanted by the research target and bootstrap never enables it; both units are bound into currentness hashes and existing telemetry, probe and target behaviour is byte-for-byte unchanged.
+
+R008 — deployed_specialist_release_identity: On a git checkout `_specialist_release` returns git HEAD as before. Without a checkout it returns the manifest repo_sha only after native verify-release passes for that sha; a missing or tampered manifest, an altered release file, a sha mismatch or a failed verifier refuses RELEASE_IDENTITY_UNAVAILABLE without echoing paths or values. No other custody behaviour changes; plan and grant bindings still include the same identity fields.
+
+Negative matrix (each family runs on the real native path and must fail when its guard is removed): shape (missing/extra keys, wrong types, malformed JSON, foreign schema); time (before valid_from, after valid_until, cycle budget exhausted); identity (foreign release, tampered manifest, card id mismatch, trial rewritten); ledger (gap, duplicate, edit, reorder, interrupted start, concurrent tick); limits (starts, disk, memory, stop file, grant absent, set already admitted); sources (altered, missing, extra, symlink, sealed path, challenge window); untrusted text (card or model text attempting a command, path or budget); wording (closed codes never echo input, paths or credentials).
+
+## Evidence plan
+R001: python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_pilot_authority_and_limits
+R002: python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_locked_restart_safe_ledger
+R003: python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_admitted_source_refresh
+R004: python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_research_memory_queue_and_selection
+R005: python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_preregistered_trial_and_closed_lanes
+R006: python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_outcomes_learning_and_handoff
+R007: python -B -m pytest -q -p no:cacheprovider tests/deployment/test_runtime_baseline.py::test_research_cycle_units_and_operator_surface
+R008: python -B -m pytest -q -p no:cacheprovider tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py::test_deployed_specialist_release_identity
+
+Named tests are substantive positive and negative. Run the affected deployment, specialist, custody and learning suites, the full repository suite, exact scope guard, hosted CI and the posted verifier on the same head. Test fixtures are not host or agent evidence; host cycles are reported separately after merge and deployment.
+
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|autonomous_research|pilot_authority_and_limits|bounded_research_pilot|REQUIRE|verified_or_refused|requirements.r001|R001
+NR002|autonomous_research|locked_restart_safe_ledger|bounded_research_pilot|REQUIRE|verified_or_refused|requirements.r002|R002
+NR003|autonomous_research|admitted_source_refresh|bounded_research_pilot|REQUIRE|verified_or_refused|requirements.r003|R003
+NR004|autonomous_research|research_memory_queue_and_selection|bounded_research_pilot|REQUIRE|verified_or_refused|requirements.r004|R004
+NR005|autonomous_research|preregistered_trial_and_closed_lanes|bounded_research_pilot|REQUIRE|verified_or_refused|requirements.r005|R005
+NR006|autonomous_research|outcomes_learning_and_handoff|bounded_research_pilot|REQUIRE|verified_or_refused|requirements.r006|R006
+NR007|autonomous_research|operator_surface_and_units|bounded_research_pilot|REQUIRE|verified_or_refused|requirements.r007|R007
+NR008|autonomous_research|deployed_specialist_release_identity|bounded_research_pilot|REQUIRE|verified_or_refused|requirements.r008|R008
+END_NORMATIVE_RULE_MATRIX_V1
+
+## Successor boundary
+After merge the same SIDE27 package resumes: deploy the exact merge sha through the native release procedure, register admitted sources, write one owner pilot record (72 h, 3 h ticks, at most 24 starts), enable the timer, and observe a completed cycle, a distinct scheduled cycle, restart recovery and a changed selection. Real specialist calls need the owner's native credential setup on the host and native grants and records; no call without them. New evaluation lanes, qualification of any candidate and any capital decision are separately gated.
+
+## Report-back
+Return one small ZIP: 00_REPORT_BACK.md, 01_FACTS.json, 02_EVIDENCE.md, MANIFEST.sha256. No raw data, credentials, transcripts or large logs. One PR, Karl merges.
