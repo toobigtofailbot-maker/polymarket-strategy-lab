@@ -1,0 +1,407 @@
+{
+  "schema_id": "polymarket-work-package-spec",
+  "schema_version": "1.0.0",
+  "identity": {
+    "wp_id": "S10-CAP-HF-L2-RESEARCH-01",
+    "title": "HF-L2 free historical data binding and one development diagnostic",
+    "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
+    "package_class": "RESEARCH_TOOLING_COMPATIBILITY",
+    "package_size_class": "L",
+    "risk_level": 3,
+    "base_branch": "main",
+    "suggested_branch": "claude/s10-cap-hf-l2-research-01",
+    "required_predecessor": {
+      "pr_number": 305,
+      "head_sha": "e152dc158a418ed36c4a26051543f986aecf6b90",
+      "merge_sha": "260686f8c8e456e7ca810a787ce693c74eea9375"
+    },
+    "objective": "Bind the pinned CC BY 4.0 Hugging Face L2 dataset through the native WP169 reducer and a distinguishable WP175D external binding, and run one frozen development diagnostic on real bytes without any qualification, fee or profit claim.",
+    "capital_at_risk_usd": 0,
+    "xl_explicit_authorization": false,
+    "xl_authorization_basis": null
+  },
+  "scope": {
+    "required_changed_files": [
+      "docs/deferred_items_log.md",
+      "docs/external_historical_research_bridge_contract.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/status_entries/S10-CAP-HF-L2-RESEARCH-01.md",
+      "docs/wp_specs/S10-CAP-HF-L2-RESEARCH-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-HF-L2-RESEARCH-01/wp_spec.json",
+      "src/data_layer/analytical_research/experiment_os.py",
+      "src/data_layer/analytical_research/hf_l2.py",
+      "src/research_runtime/nautilus_offline/experiment_bridge.py",
+      "tests/data_layer/test_hf_l2.py",
+      "tests/research_runtime/nautilus_offline/test_hf_l2_bridge.py",
+      "tests/tools/alpha/test_hf_l2_research.py",
+      "tools/alpha/run_hf_l2_research.py"
+    ],
+    "allowed_changed_files": [
+      "docs/deferred_items_log.md",
+      "docs/external_historical_research_bridge_contract.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/status_entries/S10-CAP-HF-L2-RESEARCH-01.md",
+      "docs/wp_specs/S10-CAP-HF-L2-RESEARCH-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-HF-L2-RESEARCH-01/wp_spec.json",
+      "src/data_layer/analytical_research/experiment_os.py",
+      "src/data_layer/analytical_research/hf_l2.py",
+      "src/research_runtime/nautilus_offline/experiment_bridge.py",
+      "tests/data_layer/test_hf_l2.py",
+      "tests/research_runtime/nautilus_offline/test_hf_l2_bridge.py",
+      "tests/tools/alpha/test_hf_l2_research.py",
+      "tools/alpha/run_hf_l2_research.py"
+    ],
+    "forbidden_prefixes": [
+      ".github/",
+      "config/",
+      "credentials/",
+      "secrets/",
+      "local_data/",
+      "agent_memory/",
+      "agent_runtime/",
+      "tools/hermes/",
+      "tools/deployment/"
+    ],
+    "max_changed_files": 14,
+    "exact_scope_required": true,
+    "historical_compatibility_edits": [],
+    "rollback_surface": "Revert the exact 14 paths; PMXT, canonical binding, registry schema and all earlier records are unchanged.",
+    "mode_boundaries": [
+      {
+        "boundary": "workflow_governance",
+        "crossed": false
+      },
+      {
+        "boundary": "local_offline_tooling",
+        "crossed": true
+      },
+      {
+        "boundary": "canonical_evidence_policy",
+        "crossed": true
+      },
+      {
+        "boundary": "docs",
+        "crossed": true
+      },
+      {
+        "boundary": "tests",
+        "crossed": true
+      },
+      {
+        "boundary": "source_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "workflow_files",
+        "crossed": false
+      },
+      {
+        "boundary": "dependencies",
+        "crossed": false
+      },
+      {
+        "boundary": "network",
+        "crossed": false
+      },
+      {
+        "boundary": "credentials",
+        "crossed": false
+      },
+      {
+        "boundary": "scheduler",
+        "crossed": false
+      },
+      {
+        "boundary": "hermes_runtime",
+        "crossed": false
+      },
+      {
+        "boundary": "strategy",
+        "crossed": false
+      },
+      {
+        "boundary": "paper",
+        "crossed": false
+      },
+      {
+        "boundary": "execution",
+        "crossed": false
+      },
+      {
+        "boundary": "live",
+        "crossed": false
+      }
+    ]
+  },
+  "authority": {
+    "workflow_governance": false,
+    "local_offline_tooling": true,
+    "canonical_evidence_policy": true,
+    "docs": true,
+    "tests": true,
+    "source_runtime": true,
+    "workflow_files": false,
+    "dependencies": false,
+    "network": false,
+    "credentials": false,
+    "scheduler": false,
+    "hermes_runtime": false,
+    "strategy": false,
+    "paper": false,
+    "execution": false,
+    "live": false
+  },
+  "api_matrix": {
+    "applicable": true,
+    "reason": "Additive HF external source kind and bridge constructors; PMXT path unchanged.",
+    "items": [
+      {
+        "surface": "WP175D external binding bridge",
+        "before": "Only PMXT v2 lineage can bind (kind WP167_EXTERNAL_DATASET_DESCRIPTOR).",
+        "after": "A verified HF-L2 lineage can bind under its own closed kind HF_L2_EXTERNAL_DATASET_DESCRIPTOR.",
+        "change_authorized": true,
+        "compatibility_requirement": "PMXT and canonical binding ids, registry schema and old records unchanged.",
+        "authority": "RUNTIME_SOFTWARE_ONLY"
+      }
+    ]
+  },
+  "semantic_fields": {
+    "applicable": true,
+    "reason": "One semantic rule per required evidence node.",
+    "items": [
+      {
+        "path": "requirements.r001",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Pinned Hugging Face revision 16f1ba8d8073d4eba275d75d71d81392d3e9e7c7 (declared CC BY 4.0) only. The offline tool reads a frozen acquisition plan and local bytes in an owner-private root outside Git, verifies every file digest, byte length and partition against the plan, and refuses any mismatch, unpinned revision, missing file or path outside the plan. The tool has no transport; acquisition receipts stay outside Git. The already-seen seed hour is never a holdout.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Pinned Hugging Face revision 16f1ba8d8073d4eba275d75d71d81392d3e9e7c7 (declared CC BY 4.0) only. The offline tool reads a frozen acquisition plan and local bytes in an owner-private root outside Git, verifies every file digest, byte length and partition against the plan, and refuses any mismatch, unpinned revision, missing file or path outside the plan. The tool has no transport; acquisition receipts stay outside Git. The already-seen seed hour is never a holdout.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful development observations; never execution admission.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r002",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Additive HF-specific adapter with independently versioned book and trade schemas; WP167 keeps rejecting HF as PMXT. Refuse unexpected schema, null identity, malformed or nonfinite timestamps, receive before event, wrong partition, corrupt digest or size, mixed revision, missing or conflicting token/market mapping and duplicate row conflicts. Receive time is availability, converted to integer ns through the shortest decimal text; event time is diagnostic. Books pass only through the native WP169 normaliser and MarketBookState: a crossed or invalid snapshot gaps the token and nothing earlier is carried past it; continuity stays UNPROVEN. Lineage and member identities bind dataset, revision, file digests, schema versions, instrument and canonical member order, never paths or file order, at most 4096 members with explicit refusal.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Additive HF-specific adapter with independently versioned book and trade schemas; WP167 keeps rejecting HF as PMXT. Refuse unexpected schema, null identity, malformed or nonfinite timestamps, receive before event, wrong partition, corrupt digest or size, mixed revision, missing or conflicting token/market mapping and duplicate row conflicts. Receive time is availability, converted to integer ns through the shortest decimal text; event time is diagnostic. Books pass only through the native WP169 normaliser and MarketBookState: a crossed or invalid snapshot gaps the token and nothing earlier is carried past it; continuity stays UNPROVEN. Lineage and member identities bind dataset, revision, file digests, schema versions, instrument and canonical member order, never paths or file order, at most 4096 members with explicit refusal.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful development observations; never execution admission.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r003",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Add one closed HF_L2_EXTERNAL_DATASET_DESCRIPTOR binding kind next to the unchanged PMXT kind. The private builder stays private; the only public HF constructors take a verified HF lineage whose member and lineage ids recompute exactly. Reject forged or mixed lineage/binding, PMXT lineage on the HF path and HF on the PMXT path, foreign or duplicate members and feature availability before a cited member's receive time or after the decision. Standard ResearchDatasetManifest and existing registry round trip; PMXT and canonical binding bytes and registry schema unchanged; no canonical PIT.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Add one closed HF_L2_EXTERNAL_DATASET_DESCRIPTOR binding kind next to the unchanged PMXT kind. The private builder stays private; the only public HF constructors take a verified HF lineage whose member and lineage ids recompute exactly. Reject forged or mixed lineage/binding, PMXT lineage on the HF path and HF on the PMXT path, foreign or duplicate members and feature availability before a cited member's receive time or after the decision. Standard ResearchDatasetManifest and existing registry round trip; PMXT and canonical binding bytes and registry schema unchanged; no canonical PIT.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful development observations; never execution admission.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r004",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "One frozen development test: top-of-book imbalance of one consistently mapped token per binary pair versus the 30 s midpoint markout, on a 30 s grid with 5 s freshness by event and receive time, both tokens valid, exclusions counted by reason, censoring of missing or stale labels, neutral no-change and market-drift baselines, naive and hour-clustered uncertainty, displayed-depth round trips at hypothetical 100/500 USDC with adverse 1c/3c, fees UNKNOWN with break-even only, fixed stop rule (NO_SIGNAL / INADEQUATE_DATA) and no tuning. Markouts are not fills or settlement; Up/Down is never Yes/No.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "One frozen development test: top-of-book imbalance of one consistently mapped token per binary pair versus the 30 s midpoint markout, on a 30 s grid with 5 s freshness by event and receive time, both tokens valid, exclusions counted by reason, censoring of missing or stale labels, neutral no-change and market-drift baselines, naive and hour-clustered uncertainty, displayed-depth round trips at hypothetical 100/500 USDC with adverse 1c/3c, fees UNKNOWN with break-even only, fixed stop rule (NO_SIGNAL / INADEQUATE_DATA) and no tuning. Markouts are not fills or settlement; Up/Down is never Yes/No.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful development observations; never execution admission.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r005",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "A cold offline rerun over the durable bytes yields byte-identical output independent of worker count; a tampered byte refuses; one native integrated path runs lineage, binding, manifest and registry round trip on the real reader. Old PMXT, canonical and registry tests still pass. No raw source data committed.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "A cold offline rerun over the durable bytes yields byte-identical output independent of worker count; a tampered byte refuses; one native integrated path runs lineage, binding, manifest and registry round trip on the real reader. Old PMXT, canonical and registry tests still pass. No raw source data committed.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or truthful development observations; never execution admission.",
+        "derivation_rule_id": null
+      }
+    ]
+  },
+  "identity_derivations": {
+    "applicable": false,
+    "reason": "HF member and lineage ids reuse the WP175D externalmember/lineage SHA256 canonical-JSON pattern with HF-specific preimage keys; the binding id uses the unchanged generic datasetbinding derivation.",
+    "items": []
+  },
+  "state_transitions": {
+    "applicable": true,
+    "reason": "Native deterministic RUNTIME readiness and owner software authorization precede implementation.",
+    "items": [
+      {
+        "from_state": "LOCAL_DRAFT",
+        "to_state": "DRAFTABILITY_PASS",
+        "condition": "Deterministic native RUNTIME readiness on merged predecessor.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "DRAFTABILITY_PASS",
+        "to_state": "AUTHORIZED",
+        "condition": "Karl submits authorized software WP bootstrap; no actual runtime operation.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "AUTHORIZED",
+        "to_state": "IMPLEMENTED_LOCAL",
+        "condition": "All five requirements tested on exact head, real-byte diagnostic and exact scope validated.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      }
+    ]
+  },
+  "failure_precedence": {
+    "applicable": true,
+    "reason": "Unchanged native spec guard diagnostic order.",
+    "items": [
+      {
+        "condition_id": "file_unreadable",
+        "category": "FILE_READ_ERROR",
+        "priority": 10
+      },
+      {
+        "condition_id": "json_invalid",
+        "category": "JSON_PARSE_INVALID",
+        "priority": 20
+      },
+      {
+        "condition_id": "schema_unsupported",
+        "category": "SCHEMA_UNSUPPORTED",
+        "priority": 30
+      },
+      {
+        "condition_id": "unknown_field",
+        "category": "UNKNOWN_FIELD",
+        "priority": 40
+      },
+      {
+        "condition_id": "field_missing",
+        "category": "FIELD_MISSING",
+        "priority": 50
+      },
+      {
+        "condition_id": "field_type_invalid",
+        "category": "FIELD_TYPE_INVALID",
+        "priority": 60
+      },
+      {
+        "condition_id": "field_value_invalid",
+        "category": "FIELD_VALUE_INVALID",
+        "priority": 70
+      },
+      {
+        "condition_id": "certificate_hash_mismatch",
+        "category": "CERTIFICATE_HASH_MISMATCH",
+        "priority": 80
+      },
+      {
+        "condition_id": "draftability_incomplete",
+        "category": "DRAFTABILITY_INCOMPLETE",
+        "priority": 90
+      },
+      {
+        "condition_id": "scope_policy_invalid",
+        "category": "SCOPE_POLICY_INVALID",
+        "priority": 100
+      },
+      {
+        "condition_id": "authority_contradiction",
+        "category": "AUTHORITY_CONTRADICTION",
+        "priority": 110
+      },
+      {
+        "condition_id": "semantic_contradiction",
+        "category": "SEMANTIC_CONTRADICTION",
+        "priority": 120
+      },
+      {
+        "condition_id": "identity_derivation_invalid",
+        "category": "IDENTITY_DERIVATION_INVALID",
+        "priority": 130
+      },
+      {
+        "condition_id": "failure_precedence_invalid",
+        "category": "FAILURE_PRECEDENCE_INVALID",
+        "priority": 140
+      },
+      {
+        "condition_id": "example_truth_invalid",
+        "category": "EXAMPLE_TRUTH_INVALID",
+        "priority": 150
+      }
+    ]
+  },
+  "examples": {
+    "applicable": false,
+    "reason": "Native positive and adversarial executable tests rather than illustrative receipts.",
+    "items": []
+  },
+  "evidence_plan": {
+    "applicable": true,
+    "reason": "Named positive/negative nodes plus full native governance validation.",
+    "items": [
+      {
+        "requirement_id": "R001",
+        "source": "pytest",
+        "test": "test_hf_l2_data_custody",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hf_l2_research.py::test_hf_l2_data_custody",
+        "expected_result": "Pinned Hugging Face revision 16f1ba8d8073d4eba275d75d71d81392d3e9e7c7 (declared CC BY 4.0) only. The offline tool reads a frozen acquisition plan and local bytes in an owner-private root outside Git, verifies every file digest, byte length and partition against the plan, and refuses any mismatch, unpinned revision, missing file or path outside the plan. The tool has no transport; acquisition receipts stay outside Git. The already-seen seed hour is never a holdout."
+      },
+      {
+        "requirement_id": "R002",
+        "source": "pytest",
+        "test": "test_hf_l2_validated_adapter",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/data_layer/test_hf_l2.py::test_hf_l2_validated_adapter",
+        "expected_result": "Additive HF-specific adapter with independently versioned book and trade schemas; WP167 keeps rejecting HF as PMXT. Refuse unexpected schema, null identity, malformed or nonfinite timestamps, receive before event, wrong partition, corrupt digest or size, mixed revision, missing or conflicting token/market mapping and duplicate row conflicts. Receive time is availability, converted to integer ns through the shortest decimal text; event time is diagnostic. Books pass only through the native WP169 normaliser and MarketBookState: a crossed or invalid snapshot gaps the token and nothing earlier is carried past it; continuity stays UNPROVEN. Lineage and member identities bind dataset, revision, file digests, schema versions, instrument and canonical member order, never paths or file order, at most 4096 members with explicit refusal."
+      },
+      {
+        "requirement_id": "R003",
+        "source": "pytest",
+        "test": "test_hf_l2_native_external_binding",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/research_runtime/nautilus_offline/test_hf_l2_bridge.py::test_hf_l2_native_external_binding",
+        "expected_result": "Add one closed HF_L2_EXTERNAL_DATASET_DESCRIPTOR binding kind next to the unchanged PMXT kind. The private builder stays private; the only public HF constructors take a verified HF lineage whose member and lineage ids recompute exactly. Reject forged or mixed lineage/binding, PMXT lineage on the HF path and HF on the PMXT path, foreign or duplicate members and feature availability before a cited member's receive time or after the decision. Standard ResearchDatasetManifest and existing registry round trip; PMXT and canonical binding bytes and registry schema unchanged; no canonical PIT."
+      },
+      {
+        "requirement_id": "R004",
+        "source": "pytest",
+        "test": "test_hf_l2_development_diagnostic",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hf_l2_research.py::test_hf_l2_development_diagnostic",
+        "expected_result": "One frozen development test: top-of-book imbalance of one consistently mapped token per binary pair versus the 30 s midpoint markout, on a 30 s grid with 5 s freshness by event and receive time, both tokens valid, exclusions counted by reason, censoring of missing or stale labels, neutral no-change and market-drift baselines, naive and hour-clustered uncertainty, displayed-depth round trips at hypothetical 100/500 USDC with adverse 1c/3c, fees UNKNOWN with break-even only, fixed stop rule (NO_SIGNAL / INADEQUATE_DATA) and no tuning. Markouts are not fills or settlement; Up/Down is never Yes/No."
+      },
+      {
+        "requirement_id": "R005",
+        "source": "pytest",
+        "test": "test_hf_l2_retain_and_replay",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hf_l2_research.py::test_hf_l2_retain_and_replay",
+        "expected_result": "A cold offline rerun over the durable bytes yields byte-identical output independent of worker count; a tampered byte refuses; one native integrated path runs lineage, binding, manifest and registry round trip on the real reader. Old PMXT, canonical and registry tests still pass. No raw source data committed."
+      }
+    ]
+  },
+  "successor_boundary": {
+    "next_wp": "S10-CAP-HF-L2-VALIDATION-01",
+    "next_title": "One independent validation on reserved unseen HF-L2 dates only if the development verdict warrants it",
+    "separately_gated": true,
+    "feature_validator_moved_to": "S10-CAP-HF-L2-RESEARCH-01",
+    "forbidden_in_this_wp": [
+      "No venue, provider, credential, paper, live, holdout, qualification or capital action; no PMXT retry.",
+      "No PMXT parser, canonical PIT, registry schema, dependency, workflow or protected change."
+    ]
+  }
+}

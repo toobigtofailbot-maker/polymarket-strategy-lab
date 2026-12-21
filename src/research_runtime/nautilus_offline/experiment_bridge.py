@@ -21,6 +21,8 @@ from src.data_layer.analytical_research import (
     ExternalDatasetBinding,
 )
 from src.data_layer.analytical_research.experiment_os import (
+    EXTERNAL_DATASET_BINDING_SOURCE_KIND,
+    HF_L2_EXTERNAL_DATASET_BINDING_SOURCE_KIND,
     _build_external_dataset_binding,
     _Failure,
     _rejected,
@@ -29,16 +31,26 @@ from src.data_layer.analytical_research.experiment_os import (
     _validate_public_record,
 )
 
+from src.data_layer.analytical_research.hf_l2 import (
+    HfL2ResearchLineage,
+    verify_hf_l2_research_lineage,
+)
+
 from .conversion import PmxtV2ResearchLineage
 
 __all__ = [
+    "build_hf_l2_dataset_binding",
+    "build_hf_l2_research_dataset_manifest",
     "build_pmxt_v2_dataset_binding",
     "build_pmxt_v2_research_dataset_manifest",
 ]
 
 
-def _require_valid_lineage(lineage: object) -> PmxtV2ResearchLineage:
-    if type(lineage) is not PmxtV2ResearchLineage or not lineage.is_valid:
+def _require_valid_lineage(lineage: object, lineage_type: type = PmxtV2ResearchLineage):
+    if type(lineage) is not lineage_type or not lineage.is_valid:
+        raise _Failure("DATASET_REFERENCE_INVALID")
+    # An HF lineage must also recompute exactly (member ids, membership, lineage id).
+    if lineage_type is HfL2ResearchLineage and not verify_hf_l2_research_lineage(lineage):
         raise _Failure("DATASET_REFERENCE_INVALID")
     if (
         lineage.lineage_id is None
@@ -65,25 +77,44 @@ def build_pmxt_v2_dataset_binding(
     descriptor metadata alone). Returns the existing ``ExperimentControlResult``.
     """
     try:
-        valid = _require_valid_lineage(lineage)
-        return _build_external_dataset_binding(
-            valid.source_dataset_kind,
-            valid.source_external_dataset_id,
-            valid.lineage_id,
-            valid.membership_digest,
-            valid.member_count,
-            valid.instrument_id,
-            valid.conversion_policy_version,
-            valid.first_event_time_ns,
-            valid.last_event_time_ns,
-            valid.first_availability_time_ns,
-            valid.last_availability_time_ns,
-            code_version,
-        )
+        return _binding_from(_require_valid_lineage(lineage), code_version)
     except _Failure as failure:
         return _rejected(failure.code)
     except Exception:
         return _rejected("INTERNAL_VALIDATION_FAILED")
+
+
+def build_hf_l2_dataset_binding(lineage: object, code_version: object) -> ExperimentControlResult:
+    """ExternalDatasetBinding of kind ``HF_L2_EXTERNAL_DATASET_DESCRIPTOR`` from a verified
+    :class:`HfL2ResearchLineage` only (never a PMXT lineage, never arbitrary metadata)."""
+    try:
+        return _binding_from(_require_valid_lineage(lineage, HfL2ResearchLineage), code_version)
+    except _Failure as failure:
+        return _rejected(failure.code)
+    except Exception:
+        return _rejected("INTERNAL_VALIDATION_FAILED")
+
+
+def _binding_from(valid, code_version: object) -> ExperimentControlResult:
+    # Each lineage type carries exactly its own source kind (never the other's).
+    expected = (HF_L2_EXTERNAL_DATASET_BINDING_SOURCE_KIND if type(valid) is HfL2ResearchLineage
+                else EXTERNAL_DATASET_BINDING_SOURCE_KIND)
+    if valid.source_dataset_kind != expected:
+        raise _Failure("DATASET_REFERENCE_INVALID")
+    return _build_external_dataset_binding(
+        valid.source_dataset_kind,
+        valid.source_external_dataset_id,
+        valid.lineage_id,
+        valid.membership_digest,
+        valid.member_count,
+        valid.instrument_id,
+        valid.conversion_policy_version,
+        valid.first_event_time_ns,
+        valid.last_event_time_ns,
+        valid.first_availability_time_ns,
+        valid.last_availability_time_ns,
+        code_version,
+    )
 
 
 def build_pmxt_v2_research_dataset_manifest(
@@ -102,14 +133,41 @@ def build_pmxt_v2_research_dataset_manifest(
     at or before the decision time (all other WP170 target/label/group/duplicate
     rules are unchanged). Returns the existing ``ExperimentControlResult``.
     """
+    return _manifest_from(PmxtV2ResearchLineage, build_pmxt_v2_dataset_binding, lineage,
+                          dataset_binding, feature_definitions, label_definition, sample_inputs,
+                          group_policy)
+
+
+def build_hf_l2_research_dataset_manifest(
+    lineage: object,
+    dataset_binding: object,
+    feature_definitions: object,
+    label_definition: object,
+    sample_inputs: object,
+    group_policy: object,
+) -> ExperimentControlResult:
+    """Standard WP170 ResearchDatasetManifest over a verified HF-L2 lineage.
+
+    Same admission rules as the PMXT manifest: only ``externalmember:sha256:`` ids of
+    THIS lineage, feature availability at or after every cited member's receive time
+    and at or before the decision time; all other WP170 rules unchanged.
+    """
+    return _manifest_from(HfL2ResearchLineage, build_hf_l2_dataset_binding, lineage,
+                          dataset_binding, feature_definitions, label_definition, sample_inputs,
+                          group_policy)
+
+
+def _manifest_from(lineage_type, rebuild_binding, lineage, dataset_binding, feature_definitions,
+                   label_definition, sample_inputs, group_policy) -> ExperimentControlResult:
     try:
-        valid = _require_valid_lineage(lineage)
+        valid = _require_valid_lineage(lineage, lineage_type)
         if type(dataset_binding) is not ExternalDatasetBinding:
             raise _Failure("DATASET_REFERENCE_INVALID")
         _validate_public_record(dataset_binding)
         # The binding must be the authentic binding of exactly this lineage.
         if (
             dataset_binding.source_external_dataset_id != valid.source_external_dataset_id
+            or dataset_binding.source_kind != valid.source_dataset_kind
             or dataset_binding.source_lineage_id != valid.lineage_id
             or dataset_binding.source_membership_digest != valid.membership_digest
             or dataset_binding.source_member_count != valid.member_count
@@ -122,7 +180,7 @@ def build_pmxt_v2_research_dataset_manifest(
         ):
             raise _Failure("DATASET_REFERENCE_INVALID")
         # Reject a forged/tampered binding identity by rebuilding from the lineage.
-        rebuilt = build_pmxt_v2_dataset_binding(valid, dataset_binding.code_version)
+        rebuilt = rebuild_binding(valid, dataset_binding.code_version)
         if not rebuilt.is_valid or rebuilt.record != dataset_binding:
             raise _Failure("DATASET_REFERENCE_INVALID")
 
