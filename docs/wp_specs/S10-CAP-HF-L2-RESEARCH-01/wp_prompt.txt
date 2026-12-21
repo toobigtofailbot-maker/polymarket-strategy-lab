@@ -1,0 +1,107 @@
+Package Identity:
+  WP ID: S10-CAP-HF-L2-RESEARCH-01
+  Title: HF-L2 free historical data binding and one development diagnostic
+  Repository: toobigtofailbot-maker/polymarket-strategy-lab
+  Base branch: main
+  Suggested branch: claude/s10-cap-hf-l2-research-01
+  Package class: RESEARCH_TOOLING_COMPATIBILITY
+  Package size class: L
+  Evidence mode expected: PUBLIC_VERIFIER_PASS (or native valid alternative)
+  Runtime impact: offline local research reader and diagnostic only
+  Product impact: second provenance-separated external history source for WP170
+  Network impact: none in software; bounded owner-authorized acquisition happened outside the repository
+  Credential impact: NONE
+  Dependency impact: NONE
+  Trading impact: zero
+  Governance track expected: RUNTIME
+Recommended Claude/Codex Mode:
+  Model/reasoning: Claude high; Ponytail LITE
+  Reason: real free data binding plus one frozen development test.
+  Escalate to higher reasoning or STOP if: protected boundary, unverifiable identity or scope conflict.
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 3
+workflow_governance: false
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: true
+workflow_files: false
+dependencies: false
+network: false
+credentials: false
+scheduler: false
+hermes_runtime: false
+strategy: false
+paper: false
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+## Objective and ADOPT LOOP
+S10-FREE-DATA-ADOPTION-01 admitted one real hour of the pinned Hugging Face dataset ithiria894/polymarket-l2-orderbook (revision 16f1ba8d8073d4eba275d75d71d81392d3e9e7c7, declared CC BY 4.0): 41,438 rows, 40 markets, 80 tokens, all accepted by the native WP169 normaliser, gross only, fees UNKNOWN, no outcomes. PMXT is unreachable or 403 and is not retried. WP167 correctly rejects the HF schema, so the WP175D bridge cannot bind it. This package adds the missing bridge and runs one predeclared development test on a fixed 48-hour window.
+KEEP WP169 normaliser/reducer, WP175D external binding, WP170 manifest/registry, PMXT and canonical PIT semantics. ADOPT the pinned HF source and the existing Parquet environment. CONNECT HF book/trade reader -> provenance-separated lineage -> binding and manifest -> advisory development consumer. ADAPT sampling, timing and fee sensitivity to observed book quality. DEFER holdout, qualification, live/paper and providers. REJECT relabelling HF as PMXT, invented fees or outcomes, complements as independent bets, look-ahead and forced passes.
+
+## Authority / Non-Authority Posture
+Karl's standing scope covers bounded zero-cost acquisition, local offline research, this exact-scope software, tests, Git and CI, one PR. Reference docs/ai/codex/PROTECTED_PATHS.md: no credentials/secrets, authenticated clients, wallet/account behavior, order placement/cancel, execution gateway, paper engine, scheduler/bot loop, runtime/daemon deployment, dashboard/deployment, dependency/lock changes, external code copying or generated artifacts committed. No Gate C, PR268 untouched. Karl merges.
+
+## Hard stops and native preflight
+Verify merged PR305 accepted head e152dc158a418ed36c4a26051543f986aecf6b90 and main 260686f8c8e456e7ca810a787ce693c74eea9375. Run python -B tools/wp/wp_readiness_gate.py --wp docs/wp_specs/S10-CAP-HF-L2-RESEARCH-01/wp_prompt.txt --spec docs/wp_specs/S10-CAP-HF-L2-RESEARCH-01/wp_spec.json --format json and require IMPLEMENTATION_READY, plus the exact native diff guard. A protected or extra path stops the impacted work and returns one precise amended scope; no self-certification.
+
+## Exact scope and design
+Fifteen exact required paths (Amendment 01 added the fifteenth before it was edited):
+- docs/deferred_items_log.md
+- docs/external_historical_research_bridge_contract.md
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/status_entries/S10-CAP-HF-L2-RESEARCH-01.md
+- docs/wp_specs/S10-CAP-HF-L2-RESEARCH-01/wp_prompt.txt
+- docs/wp_specs/S10-CAP-HF-L2-RESEARCH-01/wp_spec.json
+- src/data_layer/analytical_research/experiment_os.py
+- src/data_layer/analytical_research/hf_l2.py
+- src/research_runtime/nautilus_offline/experiment_bridge.py
+- tests/data_layer/test_hf_l2.py
+- tests/research_runtime/nautilus_offline/test_hf_l2_bridge.py
+- tests/tools/alpha/test_hf_l2_research.py
+- tests/tools/alpha/test_run_forecast_methods_integration.py
+- tools/alpha/run_hf_l2_research.py
+
+The adapter is additive in src/data_layer/analytical_research/hf_l2.py. experiment_os gains one closed source kind; the private binding builder stays private. experiment_bridge gains build_hf_l2_dataset_binding and build_hf_l2_research_dataset_manifest that share the PMXT admission code and recompute the HF lineage before binding. The CLI tools/alpha/run_hf_l2_research.py has no transport and reads only pinned local bytes, the frozen acquisition plan and the frozen development protocol. No PMXT parser, V2 campaign, execution, paper, credential, risk, CI or dependency change.
+
+Amendment 01 (frozen before the edit): the earlier B1-METHODS-01 test tests/tools/alpha/test_run_forecast_methods_integration.py::test_legacy_v1_v2_receipts_and_b1a_compatibility pins experiment_os.py byte for byte to commit 0d5ddfaada8289454d8b4b2b08548c36ff18b16a. The closed HF kind cannot be added without that file, because registry decoding enforces the kind enum. The pin is narrowed: experiment_os.py must equal the pinned bytes once exactly the HF additions are undone (the added HF constant block and the two allowed-kind tuples), so every other byte stays pinned. The three other pinned files keep their exact byte pin.
+
+## Requirements and negative test matrix
+R001 — data_custody: Pinned Hugging Face revision 16f1ba8d8073d4eba275d75d71d81392d3e9e7c7 (declared CC BY 4.0) only. The offline tool reads a frozen acquisition plan and local bytes in an owner-private root outside Git, verifies every file digest, byte length and partition against the plan, and refuses any mismatch, unpinned revision, missing file or path outside the plan. The tool has no transport; acquisition receipts stay outside Git. The already-seen seed hour is never a holdout.
+
+R002 — validated_adapter: Additive HF-specific adapter with independently versioned book and trade schemas; WP167 keeps rejecting HF as PMXT. Refuse unexpected schema, null identity, malformed or nonfinite timestamps, receive before event, wrong partition, corrupt digest or size, mixed revision, missing or conflicting token/market mapping and duplicate row conflicts. Receive time is availability, converted to integer ns through the shortest decimal text; event time is diagnostic. Books pass only through the native WP169 normaliser and MarketBookState: a crossed or invalid snapshot gaps the token and nothing earlier is carried past it; continuity stays UNPROVEN. Lineage and member identities bind dataset, revision, file digests, schema versions, instrument and canonical member order, never paths or file order, at most 4096 members with explicit refusal.
+
+R003 — native_external_binding: Add one closed HF_L2_EXTERNAL_DATASET_DESCRIPTOR binding kind next to the unchanged PMXT kind. The private builder stays private; the only public HF constructors take a verified HF lineage whose member and lineage ids recompute exactly. Reject forged or mixed lineage/binding, PMXT lineage on the HF path and HF on the PMXT path, foreign or duplicate members and feature availability before a cited member's receive time or after the decision. Standard ResearchDatasetManifest and existing registry round trip; PMXT and canonical binding bytes and registry schema unchanged; no canonical PIT.
+
+R004 — development_diagnostic: One frozen development test: top-of-book imbalance of one consistently mapped token per binary pair versus the 30 s midpoint markout, on a 30 s grid with 5 s freshness by event and receive time, both tokens valid, exclusions counted by reason, censoring of missing or stale labels, neutral no-change and market-drift baselines, naive and hour-clustered uncertainty, displayed-depth round trips at hypothetical 100/500 USDC with adverse 1c/3c, fees UNKNOWN with break-even only, fixed stop rule (NO_SIGNAL / INADEQUATE_DATA) and no tuning. Markouts are not fills or settlement; Up/Down is never Yes/No.
+
+R005 — retain_and_replay: A cold offline rerun over the durable bytes yields byte-identical output independent of worker count; a tampered byte refuses; one native integrated path runs lineage, binding, manifest and registry round trip on the real reader. Old PMXT, canonical and registry tests still pass. No raw source data committed.
+
+## Evidence plan
+R001: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hf_l2_research.py::test_hf_l2_data_custody
+R002: python -B -m pytest -q -p no:cacheprovider tests/data_layer/test_hf_l2.py::test_hf_l2_validated_adapter
+R003: python -B -m pytest -q -p no:cacheprovider tests/research_runtime/nautilus_offline/test_hf_l2_bridge.py::test_hf_l2_native_external_binding
+R004: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hf_l2_research.py::test_hf_l2_development_diagnostic
+R005: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hf_l2_research.py::test_hf_l2_retain_and_replay
+
+Named tests must be substantive positive/negative. Run the full affected PMXT, experiment OS, registry and bridge suites, the full repository suite (known older Hermes pin mismatch reported as baseline, not rerun to make numbers green), exact scope guard, 11-job hosted CI and posted verifier on the same head. The real-byte diagnostic is reported in the return ZIP, not committed.
+
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|hf_l2_research|data_custody|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r001|R001
+NR002|hf_l2_research|validated_adapter|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r002|R002
+NR003|hf_l2_research|native_external_binding|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r003|R003
+NR004|hf_l2_research|development_diagnostic|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r004|R004
+NR005|hf_l2_research|retain_and_replay|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r005|R005
+END_NORMATIVE_RULE_MATRIX_V1
+
+## Successor boundary
+Only if the frozen development verdict warrants it, propose one independent validation on the reserved unseen HF-L2 dates with a new frozen protocol. Fees stay UNKNOWN until verified historical fee facts exist. No holdout, qualification, paper, live or capital from this package.
+
+## Report-back
+Return one small ZIP only: 00_REPORT_BACK.md, validation.json, MANIFEST.sha256 and the final pair. No raw data, scratch paths, payloads, provider logs or screenshots. One PR, Karl merges.

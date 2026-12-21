@@ -139,7 +139,19 @@ def test_legacy_v1_v2_receipts_and_b1a_compatibility(baseline, legacy, legacy_v2
                  "src/data_layer/analytical_research/learning_feedback.py", "src/data_layer/analytical_research/experiment_os.py"):
         pinned = subprocess.run(["git", "-C", str(REPO_ROOT), "show", f"{LEGACY_V2_COMMIT}:{path}"], capture_output=True,
                                 check=True).stdout
-        assert pinned.replace(b"\r\n", b"\n") == (REPO_ROOT / path).read_bytes().replace(b"\r\n", b"\n"), path
+        current = (REPO_ROOT / path).read_bytes().replace(b"\r\n", b"\n")
+        if path.endswith("experiment_os.py"):
+            current = _undo_hf_l2_kind(current)  # S10-CAP-HF-L2-RESEARCH-01 Amendment 01: only the closed HF kind
+        assert pinned.replace(b"\r\n", b"\n") == current, path
+
+
+def _undo_hf_l2_kind(source: bytes) -> bytes:
+    """Undo exactly the S10-CAP-HF-L2-RESEARCH-01 additions; every other byte stays pinned."""
+    block = source[source.index(b"# S10-CAP-HF-L2-RESEARCH-01:"):source.index(b"EXTERNAL_MEMBER_ID_PREFIX =")]
+    assert block.count(b"\n") == 8 and b"HF_L2_EXTERNAL_DATASET_DESCRIPTOR" in block
+    source = source.replace(block, b"", 1)
+    assert source.count(b"_EXTERNAL_BINDING_SOURCE_KINDS") == 2
+    return source.replace(b"_EXTERNAL_BINDING_SOURCE_KINDS", b"(EXTERNAL_DATASET_BINDING_SOURCE_KIND,)")
 
 
 # ------------------------------------------------------------------ R010

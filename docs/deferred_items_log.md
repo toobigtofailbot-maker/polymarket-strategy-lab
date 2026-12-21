@@ -1,5 +1,14 @@
 # Deferred Items Log
 
+## S10-CAP-HF-L2-RESEARCH-01 deferred items
+
+| ID | Issue | Status | Priority | Required closure | Evidence/containment |
+|---|---|---|---|---|---|
+| S10-CAP-HF-L2-RESEARCH-01-D001 | Historical venue fees for the HF-L2 crypto Up/Down markets are unknown (the trade files carry no fee field) | RECORDED_LIMITATION | P1 | Verified historical fee facts for the exact markets and time, through a source with a resolved rights basis | Every figure is gross; only a break-even fee per share is reported; no net or profit claim |
+| S10-CAP-HF-L2-RESEARCH-01-D002 | Book continuity is unproven: snapshots only, price-change deltas not acquired | RECORDED_LIMITATION | P2 | A separately frozen delta replay with a WP169 parity check, if a future test needs continuous books | State is valid only within 5 s of a snapshot; continuity `UNPROVEN_SNAPSHOTS_ONLY` |
+| S10-CAP-HF-L2-RESEARCH-01-D003 | Market metadata (underlying, window length, outcome labels, resolution) is absent | RECORDED_LIMITATION | P2 | A rights-resolved metadata source | Instruments are the lower token id per pair; Up/Down is never Yes/No; uncertainty is clustered by hour, not by underlying |
+| S10-CAP-HF-L2-RESEARCH-01-D004 | Reserved unseen HF-L2 dates (2026-11-16, 11-17, 11-20 to 11-22) are not read | DEFERRED_PENDING_OWNER_AUTHORIZATION | P2 | One independent validation WP with a new frozen protocol, only if the development verdict warrants it | Seed hour 2026-11-22T09 is already seen and never a holdout |
+
 ## S10-CAP-OPERATIONAL-SCALING-01 deferred items
 
 | ID | Issue | Status | Priority | Required closure | Evidence/containment |

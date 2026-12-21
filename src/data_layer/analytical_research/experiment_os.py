@@ -37,6 +37,14 @@ EXPERIMENT_OS_SCHEMA_VERSION = "1.0.0"
 # DatasetSnapshotReference or a SOURCE_KIND_CANONICAL_PIT AnalyticalDatasetManifest.
 EXTERNAL_DATASET_BINDING_SCHEMA_ID = "polymarket-external-dataset-binding"
 EXTERNAL_DATASET_BINDING_SOURCE_KIND = "WP167_EXTERNAL_DATASET_DESCRIPTOR"
+# S10-CAP-HF-L2-RESEARCH-01: a second, distinguishable external kind for the pinned
+# Hugging Face L2 dataset. It is never the PMXT kind, never canonical PIT, and is built
+# only from a verified HF lineage (research_runtime.nautilus_offline.experiment_bridge).
+HF_L2_EXTERNAL_DATASET_BINDING_SOURCE_KIND = "HF_L2_EXTERNAL_DATASET_DESCRIPTOR"
+_EXTERNAL_BINDING_SOURCE_KINDS = (
+    EXTERNAL_DATASET_BINDING_SOURCE_KIND,
+    HF_L2_EXTERNAL_DATASET_BINDING_SOURCE_KIND,
+)
 EXTERNAL_MEMBER_ID_PREFIX = "externalmember:sha256:"
 EXPERIMENT_OS_STATUSES = (
     "EXPERIMENT_RECORD_VALID",
@@ -924,7 +932,7 @@ def _build_external_dataset_binding(
     a DatasetSnapshotReference and never claims canonical-PIT authority.
     """
     try:
-        kind = _enum(source_kind, (EXTERNAL_DATASET_BINDING_SOURCE_KIND,))
+        kind = _enum(source_kind, _EXTERNAL_BINDING_SOURCE_KINDS)
         external_id = _opaque(source_external_dataset_id)
         lineage_id = _opaque(source_lineage_id)
         membership_digest = _sha(source_membership_digest)
@@ -2164,7 +2172,7 @@ def _validate_public_record_semantics(record: object) -> None:
     if isinstance(record, ExternalDatasetBinding):
         # Provenance-separated external binding: never canonical PIT. The generic
         # datasetbinding:sha256: id derivation is verified by _validate_public_record.
-        _enum(record.source_kind, (EXTERNAL_DATASET_BINDING_SOURCE_KIND,))
+        _enum(record.source_kind, _EXTERNAL_BINDING_SOURCE_KINDS)
         _opaque(record.source_external_dataset_id)
         _opaque(record.source_lineage_id)
         _sha(record.source_membership_digest)

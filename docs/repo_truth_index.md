@@ -2604,3 +2604,14 @@ Exact twelve-path RUNTIME/Risk 3 research-only software package on PR #304 merge
 `tests/tools/alpha/test_v2_forecast_bridge.py`. Frozen pair: `docs/wp_specs/S10-CAP-V2-DEVELOPMENT-01/`. Stable evidence:
 `docs/status_entries/S10-CAP-V2-DEVELOPMENT-01.md`. A rehearsal never qualifies for a holdout. Every operation, provider call,
 qualification, paper and live step remains separately gated. LIVE DISABLED.
+
+## S10-CAP-HF-L2-RESEARCH-01
+
+Exact fifteen-path (Amendment 01) RUNTIME/Risk 3 research-only package on PR #305 merge `260686f8c8e456e7ca810a787ce693c74eea9375`. It adds the
+pinned Hugging Face L2 adapter `src/data_layer/analytical_research/hf_l2.py`, one closed external binding kind in
+`src/data_layer/analytical_research/experiment_os.py`, HF bridge constructors in
+`src/research_runtime/nautilus_offline/experiment_bridge.py` and the offline consumer `tools/alpha/run_hf_l2_research.py`.
+Contract: `docs/external_historical_research_bridge_contract.md` (second source). Focused tests: `tests/data_layer/test_hf_l2.py`,
+`tests/research_runtime/nautilus_offline/test_hf_l2_bridge.py`, `tests/tools/alpha/test_hf_l2_research.py`. Frozen pair:
+`docs/wp_specs/S10-CAP-HF-L2-RESEARCH-01/`. Stable evidence: `docs/status_entries/S10-CAP-HF-L2-RESEARCH-01.md`. HF data is
+external, never canonical PIT, never PMXT. Every qualification, paper and live step remains separately gated. LIVE DISABLED.

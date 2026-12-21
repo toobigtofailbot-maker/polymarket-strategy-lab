@@ -135,3 +135,38 @@ strategy evidence production through WP170 -> WP172 -> WP173), then canonical WP
 Mature Controlled Live. WP175-D002 / S10-DATA-02 closes only when WP175D is merged.
 `LIVE_ACTIVATION_PREREQUISITE_NOT_YET_AVAILABLE` remains true until genuine evidence
 is later produced.
+
+## Second source: pinned Hugging Face L2 dataset (S10-CAP-HF-L2-RESEARCH-01)
+
+The bridge has a second, separately typed source. It never reuses the PMXT identity.
+
+- **Source.** `huggingface:ithiria894/polymarket-l2-orderbook@16f1ba8d8073d4eba275d75d71d81392d3e9e7c7`, declared CC BY 4.0
+  (credit: "Polymarket L2 Order Book Capture (ithiria894)"). Only `data/crypto_updown/{books,trades}/<date>/<HH>.parquet`
+  files named in an owner-private acquisition plan, each with its pinned digest and byte length. The software never
+  downloads; acquisition receipts stay outside Git.
+- **Adapter.** `src/data_layer/analytical_research/hf_l2.py`. Book schema `hf-l2-crypto-books/1` and trade schema
+  `hf-l2-crypto-trades/1` are versioned independently and matched exactly. WP167 keeps rejecting these files as PMXT
+  (`EXTERNAL_SOURCE_SCHEMA_INVALID`). Refusals (closed codes, nothing echoed): digest or size, partition (table, date, hour,
+  receive time inside the hour), schema, identity (capture, market, token, row id, hash), timestamps (nonfinite, receive
+  before event), duplicate conflict (same capture and row id with other content), mapping (a token in two markets, a trade
+  on a token of another market). A market with other than two observed tokens is excluded and counted.
+- **Time.** `recv_ts` (float seconds) is the availability time, converted to integer nanoseconds through its shortest
+  round-trip decimal text. `ev_ts` (integer milliseconds) is diagnostic. Nothing is backdated.
+- **Books.** Every snapshot goes through the native WP169 `normalize_websocket_message` and one `MarketBookState` per
+  token. A crossed or malformed snapshot gaps the token and nothing earlier is carried past it; a one-sided book is not
+  valid. The files hold snapshots only, so continuity is `UNPROVEN_SNAPSHOTS_ONLY`; no delta stream is rebuilt and no fill is
+  inferred. Trades are validated, mapped and counted only.
+- **Lineage.** `build_hf_l2_research_lineage(dataset, instrument, member_event_digests)`: at most 4096 unique valid book
+  events of one mapped token, in canonical order (receive, event, digest), identities `<row-sha256>:<ordinal>`. Member ids
+  (`externalmember:sha256:`) and the lineage id (`hfl2researchlineage:sha256:`) bind the source kind, the external dataset
+  id (pinned revision plus every file digest), the instrument, the conversion policy and the members. Paths and file order
+  never enter an identity. `verify_hf_l2_research_lineage` recomputes all of it.
+- **Binding and manifest.** `experiment_os.HF_L2_EXTERNAL_DATASET_BINDING_SOURCE_KIND = "HF_L2_EXTERNAL_DATASET_DESCRIPTOR"`
+  is the only added value; the private builder stays private. `build_hf_l2_dataset_binding` and
+  `build_hf_l2_research_dataset_manifest` in `research_runtime.nautilus_offline.experiment_bridge` accept only a verified HF
+  lineage and share the PMXT admission rules: members of this exact lineage, feature availability at or after every cited
+  receive time and at or before the decision. Each builder refuses the other source's lineage. PMXT and canonical binding
+  ids, the registry schema and old records are unchanged.
+- **Consumer.** `tools/alpha/run_hf_l2_research.py` (`verify`, `run`) reads the frozen plan and development protocol and the
+  local bytes, and writes aggregate JSON only. Its development test is gross of unknown fees, its markouts are not fills or
+  settlement, Up/Down is never Yes/No, and nothing it produces qualifies.
