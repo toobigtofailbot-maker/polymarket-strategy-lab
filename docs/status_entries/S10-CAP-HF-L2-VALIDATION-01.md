@@ -45,6 +45,8 @@ Window 2026-11-18T00:00Z to 2026-11-20T00:00Z, the 96 PR306 files at revision `1
 - Aligned taker on the same attempts (missing exit valued at zero): −0.1981; on the 5,836 exit-available points −0.0049.
 - Frozen verdict: INCONCLUSIVE (side semantics unverified). Economic checks: gross, lower bound, adverse/fee and latency all fail.
 - Replay: run 1 (3 workers) report `b82d2c9d…660d`, attempts `37bb6a29…11c0`; cold run 2 (2 workers) wrote byte-identical report and attempts at code commit `29d5d92`.
+- PR306 baseline: rerunning `tools/alpha/run_hf_l2_research.py run` (3 workers, fresh registry) on this code reproduced the prior
+  report byte for byte (`1a1816ea…df90`).
 
 ## Disposition
 
