@@ -3,7 +3,7 @@
   "schema_version": "1.0.0",
   "identity": {
     "wp_id": "S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01",
-    "title": "Bounded autonomous research supervisor, research timer and deployed specialist release identity",
+    "title": "Bounded autonomous research supervisor, HF-L2 development study lane and git-free deployed release identity",
     "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
     "package_class": "OPERATIONAL_RESEARCH_SCHEDULER",
     "package_size_class": "L",
@@ -15,7 +15,7 @@
       "head_sha": "9ba97367eec1a20a736e7920f1c6b8af6d052045",
       "merge_sha": "1ec6c37e9a0494cc3872e23aaabecdd8c10684ec"
     },
-    "objective": "Add one default-off, operator-enabled, restart-safe research cycle (oneshot service plus 3-hourly timer) over admitted sources and granted native specialist batches, and let the deployed release bind its verified manifest identity for the specialist custody lane. No order, paper, risk, execution or capital effect.",
+    "objective": "Add one default-off, owner-enabled, network-free, restart-safe research cycle (oneshot service plus 3-hourly timer) that derives preregistered cards from the native research memory, runs one native deterministic HF-L2 development study or verified specialist intake per cycle over admitted local data, and records outcomes, learning and independent-qualification handoffs; and give the deployed release one verified, git-free identity for the owner-attended specialist lane. No order, paper, risk, execution, provider or capital effect.",
     "capital_at_risk_usd": 0,
     "xl_explicit_authorization": false,
     "xl_authorization_basis": null
@@ -33,8 +33,10 @@
       "src/data_layer/analytical_research/research_cycle.py",
       "src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py",
       "tests/deployment/test_research_cycle.py",
-      "tests/deployment/test_runtime_baseline.py",
       "tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py",
+      "tests/tools/alpha/test_hf_l2_research.py",
+      "tools/alpha/run_hf_l2_research.py",
+      "tools/alpha/run_operational_completion.py",
       "tools/deployment/bootstrap_ubuntu_24_04.sh",
       "tools/deployment/run_research_cycle.py",
       "tools/deployment/runtime_baseline.py",
@@ -53,8 +55,10 @@
       "src/data_layer/analytical_research/research_cycle.py",
       "src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py",
       "tests/deployment/test_research_cycle.py",
-      "tests/deployment/test_runtime_baseline.py",
       "tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py",
+      "tests/tools/alpha/test_hf_l2_research.py",
+      "tools/alpha/run_hf_l2_research.py",
+      "tools/alpha/run_operational_completion.py",
       "tools/deployment/bootstrap_ubuntu_24_04.sh",
       "tools/deployment/run_research_cycle.py",
       "tools/deployment/runtime_baseline.py",
@@ -77,10 +81,10 @@
       "src/strategy_lifecycle/",
       "src/live_pilot/"
     ],
-    "max_changed_files": 18,
+    "max_changed_files": 20,
     "exact_scope_required": true,
     "historical_compatibility_edits": [],
-    "rollback_surface": "Revert the exact 18 paths; disable and remove the two cycle units on the host; telemetry, probe, target, custody grants and every earlier record are unchanged.",
+    "rollback_surface": "Revert the exact 20 paths; disable and remove the two cycle units and the pilot record on the host; telemetry, probe, target, custody grants, the native registry records already appended and every earlier record are unchanged.",
     "mode_boundaries": [
       {
         "boundary": "workflow_governance",
@@ -168,22 +172,30 @@
   },
   "api_matrix": {
     "applicable": true,
-    "reason": "One new operator CLI and two units; one protected function changes its identity source only when no git checkout exists.",
+    "reason": "One new operator CLI, two units, one additive study subcommand and one shared release identity used by three existing callers.",
     "items": [
       {
         "surface": "tools/deployment/run_research_cycle.py",
         "before": "No recurring research cycle exists; telemetry timer is the only scheduler.",
-        "after": "tick/status/stop/register-source/verify over one state root under an owner pilot record.",
+        "after": "authorize/tick/status/stop/verify over one state root under a trusted owner pilot record; lanes HF_L2_DEV_STUDY and SPECIALIST_INTAKE only.",
         "change_authorized": true,
-        "compatibility_requirement": "Telemetry, probe and research target units byte-for-byte unchanged; bootstrap never enables the cycle timer.",
+        "compatibility_requirement": "Telemetry, probe and research target units byte-for-byte unchanged; bootstrap never enables the cycle timer; service has PrivateNetwork=yes.",
         "authority": "RUNTIME_SOFTWARE_ONLY"
       },
       {
-        "surface": "oauth_plan_stage_b._specialist_release",
-        "before": "git rev-parse HEAD in the release root; refuses on a deployed release without .git.",
-        "after": "Git HEAD on a checkout; otherwise the verified DEPLOYMENT_MANIFEST.json repo_sha, else RELEASE_IDENTITY_UNAVAILABLE.",
+        "surface": "tools/alpha/run_hf_l2_research.py study",
+        "before": "run executes one frozen diagnostic with fixed THRESHOLD 0.5 and HORIZON 30 s.",
+        "after": "study takes one closed s10-cap-hf-l2-study-protocol v1 parameter set over development dates only, refuses the exact rejected point and challenge dates, applies Bonferroni 0.05/m.",
         "change_authorized": true,
-        "compatibility_requirement": "Plan, grant, record and custody semantics unchanged; checkout behaviour identical.",
+        "compatibility_requirement": "verify and run outputs byte-identical; loader, WP169 state rules and WP170 binding unchanged.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "runtime_baseline release identity; oauth_plan_stage_b._specialist_release and Stage B source_commit; run_operational_completion._release",
+        "before": "git rev-parse HEAD in the release root; refuses on a deployed release without .git.",
+        "after": "Git result on a checkout; otherwise the RELEASES_ROOT/<sha> manifest repo_sha after native verify_release, else RELEASE_IDENTITY_UNAVAILABLE.",
+        "change_authorized": true,
+        "compatibility_requirement": "Typed-digest gate, plan, grant, record and custody semantics unchanged; checkout behaviour identical including the clean-tree rule.",
         "authority": "PROTECTED_SOFTWARE_ONLY"
       }
     ]
@@ -196,11 +208,11 @@
         "path": "requirements.r001",
         "source": "DERIVED",
         "type": "object",
-        "required_rule": "A tick runs only under an owner pilot record (schema s10-research-pilot-v1: pilot id, approver, exact release sha, valid_from, valid_until at most 7 days later, interval 3 h, max_starts at most 24, cycle budget at most 5400 s, disk and memory floors, admitted source ids, optional native specialist set reference). Missing, malformed, foreign-release, not-yet-valid or expired records, a stop file, exhausted starts, disk or memory below floor each record one closed BLOCKED or STOPPED ledger entry and do no research. At expiry the pilot is PAUSED; renewal is a new owner record. The record cannot raise a native grant, provider, source or task budget.",
+        "required_rule": "A tick runs only under a trusted owner pilot record (s10-research-pilot-v1, uid-0 owned, installed by `authorize` with uid 0, terminal and typed digest); 72 h, 3 h, 24-start, 5400 s, disk and memory limits are enforced; missing, corrupt, untrusted, changed, foreign-release, early or expired records, stop file and exhausted starts record one closed entry and do no research; the record cannot raise any native grant, source or task budget.",
         "mutable": false,
         "identity_role": "NONE",
         "exclusion_reason": null,
-        "validation_rule": "A tick runs only under an owner pilot record (schema s10-research-pilot-v1: pilot id, approver, exact release sha, valid_from, valid_until at most 7 days later, interval 3 h, max_starts at most 24, cycle budget at most 5400 s, disk and memory floors, admitted source ids, optional native specialist set reference). Missing, malformed, foreign-release, not-yet-valid or expired records, a stop file, exhausted starts, disk or memory below floor each record one closed BLOCKED or STOPPED ledger entry and do no research. At expiry the pilot is PAUSED; renewal is a new owner record. The record cannot raise a native grant, provider, source or task budget.",
+        "validation_rule": "A tick runs only under a trusted owner pilot record (s10-research-pilot-v1, uid-0 owned, installed by `authorize` with uid 0, terminal and typed digest); 72 h, 3 h, 24-start, 5400 s, disk and memory limits are enforced; missing, corrupt, untrusted, changed, foreign-release, early or expired records, stop file and exhausted starts record one closed entry and do no research; the record cannot raise any native grant, source or task budget.",
         "failure_category": "SEMANTIC_CONTRADICTION",
         "safe_output": "Closed refusal or recorded research outcome; never order, paper, qualification or execution admission.",
         "derivation_rule_id": null
@@ -209,11 +221,11 @@
         "path": "requirements.r002",
         "source": "DERIVED",
         "type": "object",
-        "required_rule": "One non-blocking exclusive lock per state root; a concurrent tick records OVERLAP_SKIPPED and exits. Every start is appended and fsynced before work and counts toward max_starts, including interrupted cycles. A start without an end is closed as INTERRUPTED on the next tick exactly once; recovery never reruns a consumed grant, plan or trial and never writes a second outcome for one trial. Ledger lines are canonical JSON with ordinal and previous-line digest; gaps, duplicates, reordering or edits refuse LEDGER_INVALID. Children are bounded by the remaining cycle budget and killed with their control group.",
+        "required_rule": "One exclusive lock; overlap goes only to bounded overlap telemetry; START is fsynced before work and counts; a dangling START closes INTERRUPTED once; a claimed trial reconciles once from its own receipt or as INCONCLUSIVE INTERRUPTED, never re-runs and never gets two outcomes; chained ledger tamper refuses LEDGER_INVALID; children die with their process group at the budget or deadline.",
         "mutable": false,
         "identity_role": "NONE",
         "exclusion_reason": null,
-        "validation_rule": "One non-blocking exclusive lock per state root; a concurrent tick records OVERLAP_SKIPPED and exits. Every start is appended and fsynced before work and counts toward max_starts, including interrupted cycles. A start without an end is closed as INTERRUPTED on the next tick exactly once; recovery never reruns a consumed grant, plan or trial and never writes a second outcome for one trial. Ledger lines are canonical JSON with ordinal and previous-line digest; gaps, duplicates, reordering or edits refuse LEDGER_INVALID. Children are bounded by the remaining cycle budget and killed with their control group.",
+        "validation_rule": "One exclusive lock; overlap goes only to bounded overlap telemetry; START is fsynced before work and counts; a dangling START closes INTERRUPTED once; a claimed trial reconciles once from its own receipt or as INCONCLUSIVE INTERRUPTED, never re-runs and never gets two outcomes; chained ledger tamper refuses LEDGER_INVALID; children die with their process group at the budget or deadline.",
         "failure_category": "SEMANTIC_CONTRADICTION",
         "safe_output": "Closed refusal or recorded research outcome; never order, paper, qualification or execution admission.",
         "derivation_rule_id": null
@@ -222,11 +234,11 @@
         "path": "requirements.r003",
         "source": "DERIVED",
         "type": "object",
-        "required_rule": "Each registered source has SOURCE.json (source id, licence or terms class, revision, acquisition receipt digest, research purposes, limitations, status) and MANIFEST.sha256 under the state root. Each cycle rehashes every file and returns ADMITTED_FOR_RESEARCH, or BLOCKED for a missing, extra, resized or altered file, a symlink, a path outside the source, or a sealed or challenge path named in the pilot record (DATA-03, evaluation and frozen challenge windows), which `register-source` also refuses. Statuses LOCAL_ONLY and MISSING are recorded without bytes. No source is canonical PIT through this path.",
+        "required_rule": "Each source named in the pilot record is rehashed against its pinned SOURCE.json and MANIFEST digests every cycle and is ADMITTED_FOR_RESEARCH or BLOCKED for a missing, extra, resized or altered file, a symlink, a path outside the source or a sealed path; sources are read in place, never copied; no source becomes canonical PIT.",
         "mutable": false,
         "identity_role": "NONE",
         "exclusion_reason": null,
-        "validation_rule": "Each registered source has SOURCE.json (source id, licence or terms class, revision, acquisition receipt digest, research purposes, limitations, status) and MANIFEST.sha256 under the state root. Each cycle rehashes every file and returns ADMITTED_FOR_RESEARCH, or BLOCKED for a missing, extra, resized or altered file, a symlink, a path outside the source, or a sealed or challenge path named in the pilot record (DATA-03, evaluation and frozen challenge windows), which `register-source` also refuses. Statuses LOCAL_ONLY and MISSING are recorded without bytes. No source is canonical PIT through this path.",
+        "validation_rule": "Each source named in the pilot record is rehashed against its pinned SOURCE.json and MANIFEST digests every cycle and is ADMITTED_FOR_RESEARCH or BLOCKED for a missing, extra, resized or altered file, a symlink, a path outside the source or a sealed path; sources are read in place, never copied; no source becomes canonical PIT.",
         "failure_category": "SEMANTIC_CONTRADICTION",
         "safe_output": "Closed refusal or recorded research outcome; never order, paper, qualification or execution admission.",
         "derivation_rule_id": null
@@ -235,11 +247,11 @@
         "path": "requirements.r004",
         "source": "DERIVED",
         "type": "object",
-        "required_rule": "The queue is an append-only content-addressed card log (card id = sha256 of the canonical exact hypothesis, mechanism, family, required sources, lane, holdout and metric). Card origins: ADOPTED_FINDING, AGENT_PROPOSAL (bound to a verified native specialist receipt digest) or NATIVE_DISCOVERY; never an operator ranking. Eligible = OPEN or REOPENED, all required sources admitted, lane in the closed lane table. Rank by fewest family attempts, then oldest last attempt, then card id; the family of the previous cycle is skipped while another family is eligible; a REJECTED exact card is never eligible again, and a card that duplicates its canonical hypothesis is refused DUPLICATE_HYPOTHESIS. No eligible card is a recorded NO_ELIGIBLE_CANDIDATE cycle.",
+        "required_rule": "Cards derive deterministically from the natively verified registry and verified specialist receipts; the 20 adopted records map as stated, the exact HF-L2 hypothesis is REJECTED for ever and its 15-point family is preregistered at once; duplicate hypotheses refuse; ranking and family rotation are deterministic; consecutive cycles select different cards while eligible cards remain.",
         "mutable": false,
         "identity_role": "NONE",
         "exclusion_reason": null,
-        "validation_rule": "The queue is an append-only content-addressed card log (card id = sha256 of the canonical exact hypothesis, mechanism, family, required sources, lane, holdout and metric). Card origins: ADOPTED_FINDING, AGENT_PROPOSAL (bound to a verified native specialist receipt digest) or NATIVE_DISCOVERY; never an operator ranking. Eligible = OPEN or REOPENED, all required sources admitted, lane in the closed lane table. Rank by fewest family attempts, then oldest last attempt, then card id; the family of the previous cycle is skipped while another family is eligible; a REJECTED exact card is never eligible again, and a card that duplicates its canonical hypothesis is refused DUPLICATE_HYPOTHESIS. No eligible card is a recorded NO_ELIGIBLE_CANDIDATE cycle.",
+        "validation_rule": "Cards derive deterministically from the natively verified registry and verified specialist receipts; the 20 adopted records map as stated, the exact HF-L2 hypothesis is REJECTED for ever and its 15-point family is preregistered at once; duplicate hypotheses refuse; ranking and family rotation are deterministic; consecutive cycles select different cards while eligible cards remain.",
         "failure_category": "SEMANTIC_CONTRADICTION",
         "safe_output": "Closed refusal or recorded research outcome; never order, paper, qualification or execution admission.",
         "derivation_rule_id": null
@@ -248,11 +260,11 @@
         "path": "requirements.r005",
         "source": "DERIVED",
         "type": "object",
-        "required_rule": "Before a lane runs, a trial record binds card id, trial ordinal, source manifest digests, as-of window, independent holdout, execution model, metric and trial budget; its digest is the plan identity and is written once. Lanes are a closed table of native finite operators invoked as argv lists without a shell: SPECIALIST_BATCH runs the unchanged `run_hermes_provider_specialists.py run-real-batch` only when the pilot names an owner set and the native set admission accepts it, otherwise BLOCKED with the native code and zero calls; lanes without a native evaluator record NOT_TESTABLE with the missing input named. Model output and card text are data only: they never select argv, paths, environment, budgets or authority. Native refusal codes propagate unchanged. Missing fees, fills, liquidity or latency make the outcome NOT_TESTABLE or INCONCLUSIVE, never a value.",
+        "required_rule": "The trial record is written once before the lane; lanes are exactly HF_L2_DEV_STUDY and SPECIALIST_INTAKE with fixed argv and no shell; untrusted text never reaches argv, paths, environment or budgets; native refusal codes propagate unchanged; missing fees, fills, liquidity or latency never become values.",
         "mutable": false,
         "identity_role": "NONE",
         "exclusion_reason": null,
-        "validation_rule": "Before a lane runs, a trial record binds card id, trial ordinal, source manifest digests, as-of window, independent holdout, execution model, metric and trial budget; its digest is the plan identity and is written once. Lanes are a closed table of native finite operators invoked as argv lists without a shell: SPECIALIST_BATCH runs the unchanged `run_hermes_provider_specialists.py run-real-batch` only when the pilot names an owner set and the native set admission accepts it, otherwise BLOCKED with the native code and zero calls; lanes without a native evaluator record NOT_TESTABLE with the missing input named. Model output and card text are data only: they never select argv, paths, environment, budgets or authority. Native refusal codes propagate unchanged. Missing fees, fills, liquidity or latency make the outcome NOT_TESTABLE or INCONCLUSIVE, never a value.",
+        "validation_rule": "The trial record is written once before the lane; lanes are exactly HF_L2_DEV_STUDY and SPECIALIST_INTAKE with fixed argv and no shell; untrusted text never reaches argv, paths, environment or budgets; native refusal codes propagate unchanged; missing fees, fills, liquidity or latency never become values.",
         "failure_category": "SEMANTIC_CONTRADICTION",
         "safe_output": "Closed refusal or recorded research outcome; never order, paper, qualification or execution admission.",
         "derivation_rule_id": null
@@ -261,11 +273,11 @@
         "path": "requirements.r006",
         "source": "DERIVED",
         "type": "object",
-        "required_rule": "Each trial ends in exactly one of NOT_TESTABLE, INCONCLUSIVE, REJECTED or PROMISING_RESEARCH_ONLY with reasons, receipts, costs as recorded (UNKNOWN when unknown) and trial count per family for later multiple-testing review. Every outcome appends one pending learning-inbox record; PROMISING_RESEARCH_ONLY also appends one PENDING_INDEPENDENT_QUALIFICATION handoff that the cycle itself can never approve, accept or promote. No paper, order, parameter promotion or deployment.",
+        "required_rule": "Exactly one outcome per trial by the stated mapping; one native ResearchEpisode append, inbox record and family count per outcome; PROMISING_RESEARCH_ONLY appends one pending handoff that the cycle cannot approve, accept or promote; the positive end-to-end test runs two distinct native-derived cards through the real `study` operator on fixture data over two ticks and proves a restart in between.",
         "mutable": false,
         "identity_role": "NONE",
         "exclusion_reason": null,
-        "validation_rule": "Each trial ends in exactly one of NOT_TESTABLE, INCONCLUSIVE, REJECTED or PROMISING_RESEARCH_ONLY with reasons, receipts, costs as recorded (UNKNOWN when unknown) and trial count per family for later multiple-testing review. Every outcome appends one pending learning-inbox record; PROMISING_RESEARCH_ONLY also appends one PENDING_INDEPENDENT_QUALIFICATION handoff that the cycle itself can never approve, accept or promote. No paper, order, parameter promotion or deployment.",
+        "validation_rule": "Exactly one outcome per trial by the stated mapping; one native ResearchEpisode append, inbox record and family count per outcome; PROMISING_RESEARCH_ONLY appends one pending handoff that the cycle cannot approve, accept or promote; the positive end-to-end test runs two distinct native-derived cards through the real `study` operator on fixture data over two ticks and proves a restart in between.",
         "failure_category": "SEMANTIC_CONTRADICTION",
         "safe_output": "Closed refusal or recorded research outcome; never order, paper, qualification or execution admission.",
         "derivation_rule_id": null
@@ -274,11 +286,11 @@
         "path": "requirements.r007",
         "source": "DERIVED",
         "type": "object",
-        "required_rule": "`status` reports pilot, starts used, last outcome, next scheduled UTC tick and deadline from records only; `stop` writes the stop file; `verify` recomputes the ledger, queue, trials and source verdicts offline. Unit files match the stated hardening, the timer is not wanted by the research target and bootstrap never enables it; both units are bound into currentness hashes and existing telemetry, probe and target behaviour is byte-for-byte unchanged.",
+        "required_rule": "`status` reports pilot, starts used, last outcome, next tick and deadline from records only; `stop` writes the stop file; `verify` recomputes ledger, queue, trials and source verdicts offline; the units match the stated hardening and allowlists, the timer is default-off and not wanted by the research target, bootstrap never enables it, both units are bound into strict currentness and existing telemetry, probe and target units are byte-identical.",
         "mutable": false,
         "identity_role": "NONE",
         "exclusion_reason": null,
-        "validation_rule": "`status` reports pilot, starts used, last outcome, next scheduled UTC tick and deadline from records only; `stop` writes the stop file; `verify` recomputes the ledger, queue, trials and source verdicts offline. Unit files match the stated hardening, the timer is not wanted by the research target and bootstrap never enables it; both units are bound into currentness hashes and existing telemetry, probe and target behaviour is byte-for-byte unchanged.",
+        "validation_rule": "`status` reports pilot, starts used, last outcome, next tick and deadline from records only; `stop` writes the stop file; `verify` recomputes ledger, queue, trials and source verdicts offline; the units match the stated hardening and allowlists, the timer is default-off and not wanted by the research target, bootstrap never enables it, both units are bound into strict currentness and existing telemetry, probe and target units are byte-identical.",
         "failure_category": "SEMANTIC_CONTRADICTION",
         "safe_output": "Closed refusal or recorded research outcome; never order, paper, qualification or execution admission.",
         "derivation_rule_id": null
@@ -287,11 +299,24 @@
         "path": "requirements.r008",
         "source": "DERIVED",
         "type": "object",
-        "required_rule": "On a git checkout `_specialist_release` returns git HEAD as before. Without a checkout it returns the manifest repo_sha only after native verify-release passes for that sha; a missing or tampered manifest, an altered release file, a sha mismatch or a failed verifier refuses RELEASE_IDENTITY_UNAVAILABLE without echoing paths or values. No other custody behaviour changes; plan and grant bindings still include the same identity fields.",
+        "required_rule": "runtime_baseline.py provides one release identity: on a git checkout it returns the existing git result (clean-tree rule kept for `_release()`); otherwise it returns DEPLOYMENT_MANIFEST.json repo_sha only if the resolved root is RELEASES_ROOT/<sha> and native verify_release (activation artifacts allowed) returns RELEASE_VERIFIED for that sha, else RELEASE_IDENTITY_UNAVAILABLE; `_specialist_release`, the Stage B `source_commit` and `run_operational_completion._release()` use it; the typed-digest gate, grants, records and plan bindings are unchanged.",
         "mutable": false,
         "identity_role": "NONE",
         "exclusion_reason": null,
-        "validation_rule": "On a git checkout `_specialist_release` returns git HEAD as before. Without a checkout it returns the manifest repo_sha only after native verify-release passes for that sha; a missing or tampered manifest, an altered release file, a sha mismatch or a failed verifier refuses RELEASE_IDENTITY_UNAVAILABLE without echoing paths or values. No other custody behaviour changes; plan and grant bindings still include the same identity fields.",
+        "validation_rule": "runtime_baseline.py provides one release identity: on a git checkout it returns the existing git result (clean-tree rule kept for `_release()`); otherwise it returns DEPLOYMENT_MANIFEST.json repo_sha only if the resolved root is RELEASES_ROOT/<sha> and native verify_release (activation artifacts allowed) returns RELEASE_VERIFIED for that sha, else RELEASE_IDENTITY_UNAVAILABLE; `_specialist_release`, the Stage B `source_commit` and `run_operational_completion._release()` use it; the typed-digest gate, grants, records and plan bindings are unchanged.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or recorded research outcome; never order, paper, qualification or execution admission.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r009",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "`study` accepts only the closed protocol, refuses the exact rejected point, challenge and seed-hour dates, plan mismatch and unverified files, applies the Bonferroni level 0.05/m, writes out.json once, and leaves `run` output byte-identical.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "`study` accepts only the closed protocol, refuses the exact rejected point, challenge and seed-hour dates, plan mismatch and unverified files, applies the Bonferroni level 0.05/m, writes out.json once, and leaves `run` output byte-identical.",
         "failure_category": "SEMANTIC_CONTRADICTION",
         "safe_output": "Closed refusal or recorded research outcome; never order, paper, qualification or execution admission.",
         "derivation_rule_id": null
@@ -322,7 +347,7 @@
       {
         "from_state": "AUTHORIZED",
         "to_state": "IMPLEMENTED_LOCAL",
-        "condition": "All eight requirements and final validation on the exact candidate; host operation reported separately after merge.",
+        "condition": "All nine requirements and final validation on the exact candidate; host operation reported separately after merge.",
         "failure_category": "DRAFTABILITY_INCOMPLETE"
       }
     ]
@@ -422,66 +447,73 @@
         "source": "pytest",
         "test": "test_pilot_authority_and_limits",
         "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_pilot_authority_and_limits",
-        "expected_result": "A tick runs only under an owner pilot record (schema s10-research-pilot-v1: pilot id, approver, exact release sha, valid_from, valid_until at most 7 days later, interval 3 h, max_starts at most 24, cycle budget at most 5400 s, disk and memory floors, admitted source ids, optional native specialist set reference). Missing, malformed, foreign-release, not-yet-valid or expired records, a stop file, exhausted starts, disk or memory below floor each record one closed BLOCKED or STOPPED ledger entry and do no research. At expiry the pilot is PAUSED; renewal is a new owner record. The record cannot raise a native grant, provider, source or task budget."
+        "expected_result": "A tick runs only under a trusted owner pilot record (s10-research-pilot-v1, uid-0 owned, installed by `authorize` with uid 0, terminal and typed digest); 72 h, 3 h, 24-start, 5400 s, disk and memory limits are enforced; missing, corrupt, untrusted, changed, foreign-release, early or expired records, stop file and exhausted starts record one closed entry and do no research; the record cannot raise any native grant, source or task budget."
       },
       {
         "requirement_id": "R002",
         "source": "pytest",
         "test": "test_locked_restart_safe_ledger",
         "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_locked_restart_safe_ledger",
-        "expected_result": "One non-blocking exclusive lock per state root; a concurrent tick records OVERLAP_SKIPPED and exits. Every start is appended and fsynced before work and counts toward max_starts, including interrupted cycles. A start without an end is closed as INTERRUPTED on the next tick exactly once; recovery never reruns a consumed grant, plan or trial and never writes a second outcome for one trial. Ledger lines are canonical JSON with ordinal and previous-line digest; gaps, duplicates, reordering or edits refuse LEDGER_INVALID. Children are bounded by the remaining cycle budget and killed with their control group."
+        "expected_result": "One exclusive lock; overlap goes only to bounded overlap telemetry; START is fsynced before work and counts; a dangling START closes INTERRUPTED once; a claimed trial reconciles once from its own receipt or as INCONCLUSIVE INTERRUPTED, never re-runs and never gets two outcomes; chained ledger tamper refuses LEDGER_INVALID; children die with their process group at the budget or deadline."
       },
       {
         "requirement_id": "R003",
         "source": "pytest",
-        "test": "test_admitted_source_refresh",
-        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_admitted_source_refresh",
-        "expected_result": "Each registered source has SOURCE.json (source id, licence or terms class, revision, acquisition receipt digest, research purposes, limitations, status) and MANIFEST.sha256 under the state root. Each cycle rehashes every file and returns ADMITTED_FOR_RESEARCH, or BLOCKED for a missing, extra, resized or altered file, a symlink, a path outside the source, or a sealed or challenge path named in the pilot record (DATA-03, evaluation and frozen challenge windows), which `register-source` also refuses. Statuses LOCAL_ONLY and MISSING are recorded without bytes. No source is canonical PIT through this path."
+        "test": "test_admitted_source_verification",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_admitted_source_verification",
+        "expected_result": "Each source named in the pilot record is rehashed against its pinned SOURCE.json and MANIFEST digests every cycle and is ADMITTED_FOR_RESEARCH or BLOCKED for a missing, extra, resized or altered file, a symlink, a path outside the source or a sealed path; sources are read in place, never copied; no source becomes canonical PIT."
       },
       {
         "requirement_id": "R004",
         "source": "pytest",
         "test": "test_research_memory_queue_and_selection",
         "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_research_memory_queue_and_selection",
-        "expected_result": "The queue is an append-only content-addressed card log (card id = sha256 of the canonical exact hypothesis, mechanism, family, required sources, lane, holdout and metric). Card origins: ADOPTED_FINDING, AGENT_PROPOSAL (bound to a verified native specialist receipt digest) or NATIVE_DISCOVERY; never an operator ranking. Eligible = OPEN or REOPENED, all required sources admitted, lane in the closed lane table. Rank by fewest family attempts, then oldest last attempt, then card id; the family of the previous cycle is skipped while another family is eligible; a REJECTED exact card is never eligible again, and a card that duplicates its canonical hypothesis is refused DUPLICATE_HYPOTHESIS. No eligible card is a recorded NO_ELIGIBLE_CANDIDATE cycle."
+        "expected_result": "Cards derive deterministically from the natively verified registry and verified specialist receipts; the 20 adopted records map as stated, the exact HF-L2 hypothesis is REJECTED for ever and its 15-point family is preregistered at once; duplicate hypotheses refuse; ranking and family rotation are deterministic; consecutive cycles select different cards while eligible cards remain."
       },
       {
         "requirement_id": "R005",
         "source": "pytest",
         "test": "test_preregistered_trial_and_closed_lanes",
         "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_preregistered_trial_and_closed_lanes",
-        "expected_result": "Before a lane runs, a trial record binds card id, trial ordinal, source manifest digests, as-of window, independent holdout, execution model, metric and trial budget; its digest is the plan identity and is written once. Lanes are a closed table of native finite operators invoked as argv lists without a shell: SPECIALIST_BATCH runs the unchanged `run_hermes_provider_specialists.py run-real-batch` only when the pilot names an owner set and the native set admission accepts it, otherwise BLOCKED with the native code and zero calls; lanes without a native evaluator record NOT_TESTABLE with the missing input named. Model output and card text are data only: they never select argv, paths, environment, budgets or authority. Native refusal codes propagate unchanged. Missing fees, fills, liquidity or latency make the outcome NOT_TESTABLE or INCONCLUSIVE, never a value."
+        "expected_result": "The trial record is written once before the lane; lanes are exactly HF_L2_DEV_STUDY and SPECIALIST_INTAKE with fixed argv and no shell; untrusted text never reaches argv, paths, environment or budgets; native refusal codes propagate unchanged; missing fees, fills, liquidity or latency never become values."
       },
       {
         "requirement_id": "R006",
         "source": "pytest",
         "test": "test_outcomes_learning_and_handoff",
         "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_outcomes_learning_and_handoff",
-        "expected_result": "Each trial ends in exactly one of NOT_TESTABLE, INCONCLUSIVE, REJECTED or PROMISING_RESEARCH_ONLY with reasons, receipts, costs as recorded (UNKNOWN when unknown) and trial count per family for later multiple-testing review. Every outcome appends one pending learning-inbox record; PROMISING_RESEARCH_ONLY also appends one PENDING_INDEPENDENT_QUALIFICATION handoff that the cycle itself can never approve, accept or promote. No paper, order, parameter promotion or deployment."
+        "expected_result": "Exactly one outcome per trial by the stated mapping; one native ResearchEpisode append, inbox record and family count per outcome; PROMISING_RESEARCH_ONLY appends one pending handoff that the cycle cannot approve, accept or promote; the positive end-to-end test runs two distinct native-derived cards through the real `study` operator on fixture data over two ticks and proves a restart in between."
       },
       {
         "requirement_id": "R007",
         "source": "pytest",
         "test": "test_research_cycle_units_and_operator_surface",
-        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_runtime_baseline.py::test_research_cycle_units_and_operator_surface",
-        "expected_result": "`status` reports pilot, starts used, last outcome, next scheduled UTC tick and deadline from records only; `stop` writes the stop file; `verify` recomputes the ledger, queue, trials and source verdicts offline. Unit files match the stated hardening, the timer is not wanted by the research target and bootstrap never enables it; both units are bound into currentness hashes and existing telemetry, probe and target behaviour is byte-for-byte unchanged."
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_research_cycle_units_and_operator_surface",
+        "expected_result": "`status` reports pilot, starts used, last outcome, next tick and deadline from records only; `stop` writes the stop file; `verify` recomputes ledger, queue, trials and source verdicts offline; the units match the stated hardening and allowlists, the timer is default-off and not wanted by the research target, bootstrap never enables it, both units are bound into strict currentness and existing telemetry, probe and target units are byte-identical."
       },
       {
         "requirement_id": "R008",
         "source": "pytest",
-        "test": "test_deployed_specialist_release_identity",
-        "command": "python -B -m pytest -q -p no:cacheprovider tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py::test_deployed_specialist_release_identity",
-        "expected_result": "On a git checkout `_specialist_release` returns git HEAD as before. Without a checkout it returns the manifest repo_sha only after native verify-release passes for that sha; a missing or tampered manifest, an altered release file, a sha mismatch or a failed verifier refuses RELEASE_IDENTITY_UNAVAILABLE without echoing paths or values. No other custody behaviour changes; plan and grant bindings still include the same identity fields."
+        "test": "test_deployed_release_identity",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py::test_deployed_release_identity",
+        "expected_result": "runtime_baseline.py provides one release identity: on a git checkout it returns the existing git result (clean-tree rule kept for `_release()`); otherwise it returns DEPLOYMENT_MANIFEST.json repo_sha only if the resolved root is RELEASES_ROOT/<sha> and native verify_release (activation artifacts allowed) returns RELEASE_VERIFIED for that sha, else RELEASE_IDENTITY_UNAVAILABLE; `_specialist_release`, the Stage B `source_commit` and `run_operational_completion._release()` use it; the typed-digest gate, grants, records and plan bindings are unchanged."
+      },
+      {
+        "requirement_id": "R009",
+        "source": "pytest",
+        "test": "test_hf_l2_development_study",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hf_l2_research.py::test_hf_l2_development_study",
+        "expected_result": "`study` accepts only the closed protocol, refuses the exact rejected point, challenge and seed-hour dates, plan mismatch and unverified files, applies the Bonferroni level 0.05/m, writes out.json once, and leaves `run` output byte-identical."
       }
     ]
   },
   "successor_boundary": {
     "next_wp": "S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01-HOST",
-    "next_title": "Same SIDE27 package after merge: deploy merge sha, register sources, owner pilot record, enable timer, observe repeat cycles",
+    "next_title": "Same SIDE27 package after merge: native backup restored, deploy merge sha, owner pilot record via authorize, enable timer, observe repeat cycles",
     "separately_gated": true,
     "feature_validator_moved_to": "S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01",
     "forbidden_in_this_wp": [
-      "No host deployment of an unmerged head, provider call, credential copy, grant issue or operator record signature.",
+      "No host deployment of an unmerged head, provider call, timer-run specialist batch, credential copy, grant issue or operator record signature.",
       "No order, paper, risk, execution, parameter promotion, qualification acceptance or capital action."
     ]
   }
