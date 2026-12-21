@@ -1,5 +1,13 @@
 # Deferred Items Log
 
+## S10-CAP-HF-L2-VALIDATION-01 deferred items
+
+| ID | Issue | Status | Priority | Required closure | Evidence/containment |
+|---|---|---|---|---|---|
+| S10-CAP-HF-L2-VALIDATION-01-D001 | Aggressor-side semantics of HF-L2 trade prints are not documented by the source; the frozen causal-book check gave 0.9416 consistent (688,891 of 731,614 classified), below the frozen 0.95 | RECORDED_LIMITATION | P2 | Source documentation of the side field, or a separately frozen check on continuous (delta-replayed) books | Fills are reported as FILLS_UNVERIFIABLE; the development verdict is INCONCLUSIVE and nothing clears |
+| S10-CAP-HF-L2-VALIDATION-01-D002 | Modeled passive fills are a trade-through proxy: queue position, hidden size and continuity are unknown | RECORDED_LIMITATION | P2 | Continuous books plus verified queue evidence before any passive claim | Same-price touches never count; unresolved exposure takes the worst case; no fill, rebate or profit claim |
+| S10-CAP-HF-L2-VALIDATION-01-D003 | Reserved challenge dates 2026-11-20 and 2026-11-21 stay unrequested and unread because development did not clear | DEFERRED_PENDING_OWNER_AUTHORIZATION | P3 | A new, independently motivated hypothesis with its own frozen protocol; not another passive variant of this signal | Challenge run refused by the tool without a cleared development result; no request made |
+
 ## S10-CAP-HF-L2-RESEARCH-01 deferred items
 
 | ID | Issue | Status | Priority | Required closure | Evidence/containment |

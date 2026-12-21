@@ -1,0 +1,100 @@
+Package Identity:
+  WP ID: S10-CAP-HF-L2-VALIDATION-01
+  Title: HF-L2 passive-quote economic feasibility with a gated untouched historical challenge
+  Repository: toobigtofailbot-maker/polymarket-strategy-lab
+  Base branch: main
+  Suggested branch: claude/s10-cap-hf-l2-validation-01
+  Package class: RESEARCH_TOOLING_COMPATIBILITY
+  Package size class: L
+  Evidence mode expected: PUBLIC_VERIFIER_PASS (or native valid alternative)
+  Runtime impact: offline local research reader and counterfactual diagnostic only
+  Product impact: typed HF trade events and one passive-quote economic screen
+  Network impact: none in software; any acquisition is owner-authorized, conditional and outside the repository
+  Credential impact: NONE
+  Dependency impact: NONE
+  Trading impact: zero
+  Governance track expected: RUNTIME
+Recommended Claude/Codex Mode:
+  Model/reasoning: Claude high; Ponytail LITE
+  Reason: one frozen economic screen on real admitted bytes.
+  Escalate to higher reasoning or STOP if: protected boundary, unverifiable side semantics or scope conflict.
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 3
+workflow_governance: false
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: true
+workflow_files: false
+dependencies: false
+network: false
+credentials: false
+scheduler: false
+hermes_runtime: false
+strategy: false
+paper: false
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+## Objective and ADOPT LOOP
+PR306 (merged at a883ee7d88c833633264f39303a925fb6bed36ae, head d026ac99246931a67017a5fdb889642556a6294b) found on 48 admitted HF-L2 hours that top-of-book imbalance predicts the 30 s midpoint (+0.98 c/share, hour-clustered 95% CI +0.59 to +1.37) but the taker round trip loses (-2.08 c/share at 100 USDC, -4.42 c at 500 USDC, before unknown fees). That taker rule is rejected. This package asks one question: does a passive bid driven by the same signal, filled only by actual observed trade-through, clear a predeclared economic screen?
+KEEP the HF adapter, registry, native WP169 reducer, prior report and raw custody, exact timestamps and evidence controls. ADOPT actual trades instead of assumed fills. CONNECT the same imbalance signal to one passive counterfactual. ADAPT economics only through the frozen model. DEFER new signals, qualification, execution, paper and live. REJECT re-testing the taker rule, tuning to outcomes, fake fills, invented rebates or profit claims. If development fails, close the candidate and keep the challenge untouched.
+
+## Authority / Non-Authority Posture
+Karl's standing scope covers zero-cost read-only acquisition from the admitted pinned HF source, offline analysis, this exact-scope software, tests, Git and CI, one PR. Reference docs/ai/codex/PROTECTED_PATHS.md: no credentials/secrets, authenticated clients, wallet/account behavior, order placement/cancel, execution gateway, paper engine, scheduler/bot loop, runtime/daemon deployment, dashboard/deployment, dependency/lock changes, external code copying or generated artifacts committed. The counterfactual is an offline analytical diagnostic, not a paper engine or execution integration. No venue requests, no Gate C, PR268 untouched. Karl merges.
+
+## Hard stops and native preflight
+Verify merged PR306 accepted head d026ac99246931a67017a5fdb889642556a6294b and main a883ee7d88c833633264f39303a925fb6bed36ae. Run python -B tools/wp/wp_readiness_gate.py --wp docs/wp_specs/S10-CAP-HF-L2-VALIDATION-01/wp_prompt.txt --spec docs/wp_specs/S10-CAP-HF-L2-VALIDATION-01/wp_spec.json --format json and require IMPLEMENTATION_READY before any product code, plus the exact native diff guard. A protected or extra path stops the impacted work and returns one precise amended scope; no self-certification.
+
+## Exact scope and design
+Ten exact required paths:
+- docs/deferred_items_log.md
+- docs/external_historical_research_bridge_contract.md
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/status_entries/S10-CAP-HF-L2-VALIDATION-01.md
+- docs/wp_specs/S10-CAP-HF-L2-VALIDATION-01/wp_prompt.txt
+- docs/wp_specs/S10-CAP-HF-L2-VALIDATION-01/wp_spec.json
+- src/data_layer/analytical_research/hf_l2.py
+- tests/tools/alpha/test_hf_l2_passive.py
+- tools/alpha/run_hf_l2_passive.py
+
+hf_l2.py gains only an additive typed trade iterator; every PR306 function, constant and output is unchanged, and the PR306 tests stay byte-identical. The new offline tool tools/alpha/run_hf_l2_passive.py reuses the PR306 loader and native reducer, has no transport, reads only pinned local bytes, the frozen acquisition plan and a frozen validation protocol, and writes aggregate JSON plus private per-attempt evidence. No registry schema, PMXT, canonical PIT, qualification, paper, runtime, CI or dependency change.
+
+## Requirements and negative test matrix
+R001 — frozen_models_and_inputs: Before development or challenge bytes are read again, protocol, code and selection rules are frozen privately outside Git and bound by digest: same 30 s grid, 5 s event and receive freshness, lower-id token imbalance (bid_size-ask_size)/(bid_size+ask_size) with abs >= 0.5, positive buys the lower-id token, negative buys its verified complementary token, never both legs, one candidate, fixed 10-share quote, 100-share stress only. Development window [2026-11-18T00Z, 2026-11-20T00Z) only for clearance; challenge [2026-11-20T00Z, 2026-11-22T00Z) at the same pinned revision is metadata only until clearance, excludes the seed hour 2026-11-22T09 and every prior-inspected file, and is retrospective evidence, never a canonical holdout or qualification. Prior report 1a1816ea7193baf672573af1f5eb6320c9e2f1e44abf798c4e827fa0c128df90 and protocol ad8e946cfac4516c198df51fe9cb9494a3e459ef166c9e7265a47876a0fc6812 stay verified; a changed protocol, plan or tool digest refuses.
+
+R002 — exact_trade_and_book_evidence: Additive typed trade iterator on the pinned HF trade schema: price in (0,1), positive size, side BUY or SELL, token and market, event_time_ns, availability_time_ns, exact canonical row digest and a cross-capture duplicate identity that collapses identical prints conservatively. Refuse wrong schema, null identity, nonfinite or negative-lag times, wrong partition, digest mismatch, conflicting rows under one capture row id and trades whose token maps to another market. Aggressor side follows the native WP168 Nautilus conversion (BUY is the buyer aggressor) and is checked against causal fresh books on development; if the frozen consistency check fails, fills are unverifiable and clearance is refused. PR306 outputs stay byte-identical. Books stay on the native WP169 reducer without stale, crossed or one-sided carry; bounded workers; 4096-member lineage limit unchanged; binding is sample coverage only.
+
+R003 — passive_quote_counterfactual: One fixed passive model: both books valid and fresh at t; bid = chosen token's best bid at t; placed after 1 s only if the book is fresh and the bid is strictly below the live best ask; no repricing; expiry t+10 s; exit at t+30 s on fresh causal bid depth. A full entry needs same-token SELL-aggressor prints strictly below the bid, event and receive time inside (placement, expiry), unique quantity >= quote size and a continuously fresh valid book. Touches, mirrored prints, book disappearance and future receipt never count; entry is the quote price. Partial or gapped attempts take the worst of zero and the full-size outcome; missing exit values residual shares at zero. Report all-attempt gross per intended share with no-fill zeros, per filled share, fill ratio, failures, per hour, drawdown, hour/day/market uncertainty, aligned taker comparator, fee 0/0.005/0.01/0.03, adverse exit 0.01/0.03, break-even fee, 5 s latency and 100-share stress. Fees UNKNOWN, no rebate, no profit claim.
+
+R004 — gated_untouched_challenge: Development clears only if all-attempt gross > 0, >= 100 full modeled entries over >= 24 nonempty UTC hours, one-sided 95% hour-cluster lower bound > 0, gross after 0.01 adverse exit and 0.005 fee per filled share > 0 and 5 s latency gross >= 0, with verified side semantics and complete source. Otherwise NO_ECONOMIC_CLEARANCE or INCONCLUSIVE: the challenge stays unrequested and unread, no alternate parameter. If cleared, the development result and validation plan are frozen before any challenge request; acquisition is capped at 96 files, 240 requests, 1.5 GiB and 90 minutes on exact pinned HF paths, one bounded 429/503 backoff, no 401/403/451 bypass; NO_UNTOUCHED_WINDOW if no clean window; one once-only run under the identical model.
+
+R005 — validation_and_next_decision: Negative matrix: duplicate and tie, same-price touch, wrong side or token, event before placement but received after, latency, stale and gap, insufficient volume, marketable quote, expiry, missing exit, zero-fill denominator, unknown fees, unchanged prior baseline and the challenge never opened after a development failure. Real development run plus a cold rerun with a different worker count gives a byte-identical digest; the prior diagnostic reconstructs byte-identically. Per-attempt evidence and hashes stay private, no row dumps; no qualification, paper, live or capital authority.
+
+## Evidence plan
+R001: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hf_l2_passive.py::test_hf_l2_passive_frozen_inputs
+R002: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hf_l2_passive.py::test_hf_l2_trade_evidence
+R003: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hf_l2_passive.py::test_hf_l2_passive_counterfactual
+R004: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hf_l2_passive.py::test_hf_l2_passive_challenge_gate
+R005: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hf_l2_passive.py::test_hf_l2_passive_validation_replay
+
+Named tests must be substantive positive/negative. Run the affected HF, experiment OS and bridge suites, the full repository suite (known Hermes POSIX baseline reported, not rerun to make numbers green), exact scope guard, 11-job hosted CI and posted verifier on the same head. Real-byte results go to the return ZIP, not Git.
+
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|hf_l2_validation|frozen_models_and_inputs|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r001|R001
+NR002|hf_l2_validation|exact_trade_and_book_evidence|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r002|R002
+NR003|hf_l2_validation|passive_quote_counterfactual|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r003|R003
+NR004|hf_l2_validation|gated_untouched_challenge|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r004|R004
+NR005|hf_l2_validation|validation_and_next_decision|bounded_research_campaign|REQUIRE|verified_or_refused|requirements.r005|R005
+END_NORMATIVE_RULE_MATRIX_V1
+
+## Successor boundary
+On failure: close the candidate, keep the challenge untouched and recommend comparing the existing weather/fundamental lanes and genuine independent sources (DATA-03 accrual incomplete, not rerun). On clearance: name the missing fee, continuity and native qualification evidence and one independent evidence path. Never paper or live deployment from this package.
+
+## Report-back
+Return one small ZIP only: 00_REPORT_BACK.md, validation.json, MANIFEST.sha256 and the final pair. No raw data, private paths, row dumps, provider logs or nested ZIPs. One PR, Karl merges.
