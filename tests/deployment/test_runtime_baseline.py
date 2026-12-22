@@ -45,11 +45,14 @@ def test_prod01_systemd_unit_is_disabled_nonroot_readonly_loopback() -> None:
 
 
 def test_prod01_base_bootstrap_and_ssh_only_baseline_unchanged() -> None:
+    # S10-CC-PROD-01 left both files byte-identical: the historical property is checked at its merge (PR #231),
+    # so later certified packages (S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01) may extend them.
     frozen = "10320087b9c16672d42fd0eaa50ded7e349b7a3a"
+    prod01_merge = "7d77af8b45e5eafec0855fc30e17b167a5178636"
     for relative in ("tools/deployment/bootstrap_ubuntu_24_04.sh", "tools/deployment/runtime_baseline.py"):
-        original = subprocess.run(["git", "show", f"{frozen}:{relative}"], cwd=ROOT,
-                                  capture_output=True, check=True).stdout
-        assert (ROOT / relative).read_bytes().replace(b"\r\n", b"\n") == original
+        original, merged = (subprocess.run(["git", "show", f"{rev}:{relative}"], cwd=ROOT,
+                                           capture_output=True, check=True).stdout for rev in (frozen, prod01_merge))
+        assert merged == original
     assert "polymarket-control-center.service" not in (ROOT / "tools/deployment/bootstrap_ubuntu_24_04.sh").read_text()
     assert "polymarket-control-center.service" not in _unit("polymarket-research.target")
     # Reuse the existing effective-firewall verifier, including its negative cases.

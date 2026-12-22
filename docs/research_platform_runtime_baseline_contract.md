@@ -173,7 +173,8 @@ its window (at most 72 h) and start budget (at most 24). One flock; overlap is
 counted outside the chained ledger; START is fsynced before work; a dangling start
 or claimed trial is closed exactly once and never re-run. Lanes are fixed argv:
 the HF-L2 `study` operator (closed grid, Bonferroni family level, challenge dates
-refused) and the read-only `verify-real-batch` intake of an owner-run specialist
+refused; evaluated hour by hour in at most three fresh worker processes, exhaustion
+closes the trial INCONCLUSIVE without a retry) and the read-only `verify-real-batch` intake of an owner-run specialist
 set. Outcomes append native research episodes; a promising outcome is only a
 pending independent-qualification handoff. Kill switch: `systemctl disable --now
 polymarket-research-cycle.timer` plus `run_research_cycle.py stop`.

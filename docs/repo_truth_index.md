@@ -2627,12 +2627,12 @@ verdict INCONCLUSIVE with failing economics; candidate closed; challenge dates u
 
 ## S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01
 
-Exact twenty-path PROTECTED/Risk 4 package on PR #307 merge `1ec6c37e9a0494cc3872e23aaabecdd8c10684ec`. Pure cycle core
+Exact 21-path XL PROTECTED/Risk 4 package on PR #307 merge `1ec6c37e9a0494cc3872e23aaabecdd8c10684ec`. Pure cycle core
 `src/data_layer/analytical_research/research_cycle.py`; operator `tools/deployment/run_research_cycle.py` (`authorize`, `tick`,
 `status`, `stop`, `verify`); units `tools/deployment/systemd/polymarket-research-cycle.{service,timer}` (default off, installed
 by bootstrap, bound into strict currentness); `release_identity` in `tools/deployment/runtime_baseline.py` used by the specialist
 release, Stage B source commit and `run_operational_completion._release()`; the `study` subcommand of
-`tools/alpha/run_hf_l2_research.py`. Contract: `docs/research_platform_runtime_baseline_contract.md` (Autonomous Research Cycle).
-Focused tests: `tests/deployment/test_research_cycle.py`, `tests/tools/alpha/test_hf_l2_research.py`,
+`tools/alpha/run_hf_l2_research.py` with its bounded evaluation. Contract: `docs/research_platform_runtime_baseline_contract.md` (Autonomous Research Cycle).
+Focused tests: `tests/deployment/test_research_cycle.py`, `tests/deployment/test_runtime_baseline.py`, `tests/tools/alpha/test_hf_l2_research.py`,
 `tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py`. Frozen pair and certificate:
 `docs/wp_specs/S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01/`. Stable evidence: `docs/status_entries/S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01.md`. No network, orders, paper or capital. LIVE DISABLED.

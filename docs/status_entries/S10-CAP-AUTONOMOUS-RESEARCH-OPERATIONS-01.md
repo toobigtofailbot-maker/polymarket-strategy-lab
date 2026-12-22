@@ -2,19 +2,20 @@
 
 ## Identity and authority
 
-- WP ID: S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01 (revision R2; R1 pair retired)
+- WP ID: S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01 (revision R3, SIDE27 Amendment 01; the R1 and R2 pairs are retired)
 - Branch: claude/s10-cap-autonomous-research-operations-01
 - PR and current live head: see GitHub PR metadata and PR body.
 - Base commit: 1ec6c37e9a0494cc3872e23aaabecdd8c10684ec (PR #307 merge, head 9ba97367eec1a20a736e7920f1c6b8af6d052045).
-- Committed prompt SHA-256 0ecfbeab61dadf71c6972522ab73a80be09dafd3e20af34ec0a694289a3174d6.
-- Committed spec SHA-256 e4db49df4d00dc2e70acf170b40b14b2592716fd6bb79d7b5590c9dd06081924.
+- Committed prompt SHA-256 b15ca4eb46e792a5673aef95212c119755df5b6d2c4830711d2a8f8908d2b396.
+- Committed spec SHA-256 049f24f95ff55137be24d95090cc3618d0f11412d90421774fcf25349413056f.
 - Independent certificate (SIDE27): result PASS, twelve lenses, bound to the prompt, spec and base above; installed unchanged at
-  `docs/wp_specs/S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01/draftability_certificate.json` before any product edit.
+  `docs/wp_specs/S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01/draftability_certificate.json` before any Amendment 01 product edit.
+- XL by Karl's explicit authorization of Amendment 01 as a 21-path package.
 - Native readiness with the certificate: IMPLEMENTATION_READY, PROTECTED, no findings; exact spec guard PASS.
 - Final suite, security and hosted result: see exact-head PR body.
 - Merge: Karl alone. No self-certification, no deployment of this head to the host before merge.
 
-Exact twenty paths of the frozen pair. No workflow, dependency, lock, provider, venue, account, order, paper or execution file
+Exact twenty-one paths of the frozen pair. No workflow, dependency, lock, provider, venue, account, order, paper or execution file
 changed. Workflow network: Git synchronization, PR publication and CI. Runtime network: none; the cycle service runs with
 PrivateNetwork=yes and no lane opens a socket. No order, zero capital, LIVE DISABLED, `PRODUCTION_METHODS` empty.
 
@@ -31,17 +32,19 @@ PrivateNetwork=yes and no lane opens a socket. No order, zero capital, LIVE DISA
 | R007 | `status`, `stop`, `verify` (ledger, trial files, receipts, projections, queue, sources); unit hardening and allowlists; timer default off and not wanted by the research target; bootstrap installs and verifies both units and never enables them; `_unit_hashes` and strict currentness bind both units (`RESEARCH_CYCLE_UNIT_MISMATCH`); telemetry, probe, slice and target units byte-identical. `test_research_cycle_units_and_operator_surface`. |
 | R008 | `runtime_baseline.release_identity`: git result on a checkout, else manifest `repo_sha` only for `RELEASES_ROOT/<sha>` accepted by `verify_release`, else RELEASE_IDENTITY_UNAVAILABLE; used by `_specialist_release`, the Stage B `source_commit` and `_release()`. Typed-digest gate, grants, records and plan bindings unchanged. `test_deployed_release_identity`. |
 | R009 | `run_hf_l2_research.py study`: closed protocol, exact rejected point, challenge and seed-hour dates, plan mismatch and existing output refused; Bonferroni level 0.05/m; write-once output; `diagnostic(dataset, params)` defaults keep `run` output byte-identical. `test_hf_l2_development_study`. |
+| R010 | The PR #231 claim is checked at its own merge: both files are byte-identical at 10320087b9c16672d42fd0eaa50ded7e349b7a3a and 7d77af8b45e5eafec0855fc30e17b167a5178636; a missing Git object fails; the current-tree control-center and SSH-only firewall checks stay. `test_prod01_base_bootstrap_and_ssh_only_baseline_unchanged`. |
+| R011 | `bounded_study` evaluates each book hour in a fresh worker (at most 3), keeps only the scheduled instants and carries the causal state across hours and dates. On fixtures, report and native binding equal the unmodified merged code at 1ec6c37e9a0494cc3872e23aaabecdd8c10684ec for all 15 grid points and the rejected point; native refusals match; a killed worker or memory error is one INCONCLUSIVE RESOURCE_EXHAUSTED outcome without output or retry. `test_hf_l2_bounded_study_equivalence`. |
 
 Fixture receipts in these tests are CONTROLLED_FIXTURE and are never host evidence.
 
 ## Deferred
 
-S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01-D001 to D005 in `docs/deferred_items_log.md`: native backup custody relocation (owner
-action), owner-attended specialist activation, evaluators for the other four lanes, unknown HF-L2 fees, and host cycles after
+S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01-D001 to D005 in `docs/deferred_items_log.md`: native backup custody relocation (closed
+2026-12-21), owner-attended specialist activation, evaluators for the other four lanes, unknown HF-L2 fees, and host cycles after
 merge.
 
 ## Post-merge activation (same package, no new PR)
 
-Owner relocates the D002 custody directory and native backup and restore-verify pass; the exact merge sha is deployed through
+The exact merge sha is deployed through
 the native release procedure; Karl runs `authorize` with one pilot record (72 h, 3 h ticks, at most 24 starts); the timer is
 enabled; a completed cycle, a distinct scheduled cycle with a changed selection and restart recovery are reported separately.

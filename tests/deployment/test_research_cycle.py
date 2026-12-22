@@ -557,7 +557,7 @@ def test_preregistered_trial_and_closed_lanes(world, monkeypatch):
     protocol = (trial_dir / "protocol.json").read_bytes()
     assert seen == [[sys.executable, "-B", str(R.TOOL_HF), "study", "--root", str(world.hf), "--protocol",
                      str(trial_dir / "protocol.json"), "--protocol-sha256", hashlib.sha256(protocol).hexdigest(),
-                     "--out", str(trial_dir / "out.json"), "--workers", "1"]]
+                     "--out", str(trial_dir / "out.json"), "--workers", "3"]]
     parsed = json.loads(protocol)
     assert parsed["trial_id"] == trial_entry["trial_id"] and parsed["dates"] == list(RC.HF_DATES)
     plan = (world.hf / "receipts/ACQUISITION_PLAN.json").read_bytes()
@@ -574,6 +574,15 @@ def test_preregistered_trial_and_closed_lanes(world, monkeypatch):
     world.tick()
     refused = [e for e in world.ledger() if e["kind"] == "OUTCOME"][-1]
     assert refused["outcome"] == "NOT_TESTABLE" and refused["reasons"] == ["NATIVE_REFUSED", "DATES_UNAVAILABLE"]
+    # Memory exhaustion is one counted, closed INCONCLUSIVE attempt without a retry.
+    monkeypatch.setattr(R, "run_child",
+                        lambda argv, d: ("EXITED", {"status": "REFUSED", "code": "STUDY_RESOURCE_EXHAUSTED"}))
+    world.now += 3 * 3600 * 10 ** 9
+    world.tick()
+    exhausted = [e for e in world.ledger() if e["kind"] == "OUTCOME"][-1]
+    assert (exhausted["outcome"], exhausted["reasons"]) == ("INCONCLUSIVE", ["RESOURCE_EXHAUSTED"])
+    assert exhausted["trial_id"] != refused["trial_id"]
+    assert [e["kind"] for e in world.ledger() if e.get("trial_id") == exhausted["trial_id"]] == ["TRIAL", "OUTCOME", "END"]
     # Untrusted text never reaches argv, paths or environment; the lane table is closed.
     nasty = {"card_id": "c" * 64, "family": "f", "lane": RC.LANE_HF,
              "parameters": {"threshold": "0.3; rm -rf /", "horizon_seconds": 10, "dates": ["$(id)"]},

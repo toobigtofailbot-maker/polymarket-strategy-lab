@@ -8,13 +8,17 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import importlib.util
 import json
+import os
+import random
+import subprocess
 from decimal import Decimal
 from pathlib import Path
 
 import tools.alpha.run_hf_l2_research as T
 from src.data_layer.analytical_research import hf_l2 as H
-from tests.data_layer.test_hf_l2 import TOKEN_A, default_books, trade, write
+from tests.data_layer.test_hf_l2 import MARKET, MARKET2, TOKEN_A, TOKEN_B, TOKEN_C, TOKEN_D, book, default_books, refusal, trade, write
 
 TOOL = Path(T.__file__)
 
@@ -208,7 +212,7 @@ def test_hf_l2_development_study(tmp_path, capsys, monkeypatch) -> None:
         report = {"grid": {"valid_pairs": pairs}, "verdict": "x",
                   "test": {"signals_scored": scored, "mean_signed_markout":
                            {"mean": mean, "hour_clustered_se": se, "ci95_clustered": [mean - 1.96 * se, mean + 1.96 * se]}}}
-        monkeypatch.setattr(T, "diagnostic", lambda ds, params=None: (report, {}))
+        monkeypatch.setattr(T, "bounded_study", lambda sources, params, workers: (dict(report), {}, dataset))
         monkeypatch.setattr(T, "native_binding", lambda *a, **k: {"status": "NOT_BOUND"})
         target = tmp_path / f"v{mean}-{se}-{scored}-{pairs}.json"
         T.cmd_study(root, path, digest, target, 1)
@@ -218,3 +222,172 @@ def test_hf_l2_development_study(tmp_path, capsys, monkeypatch) -> None:
     assert fake(-0.04, 0.01) == "SIGNAL_DEVELOPMENT_ONLY"  # excludes zero; economics decides later
     assert fake(0.04, 0.01, scored=99) == "NO_SIGNAL"
     assert fake(0.04, 0.01, pairs=999) == "INADEQUATE_DATA"
+
+
+# ── Amendment 01 R011: bounded study evaluation equals the native path ──────────
+
+NATIVE_COMMIT = "1ec6c37e9a0494cc3872e23aaabecdd8c10684ec"  # main before this package: the independent reference
+HOURS = (("2026-11-18", "22"), ("2026-11-18", "23"), ("2026-11-19", "00"), ("2026-11-19", "02"))  # 01 is a gap
+
+
+def native_reference(tmp_path: Path):
+    blob = subprocess.run(["git", "show", f"{NATIVE_COMMIT}:tools/alpha/run_hf_l2_research.py"], cwd=TOOL.parents[2],
+                          capture_output=True, check=True).stdout
+    path = tmp_path / "reference" / "tools" / "alpha" / "native_hf_l2_reference.py"
+    path.parent.mkdir(parents=True)
+    path.write_bytes(blob)
+    spec = importlib.util.spec_from_file_location("native_hf_l2_reference", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def study_books() -> dict:
+    """Four receive hours around midnight: random valid books plus every boundary the evaluation must keep."""
+    rng, rows, rowid = random.Random(11), {h: [] for h in HOURS}, 0
+    base = {h: (0 if h[0].endswith("18") else 86400) + int(h[1]) * 3600 for h in HOURS}
+
+    def add(hour, token, at, bid, ask, bid_size, ask_size, market=MARKET, **kw):
+        nonlocal rowid
+        rowid += 1
+        rows[hour].append(book(token, base[hour] + at, [] if bid is None else [(f"{bid:.2f}", str(bid_size)), ("0.05", "9000")],
+                               [(f"{ask:.2f}", str(ask_size)), ("0.95", "9000")], rowid=rowid, market=market, **kw))
+    sizes = [(65, 35), (35, 65), (75, 25), (25, 75), (85, 15), (95, 5), (5, 95), (50, 50)]  # exact thresholds
+    for hour in HOURS:
+        for token, market, mid in ((TOKEN_A, MARKET, 40), (TOKEN_B, MARKET, 60), (TOKEN_C, MARKET2, 30), (TOKEN_D, MARKET2, 70)):
+            for step in range(120):  # before, on and after each instant, and before or on its 10 s lookahead
+                for offset in (rng.choice((-5.5, -5, -3, -0.5, 0)), rng.choice((5, 8, 10, 10.5))):
+                    if rng.random() < 0.15 or step + offset < 0:
+                        continue
+                    level = mid + rng.randint(-4, 4)
+                    add(hour, token, step * 30 + offset, level / 100, (level + rng.randint(1, 3)) / 100,
+                        *rng.choice(sizes), market=market, lag=rng.choice((0, 0.05)))
+    late, early = HOURS[1], HOURS[2]
+    for token, level in ((TOKEN_A, 41), (TOKEN_B, 58)):  # last state of a date is the only fresh one at midnight
+        add(late, token, 3598, level / 100, (level + 1) / 100, 95, 5, lag=0)
+        add(late, token, 3565, level / 100, (level + 1) / 100, 95, 5, lag=0)  # exactly at the freshness limit
+        add(early, token, 28, (level + 3) / 100, (level + 4) / 100, 50, 50, lag=0)  # lookahead across the date
+    add(late, TOKEN_A, 1800, 0.39, 0.40, 95, 5)
+    add(late, TOKEN_A, 1800, 0.44, 0.45, 5, 95)  # equal receive time
+    add(late, TOKEN_A, 1890, 0.60, 0.50, 10, 10)  # crossed: refused by the native reducer
+    add(late, TOKEN_B, 1890, None, 0.61, 0, 10)  # one-sided
+    add(early, "5005", 100, 0.40, 0.42, 10, 10, market="0x" + "ee" * 32)  # not a binary pair
+    rows[late].append(dict(rows[late][3]))  # an exact duplicate row
+    for hour in HOURS:
+        rng.shuffle(rows[hour])  # file order is not receive order
+    return rows
+
+
+def study_sources(tmp_path: Path, rows: dict, name: str) -> list:
+    out = [write(tmp_path, rows[h], day=h[0], hour=h[1], root_name=name) for h in reversed(HOURS)]
+    trades = [trade(TOKEN_A, 79300, rowid=1), trade(TOKEN_C, 79400, rowid=2, market=MARKET2), trade("9009", 79500, rowid=3)]
+    return out + [write(tmp_path, trades, table="trades", day="2026-11-18", hour="22", root_name=name)]
+
+
+class _InlinePool:
+    """Same submission order as the worker pool, in this process (one spawned worker per hour costs seconds)."""
+
+    def __init__(self, **_kwargs) -> None:
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        pass
+
+    def submit(self, fn, *args):
+        value = fn(*args)
+        return type("Done", (), {"result": lambda self: value})()
+
+
+def _killed_worker(*_args) -> None:
+    os._exit(9)
+
+
+def test_hf_l2_bounded_study_equivalence(tmp_path, capsys, monkeypatch) -> None:
+    native, rows = native_reference(tmp_path), study_books()
+    sources = study_sources(tmp_path, rows, "a")
+    reference = native.load_dataset(sources, 1)
+    assert T.load_dataset(sources, 1) == reference
+    grid = [(x, h) for x in T.STUDY_THRESHOLDS for h in T.STUDY_HORIZONS if (x, h) != T.REJECTED_POINT]
+    assert len(grid) == 15
+    real_pool, scored, bound = T.ProcessPoolExecutor, set(), 0
+    for threshold, horizon in [*grid, T.REJECTED_POINT]:
+        params = {"threshold": Decimal(threshold), "horizon_ns": horizon * 10 ** 9, "grid_ns": T.GRID_NS, "fresh_ns": T.FRESH_NS}
+        monkeypatch.setattr(native, "THRESHOLD", params["threshold"])
+        monkeypatch.setattr(native, "HORIZON_NS", params["horizon_ns"])
+        expected, expected_rows = native.diagnostic(reference)
+        # The refactored default path keeps the exact bytes, key order included.
+        current, current_rows = T.diagnostic(reference, params)
+        assert json.dumps(current) == json.dumps(expected) and current_rows == expected_rows
+        # Real fresh worker processes for two points, the same worker function in-process for the others.
+        monkeypatch.setattr(T, "ProcessPoolExecutor", real_pool if (threshold, horizon) in (("0.3", 10), ("0.7", 120)) else _InlinePool)
+        report, per_instrument, header = T.bounded_study(sources, params, 3)
+        assert json.dumps(report, sort_keys=True) == json.dumps(expected, sort_keys=True)
+        expected_binding = T.native_binding(reference, expected_rows, None, params)
+        assert T.native_binding(header, per_instrument, None, params) == expected_binding
+        assert (header.external_dataset_id, header.source_objects) == (reference.external_dataset_id, reference.source_objects)
+        assert len(header.books) < len(reference.books) / 2  # only scored decision events are kept
+        scored.add(report["test"]["signals_scored"])
+        bound += expected_binding["status"] == "BOUND"
+    assert bound == 16 and len(scored) > 4 and min(scored) > 0
+    assert set(report["grid"]["excluded_by_reason"]) == {"PAIR_MISSING", "PAIR_STALE", "PAIR_INVALID"}
+    assert report["coverage"]["duplicate_rows"] == 1 and report["test"]["signals_censored"] > 0
+    assert {"BOOK_REFUSED_BY_REDUCER", "BOOK_ONE_SIDED", "MARKET_NOT_BINARY_PAIR", "TRADE_TOKEN_UNMAPPED"} <= set(
+        report["coverage"]["book_refusals"])
+
+    # Negative cases: the bounded path refuses exactly what the native path refuses.
+    params = dict(T.DEFAULT_PARAMS)
+    monkeypatch.setattr(T, "ProcessPoolExecutor", _InlinePool)
+
+    def both(name, change):
+        changed = {h: [dict(r) for r in rs] for h, rs in rows.items()}
+        change(changed)
+        bad = study_sources(tmp_path, changed, name)
+        codes = refusal(lambda: native.load_dataset(bad, 1)), refusal(lambda: T.bounded_study(bad, params, 3))
+        assert codes[0] == codes[1]
+        return codes[0]
+    late, early = HOURS[1], HOURS[2]
+
+    def reuse(target, source):
+        def change(r):
+            r[target][0]["source_rowid"] = r[source][1]["source_rowid"]
+        return change
+    assert both("within", reuse(late, late)) == "HF_L2_DUPLICATE_CONFLICT"
+    assert both("across", reuse(early, late)) == "HF_L2_DUPLICATE_CONFLICT"
+    assert both("mapping", lambda r: next(x for x in r[early] if x["asset_id"] == TOKEN_A).update(
+        market=MARKET2)) == "HF_L2_MAPPING_INVALID"
+    assert both("partition", lambda r: r[early].append(dict(r[late][0], source_rowid=99999))) == "HF_L2_PARTITION_INVALID"
+    assert both("time", lambda r: r[early][0].update(ev_ts=r[early][0]["ev_ts"] + 10 ** 7)) == "HF_L2_TIMESTAMP_INVALID"
+    assert T.STUDY_REORDER_ROWS == 20_000 and T.STUDY_BATCH_ROWS == 2048 and T.STUDY_MAX_WORKERS == 3
+    monkeypatch.setattr(T, "STUDY_REORDER_ROWS", 3)
+    assert refusal(lambda: T.bounded_study(sources, params, 3)) == "STUDY_REORDER_BOUND"
+    monkeypatch.setattr(T, "STUDY_REORDER_ROWS", 20_000)
+
+    # A killed worker or a memory error is one closed code without output; other dates are never opened.
+    root = make_root(tmp_path / "cli")
+    sealed = write(tmp_path / "cli", default_books(), day="2026-11-20", root_name="root/raw")
+    plan_path = root / "receipts" / "ACQUISITION_PLAN.json"
+    plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    plan["files"].append({"path": sealed.object_name, "sha256": sealed.sha256, "bytes": sealed.byte_length})
+    plan_path.write_text(json.dumps(plan), encoding="utf-8")
+    Path(sealed.path).write_bytes(b"unreadable")
+    protocol, digest = study_protocol_file(tmp_path, root)
+    out = tmp_path / "study.json"
+    argv = ("study", "--root", str(root), "--protocol", str(protocol), "--protocol-sha256", digest, "--out", str(out),
+            "--workers", "3")
+
+    def exhausted(*_args):
+        raise MemoryError
+    worker = T._load_hour
+    for pool, failing in ((real_pool, _killed_worker), (_InlinePool, exhausted)):
+        monkeypatch.setattr(T, "ProcessPoolExecutor", pool)
+        monkeypatch.setattr(T, "_load_hour", failing)
+        assert run(capsys, *argv) == (1, {"status": "REFUSED", "code": "STUDY_RESOURCE_EXHAUSTED"})
+        assert not out.exists()
+    monkeypatch.setattr(T, "_load_hour", worker)
+    seen = []
+    monkeypatch.setattr(T, "bounded_study", lambda s, p, w: seen.append((len(s), w)) or (_ for _ in ()).throw(MemoryError))
+    assert run(capsys, *argv[:-1], "9")[1]["code"] == "STUDY_RESOURCE_EXHAUSTED"
+    assert seen == [(2, 3)]  # the date outside the protocol is not a source; at most three workers

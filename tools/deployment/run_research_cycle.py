@@ -326,7 +326,7 @@ def run_child(argv: list[str], deadline: int) -> tuple[str, dict | None]:
 def hf_argv(source_dir: str, trial_dir: Path, protocol_sha256: str) -> list[str]:
     return [sys.executable, "-B", str(TOOL_HF), "study", "--root", source_dir, "--protocol",
             str(trial_dir / "protocol.json"), "--protocol-sha256", protocol_sha256, "--out",
-            str(trial_dir / "out.json"), "--workers", "1"]
+            str(trial_dir / "out.json"), "--workers", "3"]
 
 
 def intake_argv(set_entry: dict) -> list[str]:
@@ -363,6 +363,8 @@ def run_lane(trial_id: str, trial: dict, pilot: dict, verdicts: dict, trial_dir:
         state, result = run_child(hf_argv(source["directory"], trial_dir, RC.sha(protocol)), deadline)
         if state == "TIMEOUT":
             return {"outcome": "INCONCLUSIVE", "reasons": ["TIMEOUT"], "receipt_sha256": None}
+        if result is not None and result.get("code") == "STUDY_RESOURCE_EXHAUSTED":
+            return {"outcome": "INCONCLUSIVE", "reasons": ["RESOURCE_EXHAUSTED"], "receipt_sha256": None}
         if result is not None and result.get("status") == "REFUSED":
             return {"outcome": "NOT_TESTABLE", "reasons": ["NATIVE_REFUSED", str(result.get("code"))[:64]],
                     "receipt_sha256": None}
