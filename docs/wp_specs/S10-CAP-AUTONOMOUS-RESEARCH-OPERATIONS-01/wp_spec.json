@@ -3,10 +3,10 @@
   "schema_version": "1.0.0",
   "identity": {
     "wp_id": "S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01",
-    "title": "Bounded autonomous research supervisor, HF-L2 development study lane and git-free deployed release identity",
+    "title": "Bounded autonomous research supervisor, bounded-memory HF-L2 development study lane and git-free deployed release identity",
     "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
     "package_class": "OPERATIONAL_RESEARCH_SCHEDULER",
-    "package_size_class": "L",
+    "package_size_class": "XL",
     "risk_level": 4,
     "base_branch": "main",
     "suggested_branch": "claude/s10-cap-autonomous-research-operations-01",
@@ -17,8 +17,8 @@
     },
     "objective": "Add one default-off, owner-enabled, network-free, restart-safe research cycle (oneshot service plus 3-hourly timer) that derives preregistered cards from the native research memory, runs one native deterministic HF-L2 development study or verified specialist intake per cycle over admitted local data, and records outcomes, learning and independent-qualification handoffs; and give the deployed release one verified, git-free identity for the owner-attended specialist lane. No order, paper, risk, execution, provider or capital effect.",
     "capital_at_risk_usd": 0,
-    "xl_explicit_authorization": false,
-    "xl_authorization_basis": null
+    "xl_explicit_authorization": true,
+    "xl_authorization_basis": "Karl, repository owner, 2026-12-21, in the message that delivered SIDE27 Amendment 01: \"I, Karl, explicitly authorize Amendment 01 as a 21-path XL package.\" The basis covers exactly the 20 paths of revision R2 plus tests/deployment/test_runtime_baseline.py; it is not a certificate and grants no merge, deployment, order or capital authority."
   },
   "scope": {
     "required_changed_files": [
@@ -33,6 +33,7 @@
       "src/data_layer/analytical_research/research_cycle.py",
       "src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py",
       "tests/deployment/test_research_cycle.py",
+      "tests/deployment/test_runtime_baseline.py",
       "tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py",
       "tests/tools/alpha/test_hf_l2_research.py",
       "tools/alpha/run_hf_l2_research.py",
@@ -55,6 +56,7 @@
       "src/data_layer/analytical_research/research_cycle.py",
       "src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py",
       "tests/deployment/test_research_cycle.py",
+      "tests/deployment/test_runtime_baseline.py",
       "tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py",
       "tests/tools/alpha/test_hf_l2_research.py",
       "tools/alpha/run_hf_l2_research.py",
@@ -81,10 +83,12 @@
       "src/strategy_lifecycle/",
       "src/live_pilot/"
     ],
-    "max_changed_files": 20,
+    "max_changed_files": 21,
     "exact_scope_required": true,
-    "historical_compatibility_edits": [],
-    "rollback_surface": "Revert the exact 20 paths; disable and remove the two cycle units and the pilot record on the host; telemetry, probe, target, custody grants, the native registry records already appended and every earlier record are unchanged.",
+    "historical_compatibility_edits": [
+      "tests/deployment/test_runtime_baseline.py"
+    ],
+    "rollback_surface": "Revert the exact 21 paths; disable and remove the two cycle units and the pilot record on the host; telemetry, probe, target, custody grants, the native registry records already appended and every earlier record are unchanged.",
     "mode_boundaries": [
       {
         "boundary": "workflow_governance",
@@ -185,9 +189,9 @@
       {
         "surface": "tools/alpha/run_hf_l2_research.py study",
         "before": "run executes one frozen diagnostic with fixed THRESHOLD 0.5 and HORIZON 30 s.",
-        "after": "study takes one closed s10-cap-hf-l2-study-protocol v1 parameter set over development dates only, refuses the exact rejected point and challenge dates, applies Bonferroni 0.05/m.",
+        "after": "study takes one closed s10-cap-hf-l2-study-protocol v1 parameter set over development dates only, refuses the exact rejected point and challenge dates, applies Bonferroni 0.05/m. It evaluates hour by hour in at most 3 spawned workers with exact causal carry over both full dates.",
         "change_authorized": true,
-        "compatibility_requirement": "verify and run outputs byte-identical; loader, WP169 state rules and WP170 binding unchanged.",
+        "compatibility_requirement": "verify and run outputs byte-identical; load_dataset, default diagnostic, WP169 state rules and WP170 binding unchanged; study report equals the native diagnostic on fixtures.",
         "authority": "RESEARCH_SOFTWARE_ONLY"
       },
       {
@@ -320,6 +324,32 @@
         "failure_category": "SEMANTIC_CONTRADICTION",
         "safe_output": "Closed refusal or recorded research outcome; never order, paper, qualification or execution admission.",
         "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r010",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The PR231 claim is checked at its own merge: for both files the blobs at 10320087b9c16672d42fd0eaa50ded7e349b7a3a and 7d77af8b45e5eafec0855fc30e17b167a5178636 are byte-identical and a missing Git object fails the test instead of skipping it; the current-tree assertions stay (no control-center service in bootstrap or target, SSH-only effective firewall with its negative cases), and R007 and R008 keep asserting current behaviour, never history.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The PR231 claim is checked at its own merge: for both files the blobs at 10320087b9c16672d42fd0eaa50ded7e349b7a3a and 7d77af8b45e5eafec0855fc30e17b167a5178636 are byte-identical and a missing Git object fails the test instead of skipping it; the current-tree assertions stay (no control-center service in bootstrap or target, SSH-only effective firewall with its negative cases), and R007 and R008 keep asserting current behaviour, never history.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or recorded research outcome; never order, paper, qualification or execution admission.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r011",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Study mode evaluates both full development dates in bounded memory with the stated worker count, batches, reorder bound, causal carry and scheduled-instant retention; on fixtures its report and binding equal the unchanged native load_dataset, diagnostic and native_binding for all 15 grid points; resource exhaustion yields one closed INCONCLUSIVE outcome.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Study mode evaluates both full development dates in bounded memory with the stated worker count, batches, reorder bound, causal carry and scheduled-instant retention; on fixtures its report and binding equal the unchanged native load_dataset, diagnostic and native_binding for all 15 grid points; resource exhaustion yields one closed INCONCLUSIVE outcome.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or recorded research outcome; never order, paper, qualification or execution admission.",
+        "derivation_rule_id": null
       }
     ]
   },
@@ -341,13 +371,13 @@
       {
         "from_state": "DRAFTABILITY_PASS",
         "to_state": "AUTHORIZED",
-        "condition": "Karl's SIDE27 direction and the independent certificate; no host effect from this software.",
+        "condition": "Karl's SIDE27 direction, his explicit Amendment 01 XL authorization and the independent certificate over the R3 bytes; no host effect from this software.",
         "failure_category": "DRAFTABILITY_INCOMPLETE"
       },
       {
         "from_state": "AUTHORIZED",
         "to_state": "IMPLEMENTED_LOCAL",
-        "condition": "All nine requirements and final validation on the exact candidate; host operation reported separately after merge.",
+        "condition": "All eleven requirements, the capped full study with final code and final validation on the exact candidate; host operation reported separately after merge.",
         "failure_category": "DRAFTABILITY_INCOMPLETE"
       }
     ]
@@ -504,6 +534,20 @@
         "test": "test_hf_l2_development_study",
         "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hf_l2_research.py::test_hf_l2_development_study",
         "expected_result": "`study` accepts only the closed protocol, refuses the exact rejected point, challenge and seed-hour dates, plan mismatch and unverified files, applies the Bonferroni level 0.05/m, writes out.json once, and leaves `run` output byte-identical."
+      },
+      {
+        "requirement_id": "R010",
+        "source": "pytest",
+        "test": "test_prod01_base_bootstrap_and_ssh_only_baseline_unchanged",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_runtime_baseline.py::test_prod01_base_bootstrap_and_ssh_only_baseline_unchanged",
+        "expected_result": "The PR231 claim is checked at its own merge: for both files the blobs at 10320087b9c16672d42fd0eaa50ded7e349b7a3a and 7d77af8b45e5eafec0855fc30e17b167a5178636 are byte-identical and a missing Git object fails the test instead of skipping it; the current-tree assertions stay (no control-center service in bootstrap or target, SSH-only effective firewall with its negative cases), and R007 and R008 keep asserting current behaviour, never history."
+      },
+      {
+        "requirement_id": "R011",
+        "source": "pytest",
+        "test": "test_hf_l2_bounded_study_equivalence",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hf_l2_research.py::test_hf_l2_bounded_study_equivalence",
+        "expected_result": "Study mode evaluates both full development dates in bounded memory with the stated worker count, batches, reorder bound, causal carry and scheduled-instant retention; on fixtures its report and binding equal the unchanged native load_dataset, diagnostic and native_binding for all 15 grid points; resource exhaustion yields one closed INCONCLUSIVE outcome."
       }
     ]
   },
