@@ -1,5 +1,15 @@
 # Deferred Items Log
 
+## S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01 deferred items
+
+| ID | Issue | Status | Priority | Required closure | Evidence/containment |
+|---|---|---|---|---|---|
+| S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01-D001 | Native backup refuses BACKUP_SECRET_PATH_REJECTED because the D002 custody home sits inside the state root; no native relocation command exists | DEFERRED_PENDING_OWNER_ACTION | P1 | Karl moves the custody directory to a root-only directory outside /var/lib/polymarket (one exact owner action), then native backup and restore-verify pass | A verified non-native SQLite backup of the research memory exists and stays labelled as an exception; the cycle service cannot see custody homes (InaccessiblePaths) |
+| S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01-D002 | Specialist activation is owner-attended: the typed-digest gate means no timer can run a specialist batch | RECORDED_LIMITATION | P2 | Native credential setup on the host, then one bounded set (at most 8 plans) run by Karl at a terminal; the cycle only ingests it through verify-real-batch | Pilot records without a named set record BLOCKED NO_AUTHORIZED_SET with zero calls |
+| S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01-D003 | Weather, wallet, basket and football findings have no native evaluator in the closed lane table | DEFERRED_SEPARATE_WP | P2 | A separately certified evaluator per lane with its prerequisite met (weather: readable sealed evaluation; wallet: matched on-chain sample; basket: verified fee facts; football: join coverage) | Their cards stay BLOCKED_PREREQUISITE with the prerequisite named in code |
+| S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01-D004 | HF-L2 fees stay UNKNOWN; a PROMISING_RESEARCH_ONLY study outcome is development evidence only | RECORDED_LIMITATION | P2 | Independent qualification on unseen data in a separate package; the challenge window stays sealed until then | The cycle never calls the qualification gate, never builds a QualificationCandidate, never reads 2026-11-20..22 |
+| S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01-D005 | Host cycles (completed cycle, changed selection, restart recovery) are observable only after merge and deployment | DEFERRED_POST_MERGE | P1 | Deploy the merge sha natively, owner `authorize`, enable the timer, report host cycles separately | Tests run on fixture data in the production layout; fixture receipts are CONTROLLED_FIXTURE and never host evidence |
+
 ## S10-CAP-HF-L2-VALIDATION-01 deferred items
 
 | ID | Issue | Status | Priority | Required closure | Evidence/containment |

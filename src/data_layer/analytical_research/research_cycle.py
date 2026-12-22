@@ -1,0 +1,552 @@
+"""Pure core of the bounded autonomous research cycle (S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01).
+
+No file, clock, process or network access: every function takes bytes, mappings and integers and
+returns values or raises :class:`CycleStop` with a stable code that never echoes input. The I/O
+surface is ``tools/deployment/run_research_cycle.py``.
+
+What lives here: the owner pilot record schema (s10-research-pilot-v1), the chained ledger and its
+fold, source verdicts over a caller-made listing, card derivation from the native Alpha Factory
+research memory, deterministic selection, the trial identity, receipt-to-outcome mapping, and the
+learning/handoff records. Nothing here can place, approve, qualify or promote anything.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import hashlib
+import json
+import re
+
+PILOT_SCHEMA = "s10-research-pilot-v1"
+TRIAL_SCHEMA = "s10-research-trial-v1"
+HANDOFF_SCHEMA = "s10-research-handoff-v1"
+INBOX_SCHEMA = "s10-research-learning-inbox-v1"
+LEDGER_SCHEMA = "s10-research-ledger-v1"
+
+PILOT_KEYS = frozenset({"schema_id", "pilot_id", "release_sha", "valid_from", "valid_until", "interval_seconds",
+                        "max_starts", "cycle_budget_seconds", "disk_floor_bytes", "memory_floor_bytes",
+                        "registry_path", "sources", "sealed_paths", "lanes", "specialist_sets"})
+SOURCE_KEYS = frozenset({"source_id", "directory", "source_json_sha256", "manifest_sha256"})
+SET_KEYS = frozenset({"set_id", "set_sha256", "batch_dir", "registry"})
+
+MAX_VALIDITY_SECONDS = 72 * 3600
+INTERVAL_SECONDS = 3 * 3600
+MAX_STARTS = 24
+MAX_CYCLE_SECONDS = 5400
+MIN_CYCLE_SECONDS = 60
+MAX_SOURCES = 16
+MAX_SETS = 8
+
+# Code-fixed sealed tokens: a pilot record may add tokens, never remove these.
+SEALED_FIXED = ("data-03", "data03", "data_03", "evaluation", "challenge", "2026-11-20", "2026-11-21", "2026-11-22")
+# Roots the service can never see (unit InaccessiblePaths); a record naming them is refused.
+INACCESSIBLE_ROOTS = ("/var/lib/polymarket/controlled_research", "/var/lib/polymarket/backups",
+                      "/var/lib/polymarket/restore_drills", "/var/lib/polymarket/execution_host")
+
+LANE_HF = "HF_L2_DEV_STUDY"
+LANE_INTAKE = "SPECIALIST_INTAKE"
+LANES = (LANE_HF, LANE_INTAKE)
+
+OUTCOMES = ("NOT_TESTABLE", "INCONCLUSIVE", "REJECTED", "PROMISING_RESEARCH_ONLY")
+
+# The HF-L2 family opened by the adopted EXECUTION_UNECONOMIC finding (closed grid, rejected point excluded).
+HF_SOURCE_ID = "hf_l2_16f1ba8d"
+HF_LANE_KEY = "hf"
+HF_THRESHOLDS = ("0.3", "0.5", "0.7", "0.9")
+HF_HORIZONS = (10, 30, 60, 120)
+HF_REJECTED = ("0.5", 30)
+HF_DATES = ("2026-11-18", "2026-11-19")
+HF_METRIC = "bonferroni_clustered_signed_markout_then_gross_100usdc_after_0.01_adverse"
+HF_FAMILY_SIZE = len(HF_THRESHOLDS) * len(HF_HORIZONS) - 1
+
+# Adopted DATA_INSUFFICIENT findings: blocked until a native lane and the named input exist.
+ADOPTED_PREREQUISITES = {
+    "weather": "SEALED_DATA03_NOT_READABLE_AND_DATA02_DEVELOPMENT_ONLY",
+    "wallet": "MATCHED_ONCHAIN_SAMPLE_AND_NATIVE_EVALUATOR_REQUIRED",
+    "basket": "VERIFIED_FEE_FACTS_AND_NATIVE_EVALUATOR_REQUIRED",
+    "football": "JOIN_COVERAGE_AND_NATIVE_EVALUATOR_REQUIRED",
+}
+
+_SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$")
+_HEX40 = re.compile(r"^[0-9a-f]{40}$")
+_HEX64 = re.compile(r"^[0-9a-f]{64}$")
+_UTC = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+_ABS = re.compile(r"^/[A-Za-z0-9_./-]{1,250}$")
+
+
+class CycleStop(Exception):
+    """Closed refusal: the message is the stable code only."""
+
+
+def _require(condition: bool, code: str) -> None:
+    if not condition:
+        raise CycleStop(code)
+
+
+def canonical(value: object) -> bytes:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+
+
+def sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def utc_ns(text: object) -> int:
+    _require(isinstance(text, str) and _UTC.fullmatch(text) is not None, "PILOT_RECORD_INVALID")
+    try:
+        moment = datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except ValueError:
+        raise CycleStop("PILOT_RECORD_INVALID") from None
+    return int(moment.timestamp()) * 1_000_000_000
+
+
+def ns_utc(ns: int) -> str:
+    return datetime.fromtimestamp(ns // 1_000_000_000, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _int(value: object, low: int, high: int) -> bool:
+    return type(value) is int and low <= value <= high
+
+
+def _clean_path(value: object) -> bool:
+    return isinstance(value, str) and _ABS.fullmatch(value) is not None and "/../" not in value + "/" \
+        and "/./" not in value + "/" and "//" not in value
+
+
+def sealed_hit(path_text: str, sealed: tuple[str, ...]) -> bool:
+    lowered = [part.lower() for part in path_text.replace("\\", "/").split("/") if part]
+    return any(token in part for part in lowered for token in sealed)
+
+
+def _inaccessible(path_text: str) -> bool:
+    return any(path_text == root or path_text.startswith(root + "/") for root in INACCESSIBLE_ROOTS)
+
+
+# ------------------------------------------------------------------ owner pilot record
+
+def validate_pilot(raw: bytes) -> dict:
+    """Schema only; time, trust, release and budget are checked by the caller with the returned record."""
+    try:
+        record = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        raise CycleStop("PILOT_RECORD_INVALID") from None
+    _require(type(record) is dict and set(record) == PILOT_KEYS and record["schema_id"] == PILOT_SCHEMA,
+             "PILOT_RECORD_INVALID")
+    _require(isinstance(record["pilot_id"], str) and _SAFE_ID.fullmatch(record["pilot_id"]) is not None
+             and isinstance(record["release_sha"], str) and _HEX40.fullmatch(record["release_sha"]) is not None,
+             "PILOT_RECORD_INVALID")
+    start, end = utc_ns(record["valid_from"]), utc_ns(record["valid_until"])
+    _require(0 < end - start <= MAX_VALIDITY_SECONDS * 1_000_000_000, "PILOT_RECORD_INVALID")
+    _require(record["interval_seconds"] == INTERVAL_SECONDS and type(record["interval_seconds"]) is int
+             and _int(record["max_starts"], 1, MAX_STARTS)
+             and _int(record["cycle_budget_seconds"], MIN_CYCLE_SECONDS, MAX_CYCLE_SECONDS)
+             and _int(record["disk_floor_bytes"], 0, 1 << 50) and _int(record["memory_floor_bytes"], 0, 1 << 45),
+             "PILOT_RECORD_INVALID")
+    sealed = record["sealed_paths"]
+    _require(type(sealed) is list and len(sealed) <= 64 and all(
+        isinstance(s, str) and 3 <= len(s) <= 64 and s == s.lower() and "/" not in s for s in sealed)
+        and set(SEALED_FIXED) <= set(sealed), "PILOT_RECORD_INVALID")
+    tokens = tuple(sealed)
+    _require(_clean_path(record["registry_path"]) and not sealed_hit(record["registry_path"], tokens)
+             and not _inaccessible(record["registry_path"]), "PILOT_RECORD_INVALID")
+    lanes = record["lanes"]
+    _require(type(lanes) is list and len(set(lanes)) == len(lanes) and set(lanes) <= set(LANES), "PILOT_RECORD_INVALID")
+    sources = record["sources"]
+    _require(type(sources) is list and len(sources) <= MAX_SOURCES, "PILOT_RECORD_INVALID")
+    for source in sources:
+        _require(type(source) is dict and set(source) == SOURCE_KEYS
+                 and isinstance(source["source_id"], str) and _SAFE_ID.fullmatch(source["source_id"]) is not None
+                 and _clean_path(source["directory"]) and not sealed_hit(source["directory"], tokens)
+                 and not _inaccessible(source["directory"])
+                 and all(isinstance(source[k], str) and _HEX64.fullmatch(source[k]) is not None
+                         for k in ("source_json_sha256", "manifest_sha256")), "PILOT_RECORD_INVALID")
+    _require(len({s["source_id"] for s in sources}) == len(sources)
+             and len({s["directory"] for s in sources}) == len(sources), "PILOT_RECORD_INVALID")
+    sets = record["specialist_sets"]
+    _require(type(sets) is list and len(sets) <= MAX_SETS, "PILOT_RECORD_INVALID")
+    for entry in sets:
+        _require(type(entry) is dict and set(entry) == SET_KEYS
+                 and isinstance(entry["set_id"], str) and _SAFE_ID.fullmatch(entry["set_id"]) is not None
+                 and isinstance(entry["set_sha256"], str) and _HEX64.fullmatch(entry["set_sha256"]) is not None
+                 and all(_clean_path(entry[k]) and not _inaccessible(entry[k]) and not sealed_hit(entry[k], tokens)
+                         for k in ("batch_dir", "registry")), "PILOT_RECORD_INVALID")
+    _require(len({s["set_id"] for s in sets}) == len(sets), "PILOT_RECORD_INVALID")
+    _require(not sets or LANE_INTAKE in lanes, "PILOT_RECORD_INVALID")
+    return record
+
+
+def pilot_window(record: dict, now_ns: int) -> str | None:
+    """None inside the window; otherwise the closed blocking code."""
+    if now_ns < utc_ns(record["valid_from"]):
+        return "PILOT_NOT_YET_VALID"
+    if now_ns >= utc_ns(record["valid_until"]):
+        return "PILOT_EXPIRED"
+    return None
+
+
+def deadline_ns(record: dict, now_ns: int) -> int:
+    return min(now_ns + record["cycle_budget_seconds"] * 1_000_000_000, utc_ns(record["valid_until"]))
+
+
+# ------------------------------------------------------------------ chained ledger
+
+GENESIS = "0" * 64
+ENTRY_KINDS = ("START", "END", "BLOCKED", "STOPPED", "PAUSED", "INTERRUPTED", "TRIAL", "OUTCOME")
+
+
+def ledger_line(previous_line: bytes | None, ordinal: int, entry: dict) -> bytes:
+    _require(type(entry) is dict and entry.get("kind") in ENTRY_KINDS, "LEDGER_ENTRY_INVALID")
+    prev = GENESIS if previous_line is None else sha(previous_line)
+    return canonical({"schema_id": LEDGER_SCHEMA, "ordinal": ordinal, "prev": prev, "entry": entry})
+
+
+def replay_ledger(data: bytes) -> tuple[list[dict], bytes | None]:
+    """Every line canonical, ordinals 0..n-1, each chained to the previous line's digest. Returns entries and last line."""
+    if not data:
+        return [], None
+    _require(data.endswith(b"\n"), "LEDGER_INVALID")
+    entries, previous = [], None
+    for ordinal, line in enumerate(data[:-1].split(b"\n")):
+        try:
+            item = json.loads(line.decode("ascii"))
+        except (UnicodeDecodeError, ValueError):
+            raise CycleStop("LEDGER_INVALID") from None
+        _require(type(item) is dict and set(item) == {"schema_id", "ordinal", "prev", "entry"}
+                 and item["schema_id"] == LEDGER_SCHEMA and item["ordinal"] == ordinal
+                 and type(item["ordinal"]) is int and canonical(item) == line
+                 and item["prev"] == (GENESIS if previous is None else sha(previous))
+                 and type(item["entry"]) is dict and item["entry"].get("kind") in ENTRY_KINDS, "LEDGER_INVALID")
+        entries.append(dict(item["entry"], ordinal=ordinal))
+        previous = line
+    return entries, previous
+
+
+def fold(entries: list[dict]) -> dict:
+    """Ledger state; any structural contradiction is LEDGER_INVALID."""
+    state = {"pilots": {}, "open_start": None, "trials": {}, "outcomes": {}, "families": {}, "last_attempt": {},
+             "last_family": None, "ingested_sets": set(), "proposals": [], "last_outcome": None, "starts_total": 0,
+             "trial_of_start": {}}
+    for e in entries:
+        kind = e["kind"]
+        if kind == "START":
+            _require(state["open_start"] is None, "LEDGER_INVALID")
+            pilot = state["pilots"].setdefault(e["pilot_id"], {"sha256": e["pilot_sha256"], "starts": 0})
+            _require(pilot["sha256"] == e["pilot_sha256"], "LEDGER_INVALID")
+            pilot["starts"] += 1
+            state["starts_total"] += 1
+            state["open_start"] = e["ordinal"]
+        elif kind in ("END", "INTERRUPTED"):
+            _require(state["open_start"] == e.get("start_ordinal"), "LEDGER_INVALID")
+            state["open_start"] = None
+        elif kind == "TRIAL":
+            _require(state["open_start"] is not None and e["trial_id"] not in state["trials"]
+                     and state["open_start"] not in state["trial_of_start"], "LEDGER_INVALID")
+            state["trials"][e["trial_id"]] = e
+            state["trial_of_start"][state["open_start"]] = e["trial_id"]
+        elif kind == "OUTCOME":
+            trial = state["trials"].get(e["trial_id"])
+            _require(trial is not None and e["trial_id"] not in state["outcomes"] and e["outcome"] in OUTCOMES,
+                     "LEDGER_INVALID")
+            state["outcomes"][e["trial_id"]] = e
+            card = trial["trial"]["card_id"]
+            family = trial["trial"]["family"]
+            state["families"][family] = state["families"].get(family, 0) + 1
+            state["last_attempt"][card] = e["ordinal"]
+            state["last_family"] = family
+            state["last_outcome"] = {"trial_id": e["trial_id"], "outcome": e["outcome"], "reasons": e["reasons"]}
+            if trial["trial"]["lane"] == LANE_INTAKE:
+                state["ingested_sets"].add(trial["trial"]["parameters"]["set_id"])
+                state["proposals"].extend(e.get("proposals", []))
+    return state
+
+
+# ------------------------------------------------------------------ sources
+
+def parse_manifest(raw: bytes) -> dict[str, str]:
+    files: dict[str, str] = {}
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        raise CycleStop("SOURCE_MANIFEST_INVALID") from None
+    _require(text.endswith("\n"), "SOURCE_MANIFEST_INVALID")
+    for line in text[:-1].split("\n"):
+        digest, sep, name = line.partition("  ")
+        _require(sep == "  " and _HEX64.fullmatch(digest) is not None and name and not name.startswith("/")
+                 and ".." not in name.split("/") and name not in files, "SOURCE_MANIFEST_INVALID")
+        files[name] = digest
+    _require(bool(files), "SOURCE_MANIFEST_INVALID")
+    return files
+
+
+def payload_base(top_dirs: dict[str, list[str]], manifest: dict[str, str], present: set[str]) -> str:
+    """The one payload root: the only top directory other than receipts, or its single child, under which the
+    manifest names resolve. Everything else is refused."""
+    tops = sorted(d for d in top_dirs if d != "receipts")
+    _require(len(tops) == 1, "SOURCE_LAYOUT_INVALID")
+    candidates = [tops[0]] + [f"{tops[0]}/{c}" for c in top_dirs[tops[0]]] if len(top_dirs[tops[0]]) == 1 else [tops[0]]
+    for base in candidates:
+        if all(f"{base}/{name}" in present for name in manifest):
+            return base
+    raise CycleStop("SOURCE_FILE_MISSING")
+
+
+def source_verdict(entry: dict, listing: list[tuple[str, str, int, str]], sealed: tuple[str, ...]) -> dict:
+    """``listing``: (relative path, kind 'file'|'symlink'|'other', size, sha256 or '') for every item under the
+    source directory, made by the caller with lstat (never following links). Returns the verdict record."""
+    out = {"source_id": entry["source_id"], "status": "BLOCKED"}
+    try:
+        by_path = {}
+        for rel, kind, size, digest in listing:
+            _require(kind == "file", "SOURCE_SYMLINK_OR_SPECIAL" if kind != "dir" else "SOURCE_LAYOUT_INVALID")
+            _require(not sealed_hit(rel, sealed), "SOURCE_SEALED_PATH")
+            by_path[rel] = (size, digest)
+        _require("SOURCE.json" in by_path and "MANIFEST.sha256" in by_path, "SOURCE_FILE_MISSING")
+        _require(by_path["SOURCE.json"][1] == entry["source_json_sha256"], "SOURCE_ALTERED")
+        _require(by_path["MANIFEST.sha256"][1] == entry["manifest_sha256"], "SOURCE_ALTERED")
+        return out
+    except CycleStop as stop:
+        out["code"] = str(stop)
+        return out
+
+
+def finish_source_verdict(entry: dict, listing: list[tuple[str, str, int, str]], manifest_raw: bytes,
+                          source_json_raw: bytes, sealed: tuple[str, ...]) -> dict:
+    """Full verdict: pinned digests, the SOURCE.json identity, the manifest against the payload, nothing extra."""
+    first = source_verdict(entry, [item for item in listing if item[1] != "dir"], sealed)
+    if "code" in first:
+        return first
+    out = {"source_id": entry["source_id"], "status": "BLOCKED"}
+    try:
+        _require(sha(manifest_raw) == entry["manifest_sha256"] and sha(source_json_raw) == entry["source_json_sha256"],
+                 "SOURCE_ALTERED")
+        try:
+            descriptor = json.loads(source_json_raw.decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            raise CycleStop("SOURCE_DESCRIPTOR_INVALID") from None
+        _require(type(descriptor) is dict and descriptor.get("source_id") == entry["source_id"]
+                 and descriptor.get("status") == "ADMITTED_FOR_RESEARCH" and descriptor.get("canonical_pit") is False,
+                 "SOURCE_DESCRIPTOR_INVALID")
+        manifest = parse_manifest(manifest_raw)
+        files = {rel: (size, digest) for rel, kind, size, digest in listing if kind == "file"}
+        top_dirs: dict[str, list[str]] = {}
+        for rel, kind, _size, _digest in listing:
+            parts = rel.split("/")
+            if kind == "dir" and len(parts) == 1:
+                top_dirs.setdefault(parts[0], [])
+            elif kind == "dir" and len(parts) == 2:
+                top_dirs.setdefault(parts[0], []).append(parts[1])
+        base = payload_base(top_dirs, manifest, set(files))
+        for name, digest in manifest.items():
+            _require(files[f"{base}/{name}"][1] == digest, "SOURCE_ALTERED")
+        allowed = {"SOURCE.json", "MANIFEST.sha256"} | {f"{base}/{n}" for n in manifest}
+        for rel in files:
+            _require(rel in allowed or (rel.startswith("receipts/") and rel.count("/") == 1), "SOURCE_EXTRA_FILE")
+        receipts = sorted((rel, files[rel][1]) for rel in files if rel.startswith("receipts/"))
+        return {"source_id": entry["source_id"], "status": "ADMITTED_FOR_RESEARCH", "payload_base": base,
+                "files": len(manifest), "bytes": sum(files[f"{base}/{n}"][0] for n in manifest),
+                "receipts": [{"path": rel, "sha256": d} for rel, d in receipts],
+                "verdict_sha256": sha(canonical([entry, base, sorted(manifest.items()), receipts]))}
+    except CycleStop as stop:
+        out["code"] = str(stop)
+        return out
+
+
+# ------------------------------------------------------------------ cards
+
+def card_id(body: dict) -> str:
+    return sha(canonical(body))
+
+
+def _card(origin: str, family: str, lane: str | None, hypothesis: str, mechanism: str, sources: list[str],
+          parameters: dict, metric: str, status: str, origin_ref: str, prerequisite: str | None, order: int) -> dict:
+    body = {"hypothesis": hypothesis, "mechanism": mechanism, "family": family, "required_sources": sorted(sources),
+            "lane": lane, "parameters": parameters, "metric": metric, "holdout": "NONE_DEVELOPMENT_ONLY"}
+    return {"card_id": card_id(body), **body, "origin": origin, "origin_ref": origin_ref, "status": status,
+            "prerequisite": prerequisite, "order": order}
+
+
+def derive_cards(episodes: list[dict], families: dict[str, dict], pilot: dict, ingested_sets: set,
+                 proposals: list[dict]) -> list[dict]:
+    """Cards from the natively verified registry (episodes as record mappings), owner-named specialist sets and
+    verified proposals. Deterministic; never an operator ranking. Duplicate hypotheses refuse."""
+    cards: list[dict] = []
+    for ep in sorted(episodes, key=lambda e: e["research_episode_id"]):
+        scope = ep.get("exact_scope") or {}
+        lane_key = scope.get("lane")
+        if ep.get("producer_type") != "HUMAN_RESEARCH" or lane_key not in (*ADOPTED_PREREQUISITES, HF_LANE_KEY):
+            continue
+        family = ep["hypothesis_family_id"]
+        mechanism = (families.get(family) or {}).get("mechanism_key", "")
+        if lane_key in ADOPTED_PREREQUISITES:
+            cards.append(_card("ADOPTED_FINDING", family, None, scope.get("exact_hypothesis", ""), mechanism, [],
+                               {}, "UNSPECIFIED", "BLOCKED_PREREQUISITE", ep["research_episode_id"],
+                               ADOPTED_PREREQUISITES[lane_key], 0))
+            continue
+        _require(ep.get("result_state") == "EXECUTION_UNECONOMIC", "ADOPTED_FINDING_UNEXPECTED")
+        rejected = _card("ADOPTED_FINDING", family, LANE_HF, "top-of-book imbalance predicts midpoint markout",
+                         mechanism, [HF_SOURCE_ID], {"threshold": HF_REJECTED[0], "horizon_seconds": HF_REJECTED[1],
+                                                     "dates": list(HF_DATES), "mode": "taker_markout"},
+                         HF_METRIC, "REJECTED", ep["research_episode_id"], None, 0)
+        cards.append(rejected)
+        order = 0
+        for threshold in HF_THRESHOLDS:
+            for horizon in HF_HORIZONS:
+                if (threshold, horizon) == HF_REJECTED:
+                    continue
+                order += 1
+                cards.append(_card("NATIVE_DISCOVERY", family, LANE_HF, "top-of-book imbalance predicts midpoint markout",
+                                   mechanism, [HF_SOURCE_ID], {"threshold": threshold, "horizon_seconds": horizon,
+                                                               "dates": list(HF_DATES), "mode": "taker_markout"},
+                                   HF_METRIC, "OPEN", ep["research_episode_id"], None, order))
+    for entry in sorted(pilot["specialist_sets"], key=lambda s: s["set_id"]):
+        cards.append(_card("OWNER_SET", "specialist_intake", LANE_INTAKE, "verify one owner-run specialist set",
+                           "native_verify_real_batch", [], {"set_id": entry["set_id"], "set_sha256": entry["set_sha256"]},
+                           "native_verify_status", "INGESTED" if entry["set_id"] in ingested_sets else "OPEN",
+                           entry["set_id"], None, 0))
+    for proposal in proposals:
+        cards.append(proposal_card(proposal))
+    seen: dict[str, str] = {}
+    for card in cards:
+        key = sha(canonical([card["hypothesis"], card["mechanism"], card["lane"], card["parameters"]]))
+        _require(seen.setdefault(key, card["card_id"]) == card["card_id"], "DUPLICATE_HYPOTHESIS")
+    _require(len({c["card_id"] for c in cards}) == len(cards), "DUPLICATE_HYPOTHESIS")
+    return cards
+
+
+def proposal_card(proposal: dict) -> dict:
+    """A verified specialist receipt becomes a card only inside the closed grid; otherwise NO_NATIVE_LANE."""
+    structured = proposal.get("structured")
+    ref = proposal["receipt_id"]
+    if type(structured) is dict and structured.get("lane") == LANE_HF and structured.get("threshold") in HF_THRESHOLDS \
+            and structured.get("horizon_seconds") in HF_HORIZONS and type(structured.get("horizon_seconds")) is int \
+            and (structured["threshold"], structured["horizon_seconds"]) != HF_REJECTED:
+        return _card("AGENT_PROPOSAL", "agent:" + ref, LANE_HF, "top-of-book imbalance predicts midpoint markout",
+                     "top-of-book-imbalance-markout", [HF_SOURCE_ID],
+                     {"threshold": structured["threshold"], "horizon_seconds": structured["horizon_seconds"],
+                      "dates": list(HF_DATES), "mode": "taker_markout", "proposal": ref}, HF_METRIC, "OPEN", ref, None, 0)
+    return _card("AGENT_PROPOSAL", "agent:" + ref, None, "specialist proposal", "unmapped", [], {"proposal": ref},
+                 "UNSPECIFIED", "BLOCKED_PREREQUISITE", ref, "NO_NATIVE_LANE", 0)
+
+
+def select_card(cards: list[dict], state: dict, admitted: set[str], lanes: list[str]) -> dict | None:
+    tried = {t["trial"]["card_id"] for t in state["trials"].values()}
+    eligible = [c for c in cards if c["status"] == "OPEN" and c["card_id"] not in tried and c["lane"] in lanes
+                and set(c["required_sources"]) <= admitted]
+    if not eligible:
+        return None
+    families = {c["family"] for c in eligible}
+    if len(families) > 1 and state["last_family"] in families:
+        eligible = [c for c in eligible if c["family"] != state["last_family"]]
+    return min(eligible, key=lambda c: (state["families"].get(c["family"], 0),
+                                        state["last_attempt"].get(c["card_id"], -1), c["order"], c["card_id"]))
+
+
+# ------------------------------------------------------------------ trials and outcomes
+
+def trial_record(card: dict, ordinal: int, source_verdicts: dict, pilot: dict, created_at: str) -> dict:
+    trial = {"schema_id": TRIAL_SCHEMA, "card_id": card["card_id"], "family": card["family"], "lane": card["lane"],
+             "trial_ordinal": ordinal, "parameters": card["parameters"], "metric": card["metric"],
+             "family_size": HF_FAMILY_SIZE if card["lane"] == LANE_HF else 1,
+             "sources": {sid: source_verdicts[sid]["verdict_sha256"] for sid in card["required_sources"]},
+             "holdout": card["holdout"], "pilot_id": pilot["pilot_id"], "budget_seconds": pilot["cycle_budget_seconds"],
+             "created_at": created_at}
+    return {"trial_id": sha(canonical(trial)), "trial": trial}
+
+
+def study_protocol(trial_id: str, trial: dict, plan_sha256: str) -> bytes:
+    p = trial["parameters"]
+    return canonical({"schema_id": "s10-cap-hf-l2-study-protocol", "version": 1, "card_id": trial["card_id"],
+                      "trial_id": trial_id, "plan_sha256": plan_sha256, "dates": list(p["dates"]),
+                      "threshold": p["threshold"], "horizon_seconds": p["horizon_seconds"], "grid_seconds": 30,
+                      "fresh_seconds": 5, "family_size": trial["family_size"]})
+
+
+def study_outcome(report: object, trial_id: str) -> tuple[str, list[str]]:
+    """Map one write-once study report to exactly one outcome. Fees stay UNKNOWN; nothing is filled in."""
+    _require(type(report) is dict and report.get("command") == "study" and type(report.get("study")) is dict
+             and report["study"].get("trial_id") == trial_id, "RECEIPT_INVALID")
+    verdict = report.get("verdict")
+    if verdict == "INADEQUATE_DATA":
+        return "NOT_TESTABLE", ["INADEQUATE_DATA"]
+    test = report.get("test") or {}
+    if verdict == "NO_SIGNAL":
+        scored = test.get("signals_scored")
+        if type(scored) is not int or scored < report["study"].get("min_signals", 100):
+            return "INCONCLUSIVE", ["TOO_FEW_SIGNALS"]
+        return "REJECTED", ["NO_SIGNAL_AT_FAMILY_LEVEL"]
+    _require(verdict == "SIGNAL_DEVELOPMENT_ONLY", "RECEIPT_INVALID")
+    try:
+        net = report["economics"]["100"]["adverse"]["0.01"]
+    except (KeyError, TypeError):
+        net = None
+    if net is None:
+        return "INCONCLUSIVE", ["ECONOMICS_UNAVAILABLE", "FEES_UNKNOWN"]
+    if isinstance(net, (int, float)) and not isinstance(net, bool) and net > 0:
+        return "PROMISING_RESEARCH_ONLY", ["SIGNAL_AT_FAMILY_LEVEL", "GROSS_POSITIVE_AFTER_ADVERSE", "FEES_UNKNOWN"]
+    return "REJECTED", ["EXECUTION_UNECONOMIC", "FEES_UNKNOWN"]
+
+
+def intake_outcome(verified: object, batch: object, set_entry: dict) -> tuple[str, list[str], list[dict]]:
+    """A verified owner-run set adds its completed plans as proposals; the intake itself is never a backtest."""
+    _require(type(verified) is dict and verified.get("status") == "VERIFIED" and verified.get("set_id") == set_entry["set_id"]
+             and type(batch) is dict and batch.get("set_sha256") == set_entry["set_sha256"]
+             and type(batch.get("results")) is list, "RECEIPT_INVALID")
+    proposals = [{"receipt_id": r["receipt_id"], "plan_sha256": r["plan_sha256"], "mode": batch.get("mode"),
+                  "structured": None}
+                 for r in batch["results"] if type(r) is dict and r.get("status") == "RUN_COMPLETE"
+                 and isinstance(r.get("receipt_id"), str) and isinstance(r.get("plan_sha256"), str)]
+    return "NOT_TESTABLE", ["ADVISORY_RECEIPTS_ARE_NOT_BACKTESTS"], proposals
+
+
+RESULT_STATE = {"NOT_TESTABLE": "DATA_INSUFFICIENT", "INCONCLUSIVE": "DATA_INSUFFICIENT",
+                "PROMISING_RESEARCH_ONLY": "RESEARCH_SUPPORTIVE"}
+
+
+def episode_input(trial_id: str, trial: dict, outcome: str, reasons: list[str], receipt_sha256: str | None,
+                  candidate_id: str, predecessor_episode_id: str, as_of: str) -> dict:
+    """Mapping for the native ``build_research_episode`` (learning record of one trial outcome)."""
+    state = RESULT_STATE.get(outcome) or ("EXECUTION_UNECONOMIC" if "EXECUTION_UNECONOMIC" in reasons
+                                          else "HYPOTHESIS_FALSIFIED")
+    p = trial["parameters"]
+    finding = [f"Preregistered study outcome {outcome}: " + ", ".join(reasons)]
+    question = (f"Does top-of-book imbalance at threshold {p['threshold']} predict the {p['horizon_seconds']} s "
+                f"midpoint markout on HF-L2 development dates at the family level?")
+    return {"episode_version": "1", "candidate_id": candidate_id, "hypothesis_family_id": trial["family"],
+            "predecessor_episode_id": predecessor_episode_id, "reopened_episode_id": None, "result_state": state,
+            "confidence_label": "low", "evidence_lanes": ["MICROSTRUCTURE"],
+            "exact_scope": {"lane": "research_cycle", "card_id": trial["card_id"], "trial_id": trial_id},
+            "evidence_regime": {"kind": "retrospective", "evidence_level": "deterministic_development_study",
+                                "decision": outcome},
+            "research_question": question, "thesis": "Autonomous cycle trial over admitted development data.",
+            "tested_assumptions": [question],
+            "evidence_for": finding if outcome == "PROMISING_RESEARCH_ONLY" else [],
+            "evidence_against": finding if outcome == "REJECTED" else [],
+            "uncertainties": ["Development data only; challenge window sealed", "Fees unknown"],
+            "known_missing_data": ["Historical fee facts"], "falsification_checks_performed":
+                [f"Bonferroni level 0.05/{trial['family_size']}", "Preregistered closed parameter point"],
+            "limitations": ["Not a qualification, fill or profit claim"] + list(reasons),
+            "what_would_change_the_conclusion": ["Independent validation on unseen data"],
+            "suggested_next_research_steps": ["Independent qualification only for PROMISING_RESEARCH_ONLY"],
+            "source_reference_ids": [], "deterministic_evidence_refs": [f"research-cycle-trial:sha256:{trial_id}"],
+            "material_change_basis": [], "producer_type": "DETERMINISTIC_ANALYSIS",
+            "producer_version": "s10-research-cycle-1",
+            "producer_receipt_ref": None if receipt_sha256 is None else f"hf-l2-study:sha256:{receipt_sha256}",
+            "research_as_of": as_of, "creation_provenance": "S10 autonomous research cycle",
+            "human_review_required": True}
+
+
+def inbox_record(trial_id: str, trial: dict, outcome: str, reasons: list[str], receipt_sha256: str | None) -> dict:
+    return {"schema_id": INBOX_SCHEMA, "trial_id": trial_id, "card_id": trial["card_id"], "family": trial["family"],
+            "outcome": outcome, "reasons": list(reasons), "receipt_sha256": receipt_sha256, "status": "PENDING_REVIEW"}
+
+
+def handoff_record(trial_id: str, trial: dict, receipt_sha256: str, reasons: list[str]) -> dict:
+    return {"schema_id": HANDOFF_SCHEMA, "status": "PENDING_INDEPENDENT_QUALIFICATION", "trial_id": trial_id,
+            "card_id": trial["card_id"], "family": trial["family"], "family_size": trial["family_size"],
+            "receipt_sha256": receipt_sha256, "limitations": ["development data only", "fees unknown",
+                                                              "not a qualification candidate"] + list(reasons),
+            "approved": False}
+
+
+def next_tick_utc(now_ns: int) -> str:
+    seconds = now_ns // 1_000_000_000
+    return ns_utc((seconds // INTERVAL_SECONDS + 1) * INTERVAL_SECONDS * 1_000_000_000)

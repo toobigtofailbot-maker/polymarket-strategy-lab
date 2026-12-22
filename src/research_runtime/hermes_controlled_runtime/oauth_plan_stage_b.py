@@ -2294,8 +2294,7 @@ class OAuthPlanTransport:
             raise ValueError("PROFILE_MISMATCH")
         spec = dict(phase=phase, mode=self.mode, mock=self._mock, credential_dir=str(self._credentials),
                     operator_record_path=self._operator_record_path,
-                    source_commit=subprocess.check_output(["git","rev-parse","HEAD"],cwd=_REPO_ROOT,
-                                                         stderr=subprocess.DEVNULL,text=True).strip(),
+                    source_commit=_release_identity(),
                     hermes_commit=head,
                     windows_profile_sha256=next(e["profile_id"].rsplit(":",1)[1] for e in stage_b._profile_entries()
                                                if e["preimage"]["platform"] == "win32"),
@@ -2783,13 +2782,25 @@ class SpecialistRefused(Exception):
     """Only a closed code crosses this boundary."""
 
 
-def _specialist_release(pin_root: Path) -> dict:
+def _release_identity() -> str:
+    """The release this code runs from: git HEAD on a checkout, else the natively verified deployed release
+    (S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01 R008). A deployed release without a verified identity raises."""
     import subprocess
+    from tools.deployment import runtime_baseline as RB
+    return RB.release_identity(_REPO_ROOT, lambda: subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=_REPO_ROOT, stderr=subprocess.DEVNULL, text=True).strip())
+
+
+def _specialist_release(pin_root: Path) -> dict:
     import sys
+    from tools.deployment import runtime_baseline as RB
     if sys.platform != "linux":
         raise SpecialistRefused("PLATFORM_UNSUPPORTED")
-    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=_REPO_ROOT, stderr=subprocess.DEVNULL, text=True)
-    return dict(source_commit=commit.strip(), profile=stage_b.verify_runtime_profile(pin_root))
+    try:
+        commit = _release_identity()
+    except RB.BaselineError:
+        raise SpecialistRefused("RELEASE_IDENTITY_UNAVAILABLE") from None
+    return dict(source_commit=commit, profile=stage_b.verify_runtime_profile(pin_root))
 
 
 def specialist_plan_facts(selection_path: object, pin_root: object) -> dict:

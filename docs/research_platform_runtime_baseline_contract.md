@@ -153,6 +153,36 @@ usable numeric CPU, memory, disk, and I/O telemetry. Capacity output is closed t
 `BASELINE_INCONCLUSIVE`. It applies only to this research baseline and cannot
 prove future execution/live capacity.
 
+## Autonomous Research Cycle
+
+S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01 adds one default-off research scheduler. `polymarket-research-cycle.service` is a
+hardened oneshot (`User=polymarket`, research slice, `PrivateNetwork=yes`,
+`ProtectSystem=strict`, `MemoryMax=4G`, 95 min runtime cap) whose only writable
+paths are `/var/lib/polymarket/research_ops` and the native research memory;
+sources and `/etc/polymarket/research-pilot` are read-only; custody homes,
+backups, restore drills and execution host state are inaccessible.
+`polymarket-research-cycle.timer` fires at 00/3:00 UTC, is not persistent and is
+not wanted by the research target. Bootstrap installs and verifies both units and
+never enables, starts or stops the timer; host manifest and strict currentness
+bind both units to the verified release (`RESEARCH_CYCLE_UNIT_MISMATCH`).
+
+A tick does research only under a trusted owner pilot record (uid 0, not group or
+world writable, installed by `run_research_cycle.py authorize` with uid 0, an
+interactive terminal and the typed record digest) for the active release, inside
+its window (at most 72 h) and start budget (at most 24). One flock; overlap is
+counted outside the chained ledger; START is fsynced before work; a dangling start
+or claimed trial is closed exactly once and never re-run. Lanes are fixed argv:
+the HF-L2 `study` operator (closed grid, Bonferroni family level, challenge dates
+refused) and the read-only `verify-real-batch` intake of an owner-run specialist
+set. Outcomes append native research episodes; a promising outcome is only a
+pending independent-qualification handoff. Kill switch: `systemctl disable --now
+polymarket-research-cycle.timer` plus `run_research_cycle.py stop`.
+
+Deployed releases have no git: `release_identity` returns the git result on a
+checkout, else the manifest `repo_sha` only for a root equal to
+`RELEASES_ROOT/<sha>` that `verify_release` accepts, else
+`RELEASE_IDENTITY_UNAVAILABLE`.
+
 ## Activation And Successor Boundary
 
 Post-merge activation must separately prove exact merged-main deployment,

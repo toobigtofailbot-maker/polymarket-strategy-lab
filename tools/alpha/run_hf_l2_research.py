@@ -4,6 +4,10 @@
   run      --root ROOT --out FILE [--workers N] [--registry FILE]
                                            native load + the frozen development diagnostic of
                                            receipts/DEVELOPMENT_PROTOCOL.json + one native binding
+  study    --root ROOT --protocol FILE --protocol-sha256 HEX --out FILE [--workers N]
+                                           S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01: the same diagnostic
+                                           under one closed, preregistered parameter point over
+                                           development dates only, Bonferroni-adjusted; out is write-once
 
 ROOT is an owner-private data root: ``receipts/ACQUISITION_PLAN.json``,
 ``receipts/DEVELOPMENT_PROTOCOL.json`` and ``raw/<revision>/<object name>``. The tool never
@@ -18,6 +22,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from bisect import bisect_right
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
@@ -45,6 +50,18 @@ KEEP_NOTIONAL = Decimal(1000)
 ADVERSE = (Decimal("0.01"), Decimal("0.03"))
 MIN_SIGNALS = 100
 MIN_DECISIONS = 1000
+DEFAULT_PARAMS = {"threshold": THRESHOLD, "horizon_ns": HORIZON_NS, "grid_ns": GRID_NS, "fresh_ns": FRESH_NS}
+
+
+# S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01 study protocol: a closed grid over development dates only.
+STUDY_SCHEMA = "s10-cap-hf-l2-study-protocol"
+STUDY_KEYS = {"schema_id", "version", "card_id", "trial_id", "plan_sha256", "dates", "threshold", "horizon_seconds",
+              "grid_seconds", "fresh_seconds", "family_size"}
+STUDY_DATES = ("2026-11-18", "2026-11-19")
+STUDY_THRESHOLDS = ("0.3", "0.5", "0.7", "0.9")
+STUDY_HORIZONS = (10, 30, 60, 120)
+REJECTED_POINT = ("0.5", 30)  # S10-CAP-HF-L2-RESEARCH-01, closed EXECUTION_UNECONOMIC
+FAMILY_ALPHA = 0.05
 
 
 class Refused(Exception):
@@ -124,7 +141,7 @@ def load_dataset(sources: list[H.HfL2SourceFile], workers: int) -> H.HfL2Dataset
 # ── Frozen development diagnostic ───────────────────────────────────────────
 
 
-def _state(timeline, t):
+def _state(timeline, t, fresh_ns=FRESH_NS):
     times, events = timeline
     i = bisect_right(times, t)
     if i == 0:
@@ -132,7 +149,7 @@ def _state(timeline, t):
     e = events[i - 1]
     if not e.valid:
         return None, "INVALID"
-    if t - e.availability_time_ns > FRESH_NS or t - e.event_time_ns > FRESH_NS:
+    if t - e.availability_time_ns > fresh_ns or t - e.event_time_ns > fresh_ns:
         return None, "STALE"
     return e, None
 
@@ -183,7 +200,11 @@ def _mean_se(rows):
                                                               round(mean + 1.96 * clustered, 8)]}
 
 
-def diagnostic(dataset: H.HfL2Dataset) -> tuple[dict, dict]:
+def diagnostic(dataset: H.HfL2Dataset, params: dict | None = None) -> tuple[dict, dict]:
+    """The frozen development diagnostic. ``params`` (S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01 study) replaces the
+    threshold, horizon, grid and freshness; the default is exactly the frozen constants."""
+    p = DEFAULT_PARAMS if params is None else params
+    threshold, horizon_ns, grid_ns, fresh_ns = p["threshold"], p["horizon_ns"], p["grid_ns"], p["fresh_ns"]
     by_token: dict[str, list] = {}
     for e in dataset.books:
         by_token.setdefault(e.asset_id, []).append(e)
@@ -199,15 +220,15 @@ def diagnostic(dataset: H.HfL2Dataset) -> tuple[dict, dict]:
     for market, (inst, other) in dataset.market_tokens:
         all_times = timelines[inst][0] + timelines[other][0]
         first, last = min(all_times), max(all_times)
-        t = -(-first // GRID_NS) * GRID_NS
+        t = -(-first // grid_ns) * grid_ns
         while t <= last:
             scheduled += 1
-            a, ra = _state(timelines[inst], t)
-            b, rb = _state(timelines[other], t)
+            a, ra = _state(timelines[inst], t, fresh_ns)
+            b, rb = _state(timelines[other], t, fresh_ns)
             if a is None or b is None:
                 key = "PAIR_" + (ra or rb)
                 reasons[key] = reasons.get(key, 0) + 1
-                t += GRID_NS
+                t += grid_ns
                 continue
             valid_pairs += 1
             spreads.append(a.best_ask - a.best_bid)
@@ -215,12 +236,12 @@ def diagnostic(dataset: H.HfL2Dataset) -> tuple[dict, dict]:
             ask_sum.append(a.best_ask + b.best_ask - 1)
             mirror += a.best_ask == 1 - b.best_bid and a.best_bid == 1 - b.best_ask
             hour = t // 3_600_000_000_000
-            later, _r = _state(timelines[inst], t + HORIZON_NS)
+            later, _r = _state(timelines[inst], t + horizon_ns, fresh_ns)
             d_mid = None if later is None else _mid(later) - _mid(a)
             if d_mid is not None:
                 drift.append((hour, d_mid))
             imbalance = (a.bid_size - a.ask_size) / (a.bid_size + a.ask_size)
-            side = 1 if imbalance >= THRESHOLD else -1 if imbalance <= -THRESHOLD else 0
+            side = 1 if imbalance >= threshold else -1 if imbalance <= -threshold else 0
             if side:
                 if d_mid is None:
                     censored += 1
@@ -238,7 +259,7 @@ def diagnostic(dataset: H.HfL2Dataset) -> tuple[dict, dict]:
                             costs[str(n)]["short"] += 1
                         else:
                             costs[str(n)]["pnl"].append((hour, side * (exit_px - entry)))
-            t += GRID_NS
+            t += grid_ns
     signal = _mean_se(signal_rows)
     economics = {}
     for n, c in costs.items():
@@ -272,7 +293,10 @@ def diagnostic(dataset: H.HfL2Dataset) -> tuple[dict, dict]:
     return report, per_instrument
 
 
-def native_binding(dataset: H.HfL2Dataset, per_instrument: dict, registry: Path | None) -> dict:
+def native_binding(dataset: H.HfL2Dataset, per_instrument: dict, registry: Path | None,
+                   params: dict | None = None) -> dict:
+    p = DEFAULT_PARAMS if params is None else params
+    horizon_s, fresh_s = p["horizon_ns"] // 1_000_000_000, p["fresh_ns"] // 1_000_000_000
     if not per_instrument:
         return {"status": "NOT_BOUND", "reason": "NO_SCORED_SIGNAL"}
     instrument = sorted(per_instrument, key=lambda k: (-len(per_instrument[k]), int(k)))[0]
@@ -302,24 +326,24 @@ def native_binding(dataset: H.HfL2Dataset, per_instrument: dict, registry: Path 
                         "related_group_id": None, "leakage_group_id": f"hour:{t // 3_600_000_000_000}",
                         "decision_time": decision,
                         "feature_availability_time": H.ns_to_utc_micros_ceiling(member.availability_time_ns),
-                        "target_time": H.ns_to_utc_micros_ceiling(t + HORIZON_NS),
-                        "label_availability_time": H.ns_to_utc_micros_ceiling(t + HORIZON_NS)})
+                        "target_time": H.ns_to_utc_micros_ceiling(t + p["horizon_ns"]),
+                        "label_availability_time": H.ns_to_utc_micros_ceiling(t + p["horizon_ns"])})
     feature = ar.build_feature_definition({
         "feature_name": "top_of_book_imbalance", "feature_version": "1.0.0",
         "description": "(bid1 size - ask1 size)/(bid1 size + ask1 size) of one fresh snapshot.",
         "source_dependencies": ["market_observation.best_ask", "market_observation.best_bid",
                                 "market_observation.liquidity"],
-        "parameters": {"threshold": "0.5", "fresh_seconds": 5}, "lookback_rule": "POINT_IN_TIME",
+        "parameters": {"threshold": str(p["threshold"]), "fresh_seconds": fresh_s}, "lookback_rule": "POINT_IN_TIME",
         "availability_rule": "SOURCE_AVAILABILITY_TIME", "missing_data_policy": "REJECT_SAMPLE",
         "transformation_version": "s10-cap-hf-l2:1",
         "no_future_information_rule": "FEATURE_AVAILABLE_AT_OR_BEFORE_DECISION_TIME"})
     label = ar.build_label_definition({
-        "label_name": "midpoint_markout_30s", "label_version": "1.0.0",
-        "prediction_target": "signed midpoint change 30 s after decision (not settlement, not a fill)",
-        "horizon_rule": "FIXED_30_SECONDS", "target_time_rule": "DECISION_TIME_PLUS_30_SECONDS",
-        "outcome_source_rule": "HF_L2_SNAPSHOT_MIDPOINT_FRESH_5_SECONDS",
+        "label_name": f"midpoint_markout_{horizon_s}s", "label_version": "1.0.0",
+        "prediction_target": f"signed midpoint change {horizon_s} s after decision (not settlement, not a fill)",
+        "horizon_rule": f"FIXED_{horizon_s}_SECONDS", "target_time_rule": f"DECISION_TIME_PLUS_{horizon_s}_SECONDS",
+        "outcome_source_rule": f"HF_L2_SNAPSHOT_MIDPOINT_FRESH_{fresh_s}_SECONDS",
         "availability_time_rule": "TARGET_TIME", "censoring_rule": "MISSING_OR_STALE_IS_CENSORED",
-        "parameters": {"horizon_seconds": 30}, "code_version": "s10-cap-hf-l2:1"})
+        "parameters": {"horizon_seconds": horizon_s}, "code_version": "s10-cap-hf-l2:1"})
     if not feature.is_valid or not label.is_valid:
         return {"status": "REFUSED", "stage": "definitions"}
     manifest = EB.build_hf_l2_research_dataset_manifest(
@@ -356,6 +380,87 @@ def cmd_run(root: Path, workers: int, registry: Path | None) -> dict:
     return report
 
 
+def _hex64(value: object) -> bool:
+    return isinstance(value, str) and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
+
+
+def study_protocol(raw: bytes, expected_sha256: str) -> dict:
+    """The closed study protocol; every refusal is a stable code without input values."""
+    if not _hex64(expected_sha256) or hashlib.sha256(raw).hexdigest() != expected_sha256:
+        raise Refused("PROTOCOL_DIGEST_MISMATCH")
+    try:
+        protocol = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        raise Refused("PROTOCOL_INVALID") from None
+    if type(protocol) is not dict or set(protocol) != STUDY_KEYS or protocol["schema_id"] != STUDY_SCHEMA \
+            or type(protocol["version"]) is not int or protocol["version"] != 1:
+        raise Refused("PROTOCOL_INVALID")
+    if not all(_hex64(protocol[k]) for k in ("card_id", "trial_id", "plan_sha256")):
+        raise Refused("PROTOCOL_INVALID")
+    dates = protocol["dates"]
+    if type(dates) is not list or not dates or len(set(dates)) != len(dates) \
+            or not all(isinstance(d, str) for d in dates):
+        raise Refused("PROTOCOL_INVALID")
+    if not set(dates) <= set(STUDY_DATES):
+        raise Refused("CHALLENGE_LOCKED")  # any other date is challenge, seed hour or unseen: never read here
+    if protocol["threshold"] not in STUDY_THRESHOLDS or type(protocol["horizon_seconds"]) is not int \
+            or protocol["horizon_seconds"] not in STUDY_HORIZONS or type(protocol["grid_seconds"]) is not int \
+            or protocol["grid_seconds"] != 30 or type(protocol["fresh_seconds"]) is not int \
+            or protocol["fresh_seconds"] != 5 or type(protocol["family_size"]) is not int \
+            or not 1 <= protocol["family_size"] <= 16:
+        raise Refused("PARAMETER_OUTSIDE_GRID")
+    if (protocol["threshold"], protocol["horizon_seconds"]) == REJECTED_POINT:
+        raise Refused("EXACT_REJECTED_HYPOTHESIS")
+    return protocol
+
+
+def cmd_study(root: Path, protocol_path: Path, protocol_sha256: str, out: Path, workers: int) -> dict:
+    protocol = study_protocol(protocol_path.read_bytes(), protocol_sha256)
+    try:
+        plan_bytes = (root / "receipts" / "ACQUISITION_PLAN.json").read_bytes()
+    except OSError:
+        raise Refused("RECEIPT_INVALID") from None
+    if hashlib.sha256(plan_bytes).hexdigest() != protocol["plan_sha256"]:
+        raise Refused("PLAN_DIGEST_MISMATCH")
+    if out.exists():
+        raise Refused("OUTPUT_EXISTS")
+    sources = [s for s in sources_from_plan(root) if s.object_name.split("/")[3] in protocol["dates"]]
+    if {s.object_name.split("/")[3] for s in sources if s.object_name.split("/")[2] == "books"} != set(protocol["dates"]):
+        raise Refused("DATES_UNAVAILABLE")
+    params = {"threshold": Decimal(protocol["threshold"]), "horizon_ns": protocol["horizon_seconds"] * 1_000_000_000,
+              "grid_ns": protocol["grid_seconds"] * 1_000_000_000, "fresh_ns": protocol["fresh_seconds"] * 1_000_000_000}
+    dataset = load_dataset(sources, workers)
+    report, per_instrument = diagnostic(dataset, params)
+    alpha = FAMILY_ALPHA / protocol["family_size"]
+    z = statistics.NormalDist().inv_cdf(1 - alpha / 2)
+    signal = report["test"]["mean_signed_markout"]
+    adjusted = None
+    if signal is not None and signal["hour_clustered_se"] is not None:
+        adjusted = [round(signal["mean"] - z * signal["hour_clustered_se"], 8),
+                    round(signal["mean"] + z * signal["hour_clustered_se"], 8)]
+    valid_pairs = report["grid"]["valid_pairs"]
+    if valid_pairs < MIN_DECISIONS:
+        verdict = "INADEQUATE_DATA"
+    elif adjusted is None or report["test"]["signals_scored"] < MIN_SIGNALS or adjusted[0] <= 0 <= adjusted[1]:
+        verdict = "NO_SIGNAL"
+    else:
+        verdict = "SIGNAL_DEVELOPMENT_ONLY"
+    report.update({"verdict": verdict, "frozen_verdict_at_95": report["verdict"],
+                   "native_binding": native_binding(dataset, per_instrument, None, params),
+                   "study": {"card_id": protocol["card_id"], "trial_id": protocol["trial_id"],
+                             "threshold": protocol["threshold"], "horizon_seconds": protocol["horizon_seconds"],
+                             "grid_seconds": protocol["grid_seconds"], "fresh_seconds": protocol["fresh_seconds"],
+                             "dates": sorted(protocol["dates"]), "family_size": protocol["family_size"],
+                             "bonferroni_alpha": round(alpha, 10), "z": round(z, 8),
+                             "ci_clustered_adjusted": adjusted, "min_signals": MIN_SIGNALS,
+                             "min_decisions": MIN_DECISIONS},
+                   "command": "study", "protocol_sha256": protocol_sha256, "plan_sha256": protocol["plan_sha256"],
+                   "external_dataset_id": dataset.external_dataset_id, "revision": dataset.revision,
+                   "files": len(dataset.source_objects), "role": "DEVELOPMENT_ONLY", "advisory_only": True,
+                   "no_execution_authority": True})
+    return report
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -366,10 +471,34 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--out", required=True)
     r.add_argument("--workers", type=int, default=1)
     r.add_argument("--registry")
+    st = sub.add_parser("study")
+    st.add_argument("--root", required=True)
+    st.add_argument("--protocol", required=True)
+    st.add_argument("--protocol-sha256", required=True)
+    st.add_argument("--out", required=True)
+    st.add_argument("--workers", type=int, default=1)
     args = parser.parse_args(argv)
     try:
         if args.command == "verify":
             result = cmd_verify(Path(args.root))
+        elif args.command == "study":
+            out = Path(args.out)
+            try:
+                report = cmd_study(Path(args.root), Path(args.protocol), args.protocol_sha256, out,
+                                   max(1, min(args.workers, 2)))
+            except OSError:
+                raise Refused("PROTOCOL_INVALID") from None
+            data = (json.dumps(report, default=str, sort_keys=True, indent=1) + "\n").encode("utf-8")
+            try:
+                with open(out, "xb") as handle:  # write-once: a second writer fails
+                    handle.write(data)
+                    handle.flush()
+                    os.fsync(handle.fileno())
+            except FileExistsError:
+                raise Refused("OUTPUT_EXISTS") from None
+            except OSError:
+                raise Refused("OUTPUT_UNWRITABLE") from None
+            result = {"command": "study", "verdict": report["verdict"], "out_sha256": hashlib.sha256(data).hexdigest()}
         else:
             result = cmd_run(Path(args.root), max(1, args.workers), Path(args.registry) if args.registry else None)
             Path(args.out).write_text(json.dumps(result, default=str, sort_keys=True, indent=1) + "\n", encoding="utf-8", newline="\n")

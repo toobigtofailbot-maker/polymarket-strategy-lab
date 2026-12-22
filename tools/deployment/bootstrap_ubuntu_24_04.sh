@@ -182,6 +182,13 @@ run_or_fail HOST_SETUP_FAILED install -d -o polymarket -g polymarket -m 0750 \
   /var/lib/polymarket/execution_host \
   /var/log/polymarket
 run_or_fail HOST_SETUP_FAILED install -d -o root -g root -m 0755 /etc/polymarket /etc/polymarket/deployment
+# S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01: cycle state root, native research memory and admitted sources
+# (service-owned), and the owner-only pilot record directory (root-owned; the service can only read it).
+run_or_fail HOST_SETUP_FAILED install -d -o polymarket -g polymarket -m 0750 \
+  /var/lib/polymarket/research_ops \
+  /var/lib/polymarket/local_data/research_memory \
+  /var/lib/polymarket/local_data/research_sources
+run_or_fail HOST_SETUP_FAILED install -d -o root -g root -m 0755 /etc/polymarket/research-pilot
 
 target_release="/opt/polymarket/releases/$expected_sha"
 if [[ ! -e $target_release ]]; then
@@ -226,6 +233,8 @@ for unit in \
   polymarket-execution-critical-probe.service \
   polymarket-host-telemetry.service \
   polymarket-host-telemetry.timer \
+  polymarket-research-cycle.service \
+  polymarket-research-cycle.timer \
   polymarket-research.target; do
   run_or_fail SYSTEMD_INSTALL_FAILED install -o root -g root -m 0644 \
     "$target_release/tools/deployment/systemd/$unit" \
@@ -239,6 +248,8 @@ run_or_fail SYSTEMD_VERIFY_FAILED systemd-analyze verify \
   /etc/systemd/system/polymarket-execution-critical-probe.service \
   /etc/systemd/system/polymarket-host-telemetry.service \
   /etc/systemd/system/polymarket-host-telemetry.timer \
+  /etc/systemd/system/polymarket-research-cycle.service \
+  /etc/systemd/system/polymarket-research-cycle.timer \
   /etc/systemd/system/polymarket-research.target
 cleanup_staged_current
 
