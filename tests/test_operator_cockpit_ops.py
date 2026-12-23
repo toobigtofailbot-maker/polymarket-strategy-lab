@@ -1064,7 +1064,7 @@ def test_ops_ui_evidence_contract() -> None:
     typed = api_source[api_source.index("export type AgentProjection = {"):]
     typed = typed[: typed.index("\n};")]
     names = set(re.findall(r"^  ([a-z_0-9]+)\??:", typed, re.M))
-    assert names <= agent_ops.TOP_KEYS and {"lineage", "cases", "roles", "proposal", "recovery"} <= names
+    assert names - {"economic_review"} <= agent_ops.TOP_KEYS and {"lineage", "cases", "roles", "proposal", "recovery"} <= names
     cell = api_source[api_source.index("export type AgentRoleCell = {"):]
     assert set(re.findall(r"^  ([a-z_0-9]+):", cell[: cell.index("};")], re.M)) == agent_ops.ROLE_KEYS
     stories = _ops_stories_section()
@@ -1231,3 +1231,110 @@ def test_operations_section_shows_time_mode_cost_blockers_and_kill_state(tmp_pat
     for value in broken:
         with pytest.raises(agent_ops.AgentOpsUnavailable):
             agent_ops.validate_projection(_rehash(dict(base, operations=value)))
+
+
+# ------------------------------------------------------------------ S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01 R005: the owner review
+
+
+def economic_review(account: object = None, cost: str | None = "31") -> dict:
+    from tests.data_layer.analytical_research import test_economic_review as ERT
+    costs = None if cost is None else ERT.costs(cost)
+    return ERT.ER.build_review(ERT.state(ERT.study("1" * 64, 0)), entries=4, as_of=ERT.NOW, open_paths=3, account=account,
+                               records=ERT.bound(ERT.policy(), costs))
+
+
+def test_economic_review_projection(tmp_path) -> None:
+    from src.data_layer.analytical_research import economic_review as ER
+    from tests.data_layer.analytical_research import test_economic_review as ERT
+    world = _agent_world()
+    review = economic_review()
+    source = tmp_path / "economic_review.json"
+    source.write_bytes(ERT.raw(review))
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    path, pinned, data = _agent_export(tmp_path / "with", world["scratches"], economic_review=source, expected_economic_review=digest)
+    status, body = _get(_agent_app(path, pinned), AGENT_ROUTE)
+    assert status == 200
+    shown = body["projection"]["economic_review"]
+    assert shown["mission"] == {"version": "s10-research-mission-v1", "sha256": agent_ops.MISSION_SHA256, "text": ER.MISSION_TEXT}
+    assert agent_ops.MISSION_SHA256 == ER.MISSION_SHA256 and shown["review_sha256"] == digest
+    assert [w["net"] for w in shown["windows"]] == [{"status": "NOT_YET_MEASURABLE", "amount": None, "code": "LIVE_ACCOUNTING_INGRESS_ABSENT"}] * 3
+    assert shown["windows"][0]["costs"] == {"status": "KNOWN", "amount": "30.300000", "code": None}
+    assert (shown["stage"], shown["evidence_class"], shown["recommendation"], shown["incumbent"]) == (
+        "RESEARCH_ONLY", "DEVELOPMENT_STUDY", "CONTINUE_RESEARCH", "NO_TRADE")
+    assert shown["challenger"] == {"trial_id": "1" * 64, "family": "f1", "gap_cents": "2.0800", "evidence_label": "DEVELOPMENT_ONLY"}
+    assert shown["rejections"] == [{"code": "EXECUTION_UNECONOMIC", "count": 1}] and shown["as_of"] == ERT.NOW
+    assert str(tmp_path) not in data.decode("utf-8")
+    # Without a review the export is byte for byte the earlier projection, and the section never changes the rest.
+    assert _agent_export(tmp_path / "without", world["scratches"])[2] == world["data"]
+    base = json.loads(world["data"])
+    assert {k: v for k, v in body["projection"].items() if k not in ("economic_review", "projection_id")} == {
+        k: v for k, v in base.items() if k != "projection_id"}
+    # An unknown cost is shown as unknown; a fixture keeps its label and its section has no net either.
+    unknown = ER.section(economic_review(cost=None))
+    assert [w["costs"] for w in unknown["windows"]] == [{"status": "UNKNOWN", "amount": None, "code": "COST_RECORD_MISSING"}] * 3
+    fixture = ER.section(economic_review(ERT.account(*ERT.traded("200"), *ERT.traded("200", 2))))
+    assert fixture["evidence_class"] == "CONTROLLED_FIXTURE" and fixture["recommendation"] == "REVIEW_CANDIDATE"
+    for section in (unknown, fixture):
+        served = agent_ops.validate_projection(_rehash(dict(base, economic_review=section)))
+        assert all(w["net"]["amount"] is None for w in served["economic_review"]["windows"])
+
+    good = ER.section(review)
+    window = good["windows"][0]
+
+    def first(**change):
+        return dict(good, windows=[dict(window, **change), *good["windows"][1:]])
+    real = {"status": "KNOWN", "amount": "68.700000", "code": None}
+    broken = [first(net=real), first(net=dict(window["net"], amount="0")), first(net=dict(window["net"], status="UNKNOWN")),
+              first(costs=dict(unknown["windows"][0]["costs"], amount="0.000000")), first(costs=dict(real, code="X")), first(costs=dict(real, amount="1")),
+              first(currency=None), first(independent_events=5), first(decision="REVIEW_CANDIDATE"), first(reasons=[]), first(days=31), first(note="x"),
+              dict(good, recommendation="REVIEW_CANDIDATE"), dict(fixture, evidence_class="DEVELOPMENT_STUDY"), dict(good, evidence_class="VERIFIED_LIVE"),
+              dict(good, stage="LIVE"), dict(good, advice_only=False), dict(good, incumbent="MODEL"), dict(good, as_of="2026-12-20T00:00:00Z"),
+              dict(good, mission=dict(good["mission"], text="Trade more.")), dict(good, windows=good["windows"][:2]), dict(good, codes=["free text"]),
+              dict(good, mission=dict(good["mission"], text="Trade more.", sha256=hashlib.sha256(b"Trade more.").hexdigest())),
+              dict(good, challenger=dict(good["challenger"], family="C:\\Users\\x")), dict(good, challenger=dict(good["challenger"], gap_cents=2.08)),
+              dict(good, challenger=dict(good["challenger"], evidence_label="INDEPENDENT")), dict(good, path="/var/lib/x"),
+              dict(good, attempts=dict(good["attempts"], exploratory=1)), dict(good, attempts=dict(good["attempts"], cumulative_nominal="0.000000")),
+              dict(good, owner_records=dict(good["owner_records"], policy={"sha256": None, "code": None})),
+              dict(good, owner_records=dict(good["owner_records"], policy={"sha256": None, "code": "POLICY_RECORD_MISSING"})),
+              dict(good, rejections=[{"code": "EXECUTION_UNECONOMIC", "count": 0}]), dict(good, owner_decisions_required=["api_key"]), {}, [], None]
+    agent_ops.validate_projection(_rehash(dict(base, economic_review=good)))
+    for value in broken:
+        with pytest.raises(agent_ops.AgentOpsUnavailable):
+            agent_ops.validate_projection(_rehash(dict(base, economic_review=value)))
+    small = {k: v for k, v in json.loads(data).items()}
+    for raw in malformed(agent_ops.canonical_bytes({"economic_review": small["economic_review"], "projection_id": "x"})):
+        try:
+            value = json.loads(raw)["economic_review"]
+        except (ValueError, RecursionError, KeyError, TypeError):
+            continue
+        if value != good and value != dict(good, rejections=[]):  # no rejection yet is a valid state
+            with pytest.raises(agent_ops.AgentOpsUnavailable):
+                agent_ops._economic_review(value)
+    # The export itself: one exact digest, a closed review, no partial expectation.
+    for change, code in ((dict(expected_economic_review="0" * 64), "ECONOMIC_REVIEW_DIGEST_MISMATCH"), (dict(expected_economic_review=None), "EXPORT_EXPECTATION_MISSING"),
+                         (dict(economic_review=None), "EXPORT_EXPECTATION_MISSING")):
+        assert _agent_refusal(tmp_path / "refused", world["scratches"], **dict(dict(economic_review=source, expected_economic_review=digest), **change)) == code
+    for value, code in ((dict(review, schema_id="x"), "ECONOMIC_REVIEW_INVALID"), (dict(review, mission={"sha256": "0" * 64}), "ECONOMIC_REVIEW_INVALID"),
+                        ({k: v for k, v in review.items() if k != "windows"}, "NATIVE_FIELD_SHAPE_INVALID")):
+        source.write_bytes(ERT.raw(value))
+        assert _agent_refusal(tmp_path / "refused", world["scratches"], economic_review=source,
+                              expected_economic_review=hashlib.sha256(source.read_bytes()).hexdigest()) == code
+
+    # The page: the optional field, the fixture label and an unknown figure that is never a zero.
+    app, api = ((FRONTEND / name).read_text(encoding="utf-8") for name in ("app.tsx", "api.ts"))
+    part = app[app.index("function Figure("):app.index("function AgentImprovementBody")]
+    assert "economic_review?: EconomicReview;" in api and "data.economic_review !== undefined && <EconomicReviewSection" in app
+    for text in ("review.mission.text", "test or simulated evidence", "never a real", "figure.amount !== null", "review.recommendation", "window.net", "window.costs"):
+        assert text in part, text
+    for control in ("<button", "onClick", "<form", "<input", "useMutation", "fetch(", "?? 0", "|| 0"):
+        assert control not in part, control
+    typed = api[api.index("export type EconomicReview = {"):]
+    assert set(re.findall(r"^  ([a-z_0-9]+)\??:", typed[:typed.index("\n};")], re.M)) <= agent_ops.ECONOMIC_KEYS
+
+
+def _agent_refusal(base: Path, b4_scratches: list, **extra) -> str:
+    """The closed reason of one refused export; nothing is written."""
+    with pytest.raises(AssertionError) as refused:
+        _agent_export(base, b4_scratches, **extra)
+    assert not (base / "proj.json").exists()
+    return next(code for code in re.findall(r"[A-Z][A-Z_]{8,}", str(refused.value)) if code not in ("REFUSED", "EXPORTED", "STOPPED"))

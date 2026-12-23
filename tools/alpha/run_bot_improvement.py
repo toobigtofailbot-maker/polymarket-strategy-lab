@@ -750,13 +750,14 @@ def _next_cycle(target: Path, record: dict, manifest, evidence, authorization, e
 
 def export(b4_scratches, expected_b4, a9_scratch, expected_a9, intake_path, expected_intake, inspections,
            expected_inspections, targets, release_head, out, improvement=None, expected_improvement=None, paper=None,
-           state_root=None) -> dict:
+           state_root=None, economic_review=None, expected_economic_review=None) -> dict:
     target = _out_file(out)
     BI._require(type(release_head) is str and BI.SHA1_RE.fullmatch(release_head) is not None, "RELEASE_HEAD_INVALID")
     BI._require(len(b4_scratches) == len(expected_b4) and (a9_scratch is None) == (expected_a9 is None)
                 and len(inspections) == len(expected_inspections) == len(targets) <= BI.MAX_INSPECTIONS
                 and 1 <= len(b4_scratches) <= BI.MAX_B4 and (improvement is None) == (expected_improvement is None)
-                and (improvement is not None or paper is state_root is None), "EXPORT_EXPECTATION_MISSING")
+                and (improvement is not None or paper is state_root is None)
+                and (economic_review is None) == (expected_economic_review is None), "EXPORT_EXPECTATION_MISSING")
 
     def build(blocked):
         b4s = [_verified_b4(scratch, str(expected)) for scratch, expected in zip(b4_scratches, expected_b4)]
@@ -783,7 +784,8 @@ def export(b4_scratches, expected_b4, a9_scratch, expected_a9, intake_path, expe
         as_of = sorted({t["projection"]["as_of"] for r in receipts for c in r["core"]["cases"] for t in c["tasks"]
                         if isinstance(t["projection"], dict) and type(t["projection"].get("as_of")) is str})
         operations = None if improvement is None else _operations(improvement, str(expected_improvement), paper, state_root)
-        projection = _shape(BI.build_projection, operations=operations, release_head=release_head, b4_receipts=receipts,
+        review = None if economic_review is None else _economic_review(economic_review, str(expected_economic_review))
+        projection = _shape(BI.build_projection, operations=operations, economic_review=review, release_head=release_head, b4_receipts=receipts,
                             b5a=a9["b5a"] if a9 else None, a9_receipt=a9["receipt"] if a9 else None, intake=record,
                             inspections=[i for i, _ in records], evidence_as_of=as_of[-1] if as_of else None)
         BI._require(not blocked(), "NETWORK_ATTEMPT_BLOCKED")
@@ -804,6 +806,18 @@ def export(b4_scratches, expected_b4, a9_scratch, expected_a9, intake_path, expe
     B4._write_new(target, data)
     return {"status": "EXPORTED", "projection_id": projection["projection_id"],
             "projection_sha256": hashlib.sha256(data).hexdigest(), "network_attempts": 0}
+
+
+def _economic_review(path, expected: str) -> dict:
+    """The research cycle's own review file, named by its exact digest; an edited or foreign one refuses."""
+    raw = B4._read(_caller(path, directory=False, scratch=None), MAX_JSON_BYTES, "ECONOMIC_REVIEW_UNREADABLE")
+    BI._require(hashlib.sha256(raw).hexdigest() == expected, "ECONOMIC_REVIEW_DIGEST_MISMATCH")
+    review = _strict(raw, "ECONOMIC_REVIEW_UNREADABLE")
+    try:
+        _shape(BI.ER.section, review)
+    except BI.ER.CycleStop as stop:
+        raise BI.ImprovementStop(str(stop)) from None
+    return review
 
 
 # ------------------------------------------------------------------ S10-CAP-INTEGRATED-LIVE-OPS-01 C9: the real lane
@@ -942,7 +956,8 @@ def run_safe(args) -> dict:
             return {k: v for k, v in verify_real(args.scratch_dir).items() if k != "core"}
         if c == "intake-real":
             return intake_real(args.a9_scratch, args.expected_receipt, args.expected_proposal, args.out)
-        extra = {k: getattr(args, k, None) for k in ("improvement", "expected_improvement", "paper", "state_root")}
+        extra = {k: getattr(args, k, None) for k in ("improvement", "expected_improvement", "paper", "state_root", "economic_review",
+                                                        "expected_economic_review")}
         return export(args.b4_scratch, args.expected_b4_receipt, args.a9_scratch, args.expected_a9_receipt,
                       args.intake, args.expected_intake, args.inspection, args.expected_inspection,
                       args.inspection_target, args.release_head, args.out, **extra)
@@ -1005,7 +1020,8 @@ def main(argv: list[str] | None = None) -> int:
     out.add_argument("--inspection-target", action="append", default=[], type=Path)
     out.add_argument("--release-head", required=True)
     out.add_argument("--expected-improvement")
-    for flag in ("--improvement", "--paper", "--state-root"):
+    out.add_argument("--expected-economic-review")
+    for flag in ("--improvement", "--paper", "--state-root", "--economic-review"):
         out.add_argument(flag, type=Path)
     out.add_argument("--out", required=True, type=Path)
     result = run_safe(parser.parse_args(argv))

@@ -2636,3 +2636,14 @@ release, Stage B source commit and `run_operational_completion._release()`; the 
 Focused tests: `tests/deployment/test_research_cycle.py`, `tests/deployment/test_runtime_baseline.py`, `tests/tools/alpha/test_hf_l2_research.py`,
 `tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py`. Frozen pair and certificate:
 `docs/wp_specs/S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01/`. Stable evidence: `docs/status_entries/S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01.md`. No network, orders, paper or capital. LIVE DISABLED.
+
+## S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01
+
+Exact 23-path XL PROTECTED/Risk 4 package on PR #308 merge `7518bb0926056c17dad967d745c75e4effdb8de4`. Pure statement, owner record
+checks, review and mission `src/data_layer/analytical_research/economic_review.py`; evidence routing, successor table and improvement
+lineage in `src/data_layer/analytical_research/research_cycle.py`; `authorize` for three owner records, the hard-link refusal and the
+`report` command in `tools/deployment/run_research_cycle.py`; study protocol version 2 and the matched cost receipt in `tools/alpha/run_hf_l2_research.py`; the optional
+`economic_review` section of the A9 projection and cockpit. Contract: `docs/research_platform_runtime_baseline_contract.md` (Economic Review
+And Recursive Research). Focused tests: `tests/data_layer/analytical_research/test_economic_review.py`, `tests/deployment/test_research_cycle.py`,
+`tests/test_operator_cockpit_ops.py`, `tests/tools/alpha/test_hf_l2_research.py`, `tests/tools/alpha/test_hermes_provider_specialists.py`. Frozen pair and
+certificate: `docs/wp_specs/S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01/`. Stable evidence: `docs/status_entries/S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01.md`. No network, orders, paper or capital. LIVE DISABLED.

@@ -8,7 +8,9 @@
                                            S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01: the same diagnostic
                                            under one closed, preregistered parameter point over
                                            development dates only, Bonferroni-adjusted; out is write-once.
-                                           Evaluated hour by hour in at most 3 fresh worker processes
+                                           Evaluated hour by hour in at most 3 fresh worker processes.
+                                           Next to FILE it writes FILE's ``.paired.json``: markout and gross
+                                           of the same priced opportunities, bound to FILE's sha256
 
 ROOT is an owner-private data root: ``receipts/ACQUISITION_PLAN.json``,
 ``receipts/DEVELOPMENT_PROTOCOL.json`` and ``raw/<revision>/<object name>``. The tool never
@@ -56,6 +58,8 @@ FRESH_NS = 5_000_000_000
 THRESHOLD = Decimal("0.5")
 NOTIONALS = (Decimal(100), Decimal(500))
 KEEP_NOTIONAL = Decimal(1000)
+PAIRED_SCHEMA = "s10-cap-hf-l2-paired-economics-v1"
+PAIRED_NOTIONAL = NOTIONALS[0]  # the size whose cost evidence is used downstream
 ADVERSE = (Decimal("0.01"), Decimal("0.03"))
 MIN_SIGNALS = 100
 MIN_DECISIONS = 1000
@@ -69,6 +73,11 @@ STUDY_KEYS = {"schema_id", "version", "card_id", "trial_id", "plan_sha256", "dat
 STUDY_DATES = ("2026-11-18", "2026-11-19")
 STUDY_THRESHOLDS = ("0.3", "0.5", "0.7", "0.9")
 STUDY_HORIZONS = (10, 30, 60, 120)
+# Version 2 (S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01): one closed spread filter on the internal forward split only.
+STUDY_FORWARD_DATES = ("2026-11-19",)
+STUDY_MAX_SPREADS = ("0.01",)
+STUDY_V2_FAMILY = 15
+EXPLORATORY = "EXPLORATORY_DEVELOPMENT_ONLY"
 REJECTED_POINT = ("0.5", 30)  # S10-CAP-HF-L2-RESEARCH-01, closed EXECUTION_UNECONOMIC
 FAMILY_ALPHA = 0.05
 # Bounded study evaluation (Amendment 01).
@@ -169,17 +178,21 @@ def _state(timeline, t, fresh_ns=FRESH_NS):
     return e, None
 
 
-def _walk(levels, notional=None, shares=None):
-    """Average price to fill ``notional`` USDC (or ``shares``) against displayed levels; None if short."""
+def _walk(levels, notional=None, shares=None, exact=False):
+    """Average price to fill ``notional`` USDC (or ``shares``) against displayed levels; None if short.
+
+    Version 1 compares rounded sums, so at some prices (0.43 for example) a level that covers the order is still
+    reported short. Its recorded results keep that rule; ``exact`` (version 2) ends on the level that covers the rest."""
     got_n, got_q = Decimal(0), Decimal(0)
     for price, size in levels:
         if notional is not None:
-            take_q = min(size, (notional - got_n) / price)
+            rest = (notional - got_n) / price
         else:
-            take_q = min(size, shares - got_q)
+            rest = shares - got_q
+        take_q = min(size, rest)
         got_q += take_q
         got_n += take_q * price
-        if (notional is not None and got_n >= notional) or (shares is not None and got_q >= shares):
+        if (exact and size >= rest) or (notional is not None and got_n >= notional) or (shares is not None and got_q >= shares):
             return got_n / got_q, got_q
     return None, None
 
@@ -218,13 +231,14 @@ def _mean_se(rows):
 class _Tally:
     """Scores scheduled points and assembles the diagnostic report; points may arrive in any market order."""
 
-    def __init__(self, threshold: Decimal, light: bool = False) -> None:
-        self.threshold, self.light = threshold, light
+    def __init__(self, threshold: Decimal, light: bool = False, max_spread: Decimal | None = None) -> None:
+        self.threshold, self.light, self.max_spread, self.wide = threshold, light, max_spread, 0
         self.scheduled = self.mirror = self.censored = 0
         self.reasons: dict[str, int] = {}
         self.pairs, self.signals = [], []  # (market index, t, ...)
         self.costs = {str(n): {"pnl": [], "short": 0} for n in NOTIONALS}
         self.per_instrument: dict[str, list] = {}
+        self.opportunities: list[tuple] = []  # every scored opportunity at PAIRED_NOTIONAL, priced or not
 
     def point(self, index: int, t: int, inst: str, first: tuple, second: tuple, later) -> None:
         self.scheduled += 1
@@ -240,6 +254,9 @@ class _Tally:
         side = 1 if imbalance >= self.threshold else -1 if imbalance <= -self.threshold else 0
         if not side:
             return
+        if self.max_spread is not None and a.best_ask - a.best_bid > self.max_spread:
+            self.wide += 1  # the quoted spread at the decision instant; nothing later is consulted
+            return
         if d_mid is None:
             self.censored += 1
             return
@@ -248,12 +265,38 @@ class _Tally:
         self.per_instrument.setdefault(inst, []).append(row)
         for n in NOTIONALS:
             entry_levels, exit_levels = (a.asks, later.bids) if side > 0 else (a.bids, later.asks)
-            entry, q = _walk(entry_levels, notional=n)
-            exit_px = _walk(exit_levels, shares=q)[0] if entry is not None else None
+            entry, q = _walk(entry_levels, notional=n, exact=self.max_spread is not None)
+            exit_px = _walk(exit_levels, shares=q, exact=self.max_spread is not None)[0] if entry is not None else None
+            if n == PAIRED_NOTIONAL:
+                self.opportunities.append((index, t, side, a.source_event_digest, later.source_event_digest, side * d_mid,
+                                           entry, q, exit_px))
             if exit_px is None:
                 self.costs[str(n)]["short"] += 1
             else:
                 self.costs[str(n)]["pnl"].append((index, t, side * (exit_px - entry)))
+
+    def paired(self, dataset: H.HfL2Dataset) -> dict:
+        """Markout and displayed-depth gross of the same priced opportunities, as sums per hour, and where every other
+        scheduled point went. The digest covers each scored opportunity: market, time, side, both events, fills."""
+        digest, hours, no_entry, no_exit = hashlib.sha256(), {}, 0, 0
+        for index, t, side, first, later, markout, entry, shares, exit_px in sorted(self.opportunities, key=lambda r: r[:2]):
+            digest.update(canonical_json_bytes([dataset.market_tokens[index][0], t, side, first, later,
+                                                *(None if v is None else str(v) for v in (markout, entry, shares, exit_px))]))
+            if exit_px is None:
+                no_entry += entry is None
+                no_exit += entry is not None
+                continue
+            row = hours.setdefault(t // HOUR_NS, [0, Decimal(0), Decimal(0)])
+            row[0] += 1
+            row[1] += markout
+            row[2] += side * (exit_px - entry)
+        scored, valid = len(self.signals), len(self.pairs)
+        return {"opportunities_sha256": digest.hexdigest(),
+                "population": {"scheduled": self.scheduled, "excluded": self.scheduled - valid,
+                               "abstained": valid - self.wide - self.censored - scored, "filtered": self.wide,
+                               "censored": self.censored, "scored": scored, "unpriced_entry": no_entry,
+                               "unpriced_exit": no_exit, "priced": scored - no_entry - no_exit},
+                "hours": [[h, n, str(round(m, 12)), str(round(g, 12))] for h, (n, m, g) in sorted(hours.items())]}
 
     def report(self, dataset: H.HfL2Dataset, book_events: int, lags) -> dict:
         def hourly(rows):  # (market, time) order fixes the order of every float sum
@@ -290,12 +333,13 @@ class _Tally:
             "test": {"signals_scored": scored, "signals_censored": self.censored,
                      "mean_signed_markout": signal,
                      "hit_rate_nonzero": None if not nonzero else round(hits / nonzero, 6), "nonzero_moves": nonzero},
+            **({} if self.max_spread is None else {"spread_filter": {"max_spread": str(self.max_spread), "signals_skipped": self.wide}}),
             "economics": economics, "fees": "UNKNOWN (no verified historical fee facts); figures are gross",
             "verdict": verdict,
         }
 
 
-def diagnostic(dataset: H.HfL2Dataset, params: dict | None = None) -> tuple[dict, dict]:
+def diagnostic(dataset: H.HfL2Dataset, params: dict | None = None, paired: dict | None = None) -> tuple[dict, dict]:
     """The frozen development diagnostic. ``params`` (S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01 study) replaces the
     threshold, horizon, grid and freshness; the default is exactly the frozen constants."""
     p = DEFAULT_PARAMS if params is None else params
@@ -304,13 +348,15 @@ def diagnostic(dataset: H.HfL2Dataset, params: dict | None = None) -> tuple[dict
     for e in dataset.books:
         by_token.setdefault(e.asset_id, []).append(e)
     timelines = {t: ([e.availability_time_ns for e in es], es) for t, es in by_token.items()}
-    tally = _Tally(threshold)
+    tally = _Tally(threshold, max_spread=p.get("max_spread"))
     for index, (_market, (inst, other)) in enumerate(dataset.market_tokens):
         all_times = timelines[inst][0] + timelines[other][0]
         first, last = min(all_times), max(all_times)
         for t in range(-(-first // grid_ns) * grid_ns, last + 1, grid_ns):
             tally.point(index, t, inst, _state(timelines[inst], t, fresh_ns), _state(timelines[other], t, fresh_ns),
                         _state(timelines[inst], t + horizon_ns, fresh_ns)[0])
+    if paired is not None:
+        paired.update(tally.paired(dataset))
     lags = [e.availability_time_ns - e.event_time_ns for e in dataset.books]
     return tally.report(dataset, len(dataset.books), lags), tally.per_instrument
 
@@ -425,9 +471,11 @@ def _hour_results(books: list[H.HfL2SourceFile], workers: int, grid_ns: int, hor
             yield start_ms * 1_000_000 + HOUR_NS, result
 
 
-def bounded_study(sources: list[H.HfL2SourceFile], params: dict, workers: int) -> tuple[dict, dict, H.HfL2Dataset]:
+def bounded_study(sources: list[H.HfL2SourceFile], params: dict, workers: int,
+                  paired: dict | None = None) -> tuple[dict, dict, H.HfL2Dataset]:
     """(report, scored rows per instrument, dataset header) equal to the native load and diagnostic. The header's
-    ``books`` hold only the scored decision events that the native binding looks up."""
+    ``books`` hold only the scored decision events that the native binding looks up. ``paired`` receives the
+    matched evidence of the same traversal."""
     threshold, horizon_ns, grid_ns, fresh_ns = (params[k] for k in ("threshold", "horizon_ns", "grid_ns", "fresh_ns"))
     dataset_id, objects = H.describe_files(sources)
     books = sorted((s for s in sources if s.object_name.split("/")[2] == "books"), key=lambda s: s.object_name)
@@ -436,7 +484,7 @@ def bounded_study(sources: list[H.HfL2SourceFile], params: dict, workers: int) -
     total, per_market, unmapped = H.count_trades(trades, {t: m for m, pair in pairs for t in pair})
     open_points = {i: -(-min(first[x], first[y]) // grid_ns) * grid_ns for i, (_m, (x, y)) in enumerate(pairs)}
     timelines: dict[str, tuple[list, list]] = {t: ([], []) for _m, pair in pairs for t in pair}
-    tally = _Tally(threshold, light=True)  # the binding needs identities and times, not depth levels
+    tally = _Tally(threshold, light=True, max_spread=params.get("max_spread"))  # the binding needs identities and times, not depth levels
 
     def advance(known_until: int | None) -> None:
         """Score every open instant whose lookahead lies inside the consumed hours; keep the causal state."""
@@ -482,6 +530,8 @@ def bounded_study(sources: list[H.HfL2SourceFile], params: dict, workers: int) -
         return e.availability_time_ns, e.event_time_ns, digest, int(ordinal)
     header = H.HfL2Dataset(dataset_id, H.HF_L2_PINNED_REVISION, objects, tuple(sorted(scored.values(), key=canonical)),
                            pairs, total, tuple(sorted(per_market.items())), tuple(sorted(refusals.items())), duplicates)
+    if paired is not None:
+        paired.update(tally.paired(header))
     return tally.report(header, len(lags), lags), tally.per_instrument, header
 
 
@@ -525,7 +575,8 @@ def native_binding(dataset: H.HfL2Dataset, per_instrument: dict, registry: Path 
         "description": "(bid1 size - ask1 size)/(bid1 size + ask1 size) of one fresh snapshot.",
         "source_dependencies": ["market_observation.best_ask", "market_observation.best_bid",
                                 "market_observation.liquidity"],
-        "parameters": {"threshold": str(p["threshold"]), "fresh_seconds": fresh_s}, "lookback_rule": "POINT_IN_TIME",
+        "parameters": {"threshold": str(p["threshold"]), "fresh_seconds": fresh_s,
+                       **({"max_spread": str(p["max_spread"])} if "max_spread" in p else {})}, "lookback_rule": "POINT_IN_TIME",
         "availability_rule": "SOURCE_AVAILABILITY_TIME", "missing_data_policy": "REJECT_SAMPLE",
         "transformation_version": "s10-cap-hf-l2:1",
         "no_future_information_rule": "FEATURE_AVAILABLE_AT_OR_BEFORE_DECISION_TIME"})
@@ -584,8 +635,10 @@ def study_protocol(raw: bytes, expected_sha256: str) -> dict:
         protocol = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, ValueError):
         raise Refused("PROTOCOL_INVALID") from None
-    if type(protocol) is not dict or set(protocol) != STUDY_KEYS or protocol["schema_id"] != STUDY_SCHEMA \
-            or type(protocol["version"]) is not int or protocol["version"] != 1:
+    second = type(protocol) is dict and "max_spread" in protocol
+    if type(protocol) is not dict or set(protocol) != STUDY_KEYS | ({"max_spread"} if second else set()) \
+            or protocol["schema_id"] != STUDY_SCHEMA or type(protocol["version"]) is not int \
+            or protocol["version"] != (2 if second else 1):
         raise Refused("PROTOCOL_INVALID")
     if not all(_hex64(protocol[k]) for k in ("card_id", "trial_id", "plan_sha256")):
         raise Refused("PROTOCOL_INVALID")
@@ -595,6 +648,9 @@ def study_protocol(raw: bytes, expected_sha256: str) -> dict:
         raise Refused("PROTOCOL_INVALID")
     if not set(dates) <= set(STUDY_DATES):
         raise Refused("CHALLENGE_LOCKED")  # any other date is challenge, seed hour or unseen: never read here
+    if second and (protocol["max_spread"] not in STUDY_MAX_SPREADS or tuple(dates) != STUDY_FORWARD_DATES
+                   or protocol["family_size"] != STUDY_V2_FAMILY):
+        raise Refused("PARAMETER_OUTSIDE_GRID")
     if protocol["threshold"] not in STUDY_THRESHOLDS or type(protocol["horizon_seconds"]) is not int \
             or protocol["horizon_seconds"] not in STUDY_HORIZONS or type(protocol["grid_seconds"]) is not int \
             or protocol["grid_seconds"] != 30 or type(protocol["fresh_seconds"]) is not int \
@@ -606,7 +662,12 @@ def study_protocol(raw: bytes, expected_sha256: str) -> dict:
     return protocol
 
 
-def cmd_study(root: Path, protocol_path: Path, protocol_sha256: str, out: Path, workers: int) -> dict:
+def paired_path(out: Path) -> Path:
+    return out.with_name(out.stem + ".paired.json")
+
+
+def cmd_study(root: Path, protocol_path: Path, protocol_sha256: str, out: Path, workers: int) -> tuple[dict, dict]:
+    """(report, matched evidence of the same traversal). The report is unchanged by the second value."""
     protocol = study_protocol(protocol_path.read_bytes(), protocol_sha256)
     try:
         plan_bytes = (root / "receipts" / "ACQUISITION_PLAN.json").read_bytes()
@@ -614,15 +675,20 @@ def cmd_study(root: Path, protocol_path: Path, protocol_sha256: str, out: Path, 
         raise Refused("RECEIPT_INVALID") from None
     if hashlib.sha256(plan_bytes).hexdigest() != protocol["plan_sha256"]:
         raise Refused("PLAN_DIGEST_MISMATCH")
-    if out.exists():
+    if out.exists() or paired_path(out).exists():
         raise Refused("OUTPUT_EXISTS")
     sources = [s for s in sources_from_plan(root) if s.object_name.split("/")[3] in protocol["dates"]]
     if {s.object_name.split("/")[3] for s in sources if s.object_name.split("/")[2] == "books"} != set(protocol["dates"]):
         raise Refused("DATES_UNAVAILABLE")
     params = {"threshold": Decimal(protocol["threshold"]), "horizon_ns": protocol["horizon_seconds"] * 1_000_000_000,
               "grid_ns": protocol["grid_seconds"] * 1_000_000_000, "fresh_ns": protocol["fresh_seconds"] * 1_000_000_000}
+    second = {}
+    if "max_spread" in protocol:
+        params["max_spread"] = Decimal(protocol["max_spread"])
+        second = {"max_spread": protocol["max_spread"], "evidence_label": EXPLORATORY}
     try:
-        report, per_instrument, dataset = bounded_study(sources, params, workers)
+        paired: dict = {}
+        report, per_instrument, dataset = bounded_study(sources, params, workers, paired)
     except (BrokenProcessPool, MemoryError):  # a killed worker: no output, no retry
         raise Refused("STUDY_RESOURCE_EXHAUSTED") from None
     alpha = FAMILY_ALPHA / protocol["family_size"]
@@ -647,12 +713,29 @@ def cmd_study(root: Path, protocol_path: Path, protocol_sha256: str, out: Path, 
                              "dates": sorted(protocol["dates"]), "family_size": protocol["family_size"],
                              "bonferroni_alpha": round(alpha, 10), "z": round(z, 8),
                              "ci_clustered_adjusted": adjusted, "min_signals": MIN_SIGNALS,
-                             "min_decisions": MIN_DECISIONS},
+                             "min_decisions": MIN_DECISIONS, **second},
                    "command": "study", "protocol_sha256": protocol_sha256, "plan_sha256": protocol["plan_sha256"],
                    "external_dataset_id": dataset.external_dataset_id, "revision": dataset.revision,
                    "files": len(dataset.source_objects), "role": "DEVELOPMENT_ONLY", "advisory_only": True,
                    "no_execution_authority": True})
-    return report
+    exact = "max_spread" in params
+    return report, {"schema_id": PAIRED_SCHEMA, **{k: report["study"][k] for k in ("card_id", "trial_id", "threshold", "horizon_seconds")},
+                    **{k: report[k] for k in ("protocol_sha256", "plan_sha256", "external_dataset_id", "fees")},
+                    "notional_usdc": str(PAIRED_NOTIONAL), "fill_rule": "EXACT_V2" if exact else "ROUNDED_V1",
+                    "spread_rule": f"maximum quoted spread {params['max_spread']}, not the venue tick size" if exact else "none",
+                    **paired}
+
+
+def _write_new(path: Path, data: bytes) -> None:
+    try:
+        with open(path, "xb") as handle:  # write-once: a second writer fails
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+    except FileExistsError:
+        raise Refused("OUTPUT_EXISTS") from None
+    except OSError:
+        raise Refused("OUTPUT_UNWRITABLE") from None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -678,20 +761,14 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "study":
             out = Path(args.out)
             try:
-                report = cmd_study(Path(args.root), Path(args.protocol), args.protocol_sha256, out,
-                                   max(1, min(args.workers, STUDY_MAX_WORKERS)))
+                report, paired = cmd_study(Path(args.root), Path(args.protocol), args.protocol_sha256, out,
+                                           max(1, min(args.workers, STUDY_MAX_WORKERS)))
             except OSError:
                 raise Refused("PROTOCOL_INVALID") from None
             data = (json.dumps(report, default=str, sort_keys=True, indent=1) + "\n").encode("utf-8")
-            try:
-                with open(out, "xb") as handle:  # write-once: a second writer fails
-                    handle.write(data)
-                    handle.flush()
-                    os.fsync(handle.fileno())
-            except FileExistsError:
-                raise Refused("OUTPUT_EXISTS") from None
-            except OSError:
-                raise Refused("OUTPUT_UNWRITABLE") from None
+            # The report is the completion marker, so it is written last.
+            _write_new(paired_path(out), canonical_json_bytes(dict(paired, report_sha256=hashlib.sha256(data).hexdigest())) + b"\n")
+            _write_new(out, data)
             result = {"command": "study", "verdict": report["verdict"], "out_sha256": hashlib.sha256(data).hexdigest()}
         else:
             result = cmd_run(Path(args.root), max(1, args.workers), Path(args.registry) if args.registry else None)

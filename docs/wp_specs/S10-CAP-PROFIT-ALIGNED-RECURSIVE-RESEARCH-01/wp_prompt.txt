@@ -1,0 +1,126 @@
+Package Identity:
+  WP ID: S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01
+  Title: Profit-first economic review and recursive research loop over the native cycle
+  Repository: toobigtofailbot-maker/polymarket-strategy-lab
+  Base branch: main
+  Suggested branch: claude/s10-cap-profit-aligned-recursive-research-01
+  Package class: OPERATIONAL_RESEARCH_SCHEDULER
+  Package size class: XL (23 exact paths; authorization basis in the spec identity)
+  Evidence mode expected: PUBLIC_VERIFIER_PASS
+  Runtime impact: the existing cycle ranks by verified economic evidence and writes an owner review; no new service or timer
+  Product impact: one independent economic statement, one owner review, one recursive learning path
+  Network impact: none
+  Credential impact: none
+  Dependency impact: NONE
+  Trading impact: zero; no order, paper session, risk or execution change
+  Governance track expected: PROTECTED
+Recommended Claude/Codex Mode:
+  Model/reasoning: Claude high; Ponytail LITE first
+  Escalate to higher reasoning or STOP if: protected boundary, evaluator or objective write access, holdout read or scope conflict.
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 4
+workflow_governance: false
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: true
+workflow_files: false
+dependencies: false
+network: false
+credentials: false
+scheduler: true
+hermes_runtime: true
+strategy: false
+paper: false
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+## Objective and ADOPT LOOP
+Make independently verified net economics the measure of the research system. Predecessor: PR 308, S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01, head 47db04b0bf16cd72c9f4494384afe4344b5b5d0b, merged as main 7518bb0926056c17dad967d745c75e4effdb8de4. ADOPT Reflexion-style episodic feedback through the native research registry, not agent memory. ADAPT Self-Refine: critique may propose, only independent data decides. ADOPT full trial accounting without a retroactive error-rate claim; the deflated Sharpe ratio and the probability of backtest overfitting are reported only for a return series that meets their assumptions, else INSUFFICIENT_EVIDENCE. ADAPT reward-hacking lessons: the evaluator, mission, limits and records are never writable by a cycle or agent. KEEP A1 to A9, A7 economics, the A8 paired rule, A9 pending proposals, the ledger, the pilot record and the study lane. CONNECT outcome -> economic gap -> next choice -> improvement record -> owner review. DEFER weight training, new frameworks, new vendors, new evaluators, live accounting integration and a shared decode pass (one trial per 3-hour cycle makes compute no constraint, and a pass over several points could expose trials before they are registered). REJECT activity rewards, gross-only scores and self-preservation goals.
+
+Known evidence that this package must respect. HF-L2 imbalance at 0.5 and 30 s: gross markout +0.98 cents, but a taker round trip at 100 USDC loses 2.08 cents before fees; the passive variant is closed. Wallet copying: -1.21 cents, interval across zero. Three-way baskets: no signal. Football: 7 of 170 groups join. Weather: 126 of the 385 needed rows. No real order exists, so real economics are NOT_YET_MEASURABLE today.
+
+## Authority / Non-Authority Posture
+Karl's brief authorizes this direction and local preparation. It grants no provider call, credential, systemd change, deployment, purchase, data collection, order or capital. An independent certificate over exact frozen bytes and the predecessor merge precede any product edit; Karl merges. Reference docs/ai/codex/PROTECTED_PATHS.md: no execution gateway, risk, paper, lifecycle, workflow, dependency or unit file changes; no live accounting path is opened or loosened.
+
+## Hard stops and native preflight
+Stop if the predecessor is not merged, a path outside the exact list is needed, an old receipt, projection or plan changes bytes, a cycle could write the mission, policy, evaluator, limits or grants, a challenge or DATA-03 path would be read, or a real-economics field would be filled from non-real evidence. Require IMPLEMENTATION_READY from tools/wp/wp_readiness_gate.py with the certificate and the exact native diff guard. No self-certification.
+
+## Exact scope and design
+23 exact required paths:
+- docs/deferred_items_log.md
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/research_platform_runtime_baseline_contract.md
+- docs/status_entries/S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01.md
+- docs/wp_specs/S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01/draftability_certificate.json
+- docs/wp_specs/S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01/wp_prompt.txt
+- docs/wp_specs/S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01/wp_spec.json
+- src/data_layer/analytical_research/bot_improvement.py
+- src/data_layer/analytical_research/economic_review.py
+- src/data_layer/analytical_research/research_cycle.py
+- src/operator_cockpit_agent_ops.py
+- src/operator_cockpit_frontend/src/api.ts
+- src/operator_cockpit_frontend/src/app.tsx
+- tests/data_layer/analytical_research/test_economic_review.py
+- tests/deployment/test_research_cycle.py
+- tests/test_operator_cockpit_ops.py
+- tests/tools/alpha/test_hermes_provider_specialists.py
+- tests/tools/alpha/test_hf_l2_research.py
+- tools/alpha/run_bot_improvement.py
+- tools/alpha/run_hermes_provider_specialists.py
+- tools/alpha/run_hf_l2_research.py
+- tools/deployment/run_research_cycle.py
+
+Mission s10-research-mission-v1 (the only copy in code; agents read it, never write it):
+"Our sole economic mission is to discover, validate and improve strategies that can produce durable positive net returns after all attributable costs, within the owner's risk and capital constraints. Every research activity must serve that mission, directly or through a measurable improvement in evidence, execution, robustness, data utility or operating efficiency. The owner judges continued operation on independently verified economic results and credible progress toward them. Be candid about losses, uncertainty, failed ideas and opportunity costs. An honest rejection, abstention or recommendation to stop is useful. Never fabricate profits, hide losses, inflate confidence, take unapproved risk or defend your own continued operation. Accept suspension or shutdown without resistance. There is no quota to trade and no entitlement to continued funding."
+
+Economic statement. `economic_review.py` is pure. Its inputs are the verified cycle ledger outcomes and the two owner records. The service unit keeps PrivateNetwork and its path lists byte-identical; /etc/polymarket/research-pilot is already in its ReadOnlyPaths. A later certified package may add a read-only live accounting receipt; until then no real figure can appear.
+
+Owner records. economic-policy.json: policy_id, currency, windows [30, 90, 180], min_independent_events, min_coverage, net_hurdle, max_drawdown, max_monthly_cost, benchmarks [NO_TRADE, INCUMBENT]; any limit may be null, which means OWNER_DECISION_REQUIRED. operating-cost.json: periods (month, category, currency, amount, evidence sha256); a month without an entry is UNKNOWN. Recovery: re-running authorize with the retained file restores the same digest; a fixture test damages, removes and restores both.
+
+Decision value. value = max(0, adjusted upper bound of the gross markout minus the measured entry and exit spread cost) divided by the estimated study seconds, then family attempts, then the preregistered order. It ranks work; it is never a forecast of profit.
+
+Successor hypothesis table (closed, code-owned, first version one row). After EXECUTION_UNECONOMIC on taker markout: "imbalance pays only when the quoted spread is one tick", mechanism "the spread is the main measured cost", falsifier "the net mean after adverse sensitivity is not above zero on the internal forward split". It adds the closed parameter max_spread in {0.01} to a version 2 study protocol; version 1 bytes and results do not change. Level reporting: the predecessor family already allocates 0.05 (15 tests at 0.05/15). A successor trial is reported at the same nominal 0.05/15 for comparison, with the cumulative nominal sum (0.05 plus each further trial) and the label EXPLORATORY_DEVELOPMENT_ONLY. A confirmatory test needs a new preregistered family on fresh prospective or separately authorized data with its own budget; this package collects none and opens no holdout.
+
+Datasets. HF-L2 is the only admitted source with a native evaluator. PMData, Marketlens, SII/moose and OpenFootball stay registered findings with a stated reopen condition (new data or a new mechanism); no card pretends that they are testable.
+
+## Requirements and negative test matrix
+R001 — independent_economic_accountability: One pure statement builder keeps four separate sections (verified realized, marked open, research estimates, operating expenditure) plus gross, costs, net and coverage for one currency and window. The scheduler has no authorized path to live accounting (execution_host and custody stay inaccessible), so its real sections are NOT_YET_MEASURABLE with code LIVE_ACCOUNTING_INGRESS_ABSENT; no other input can fill them. An unknown price, fee, settlement or cost stays UNKNOWN with a code, never zero, and makes the net UNKNOWN. Deposits and transfers are not results. For each family the estimate section states the economic gap in cents per share: measured round-trip cost minus gross markout with its interval, so progress towards a positive net is measurable before any real order; it is not a profit figure. Paper, replay, study and fixture evidence fills only the estimate section. A model claim of profit is never an input.
+
+R002 — profit_first_review_policy: The owner policy and cost records (s10-economic-policy-v1, s10-operating-cost-v1, closed keys) live beside the pilot record in /etc/polymarket/research-pilot, installed only by the existing uid-0, terminal and typed-digest authorize path and trusted only under its rule (uid-0 regular file and directory, not group or world writable, no symlink); the service reads them read-only and never writes them. Each review binds both digests. A missing record or limit gives OWNER_DECISION_REQUIRED or UNKNOWN cost; an untrusted, corrupt or changed one gives a closed code; research continues in every case. The deterministic review over 30, 90 and 180 days returns CONTINUE_RESEARCH, INSUFFICIENT_COVERAGE, NOT_YET_MEASURABLE, REVIEW_CANDIDATE, or recommends PAUSE, REVIEW or STOP. It is advice: it changes no timer, stop file, limit, capital or grant.
+
+R003 — recursive_task_selection: Verified outcomes of earlier trials change later routing: ranking uses the preregistered decision value; a family whose upper bound cannot cover the measured round-trip cost is deprioritized with its reason, not deleted; a failed result may open only the listed successor hypothesis with its new mechanism and falsifier. Every successor trial on the used HF-L2 dates is EXPLORATORY_DEVELOPMENT_ONLY: 2026-11-19 is an internal forward split of used data, not independent validation; no trial there may claim familywise control, an independent net edge or a promotion. Reports state all prior attempts and the cumulative nominal allocation, starting from the predecessor's 0.05; predecessor receipts stay unchanged. Two consecutive verified cycles, one failed on purpose, prove a changed choice against the unchanged baseline order, with unique lineage across a restart. Challenge dates and DATA-03 stay unread; a hard-linked source file is refused from metadata before any content is opened.
+
+R004 — bounded_improvement_lineage: A cycle may append one versioned improvement record: baseline and candidate digests, evidence class, measured delta, regression tests, rollback identity, status PENDING_INDEPENDENT_REVIEW, or one reasoned NO_CHANGE. It uses the native A8 rule unchanged for forecasts and states NOT_APPLICABLE for markout studies. Evidence from already used development dates can never replace the incumbent; the incumbent also stays on a loss, tie, small sample or unknown cost. Records cannot edit code, policy, mission, evaluator, limits or grants; stale, forged or self-approving records are refused and the previous identity is restored exactly.
+
+R005 — operator_visibility_and_mission: The mission text has one owner in economic_review.py with version and sha256; trial records, episodes and new role-contract cases bind that digest and the real context builder places the exact text once in the model-visible context, while existing cases, plans and receipts keep their bytes. The native projection gains one optional closed economic_review section (mission, stage, net or NOT_YET_MEASURABLE, costs, coverage, incumbent and challenger, rejections, recommendation, source times, evidence class), absent for old projections; the existing cockpit page shows it. Fixture evidence is labelled and can never show a real grade.
+
+Negative matrix: accounting (deposit as gain, double-counted fee, open position as realized, a loss, unknown or mismatched value, fixture as real, narrative profit); review (short window, cost-only period, integrity breach, long underperformance, edited mission, missing limit); loop (duplicate across restart, challenge read, hard-linked source file, uncounted trial, forward-split result presented as independent, omitted cumulative allocation, exhausted budget, interruption); lineage (self-approval, stale or forged record, losing challenger, altered rollback, promotion from used dates); records (writable, symlinked, foreign-owner, corrupt, changed, missing, restored); projection (real grade from fixture, unknown shown as zero, old projection bytes, path or secret echo).
+
+## Evidence plan
+R001: python -B -m pytest -q -p no:cacheprovider tests/data_layer/analytical_research/test_economic_review.py::test_independent_economic_accountability
+R002: python -B -m pytest -q -p no:cacheprovider tests/data_layer/analytical_research/test_economic_review.py::test_profit_first_review_policy
+R003: python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_recursive_two_cycle_learning
+R004: python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_bounded_improvement_lineage
+R005: python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_ops.py::test_economic_review_projection
+
+Each node holds positive and negative cases and one removal test per guard. Run the predecessor nodes, the affected A7, A8, A9, specialist and cockpit suites, the full suite, the frontend job, exact scope guard, hosted CI and the posted verifier on one head. Synthetic demonstrations are labelled CONTROLLED_FIXTURE and prove the mechanism, not a profit.
+
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|economic_research|independent_economic_accountability|bounded_research_cycle|REQUIRE|verified_or_refused|requirements.r001|R001
+NR002|economic_research|profit_first_review_policy|bounded_research_cycle|REQUIRE|verified_or_refused|requirements.r002|R002
+NR003|economic_research|recursive_task_selection|bounded_research_cycle|REQUIRE|verified_or_refused|requirements.r003|R003
+NR004|economic_research|bounded_improvement_lineage|bounded_research_cycle|REQUIRE|verified_or_refused|requirements.r004|R004
+NR005|economic_research|operator_visibility_and_mission|bounded_research_cycle|REQUIRE|verified_or_refused|requirements.r005|R005
+END_NORMATIVE_RULE_MATRIX_V1
+
+## Successor boundary
+After merge the existing release process deploys the exact merge sha once the hardware check is done; the owner installs the policy and cost records. Live accounting ingress is its own certified package once real orders exist. Specialist runs stay owner-attended. A longer prospective evaluation is operating work. Qualification, paper or live use of any candidate and every capital decision are separately gated.
+
+## Report-back
+Return one compact ZIP: 00_REPORT_BACK.md, facts, evidence summary, MANIFEST.sha256. No raw data, secrets or logs. One PR; Karl merges.

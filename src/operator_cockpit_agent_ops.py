@@ -69,6 +69,15 @@ PROPOSAL_KEYS = {"a9_receipt_id", "proposal_id", "proposal_kind", "candidate_kin
 RECOVERY_KEYS = {"inspection_id", "kind", "classification", "allowed_next", "lock_present"}
 OPERATIONS_KEYS = {"schema_id", "generated_at", "mode", "evidence_origin", "evidence_ceiling", "receipts", "cost_per_event_usd", "blockers",
                    "kill_state", "live_orders", "capital_usd"}
+ECONOMIC_KEYS = {"schema_id", "review_sha256", "mission", "stage", "evidence_class", "as_of", "last_outcome_at", "windows", "owner_records",
+                 "owner_decisions_required", "incumbent", "challenger", "rejections", "attempts", "recommendation", "codes", "advice_only"}
+WINDOW_KEYS = {"days", "decision", "reasons", "currency", "net", "costs", "independent_events"}
+MISSION_SHA256 = "0237478ed091dbe1b7d2992f91011c425285164b130683e13a235463424abd6f"  # the text has one owner, economic_review.py
+# What each evidence class can say. Study evidence has no measured result; an estimate account is labelled and never real.
+STUDY_DECISIONS = ("NOT_YET_MEASURABLE", "REVIEW")
+STUDY_RECOMMENDATIONS = ("CONTINUE_RESEARCH", "REVIEW", "STOP")
+DECISIONS = ("STOP", "PAUSE", "REVIEW", "OWNER_DECISION_REQUIRED", "INSUFFICIENT_COVERAGE", "CONTINUE_RESEARCH", "REVIEW_CANDIDATE")
+ESTIMATE_CLASSES = ("CONTROLLED_FIXTURE", "PAPER", "REPLAY")
 CEILINGS = {"CONTROLLED_FIXTURE": "TECHNICAL_ONLY", "RECORDED_CAPTURE": "CONSISTENT_AS_RECORDED"}
 RECEIPT_KINDS = {"IMPROVEMENT": "s10-improvement-receipt-v1", "LEARNING": "s10-learning-cohort-receipt-v1", "STUDY": "study",
                  "PAPER": "s10-paper-cycle-receipt-v1"}
@@ -255,6 +264,61 @@ def _operations(section: object) -> None:
           and (section["kill_state"] == "CLEAR") == ("KILL_SWITCH_" + section["kill_state"] not in blockers))
 
 
+def _codes(value: object, low: int, high: int) -> bool:
+    return type(value) is list and low <= len(value) <= high and all(_is(c, CODE_RE) for c in value) and value == sorted(set(value))
+
+
+def _economic_review(section: object) -> None:
+    """The optional owner review: mission, codes, digests and costs. No real result exists, so the net is never a number."""
+    _keys(section, ECONOMIC_KEYS)
+    mission, study = section["mission"], section["evidence_class"] == "DEVELOPMENT_STUDY"
+    _keys(mission, {"version", "sha256", "text"})
+    _need(mission["version"] == "s10-research-mission-v1" and mission["sha256"] == MISSION_SHA256 and type(mission["text"]) is str
+          and hashlib.sha256(mission["text"].encode("utf-8", "replace")).hexdigest() == MISSION_SHA256)
+    _need(section["schema_id"] == "s10-economic-section-v1" and _is(section["review_sha256"], SHA256_RE) and section["stage"] == "RESEARCH_ONLY"
+          and (study or _enum(section["evidence_class"], ESTIMATE_CLASSES)) and _is(section["as_of"], MOMENT_RE)
+          and _opt(section["last_outcome_at"], MOMENT_RE) and (section["last_outcome_at"] or "") <= section["as_of"]
+          and section["incumbent"] == "NO_TRADE" and section["advice_only"] is True and _codes(section["codes"], 1, 16)
+          and _enum(section["recommendation"], STUDY_RECOMMENDATIONS if study else DECISIONS))
+    windows = section["windows"]
+    _need(type(windows) is list and len(windows) == 3)
+    for window, days in zip(windows, (30, 90, 180)):
+        _keys(window, WINDOW_KEYS)
+        _need(type(window["days"]) is int and window["days"] == days and _enum(window["decision"], STUDY_DECISIONS if study else DECISIONS)
+              and _codes(window["reasons"], 1, 16) and _opt(window["currency"], re.compile(r"[A-Z]{3,5}"))
+              and type(window["independent_events"]) is int and window["independent_events"] == 0)
+        net, costs = window["net"], window["costs"]
+        _keys(net, {"status", "amount", "code"})
+        _keys(costs, {"status", "amount", "code"})
+        _need(net["status"] == "NOT_YET_MEASURABLE" and net["amount"] is None and net["code"] == "LIVE_ACCOUNTING_INGRESS_ABSENT")
+        if costs["status"] == "KNOWN":
+            _need(_is(costs["amount"], re.compile(r"[0-9]{1,15}\.[0-9]{6}")) and costs["code"] is None and window["currency"] is not None)
+        else:  # an unknown cost stays unknown; it is never shown as zero
+            _need(costs["status"] == "UNKNOWN" and costs["amount"] is None and _is(costs["code"], CODE_RE))
+    records = section["owner_records"]
+    _keys(records, {"policy", "cost"})
+    for record in records.values():
+        _keys(record, {"sha256", "code"})
+        _need(_opt(record["sha256"], SHA256_RE) and _opt(record["code"], CODE_RE) and (record["sha256"], record["code"]) != (None, None))
+    decisions = section["owner_decisions_required"]
+    _need(type(decisions) is list and len(decisions) <= 5 and all(_is(d, CODE_RE) for d in decisions)
+          and (records["policy"]["sha256"] is not None or decisions == ["ECONOMIC_POLICY"]))
+    challenger, attempts = section["challenger"], section["attempts"]
+    if challenger is not None:
+        _keys(challenger, {"trial_id", "family", "gap_cents", "evidence_label"})
+        _need(_is(challenger["trial_id"], SHA256_RE) and _is(challenger["family"], re.compile(r"[a-z][a-z0-9:_.-]{0,199}"))
+              and _is(challenger["gap_cents"], re.compile(r"-?[0-9]{1,6}\.[0-9]{4}"))
+              and _enum(challenger["evidence_label"], ("DEVELOPMENT_ONLY", "EXPLORATORY_DEVELOPMENT_ONLY")))
+    _keys(attempts, {"trials", "exploratory", "cumulative_nominal"})
+    _need(_count(attempts["trials"]) and _count(attempts["exploratory"]) and attempts["exploratory"] <= attempts["trials"]
+          and attempts["cumulative_nominal"] == format(0.05 * (1 + attempts["exploratory"] / 15), ".6f"))
+    rejections = section["rejections"]
+    _need(type(rejections) is list and len(rejections) <= 32)
+    for item in rejections:
+        _keys(item, {"code", "count"})
+        _need(_is(item["code"], CODE_RE) and _count(item["count"]) and item["count"] > 0)
+
+
 def validate_projection(raw: bytes) -> dict:
     """The closed schema of the A9 operations projection, internal consistency included; raises on any defect."""
     data = _strict(raw)
@@ -264,9 +328,11 @@ def validate_projection(raw: bytes) -> dict:
         raise AgentOpsUnavailable() from None
     _need(same)
     _need(type(data) is dict)
-    _keys(data, TOP_KEYS | ({"operations"} & set(data)))
+    _keys(data, TOP_KEYS | ({"operations", "economic_review"} & set(data)))
     if "operations" in data:
         _operations(data["operations"])
+    if "economic_review" in data:
+        _economic_review(data["economic_review"])
     _need(all(canonical_bytes(data[k]) == canonical_bytes(v) for k, v in FIXED.items()))
     _need(_is(data["release_head_sha"], SHA1_RE) and _opt(data["evidence_as_of"], UTC_RE))
     lineage = data["lineage"]

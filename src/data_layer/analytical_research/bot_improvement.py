@@ -19,6 +19,7 @@ import hashlib
 import json
 import re
 
+from src.data_layer.analytical_research import economic_review as ER
 from src.data_layer.analytical_research import learning_routing as LR
 from src.data_layer.analytical_research import nine_role_coordination as NR
 from src.data_layer.analytical_research import prospective_study as PS
@@ -1044,7 +1045,7 @@ def b4_cases(b4_receipt: dict, overlays: dict) -> list:
 
 def build_projection(*, release_head: str, b4_receipts: list, b5a: dict | None, a9_receipt: dict | None,
                      intake: dict | None, inspections: list, evidence_as_of: str | None,
-                     operations: dict | None = None) -> dict:
+                     operations: dict | None = None, economic_review: dict | None = None) -> dict:
     """The closed immutable operations projection: ids, closed codes and counts only (no raw text, paths or
     secrets); recorded offline verification, never live host/provider currentness or author authentication."""
     _require(1 <= len(b4_receipts) <= MAX_B4 and len(inspections) <= MAX_INSPECTIONS, "PROJECTION_INPUTS_INVALID")
@@ -1104,6 +1105,8 @@ def build_projection(*, release_head: str, b4_receipts: list, b5a: dict | None, 
                           "alpha": "NONE", "approval": "NONE"}}
     if operations is not None:  # absent: exactly the historical projection
         body["operations"] = operations
+    if economic_review is not None:
+        body["economic_review"] = ER.section(economic_review)
     body = json.loads(SG.canonical_bytes(body))
     return dict(body, projection_id=ident("projection", body))
 
