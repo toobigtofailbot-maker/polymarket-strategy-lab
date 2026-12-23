@@ -354,6 +354,8 @@ def _check_outcome_v3(trial: dict, e: dict) -> None:
         return
     _require((e["economics"] is None) == (type(e["economics_code"]) is str) and e["reasons"][0] not in UNREPORTED
              and (kind == "JOINT" or e["comparison"] is None and e["joint_sha256"] is None)
+             and (kind != "JOINT" or (e["economics"] is None and e["outcome"] in ("NOT_TESTABLE", "INCONCLUSIVE") if e["comparison"] is None
+                                      else e["economics_code"] in (None, *TOO_THIN)))
              and (e["outcome"] != "PROMISING_RESEARCH_ONLY" or kind == "ORDINARY" and e["economics"] is not None), "LEDGER_INVALID")
 
 
@@ -563,12 +565,13 @@ def successor_cards(state: dict) -> list[dict]:
 # ------------------------------------------------------------------ optimization rules (RULES)
 
 def studies(state: dict) -> list[dict]:
-    """Verified study outcomes in ledger order: a readable, adequate report on the source that is admitted now."""
+    """Verified study outcomes in ledger order: a readable, adequate report on the source that is admitted now, and for
+    a joint study a sound set of both receipts."""
     out, now = [], state["admitted"].get(HF_SOURCE_ID)
     for o in sorted(state["outcomes"].values(), key=lambda o: o["ordinal"]):
         trial = state["trials"][o["trial_id"]]["trial"]
         if trial["lane"] != LANE_HF or o["receipt_sha256"] is None or o["reasons"][0] in ("INADEQUATE_DATA", *UNREADABLE) \
-                or now is None or trial["sources"].get(HF_SOURCE_ID) != now:
+                or trial.get("kind") == "JOINT" and o["comparison"] is None or now is None or trial["sources"].get(HF_SOURCE_ID) != now:
             continue
         p, comparison = trial["parameters"], o.get("comparison") or {}
         plain = trial.get("kind") != "JOINT"
@@ -858,6 +861,9 @@ PAIRED_KEYS = frozenset({"schema_id", "report_sha256", "notional_usdc", "fill_ru
                          "population", "hours", *PAIRED_BOUND, *PAIRED_STUDY})
 
 
+TOO_THIN = ("STUDY_NOT_ADEQUATE", "PRICED_SAMPLE_TOO_SMALL", "PRICED_COVERAGE_TOO_LOW")  # a sound receipt with little support
+
+
 _clustered = RO.clustered
 
 
@@ -872,7 +878,8 @@ def _paired_facts(report: dict, receipt_sha256: str, paired: bytes | None, kind:
                  and (not joint or p["intent_id"] == study["arms"][0]["intent_id"]) and p["report_sha256"] == receipt_sha256
                  and all(p[k] == report[k] for k in PAIRED_BOUND) and all(p[k] == study[k] for k in PAIRED_STUDY)
                  and (p["notional_usdc"], p["fill_rule"]) == ("100", RO.FILL_RULE if joint else "EXACT_V2" if second else "ROUNDED_V1")
-                 and re.fullmatch(r"[0-9a-f]{64}", p["opportunities_sha256"]), "PAIRED_EVIDENCE_INVALID")
+                 and re.fullmatch(r"[0-9a-f]{64}", p["opportunities_sha256"])
+                 and (not joint or p["spread_rule"] == f"maximum quoted spread {study['arms'][0]['max_spread'] or 'none'}"), "PAIRED_EVIDENCE_INVALID")
         # Every scheduled point is in exactly one place, and the report counted the same ones.
         q, gross = p["population"], taker["gross_per_share"]
         fates = ("excluded", "abstained", "filtered", "censored", "scored", *(("feature_missing",) if joint else ()))
@@ -887,16 +894,26 @@ def _paired_facts(report: dict, receipt_sha256: str, paired: bytes | None, kind:
         hours = [(h, n, float(m), float(g)) for h, n, m, g in p["hours"]]
         _require(all(type(h) is int and type(n) is int and n > 0 and math.isfinite(m) and math.isfinite(g) for h, n, m, g in hours)
                  and [h[0] for h in hours] == sorted({h[0] for h in hours}) and sum(h[1] for h in hours) == q["priced"], "PAIRED_POPULATION_MISMATCH")
+        z = study["z"]
+
+        def reconciled() -> None:
+            """The sums belong to this report. It rounds its means to 8 places."""
+            _require(type(z) is float and math.isfinite(z) and z > 0, "PAIRED_EVIDENCE_INVALID")
+            if not q["priced"]:
+                _require(gross is None, "PAIRED_POPULATION_MISMATCH")
+                return
+            means = [sum(h[i] for h in hours) / q["priced"] for i in (2, 3)]
+            _require(abs(means[1] - gross["mean"]) < 2e-8 and (q["priced"] != q["scored"] or abs(
+                means[0] - test["mean_signed_markout"]["mean"]) < 2e-8), "PAIRED_POPULATION_MISMATCH")
+            _require(all(m - g > 0 for _h, _n, m, g in hours), "PAIRED_COST_NOT_POSITIVE")
+        if joint:
+            reconciled()  # before the support limits, so that a thin receipt never hides a foreign one
         _require(report["verdict"] != "INADEQUATE_DATA", "STUDY_NOT_ADEQUATE")
         _require(q["priced"] >= study["min_signals"] and len(hours) > 1, "PRICED_SAMPLE_TOO_SMALL")
         _require(2 * q["priced"] > q["scored"], "PRICED_COVERAGE_TOO_LOW")
-        z = study["z"]
-        _require(type(z) is float and math.isfinite(z) and z > 0, "PAIRED_EVIDENCE_INVALID")
         markout, gain = _clustered([(n, m) for _h, n, m, _g in hours], z), _clustered([(n, g) for _h, n, _m, g in hours], z)
-        # The report rounds its means to 8 places.
-        _require(abs(gain[0] - gross["mean"]) < 2e-8 and (q["priced"] != q["scored"] or abs(
-            markout[0] - test["mean_signed_markout"]["mean"]) < 2e-8), "PAIRED_POPULATION_MISMATCH")
-        _require(all(m - g > 0 for _h, _n, m, g in hours), "PAIRED_COST_NOT_POSITIVE")
+        if not joint:
+            reconciled()  # after the figures: recorded versions keep their exact codes
         net = taker["adverse"]["0.01"]
         _require(type(net) is float and math.isfinite(net), "PAIRED_EVIDENCE_INVALID")
     except (KeyError, TypeError, ValueError, AttributeError, OverflowError, RecursionError):
@@ -945,7 +962,9 @@ def joint_outcome(comparison: dict | None, code: str | None) -> tuple[str, list[
 
 
 def study_result(trial_id: str, trial: dict, data: bytes, paired: bytes | None, joint: bytes | None) -> dict:
-    """Everything a version 3 study outcome keeps, computed from the stored receipts only."""
+    """Everything a version 3 study outcome keeps, computed from the stored receipts only. The two receipts of a joint
+    study are one evidence set: one that is missing, foreign or inconsistent leaves no figure and no comparison, only
+    INCONCLUSIVE with its code. A sound but thin set is still compared."""
     kind, digest = trial["kind"], sha(data)
     out = {"receipt_sha256": digest, "paired_sha256": None if paired is None else sha(paired), "joint_sha256": None if joint is None else sha(joint),
            "economics": None, "economics_code": "RECEIPT_INVALID", "comparison": None}
@@ -961,16 +980,17 @@ def study_result(trial_id: str, trial: dict, data: bytes, paired: bytes | None, 
     out["economics"], out["economics_code"] = economic_evidence(report, digest, paired, kind)
     if kind == "ORDINARY":
         outcome, reasons = qualified_outcome(outcome, reasons, out["economics"], out["economics_code"])
-    elif reasons != ["INADEQUATE_DATA"]:
-        code = None
+    else:
         try:
-            _require(paired is not None, "PAIRED_EVIDENCE_MISSING")
+            _require(out["economics_code"] in (None, *TOO_THIN), str(out["economics_code"]))
             receipt = RO.check_joint(joint, report=report, report_sha256=digest, trial_id=trial_id, arms=trial["parameters"]["arms"])
             _same_challenger(receipt["arms"][0], paired)
-            out["comparison"] = RO.compare(receipt, out["joint_sha256"], report["study"]["z"])
+            if reasons != ["INADEQUATE_DATA"]:
+                out["comparison"] = RO.compare(receipt, out["joint_sha256"], report["study"]["z"])
+                outcome, reasons = joint_outcome(out["comparison"], None)
         except CycleStop as stop:
-            code = str(stop)
-        outcome, reasons = joint_outcome(out["comparison"], code)
+            out.update(economics=None, economics_code=str(stop), comparison=None)
+            outcome, reasons = joint_outcome(None, str(stop))
     return {**out, "outcome": outcome, "reasons": reasons}
 
 

@@ -260,6 +260,8 @@ points and writes `out.paired.json` and `out.joint.json` before `out.json`. An a
 abstains or is filtered before entry holds no position and counts as a known zero; a
 censored, unpriced or missing point is unknown and never a zero. Scenarios show half of
 the displayed depth, a delayed entry, one and three cents per share, and three fee levels.
+The two receipts are one evidence set: if either is missing, foreign or inconsistent, the
+study is INCONCLUSIVE with the exact code, has no figures or comparison, and is never a parent.
 
 Comparison. The unit is USDC per intended 100 USDC decision on points known for both arms.
 Results are INSUFFICIENT_EVIDENCE, NO_IMPROVEMENT, FRAGILE or LEAD_FOR_FRESH_DATA. A lead needs

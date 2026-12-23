@@ -1567,7 +1567,39 @@ def test_closed_learning_loop(moving, monkeypatch):
         assert run(["verify"])[1]["code"] == code
         path.write_bytes(kept)
 
-    # Cycle 6 is interrupted after its claim: counted once, never repeated, all its intents consumed.
+    # Cycle 6: a real joint study whose matched receipt names another report, with unchanged hours and counts. One final
+    # outcome without a figure; the claims stay used, nothing counts as measured, and the next choice ignores the study.
+    before_damage, real = RC.fold(world.ledger()), R.run_child
+
+    def damaged(argv, deadline):
+        done = real(argv, deadline)
+        path = Path(argv[argv.index("--out") + 1]).with_name("out.paired.json")
+        path.write_bytes(RC.canonical(dict(json.loads(path.read_bytes()), report_sha256="9" * 64)))
+        return done
+    _three_hours(world)
+    with monkeypatch.context() as patch:
+        patch.setattr(R, "run_child", damaged)
+        assert world.tick()[1]["outcome"] == "INCONCLUSIVE"
+    sixth, foreign = _last(world, "TRIAL"), _last(world, "OUTCOME")
+    assert sixth["trial"]["kind"] == "JOINT" and (foreign["reasons"], foreign["economics_code"]) == (["PAIRED_EVIDENCE_INVALID", RC.EXPLORATORY], "PAIRED_EVIDENCE_INVALID")
+    assert foreign["economics"] is foreign["comparison"] is None and None not in (foreign[k] for k in RC.DIGESTS)
+    after_damage = RC.fold(world.ledger())
+    assert RC.studies(after_damage) == RC.studies(before_damage)  # neither a parent nor counter-evidence
+    assert all(after_damage["claims"][a["intent_id"]]["measured"] is False for a in sixth["trial"]["parameters"]["arms"] if a["claim"] == "NEW")
+    following = RC.optimization_plan(after_damage)
+    assert all(d["parent_trial_id"] != sixth["trial_id"] for d in following["decisions"])
+    assert not {a["intent_id"] for a in sixth["trial"]["parameters"]["arms"] if a["claim"] == "NEW"} & {a["intent_id"] for j in following["joint"] for a in j["arms"]}
+    assert run(["verify"])[1]["status"] == "VERIFIED"  # also from a fresh reading of the files
+    episode = next(m for m in R.load_memory(world.registry)[0] if (m["exact_scope"] or {}).get("trial_id") == sixth["trial_id"])
+    assert (episode["result_state"], list(episode["evidence_for"]), list(episode["evidence_against"])) == ("DATA_INSUFFICIENT", [], [])
+    entries = world.ledger()
+    for change in (dict(economics=fragile["economics"], economics_code=None), dict(comparison=fragile["comparison"]), dict(outcome="REJECTED")):
+        copy = json.loads(json.dumps(entries))
+        next(e for e in copy if e["kind"] == "OUTCOME" and e["trial_id"] == sixth["trial_id"]).update(change)
+        with pytest.raises(RC.CycleStop, match="LEDGER_INVALID"):
+            RC.fold(copy)
+
+    # Cycle 7 is interrupted after its claim: counted once, never repeated, all its intents consumed.
     def crash(*_args, **_kwargs):
         raise KeyboardInterrupt
     _three_hours(world)
@@ -1584,7 +1616,7 @@ def test_closed_learning_loop(moving, monkeypatch):
     assert [(e["reasons"][0], e["reconciled"], e["receipt_sha256"], e["economics_code"]) for e in ended[-2:]] == [
         ("INTERRUPTED", True, None, "STUDY_NOT_REPORTED"), ("NATIVE_REFUSED", False, None, "STUDY_NOT_REPORTED")]
     cards = [e["card_id"] for e in after if e["kind"] == "TRIAL"]
-    assert len(set(cards)) == len(cards) == len(ended) == 7 and ended[-2]["trial_id"] == crashed["trial_id"] and run(["verify"])[1]["status"] == "VERIFIED"
+    assert len(set(cards)) == len(cards) == len(ended) == 8 and ended[-2]["trial_id"] == crashed["trial_id"] and run(["verify"])[1]["status"] == "VERIFIED"
     for child, reasons in ((("TIMEOUT", None), ["TIMEOUT"]), (("EXITED", {"code": "STUDY_RESOURCE_EXHAUSTED"}), ["RESOURCE_EXHAUSTED"]), (("EXITED", None), ["REPORT_MISSING"])):
         _three_hours(world)
         monkeypatch.setattr(R, "run_child", lambda argv, d, answer=child: answer)

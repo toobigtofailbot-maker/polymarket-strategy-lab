@@ -29,8 +29,14 @@ DISABLED, `PRODUCTION_METHODS` empty.
 | R005 | `compare` and `block_interval`: support first, then parent, no trade, neighbors, blocks and intervals; the hand-calculated example gives 3 and 0 USDC per decision. `test_robust_matched_comparison`. |
 | R006 | Five real cycles with real study processes on one state root that the merged predecessor release started: ordinary study, new mechanism, its lever, rotation to the first mechanism, a FRAGILE result and a changed next choice; then an interruption, a refusal and closed terminal states. `test_closed_learning_loop`. |
 
-Each new guard was removed once in a controlled mutation run on a passing baseline. All economic figures in these tests are
-CONTROLLED_FIXTURE. They prove arithmetic, order and refusals, never a profit.
+SIDE27 F01 on the first reviewed head (receipt integrity, inside R001, R003 and R006): the matched and the joint receipt of a joint
+study are now one evidence set. If either one is missing, foreign or inconsistent, the study ends once as INCONCLUSIVE with the exact
+code, without figures or comparison; it is never a parent, a measured variant or evidence for or against an idea. Digests and used
+claims stay. A sound but thin set is still compared and reads as insufficient support. Ordinary and older studies keep their exact
+results and codes. `test_joint_receipts_are_one_evidence_set`, `test_joint_arm_study`, `test_closed_learning_loop`.
+
+Each new guard was removed once in a controlled mutation run on a passing baseline and caught, except one
+redundant check that a size limit also covers. All economic figures in these tests are CONTROLLED_FIXTURE. They prove arithmetic, order and refusals, never a profit.
 
 ## Not tested empirically
 

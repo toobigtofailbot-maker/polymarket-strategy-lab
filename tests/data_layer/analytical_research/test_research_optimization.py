@@ -472,3 +472,93 @@ def test_robust_matched_comparison() -> None:
         "INCONCLUSIVE", ["INSUFFICIENT_EVIDENCE", "TOO_FEW_BLOCKS", "POINT_FALSIFIED", label, "FEES_UNKNOWN"])
     assert RC.joint_outcome(None, "JOINT_RECEIPT_MISSING") == ("INCONCLUSIVE", ["JOINT_RECEIPT_MISSING", label])
     assert all(name.startswith(("FEE_", "ADVERSE_")) or name in ("HALF_DEPTH", "DELAYED_ENTRY") for name in result["scenarios"]) and "fees" not in result
+
+
+def joint_set(priced: int = 150, verdict: str = "SIGNAL_DEVELOPMENT_ONLY") -> tuple:
+    """(trial id, trial, report, paired, joint) of one joint study, every receipt bound to the others (CONTROLLED_FIXTURE).
+
+    Built from the SIDE27 witness of the integrity finding: the challenger earns less than its parent on the same points."""
+    trial_id, card, plan = "1" * 64, "2" * 64, "3" * 64
+    arms = [{"role": role, "intent_id": RO.intent_id(p), **p} for role, p in (("CHALLENGER", P("0.3", 60, "0.01")), ("PARENT", P("0.3", 60)))]
+    trial = {"kind": "JOINT", "card_id": card, "family_size": 15, "parameters": {"dates": list(RO.DATES), "arms": arms}}
+    protocol = RC.sha(RC.study_protocol(trial_id, trial, plan))
+    bound = {"protocol_sha256": protocol, "plan_sha256": plan, "external_dataset_id": "fixture", "fees": "UNKNOWN"}
+    study = {"card_id": card, "trial_id": trial_id, "threshold": "0.3", "horizon_seconds": 60, "evidence_label": RC.EXPLORATORY, "arms": arms, "min_signals": 100, "z": Z}
+    gross = {"mean": 0.005} if priced else None
+    report = {"command": "study", "study": study, "verdict": verdict,
+              "test": {"signals_scored": 150, "signals_censored": 0, "mean_signed_markout": {"mean": 0.03}},
+              "economics": {"100": {"adverse": {"0.01": -0.005 if priced else None}, "gross_per_share": gross, "depth_short_or_censored": 150 - priced}},
+              "grid": {"scheduled_points": 1000, "valid_pairs": 1000}, "arm_filter": {"filtered": 0, "feature_missing": 0}, "universe_sha256": "4" * 64, **bound}
+    states = dict.fromkeys(RO.STATES, 0)
+    states.update(priced=priced, unpriced_exit=150 - priced, abstained=850)
+    half = priced // 2
+    hours = [[h, half, str(Decimal("0.03") * half), str(Decimal("0.005") * half)] for h in (1, 2)] if priced else []
+    paired = {"schema_id": RC.PAIRED_SCHEMA_V2, "report_sha256": "", "notional_usdc": "100", "fill_rule": RO.FILL_RULE, "spread_rule": "maximum quoted spread 0.01",
+              "opportunities_sha256": "5" * 64, "population": dict(states, scheduled=1000, scored=150), "hours": hours, "intent_id": arms[0]["intent_id"], **bound,
+              **{k: study[k] for k in RC.PAIRED_STUDY}}
+    known = 425 + half
+    pair = [[h, known, half, str(half), str(2 * half), str(200 * half), str(200 * half)] for h in (1, 2)]
+    scenario = [2 * known, priced, str(priced), str(2 * priced), str(200 * priced), str(200 * priced)]
+    joint = {"schema_id": RO.JOINT_SCHEMA, "report_sha256": "", "card_id": card, "trial_id": trial_id, "dates": list(RO.DATES), "fill_rule": RO.FILL_RULE, "notional_usdc": "100",
+             "universe_sha256": report["universe_sha256"], "scheduled": 1000, "excluded": 0, **bound,
+             "arms": [{**a, "evaluation_id": RO.evaluation_id(trial_id=trial_id, role=a["role"], intent_id=a["intent_id"], protocol_version=3, protocol_sha256=protocol,
+                                                              plan_sha256=plan, dates=list(RO.DATES), fill_rule=RO.FILL_RULE),
+                       "states": dict(states), "points_sha256": "6" * 64, "hours": hours} for a in arms],
+             "pairs": [{"arm": 0, "hours": pair, "half_depth": scenario, "delayed_entry": scenario}]}
+    return trial_id, trial, report, paired, joint
+
+
+def judged(base: tuple, on_paired=None, on_joint=None, lost=(), on_report=None) -> dict:
+    trial_id, trial, report, paired, joint = json.loads(json.dumps(base))
+    if on_report is not None:
+        on_report(report)
+    data = RC.canonical(report)
+    paired["report_sha256"] = joint["report_sha256"] = RC.sha(data)
+    for change, receipt in ((on_paired, paired), (on_joint, joint)):
+        if change is not None:
+            change(receipt)
+    files = [None if name in lost else RC.canonical(r) for name, r in (("paired", paired), ("joint", joint))]
+    out = RC.study_result(trial_id, trial, data, *files)
+    assert (out["receipt_sha256"], out["paired_sha256"], out["joint_sha256"]) == (RC.sha(data), *(None if b is None else RC.sha(b) for b in files))  # always kept
+    return out
+
+
+def test_joint_receipts_are_one_evidence_set() -> None:
+    sound = joint_set()
+    control = judged(sound)
+    assert (control["outcome"], control["comparison"]["result"], control["economics_code"]) == ("REJECTED", "NO_IMPROVEMENT", None) and control["economics"]["priced_signals"] == 150
+
+    def broken(code: str, base: tuple = sound, **kw) -> None:
+        got = judged(base, **kw)
+        assert (got["outcome"], got["reasons"], got["economics"], got["economics_code"], got["comparison"]) == ("INCONCLUSIVE", [code, RC.EXPLORATORY], None, code, None)
+    # Same hours and counts, foreign identity: nothing is concluded, neither for nor against the challenger.
+    for key in ("report_sha256", "trial_id", "card_id", "protocol_sha256", "plan_sha256", "external_dataset_id", "fees", "intent_id", "threshold", "spread_rule", "fill_rule", "schema_id"):
+        broken("PAIRED_EVIDENCE_INVALID", on_paired=lambda p, k=key: p.update({k: "9" * 64}))
+    broken("PAIRED_EVIDENCE_INVALID", on_paired=lambda p: p.pop("fees"))
+    broken("PAIRED_EVIDENCE_MISSING", lost=("paired",))
+    broken("PAIRED_EVIDENCE_MISSING", lost=("paired", "joint"))
+    # The matched evidence alone is valid here; without its joint receipt it supports nothing either.
+    broken("JOINT_RECEIPT_MISSING", lost=("joint",))
+    for key in ("report_sha256", "trial_id", "card_id", "protocol_sha256", "plan_sha256", "external_dataset_id", "universe_sha256", "fill_rule"):
+        broken("JOINT_RECEIPT_INVALID", on_joint=lambda j, k=key: j.update({k: "9" * 64}))
+    broken("JOINT_POPULATION_MISMATCH", on_joint=lambda j: j["arms"][1]["states"].update(abstained=849))
+    broken("JOINT_CHALLENGER_MISMATCH", on_joint=lambda j: j["arms"][0]["hours"][0].__setitem__(2, "2.26"))
+    for amount in ("1e200", "-1e999", "NaN"):  # no figure can stop the cycle
+        broken("JOINT_RECEIPT_INVALID", on_joint=lambda j, a=amount: j["arms"][1]["hours"][0].__setitem__(2, a))
+        broken("JOINT_RECEIPT_INVALID", on_joint=lambda j, a=amount: j["pairs"][0]["hours"][0].__setitem__(3, a))
+
+    # Sound but thin is insufficient support, not corruption: it is still compared, and its counts stay visible.
+    for priced, code, support in ((60, "PRICED_SAMPLE_TOO_SMALL", "ARM_PRICED_BELOW_100"), (0, "PRICED_SAMPLE_TOO_SMALL", "ARM_PRICED_BELOW_100")):
+        got = judged(joint_set(priced))
+        assert (got["outcome"], got["reasons"][:2], got["economics"], got["economics_code"]) == ("INCONCLUSIVE", ["INSUFFICIENT_EVIDENCE", support], None, code)
+        assert got["comparison"]["arms"][0]["priced"] == priced and got["comparison"]["base"]["common_known"] == 850 + priced
+    # Thinness never hides a foreign or inconsistent receipt, and an inadequate study is judged only on a sound set.
+    broken("PAIRED_EVIDENCE_INVALID", joint_set(60), on_paired=lambda p: p.update(report_sha256="9" * 64))
+    broken("PAIRED_POPULATION_MISMATCH", joint_set(60), on_paired=lambda p: p["hours"][0].__setitem__(3, "0.4"))
+    broken("PAIRED_POPULATION_MISMATCH", joint_set(0), on_report=lambda r: r["economics"]["100"].update(gross_per_share={"mean": 0.005}))
+    broken("PAIRED_COST_NOT_POSITIVE", joint_set(60), on_paired=lambda p: p["hours"].__setitem__(slice(None), [[1, 30, "0", "0.15"], [2, 30, "1.8", "0.15"]]))
+    broken("PAIRED_EVIDENCE_INVALID", joint_set(60), on_report=lambda r: r["study"].update(z=0.0))
+    inadequate = joint_set(verdict="INADEQUATE_DATA")
+    got = judged(inadequate)
+    assert (got["outcome"], got["reasons"], got["economics_code"], got["comparison"]) == ("NOT_TESTABLE", ["INADEQUATE_DATA"], "STUDY_NOT_ADEQUATE", None)
+    broken("JOINT_RECEIPT_MISSING", inadequate, lost=("joint",))

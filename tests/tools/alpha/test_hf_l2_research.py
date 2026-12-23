@@ -20,6 +20,7 @@ import pytest
 
 import tools.alpha.run_hf_l2_research as T
 from src.data_layer.analytical_research import hf_l2 as H
+from src.data_layer.analytical_research import research_cycle as RC
 from src.data_layer.analytical_research import research_optimization as RO
 from tests.data_layer.test_hf_l2 import MARKET, MARKET2, TOKEN_A, TOKEN_B, TOKEN_C, TOKEN_D, book, default_books, refusal, trade, write
 
@@ -769,6 +770,22 @@ def test_joint_arm_study(tmp_path, capsys, monkeypatch) -> None:
     forged("JOINT_POPULATION_MISMATCH", lambda c: c["pairs"][0]["hours"].append(c["pairs"][0]["hours"][0]))
     forged("JOINT_POPULATION_MISMATCH", lambda c: c["pairs"][0]["hours"][0].__setitem__(1, 10 ** 6))
     forged("JOINT_POPULATION_MISMATCH", lambda c: c["pairs"][0]["hours"].clear())
+
+    # What the evaluator really writes for a thin, an empty and an inadequate study is sound evidence, never corruption.
+    with monkeypatch.context() as patch:
+        patch.setattr(T, "ProcessPoolExecutor", _InlinePool)
+        thin = joint_arms(("CHALLENGER", P("0.9", 10, None, "500")), ("PARENT", P("0.9", 10)), ("NEIGHBOR", P("0.9", 30, None, "500")))
+        empty = joint_arms(("CHALLENGER", P("0.9", 10, "0.01", "500", "SAME_SIDE")), ("PARENT", P("0.9", 10)), ("CONTROL", P("0.9", 10, "0.01", "500", "NOT_SAME_SIDE")))
+        for name, arms, decisions, wanted in (("thin", thin, 1, "PRICED_SAMPLE_TOO_SMALL"), ("empty", empty, 1, "PRICED_SAMPLE_TOO_SMALL"), ("inadequate", persistent, 10 ** 9, "STUDY_NOT_ADEQUATE")):
+            patch.setattr(T, "MIN_DECISIONS", decisions)
+            target = tmp_path / f"{name}.json"
+            assert study(target, *study_protocol_file(tmp_path, root, f"{name}_protocol.json", **three, arms=arms))[0] == 0
+            data, second = target.read_bytes(), T.paired_path(target).read_bytes()
+            written = json.loads(data)
+            digest_ = hashlib.sha256(data).hexdigest()
+            assert RC.economic_evidence(written, digest_, second, "JOINT") == (None, wanted)
+            RC._same_challenger(RO.check_joint(T.joint_path(target).read_bytes(), report=written, report_sha256=digest_, trial_id="d" * 64, arms=arms)["arms"][0], second)
+            assert json.loads(second)["population"]["priced"] < 100 or name == "inadequate"
 
     # Every wrong plan refuses before one data byte is read: the raw files are gone here.
     for source in sources:
