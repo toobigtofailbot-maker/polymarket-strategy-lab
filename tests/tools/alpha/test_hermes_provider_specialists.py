@@ -1214,6 +1214,41 @@ def test_operational_nine_role_reasoning(seeded, tmp_path, monkeypatch):
     assert len(policies) == 5
 
 
+def test_new_batch_case_binds_and_shows_the_mission_once(role_campaign, seeded):
+    """S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01 R005: the exact text reaches both roles; an earlier case is unchanged."""
+    from src.data_layer.analytical_research import economic_review as ER
+    old = _batch_case(seeded, P4)
+    new = dict(old, schema_id=OP.MISSION_CASE_SCHEMA, mission_sha256=ER.MISSION_SHA256)
+    role_campaign.case = _write_case(role_campaign.tmp, new, "mission.json")
+    path, _ = role_campaign.plan()
+    result, scratch = role_campaign.run(path, *(dict(status=200, chunks=_stream(a, role=i)) for i, a in enumerate(_batch_outputs(P4))))
+    assert result["status"] == "RUN_COMPLETE", result
+    for i in (0, 1):
+        sent = json.loads((scratch / "wire" / f"request-{i}.json").read_text(encoding="utf-8"))
+        assert json.dumps(sent, ensure_ascii=False).count(ER.MISSION_TEXT) == 1
+    assert OP.verify_real(scratch, role_campaign.registry, mode=SYNTHETIC)["status"] == OP.REAL_GRADE
+
+
+def test_mission_context_is_new_cases_only(seeded, monkeypatch):
+    """The binding of an earlier case and its context do not know the mission; a new case carries it exactly once."""
+    from src.data_layer.analytical_research import economic_review as ER
+    old = _batch_case(seeded, P4)
+    new = dict(old, schema_id=OP.MISSION_CASE_SCHEMA, mission_sha256=ER.MISSION_SHA256)
+    assert OP.parse_real_case(json.dumps(new).encode("utf-8")) == new
+    inputs = {"context": W13._prompt(old)[1], "goals": ()}
+    before, after = OP._batch_inputs(old, inputs)["context"], OP._batch_inputs(new, inputs)["context"]
+    assert after.startswith(before) and after.endswith(ER.MISSION_TEXT) and after.count(ER.MISSION_TEXT) == 1 and "mission" not in before.lower()
+    assert OP._binding(old, "g") == OP._sha_json({"binding": W13.source_binding(old, "g"), "contract": P4, "supplied": old["supplied"]})
+    assert OP._binding(new, "g") != OP._binding(old, "g")
+    for case, reason in ((dict(new, mission_sha256="0" * 64), "MISSION_MISMATCH"), (dict(new, schema_id=OP.BATCH_CASE_SCHEMA), "CASE_FIELDS_INVALID"),
+                         (dict(old, schema_id=OP.MISSION_CASE_SCHEMA), "CASE_FIELDS_INVALID"), (dict(new, mission=ER.MISSION_TEXT), "CASE_FIELDS_INVALID")):
+        with pytest.raises(HC.CoopStop, match=reason):
+            OP.parse_real_case(json.dumps(case).encode("utf-8"))
+    monkeypatch.setattr(ER, "MISSION_TEXT", "Trade more.")
+    with pytest.raises(ER.CycleStop, match="MISSION_ALTERED"):
+        OP._batch_inputs(new, inputs)
+
+
 def test_batch_that_would_add_nothing_is_skipped_without_a_plan(role_campaign, seeded):
     one = (("m1", "Market one"),)
     for contract, items, reason in ((P1, (one, ()), "NEEDS_TWO_MARKETS_OR_A_CONTRADICTION"), (P4, ((), ()), "NEEDS_A_NATIVE_RECEIPT"),

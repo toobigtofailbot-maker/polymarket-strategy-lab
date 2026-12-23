@@ -2492,6 +2492,13 @@ Predecessor PR265 is merged at 7b8d2c895122682bcba915325dd3dd9dafdaa770 (head f7
 - **Evidence and limits.** Real bytes: a fixed 48-hour development window (2026-11-18 to 2026-11-20 UTC), 96 pinned files, read and bound natively. Fees are UNKNOWN, figures are gross, markouts are not fills or settlement, and the window never qualifies. See `docs/status_entries/S10-CAP-HF-L2-RESEARCH-01.md`.
 - **Authority.** No venue, provider or account network effects, orders, paper, live or capital. PMXT not retried. LIVE DISABLED, `PRODUCTION_METHODS` empty. Karl alone merges.
 
+## S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01 — profit-first economic review and recursive research loop
+
+- **Base and authority.** PR #308 merged at 7518bb0926056c17dad967d745c75e4effdb8de4. SIDE27 independently certified the frozen pair (prompt ad18c723…47e3, spec 7e790cc3…64ea) PASS before the implementation was completed. Exact 23-path XL/PROTECTED/Risk 4 package, XL by Karl's explicit authorization. Karl alone merges.
+- **Software.** One independent economic statement and owner review; owner records for limits and operating cost; the next study is chosen from measured cost evidence; one closed successor hypothesis (one-tick spread) on an internal forward split; one chained improvement record per cycle that always keeps the incumbent; the mission text in new specialist cases; one read-only cockpit section.
+- **Evidence and limits.** Tests use CONTROLLED_FIXTURE data only. Real economics are NOT_YET_MEASURABLE. Successor results are EXPLORATORY_DEVELOPMENT_ONLY and promote nothing. See `docs/status_entries/S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01.md`.
+- **Authority.** No order, paper session, capital, provider call, new service or timer. LIVE DISABLED, `PRODUCTION_METHODS` empty.
+
 ## S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01 — bounded autonomous research cycle, HF-L2 development study lane and git-free release identity
 
 - **Base and authority.** PR #307 merged at 1ec6c37e9a0494cc3872e23aaabecdd8c10684ec. SIDE27 Amendment 01 pair R3 (prompt b15ca4eb…b396, spec 049f24f9…056f) independently certified PASS; R1 and R2 retired. Exact 21-path XL/PROTECTED/Risk 4 package, XL by Karl's explicit authorization. Karl alone merges.

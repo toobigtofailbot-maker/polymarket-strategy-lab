@@ -16,6 +16,8 @@ import subprocess
 from decimal import Decimal
 from pathlib import Path
 
+import pytest
+
 import tools.alpha.run_hf_l2_research as T
 from src.data_layer.analytical_research import hf_l2 as H
 from tests.data_layer.test_hf_l2 import MARKET, MARKET2, TOKEN_A, TOKEN_B, TOKEN_C, TOKEN_D, book, default_books, refusal, trade, write
@@ -222,6 +224,68 @@ def test_hf_l2_development_study(tmp_path, capsys, monkeypatch) -> None:
     assert fake(-0.04, 0.01) == "SIGNAL_DEVELOPMENT_ONLY"  # excludes zero; economics decides later
     assert fake(0.04, 0.01, scored=99) == "NO_SIGNAL"
     assert fake(0.04, 0.01, pairs=999) == "INADEQUATE_DATA"
+
+
+# ── S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01 R003: the version 2 exploratory study ────
+
+
+def test_hf_l2_exploratory_spread_study(tmp_path, capsys) -> None:
+    second = write(tmp_path, [dict(r, recv_ts=r["recv_ts"] + 86400, ev_ts=r["ev_ts"] + 86400000) for r in default_books()], day="2026-11-19", root_name="root/raw")
+    root = make_root(tmp_path)
+    plan_path = root / "receipts" / "ACQUISITION_PLAN.json"
+    plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    plan["files"].append({"path": second.object_name, "sha256": second.sha256, "bytes": second.byte_length})
+    plan_path.write_text(json.dumps(plan), encoding="utf-8")
+    two = dict(version=2, max_spread="0.01", dates=["2026-11-19"])
+    path, digest = study_protocol_file(tmp_path, root, **two)
+    out = tmp_path / "v2.json"
+    code, result = run(capsys, "study", "--root", str(root), "--protocol", str(path), "--protocol-sha256", digest, "--out", str(out))
+    report = json.loads(out.read_text(encoding="utf-8"))
+    assert code == 0 and result["verdict"] == "INADEQUATE_DATA" and report["files"] == 1  # only the forward split was read
+    assert (report["study"]["max_spread"], report["study"]["evidence_label"]) == ("0.01", "EXPLORATORY_DEVELOPMENT_ONLY")
+    assert report["spread_filter"] == {"max_spread": "0.01", "signals_skipped": 2} and report["test"]["signals_scored"] == 0
+
+    def refused(expected, **changes):
+        p, h = study_protocol_file(tmp_path, root, "p2.json", **dict(two, **changes))
+        assert run(capsys, "study", "--root", str(root), "--protocol", str(p), "--protocol-sha256", h, "--out", str(tmp_path / "never.json")) == (
+            1, {"status": "REFUSED", "code": expected})
+    refused("CHALLENGE_LOCKED", dates=["2026-11-20"])
+    refused("PARAMETER_OUTSIDE_GRID", dates=["2026-11-18"])  # the split is forward only
+    refused("PARAMETER_OUTSIDE_GRID", dates=["2026-11-18", "2026-11-19"])
+    refused("PARAMETER_OUTSIDE_GRID", max_spread="0.02")
+    refused("PARAMETER_OUTSIDE_GRID", max_spread=0.01)
+    refused("PARAMETER_OUTSIDE_GRID", family_size=1)  # the nominal level stays the predecessor's
+    refused("PROTOCOL_INVALID", version=1)
+    refused("PROTOCOL_INVALID", max_spread=KeyError)
+    assert not (tmp_path / "never.json").exists()
+
+    # The filter uses the quote at the decision only, and the bounded path equals the native one with it.
+    rows = study_books()
+    sources = study_sources(tmp_path, rows, "v2")
+    dataset = T.load_dataset(sources, 1)
+    params = dict(T.DEFAULT_PARAMS, threshold=Decimal("0.3"), horizon_ns=10 * 10 ** 9)
+    everything, _ = T.diagnostic(dataset, params)
+    narrow, per_instrument = T.diagnostic(dataset, dict(params, max_spread=Decimal("0.01")))
+    assert "spread_filter" not in everything and narrow["grid"] == everything["grid"]
+    assert all(a.best_ask - a.best_bid <= Decimal("0.01") for scored in per_instrument.values() for _t, a, _l, _s in scored)
+    total = everything["test"]["signals_scored"] + everything["test"]["signals_censored"]
+    assert narrow["test"]["signals_scored"] + narrow["test"]["signals_censored"] + narrow["spread_filter"]["signals_skipped"] == total
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(T, "ProcessPoolExecutor", _InlinePool)
+        bounded, scored, header = T.bounded_study(sources, dict(params, max_spread=Decimal("0.01")), 1)
+    assert json.dumps(bounded, sort_keys=True) == json.dumps(narrow, sort_keys=True)
+    assert T.native_binding(header, scored, None, dict(params, max_spread=Decimal("0.01")))["dataset_binding_id"]
+
+    # Version 1 keeps its recorded rounding rule; version 2 fills a level that covers the order at every price.
+    cents = [Decimal(c) / 100 for c in range(1, 100)]
+    deep = {p: ((p, Decimal(10 ** 6)),) for p in cents}
+    assert T._walk(deep[Decimal("0.43")], notional=Decimal(100)) == (None, None)
+    for p in cents:
+        price, shares = T._walk(deep[p], notional=Decimal(100), exact=True)
+        assert abs(price - p) < Decimal("1e-20") and T._walk(deep[p], shares=shares, exact=True)[0] is not None
+    assert T._walk(((Decimal("0.43"), Decimal(100)),), notional=Decimal(100), exact=True) == (None, None)  # really short
+    assert T._walk(((Decimal("0.4"), Decimal(100)), (Decimal("0.5"), Decimal(200))), notional=Decimal(100), exact=True) == (
+        T._walk(((Decimal("0.4"), Decimal(100)), (Decimal("0.5"), Decimal(200))), notional=Decimal(100)))
 
 
 # ── Amendment 01 R011: bounded study evaluation equals the native path ──────────

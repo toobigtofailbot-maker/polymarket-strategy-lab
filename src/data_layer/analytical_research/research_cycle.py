@@ -14,13 +14,15 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
 import re
 
 PILOT_SCHEMA = "s10-research-pilot-v1"
-TRIAL_SCHEMA = "s10-research-trial-v1"
+TRIAL_SCHEMA = "s10-research-trial-v2"  # v1 records stay as written; v2 adds the mission digest
 HANDOFF_SCHEMA = "s10-research-handoff-v1"
 INBOX_SCHEMA = "s10-research-learning-inbox-v1"
 LEDGER_SCHEMA = "s10-research-ledger-v1"
+IMPROVEMENT_SCHEMA = "s10-research-improvement-v1"
 
 PILOT_KEYS = frozenset({"schema_id", "pilot_id", "release_sha", "valid_from", "valid_until", "interval_seconds",
                         "max_starts", "cycle_budget_seconds", "disk_floor_bytes", "memory_floor_bytes",
@@ -57,6 +59,19 @@ HF_REJECTED = ("0.5", 30)
 HF_DATES = ("2026-11-18", "2026-11-19")
 HF_METRIC = "bonferroni_clustered_signed_markout_then_gross_100usdc_after_0.01_adverse"
 HF_FAMILY_SIZE = len(HF_THRESHOLDS) * len(HF_HORIZONS) - 1
+
+# S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01: the closed successor table (one row) and its exploratory label.
+# 2026-11-19 is an internal forward split of already used data, never independent validation.
+EXPLORATORY = "EXPLORATORY_DEVELOPMENT_ONLY"
+FORWARD_SPLIT = "2026-11-19"
+SUCCESSOR_PREFIX = "successor:"
+SUCCESSOR = {"after": "EXECUTION_UNECONOMIC", "max_spread": "0.01",
+             "hypothesis": "imbalance pays only when the quoted spread is one tick",
+             "mechanism": "the spread is the main measured cost",
+             "falsifier": "the net mean after adverse sensitivity is not above zero on the internal forward split"}
+STUDY_SECONDS = 1896  # measured once on the frozen 96-file source; a constant, so ranking never depends on host load
+REGRESSION_TESTS = ("tests/deployment/test_research_cycle.py::test_recursive_two_cycle_learning",
+                    "tests/deployment/test_research_cycle.py::test_bounded_improvement_lineage")
 
 # Adopted DATA_INSUFFICIENT findings: blocked until a native lane and the named input exist.
 ADOPTED_PREREQUISITES = {
@@ -224,7 +239,7 @@ def fold(entries: list[dict]) -> dict:
     """Ledger state; any structural contradiction is LEDGER_INVALID."""
     state = {"pilots": {}, "open_start": None, "trials": {}, "outcomes": {}, "families": {}, "last_attempt": {},
              "last_family": None, "ingested_sets": set(), "proposals": [], "last_outcome": None, "starts_total": 0,
-             "trial_of_start": {}}
+             "trial_of_start": {}, "studies": 0, "exploratory": 0}
     for e in entries:
         kind = e["kind"]
         if kind == "START":
@@ -240,6 +255,13 @@ def fold(entries: list[dict]) -> dict:
         elif kind == "TRIAL":
             _require(state["open_start"] is not None and e["trial_id"] not in state["trials"]
                      and state["open_start"] not in state["trial_of_start"], "LEDGER_INVALID")
+            if e["trial"]["lane"] == LANE_HF:
+                successor = "max_spread" in e["trial"]["parameters"]
+                expected = (EXPLORATORY, allocation(state), [FORWARD_SPLIT]) if successor else (None, None, None)
+                _require((e["trial"].get("evidence_label"), e["trial"].get("allocation"),
+                          e["trial"]["parameters"]["dates"] if successor else None) == expected, "LEDGER_INVALID")
+                state["studies"] += 1
+                state["exploratory"] += successor
             state["trials"][e["trial_id"]] = e
             state["trial_of_start"][state["open_start"]] = e["trial_id"]
         elif kind == "OUTCOME":
@@ -427,10 +449,78 @@ def proposal_card(proposal: dict) -> dict:
                  "UNSPECIFIED", "BLOCKED_PREREQUISITE", ref, "NO_NATIVE_LANE", 0)
 
 
-def select_card(cards: list[dict], state: dict, admitted: set[str], lanes: list[str]) -> dict | None:
+def successor_cards(state: dict) -> list[dict]:
+    """The one listed successor of each verified taker study that failed on cost: a narrower hypothesis with its own
+    mechanism, family and falsifier, on the internal forward split only. A successor opens no further successor."""
+    cards, seen = [], set()
+    for o in sorted(state["outcomes"].values(), key=lambda o: o["ordinal"]):
+        trial = state["trials"][o["trial_id"]]["trial"]
+        p = trial["parameters"]
+        if trial["lane"] != LANE_HF or not o.get("economics") or SUCCESSOR["after"] not in o["reasons"] \
+                or p.get("mode") != "taker_markout" or "max_spread" in p:
+            continue
+        point = (p["threshold"], p["horizon_seconds"])
+        if point in seen:
+            continue
+        seen.add(point)
+        cards.append(_card("SUCCESSOR", SUCCESSOR_PREFIX + trial["family"], LANE_HF, SUCCESSOR["hypothesis"], SUCCESSOR["mechanism"],
+                           [HF_SOURCE_ID], {"threshold": point[0], "horizon_seconds": point[1], "dates": [FORWARD_SPLIT],
+                                            "mode": "taker_markout", "max_spread": SUCCESSOR["max_spread"],
+                                            "successor_of": o["trial_id"]}, HF_METRIC, "OPEN", o["trial_id"], None, len(cards) + 1))
+    return cards
+
+
+def _eligible(cards: list[dict], state: dict, admitted: set[str], lanes: list[str]) -> list[dict]:
     tried = {t["trial"]["card_id"] for t in state["trials"].values()}
-    eligible = [c for c in cards if c["status"] == "OPEN" and c["card_id"] not in tried and c["lane"] in lanes
-                and set(c["required_sources"]) <= admitted]
+    return [c for c in cards if c["status"] == "OPEN" and c["card_id"] not in tried and c["lane"] in lanes
+            and set(c["required_sources"]) <= admitted]
+
+
+def decision_values(state: dict) -> dict[str, dict]:
+    """Per family with a measured study: max(0, adjusted upper bound of the gross markout - measured round-trip cost)
+    per estimated study second, taken from its best study. It ranks work; it never forecasts a profit."""
+    out: dict[str, dict] = {}
+    for o in state["outcomes"].values():
+        e = o.get("economics")
+        if e:
+            family = state["trials"][o["trial_id"]]["trial"]["family"]
+            value = round(max(0.0, e["markout_upper_cents"] - e["round_trip_cost_cents"]) / STUDY_SECONDS, 12)
+            best = out.get(family)
+            if best is None or (value, -e["gap_cents"]) > (best["value"], -best["gap_cents"]):
+                out[family] = {"value": value, "gap_cents": e["gap_cents"]}
+    return out
+
+
+def route_card(cards: list[dict], state: dict, admitted: set[str], lanes: list[str]) -> tuple[dict | None, dict | None]:
+    """(card, routing record). Measured families that can still pay come first, unmeasured ones next, and a family
+    whose upper bound cannot cover its measured cost last; then family attempts and the preregistered order. The
+    record names the card the unchanged baseline order would have taken."""
+    eligible, values = _eligible(cards, state, admitted, lanes), decision_values(state)
+    if not eligible:
+        return None, None
+
+    def rank(c: dict) -> tuple:
+        value = (values.get(c["family"]) or {"value": None})["value"]
+        tier = 1 if value is None else 0 if value > 0 else 2
+        return tier, -(value or 0.0), state["families"].get(c["family"], 0), c["order"], c["card_id"]
+    card = min(eligible, key=rank)
+    baseline = select_card([c for c in cards if c["origin"] != "SUCCESSOR"], state, admitted, lanes)
+    return card, {"rule": "s10-decision-value-v1", "value": (values.get(card["family"]) or {"value": None})["value"],
+                  "baseline_card_id": None if baseline is None else baseline["card_id"],
+                  "deprioritized": [{"family": f, "reason": "UPPER_BOUND_BELOW_ROUND_TRIP_COST", "gap_cents": v["gap_cents"]}
+                                    for f, v in sorted(values.items()) if v["value"] == 0]}
+
+
+def open_paths(cards: list[dict], state: dict) -> int:
+    """Open, untried study cards whose family is not already known to be unable to cover its cost."""
+    values = decision_values(state)
+    return sum((values.get(c["family"]) or {"value": None})["value"] != 0
+               for c in _eligible(cards, state, {HF_SOURCE_ID}, [LANE_HF]))
+
+
+def select_card(cards: list[dict], state: dict, admitted: set[str], lanes: list[str]) -> dict | None:
+    """The preregistered baseline order without outcome evidence (see ``route_card``)."""
+    eligible = _eligible(cards, state, admitted, lanes)
     if not eligible:
         return None
     families = {c["family"] for c in eligible}
@@ -442,28 +532,44 @@ def select_card(cards: list[dict], state: dict, admitted: set[str], lanes: list[
 
 # ------------------------------------------------------------------ trials and outcomes
 
-def trial_record(card: dict, ordinal: int, source_verdicts: dict, pilot: dict, created_at: str) -> dict:
+def cumulative_nominal(exploratory: int) -> str:
+    """The predecessor family's 0.05 plus 0.05/15 for each further exploratory trial; a disclosure, not a control."""
+    return format(0.05 * (1 + exploratory / HF_FAMILY_SIZE), ".6f")
+
+
+def allocation(state: dict) -> dict:
+    """What the next exploratory trial must state before it runs: all prior studies and the cumulative nominal sum."""
+    return {"nominal_alpha": f"0.05/{HF_FAMILY_SIZE}", "prior_studies": state["studies"],
+            "cumulative_nominal": cumulative_nominal(state["exploratory"] + 1), "familywise_control_claimed": False}
+
+
+def trial_record(card: dict, state: dict, source_verdicts: dict, pilot: dict, created_at: str, mission_sha256: str) -> dict:
     trial = {"schema_id": TRIAL_SCHEMA, "card_id": card["card_id"], "family": card["family"], "lane": card["lane"],
-             "trial_ordinal": ordinal, "parameters": card["parameters"], "metric": card["metric"],
+             "trial_ordinal": len(state["trials"]), "parameters": card["parameters"], "metric": card["metric"],
              "family_size": HF_FAMILY_SIZE if card["lane"] == LANE_HF else 1,
              "sources": {sid: source_verdicts[sid]["verdict_sha256"] for sid in card["required_sources"]},
              "holdout": card["holdout"], "pilot_id": pilot["pilot_id"], "budget_seconds": pilot["cycle_budget_seconds"],
-             "created_at": created_at}
+             "created_at": created_at, "mission_sha256": mission_sha256}
+    if "max_spread" in card["parameters"]:
+        trial.update(evidence_label=EXPLORATORY, falsifier=SUCCESSOR["falsifier"], allocation=allocation(state))
     return {"trial_id": sha(canonical(trial)), "trial": trial}
 
 
 def study_protocol(trial_id: str, trial: dict, plan_sha256: str) -> bytes:
     p = trial["parameters"]
-    return canonical({"schema_id": "s10-cap-hf-l2-study-protocol", "version": 1, "card_id": trial["card_id"],
+    extra = {"max_spread": p["max_spread"]} if "max_spread" in p else {}
+    return canonical({"schema_id": "s10-cap-hf-l2-study-protocol", "version": 2 if extra else 1, **extra, "card_id": trial["card_id"],
                       "trial_id": trial_id, "plan_sha256": plan_sha256, "dates": list(p["dates"]),
                       "threshold": p["threshold"], "horizon_seconds": p["horizon_seconds"], "grid_seconds": 30,
                       "fresh_seconds": 5, "family_size": trial["family_size"]})
 
 
-def study_outcome(report: object, trial_id: str) -> tuple[str, list[str]]:
-    """Map one write-once study report to exactly one outcome. Fees stay UNKNOWN; nothing is filled in."""
+def study_outcome(report: object, trial_id: str, exploratory: bool = False) -> tuple[str, list[str]]:
+    """Map one write-once study report to exactly one outcome. Fees stay UNKNOWN; nothing is filled in. A successor
+    report must carry the exploratory label and can never become a promising result."""
     _require(type(report) is dict and report.get("command") == "study" and type(report.get("study")) is dict
-             and report["study"].get("trial_id") == trial_id, "RECEIPT_INVALID")
+             and report["study"].get("trial_id") == trial_id
+             and report["study"].get("evidence_label") == (EXPLORATORY if exploratory else None), "RECEIPT_INVALID")
     verdict = report.get("verdict")
     if verdict == "INADEQUATE_DATA":
         return "NOT_TESTABLE", ["INADEQUATE_DATA"]
@@ -481,8 +587,35 @@ def study_outcome(report: object, trial_id: str) -> tuple[str, list[str]]:
     if net is None:
         return "INCONCLUSIVE", ["ECONOMICS_UNAVAILABLE", "FEES_UNKNOWN"]
     if isinstance(net, (int, float)) and not isinstance(net, bool) and net > 0:
+        if exploratory:  # used data: a positive figure is a lead for fresh data, not a promotion
+            return "INCONCLUSIVE", [EXPLORATORY, "GROSS_POSITIVE_AFTER_ADVERSE", "FEES_UNKNOWN"]
         return "PROMISING_RESEARCH_ONLY", ["SIGNAL_AT_FAMILY_LEVEL", "GROSS_POSITIVE_AFTER_ADVERSE", "FEES_UNKNOWN"]
     return "REJECTED", ["EXECUTION_UNECONOMIC", "FEES_UNKNOWN"]
+
+
+def economic_evidence(report: object) -> dict | None:
+    """Measured figures of one study in cents per share, or None when any of them was not measured. The round-trip
+    cost is what a 100 USDC taker entry and exit really gave up against the midpoint, over the
+    signals that could be priced (their number is stated); fees are not in it."""
+    try:
+        study, test, taker = report["study"], report["test"], report["economics"]["100"]
+        low, high = study["ci_clustered_adjusted"]
+        markout, gross, net = test["mean_signed_markout"]["mean"], taker["gross_per_share"]["mean"], taker["adverse"]["0.01"]
+        signals, least, priced = test["signals_scored"], study["min_signals"], taker["gross_per_share"]["n"]
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not all(type(v) in (int, float) and math.isfinite(v) for v in (low, high, markout, gross, net)) \
+            or any(type(v) is not int for v in (signals, least, priced)) or not least <= priced <= signals \
+            or report.get("verdict") == "INADEQUATE_DATA" or markout - gross <= 0:
+        return None
+
+    def cents(value: float) -> float:
+        return round(value * 100, 4)
+    cost = markout - gross
+    return {"gross_markout_cents": cents(markout), "markout_lower_cents": cents(low), "markout_upper_cents": cents(high),
+            "round_trip_cost_cents": cents(cost), "gap_cents": cents(cost - markout),
+            "gap_low_cents": cents(cost - high), "gap_high_cents": cents(cost - low), "net_after_adverse_cents": cents(net),
+            "signals": signals, "priced_signals": priced, "fees": "UNKNOWN"}
 
 
 def intake_outcome(verified: object, batch: object, set_entry: dict) -> tuple[str, list[str], list[dict]]:
@@ -502,18 +635,22 @@ RESULT_STATE = {"NOT_TESTABLE": "DATA_INSUFFICIENT", "INCONCLUSIVE": "DATA_INSUF
 
 
 def episode_input(trial_id: str, trial: dict, outcome: str, reasons: list[str], receipt_sha256: str | None,
-                  candidate_id: str, predecessor_episode_id: str, as_of: str) -> dict:
+                  candidate_id: str, predecessor_episode_id: str | None, as_of: str) -> dict:
     """Mapping for the native ``build_research_episode`` (learning record of one trial outcome)."""
     state = RESULT_STATE.get(outcome) or ("EXECUTION_UNECONOMIC" if "EXECUTION_UNECONOMIC" in reasons
                                           else "HYPOTHESIS_FALSIFIED")
     p = trial["parameters"]
     finding = [f"Preregistered study outcome {outcome}: " + ", ".join(reasons)]
-    question = (f"Does top-of-book imbalance at threshold {p['threshold']} predict the {p['horizon_seconds']} s "
+    successor = "max_spread" in p
+    question = (f"Does top-of-book imbalance at threshold {p['threshold']} pay after costs over {p['horizon_seconds']} s when "
+                f"the quoted spread is at most {p['max_spread']}, on the internal forward split?") if successor else (
+                f"Does top-of-book imbalance at threshold {p['threshold']} predict the {p['horizon_seconds']} s "
                 f"midpoint markout on HF-L2 development dates at the family level?")
     return {"episode_version": "1", "candidate_id": candidate_id, "hypothesis_family_id": trial["family"],
             "predecessor_episode_id": predecessor_episode_id, "reopened_episode_id": None, "result_state": state,
             "confidence_label": "low", "evidence_lanes": ["MICROSTRUCTURE"],
-            "exact_scope": {"lane": "research_cycle", "card_id": trial["card_id"], "trial_id": trial_id},
+            "exact_scope": {"lane": "research_cycle", "card_id": trial["card_id"], "trial_id": trial_id,
+                            **({"mission_sha256": trial["mission_sha256"]} if "mission_sha256" in trial else {})},
             "evidence_regime": {"kind": "retrospective", "evidence_level": "deterministic_development_study",
                                 "decision": outcome},
             "research_question": question, "thesis": "Autonomous cycle trial over admitted development data.",
@@ -522,11 +659,13 @@ def episode_input(trial_id: str, trial: dict, outcome: str, reasons: list[str], 
             "evidence_against": finding if outcome == "REJECTED" else [],
             "uncertainties": ["Development data only; challenge window sealed", "Fees unknown"],
             "known_missing_data": ["Historical fee facts"], "falsification_checks_performed":
-                [f"Bonferroni level 0.05/{trial['family_size']}", "Preregistered closed parameter point"],
-            "limitations": ["Not a qualification, fill or profit claim"] + list(reasons),
+                [f"Nominal level 0.05/{trial['family_size']}, cumulative {trial['allocation']['cumulative_nominal']}, no familywise claim"
+                 if successor else f"Bonferroni level 0.05/{trial['family_size']}", "Preregistered closed parameter point"],
+            "limitations": ["Not a qualification, fill or profit claim"] + ([EXPLORATORY] if successor and EXPLORATORY not in reasons
+                                                                           else []) + list(reasons),
             "what_would_change_the_conclusion": ["Independent validation on unseen data"],
             "suggested_next_research_steps": ["Independent qualification only for PROMISING_RESEARCH_ONLY"],
-            "source_reference_ids": [], "deterministic_evidence_refs": [f"research-cycle-trial:sha256:{trial_id}"],
+            "source_reference_ids": [], "deterministic_evidence_refs": [f"research-cycle-trial:sha256:{t}" for t in (trial_id, *([p["successor_of"]] if successor else []))],
             "material_change_basis": [], "producer_type": "DETERMINISTIC_ANALYSIS",
             "producer_version": "s10-research-cycle-1",
             "producer_receipt_ref": None if receipt_sha256 is None else f"hf-l2-study:sha256:{receipt_sha256}",
@@ -545,6 +684,56 @@ def handoff_record(trial_id: str, trial: dict, receipt_sha256: str, reasons: lis
             "receipt_sha256": receipt_sha256, "limitations": ["development data only", "fees unknown",
                                                               "not a qualification candidate"] + list(reasons),
             "approved": False}
+
+
+# ------------------------------------------------------------------ improvement lineage
+
+INCUMBENT = {"schema_id": "s10-research-incumbent-v1", "kind": "NO_TRADE"}
+
+
+def incumbent_reasons(evidence_class: str, delta: float | None, sample_ok: bool, cost_known: bool) -> list[str]:
+    """Why the incumbent stays. Used development data alone is always a reason, whatever the figure."""
+    return [code for code, applies in (("USED_DEVELOPMENT_DATA", evidence_class != "INDEPENDENT_PROSPECTIVE"),
+                                       ("NOT_MEASURED", delta is None), ("LOSS", delta is not None and delta < 0),
+                                       ("TIE", delta == 0), ("SMALL_SAMPLE", not sample_ok), ("COST_UNKNOWN", not cost_known))
+            if applies]
+
+
+def improvement_records(state: dict) -> list[dict]:
+    """One record per finished cycle, chained: a measured gain waiting for independent review, or a reasoned
+    NO_CHANGE. A pure projection of the ledger, so no cycle can write, approve or reorder one."""
+    out: list[dict] = []
+    for o in sorted(state["outcomes"].values(), key=lambda o: o["ordinal"]):
+        if "economics" not in o:
+            continue  # recorded before this package: its bytes and files stay as they were
+        trial, e = state["trials"][o["trial_id"]]["trial"], o["economics"]
+        delta = None if e is None else e["net_after_adverse_cents"]
+        gain = delta is not None and delta > 0
+        baseline = sha(canonical(INCUMBENT))
+        out.append({"schema_id": IMPROVEMENT_SCHEMA, "version": len(out) + 1, "trial_id": o["trial_id"],
+                    "previous_sha256": sha(canonical(out[-1])) if out else GENESIS, "baseline_sha256": baseline,
+                    "candidate_sha256": sha(canonical({k: trial[k] for k in ("card_id", "lane", "parameters")})),
+                    "evidence_class": "USED_DEVELOPMENT_DATA", "measured_delta_cents": delta,
+                    "paired_rule": "NOT_APPLICABLE_MARKOUT_STUDY", "regression_tests": list(REGRESSION_TESTS),
+                    "decision": "IMPROVEMENT_PROPOSED" if gain else "NO_CHANGE",
+                    "status": "PENDING_INDEPENDENT_REVIEW" if gain else "NO_CHANGE",
+                    "incumbent_stays_because": incumbent_reasons(
+                        "USED_DEVELOPMENT_DATA", delta, not {"TOO_FEW_SIGNALS", "INADEQUATE_DATA"} & set(o["reasons"]), False),
+                    "incumbent_after_sha256": baseline, "rollback_sha256": baseline, "approved": False, "authorizes": "NOTHING"})
+    return out
+
+
+def check_improvements(data: bytes, state: dict) -> None:
+    """The stored lineage must be exactly the ledger's own projection; a shorter one is stale, anything else forged."""
+    expected = b"".join(canonical(r) + b"\n" for r in improvement_records(state))
+    if data != expected:
+        raise CycleStop("IMPROVEMENT_STALE" if expected.startswith(data) else "IMPROVEMENT_FORGED")
+
+
+def restore_incumbent(record: dict, previous: dict) -> dict:
+    """The exact previous identity, or a refusal when it is not the one the record was built on."""
+    _require(sha(canonical(previous)) == record["rollback_sha256"] == record["baseline_sha256"], "ROLLBACK_NOT_RESTORED")
+    return previous
 
 
 def next_tick_utc(now_ns: int) -> str:

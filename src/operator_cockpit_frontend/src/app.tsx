@@ -4,6 +4,8 @@ import { Navigate, NavLink, Route, Routes, useLocation } from "react-router";
 import {
   advanceStreamBaseline,
   type AgentImprovementResponse,
+  type EconomicFigure,
+  type EconomicReview,
   type AgentProjection,
   alphaCandidateDetailQuery,
   alphaCandidatesQuery,
@@ -2215,6 +2217,84 @@ const ROLE_STATE_TONE: Record<string, Tone> = {
   UNKNOWN: "warning",
 };
 
+// A figure is shown only when it is known; every other state keeps its status and code, never a zero.
+function Figure({ figure, currency }: { figure: EconomicFigure; currency: string | null }) {
+  return figure.amount !== null ? (
+    <span className="num">
+      {figure.amount} {currency}
+    </span>
+  ) : (
+    <StatusPill tone="warning">
+      {figure.status}
+      {figure.code !== null ? ` · ${figure.code}` : ""}
+    </StatusPill>
+  );
+}
+
+function EconomicReviewSection({ review }: { review: EconomicReview }) {
+  const real = review.evidence_class === "DEVELOPMENT_STUDY";
+  return (
+    <section className="evidence-section">
+      <h3>Economic review (advice to the owner)</h3>
+      {!real && (
+        <Notice>
+          <strong>{review.evidence_class}: test or simulated evidence.</strong> It shows how the review works, never a real
+          result.
+        </Notice>
+      )}
+      <p>{review.mission.text}</p>
+      <DetailList
+        items={[
+          ["Mission", <Token>{`${review.mission.version} · ${review.mission.sha256}`}</Token>],
+          ["Recommendation", <StatusPill tone="warning">{review.recommendation}</StatusPill>],
+          ["Reasons", <ReasonCodes codes={review.codes} />],
+          ["Stage", <StatusPill>{review.stage}</StatusPill>],
+          ["Evidence class", <StatusPill tone={real ? "neutral" : "warning"}>{review.evidence_class}</StatusPill>],
+          ["Review as of / last outcome", `${review.as_of} / ${review.last_outcome_at ?? "None"}`],
+          ["Incumbent", review.incumbent],
+          [
+            "Closest challenger: gap to break-even before fees",
+            review.challenger === null
+              ? "None measured"
+              : `${review.challenger.gap_cents} cents per share (${review.challenger.evidence_label})`,
+          ],
+          [
+            "Studies / exploratory / cumulative nominal level",
+            `${review.attempts.trials} / ${review.attempts.exploratory} / ${review.attempts.cumulative_nominal}`,
+          ],
+          ["Owner decisions required", <ReasonCodes codes={review.owner_decisions_required} />],
+          ["Policy record", <Token>{review.owner_records.policy.sha256 ?? review.owner_records.policy.code}</Token>],
+          ["Cost record", <Token>{review.owner_records.cost.sha256 ?? review.owner_records.cost.code}</Token>],
+        ]}
+      />
+      <DataTable label="Economic review windows" headers={["Window", "Real net", "Operating cost", "Real events", "Decision", "Reasons"]}>
+        {review.windows.map((window) => (
+          <tr key={window.days}>
+            <td className="num">{window.days} days</td>
+            <td>
+              <Figure figure={window.net} currency={window.currency} />
+            </td>
+            <td>
+              <Figure figure={window.costs} currency={window.currency} />
+            </td>
+            <td className="num">{window.independent_events}</td>
+            <td>
+              <StatusPill tone="warning">{window.decision}</StatusPill>
+            </td>
+            <td>
+              <ReasonCodes codes={window.reasons} />
+            </td>
+          </tr>
+        ))}
+      </DataTable>
+      <p className="muted">
+        Rejected studies:{" "}
+        {review.rejections.length === 0 ? "none" : review.rejections.map((row) => `${row.code} × ${row.count}`).join(", ")}
+      </p>
+    </section>
+  );
+}
+
 function AgentImprovementBody({ response }: { response: AgentImprovementResponse }) {
   const data: AgentProjection = response.projection;
   const roles = Object.entries(data.roles);
@@ -2236,6 +2316,7 @@ function AgentImprovementBody({ response }: { response: AgentImprovementResponse
           ["Review intake", <Token>{data.lineage.intake_id ?? "Not supplied"}</Token>],
         ]}
       />
+      {data.economic_review !== undefined && <EconomicReviewSection review={data.economic_review} />}
       <section className="evidence-section">
         <h3>Nine-role denominators (all original B4 cases)</h3>
         <DataTable

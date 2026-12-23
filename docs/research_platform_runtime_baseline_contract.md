@@ -185,6 +185,34 @@ checkout, else the manifest `repo_sha` only for a root equal to
 `RELEASES_ROOT/<sha>` that `verify_release` accepts, else
 `RELEASE_IDENTITY_UNAVAILABLE`.
 
+## Economic Review And Recursive Research
+
+S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01 extends the same cycle; units, paths
+and limits are unchanged. `/etc/polymarket/research-pilot` may also hold
+`economic-policy.json` (the owner's limits; null means OWNER_DECISION_REQUIRED) and
+`operating-cost.json` (monthly costs; a missing month is UNKNOWN, never zero).
+`authorize` installs each through the pilot's uid-0, terminal and typed-digest path;
+running it again with the kept file restores the same bytes. A missing or refused
+record never stops research.
+
+After each cycle the operator writes `economic_review.json` and `improvements.jsonl`
+as projections of the verified ledger. Realized results, open marks and the net
+always read NOT_YET_MEASURABLE, because no live accounting receipt exists. Paper,
+replay and fixture figures stay in the research estimates with their label. Reviews
+cover 30, 90 and 180 days and are advice only: no recommendation changes a limit,
+grant, unit or incumbent. `report` prints the review from verified records; records
+that fail verification recommend STOP.
+
+Cards are ranked by measured evidence: the adjusted upper bound of the gross markout
+minus the measured round-trip cost, per study second. Families that can still pay
+come first, unmeasured ones next, families that cannot cover their cost last. After
+EXECUTION_UNECONOMIC one closed successor (quoted spread of at most 0.01) may run on
+2026-11-19 only. It states its cumulative nominal level before it runs, is labelled
+EXPLORATORY_DEVELOPMENT_ONLY and never becomes promising. The incumbent is NO_TRADE;
+every improvement record keeps it and names the exact way back. A source file with a
+second hard link refuses the whole source. State written before this package keeps
+its exact bytes.
+
 ## Activation And Successor Boundary
 
 Post-merge activation must separately prove exact merged-main deployment,

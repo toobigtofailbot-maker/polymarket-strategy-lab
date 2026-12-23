@@ -739,6 +739,32 @@ export type AgentRecovery = {
   allowed_next: string;
   lock_present: boolean;
 };
+// S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01: the optional owner review (absent in older projections).
+export type EconomicFigure = { status: string; amount: string | null; code: string | null };
+export type EconomicReview = {
+  mission: { version: string; sha256: string; text: string };
+  stage: string;
+  evidence_class: string;
+  as_of: string;
+  last_outcome_at: string | null;
+  windows: {
+    days: number;
+    decision: string;
+    reasons: string[];
+    currency: string | null;
+    net: EconomicFigure;
+    costs: EconomicFigure;
+    independent_events: number;
+  }[];
+  owner_records: Record<"policy" | "cost", { sha256: string | null; code: string | null }>;
+  owner_decisions_required: string[];
+  incumbent: string;
+  challenger: { trial_id: string; family: string; gap_cents: string; evidence_label: string } | null;
+  rejections: { code: string; count: number }[];
+  attempts: { trials: number; exploratory: number; cumulative_nominal: string };
+  recommendation: string;
+  codes: string[];
+};
 export type AgentProjection = {
   projection_id: string;
   release_head_sha: string;
@@ -752,6 +778,7 @@ export type AgentProjection = {
   proposal: AgentProposal | null;
   recovery: AgentRecovery[];
   economics: { status: string; authority: string };
+  economic_review?: EconomicReview;
   evidence_classes: Record<string, string>;
 };
 export type AgentImprovementResponse = { projection: AgentProjection; projection_sha256: string; label: string };

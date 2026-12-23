@@ -69,6 +69,11 @@ STUDY_KEYS = {"schema_id", "version", "card_id", "trial_id", "plan_sha256", "dat
 STUDY_DATES = ("2026-11-18", "2026-11-19")
 STUDY_THRESHOLDS = ("0.3", "0.5", "0.7", "0.9")
 STUDY_HORIZONS = (10, 30, 60, 120)
+# Version 2 (S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01): one closed spread filter on the internal forward split only.
+STUDY_FORWARD_DATES = ("2026-11-19",)
+STUDY_MAX_SPREADS = ("0.01",)
+STUDY_V2_FAMILY = 15
+EXPLORATORY = "EXPLORATORY_DEVELOPMENT_ONLY"
 REJECTED_POINT = ("0.5", 30)  # S10-CAP-HF-L2-RESEARCH-01, closed EXECUTION_UNECONOMIC
 FAMILY_ALPHA = 0.05
 # Bounded study evaluation (Amendment 01).
@@ -169,17 +174,21 @@ def _state(timeline, t, fresh_ns=FRESH_NS):
     return e, None
 
 
-def _walk(levels, notional=None, shares=None):
-    """Average price to fill ``notional`` USDC (or ``shares``) against displayed levels; None if short."""
+def _walk(levels, notional=None, shares=None, exact=False):
+    """Average price to fill ``notional`` USDC (or ``shares``) against displayed levels; None if short.
+
+    Version 1 compares rounded sums, so at some prices (0.43 for example) a level that covers the order is still
+    reported short. Its recorded results keep that rule; ``exact`` (version 2) ends on the level that covers the rest."""
     got_n, got_q = Decimal(0), Decimal(0)
     for price, size in levels:
         if notional is not None:
-            take_q = min(size, (notional - got_n) / price)
+            rest = (notional - got_n) / price
         else:
-            take_q = min(size, shares - got_q)
+            rest = shares - got_q
+        take_q = min(size, rest)
         got_q += take_q
         got_n += take_q * price
-        if (notional is not None and got_n >= notional) or (shares is not None and got_q >= shares):
+        if (exact and size >= rest) or (notional is not None and got_n >= notional) or (shares is not None and got_q >= shares):
             return got_n / got_q, got_q
     return None, None
 
@@ -218,8 +227,8 @@ def _mean_se(rows):
 class _Tally:
     """Scores scheduled points and assembles the diagnostic report; points may arrive in any market order."""
 
-    def __init__(self, threshold: Decimal, light: bool = False) -> None:
-        self.threshold, self.light = threshold, light
+    def __init__(self, threshold: Decimal, light: bool = False, max_spread: Decimal | None = None) -> None:
+        self.threshold, self.light, self.max_spread, self.wide = threshold, light, max_spread, 0
         self.scheduled = self.mirror = self.censored = 0
         self.reasons: dict[str, int] = {}
         self.pairs, self.signals = [], []  # (market index, t, ...)
@@ -240,6 +249,9 @@ class _Tally:
         side = 1 if imbalance >= self.threshold else -1 if imbalance <= -self.threshold else 0
         if not side:
             return
+        if self.max_spread is not None and a.best_ask - a.best_bid > self.max_spread:
+            self.wide += 1  # the quoted spread at the decision instant; nothing later is consulted
+            return
         if d_mid is None:
             self.censored += 1
             return
@@ -248,8 +260,8 @@ class _Tally:
         self.per_instrument.setdefault(inst, []).append(row)
         for n in NOTIONALS:
             entry_levels, exit_levels = (a.asks, later.bids) if side > 0 else (a.bids, later.asks)
-            entry, q = _walk(entry_levels, notional=n)
-            exit_px = _walk(exit_levels, shares=q)[0] if entry is not None else None
+            entry, q = _walk(entry_levels, notional=n, exact=self.max_spread is not None)
+            exit_px = _walk(exit_levels, shares=q, exact=self.max_spread is not None)[0] if entry is not None else None
             if exit_px is None:
                 self.costs[str(n)]["short"] += 1
             else:
@@ -290,6 +302,7 @@ class _Tally:
             "test": {"signals_scored": scored, "signals_censored": self.censored,
                      "mean_signed_markout": signal,
                      "hit_rate_nonzero": None if not nonzero else round(hits / nonzero, 6), "nonzero_moves": nonzero},
+            **({} if self.max_spread is None else {"spread_filter": {"max_spread": str(self.max_spread), "signals_skipped": self.wide}}),
             "economics": economics, "fees": "UNKNOWN (no verified historical fee facts); figures are gross",
             "verdict": verdict,
         }
@@ -304,7 +317,7 @@ def diagnostic(dataset: H.HfL2Dataset, params: dict | None = None) -> tuple[dict
     for e in dataset.books:
         by_token.setdefault(e.asset_id, []).append(e)
     timelines = {t: ([e.availability_time_ns for e in es], es) for t, es in by_token.items()}
-    tally = _Tally(threshold)
+    tally = _Tally(threshold, max_spread=p.get("max_spread"))
     for index, (_market, (inst, other)) in enumerate(dataset.market_tokens):
         all_times = timelines[inst][0] + timelines[other][0]
         first, last = min(all_times), max(all_times)
@@ -436,7 +449,7 @@ def bounded_study(sources: list[H.HfL2SourceFile], params: dict, workers: int) -
     total, per_market, unmapped = H.count_trades(trades, {t: m for m, pair in pairs for t in pair})
     open_points = {i: -(-min(first[x], first[y]) // grid_ns) * grid_ns for i, (_m, (x, y)) in enumerate(pairs)}
     timelines: dict[str, tuple[list, list]] = {t: ([], []) for _m, pair in pairs for t in pair}
-    tally = _Tally(threshold, light=True)  # the binding needs identities and times, not depth levels
+    tally = _Tally(threshold, light=True, max_spread=params.get("max_spread"))  # the binding needs identities and times, not depth levels
 
     def advance(known_until: int | None) -> None:
         """Score every open instant whose lookahead lies inside the consumed hours; keep the causal state."""
@@ -525,7 +538,8 @@ def native_binding(dataset: H.HfL2Dataset, per_instrument: dict, registry: Path 
         "description": "(bid1 size - ask1 size)/(bid1 size + ask1 size) of one fresh snapshot.",
         "source_dependencies": ["market_observation.best_ask", "market_observation.best_bid",
                                 "market_observation.liquidity"],
-        "parameters": {"threshold": str(p["threshold"]), "fresh_seconds": fresh_s}, "lookback_rule": "POINT_IN_TIME",
+        "parameters": {"threshold": str(p["threshold"]), "fresh_seconds": fresh_s,
+                       **({"max_spread": str(p["max_spread"])} if "max_spread" in p else {})}, "lookback_rule": "POINT_IN_TIME",
         "availability_rule": "SOURCE_AVAILABILITY_TIME", "missing_data_policy": "REJECT_SAMPLE",
         "transformation_version": "s10-cap-hf-l2:1",
         "no_future_information_rule": "FEATURE_AVAILABLE_AT_OR_BEFORE_DECISION_TIME"})
@@ -584,8 +598,10 @@ def study_protocol(raw: bytes, expected_sha256: str) -> dict:
         protocol = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, ValueError):
         raise Refused("PROTOCOL_INVALID") from None
-    if type(protocol) is not dict or set(protocol) != STUDY_KEYS or protocol["schema_id"] != STUDY_SCHEMA \
-            or type(protocol["version"]) is not int or protocol["version"] != 1:
+    second = type(protocol) is dict and "max_spread" in protocol
+    if type(protocol) is not dict or set(protocol) != STUDY_KEYS | ({"max_spread"} if second else set()) \
+            or protocol["schema_id"] != STUDY_SCHEMA or type(protocol["version"]) is not int \
+            or protocol["version"] != (2 if second else 1):
         raise Refused("PROTOCOL_INVALID")
     if not all(_hex64(protocol[k]) for k in ("card_id", "trial_id", "plan_sha256")):
         raise Refused("PROTOCOL_INVALID")
@@ -595,6 +611,9 @@ def study_protocol(raw: bytes, expected_sha256: str) -> dict:
         raise Refused("PROTOCOL_INVALID")
     if not set(dates) <= set(STUDY_DATES):
         raise Refused("CHALLENGE_LOCKED")  # any other date is challenge, seed hour or unseen: never read here
+    if second and (protocol["max_spread"] not in STUDY_MAX_SPREADS or tuple(dates) != STUDY_FORWARD_DATES
+                   or protocol["family_size"] != STUDY_V2_FAMILY):
+        raise Refused("PARAMETER_OUTSIDE_GRID")
     if protocol["threshold"] not in STUDY_THRESHOLDS or type(protocol["horizon_seconds"]) is not int \
             or protocol["horizon_seconds"] not in STUDY_HORIZONS or type(protocol["grid_seconds"]) is not int \
             or protocol["grid_seconds"] != 30 or type(protocol["fresh_seconds"]) is not int \
@@ -621,6 +640,10 @@ def cmd_study(root: Path, protocol_path: Path, protocol_sha256: str, out: Path, 
         raise Refused("DATES_UNAVAILABLE")
     params = {"threshold": Decimal(protocol["threshold"]), "horizon_ns": protocol["horizon_seconds"] * 1_000_000_000,
               "grid_ns": protocol["grid_seconds"] * 1_000_000_000, "fresh_ns": protocol["fresh_seconds"] * 1_000_000_000}
+    second = {}
+    if "max_spread" in protocol:
+        params["max_spread"] = Decimal(protocol["max_spread"])
+        second = {"max_spread": protocol["max_spread"], "evidence_label": EXPLORATORY}
     try:
         report, per_instrument, dataset = bounded_study(sources, params, workers)
     except (BrokenProcessPool, MemoryError):  # a killed worker: no output, no retry
@@ -647,7 +670,7 @@ def cmd_study(root: Path, protocol_path: Path, protocol_sha256: str, out: Path, 
                              "dates": sorted(protocol["dates"]), "family_size": protocol["family_size"],
                              "bonferroni_alpha": round(alpha, 10), "z": round(z, 8),
                              "ci_clustered_adjusted": adjusted, "min_signals": MIN_SIGNALS,
-                             "min_decisions": MIN_DECISIONS},
+                             "min_decisions": MIN_DECISIONS, **second},
                    "command": "study", "protocol_sha256": protocol_sha256, "plan_sha256": protocol["plan_sha256"],
                    "external_dataset_id": dataset.external_dataset_id, "revision": dataset.revision,
                    "files": len(dataset.source_objects), "role": "DEVELOPMENT_ONLY", "advisory_only": True,

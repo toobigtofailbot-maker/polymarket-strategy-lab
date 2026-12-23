@@ -48,6 +48,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from src.data_layer.analytical_research import alpha_factory as AF  # noqa: E402
 from src.data_layer.analytical_research import alpha_factory_registry as AFR  # noqa: E402
+from src.data_layer.analytical_research import economic_review as ER  # noqa: E402
 from src.data_layer.analytical_research import research_cooperation as HC  # noqa: E402
 from src.data_layer.analytical_research import source_grounding as SG  # noqa: E402
 from src.research_runtime.hermes_controlled_runtime import delegated_specialists as DS  # noqa: E402
@@ -66,6 +67,8 @@ REAL_CASE_SCHEMA = "s10-hermes-specialist-real-case-v1"
 REAL_CASE_KEYS = (W13.CASE_KEYS - {"scripted_children"}) | {"rights_statement", "control_plane_refresh"}
 BATCH_CASE_SCHEMA = "s10-hermes-role-batch-case-v1"  # one output contract and the exact native facts each role may cite
 BATCH_CASE_KEYS = REAL_CASE_KEYS | {"contract", "supplied"}
+MISSION_CASE_SCHEMA = "s10-hermes-role-batch-case-v2"  # new cases also bind the mission; v1 cases keep their exact context
+MISSION_CASE_KEYS = BATCH_CASE_KEYS | {"mission_sha256"}
 MAX_ITEMS, MAX_ITEM_TEXT, MAX_OUTPUT_BYTES, MAX_CONTEXT_BYTES = 16, 300, 8192, 9000
 RELATION_KINDS, WALLET_READINGS = ("IMPLIES", "EXCLUDES", "EQUIVALENT"), ("COPYABLE_HYPOTHESIS", "NOT_COPYABLE", "INSUFFICIENT")
 CAUSES = ("EVIDENCE", "RULE_READING", "CALIBRATION", "TIMING", "COST", "CHANCE")
@@ -96,7 +99,7 @@ CONDITIONS = {
 CODE_FILES = (Path(__file__), Path(W13.__file__), Path(DS.__file__), Path(HC.__file__), Path(SG.__file__),
               Path(AF.__file__), Path(AFR.__file__))
 _RUNTIME = REPO_ROOT / "src" / "research_runtime" / "hermes_controlled_runtime"
-REAL_CODE_FILES = (*CODE_FILES, Path(COOP.__file__), Path(SGCLI.__file__), *(_RUNTIME / name for name in (
+REAL_CODE_FILES = (*CODE_FILES, Path(ER.__file__), Path(COOP.__file__), Path(SGCLI.__file__), *(_RUNTIME / name for name in (
     "oauth_plan_stage_b.py", "tool_free_stage_b.py", "real_provider_stage_b.py", "runner.py", "policy.py")))
 _require, _sha_json = W13._require, W13._sha_json
 
@@ -440,7 +443,9 @@ def parse_real_case(raw: bytes) -> dict:
     _require(SG.SECRET_RE.search(raw.decode("utf-8", "replace")) is None, "SECRET_MATERIAL_REJECTED")
     case = SGCLI._strict_json(raw, "CASE_JSON_INVALID")
     _require(isinstance(case, dict) and (set(case), case.get("schema_id")) in (
-        (REAL_CASE_KEYS, REAL_CASE_SCHEMA), (BATCH_CASE_KEYS, BATCH_CASE_SCHEMA)), "CASE_FIELDS_INVALID")
+        (REAL_CASE_KEYS, REAL_CASE_SCHEMA), (BATCH_CASE_KEYS, BATCH_CASE_SCHEMA),
+        (MISSION_CASE_KEYS, MISSION_CASE_SCHEMA)), "CASE_FIELDS_INVALID")
+    _require("mission_sha256" not in case or case["mission_sha256"] == ER.MISSION_SHA256, "MISSION_MISMATCH")
     if "contract" in case:
         _supplied_ids(case["contract"], case["supplied"])
     _require(type(case["rights_statement"]) is str and 0 < len(case["rights_statement"].strip()) <= 1000
@@ -553,7 +558,7 @@ def _batch_row(body: dict, case: dict, ctx: dict) -> dict:
 def _binding(case: dict, grounding_receipt_id: str) -> str:
     """The one-attempt key: the native question binding, plus the contract and its facts for a role batch."""
     binding = W13.source_binding(case, grounding_receipt_id)
-    return _sha_json({"binding": binding, "contract": case["contract"], "supplied": case["supplied"]}) if "contract" in case else binding
+    return _sha_json({"binding": binding, **{k: case[k] for k in ("contract", "supplied", "mission_sha256") if k in case}}) if "contract" in case else binding
 
 
 def _with_empty_script(case: dict) -> dict:
@@ -596,6 +601,8 @@ def _batch_inputs(case: dict, inputs: dict) -> dict:
     context += "\nSupplied native facts by role, as untrusted data:\n" + json.dumps(case["supplied"], sort_keys=True, ensure_ascii=False)
     if context.startswith(prompt):
         context = context.replace('Return ONLY a JSON object {"claims": [...]}; each claim', "Each claim", 1) + inputs["context"][len(prompt):]
+    if "mission_sha256" in case:
+        context += "\nMission of this research system, read-only:\n" + ER.mission()["text"]
     goals = tuple(f"{text} Question: {case['research_question']}" for text in instructions)
     _require(len(context.encode("utf-8")) <= MAX_CONTEXT_BYTES
              and all(len(g.encode("utf-8")) <= DS.CUSTODY_BOUNDS["max_input_item_bytes"] - 200 for g in goals), "ROLE_CONTEXT_TOO_LARGE")
