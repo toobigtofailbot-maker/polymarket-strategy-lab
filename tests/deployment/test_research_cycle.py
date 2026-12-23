@@ -648,7 +648,8 @@ def test_source_admission_precedes_content(world, monkeypatch, content_access):
 
 # ------------------------------------------------------------------ R004
 
-def test_research_memory_queue_and_selection(world):
+def test_research_memory_queue_and_selection(world, monkeypatch):
+    monkeypatch.setattr(R, "RULES", None)  # the predecessor's rule set, which older states keep
     episodes, families, _c = R.load_memory(world.registry)
     pilot = world.pilot(lanes=[RC.LANE_HF, RC.LANE_INTAKE])
     cards = RC.derive_cards(episodes, families, pilot, set(), [])
@@ -824,6 +825,7 @@ def test_preregistered_trial_and_closed_lanes(world, monkeypatch):
 # ------------------------------------------------------------------ R006
 
 def test_outcomes_learning_and_handoff(world, monkeypatch):
+    monkeypatch.setattr(R, "RULES", None)
     before = len(AR.load_and_verify_alpha_factory_registry(world.registry).snapshot.entries)
     assert world.tick()[1]["status"] == "TRIAL_COMPLETE"
     # Restart between ticks: a fresh process state (module reload) sees the same durable records.
@@ -831,7 +833,7 @@ def test_outcomes_learning_and_handoff(world, monkeypatch):
     reloaded = importlib.reload(R)
     for name, value in (("STATE_ROOT", world.state), ("PILOT_DIR", world.pilot_dir),
                         ("TRUSTED_OWNER_UID", os.geteuid()), ("active_release", lambda: RELEASE),
-                        ("memory_available_bytes", lambda: 8 << 30)):
+                        ("memory_available_bytes", lambda: 8 << 30), ("RULES", None)):
         monkeypatch.setattr(reloaded, name, value)
     world.now += 3 * 3600 * 10 ** 9
     monkeypatch.setattr(reloaded, "_now_ns", lambda: world.now)
@@ -923,6 +925,7 @@ def _last(world, kind: str) -> dict:
 
 def test_recursive_two_cycle_learning(costly, monkeypatch):
     world = costly
+    monkeypatch.setattr(R, "RULES", None)
     # Cycle 1: no evidence yet, so the preregistered order decides. The study fails on its measured cost.
     assert world.tick()[1]["outcome"] == "REJECTED"
     first, lost = _last(world, "TRIAL"), _last(world, "OUTCOME")
@@ -951,7 +954,7 @@ def test_recursive_two_cycle_learning(costly, monkeypatch):
     import importlib
     reloaded = importlib.reload(R)
     for name, value in (("STATE_ROOT", world.state), ("PILOT_DIR", world.pilot_dir), ("TRUSTED_OWNER_UID", os.geteuid()),
-                        ("active_release", lambda: RELEASE), ("memory_available_bytes", lambda: 8 << 30), ("_now_ns", lambda: world.now)):
+                        ("active_release", lambda: RELEASE), ("memory_available_bytes", lambda: 8 << 30), ("_now_ns", lambda: world.now), ("RULES", None)):
         monkeypatch.setattr(reloaded, name, value)
     assert world.tick()[1]["status"] == "TRIAL_COMPLETE"
     assert (world.state / "ledger.jsonl").read_bytes().startswith(before)
@@ -1114,6 +1117,7 @@ def test_recursive_two_cycle_learning(costly, monkeypatch):
 def test_unpaired_study_keeps_its_outcome_without_a_cost_claim(costly, monkeypatch):
     """A crash between the two receipts and the ledger, with the matched one lost: the outcome counts once, no figure, no successor."""
     world, real = costly, R._record_outcome
+    monkeypatch.setattr(R, "RULES", None)
 
     def crash(*_args, **_kwargs):
         raise KeyboardInterrupt
@@ -1139,6 +1143,7 @@ def test_unpaired_study_keeps_its_outcome_without_a_cost_claim(costly, monkeypat
 
 def test_bounded_improvement_lineage(costly, monkeypatch):
     world = costly
+    monkeypatch.setattr(R, "RULES", None)
     assert world.tick()[1]["status"] == "TRIAL_COMPLETE"
     _three_hours(world)
     monkeypatch.setattr(R, "run_child", lambda argv, d: ("EXITED", {"status": "REFUSED", "code": "DATES_UNAVAILABLE"}))
@@ -1240,6 +1245,354 @@ def test_bounded_improvement_lineage(costly, monkeypatch):
     assert world.tick()[1]["status"] == "TRIAL_COMPLETE" and run(["verify"])[1]["status"] == "VERIFIED"
     assert (root / "ledger.jsonl").read_bytes().startswith(files[root / "ledger.jsonl"])
     assert len((root / "improvements.jsonl").read_bytes().splitlines()) == 1  # only the cycle of this package
+
+
+# ------------------------------------------------------------------ S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02 R001/R006
+
+def _bound(rows: list[tuple], trial_id: str, trial: dict, plan: str = "2" * 64) -> tuple[bytes, bytes]:
+    """The two receipts of an ordinary study with these scored rows, bound to this trial (CONTROLLED_FIXTURE)."""
+    from tests.data_layer.analytical_research.test_economic_review import matched
+    report, _digest, twin = matched(rows)
+    ids = {"trial_id": trial_id, "card_id": trial["card_id"], "threshold": trial["parameters"]["threshold"], "horizon_seconds": trial["parameters"]["horizon_seconds"]}
+    bound = {"protocol_sha256": RC.sha(RC.study_protocol(trial_id, trial, plan)), "plan_sha256": plan}
+    report.update(bound, command="study", study=dict(report["study"], **ids))
+    data = RC.canonical(report)
+    return data, RC.canonical(dict(json.loads(twin), **ids, **bound, report_sha256=RC.sha(data)))
+
+
+def _studied(rows: list[tuple], paired: bool = True):
+    """A stand-in for the study process: it writes the receipts of ``rows`` in the native order."""
+    def child(argv, _deadline):
+        folder = Path(argv[argv.index("--out") + 1]).parent
+        trial = json.loads((folder / "trial.json").read_bytes())
+        data, twin = _bound(rows, folder.name, trial, json.loads((folder / "protocol.json").read_bytes())["plan_sha256"])
+        if paired:
+            (folder / "out.paired.json").write_bytes(twin)
+        (folder / "out.json").write_bytes(data)
+        return "EXITED", {"out_sha256": RC.sha(data)}
+    return child
+
+
+def test_matched_evidence_qualification(world, monkeypatch):
+    from tests.data_layer.analytical_research.test_economic_review import level
+    state = RC.fold([])
+    state["rules"] = RC.RULES
+    card = next(c for c in RC.derive_cards(*R.load_memory(world.registry)[:2], world.pilot(), set(), []) if c["status"] == "OPEN")
+    made = RC.trial_record(card, state, {RC.HF_SOURCE_ID: {"verdict_sha256": "5" * 64}}, world.pilot(), utc(NOW), "a" * 64)
+    trial_id, trial = made["trial_id"], made["trial"]
+    assert (trial["schema_id"], trial["kind"]) == ("s10-research-trial-v3", "ORDINARY") and "allocation" not in trial
+
+    def result(rows, change=None, twin=True, **forged):
+        data, paired = _bound(rows, trial_id, trial)
+        if change is not None:
+            paired = RC.canonical(change(json.loads(paired)))
+        got = RC.study_result(trial_id, dict(trial, **forged), data, paired if twin else None, None)
+        assert got["receipt_sha256"] == RC.sha(data) and (got["paired_sha256"] is None) == (not twin)
+        return got["outcome"], got["reasons"], got["economics_code"]
+    # The lower bound of the paired gross is mean - slip: just above, just below and exactly at the hurdle.
+    good = level(0.020, 0.013, slip=0.0029)
+    assert result(good) == ("PROMISING_RESEARCH_ONLY", ["SIGNAL_AT_FAMILY_LEVEL", "GROSS_POSITIVE_AFTER_ADVERSE", "FEES_UNKNOWN", "PAIRED_LOWER_BOUND_ABOVE_HURDLE"], None)
+    assert result(level(0.020, 0.013, slip=0.0031)) == ("INCONCLUSIVE", ["GROSS_LOWER_BOUND_NOT_ABOVE_HURDLE", "FEES_UNKNOWN"], None)
+    for bound, wanted in (("0.01", "INCONCLUSIVE"), ("0.010000000000000002", "PROMISING_RESEARCH_ONLY"), ("0.009999999999999998", "INCONCLUSIVE"), ("nan", "INCONCLUSIVE")):
+        assert RC.qualified_outcome("PROMISING_RESEARCH_ONLY", ["x"], {"gross_lower_usdc_per_share": bound}, None)[0] == wanted
+    # An otherwise promising study without valid evidence names the exact code.
+    q = "population"
+    for change, code in ((lambda p: dict(p, report_sha256="0" * 64), "PAIRED_EVIDENCE_INVALID"), (lambda p: dict(p, trial_id="0" * 64), "PAIRED_EVIDENCE_INVALID"),
+                         (lambda p: dict(p, fill_rule="EXACT"), "PAIRED_EVIDENCE_INVALID"), (lambda p: dict(p, extra=1), "PAIRED_EVIDENCE_INVALID"),
+                         (lambda p: dict(p, **{q: dict(p[q], priced=149)}), "PAIRED_POPULATION_MISMATCH")):
+        assert result(good, change) == ("INCONCLUSIVE", ["MATCHED_EVIDENCE_REQUIRED", code, "FEES_UNKNOWN"], code)
+    assert result(good, twin=False) == ("INCONCLUSIVE", ["MATCHED_EVIDENCE_REQUIRED", "PAIRED_EVIDENCE_MISSING", "FEES_UNKNOWN"], "PAIRED_EVIDENCE_MISSING")
+    assert result(level(0.020, 0.013, n=30))[2] == "PRICED_SAMPLE_TOO_SMALL"
+    assert result(good + level(0.020, None))[1][:2] == ["MATCHED_EVIDENCE_REQUIRED", "PRICED_COVERAGE_TOO_LOW"]  # exactly half is priced
+    # Negative results stay, with or without evidence, and another trial's report supports nothing.
+    for twin in (True, False):
+        assert result(level(0.020, 0.005), twin=twin)[:2] == ("REJECTED", ["EXECUTION_UNECONOMIC", "FEES_UNKNOWN"])
+    assert result(good, parameters=dict(trial["parameters"], horizon_seconds=60))[:2] == ("INCONCLUSIVE", ["RECEIPT_INVALID"])
+    data, paired = _bound(good, trial_id, trial)
+    assert RC.study_result(trial_id, trial, data, paired, b"{}")["reasons"] == ["RECEIPT_INVALID"]  # an ordinary study has no joint receipt
+    assert RC.study_result(trial_id, trial, b"[]", paired, None)["reasons"] == ["RECEIPT_INVALID"]
+    # Version, not a parameter: the same bytes read under the predecessor's rules keep the old promising result.
+    assert RC.study_outcome(json.loads(data), trial_id) == ("PROMISING_RESEARCH_ONLY", ["SIGNAL_AT_FAMILY_LEVEL", "GROSS_POSITIVE_AFTER_ADVERSE", "FEES_UNKNOWN"])
+    assert "gross_lower_usdc_per_share" not in RC.economic_evidence(json.loads(data), RC.sha(data), paired)[0]
+
+    # In the cycle. First an old promising result without the proof, written under the predecessor's rules.
+    thin = level(0.020, 0.011, slip=0.004)
+    monkeypatch.setattr(RC.RO, "MAX_JOINT", 0)  # ordinary studies only in this test
+    monkeypatch.setattr(R, "RULES", None)
+    monkeypatch.setattr(R, "run_child", _studied(thin))
+    assert world.tick()[1]["outcome"] == "PROMISING_RESEARCH_ONLY"
+    handoff = world.state / "handoff.jsonl"
+    old_line, old = handoff.read_bytes(), _last(world, "OUTCOME")
+    assert json.loads(old_line)["schema_id"] == "s10-research-handoff-v1" and old["trial_id"] == json.loads(old_line)["trial_id"]
+    monkeypatch.setattr(R, "RULES", RC.RULES)
+    _three_hours(world)
+    assert world.tick()[1]["outcome"] == "INCONCLUSIVE"  # the same figures under the new rule
+    assert _last(world, "OUTCOME")["reasons"][0] == "GROSS_LOWER_BOUND_NOT_ABOVE_HURDLE" and handoff.read_bytes() == old_line
+    review = json.loads((world.state / "economic_review.json").read_bytes())
+    assert review["discovery"]["old_handoffs_not_eligible"] == [{"trial_id": old["trial_id"], "code": "MATCHED_EVIDENCE_REQUIRED"}]
+    # A proven one writes one pending version 2 handoff that nothing here can approve.
+    _three_hours(world)
+    monkeypatch.setattr(R, "run_child", _studied(good))
+    assert world.tick()[1]["outcome"] == "PROMISING_RESEARCH_ONLY"
+    won = _last(world, "OUTCOME")
+    first, second = handoff.read_bytes().splitlines(keepends=True)
+    record = json.loads(second)
+    assert first == old_line and (record["schema_id"], record["status"], record["approved"], record["fees"]) == (
+        "s10-research-handoff-v2", "PENDING_INDEPENDENT_QUALIFICATION", False, "UNKNOWN")
+    assert (record["receipt_sha256"], record["paired_sha256"]) == (won["receipt_sha256"], won["paired_sha256"]) and None not in record.values()
+    assert (record["scored_signals"], record["priced_signals"], record["unpriced_entries"], record["unpriced_exits"], record["hurdle_usdc_per_share"]) == (150, 150, 0, 0, "0.01")
+    low, high = (float(v) for v in record["paired_gross_interval_usdc_per_share"])
+    assert abs(low - 0.0101) < 1e-9 and abs(high - 0.0159) < 1e-9
+    improvement = json.loads((world.state / "improvements.jsonl").read_bytes().splitlines()[-1])
+    assert (improvement["decision"], improvement["approved"], improvement["incumbent_after_sha256"]) == ("IMPROVEMENT_PROPOSED", False, improvement["baseline_sha256"])
+    assert run(["verify"])[1]["status"] == "VERIFIED"
+    # Lost or changed after recording it is an integrity fault; lost before recording it is a final inconclusive result.
+    twin = world.state / "trials" / won["trial_id"] / "out.paired.json"
+    kept = twin.read_bytes()
+    for bad in (None, kept + b" "):
+        twin.unlink()
+        if bad is not None:
+            twin.write_bytes(bad)
+        assert run(["verify"])[1]["code"] == "OUTCOME_NOT_REPRODUCED"
+        twin.unlink(missing_ok=True)
+        twin.write_bytes(kept)
+    _three_hours(world)
+    monkeypatch.setattr(R, "run_child", _studied(good, paired=False))
+    assert world.tick()[1]["outcome"] == "INCONCLUSIVE"
+    final = _last(world, "OUTCOME")
+    assert final["reasons"][:2] == ["MATCHED_EVIDENCE_REQUIRED", "PAIRED_EVIDENCE_MISSING"] and final["paired_sha256"] is final["economics"] is None
+    folder = world.state / "trials" / final["trial_id"]
+    late = _bound(good, final["trial_id"], json.loads((folder / "trial.json").read_bytes()),
+                  json.loads((folder / "protocol.json").read_bytes())["plan_sha256"])[1]
+    assert run(["verify"])[1]["status"] == "VERIFIED"
+    (folder / "out.paired.json").write_bytes(late)  # found later, it changes nothing: the record no longer matches
+    assert run(["verify"])[1]["code"] == "OUTCOME_NOT_REPRODUCED"
+    assert len(handoff.read_bytes().splitlines()) == 2
+
+
+def _moving_hours() -> dict:
+    """As ``_costly_hours`` with larger moves: a tight quote pays at 10 s, a wide one costs as much as it earns, and the
+    move is gone 30 s later, so a longer holding time disagrees."""
+    import random
+    rng, rowid, hours = random.Random(7), 0, {}
+    for day, hour, start in (("2026-11-18", "00", 0), ("2026-11-19", "00", DAY), ("2026-11-19", "01", DAY + 3600)):
+        rows = hours.setdefault((day, hour), [])
+        for m in range(5):
+            market, yes, no = "0x" + f"{m + 1:02x}" * 32, str(1000 + 2 * m), str(1001 + 2 * m)
+            for step in range(1, 119):
+                wide, move = 0.01 if step % 3 == 0 else 0.04, 0.05 if rng.random() < 0.6 else 0.0
+                for at, bid in ((step * 30 - 1, 0.40), (step * 30 + 8, 0.40 + move)):
+                    ask = bid + wide
+                    for token, b, a, sizes in ((yes, bid, ask, ("9000", "1000")), (no, 1 - ask, 1 - bid, ("1000", "9000"))):
+                        rowid += 1
+                        rows.append(book(token, start + at, [(f"{b:.2f}", sizes[0])], [(f"{a:.2f}", sizes[1])], market=market, rowid=rowid))
+    return hours
+
+
+@pytest.fixture
+def moving(tmp_path, monkeypatch):
+    w = World(tmp_path, monkeypatch, _moving_hours())
+    yield w
+    _writable(tmp_path / "var/lib/polymarket/local_data/research_sources")
+
+
+def _merged_release(base: Path):
+    """The cycle modules exactly as merged before this package."""
+    import importlib.util
+    loaded, path = {}, list(sys.path)
+    for name in ("src/data_layer/analytical_research/research_cycle.py", "src/data_layer/analytical_research/economic_review.py",
+                 "tools/deployment/run_research_cycle.py"):
+        target = base / "merged" / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(subprocess.run(["git", "show", f"bb025244573bf73e762fc426d3c697072ea5cfa5:{name}"], cwd=REPO, capture_output=True, check=True).stdout)
+        spec = importlib.util.spec_from_file_location("merged_" + target.stem, target)
+        loaded[target.stem] = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(loaded[target.stem])
+    sys.path[:] = path  # the old operator put its own root first
+    core, review, operator = loaded["research_cycle"], loaded["economic_review"], loaded["run_research_cycle"]
+    review.RC = operator.RC = core
+    review.CycleStop, operator.ER = core.CycleStop, review
+    return operator
+
+
+def test_closed_learning_loop(moving, monkeypatch):
+    from src.operator_cockpit_agent_ops import _economic_review
+    world, RO = moving, RC.RO
+    # Cycle 1 is written by the merged predecessor release; its state verifies here with its exact bytes.
+    old = _merged_release(world.base)
+    for name, value in (("STATE_ROOT", world.state), ("PILOT_DIR", world.pilot_dir), ("TRUSTED_OWNER_UID", os.geteuid()), ("active_release", lambda: RELEASE),
+                        ("memory_available_bytes", lambda: 8 << 30), ("_now_ns", lambda: world.now), ("TOOL_HF", R.TOOL_HF), ("REPO_ROOT", REPO)):
+        monkeypatch.setattr(old, name, value)
+    assert old.cmd_tick()["outcome"] == "REJECTED" and old.cmd_verify()["status"] == "VERIFIED"
+    files = {p: p.read_bytes() for p in world.state.rglob("*") if p.is_file()}
+    checked = run(["verify"])[1]
+    assert (checked["status"], checked["economic_review"]) == ("VERIFIED", "VERIFIED") and {p: p.read_bytes() for p in files} == files
+    assert "discovery" not in json.loads(files[world.state / "economic_review.json"])
+    before = files[world.state / "ledger.jsonl"]
+    known = {"NO_IMPROVEMENT", "FRAGILE", "INSUFFICIENT_EVIDENCE"}
+
+    # Cycle 2, new rules: one verified outcome is not enough for a joint study, so the farthest ordinary point is measured.
+    _three_hours(world)
+    assert world.tick()[1]["status"] == "TRIAL_COMPLETE"
+    first, second = [e for e in world.ledger() if e["kind"] == "TRIAL"]
+    assert [e.get("rules") for e in world.ledger() if e["kind"] == "START"] == [None, RC.RULES]
+    assert (second["trial"]["kind"], second["trial"]["parameters"]["threshold"], second["trial"]["parameters"]["horizon_seconds"]) == ("ORDINARY", "0.9", 120)
+    assert second["routing"]["reason"] == "SPACE_FILLING_ORDER" and {d["decision"] for d in second["routing"]["decisions"]} == {"WAITING_FOR_VERIFIED_PILOT_EVIDENCE"}
+    queue = [json.loads(line) for line in (world.state / "queue.jsonl").read_bytes().splitlines()]
+    assert [q["status"] for q in queue if q["origin"] == "SUCCESSOR"] == ["SUPERSEDED_BY_OPTIMIZATION_RULES"]
+    assert [q["status"] for q in queue if q["origin"] == "HYPOTHESIS_TABLE"] == ["TESTABLE"]
+    assert {q["parameters"]["mechanism"] for q in queue if q["origin"] == "PLANNED_STUDY"} == set(RO.MECHANISMS)
+
+    # Cycle 3 after a restart: the diagnosis opens a new mechanism and runs its joint study with real processes.
+    import importlib
+    reloaded = importlib.reload(R)
+    for name, value in (("STATE_ROOT", world.state), ("PILOT_DIR", world.pilot_dir), ("TRUSTED_OWNER_UID", os.geteuid()),
+                        ("active_release", lambda: RELEASE), ("memory_available_bytes", lambda: 8 << 30), ("_now_ns", lambda: world.now)):
+        monkeypatch.setattr(reloaded, name, value)
+    _three_hours(world)
+    done = world.tick()[1]
+    assert done["status"] == "TRIAL_COMPLETE", done
+    third, learned = _last(world, "TRIAL"), _last(world, "OUTCOME")
+    p = third["trial"]["parameters"]
+    assert (third["trial"]["kind"], p["mechanism"], p["lever"], third["routing"]["reason"]) == ("JOINT", RO.PERSISTENT, "FIRST_MECHANISM_STUDY", "MECHANISM_ROTATION")
+    assert p["parent_trial_id"] == first["trial_id"] and [a["role"] for a in p["arms"]] == ["CHALLENGER", "PARENT", "CONTROL"]
+    baseline = next(c["card_id"] for c in RC.derive_cards(*R.load_memory(world.registry)[:2], world.pilot(), set(), []) if c["order"] == 2)
+    assert third["routing"]["baseline_card_id"] == baseline != third["card_id"]
+    folder = world.state / "trials" / third["trial_id"]
+    protocol, report, joint = (json.loads((folder / name).read_bytes()) for name in ("protocol.json", "out.json", "out.joint.json"))
+    assert (protocol["version"], protocol["arms"]) == (3, p["arms"]) and report["study"]["evidence_label"] == "EXPLORATORY_DEVELOPMENT_ONLY"
+    assert joint["scheduled"] == report["grid"]["scheduled_points"] > 1000 and joint["arms"][0]["states"]["feature_missing"] > 0
+    assert (learned["joint_sha256"], learned["paired_sha256"]) == tuple(RC.sha((folder / f"out.{n}.json").read_bytes()) for n in ("joint", "paired"))
+    assert learned["comparison"]["result"] in known and learned["outcome"] != "PROMISING_RESEARCH_ONLY" and learned["allocation_sha256"] == RC.sha(RC.canonical(third["trial"]["allocation"]))
+
+    # Cycle 4: the new mechanism measured the greatest headroom, so its own parent gets the first lever.
+    _three_hours(world)
+    assert world.tick()[1]["status"] == "TRIAL_COMPLETE"
+    middle = _last(world, "TRIAL")
+    m = middle["trial"]["parameters"]
+    assert (m["mechanism"], m["lever"], m["parent_trial_id"], middle["routing"]["reason"]) == (RO.PERSISTENT, "TIGHTER_SPREAD", third["trial_id"], "CHALLENGER")
+    assert m["arms"][1]["claim"] == "COMPARATOR" and m["arms"][0]["persistence"] == "SAME_SIDE" and _last(world, "OUTCOME")["comparison"]["result"] in known
+
+    # Cycle 5: two studies of one mechanism in a row, so the other one goes first: one lever of the plain parent. The tight
+    # quote pays, the 30 s neighbor disagrees: FRAGILE, not a lead.
+    _three_hours(world)
+    done = world.tick()[1]
+    fourth, fragile = _last(world, "TRIAL"), _last(world, "OUTCOME")
+    q, c = fourth["trial"]["parameters"], fragile["comparison"]
+    assert (q["mechanism"], q["lever"], q["arms"][0]["max_spread"], fourth["routing"]["reason"]) == (RO.PLAIN, "TIGHTER_SPREAD", "0.01", "MECHANISM_ROTATION"), done
+    assert (c["result"], fragile["reasons"][:1]) == ("FRAGILE", ["FRAGILE"]) and float(c["base"]["increment"]) > 0 and float(c["scenarios"]["ADVERSE_0.01"]["challenger"]) > 0
+    assert [n["agrees"] for n in c["neighbors"]] == [True, False] and c["base"]["common_known"] > c["eligible_points"] / 2
+    assert fourth["trial"]["allocation"] == {"nominal_alpha": "0.05/15", "prior_studies": 4, "new_intents": 3, "repeated_exposures": 1,
+                                             "cumulative_nominal": "0.076667", "familywise_control_claimed": False}
+    # The result changes the next choice: the fragile challenger is no parent and its arms are claimed.
+    state = RC.fold(world.ledger())
+    lost = {a["intent_id"] for t in (third, middle, fourth) for a in t["trial"]["parameters"]["arms"]}
+    assert lost <= set(state["claims"]) and next(s for s in RC.studies(state) if s["trial_id"] == fourth["trial_id"])["result"] == "FRAGILE"
+    plan = RC.optimization_plan(state)
+    assert all(d["parent_trial_id"] != fourth["trial_id"] for d in plan["decisions"]) and all(j["arms"][0]["intent_id"] not in lost for j in plan["joint"])
+
+    # Every durable surface agrees: memory, queue, lineage, review and the unchanged operator section.
+    checked = run(["verify"])[1]
+    assert (checked["status"], checked["economic_review"], checked["trials"]) == ("VERIFIED", "VERIFIED", 5)
+    assert (world.state / "ledger.jsonl").read_bytes().startswith(before) and all(p.read_bytes() == b for p, b in files.items() if "trials" in p.parts)
+    review = json.loads((world.state / "economic_review.json").read_bytes())
+    found = review["discovery"]
+    assert (found["claims"]["intents"], found["claims"]["exploratory_intents"], found["claims"]["repeated_exposures"], found["claims"]["studies"]) == (10, 8, 3, 5)
+    assert [r["trial_id"] for r in found["joint_results"]] == [third["trial_id"], middle["trial_id"], fourth["trial_id"]] and found["rollback"].startswith("OWNER_OPERATION")
+    assert review["attempts"] == {"trials": 10, "exploratory": 8, "cumulative_nominal": "0.076667", "familywise_control_claimed": False}
+    section = R.ER.section(review)
+    _economic_review(section)  # the cockpit's own closed schema
+    assert "discovery" not in section and (review["incumbent"], review["recommendation"]) == ("NO_TRADE", "CONTINUE_RESEARCH")
+    episodes, families, _c = R.load_memory(world.registry)
+    mine = {(m["exact_scope"] or {}).get("trial_id"): m for m in episodes}
+    assert {t["trial_id"] for t in (first, second, third, middle, fourth)} <= set(mine)
+    assert families[mine[third["trial_id"]]["hypothesis_family_id"]]["mechanism_key"] == "persistent-displayed-imbalance"
+    assert mine[fourth["trial_id"]]["hypothesis_family_id"] == mine[first["trial_id"]]["hypothesis_family_id"]
+    lineage = [json.loads(line) for line in (world.state / "improvements.jsonl").read_bytes().splitlines()]
+    assert len(lineage) == 5 and all((r["decision"], r["approved"], r["rollback_sha256"]) == ("NO_CHANGE", False, r["baseline_sha256"]) for r in lineage)
+    assert (world.state / "handoff.jsonl").read_bytes() == b""
+    with pytest.raises(old.RC.CycleStop):  # going back is no silent downgrade: the old release refuses the newer state
+        old.cmd_verify()
+
+    # Closed outcome fields, and no digest may be missing beside a stored report.
+    entries = world.ledger()
+    at = next(i for i, e in enumerate(entries) if e["kind"] == "OUTCOME" and e["trial_id"] == fourth["trial_id"])
+    for key in (*sorted(RC.OUTCOME_V3_KEYS - {"kind", "trial_id"}), "extra"):
+        copy = json.loads(json.dumps(entries))
+        copy[at].pop(key) if key in copy[at] else copy[at].update(extra=1)
+        with pytest.raises(RC.CycleStop, match="LEDGER_INVALID"):
+            RC.fold(copy)
+    for change in (dict(allocation_sha256="0" * 64), dict(receipt_sha256=None), dict(outcome="PROMISING_RESEARCH_ONLY"), dict(reasons=[]), dict(economics=None)):
+        copy = json.loads(json.dumps(entries))
+        copy[at].update(change)
+        with pytest.raises(RC.CycleStop, match="LEDGER_INVALID"):
+            RC.fold(copy)
+    # A START names a known rule set, and later entries never go back to the older one.
+    opened, closed = {"kind": "START", "pilot_id": "p", "pilot_sha256": "0" * 64, "ordinal": 0}, {"kind": "END", "start_ordinal": 0, "ordinal": 1}
+    for rules in ((None, RC.RULES), (RC.RULES, RC.RULES), (None, None)):
+        assert RC.fold([dict(opened, rules=rules[0]), closed, dict(opened, rules=rules[1], ordinal=2)])["rules"] == rules[1]
+    for rules in ((RC.RULES, None), ("other", RC.RULES), (None, "other")):
+        with pytest.raises(RC.CycleStop, match="LEDGER_INVALID"):
+            RC.fold([dict(opened, rules=rules[0]), closed, dict(opened, rules=rules[1], ordinal=2)])
+    ledger = world.state / "ledger.jsonl"
+    whole = ledger.read_bytes()
+
+    def rewritten(change) -> str:
+        lines, previous = [], None
+        for ordinal, e in enumerate(entries):
+            e = {k: v for k, v in e.items() if k != "ordinal"}
+            previous = RC.ledger_line(previous, ordinal, change(dict(e)) if ordinal == at else e)
+            lines.append(previous + b"\n")
+        ledger.write_bytes(b"".join(lines))
+        code = run(["verify"])[1].get("code")
+        ledger.write_bytes(whole)
+        return code
+    assert rewritten(lambda e: e) is None
+    bare = {**dict.fromkeys((*RC.DIGESTS, "economics", "comparison")), "economics_code": "STUDY_NOT_REPORTED", "reasons": ["TIMEOUT"]}
+    assert rewritten(lambda e: dict(e, **bare)) == "OUTCOME_NOT_REPRODUCED"
+    assert rewritten(lambda e: dict(e, comparison=dict(e["comparison"], result="LEAD_FOR_FRESH_DATA"))) == "OUTCOME_NOT_REPRODUCED"
+    assert rewritten(lambda e: dict(e, reasons=["FRAGILE", "FEES_UNKNOWN"])) == "OUTCOME_NOT_REPRODUCED"
+    report = world.state / "trials" / fourth["trial_id"] / "out.json"
+    kept = report.read_bytes()
+    report.unlink()  # a recorded digest without its report
+    assert run(["verify"])[1]["code"] == "OUTCOME_NOT_REPRODUCED"
+    report.write_bytes(kept)
+    twin = world.state / "trials" / fourth["trial_id"] / "out.joint.json"
+    for path, code in ((twin, "OUTCOME_NOT_REPRODUCED"), (world.state / "queue.jsonl", "QUEUE_MISMATCH"), (world.state / "economic_review.json", "ECONOMIC_REVIEW_MISMATCH"),
+                       (world.state / "improvements.jsonl", "IMPROVEMENT_FORGED")):
+        kept = path.read_bytes()
+        path.write_bytes(kept.replace(b"0.7", b"0.9", 1) if path.name == "queue.jsonl" else kept.replace(b'"approved":false', b'"approved":true', 1)
+                         if path.name == "improvements.jsonl" else kept[:-1] + b" " + kept[-1:])
+        assert run(["verify"])[1]["code"] == code
+        path.write_bytes(kept)
+
+    # Cycle 6 is interrupted after its claim: counted once, never repeated, all its intents consumed.
+    def crash(*_args, **_kwargs):
+        raise KeyboardInterrupt
+    _three_hours(world)
+    with monkeypatch.context() as patch:
+        patch.setattr(R, "run_lane", crash)
+        with pytest.raises(KeyboardInterrupt):
+            R.main(["tick"])
+    crashed = _last(world, "TRIAL")
+    _three_hours(world)
+    monkeypatch.setattr(R, "run_child", lambda argv, d: ("EXITED", {"status": "REFUSED", "code": "DATES_UNAVAILABLE"}))
+    assert world.tick()[1]["outcome"] == "NOT_TESTABLE"
+    after = world.ledger()
+    ended = [e for e in after if e["kind"] == "OUTCOME"]
+    assert [(e["reasons"][0], e["reconciled"], e["receipt_sha256"], e["economics_code"]) for e in ended[-2:]] == [
+        ("INTERRUPTED", True, None, "STUDY_NOT_REPORTED"), ("NATIVE_REFUSED", False, None, "STUDY_NOT_REPORTED")]
+    cards = [e["card_id"] for e in after if e["kind"] == "TRIAL"]
+    assert len(set(cards)) == len(cards) == len(ended) == 7 and ended[-2]["trial_id"] == crashed["trial_id"] and run(["verify"])[1]["status"] == "VERIFIED"
+    for child, reasons in ((("TIMEOUT", None), ["TIMEOUT"]), (("EXITED", {"code": "STUDY_RESOURCE_EXHAUSTED"}), ["RESOURCE_EXHAUSTED"]), (("EXITED", None), ["REPORT_MISSING"])):
+        _three_hours(world)
+        monkeypatch.setattr(R, "run_child", lambda argv, d, answer=child: answer)
+        assert world.tick()[1]["outcome"] == "INCONCLUSIVE" and _last(world, "OUTCOME")["reasons"] == reasons
+    assert run(["verify"])[1]["status"] == "VERIFIED"
+    # Another source digest: the recorded studies are no evidence for it, so the planner waits again.
+    fresh = RC.fold(world.ledger())
+    fresh["admitted"] = {RC.HF_SOURCE_ID: "f" * 64}
+    assert RC.studies(fresh) == [] and {d["decision"] for d in RC.optimization_plan(fresh)["decisions"]} == {"WAITING_FOR_VERIFIED_PILOT_EVIDENCE"}
 
 
 # ------------------------------------------------------------------ R007

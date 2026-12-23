@@ -2647,3 +2647,14 @@ lineage in `src/data_layer/analytical_research/research_cycle.py`; `authorize` f
 And Recursive Research). Focused tests: `tests/data_layer/analytical_research/test_economic_review.py`, `tests/deployment/test_research_cycle.py`,
 `tests/test_operator_cockpit_ops.py`, `tests/tools/alpha/test_hf_l2_research.py`, `tests/tools/alpha/test_hermes_provider_specialists.py`. Frozen pair and
 certificate: `docs/wp_specs/S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01/`. Stable evidence: `docs/status_entries/S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01.md`. No network, orders, paper or capital. LIVE DISABLED.
+
+## S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02
+
+Exact 17-path L PROTECTED/Risk 4 package on PR #309 merge `bb025244573bf73e762fc426d3c697072ea5cfa5`. Pure identities, hypothesis table, planner and comparison
+`src/data_layer/analytical_research/research_optimization.py`; version 3 trials, claims, routing and outcome rules in
+`src/data_layer/analytical_research/research_cycle.py`; the rule set named by each START and version 3 verification in
+`tools/deployment/run_research_cycle.py`; study protocol version 3 and the joint receipt in `tools/alpha/run_hf_l2_research.py`; the
+`discovery` report in `src/data_layer/analytical_research/economic_review.py`. Contract: `docs/research_platform_runtime_baseline_contract.md`
+(Mechanism Discovery And Matched Comparison). Focused tests: `tests/data_layer/analytical_research/test_research_optimization.py`,
+`tests/data_layer/analytical_research/test_economic_review.py`, `tests/deployment/test_research_cycle.py`, `tests/tools/alpha/test_hf_l2_research.py`.
+Frozen pair and certificate: `docs/wp_specs/S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02/`. Stable evidence: `docs/status_entries/S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02.md`. No network, orders, paper or capital. LIVE DISABLED.

@@ -2492,6 +2492,13 @@ Predecessor PR265 is merged at 7b8d2c895122682bcba915325dd3dd9dafdaa770 (head f7
 - **Evidence and limits.** Real bytes: a fixed 48-hour development window (2026-11-18 to 2026-11-20 UTC), 96 pinned files, read and bound natively. Fees are UNKNOWN, figures are gross, markouts are not fills or settlement, and the window never qualifies. See `docs/status_entries/S10-CAP-HF-L2-RESEARCH-01.md`.
 - **Authority.** No venue, provider or account network effects, orders, paper, live or capital. PMXT not retried. LIVE DISABLED, `PRODUCTION_METHODS` empty. Karl alone merges.
 
+## S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02 — mechanism discovery, bounded optimization and matched comparison
+
+- **Base and authority.** PR #309 merged at bb025244573bf73e762fc426d3c697072ea5cfa5. SIDE27 independently certified the frozen pair (prompt e17c6807…15bc, spec 4f244bab…8c92) PASS before the product edits. Exact 17-path L/PROTECTED/Risk 4 package. Karl alone merges.
+- **Software.** A promising study now needs matched evidence whose lower gross bound is above one cent per share. Four typed hypotheses, one of them testable (an imbalance that persists for 30 seconds), three blocked with their missing input. A closed planner changes one parameter at a time inside fixed budgets. One bounded pass scores a challenger, its parent and neighbors or a control at the same points; the comparison is per intended 100 USDC decision, against the parent and against no trade.
+- **Evidence and limits.** Tests use CONTROLLED_FIXTURE data only. No real study ran under these rules. The present 48-hour source cannot pass the block bootstrap; the result then names the missing data. Every joint result is EXPLORATORY_DEVELOPMENT_ONLY and none is ever promising. See `docs/status_entries/S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02.md`.
+- **Authority.** No order, paper session, capital, provider call, new service, timer or dependency. LIVE DISABLED, `PRODUCTION_METHODS` empty.
+
 ## S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01 — profit-first economic review and recursive research loop
 
 - **Base and authority.** PR #308 merged at 7518bb0926056c17dad967d745c75e4effdb8de4. SIDE27 independently certified the frozen pair (prompt ad18c723…47e3, spec 7e790cc3…64ea) PASS before the implementation was completed. Exact 23-path XL/PROTECTED/Risk 4 package, XL by Karl's explicit authorization. Karl alone merges.

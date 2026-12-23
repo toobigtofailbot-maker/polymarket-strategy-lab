@@ -229,7 +229,7 @@ def family_gaps(state: dict) -> list[dict]:
                family.startswith(RC.SUCCESSOR_PREFIX) else "DEVELOPMENT_ONLY", "best_trial_id": None, "economics": None}
         if facts:
             best, trial_id = min(facts, key=lambda f: (f[0]["gap_cents"], f[1]))
-            row.update(best_trial_id=trial_id, economics=best)
+            row.update(best_trial_id=trial_id, economics=best, evidence_label=state["trials"][trial_id]["trial"].get("evidence_label") or row["evidence_label"])
         out.append(row)
     return out
 
@@ -290,10 +290,11 @@ def _window_decision(part: dict, policy: dict | None) -> tuple[str, list[str]]:
 
 
 def build_review(state: dict, *, entries: int, as_of: str, records: dict, open_paths: int | None, integrity: str | None = None,
-                 account: object = None) -> dict:
+                 account: object = None, discovery: dict | None = None) -> dict:
     """The owner's deterministic review. ``records``: {'policy': ..., 'cost': ...}, each {'record', 'sha256', 'code'}
     as read by the caller; ``open_paths``: open cards that are not deprioritized; ``integrity``: a closed code when
-    the durable records could not be verified."""
+    the durable records could not be verified; ``discovery``: the search report of the optimization rules, kept beside
+    the sections below and never part of the operator section."""
     try:
         mission()
     except CycleStop as stop:
@@ -315,7 +316,9 @@ def build_review(state: dict, *, entries: int, as_of: str, records: dict, open_p
     else:
         recommendation, codes = worst, next(w["reasons"] for w in windows if w["decision"] == worst)
     trials = [t["trial"] for t in state["trials"].values() if t["trial"]["lane"] == RC.LANE_HF]
-    further = sum("allocation" in t for t in trials)
+    # A joint study tests every intent it claims, so both counts are counts of tested hypotheses, not of runs.
+    claimed = [t["allocation"]["new_intents"] if t.get("kind") == "JOINT" else 1 for t in trials]
+    further = sum(n for n, t in zip(claimed, trials) if "allocation" in t)
     rejected: dict[str, int] = {}
     for o in state["outcomes"].values():
         if o["outcome"] == "REJECTED":
@@ -332,11 +335,12 @@ def build_review(state: dict, *, entries: int, as_of: str, records: dict, open_p
             "challenger": None if best is None else {"trial_id": best["best_trial_id"], "family": best["family"],
                                                      "gap_cents": best["economics"]["gap_cents"],
                                                      "evidence_label": best["evidence_label"]},
-            "attempts": {"trials": len(trials), "exploratory": further,
+            "attempts": {"trials": sum(claimed), "exploratory": further,
                          "cumulative_nominal": RC.cumulative_nominal(further), "familywise_control_claimed": False},
             "multiple_testing": {"deflated_sharpe": "INSUFFICIENT_EVIDENCE", "backtest_overfitting": "INSUFFICIENT_EVIDENCE"},
             "rejections": [{"code": c, "count": n} for c, n in sorted(rejected.items())], "last_outcome_at": last,
-            "open_paths": open_paths, "recommendation": recommendation, "codes": codes, "advice_only": True}
+            "open_paths": open_paths, "recommendation": recommendation, "codes": codes, "advice_only": True,
+            **({} if discovery is None else {"discovery": discovery})}
 
 
 def owner_record(raw: bytes | None, validate, code: str | None = None) -> dict:

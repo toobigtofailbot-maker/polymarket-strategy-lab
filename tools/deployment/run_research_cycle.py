@@ -49,6 +49,7 @@ TRUSTED_OWNER_UID = 0
 OVERLAP_MAX_BYTES = 1 << 20
 OVERLAP_LINE_MAX = 512
 TOOL_HF = REPO_ROOT / "tools" / "alpha" / "run_hf_l2_research.py"
+RULES = RC.RULES  # the rule set every new START names; older entries keep their own
 TOOL_SPECIALISTS = REPO_ROOT / "tools" / "alpha" / "run_hermes_provider_specialists.py"
 MAX_CHILD_OUTPUT = 1 << 20
 
@@ -378,6 +379,17 @@ def successor_family(parent_family: str) -> object:
     return built.record if built.is_valid else None
 
 
+def persistent_family(parent_family: str) -> object:
+    """The one native family of the persistence mechanism, linked to the family of the plain signal."""
+    from src.data_layer.analytical_research import alpha_factory as AF
+    built = AF.build_hypothesis_family({
+        "family_version": "1", "family_name": "hf:persistent-displayed-imbalance", "mechanism_key": "persistent-displayed-imbalance",
+        "mechanism_dimensions": {"parent_family": parent_family, "feature": "same side now and 30 s earlier"},
+        "falsifiable_theme": RC.joint_falsifier(RC.RO.PERSISTENT), "predecessor_family_id": parent_family,
+        "creation_provenance": "S10 research cycle hypothesis table", "human_review_required": True})
+    return built.record if built.is_valid else None
+
+
 def append_episode(registry: Path, mapping: dict, family: object = None) -> str:
     from src.data_layer.analytical_research import alpha_factory as AF
     from src.data_layer.analytical_research import alpha_factory_registry as AR
@@ -448,6 +460,9 @@ def _hf_result(trial_id: str, trial: dict, trial_dir: Path) -> dict:
     if not out.exists():
         raise RC.CycleStop("RECEIPT_INVALID")
     data = out.read_bytes()
+    if trial["schema_id"] == RC.TRIAL_SCHEMA_V3:
+        twins = [path.read_bytes() if path.is_file() else None for path in (trial_dir / "out.paired.json", trial_dir / "out.joint.json")]
+        return RC.study_result(trial_id, trial, data, *twins)
     report = _read_report(out)
     outcome, reasons = RC.study_outcome(report, trial_id, "max_spread" in trial["parameters"])
     paired = trial_dir / "out.paired.json"
@@ -466,6 +481,12 @@ def run_lane(trial_id: str, trial: dict, pilot: dict, verdicts: dict, trial_dir:
         protocol = RC.study_protocol(trial_id, trial, plan)
         _write_once(trial_dir / "protocol.json", protocol)
         state, result = run_child(hf_argv(source["directory"], trial_dir, RC.sha(protocol)), deadline)
+        if trial["schema_id"] == RC.TRIAL_SCHEMA_V3 and (trial_dir / "out.json").exists():
+            measured = _hf_result(trial_id, trial, trial_dir)  # the report is written last, so the study is complete
+            if state == "TIMEOUT" or (result or {}).get("out_sha256") == measured["receipt_sha256"]:
+                return measured
+            return {**measured, "outcome": "INCONCLUSIVE", "reasons": ["RECEIPT_MISMATCH"], "economics": None, "economics_code": "RECEIPT_MISMATCH",
+                    "comparison": None}
         if state == "TIMEOUT":
             return {"outcome": "INCONCLUSIVE", "reasons": ["TIMEOUT"], "receipt_sha256": None}
         if result is not None and result.get("code") == "STUDY_RESOURCE_EXHAUSTED":
@@ -473,6 +494,8 @@ def run_lane(trial_id: str, trial: dict, pilot: dict, verdicts: dict, trial_dir:
         if result is not None and result.get("status") == "REFUSED":
             return {"outcome": "NOT_TESTABLE", "reasons": ["NATIVE_REFUSED", str(result.get("code"))[:64]],
                     "receipt_sha256": None}
+        if trial["schema_id"] == RC.TRIAL_SCHEMA_V3:
+            return {"outcome": "INCONCLUSIVE", "reasons": ["REPORT_MISSING"], "receipt_sha256": None}
         try:
             measured = _hf_result(trial_id, trial, trial_dir)
         except RC.CycleStop:
@@ -529,7 +552,7 @@ def projections(state: dict) -> tuple[bytes, bytes]:
         inbox.append(RC.canonical(RC.inbox_record(o["trial_id"], trial, o["outcome"], o["reasons"],
                                                   o["receipt_sha256"])) + b"\n")
         if o["outcome"] == "PROMISING_RESEARCH_ONLY":
-            handoff.append(RC.canonical(RC.handoff_record(o["trial_id"], trial, o["receipt_sha256"], o["reasons"])) + b"\n")
+            handoff.append(RC.canonical(RC.handoff_record_v2(o["trial_id"], trial, o) if trial.get("schema_id") == RC.TRIAL_SCHEMA_V3 else RC.handoff_record(o["trial_id"], trial, o["receipt_sha256"], o["reasons"])) + b"\n")
     return b"".join(inbox), b"".join(handoff)
 
 
@@ -554,14 +577,16 @@ def project(root: Path, ledger: Ledger, registry: str | None, memory: tuple | No
             continue
         parent = trial["parameters"].get("successor_of")
         origin = trial["family"] if parent is None else state["trials"][parent]["trial"]["family"]
+        persistent = origin.startswith(RC.PERSISTENT_PREFIX)
+        origin = origin.removeprefix(RC.PERSISTENT_PREFIX)
         adopted = next((e for e in memory[0] if e["hypothesis_family_id"] == origin
                         and e.get("producer_type") == "HUMAN_RESEARCH"), None)
         if adopted is None:
             learning["skipped"] += 1
             continue
         mapping = RC.episode_input(o["trial_id"], trial, o["outcome"], o["reasons"], o["receipt_sha256"], adopted["candidate_id"],
-                                   adopted["research_episode_id"] if parent is None else None, trial["created_at"])
-        family = None if parent is None else successor_family(origin)
+                                   adopted["research_episode_id"] if parent is None and not persistent else None, trial["created_at"])
+        family = persistent_family(origin) if persistent else None if parent is None else successor_family(origin)
         if family is not None:
             mapping["hypothesis_family_id"] = family.hypothesis_family_id
         status = append_episode(Path(registry), mapping, None if family is None or family.hypothesis_family_id in families else family)
@@ -572,13 +597,17 @@ def project(root: Path, ledger: Ledger, registry: str | None, memory: tuple | No
 
 
 def all_cards(memory: tuple, pilot: dict, state: dict) -> list[dict]:
+    """The cards under the rule set that the last START of this ledger state names."""
+    if state["rules"] is not None:
+        return RC.optimized_cards(memory[0], memory[1], pilot, state, RC.optimization_plan(state))
     return RC.derive_cards(memory[0], memory[1], pilot, state["ingested_sets"], state["proposals"]) + RC.successor_cards(state)
 
 
 def _review(entries: list[dict], cards: list[dict] | None, as_of: str, records: dict, integrity: str | None = None) -> dict:
     state = RC.fold(entries)
+    search = None if state["rules"] is None or cards is None else RC.discovery(state, cards, RC.optimization_plan(state))
     return ER.build_review(state, entries=len(entries), as_of=as_of, records=records, integrity=integrity,
-                           open_paths=None if cards is None else RC.open_paths(cards, state))
+                           open_paths=None if cards is None else RC.open_paths(cards, state), discovery=search)
 
 
 def _stored_review(root: Path) -> dict | None:
@@ -626,14 +655,22 @@ def queue_bytes(memory: tuple, pilot: dict, state: dict) -> bytes:
     cards = all_cards(memory, pilot, state)
     return b"".join(RC.canonical({k: c[k] for k in ("card_id", "origin", "family", "lane", "parameters", "order",
                                                     "prerequisite")} | {"status": "TRIED" if c["card_id"] in tried
-                                                                        else c["status"]}) + b"\n" for c in cards)
+                                                                        else c["status"]}
+                                 | {k: c[k] for k in ("contract", "next_step") if k in c}) + b"\n" for c in cards)
 
 
-def _record_outcome(ledger: Ledger, trial_id: str, result: dict, now: int, reconciled: bool = False) -> None:
+def _record_outcome(ledger: Ledger, trial_id: str, trial: dict, result: dict, now: int, reconciled: bool = False) -> None:
     entry = {"kind": "OUTCOME", "trial_id": trial_id, "outcome": result["outcome"], "reasons": result["reasons"],
              "receipt_sha256": result["receipt_sha256"], "cost": "UNKNOWN", "reconciled": reconciled,
              "at": RC.ns_utc(now), "economics": result.get("economics"), "economics_code": result.get("economics_code")}
-    if "proposals" in result:
+    if trial["schema_id"] == RC.TRIAL_SCHEMA_V3:
+        entry.update({k: result.get(k) for k in ("paired_sha256", "joint_sha256", "comparison")}, allocation_sha256=RC.sha(
+            RC.canonical(trial["allocation"])) if trial["kind"] == "JOINT" else None)
+        if trial["kind"] == "INTAKE":
+            entry["proposals"] = result.get("proposals", [])
+        elif result["receipt_sha256"] is None:
+            entry["economics_code"] = "STUDY_NOT_REPORTED"
+    elif "proposals" in result:
         entry["proposals"] = result["proposals"]
     ledger.append(entry)
 
@@ -673,7 +710,7 @@ def cmd_tick() -> dict:
         pending = [t for tid, t in state["trials"].items() if tid not in state["outcomes"]]
         for t in pending:
             result = reconcile(t["trial_id"], t["trial"], root / "trials" / t["trial_id"])
-            _record_outcome(ledger, t["trial_id"], result, now, reconciled=True)
+            _record_outcome(ledger, t["trial_id"], t["trial"], result, now, reconciled=True)
         project(root, ledger, None if pilot is None else pilot["registry_path"], _memory_or_none(pilot))
         state = RC.fold(ledger.entries)
         if (root / "STOP").exists():
@@ -712,11 +749,14 @@ def cmd_tick() -> dict:
             ledger.append({"kind": kind, "code": blocking, "pilot_id": pilot["pilot_id"], "at": RC.ns_utc(now)})
             return {"command": "tick", "status": kind, "code": blocking}
         start = ledger.append({"kind": "START", "pilot_id": pilot["pilot_id"], "pilot_sha256": pilot_sha,
-                               "at": RC.ns_utc(now)})
+                               "at": RC.ns_utc(now), **({} if RULES is None else {"rules": RULES})})
+        state = RC.fold(ledger.entries)
         deadline = RC.deadline_ns(pilot, now)
         verdicts = verify_sources(pilot)
         admitted = {sid for sid, v in verdicts.items() if v["status"] == "ADMITTED_FOR_RESEARCH"}
         summary = {"sources": {sid: v.get("code", v["status"]) for sid, v in sorted(verdicts.items())}}
+        named = {} if state["rules"] is None else {"admitted": {sid: verdicts[sid]["verdict_sha256"] for sid in sorted(admitted)}}
+        state["admitted"] = named.get("admitted", {})
         try:
             memory = load_memory(Path(pilot["registry_path"]))
             cards = all_cards(memory, pilot, state)
@@ -724,15 +764,18 @@ def cmd_tick() -> dict:
             ledger.append({"kind": "END", "start_ordinal": start["ordinal"], "status": "BLOCKED", "code": str(stop),
                            **summary, "at": RC.ns_utc(_now_ns())})
             return {"command": "tick", "status": "BLOCKED", "code": str(stop)}
-        card, routing = RC.route_card(cards, state, admitted, pilot["lanes"])
+        if state["rules"] is None:
+            card, routing = RC.route_card(cards, state, admitted, pilot["lanes"])
+        else:
+            card, routing = RC.route_optimized(cards, state, RC.optimization_plan(state), admitted, pilot["lanes"])
         if card is None:
-            _atomic_write(root / "queue.jsonl", queue_bytes(memory, pilot, state))
-            write_review(root, ledger, memory, pilot)
             unset = RC.LANE_INTAKE in pilot["lanes"] and not (
                 {s["set_id"] for s in pilot["specialist_sets"]} - state["ingested_sets"])
             status, code = ("BLOCKED", "NO_AUTHORIZED_SET") if unset else ("NO_ELIGIBLE_CANDIDATE", None)
             ledger.append({"kind": "END", "start_ordinal": start["ordinal"], "status": status, "code": code,
-                           **summary, "cards": len(cards), "at": RC.ns_utc(_now_ns())})
+                           **summary, **named, "cards": len(cards), "at": RC.ns_utc(_now_ns())})
+            _atomic_write(root / "queue.jsonl", queue_bytes(memory, pilot, RC.fold(ledger.entries)))
+            write_review(root, ledger, memory, pilot)
             return {"command": "tick", "status": status, "code": code}
         made = RC.trial_record(card, state, verdicts, pilot, RC.ns_utc(now), ER.mission()["sha256"])
         trial_id, trial = made["trial_id"], made["trial"]
@@ -741,10 +784,10 @@ def cmd_tick() -> dict:
         trial_dir.mkdir()
         _write_once(trial_dir / "trial.json", RC.canonical(trial))
         ledger.append({"kind": "TRIAL", "trial_id": trial_id, "trial": trial, "card_id": card["card_id"],
-                       "routing": routing, "at": RC.ns_utc(now)})
+                       "routing": routing, "at": RC.ns_utc(now), **named})
         _write_once(trial_dir / "claim", RC.canonical({"trial_id": trial_id, "start_ordinal": start["ordinal"]}))
         result = run_lane(trial_id, trial, pilot, verdicts, trial_dir, deadline)
-        _record_outcome(ledger, trial_id, result, _now_ns())
+        _record_outcome(ledger, trial_id, trial, result, _now_ns())
         learning = project(root, ledger, pilot["registry_path"], memory)
         _atomic_write(root / "queue.jsonl", queue_bytes(memory, pilot, RC.fold(ledger.entries)))
         write_review(root, ledger, memory, pilot)
@@ -790,6 +833,19 @@ def cmd_stop() -> dict:
     return {"command": "stop", "status": "STOP_FILE_PRESENT"}
 
 
+def _verify_outcome_v3(trial_id: str, trial: dict, outcome: dict, trial_dir: Path) -> None:
+    """Every recorded fact again from the stored receipts, bootstrap included; a report without its digest refuses too."""
+    if not (trial_dir / "out.json").exists():
+        same = outcome["receipt_sha256"] is None
+    else:
+        got = _hf_result(trial_id, trial, trial_dir)
+        # What the child process printed is not kept, so a mismatch is only checked for its digests and its empty facts.
+        keys = RC.DIGESTS if outcome["reasons"] == ["RECEIPT_MISMATCH"] else (*RC.DIGESTS, "outcome", "reasons", "economics", "economics_code", "comparison")
+        same = all(got[k] == outcome[k] for k in keys) and (keys is not RC.DIGESTS or outcome["economics"] is outcome["comparison"] is None)
+    if not same:
+        raise RC.CycleStop("OUTCOME_NOT_REPRODUCED")
+
+
 def _verified_records() -> tuple[Ledger, dict]:
     """Chain, fold, trial files against the ledger, outcomes and figures recomputed from receipts, projections."""
     ledger = Ledger(STATE_ROOT)
@@ -803,7 +859,9 @@ def _verified_records() -> tuple[Ledger, dict]:
         if recorded != RC.canonical(t["trial"]) or RC.sha(recorded) != trial_id:
             raise RC.CycleStop("TRIAL_REWRITTEN")
         outcome = state["outcomes"].get(trial_id)
-        if outcome is not None and t["trial"]["lane"] == RC.LANE_HF and outcome["receipt_sha256"] is not None:
+        if outcome is not None and t["trial"]["lane"] == RC.LANE_HF and t["trial"]["schema_id"] == RC.TRIAL_SCHEMA_V3:
+            _verify_outcome_v3(trial_id, t["trial"], outcome, trial_dir)
+        elif outcome is not None and t["trial"]["lane"] == RC.LANE_HF and outcome["receipt_sha256"] is not None:
             got = _hf_result(trial_id, t["trial"], trial_dir)
             if any(got[k] != outcome.get(k, got[k]) for k in ("receipt_sha256", "outcome", "economics", "economics_code")):
                 raise RC.CycleStop("OUTCOME_NOT_REPRODUCED")

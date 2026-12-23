@@ -20,6 +20,7 @@ import pytest
 
 import tools.alpha.run_hf_l2_research as T
 from src.data_layer.analytical_research import hf_l2 as H
+from src.data_layer.analytical_research import research_optimization as RO
 from tests.data_layer.test_hf_l2 import MARKET, MARKET2, TOKEN_A, TOKEN_B, TOKEN_C, TOKEN_D, book, default_books, refusal, trade, write
 
 TOOL = Path(T.__file__)
@@ -528,3 +529,272 @@ def test_hf_l2_bounded_study_equivalence(tmp_path, capsys, monkeypatch) -> None:
     monkeypatch.setattr(T, "bounded_study", lambda s, p, w, paired: seen.append((len(s), w)) or (_ for _ in ()).throw(MemoryError))
     assert run(capsys, *argv[:-1], "9")[1]["code"] == "STUDY_RESOURCE_EXHAUSTED"
     assert seen == [(2, 3)]  # the date outside the protocol is not a source; at most three workers
+
+
+# ── S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02 R003: fixed arms over one universe (CONTROLLED_FIXTURE) ──
+
+
+def joint_arms(*points) -> list[dict]:
+    """(role, parameters) -> protocol arms; everything but the parent and named comparators is a new claim."""
+    out = []
+    for role, p in points:
+        known = role == "PARENT"
+        out.append({"role": role, "intent_id": RO.intent_id(p), **p, "claim": "COMPARATOR" if known else "NEW",
+                    "reuse_reason": RO.REUSE[1] if known else None})
+    return out
+
+
+def reference_joint(dataset: H.HfL2Dataset, arms: list[dict]) -> tuple[list[dict], dict]:
+    """An independent slow reading of the design over every native event: states per arm and common sums per pair."""
+    lines: dict = {}
+    for e in dataset.books:
+        lines.setdefault(e.asset_id, []).append(e)
+
+    def as_of(token, t):
+        past = [e for e in lines[token] if e.availability_time_ns <= t]
+        e = past[-1] if past else None
+        return e if e is not None and e.valid and t - e.availability_time_ns <= 5 * 10 ** 9 and t - e.event_time_ns <= 5 * 10 ** 9 else None
+
+    def side_of(e, threshold):
+        x = (e.bid_size - e.ask_size) / (e.bid_size + e.ask_size)
+        return (x >= Decimal(threshold)) - (x <= -Decimal(threshold))
+
+    def fill(first, last, side, share=1):
+        cash, shares = Decimal(100), Decimal(0)
+        for price, size in first.asks if side > 0 else first.bids:
+            take = min(size * share, cash / price)
+            cash, shares = cash - take * price, shares + take
+            if cash <= Decimal("1e-20"):
+                break
+        else:
+            return "unpriced_entry", None
+        rest, paid = shares, Decimal(0)
+        for price, size in last.bids if side > 0 else last.asks:
+            take = min(size * share, rest)
+            rest, paid = rest - take, paid + take * price
+            if rest <= Decimal("1e-20"):
+                return "priced", (side * (paid - 100), shares)
+        return "unpriced_exit", None
+    states = [dict.fromkeys(RO.STATES, 0) for _ in arms]
+    pairs = {i: {k: {} for k in ("hours", "half_depth", "delayed_entry")} for i, a in enumerate(arms) if a["role"] in ("CHALLENGER", "NEIGHBOR")}
+    for _market, (one, two) in dataset.market_tokens:
+        times = [e.availability_time_ns for e in lines[one] + lines[two]]
+        t = -(-min(times) // (30 * 10 ** 9)) * 30 * 10 ** 9
+        while t <= max(times):
+            now, prior = as_of(one, t), as_of(one, t - 30 * 10 ** 9)
+            row = []
+            for arm in arms:
+                side = side_of(now, arm["threshold"]) if now is not None and as_of(two, t) is not None else None
+                later, value = as_of(one, t + arm["horizon_seconds"] * 10 ** 9), {}
+                if side is None:
+                    state = "excluded"
+                elif side == 0:
+                    state = "abstained"
+                elif arm["persistence"] and prior is None:
+                    state = "feature_missing"
+                elif (arm["persistence"] and (side_of(prior, arm["threshold"]) == side) != (arm["persistence"] == "SAME_SIDE")) \
+                        or (arm["max_spread"] and now.best_ask - now.best_bid > Decimal(arm["max_spread"])) \
+                        or (arm["min_entry_notional"] and (now.best_ask * now.ask_size if side > 0 else now.best_bid * now.bid_size)
+                            < Decimal(arm["min_entry_notional"])):
+                    state = "filtered"
+                elif later is None:
+                    state = "censored"
+                else:
+                    state, base = fill(now, later, side)
+                    after = [e for e in lines[one] if t < e.availability_time_ns <= t + 5 * 10 ** 9 and e.valid]
+                    value = {"hours": base, "half_depth": fill(now, later, side, Decimal("0.5"))[1],
+                             "delayed_entry": fill(after[0], later, side)[1] if after else None}
+                states[len(row)][state] += 1
+                row.append((state, value))
+            for i, kinds_ in pairs.items():
+                for kind, sums in kinds_.items():
+                    legs = [(Decimal(0), Decimal(0)) if row[j][0] in ("abstained", "filtered") else row[j][1].get(kind) for j in (i, 1)]
+                    if None in legs:
+                        continue
+                    active = any(row[j][0] not in ("abstained", "filtered") for j in (i, 1))
+                    total = sums.setdefault(t // T.HOUR_NS if kind == "hours" else 0, [0, 0, *[Decimal(0)] * 4])
+                    for k, v in enumerate((1, active, legs[0][0], legs[1][0], legs[0][1], legs[1][1])):
+                        total[k] += v
+            t += 30 * 10 ** 9
+    return states, pairs
+
+
+def close(got: list, want: list) -> bool:
+    return got[:2] == want[:2] and all(abs(Decimal(a) - b) < Decimal("1e-9") for a, b in zip(got[2:], want[2:]))
+
+
+def test_joint_arm_study(tmp_path, capsys, monkeypatch) -> None:
+    rows = study_books()
+    for r in (r for hour in rows.values() for r in hour):  # best levels both above and below 100 USDC, same imbalance
+        for levels in (r["bids"], r["asks"]):
+            levels[:1] = [dict(x, size=str(20 * int(x["size"]))) for x in levels[:1]]
+    sources = study_sources(tmp_path, rows, "root/raw")
+    dataset = T.load_dataset(sources, 1)
+    P = RO.point
+    persistent = joint_arms(("CHALLENGER", P("0.3", 10, persistence="SAME_SIDE")), ("PARENT", P("0.3", 10)), ("CONTROL", P("0.3", 10, persistence="NOT_SAME_SIDE")))
+    levers = joint_arms(("CHALLENGER", P("0.5", 60, "0.02", "100")), ("PARENT", P("0.5", 60)), ("NEIGHBOR", P("0.7", 60, "0.02", "100")), ("NEIGHBOR", P("0.5", 120, "0.02", "100")))
+    real_pool, seen = T.ProcessPoolExecutor, set()
+
+    def scored(arms, files=sources):
+        lead, joint, paired = arms[0], {}, {}
+        params = {"threshold": Decimal(lead["threshold"]), "horizon_ns": lead["horizon_seconds"] * 10 ** 9, "grid_ns": T.GRID_NS, "fresh_ns": T.FRESH_NS,
+                  "arms": [T.study_arm(a) for a in arms]}
+        report, _rows, _header = T.bounded_study(files, params, 3, paired, joint)
+        return report, paired, joint
+    monkeypatch.setattr(T, "ProcessPoolExecutor", _InlinePool)
+    for arms in (persistent, levers):
+        report, paired, joint = scored(arms)
+        states, pairs = reference_joint(dataset, arms)
+        assert [a["states"] for a in joint["arms"]] == states  # every point of every arm is in exactly one state
+        assert all(sum(s.values()) == joint["scheduled"] == report["grid"]["scheduled_points"] and s["excluded"] == joint["excluded"] for s in states)
+        assert [p["arm"] for p in joint["pairs"]] == list(pairs)
+        for got in joint["pairs"]:
+            want = pairs[got["arm"]]
+            assert [h[0] for h in got["hours"]] == sorted(want["hours"]) and all(close(h[1:], want["hours"][h[0]]) for h in got["hours"])
+            assert all(close(got[k], want[k][0]) for k in ("half_depth", "delayed_entry"))
+            assert got["half_depth"][0] <= sum(h[1] for h in got["hours"])
+            assert sum(Decimal(h[3]) for h in got["hours"]) != 0  # the challenger really traded
+        # The report and the matched receipt of the challenger count the same points.
+        assert {k: paired["population"][k] for k in RO.STATES} == states[0] and paired["hours"] == joint["arms"][0]["hours"]
+        assert sum(h[1] for h in joint["arms"][0]["hours"]) == states[0]["priced"]
+        seen |= {s for state in states for s, n in state.items() if n}
+    assert seen >= set(RO.STATES) - {"unpriced_entry", "unpriced_exit"}  # those two are checked by hand below
+    same, _parent, other = (a["states"] for a in scored(persistent)[2]["arms"])
+    assert same["feature_missing"] == other["feature_missing"] > 0 and same["filtered"] != other["filtered"]
+    # One universe whatever the arms, and later information never changes an earlier decision.
+    whole, early = scored(persistent)[2], [dict(r) for r in rows[HOURS[3]]]
+    assert whole["universe_sha256"] == scored(levers)[2]["universe_sha256"] and whole["arms"][0]["points_sha256"] != whole["arms"][1]["points_sha256"]
+    for r in early:
+        r["bids"], r["asks"] = r["bids"][:1], [dict(r["asks"][0], size="77")] if r["asks"] else []
+    changed = scored(persistent, study_sources(tmp_path, {**rows, HOURS[3]: early}, "changed"))[2]
+    last = max(h[0] for h in whole["pairs"][0]["hours"])
+    assert [h for h in whole["pairs"][0]["hours"] if h[0] < last] == [h for h in changed["pairs"][0]["hours"] if h[0] < last]
+    assert whole["universe_sha256"] != changed["universe_sha256"] and whole["pairs"][0]["hours"][-1] != changed["pairs"][0]["hours"][-1]
+
+    # By hand, 100 USDC each. Entry 0.50 (200 shares): 0.53 after 60 s, 0.52 after 30 s. Entry 0.25 (400 shares): 0.24 after 30 s.
+    def event(name, at, bid, ask, bid_size="9000", ask_size="1000", depth=10 ** 6):
+        def side(price):
+            return ((Decimal(price), Decimal(depth)),)
+        return H.HfL2BookEvent(name, MARKET, TOKEN_A, at, at, True, None, Decimal(bid), Decimal(ask), Decimal(bid_size), Decimal(ask_size), side(bid), side(ask))
+    S = 10 ** 9
+    hand = joint_arms(("CHALLENGER", P("0.7", 60, "0.01")), ("PARENT", P("0.7", 30)))
+    joint = T._Joint([T.study_arm(a) for a in hand], ((MARKET, (TOKEN_A, TOKEN_B)),))
+    one, two = event("a", 0, "0.49", "0.50"), event("b", 300 * S, "0.22", "0.25")
+    joint.point(0, 0, (one, None), (one, None), None, {60 * S: event("c", 60 * S, "0.53", "0.54"), 30 * S: event("d", 30 * S, "0.52", "0.53")}, None)
+    joint.point(0, 300 * S, (two, None), (two, None), None, {60 * S: None, 30 * S: event("e", 330 * S, "0.24", "0.25")}, None)
+    got = joint.receipt()
+    ((hour, known, active, *sums),) = got["pairs"][0]["hours"]
+    assert (hour, known, active, [Decimal(v) for v in sums]) == (0, 2, 2, [6, 0, 200, 600])  # per decision 3 and 0 USDC
+    assert (got["arms"][0]["states"]["filtered"], got["pairs"][0]["delayed_entry"][0]) == (1, 0)
+    # Depth: 200 shares cover the order, but half of them do not; a short entry and a short exit are unknown, never zero.
+    for thin_entry, thin_exit, state, whole_known, half_known in ((200, 10 ** 6, "priced", 1, 0), (100, 10 ** 6, "unpriced_entry", 0, 0), (10 ** 6, 100, "unpriced_exit", 0, 0)):
+        single = T._Joint([dict(T.study_arm(a), horizon_ns=30 * S) for a in hand], ((MARKET, (TOKEN_A, TOKEN_B)),))
+        shown = event("s", 0, "0.49", "0.50", depth=thin_entry)
+        single.point(0, 0, (shown, None), (shown, None), None, {30 * S: event("t", 30 * S, "0.52", "0.53", depth=thin_exit)}, None)
+        facts = single.receipt()
+        assert (facts["arms"][0]["states"][state], sum(h[1] for h in facts["pairs"][0]["hours"]), facts["pairs"][0]["half_depth"][0]) == (1, whole_known, half_known)
+    gate = T._gate
+    arm = T.study_arm(joint_arms(("CHALLENGER", P("0.7", 60, "0.01", "500", "SAME_SIDE")))[0])
+    assert (gate(arm, two, None), gate(arm, two, two), gate(arm, one, one)) == ((1, "feature_missing"), (1, "filtered"), (1, None))
+    assert gate(arm, one, event("n", 0, "0.49", "0.50", "1000", "9000")) == (1, "filtered") and gate(arm, event("f", 0, "0.49", "0.50", "1", "1"), None) == (0, "abstained")
+    assert gate(arm, event("thin", 0, "0.49", "0.50", "9999", "999"), one) == (1, "filtered")  # 499.50 USDC shown
+    # Delayed entry: strictly after the decision, valid, at most 5 s later, and before the exit.
+    late = [event(str(at), at, "0.49", "0.50") for at in (0, 5 * S, 6 * S)]
+    refused_book = H.HfL2BookEvent("x", MARKET, TOKEN_A, S, S, False, "BOOK_ONE_SIDED", None, None, None, None, (), ())
+
+    def line(*events):
+        return [e.availability_time_ns for e in events], list(events)
+    assert (T._following(line(*late), 0), T._following(line(late[0], late[2]), 0), T._following(line(late[0], refused_book, late[1]), 0)) == (late[1], None, late[1])
+    for entry, exit_at, known in ((late[1], 10, 1), (late[1], 5, 0)):
+        single = T._Joint([dict(T.study_arm(a), horizon_ns=exit_at * S) for a in hand], ((MARKET, (TOKEN_A, TOKEN_B)),))
+        single.point(0, 0, (one, None), (one, None), None, {exit_at * S: event("g", exit_at * S, "0.53", "0.54")}, entry)
+        assert single.receipt()["pairs"][0]["delayed_entry"][0] == known
+
+    # The real command: three worker processes, protocol version 3, three files bound to one report.
+    root = tmp_path / "root"
+    (root / "receipts").mkdir()
+    (root / "receipts" / "ACQUISITION_PLAN.json").write_text(json.dumps({
+        "schema_id": T.PLAN_SCHEMA, "source": {"id": "x@" + H.HF_L2_PINNED_REVISION},
+        "files": [{"path": f.object_name, "sha256": f.sha256, "bytes": f.byte_length} for f in sources]}), encoding="utf-8")
+    monkeypatch.setattr(T, "ProcessPoolExecutor", real_pool)
+    three = dict(version=3, dates=["2026-11-18", "2026-11-19"], threshold=KeyError, horizon_seconds=KeyError)
+    path, digest = study_protocol_file(tmp_path, root, "v3.json", **three, arms=persistent)
+
+    def study(out, protocol=path, sha=digest):
+        return run(capsys, "study", "--root", str(root), "--protocol", str(protocol), "--protocol-sha256", sha, "--out", str(out), "--workers", "3")
+    out = tmp_path / "j.json"
+    code, result = study(out)
+    raw = [p.read_bytes() for p in (out, T.paired_path(out), T.joint_path(out))]
+    report, paired, joint = (json.loads(b) for b in raw)
+    assert code == 0 and paired["report_sha256"] == joint["report_sha256"] == result["out_sha256"] == hashlib.sha256(raw[0]).hexdigest()
+    assert (report["study"]["protocol_version"], report["study"]["evidence_label"], report["study"]["arms"]) == (3, "EXPLORATORY_DEVELOPMENT_ONLY", persistent)
+    assert {k: joint[k] for k in ("universe_sha256", "scheduled", "excluded", "pairs")} == {k: whole[k] for k in ("universe_sha256", "scheduled", "excluded", "pairs")}
+    assert (joint["fill_rule"], paired["fill_rule"], paired["intent_id"]) == ("EXACT", "EXACT", persistent[0]["intent_id"])
+    assert report["native_binding"]["status"] == "BOUND" and str(tmp_path) not in b"".join(raw).decode()
+    bound = dict(report=report, report_sha256=result["out_sha256"], trial_id="d" * 64, arms=persistent)
+    assert RO.check_joint(raw[2], **bound) == joint
+    for lost in (out, T.paired_path(out), T.joint_path(out)):  # each of the three files alone blocks a second run
+        keep = {p: p.read_bytes() for p in (out, T.paired_path(out), T.joint_path(out)) if p != lost}
+        for p in keep:
+            p.unlink()
+        assert study(out)[1]["code"] == "OUTPUT_EXISTS" and not any(p.exists() for p in keep)
+        for p, data in keep.items():
+            p.write_bytes(data)
+
+    # A receipt of another report, trial, arm or universe, or with one point lost or counted twice, is refused.
+    def forged(code_, change, **other):
+        copy = json.loads(raw[2])
+        change(copy)
+        with pytest.raises(RO.CycleStop, match=code_):
+            RO.check_joint(json.dumps(copy).encode(), **{**bound, **other})
+    with pytest.raises(RO.CycleStop, match="JOINT_RECEIPT_MISSING"):
+        RO.check_joint(None, **bound)
+    keep = lambda c: None  # noqa: E731
+    forged("JOINT_RECEIPT_INVALID", keep, report_sha256="0" * 64)
+    forged("JOINT_RECEIPT_INVALID", keep, trial_id="0" * 64)
+    forged("JOINT_RECEIPT_INVALID", keep, arms=joint_arms(("CHALLENGER", P("0.3", 10, "0.01")), *((a["role"], {k: a[k] for k in RO.PARAMETERS}) for a in persistent[1:])))
+    forged("JOINT_RECEIPT_INVALID", lambda c: c.update(trial_id="0" * 64))
+    forged("JOINT_POPULATION_MISMATCH", lambda c: c["arms"][2]["states"].update(filtered=c["arms"][2]["states"]["filtered"] + 1))
+    forged("JOINT_RECEIPT_INVALID", lambda c: c.update(universe_sha256="0" * 64))
+    forged("JOINT_RECEIPT_INVALID", lambda c: c.update(fill_rule="ROUNDED_V1"))
+    forged("JOINT_RECEIPT_INVALID", lambda c: c.update(dates=["2026-11-19"]))
+    forged("JOINT_RECEIPT_INVALID", lambda c: c.update(extra=1))
+    forged("JOINT_RECEIPT_INVALID", lambda c: c["arms"][0].update(evaluation_id="0" * 64))
+    forged("JOINT_RECEIPT_INVALID", lambda c: c["arms"][0].update(threshold="0.5"))
+    forged("JOINT_RECEIPT_INVALID", lambda c: c["pairs"][0].update(arm=2))
+    forged("JOINT_RECEIPT_INVALID", lambda c: c["pairs"][0]["hours"][0].__setitem__(3, "NaN"))
+    forged("JOINT_POPULATION_MISMATCH", lambda c: c["arms"][1]["states"].update(priced=c["arms"][1]["states"]["priced"] + 1))
+    forged("JOINT_POPULATION_MISMATCH", lambda c: c["arms"][1]["states"].update(priced=c["arms"][1]["states"]["priced"] - 1, censored=c["arms"][1]["states"]["censored"] + 1))
+    forged("JOINT_POPULATION_MISMATCH", lambda c: c["arms"][0]["hours"].pop())
+    forged("JOINT_POPULATION_MISMATCH", lambda c: c["pairs"][0]["hours"].append(c["pairs"][0]["hours"][0]))
+    forged("JOINT_POPULATION_MISMATCH", lambda c: c["pairs"][0]["hours"][0].__setitem__(1, 10 ** 6))
+    forged("JOINT_POPULATION_MISMATCH", lambda c: c["pairs"][0]["hours"].clear())
+
+    # Every wrong plan refuses before one data byte is read: the raw files are gone here.
+    for source in sources:
+        Path(source.path).unlink()
+
+    def refused(expected, **changes):
+        p, h = study_protocol_file(tmp_path, root, "bad.json", **{**three, "arms": persistent, **changes})
+        assert study(tmp_path / "never.json", p, h)[1] == {"status": "REFUSED", "code": expected}
+    refused("HF_L2_SOURCE_INVALID")  # the unchanged plan gets as far as the data
+    refused("CHALLENGE_LOCKED", dates=["2026-11-19"])
+    refused("CHALLENGE_LOCKED", dates=["2026-11-18", "2026-11-20"])
+    refused("PARAMETER_OUTSIDE_GRID", family_size=1)
+    refused("PARAMETER_OUTSIDE_GRID", fresh_seconds=5.0)
+    refused("PROTOCOL_INVALID", max_spread="0.01")
+    refused("PROTOCOL_INVALID", arms=KeyError)
+    refused("PROTOCOL_INVALID", version=2)
+    refused("ARMS_INVALID", arms=persistent[:1])
+    refused("ARMS_INVALID", arms=levers + levers[2:3])
+    refused("ARMS_INVALID", arms=persistent[::-1])
+    refused("ARMS_DUPLICATE", arms=[levers[0], levers[1], dict(levers[0], role="NEIGHBOR")])
+    refused("EXACT_REJECTED_HYPOTHESIS", arms=joint_arms(("CHALLENGER", P("0.5", 60)), ("PARENT", P("0.5", 30))))
+    for change in (dict(threshold="0.4"), dict(horizon_seconds=45), dict(horizon_seconds=10.0), dict(max_spread="0.03"), dict(max_spread=0.01),
+                   dict(min_entry_notional="50"), dict(persistence="ALWAYS"), dict(threshold=["0.3"])):
+        refused("PARAMETER_OUTSIDE_GRID", arms=[dict(persistent[0], **change), *persistent[1:]])
+    for change in (dict(intent_id="0" * 64), dict(claim="COMPARATOR"), dict(reuse_reason="because"), dict(extra=1)):
+        refused("ARMS_INVALID", arms=[dict(persistent[0], **change), *persistent[1:]])
+    refused("ARMS_INVALID", arms=[persistent[0], dict(persistent[1], claim="NEW", reuse_reason=None), persistent[2]])
+    refused("ARMS_INVALID", arms=[levers[0], levers[1], dict(persistent[2], role="NEIGHBOR")])
+    assert not (tmp_path / "never.json").exists()
