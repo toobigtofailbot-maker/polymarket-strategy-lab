@@ -51,14 +51,38 @@ def traded(result: str, n: int = 1, at: str = "2026-12-10T00:00:00Z", fee: str =
     return [event(2 * n, "REALIZED_RESULT", result, at, f"t{n}"), event(2 * n + 1, "FEE", fee, at, f"t{n}")]
 
 
-def study(trial_id: str, ordinal: int, markout: float = 0.0098, gross: float = -0.0208, upper: float = 0.012, **trial) -> tuple:
-    report = {"verdict": "SIGNAL_DEVELOPMENT_ONLY", "study": {"ci_clustered_adjusted": [0.007, upper], "min_signals": 100},
-              "test": {"mean_signed_markout": {"mean": markout}, "signals_scored": 150},
-              "economics": {"100": {"gross_per_share": {"mean": gross, "n": 150}, "adverse": {"0.01": gross - 0.01}}}}
+def matched(rows: list[tuple], verdict: str = "SIGNAL_DEVELOPMENT_ONLY", exits: int = 0) -> tuple[dict, str, bytes]:
+    """(report, its digest, bound second receipt) of scored rows (hour, markout, gross or None when unpriced)."""
+    priced = [r for r in rows if r[2] is not None]
+    hours = [[h, len(own), str(round(sum(r[1] for r in own), 12)), str(round(sum(r[2] for r in own), 12))]
+             for h in sorted({r[0] for r in priced}) for own in [[r for r in priced if r[0] == h]]]
+    gross = {"mean": round(sum(r[2] for r in priced) / len(priced), 8), "n": len(priced)} if priced else None
+    ids = {"card_id": "c" * 64, "trial_id": "d" * 64, "threshold": "0.3", "horizon_seconds": 10}
+    bound = {"protocol_sha256": "1" * 64, "plan_sha256": "2" * 64, "external_dataset_id": "x", "fees": "UNKNOWN (gross)"}
+    report = {"verdict": verdict, "study": {**ids, "min_signals": 100, "z": 3 ** 0.5}, **bound,
+              "grid": {"scheduled_points": len(rows) + 7, "valid_pairs": len(rows) + 5},
+              "test": {"mean_signed_markout": {"mean": round(sum(r[1] for r in rows) / len(rows), 8)}, "signals_scored": len(rows), "signals_censored": 1},
+              "economics": {"100": {"gross_per_share": gross, "depth_short_or_censored": len(rows) - len(priced),
+                                    "adverse": {"0.01": None if gross is None else round(gross["mean"] - 0.01, 8)}}}}
+    digest = RC.sha(RC.canonical(report))
+    return report, digest, RC.canonical({
+        "schema_id": RC.PAIRED_SCHEMA, "report_sha256": digest, **ids, **bound, "notional_usdc": "100", "fill_rule": "ROUNDED_V1", "spread_rule": "none",
+        "opportunities_sha256": "e" * 64, "hours": hours, "population": {
+            "scheduled": len(rows) + 7, "excluded": 2, "abstained": 4, "filtered": 0, "censored": 1, "scored": len(rows),
+            "unpriced_entry": len(rows) - len(priced) - exits, "unpriced_exit": exits, "priced": len(priced)}})
+
+
+def level(markout: float, gross: float | None, n: int = 50, swing: float = 0.0022, slip: float = 0.003) -> list[tuple]:
+    """n rows in each of three hours; the interval at z = sqrt(3) is exactly the mean plus and minus the swing."""
+    return [(h, markout + (h - 1) * swing, None if gross is None else gross + (h - 1) * slip) for h in range(3) for _ in range(n)]
+
+
+def study(trial_id: str, ordinal: int, markout: float = 0.0098, gross: float = -0.0208, **trial) -> tuple:
+    economics, code = RC.economic_evidence(*matched(level(markout, gross)))
     body = {"lane": RC.LANE_HF, "family": "f1", "parameters": {}, "mission_sha256": ER.MISSION_SHA256, **trial}
     return ({"trial_id": trial_id, "trial": body},
             {"trial_id": trial_id, "ordinal": ordinal, "outcome": "REJECTED", "reasons": ["EXECUTION_UNECONOMIC", "FEES_UNKNOWN"],
-             "at": "2026-12-21T00:00:00Z", "economics": RC.economic_evidence(report)})
+             "at": "2026-12-21T00:00:00Z", "economics": economics, "economics_code": code})
 
 
 def state(*pairs) -> dict:
@@ -82,22 +106,61 @@ def test_independent_economic_accountability() -> None:
     absent = {"status": "NOT_YET_MEASURABLE", "amount": None, "code": "LIVE_ACCOUNTING_INGRESS_ABSENT"}
     assert part["verified_realized"] == part["marked_open"] == part["gross"] == part["net"] == absent
     assert part["coverage"]["independent_events"] == 0 and part["currency"] == "USD" and part["window_days"] == 30
-    # The gap: 3.06 cents measured round trip minus 0.98 cents gross markout, with the interval of the markout.
+    # The gap: 3.06 cents measured round trip minus 0.98 cents gross markout, with the interval of the paired gross itself.
     gap = part["research_estimates"]["families"][0]
     assert (gap["attempts"], gap["measured"], gap["evidence_label"]) == (1, 1, "DEVELOPMENT_ONLY")
-    assert gap["economics"] == {"gross_markout_cents": 0.98, "markout_lower_cents": 0.7, "markout_upper_cents": 1.2, "round_trip_cost_cents": 3.06,
-                                "gap_cents": 2.08, "gap_low_cents": 1.86, "gap_high_cents": 2.36, "net_after_adverse_cents": -3.08,
-                                "signals": 150, "priced_signals": 150, "fees": "UNKNOWN"}
-    # An unmeasured part gives no figure at all.
-    good = {"verdict": "NO_SIGNAL", "study": {"ci_clustered_adjusted": [0.0, 0.01], "min_signals": 100}, "test": {
-        "mean_signed_markout": {"mean": 0.005}, "signals_scored": 100}, "economics": {"100": {"gross_per_share": {"mean": -0.01, "n": 100}, "adverse": {"0.01": -0.02}}}}
-    assert RC.economic_evidence(good)["round_trip_cost_cents"] == 1.5
-    for change in ({"verdict": "INADEQUATE_DATA"}, {"economics": {"100": {"gross_per_share": None, "adverse": {}}}}, {"study": {"ci_clustered_adjusted": None}},
-                   {"test": dict(good["test"], signals_scored=99)}, {"test": dict(good["test"], signals_scored=True)},
-                   {"economics": {"100": {"gross_per_share": {"mean": float("nan"), "n": 100}, "adverse": {"0.01": 0.0}}}},
-                   {"economics": {"100": {"gross_per_share": {"mean": -0.01, "n": 99}, "adverse": {"0.01": -0.02}}}},  # too few could be priced
-                   {"economics": {"100": {"gross_per_share": {"mean": 0.02, "n": 100}, "adverse": {"0.01": 0.01}}}}):  # a "cost" below zero was not measured
-        assert RC.economic_evidence(dict(good, **change)) is None
+    assert gap["unmeasured_codes"] == [] and gap["economics"].pop("paired_sha256")
+    assert gap["economics"] == {"gross_markout_cents": 0.98, "markout_lower_cents": 0.76, "markout_upper_cents": 1.2, "round_trip_cost_cents": 3.06,
+                                "gap_cents": 2.08, "gap_low_cents": 1.78, "gap_high_cents": 2.38, "net_after_adverse_cents": -3.08,
+                                "signals": 150, "priced_signals": 150, "unpriced_exits": 0, "fees": "UNKNOWN"}
+    # Selection: the fills that could not be priced had the larger (or smaller) moves. Subtracting the priced gross from the mean of
+    # every signal would claim 3.5 (or, inverted, a negative) cents of cost; the same opportunities cost 1.5 cents.
+    for own, missed in ((0.01, 0.09), (0.06, -0.09)):
+        report, digest, twin = matched(level(own, own - 0.015) + level(missed, None, 17))
+        everything = report["test"]["mean_signed_markout"]["mean"] - report["economics"]["100"]["gross_per_share"]["mean"]
+        fact, code = RC.economic_evidence(report, digest, twin)
+        assert code is None and fact["round_trip_cost_cents"] == 1.5 and abs(everything * 100 - 1.5) > 1.9
+        assert (fact["signals"], fact["priced_signals"]) == (201, 150) and fact["gross_markout_cents"] == round(own * 100, 4)
+    # No matched evidence, no figure: the reason is a closed code and never a zero.
+    good, digest, twin = matched(level(0.005, -0.01, 34))
+    assert RC.economic_evidence(good, digest, twin)[0]["round_trip_cost_cents"] == 1.5
+
+    def none(code: str, report=good, sha=digest, raw_twin=twin) -> None:
+        assert RC.economic_evidence(report, sha, raw_twin) == (None, code)
+
+    def forged(**change) -> bytes:
+        return RC.canonical({**json.loads(twin), **change})
+    none("PAIRED_EVIDENCE_MISSING", raw_twin=None)
+    none("PAIRED_EVIDENCE_INVALID", sha="0" * 64)  # another report's receipt
+    for change in ({"schema_id": "x"}, {"trial_id": "0" * 64}, {"card_id": "0" * 64}, {"threshold": "0.5"}, {"horizon_seconds": 30}, {"protocol_sha256": "0" * 64},
+                   {"plan_sha256": "0" * 64}, {"external_dataset_id": "y"}, {"fees": "0"}, {"notional_usdc": "500"}, {"fill_rule": "EXACT_V2"},
+                   {"opportunities_sha256": None}, {"extra": 1}, {"hours": None}, {"hours": [[0, 1]]}, {"population": None}):
+        none("PAIRED_EVIDENCE_INVALID", raw_twin=forged(**change))
+    for bad in (b"", b"[]", b"\xff", b"[" * 100000):
+        none("PAIRED_EVIDENCE_INVALID", raw_twin=bad)
+    hours, population = json.loads(twin)["hours"], json.loads(twin)["population"]
+    for change in ({"hours": hours[:2]}, {"hours": hours[::-1]}, {"hours": [hours[0], hours[0], hours[2]]}, {"hours": [[0, 34, "1", "nan"], *hours[1:]]},
+                   {"hours": [[0, 34, hours[0][2], "9"], *hours[1:]]}, {"hours": [[0, 34, "9", hours[0][3]], *hours[1:]]}, {"hours": [[0, True, "0", "0"], *hours[1:]]},
+                   *({"population": dict(population, **{k: population[k] + 1})} for k in population), {"population": {**population, "priced": -1}},
+                   {"population": dict(population, excluded=1, abstained=5)}, {"population": dict(population, abstained=5, censored=0)},
+                   {"population": dict(population, abstained=3, filtered=1)}, {"population": dict(population, priced=101, unpriced_entry=1)}):
+        none("PAIRED_POPULATION_MISMATCH", raw_twin=forged(**change))
+    none("PAIRED_POPULATION_MISMATCH", raw_twin=forged(hours=[[h, 2 * n, str(2 * float(m)), str(2 * float(g))] for h, n, m, g in hours]))  # same means, twice the rows
+    more = json.loads(json.dumps(good))
+    more["economics"]["100"]["depth_short_or_censored"] = 1
+    none("PAIRED_POPULATION_MISMATCH", report=more)
+    none("STUDY_NOT_ADEQUATE", *matched(level(0.005, -0.01, 34), "INADEQUATE_DATA"))
+    none("PRICED_SAMPLE_TOO_SMALL", *matched(level(0.005, -0.01, 33)))
+    none("PRICED_SAMPLE_TOO_SMALL", *matched([(0, 0.005, -0.01)] * 200))  # one hour has no clustered interval
+    none("PRICED_SAMPLE_TOO_SMALL", *matched(level(0.005, None, 50)))  # nothing could be filled: unknown, not a zero cost
+    none("PRICED_COVERAGE_TOO_LOW", *matched(level(0.005, -0.01, 50) + level(0.005, None, 50)))
+    for gross in (0.005, 0.02):  # a "cost" of zero or below is no measurement of a round trip
+        none("PAIRED_COST_NOT_POSITIVE", *matched(level(0.005, gross, 50, slip=0.0022)))
+    assert RC.economic_evidence(*matched(level(0.005, -0.01, 50) + level(0.005, None, 10), exits=30))[0]["unpriced_exits"] == 30
+    missing = study("2" * 64, 1)
+    missing[1].update(economics=None, economics_code="PAIRED_EVIDENCE_MISSING")
+    assert ER.family_gaps(state(missing))[0] == {"family": "f1", "attempts": 1, "measured": 0, "unmeasured_codes": ["PAIRED_EVIDENCE_MISSING"],
+                                                 "evidence_label": "DEVELOPMENT_ONLY", "best_trial_id": None, "economics": None}
 
     # Operating cost: days of each month, 31 USD per month. Window 2026-11-22..2026-12-21 = 9/30 + 21/31 months.
     assert part["operating_expenditure"]["amount"] == part["costs"]["amount"] == "30.300000"

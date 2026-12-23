@@ -224,7 +224,8 @@ def family_gaps(state: dict) -> list[dict]:
     for family in sorted({t["trial"]["family"] for t in state["trials"].values() if t["trial"]["lane"] == RC.LANE_HF}):
         ids = [i for i, t in state["trials"].items() if t["trial"]["family"] == family]
         facts = [(state["outcomes"][i]["economics"], i) for i in ids if (state["outcomes"].get(i) or {}).get("economics")]
-        row = {"family": family, "attempts": len(ids), "measured": len(facts), "evidence_label": RC.EXPLORATORY if
+        codes = sorted({c for i in ids if (c := (state["outcomes"].get(i) or {}).get("economics_code"))})
+        row = {"family": family, "attempts": len(ids), "measured": len(facts), "unmeasured_codes": codes, "evidence_label": RC.EXPLORATORY if
                family.startswith(RC.SUCCESSOR_PREFIX) else "DEVELOPMENT_ONLY", "best_trial_id": None, "economics": None}
         if facts:
             best, trial_id = min(facts, key=lambda f: (f[0]["gap_cents"], f[1]))

@@ -208,10 +208,23 @@ minus the measured round-trip cost, per study second. Families that can still pa
 come first, unmeasured ones next, families that cannot cover their cost last. After
 EXECUTION_UNECONOMIC one closed successor (quoted spread of at most 0.01) may run on
 2026-11-19 only. It states its cumulative nominal level before it runs, is labelled
-EXPLORATORY_DEVELOPMENT_ONLY and never becomes promising. The incumbent is NO_TRADE;
+EXPLORATORY_DEVELOPMENT_ONLY and never becomes promising. The 0.01 filter is a maximum
+quoted spread of one cent, not a statement about the venue's tick size. The incumbent is NO_TRADE;
 every improvement record keeps it and names the exact way back. A source file with a
 second hard link refuses the whole source. State written before this package keeps
 its exact bytes.
+
+Cost evidence is matched. `study` writes `out.paired.json` before its unchanged
+`out.json`: markout and displayed-depth gross of the same priced 100 USDC opportunities
+as sums per hour, a digest over market, time, side, both book events and fills, the
+place of every scheduled point (excluded, abstained, filtered, censored, unpriced entry,
+unpriced exit, priced), and the digest of `out.json`. The cycle recomputes means, cost
+and intervals from it. A missing, foreign or inconsistent file, fewer than the study's
+minimum of priced signals, one hour only, or no majority of priced signals gives no cost
+figure but a closed `economics_code`; the outcome stays, the family counts as unmeasured
+and no successor opens. Unpriced opportunities are counted, never valued. The gap
+interval is that of the paired gross; it is not a net confidence interval, and fees stay
+UNKNOWN.
 
 ## Activation And Successor Boundary
 

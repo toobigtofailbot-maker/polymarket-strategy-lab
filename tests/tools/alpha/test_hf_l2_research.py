@@ -176,6 +176,19 @@ def test_hf_l2_development_study(tmp_path, capsys, monkeypatch) -> None:
     assert str(tmp_path) not in out.read_text(encoding="utf-8") and str(tmp_path) not in json.dumps(result)
     assert run(capsys, "study", "--root", str(root), "--protocol", str(path), "--protocol-sha256", digest,
                "--out", str(out)) == (1, {"status": "REFUSED", "code": "OUTPUT_EXISTS"})
+    # The matched evidence is a second write-once file of the same run, bound to the report's bytes.
+    twin = tmp_path / "out.paired.json"
+    paired = json.loads(twin.read_bytes())
+    assert paired["report_sha256"] == result["out_sha256"] and paired["schema_id"] == "s10-cap-hf-l2-paired-economics-v1"
+    assert (paired["trial_id"], paired["protocol_sha256"], paired["fill_rule"], paired["notional_usdc"], paired["spread_rule"]) == (
+        study["trial_id"], digest, "ROUNDED_V1", "100", "none")
+    assert str(tmp_path) not in twin.read_text(encoding="utf-8")
+    alone = tmp_path / "alone.json"
+    (tmp_path / "alone.paired.json").write_bytes(b"{}")
+    with monkeypatch.context() as patch:  # refused before any study work
+        patch.setattr(T, "bounded_study", lambda *_a: pytest.fail("study started although its second receipt exists"))
+        assert run(capsys, "study", "--root", str(root), "--protocol", str(path), "--protocol-sha256", digest,
+                   "--out", str(alone)) == (1, {"status": "REFUSED", "code": "OUTPUT_EXISTS"}) and not alone.exists()
 
     # Negative matrix: every refusal is a closed code and writes nothing.
     def refused(code_expected, **changes):
@@ -211,14 +224,13 @@ def test_hf_l2_development_study(tmp_path, capsys, monkeypatch) -> None:
 
     # Verdict rule at the adjusted level: significant at 95 % but not at 0.05/m is NO_SIGNAL.
     def fake(mean, se, scored=150, pairs=5000):
-        report = {"grid": {"valid_pairs": pairs}, "verdict": "x",
+        report = {"grid": {"valid_pairs": pairs}, "verdict": "x", "fees": "UNKNOWN",
                   "test": {"signals_scored": scored, "mean_signed_markout":
                            {"mean": mean, "hour_clustered_se": se, "ci95_clustered": [mean - 1.96 * se, mean + 1.96 * se]}}}
-        monkeypatch.setattr(T, "bounded_study", lambda sources, params, workers: (dict(report), {}, dataset))
+        monkeypatch.setattr(T, "bounded_study", lambda sources, params, workers, paired: (dict(report), {}, dataset))
         monkeypatch.setattr(T, "native_binding", lambda *a, **k: {"status": "NOT_BOUND"})
         target = tmp_path / f"v{mean}-{se}-{scored}-{pairs}.json"
-        T.cmd_study(root, path, digest, target, 1)
-        return T.cmd_study(root, path, digest, target, 1)["verdict"]
+        return T.cmd_study(root, path, digest, target, 1)[0]["verdict"]
     assert fake(0.025, 0.01) == "NO_SIGNAL"  # 95 % excludes 0, Bonferroni (z 3.14) does not
     assert fake(0.04, 0.01) == "SIGNAL_DEVELOPMENT_ONLY"
     assert fake(-0.04, 0.01) == "SIGNAL_DEVELOPMENT_ONLY"  # excludes zero; economics decides later
@@ -244,6 +256,9 @@ def test_hf_l2_exploratory_spread_study(tmp_path, capsys) -> None:
     assert code == 0 and result["verdict"] == "INADEQUATE_DATA" and report["files"] == 1  # only the forward split was read
     assert (report["study"]["max_spread"], report["study"]["evidence_label"]) == ("0.01", "EXPLORATORY_DEVELOPMENT_ONLY")
     assert report["spread_filter"] == {"max_spread": "0.01", "signals_skipped": 2} and report["test"]["signals_scored"] == 0
+    paired = json.loads((tmp_path / "v2.paired.json").read_bytes())
+    assert (paired["fill_rule"], paired["spread_rule"]) == ("EXACT_V2", "maximum quoted spread 0.01, not the venue tick size")
+    assert paired["population"]["filtered"] == 2 and paired["hours"] == []
 
     def refused(expected, **changes):
         p, h = study_protocol_file(tmp_path, root, "p2.json", **dict(two, **changes))
@@ -286,6 +301,46 @@ def test_hf_l2_exploratory_spread_study(tmp_path, capsys) -> None:
     assert T._walk(((Decimal("0.43"), Decimal(100)),), notional=Decimal(100), exact=True) == (None, None)  # really short
     assert T._walk(((Decimal("0.4"), Decimal(100)), (Decimal("0.5"), Decimal(200))), notional=Decimal(100), exact=True) == (
         T._walk(((Decimal("0.4"), Decimal(100)), (Decimal("0.5"), Decimal(200))), notional=Decimal(100)))
+
+
+def test_paired_evidence_uses_one_population() -> None:
+    def event(name, bid, ask, bid_size="9000", ask_size="1000", deep=True):
+        def side(price):
+            return ((Decimal(price), Decimal(10 ** 6 if deep else 1)),)
+        return H.HfL2BookEvent(name, MARKET, TOKEN_A, 0, 0, True, None, Decimal(bid), Decimal(ask), Decimal(bid_size), Decimal(ask_size),
+                               side(bid), side(ask))
+    dataset = type("D", (), {"market_tokens": ((MARKET, (TOKEN_A, TOKEN_B)),)})
+
+    def tally(*points):
+        out = T._Tally(Decimal("0.5"), light=True)
+        for t, (now, later) in enumerate(points):
+            state = (None, "MISSING") if now is None else (now, None)
+            out.point(0, t, TOKEN_A, state, (now, None), later)
+        return out
+    # Controlled example: midpoint markouts 0.01 and 0.09, only the first can be filled, at a gross of -0.005.
+    fills = (event("a", "0.50", "0.51"), event("b", "0.505", "0.525"))
+    short = (event("c", "0.50", "0.51", deep=False), event("d", "0.59", "0.60"))
+    seen = tally(fills, short)
+    result = seen.paired(dataset)
+    assert [str(r[2]) for r in seen.signals] == ["0.010", "0.090"] and [round(r[2], 12) for r in seen.costs["100"]["pnl"]] == [Decimal("-0.005")]
+    assert [(h, n, Decimal(m), Decimal(g)) for h, n, m, g in result["hours"]] == [(0, 1, Decimal("0.01"), Decimal("-0.005"))]  # cost 0.015, not 0.055
+    assert result["population"] == {"scheduled": 2, "excluded": 0, "abstained": 0, "filtered": 0, "censored": 0, "scored": 2,
+                                    "unpriced_entry": 1, "unpriced_exit": 0, "priced": 1}
+    # Every other fate is counted in exactly one place; an exit without a displayed fill is no zero return.
+    stuck = (event("e", "0.50", "0.51"), event("f", "0.52", "0.53", deep=False))
+    flat = (event("g", "0.50", "0.51", "100", "100"), None)
+    everything = tally(fills, short, stuck, flat, (event("h", "0.50", "0.51"), None), (None, None)).paired(dataset)
+    assert everything["population"] == {"scheduled": 6, "excluded": 1, "abstained": 1, "filtered": 0, "censored": 1, "scored": 3,
+                                        "unpriced_entry": 1, "unpriced_exit": 1, "priced": 1}
+    assert everything["hours"] == result["hours"]
+    # The digest names the opportunities: another later event, side or order of arrival is visible or irrelevant.
+    other = tally((fills[0], event("z", "0.505", "0.525")), short).paired(dataset)
+    assert other["hours"] == result["hours"] and other["opportunities_sha256"] != result["opportunities_sha256"]
+    turned = T._Tally(Decimal("0.5"), light=True)
+    for t, (now, later) in ((1, short), (0, fills)):
+        turned.point(0, t, TOKEN_A, (now, None), (now, None), later)
+    assert turned.paired(dataset) == result
+    assert tally(short, short).paired(dataset)["hours"] == []
 
 
 # ── Amendment 01 R011: bounded study evaluation equals the native path ──────────
@@ -376,18 +431,35 @@ def test_hf_l2_bounded_study_equivalence(tmp_path, capsys, monkeypatch) -> None:
     assert T.load_dataset(sources, 1) == reference
     grid = [(x, h) for x in T.STUDY_THRESHOLDS for h in T.STUDY_HORIZONS if (x, h) != T.REJECTED_POINT]
     assert len(grid) == 15
-    real_pool, scored, bound = T.ProcessPoolExecutor, set(), 0
+    real_pool, scored, bound, coverage = T.ProcessPoolExecutor, set(), 0, set()
     for threshold, horizon in [*grid, T.REJECTED_POINT]:
         params = {"threshold": Decimal(threshold), "horizon_ns": horizon * 10 ** 9, "grid_ns": T.GRID_NS, "fresh_ns": T.FRESH_NS}
         monkeypatch.setattr(native, "THRESHOLD", params["threshold"])
         monkeypatch.setattr(native, "HORIZON_NS", params["horizon_ns"])
         expected, expected_rows = native.diagnostic(reference)
         # The refactored default path keeps the exact bytes, key order included.
-        current, current_rows = T.diagnostic(reference, params)
+        native_paired, paired = {}, {}
+        current, current_rows = T.diagnostic(reference, params, native_paired)
         assert json.dumps(current) == json.dumps(expected) and current_rows == expected_rows
         # Real fresh worker processes for two points, the same worker function in-process for the others.
         monkeypatch.setattr(T, "ProcessPoolExecutor", real_pool if (threshold, horizon) in (("0.3", 10), ("0.7", 120)) else _InlinePool)
-        report, per_instrument, header = T.bounded_study(sources, params, 3)
+        report, per_instrument, header = T.bounded_study(sources, params, 3, paired)
+        # Matched evidence: both paths agree, and an independent pass over the native rows gives the same sums.
+        assert paired == native_paired
+        sums: dict = {}
+        for _t, first, later, side in (r for rows_ in expected_rows.values() for r in rows_):
+            opening, closing = (first.asks, later.bids) if side > 0 else (first.bids, later.asks)
+            entry, shares = native._walk(opening, notional=Decimal(100))
+            leaving = None if entry is None else native._walk(closing, shares=shares)[0]
+            if leaving is not None:
+                row = sums.setdefault(_t // T.HOUR_NS, [0, Decimal(0), Decimal(0)])
+                row[0] += 1
+                row[1] += side * (later.best_bid + later.best_ask - first.best_bid - first.best_ask) / 2
+                row[2] += side * (leaving - entry)
+        assert [h[:2] for h in paired["hours"]] == [[h, sums[h][0]] for h in sorted(sums)]
+        assert all(abs(Decimal(got[i + 2]) - sums[got[0]][i + 1]) < Decimal("1e-11") for got in paired["hours"] for i in (0, 1))
+        coverage.add((paired["population"]["priced"] > 0, paired["population"]["priced"] < paired["population"]["scored"]))
+        assert paired["population"]["scored"] - paired["population"]["priced"] == expected["economics"]["100"]["depth_short_or_censored"]
         assert json.dumps(report, sort_keys=True) == json.dumps(expected, sort_keys=True)
         expected_binding = T.native_binding(reference, expected_rows, None, params)
         assert T.native_binding(header, per_instrument, None, params) == expected_binding
@@ -395,6 +467,7 @@ def test_hf_l2_bounded_study_equivalence(tmp_path, capsys, monkeypatch) -> None:
         assert len(header.books) < len(reference.books) / 2  # only scored decision events are kept
         scored.add(report["test"]["signals_scored"])
         bound += expected_binding["status"] == "BOUND"
+    assert (True, True) in coverage  # really mixed: some priced, some not
     assert bound == 16 and len(scored) > 4 and min(scored) > 0
     assert set(report["grid"]["excluded_by_reason"]) == {"PAIR_MISSING", "PAIR_STALE", "PAIR_INVALID"}
     assert report["coverage"]["duplicate_rows"] == 1 and report["test"]["signals_censored"] > 0
@@ -452,6 +525,6 @@ def test_hf_l2_bounded_study_equivalence(tmp_path, capsys, monkeypatch) -> None:
         assert not out.exists()
     monkeypatch.setattr(T, "_load_hour", worker)
     seen = []
-    monkeypatch.setattr(T, "bounded_study", lambda s, p, w: seen.append((len(s), w)) or (_ for _ in ()).throw(MemoryError))
+    monkeypatch.setattr(T, "bounded_study", lambda s, p, w, paired: seen.append((len(s), w)) or (_ for _ in ()).throw(MemoryError))
     assert run(capsys, *argv[:-1], "9")[1]["code"] == "STUDY_RESOURCE_EXHAUSTED"
     assert seen == [(2, 3)]  # the date outside the protocol is not a source; at most three workers

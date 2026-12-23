@@ -450,7 +450,9 @@ def _hf_result(trial_id: str, trial: dict, trial_dir: Path) -> dict:
     data = out.read_bytes()
     report = _read_report(out)
     outcome, reasons = RC.study_outcome(report, trial_id, "max_spread" in trial["parameters"])
-    return {"outcome": outcome, "reasons": reasons, "receipt_sha256": RC.sha(data), "economics": RC.economic_evidence(report)}
+    paired = trial_dir / "out.paired.json"
+    economics, code = RC.economic_evidence(report, RC.sha(data), paired.read_bytes() if paired.is_file() else None)
+    return {"outcome": outcome, "reasons": reasons, "receipt_sha256": RC.sha(data), "economics": economics, "economics_code": code}
 
 
 def run_lane(trial_id: str, trial: dict, pilot: dict, verdicts: dict, trial_dir: Path, deadline: int) -> dict:
@@ -630,7 +632,7 @@ def queue_bytes(memory: tuple, pilot: dict, state: dict) -> bytes:
 def _record_outcome(ledger: Ledger, trial_id: str, result: dict, now: int, reconciled: bool = False) -> None:
     entry = {"kind": "OUTCOME", "trial_id": trial_id, "outcome": result["outcome"], "reasons": result["reasons"],
              "receipt_sha256": result["receipt_sha256"], "cost": "UNKNOWN", "reconciled": reconciled,
-             "at": RC.ns_utc(now), "economics": result.get("economics")}
+             "at": RC.ns_utc(now), "economics": result.get("economics"), "economics_code": result.get("economics_code")}
     if "proposals" in result:
         entry["proposals"] = result["proposals"]
     ledger.append(entry)
@@ -803,7 +805,7 @@ def _verified_records() -> tuple[Ledger, dict]:
         outcome = state["outcomes"].get(trial_id)
         if outcome is not None and t["trial"]["lane"] == RC.LANE_HF and outcome["receipt_sha256"] is not None:
             got = _hf_result(trial_id, t["trial"], trial_dir)
-            if any(got[k] != outcome.get(k, got[k]) for k in ("receipt_sha256", "outcome", "economics")):
+            if any(got[k] != outcome.get(k, got[k]) for k in ("receipt_sha256", "outcome", "economics", "economics_code")):
                 raise RC.CycleStop("OUTCOME_NOT_REPRODUCED")
     inbox, handoff = projections(state)
     for name, data in (("inbox.jsonl", inbox), ("handoff.jsonl", handoff)):

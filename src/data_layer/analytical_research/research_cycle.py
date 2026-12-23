@@ -478,7 +478,8 @@ def _eligible(cards: list[dict], state: dict, admitted: set[str], lanes: list[st
 
 def decision_values(state: dict) -> dict[str, dict]:
     """Per family with a measured study: max(0, adjusted upper bound of the gross markout - measured round-trip cost)
-    per estimated study second, taken from its best study. It ranks work; it never forecasts a profit."""
+    per estimated study second, both over the same priced opportunities, taken from its best study. A study without
+    matched evidence gives no value, so its family stays unmeasured. It ranks work; it never forecasts a profit."""
     out: dict[str, dict] = {}
     for o in state["outcomes"].values():
         e = o.get("economics")
@@ -593,29 +594,77 @@ def study_outcome(report: object, trial_id: str, exploratory: bool = False) -> t
     return "REJECTED", ["EXECUTION_UNECONOMIC", "FEES_UNKNOWN"]
 
 
-def economic_evidence(report: object) -> dict | None:
-    """Measured figures of one study in cents per share, or None when any of them was not measured. The round-trip
-    cost is what a 100 USDC taker entry and exit really gave up against the midpoint, over the
-    signals that could be priced (their number is stated); fees are not in it."""
+PAIRED_SCHEMA = "s10-cap-hf-l2-paired-economics-v1"
+PAIRED_BOUND = ("protocol_sha256", "plan_sha256", "external_dataset_id", "fees")  # equal to the report itself
+PAIRED_STUDY = ("card_id", "trial_id", "threshold", "horizon_seconds")  # equal to the report's study
+POPULATION = ("scheduled", "excluded", "abstained", "filtered", "censored", "scored", "unpriced_entry", "unpriced_exit", "priced")
+PAIRED_KEYS = frozenset({"schema_id", "report_sha256", "notional_usdc", "fill_rule", "spread_rule", "opportunities_sha256",
+                         "population", "hours", *PAIRED_BOUND, *PAIRED_STUDY})
+
+
+def _clustered(rows: list[tuple[int, float]], z: float) -> tuple[float, float, float]:
+    """(mean, lower, upper) from (count, sum) per hour: the evaluator's hour-clustered CR1 interval at its level."""
+    n, g = sum(r[0] for r in rows), len(rows)
+    mean = sum(r[1] for r in rows) / n
+    half = z * (g / (g - 1) * sum((s - c * mean) ** 2 for c, s in rows)) ** 0.5 / n
+    return mean, mean - half, mean + half
+
+
+def _paired_facts(report: dict, receipt_sha256: str, paired: bytes | None) -> dict:
+    _require(paired is not None, "PAIRED_EVIDENCE_MISSING")
     try:
+        p = json.loads(paired)
         study, test, taker = report["study"], report["test"], report["economics"]["100"]
-        low, high = study["ci_clustered_adjusted"]
-        markout, gross, net = test["mean_signed_markout"]["mean"], taker["gross_per_share"]["mean"], taker["adverse"]["0.01"]
-        signals, least, priced = test["signals_scored"], study["min_signals"], taker["gross_per_share"]["n"]
-    except (KeyError, TypeError, ValueError):
-        return None
-    if not all(type(v) in (int, float) and math.isfinite(v) for v in (low, high, markout, gross, net)) \
-            or any(type(v) is not int for v in (signals, least, priced)) or not least <= priced <= signals \
-            or report.get("verdict") == "INADEQUATE_DATA" or markout - gross <= 0:
-        return None
+        second = "max_spread" in study
+        _require(set(p) == PAIRED_KEYS and p["schema_id"] == PAIRED_SCHEMA and p["report_sha256"] == receipt_sha256
+                 and all(p[k] == report[k] for k in PAIRED_BOUND) and all(p[k] == study[k] for k in PAIRED_STUDY)
+                 and (p["notional_usdc"], p["fill_rule"]) == ("100", "EXACT_V2" if second else "ROUNDED_V1")
+                 and re.fullmatch(r"[0-9a-f]{64}", p["opportunities_sha256"]), "PAIRED_EVIDENCE_INVALID")
+        # Every scheduled point is in exactly one place, and the report counted the same ones.
+        q, gross = p["population"], taker["gross_per_share"]
+        _require(set(q) == set(POPULATION) and all(type(v) is int and v >= 0 for v in q.values())
+                 and q["scheduled"] == sum(q[k] for k in ("excluded", "abstained", "filtered", "censored", "scored"))
+                 and q["scored"] == q["unpriced_entry"] + q["unpriced_exit"] + q["priced"]
+                 and q["scheduled"] == report["grid"]["scheduled_points"] and q["excluded"] == q["scheduled"] - report["grid"]["valid_pairs"]
+                 and (q["censored"], q["scored"]) == (test["signals_censored"], test["signals_scored"])
+                 and q["filtered"] == (report["spread_filter"]["signals_skipped"] if second else 0)
+                 and q["scored"] - q["priced"] == taker["depth_short_or_censored"], "PAIRED_POPULATION_MISMATCH")
+        hours = [(h, n, float(m), float(g)) for h, n, m, g in p["hours"]]
+        _require(all(type(h) is int and type(n) is int and n > 0 and math.isfinite(m) and math.isfinite(g) for h, n, m, g in hours)
+                 and [h[0] for h in hours] == sorted({h[0] for h in hours}) and sum(h[1] for h in hours) == q["priced"], "PAIRED_POPULATION_MISMATCH")
+        _require(report["verdict"] != "INADEQUATE_DATA", "STUDY_NOT_ADEQUATE")
+        _require(q["priced"] >= study["min_signals"] and len(hours) > 1, "PRICED_SAMPLE_TOO_SMALL")
+        _require(2 * q["priced"] > q["scored"], "PRICED_COVERAGE_TOO_LOW")
+        z = study["z"]
+        _require(type(z) is float and math.isfinite(z) and z > 0, "PAIRED_EVIDENCE_INVALID")
+        markout, gain = _clustered([(n, m) for _h, n, m, _g in hours], z), _clustered([(n, g) for _h, n, _m, g in hours], z)
+        # The report rounds its means to 8 places.
+        _require(abs(gain[0] - gross["mean"]) < 2e-8 and (q["priced"] != q["scored"] or abs(
+            markout[0] - test["mean_signed_markout"]["mean"]) < 2e-8), "PAIRED_POPULATION_MISMATCH")
+        _require(all(m - g > 0 for _h, _n, m, g in hours), "PAIRED_COST_NOT_POSITIVE")
+        net = taker["adverse"]["0.01"]
+        _require(type(net) is float and math.isfinite(net), "PAIRED_EVIDENCE_INVALID")
+    except (KeyError, TypeError, ValueError, AttributeError, OverflowError, RecursionError):
+        raise CycleStop("PAIRED_EVIDENCE_INVALID") from None
 
     def cents(value: float) -> float:
         return round(value * 100, 4)
-    cost = markout - gross
-    return {"gross_markout_cents": cents(markout), "markout_lower_cents": cents(low), "markout_upper_cents": cents(high),
-            "round_trip_cost_cents": cents(cost), "gap_cents": cents(cost - markout),
-            "gap_low_cents": cents(cost - high), "gap_high_cents": cents(cost - low), "net_after_adverse_cents": cents(net),
-            "signals": signals, "priced_signals": priced, "fees": "UNKNOWN"}
+    return {"paired_sha256": sha(paired), "gross_markout_cents": cents(markout[0]), "markout_lower_cents": cents(markout[1]),
+            "markout_upper_cents": cents(markout[2]), "round_trip_cost_cents": cents(markout[0] - gain[0]), "gap_cents": cents(-gain[0]),
+            "gap_low_cents": cents(-gain[2]), "gap_high_cents": cents(-gain[1]), "net_after_adverse_cents": cents(net),
+            "signals": q["scored"], "priced_signals": q["priced"], "unpriced_exits": q["unpriced_exit"], "fees": "UNKNOWN"}
+
+
+def economic_evidence(report: dict, receipt_sha256: str, paired: bytes | None) -> tuple[dict | None, str | None]:
+    """(figures in cents per share, None), or (None, code) when the matched evidence is missing, not proven or too thin.
+
+    Markout, cost and gross are all taken over the same priced opportunities of the bound second receipt of the same
+    study. The cost is what a 100 USDC taker entry and exit gave up against the midpoint; the gap interval is that of
+    the paired gross itself. Opportunities without a displayed fill are counted, never valued; fees are not included."""
+    try:
+        return _paired_facts(report, receipt_sha256, paired), None
+    except CycleStop as stop:
+        return None, str(stop)
 
 
 def intake_outcome(verified: object, batch: object, set_entry: dict) -> tuple[str, list[str], list[dict]]:

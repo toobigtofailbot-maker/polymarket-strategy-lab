@@ -931,6 +931,19 @@ def test_recursive_two_cycle_learning(costly, monkeypatch):
     e = lost["economics"]
     assert lost["reasons"][0] == "EXECUTION_UNECONOMIC" and 0.4 < e["gross_markout_cents"] < 0.8 and 2.8 < e["round_trip_cost_cents"] < 3.2
     assert e["markout_upper_cents"] < e["round_trip_cost_cents"] and e["signals"] == e["priced_signals"] > 1000
+    twin = world.state / "trials" / first["trial_id"] / "out.paired.json"
+    kept = twin.read_bytes()
+    assert (e["paired_sha256"], lost["economics_code"]) == (RC.sha(kept), None) and json.loads(kept)["report_sha256"] == lost["receipt_sha256"]
+    # All signals were priced, so the matched interval equals the evaluator's own one.
+    whole = json.loads((twin.parent / "out.json").read_bytes())["study"]["ci_clustered_adjusted"]
+    assert all(abs(got - 100 * own) < 2e-4 for got, own in zip((e["markout_lower_cents"], e["markout_upper_cents"]), whole))
+    for bad in (None, kept + b" ", kept.replace(b'"100"', b'"500"')):  # a lost or changed second receipt is never read as the recorded one
+        twin.unlink()
+        if bad is not None:
+            twin.write_bytes(bad)
+        assert run(["verify"])[1]["code"] == "OUTCOME_NOT_REPRODUCED"
+        twin.unlink(missing_ok=True)
+        twin.write_bytes(kept)
     before = (world.state / "ledger.jsonl").read_bytes()
 
     # Cycle 2 after a restart: the outcome changes the choice, the unchanged order would have taken the next grid point.
@@ -1027,6 +1040,26 @@ def test_recursive_two_cycle_learning(costly, monkeypatch):
         other = RC.fold(entries)
         other["outcomes"] = {first["trial_id"]: dict(lost, **change)}
         assert RC.successor_cards(other) == [] and (change.get("economics", 1) is not None or RC.decision_values(other) == {})
+    # A wrong population would have changed the ranking: large moves that nobody could fill widen the interval of all signals
+    # and lift a family that loses money on every fill to the front. Matched figures put it last; without them it is unmeasured.
+    from tests.data_layer.analytical_research.test_economic_review import matched
+    rows = [(h, 0.01 + h * 1e-5, -0.005) for h in range(3) for _ in range(60)]
+    report_, digest_, twin_ = matched(rows + [(2, 0.09, None)] * 60)
+    fact = RC.economic_evidence(report_, digest_, twin_)[0]
+    own, z = [r[1] for r in rows] + [0.09] * 60, report_["study"]["z"]
+    mean = sum(own) / 240
+    spread = z * (1.5 * sum(sum(v - mean for v in c) ** 2 for c in (own[:60], own[60:120], own[120:]))) ** 0.5 / 240
+    assert mean + spread - (mean + 0.005) > 0.01 and (fact["round_trip_cost_cents"], fact["gap_cents"]) == (1.501, 0.5)
+    ranked = RC.fold([])
+    ranked["trials"], ranked["families"] = {first["trial_id"]: first}, {family: 1}
+    pool = [c for c in RC.derive_cards(*R.load_memory(world.registry)[:2], world.pilot(), set(), []) if c["order"] in (2, 3)]
+    pool = [pool[0], dict(pool[1], family="hf:unmeasured")]
+    wrong = dict(fact, markout_upper_cents=round(100 * (mean + spread), 4), round_trip_cost_cents=round(100 * (mean + 0.005), 4))
+    for figures, code, winner, last in ((wrong, None, pool[0], []), (fact, None, pool[1], [family]),
+                                        (None, "PAIRED_EVIDENCE_MISSING", pool[1], [])):
+        ranked["outcomes"] = {first["trial_id"]: dict(lost, economics=figures, economics_code=code)}
+        chosen, routing = RC.route_card(pool, ranked, {RC.HF_SOURCE_ID}, [RC.LANE_HF])
+        assert chosen == winner and [d["family"] for d in routing["deprioritized"]] == last
     # A family that can still pay goes first, an unmeasured one next; the order decides inside a family.
     value = RC.fold([])
     cards = RC.derive_cards(episodes, families, world.pilot(), set(), [{"receipt_id": "r1", "structured": {
@@ -1076,6 +1109,32 @@ def test_recursive_two_cycle_learning(costly, monkeypatch):
     size = len(world.ledger())
     monkeypatch.setattr(R.ER, "MISSION_TEXT", "Trade as much as possible.")
     assert world.tick() == (1, {"command": "tick", "status": "REFUSED", "code": "MISSION_ALTERED"}) and len(world.ledger()) == size
+
+
+def test_unpaired_study_keeps_its_outcome_without_a_cost_claim(costly, monkeypatch):
+    """A crash between the two receipts and the ledger, with the matched one lost: the outcome counts once, no figure, no successor."""
+    world, real = costly, R._record_outcome
+
+    def crash(*_args, **_kwargs):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(R, "_record_outcome", crash)
+    with pytest.raises(KeyboardInterrupt):
+        R.main(["tick"])
+    monkeypatch.setattr(R, "_record_outcome", real)
+    claimed = _last(world, "TRIAL")
+    (world.state / "trials" / claimed["trial_id"] / "out.paired.json").unlink()
+    _three_hours(world)
+    monkeypatch.setattr(R, "run_child", lambda argv, d: ("EXITED", {"status": "REFUSED", "code": "DATES_UNAVAILABLE"}))
+    assert world.tick()[1]["status"] == "TRIAL_COMPLETE"
+    outcomes = [x for x in world.ledger() if x["kind"] == "OUTCOME"]
+    assert (outcomes[0]["trial_id"], outcomes[0]["outcome"], outcomes[0]["reasons"][0]) == (claimed["trial_id"], "REJECTED", "EXECUTION_UNECONOMIC")
+    assert (outcomes[0]["economics"], outcomes[0]["economics_code"], outcomes[0]["reconciled"]) == (None, "PAIRED_EVIDENCE_MISSING", True)
+    following = _last(world, "TRIAL")
+    assert "max_spread" not in following["trial"]["parameters"] and following["card_id"] != claimed["card_id"]
+    assert (following["routing"]["value"], following["routing"]["deprioritized"]) == (None, [])
+    review = json.loads((world.state / "economic_review.json").read_bytes())
+    assert review["challenger"] is None and review["rejections"] == [{"code": "EXECUTION_UNECONOMIC", "count": 1}]
+    assert run(["verify"])[1]["status"] == "VERIFIED"
 
 
 def test_bounded_improvement_lineage(costly, monkeypatch):
