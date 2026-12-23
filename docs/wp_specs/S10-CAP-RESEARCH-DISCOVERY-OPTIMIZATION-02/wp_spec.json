@@ -1,0 +1,471 @@
+{
+  "schema_id": "polymarket-work-package-spec",
+  "schema_version": "1.0.0",
+  "identity": {
+    "wp_id": "S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02",
+    "title": "Mechanism discovery, matched-evidence qualification and bounded parameter optimization in the native cycle",
+    "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
+    "package_class": "OPERATIONAL_RESEARCH_SCHEDULER",
+    "package_size_class": "L",
+    "risk_level": 4,
+    "base_branch": "main",
+    "suggested_branch": "claude/s10-cap-research-discovery-optimization-02",
+    "required_predecessor": {
+      "pr_number": 309,
+      "head_sha": "c6f23a589a0f56f04697e9a2b016811cc228b0db",
+      "merge_sha": "bb025244573bf73e762fc426d3c697072ea5cfa5"
+    },
+    "objective": "Require matched evidence for a promising result, generate and critique distinct falsifiable mechanisms, repair parameters only where recorded evidence allows it, compare alternatives on identical opportunities, and feed every result back into the next bounded choice, without new authority.",
+    "capital_at_risk_usd": 0,
+    "xl_explicit_authorization": false,
+    "xl_authorization_basis": null
+  },
+  "scope": {
+    "required_changed_files": [
+      "docs/deferred_items_log.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/research_platform_runtime_baseline_contract.md",
+      "docs/status_entries/S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02.md",
+      "docs/wp_specs/S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02/draftability_certificate.json",
+      "docs/wp_specs/S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02/wp_spec.json",
+      "src/data_layer/analytical_research/economic_review.py",
+      "src/data_layer/analytical_research/research_cycle.py",
+      "src/data_layer/analytical_research/research_optimization.py",
+      "tests/data_layer/analytical_research/test_economic_review.py",
+      "tests/data_layer/analytical_research/test_research_optimization.py",
+      "tests/deployment/test_research_cycle.py",
+      "tests/tools/alpha/test_hf_l2_research.py",
+      "tools/alpha/run_hf_l2_research.py",
+      "tools/deployment/run_research_cycle.py"
+    ],
+    "allowed_changed_files": [
+      "docs/deferred_items_log.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/research_platform_runtime_baseline_contract.md",
+      "docs/status_entries/S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02.md",
+      "docs/wp_specs/S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02/draftability_certificate.json",
+      "docs/wp_specs/S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02/wp_spec.json",
+      "src/data_layer/analytical_research/economic_review.py",
+      "src/data_layer/analytical_research/research_cycle.py",
+      "src/data_layer/analytical_research/research_optimization.py",
+      "tests/data_layer/analytical_research/test_economic_review.py",
+      "tests/data_layer/analytical_research/test_research_optimization.py",
+      "tests/deployment/test_research_cycle.py",
+      "tests/tools/alpha/test_hf_l2_research.py",
+      "tools/alpha/run_hf_l2_research.py",
+      "tools/deployment/run_research_cycle.py"
+    ],
+    "forbidden_prefixes": [
+      ".github/",
+      "agent_memory/",
+      "agent_runtime/",
+      "config/",
+      "credentials/",
+      "docs/roadmaps/",
+      "local_data/",
+      "secrets/",
+      "src/execution_gateway/",
+      "src/live_pilot/",
+      "src/paper_trading/",
+      "src/risk_engine/",
+      "src/strategy_lifecycle/",
+      "tools/deployment/systemd/",
+      "tools/hermes/"
+    ],
+    "max_changed_files": 17,
+    "exact_scope_required": true,
+    "historical_compatibility_edits": [],
+    "rollback_surface": "Revert the exact 17 paths. Earlier records and receipts are unchanged. The predecessor code refuses version 3 trials, so a state root that holds them also needs the pre-deployment state backup.",
+    "mode_boundaries": [
+      {
+        "boundary": "workflow_governance",
+        "crossed": false
+      },
+      {
+        "boundary": "local_offline_tooling",
+        "crossed": true
+      },
+      {
+        "boundary": "canonical_evidence_policy",
+        "crossed": true
+      },
+      {
+        "boundary": "docs",
+        "crossed": true
+      },
+      {
+        "boundary": "tests",
+        "crossed": true
+      },
+      {
+        "boundary": "source_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "workflow_files",
+        "crossed": false
+      },
+      {
+        "boundary": "dependencies",
+        "crossed": false
+      },
+      {
+        "boundary": "network",
+        "crossed": false
+      },
+      {
+        "boundary": "credentials",
+        "crossed": false
+      },
+      {
+        "boundary": "scheduler",
+        "crossed": true
+      },
+      {
+        "boundary": "hermes_runtime",
+        "crossed": false
+      },
+      {
+        "boundary": "strategy",
+        "crossed": false
+      },
+      {
+        "boundary": "paper",
+        "crossed": false
+      },
+      {
+        "boundary": "execution",
+        "crossed": false
+      },
+      {
+        "boundary": "live",
+        "crossed": false
+      }
+    ]
+  },
+  "authority": {
+    "workflow_governance": false,
+    "local_offline_tooling": true,
+    "canonical_evidence_policy": true,
+    "docs": true,
+    "tests": true,
+    "source_runtime": true,
+    "workflow_files": false,
+    "dependencies": false,
+    "network": false,
+    "credentials": false,
+    "scheduler": true,
+    "hermes_runtime": false,
+    "strategy": false,
+    "paper": false,
+    "execution": false,
+    "live": false
+  },
+  "api_matrix": {
+    "applicable": true,
+    "reason": "One pure module and additive versions of four existing surfaces.",
+    "items": [
+      {
+        "surface": "research_optimization.py",
+        "before": "No hypothesis contract, intent identity, planner or paired comparison.",
+        "after": "Pure closed discovery table, planner, budgets and block bootstrap.",
+        "change_authorized": true,
+        "compatibility_requirement": "No writer, clock, network or model input.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "research_cycle.py trial record v3 and handoff v2",
+        "before": "A point estimate over priced signals can be promising.",
+        "after": "Matched lower bound required; joint trials exploratory.",
+        "change_authorized": true,
+        "compatibility_requirement": "Versions 1 and 2 map, replay and project with their exact bytes.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "run_hf_l2_research.py study protocol v3",
+        "before": "One arm per study.",
+        "after": "Two to four preregistered arms and a bound joint receipt.",
+        "change_authorized": true,
+        "compatibility_requirement": "Protocol versions 1 and 2, run output and both existing receipts byte-identical.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "run_research_cycle.py START rule set, queue and routing",
+        "before": "Fixed grid order and one successor row.",
+        "after": "Tiered fair routing with recorded reasons.",
+        "change_authorized": true,
+        "compatibility_requirement": "Records without a rule set verify under the predecessor's rules.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "economic_review.py optional discovery section",
+        "before": "No hypotheses or plan reasons.",
+        "after": "Decisions, blocked prerequisites and next steps.",
+        "change_authorized": true,
+        "compatibility_requirement": "Absent for old reviews; the cockpit section is unchanged.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      }
+    ]
+  },
+  "semantic_fields": {
+    "applicable": true,
+    "reason": "One semantic rule per required evidence node.",
+    "items": [
+      {
+        "path": "requirements.r001",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "An ordinary version 3 trial is PROMISING_RESEARCH_ONLY only if the native signal verdict supports it, the second receipt passes the native matched-evidence check, and the unrounded lower bound of the paired gross at the study's own adjusted level is strictly above 0.01 USDC per share. An otherwise promising result is else INCONCLUSIVE: MATCHED_EVIDENCE_REQUIRED plus the exact economic code without valid evidence, GROSS_LOWER_BOUND_NOT_ABOVE_HURDLE with it. Rejected and not testable results keep their outcome; exploratory trials are never promising. Only a promising result writes a pending version 2 handoff, approved false. Trials of versions 1 and 2 keep mapping and bytes; an old promising handoff without this proof is reported as not eligible, never rewritten. A second receipt lost before recording gives one final inconclusive outcome; lost or changed afterwards it is an integrity fault. Version 3 verification also compares reasons and digests.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "An ordinary version 3 trial is PROMISING_RESEARCH_ONLY only if the native signal verdict supports it, the second receipt passes the native matched-evidence check, and the unrounded lower bound of the paired gross at the study's own adjusted level is strictly above 0.01 USDC per share. An otherwise promising result is else INCONCLUSIVE: MATCHED_EVIDENCE_REQUIRED plus the exact economic code without valid evidence, GROSS_LOWER_BOUND_NOT_ABOVE_HURDLE with it. Rejected and not testable results keep their outcome; exploratory trials are never promising. Only a promising result writes a pending version 2 handoff, approved false. Trials of versions 1 and 2 keep mapping and bytes; an old promising handoff without this proof is reported as not eligible, never rewritten. A second receipt lost before recording gives one final inconclusive outcome; lost or changed afterwards it is an integrity fault. Version 3 verification also compares reasons and digests.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or recorded research outcome; never order, paper, qualification or execution admission.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r002",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "A closed code-owned table turns verified outcomes and adopted findings into at most three new hypothesis cards per verified study outcome, blocked ones included. Each card carries the full hypothesis contract and one status: TESTABLE, BLOCKED_PREREQUISITE, DUPLICATE_ECONOMIC_INTENT, REJECTED_EXACT_SCOPE or WATCH_FOR_MATERIAL_CHANGE. A blocked card names the missing input, the cheapest next step and its reopen trigger, uses no study start, and stays blocked until both the input and a native evaluator exist. Identity is economic intent, not text: a renamed proposal, or one equal to an open or tried card, is a duplicate. Verified specialist proposals enter only through closed typed fields; without them they stay blocked with the missing fields named. No text is executed and no confidence score counts as evidence. One losing point never closes a mechanism.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "A closed code-owned table turns verified outcomes and adopted findings into at most three new hypothesis cards per verified study outcome, blocked ones included. Each card carries the full hypothesis contract and one status: TESTABLE, BLOCKED_PREREQUISITE, DUPLICATE_ECONOMIC_INTENT, REJECTED_EXACT_SCOPE or WATCH_FOR_MATERIAL_CHANGE. A blocked card names the missing input, the cheapest next step and its reopen trigger, uses no study start, and stays blocked until both the input and a native evaluator exist. Identity is economic intent, not text: a renamed proposal, or one equal to an open or tried card, is a duplicate. Verified specialist proposals enter only through closed typed fields; without them they stay blocked with the missing fields named. No text is executed and no confidence score counts as evidence. One losing point never closes a mechanism.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or recorded research outcome; never order, paper, qualification or execution admission.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r003",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Study protocol version 3 evaluates two to four arms, all fixed before the run, in one pass over the same scheduled market instants of both development dates. The new mechanism is persistent displayed-book imbalance, with the plain signal as parent and the not persistent signal as control. Later information cannot change an earlier decision. The joint receipt is bound to the report digest and puts every scheduled point of every arm in exactly one state: excluded, feature missing, abstained, filtered, censored, unpriced entry, unpriced exit or priced. Only abstained and filtered count as zero; an unknown state never does. Pairs of arms are compared by hourly USDC sums over their common known points, with all state counts, so different populations are never subtracted. Stress results stay separate. Versions 1 and 2 keep their bytes. Any unlisted date or value, wrong arm count, duplicate arm or the rejected plain point refuses before data is read.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Study protocol version 3 evaluates two to four arms, all fixed before the run, in one pass over the same scheduled market instants of both development dates. The new mechanism is persistent displayed-book imbalance, with the plain signal as parent and the not persistent signal as control. Later information cannot change an earlier decision. The joint receipt is bound to the report digest and puts every scheduled point of every arm in exactly one state: excluded, feature missing, abstained, filtered, censored, unpriced entry, unpriced exit or priced. Only abstained and filtered count as zero; an unknown state never does. Pairs of arms are compared by hourly USDC sums over their common known points, with all state counts, so different populations are never subtracted. Stress results stay separate. Versions 1 and 2 keep their bytes. Any unlisted date or value, wrong arm count, duplicate arm or the rejected plain point refuses before data is read.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or recorded research outcome; never order, paper, qualification or execution admission.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r004",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The planner reads only recorded evidence and returns one closed decision per mechanism: WAITING_FOR_VERIFIED_PILOT_EVIDENCE, DATA_OR_EVAL_REPAIR_FIRST, SCOPE_PAUSED, MEASURE_NEIGHBORHOOD, BUDGET_EXHAUSTED, NO_CHANGE or one CHALLENGER. A challenger changes one lever of its parent inside the finite legal domain and is frozen with parent, neighbors, reason, falsifier, comparators and allocation before any data is read. At most three challenger starts per mechanism on the unchanged cohort and six joint starts per pilot are allowed, counted from the ledger with failed and interrupted ones; restart, renaming or a new pilot cannot reset the first limit. Intents already measured in any arm are never proposed again. Every arm except the parent adds to the cumulative nominal level. All results on used dates stay EXPLORATORY_DEVELOPMENT_ONLY.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The planner reads only recorded evidence and returns one closed decision per mechanism: WAITING_FOR_VERIFIED_PILOT_EVIDENCE, DATA_OR_EVAL_REPAIR_FIRST, SCOPE_PAUSED, MEASURE_NEIGHBORHOOD, BUDGET_EXHAUSTED, NO_CHANGE or one CHALLENGER. A challenger changes one lever of its parent inside the finite legal domain and is frozen with parent, neighbors, reason, falsifier, comparators and allocation before any data is read. At most three challenger starts per mechanism on the unchanged cohort and six joint starts per pilot are allowed, counted from the ledger with failed and interrupted ones; restart, renaming or a new pilot cannot reset the first limit. Intents already measured in any arm are never proposed again. Every arm except the parent adds to the cumulative nominal level. All results on used dates stay EXPLORATORY_DEVELOPMENT_ONLY.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or recorded research outcome; never order, paper, qualification or execution admission.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r005",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Challenger, parent and NO_TRADE are compared on the common known points of one joint receipt, with coverage, denominators and unknown counts stated. The closed result is INSUFFICIENT_EVIDENCE, NO_IMPROVEMENT, FRAGILE or LEAD_FOR_FRESH_DATA. The seeded moving-block bootstrap draws the same consecutive hour blocks for both arms: six hours per block, at least 20 disjoint blocks of consecutive hours, 2000 draws, central 99 percent interval, exactly repeatable. With fewer blocks no interval is given. The current source has at most 48 hours, so it can never pass this rule; the result then names the missing data. Scenario fees never replace the unknown fee, spread already in executable prices is not charged again, and no result here qualifies or promotes anything.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Challenger, parent and NO_TRADE are compared on the common known points of one joint receipt, with coverage, denominators and unknown counts stated. The closed result is INSUFFICIENT_EVIDENCE, NO_IMPROVEMENT, FRAGILE or LEAD_FOR_FRESH_DATA. The seeded moving-block bootstrap draws the same consecutive hour blocks for both arms: six hours per block, at least 20 disjoint blocks of consecutive hours, 2000 draws, central 99 percent interval, exactly repeatable. With fewer blocks no interval is given. The current source has at most 48 hours, so it can never pass this rule; the result then names the missing data. Scenario fees never replace the unknown fee, spread already in executable prices is not charged again, and no result here qualifies or promotes anything.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or recorded research outcome; never order, paper, qualification or execution admission.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r006",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Real cycle ticks with real study processes on fixture data, across a restart, show evidence, diagnosis, a new mechanism or challenger, its joint study under the frozen plan, and a changed next choice or a reasoned NO_CHANGE. Each START names its rule set; records and projections written before this package verify with their exact bytes under their own rules, including an old promising handoff, and one state root continues from old to new rules. The routing record keeps the unchanged baseline choice and the reason for the new one. An interrupted study is counted once and never repeated. Negative results, blocked hypotheses, reasons, counts and the exact rollback identity stay visible in memory, queue, improvement lineage and owner review. The incumbent stays NO_TRADE, approved stays false, and the forecast rule A8 is unchanged.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Real cycle ticks with real study processes on fixture data, across a restart, show evidence, diagnosis, a new mechanism or challenger, its joint study under the frozen plan, and a changed next choice or a reasoned NO_CHANGE. Each START names its rule set; records and projections written before this package verify with their exact bytes under their own rules, including an old promising handoff, and one state root continues from old to new rules. The routing record keeps the unchanged baseline choice and the reason for the new one. An interrupted study is counted once and never repeated. Negative results, blocked hypotheses, reasons, counts and the exact rollback identity stay visible in memory, queue, improvement lineage and owner review. The incumbent stays NO_TRADE, approved stays false, and the forecast rule A8 is unchanged.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or recorded research outcome; never order, paper, qualification or execution admission.",
+        "derivation_rule_id": null
+      }
+    ]
+  },
+  "identity_derivations": {
+    "applicable": false,
+    "reason": "No spec-level identity: trial, card and intent ids use the unchanged native SHA-256 over canonical JSON.",
+    "items": []
+  },
+  "state_transitions": {
+    "applicable": true,
+    "reason": "Protected native certification precedes product edits; real operation separately authorized.",
+    "items": [
+      {
+        "from_state": "LOCAL_DRAFT",
+        "to_state": "DRAFTABILITY_PASS",
+        "condition": "Merged predecessor, refreshed facts, exact frozen pair and independent certificate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "DRAFTABILITY_PASS",
+        "to_state": "AUTHORIZED",
+        "condition": "Karl's bundled brief of 2026-12-23 and the independent certificate; no host effect from this software.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "AUTHORIZED",
+        "to_state": "IMPLEMENTED_LOCAL",
+        "condition": "All six requirements and final validation on the exact candidate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      }
+    ]
+  },
+  "failure_precedence": {
+    "applicable": true,
+    "reason": "Unchanged native spec guard diagnostic order.",
+    "items": [
+      {
+        "condition_id": "file_unreadable",
+        "category": "FILE_READ_ERROR",
+        "priority": 10
+      },
+      {
+        "condition_id": "json_invalid",
+        "category": "JSON_PARSE_INVALID",
+        "priority": 20
+      },
+      {
+        "condition_id": "schema_unsupported",
+        "category": "SCHEMA_UNSUPPORTED",
+        "priority": 30
+      },
+      {
+        "condition_id": "unknown_field",
+        "category": "UNKNOWN_FIELD",
+        "priority": 40
+      },
+      {
+        "condition_id": "field_missing",
+        "category": "FIELD_MISSING",
+        "priority": 50
+      },
+      {
+        "condition_id": "field_type_invalid",
+        "category": "FIELD_TYPE_INVALID",
+        "priority": 60
+      },
+      {
+        "condition_id": "field_value_invalid",
+        "category": "FIELD_VALUE_INVALID",
+        "priority": 70
+      },
+      {
+        "condition_id": "certificate_hash_mismatch",
+        "category": "CERTIFICATE_HASH_MISMATCH",
+        "priority": 80
+      },
+      {
+        "condition_id": "draftability_incomplete",
+        "category": "DRAFTABILITY_INCOMPLETE",
+        "priority": 90
+      },
+      {
+        "condition_id": "scope_policy_invalid",
+        "category": "SCOPE_POLICY_INVALID",
+        "priority": 100
+      },
+      {
+        "condition_id": "authority_contradiction",
+        "category": "AUTHORITY_CONTRADICTION",
+        "priority": 110
+      },
+      {
+        "condition_id": "semantic_contradiction",
+        "category": "SEMANTIC_CONTRADICTION",
+        "priority": 120
+      },
+      {
+        "condition_id": "identity_derivation_invalid",
+        "category": "IDENTITY_DERIVATION_INVALID",
+        "priority": 130
+      },
+      {
+        "condition_id": "failure_precedence_invalid",
+        "category": "FAILURE_PRECEDENCE_INVALID",
+        "priority": 140
+      },
+      {
+        "condition_id": "example_truth_invalid",
+        "category": "EXAMPLE_TRUTH_INVALID",
+        "priority": 150
+      }
+    ]
+  },
+  "examples": {
+    "applicable": false,
+    "reason": "Native positive and adversarial executable tests rather than illustrative receipts.",
+    "items": []
+  },
+  "evidence_plan": {
+    "applicable": true,
+    "reason": "Named positive/negative nodes plus full native governance validation.",
+    "items": [
+      {
+        "requirement_id": "R001",
+        "source": "pytest",
+        "test": "test_matched_evidence_qualification",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_matched_evidence_qualification",
+        "expected_result": "An ordinary version 3 trial is PROMISING_RESEARCH_ONLY only if the native signal verdict supports it, the second receipt passes the native matched-evidence check, and the unrounded lower bound of the paired gross at the study's own adjusted level is strictly above 0.01 USDC per share. An otherwise promising result is else INCONCLUSIVE: MATCHED_EVIDENCE_REQUIRED plus the exact economic code without valid evidence, GROSS_LOWER_BOUND_NOT_ABOVE_HURDLE with it. Rejected and not testable results keep their outcome; exploratory trials are never promising. Only a promising result writes a pending version 2 handoff, approved false. Trials of versions 1 and 2 keep mapping and bytes; an old promising handoff without this proof is reported as not eligible, never rewritten. A second receipt lost before recording gives one final inconclusive outcome; lost or changed afterwards it is an integrity fault. Version 3 verification also compares reasons and digests."
+      },
+      {
+        "requirement_id": "R002",
+        "source": "pytest",
+        "test": "test_mechanism_discovery_and_critique",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/data_layer/analytical_research/test_research_optimization.py::test_mechanism_discovery_and_critique",
+        "expected_result": "A closed code-owned table turns verified outcomes and adopted findings into at most three new hypothesis cards per verified study outcome, blocked ones included. Each card carries the full hypothesis contract and one status: TESTABLE, BLOCKED_PREREQUISITE, DUPLICATE_ECONOMIC_INTENT, REJECTED_EXACT_SCOPE or WATCH_FOR_MATERIAL_CHANGE. A blocked card names the missing input, the cheapest next step and its reopen trigger, uses no study start, and stays blocked until both the input and a native evaluator exist. Identity is economic intent, not text: a renamed proposal, or one equal to an open or tried card, is a duplicate. Verified specialist proposals enter only through closed typed fields; without them they stay blocked with the missing fields named. No text is executed and no confidence score counts as evidence. One losing point never closes a mechanism."
+      },
+      {
+        "requirement_id": "R003",
+        "source": "pytest",
+        "test": "test_joint_arm_study",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hf_l2_research.py::test_joint_arm_study",
+        "expected_result": "Study protocol version 3 evaluates two to four arms, all fixed before the run, in one pass over the same scheduled market instants of both development dates. The new mechanism is persistent displayed-book imbalance, with the plain signal as parent and the not persistent signal as control. Later information cannot change an earlier decision. The joint receipt is bound to the report digest and puts every scheduled point of every arm in exactly one state: excluded, feature missing, abstained, filtered, censored, unpriced entry, unpriced exit or priced. Only abstained and filtered count as zero; an unknown state never does. Pairs of arms are compared by hourly USDC sums over their common known points, with all state counts, so different populations are never subtracted. Stress results stay separate. Versions 1 and 2 keep their bytes. Any unlisted date or value, wrong arm count, duplicate arm or the rejected plain point refuses before data is read."
+      },
+      {
+        "requirement_id": "R004",
+        "source": "pytest",
+        "test": "test_bounded_parameter_rehabilitation",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/data_layer/analytical_research/test_research_optimization.py::test_bounded_parameter_rehabilitation",
+        "expected_result": "The planner reads only recorded evidence and returns one closed decision per mechanism: WAITING_FOR_VERIFIED_PILOT_EVIDENCE, DATA_OR_EVAL_REPAIR_FIRST, SCOPE_PAUSED, MEASURE_NEIGHBORHOOD, BUDGET_EXHAUSTED, NO_CHANGE or one CHALLENGER. A challenger changes one lever of its parent inside the finite legal domain and is frozen with parent, neighbors, reason, falsifier, comparators and allocation before any data is read. At most three challenger starts per mechanism on the unchanged cohort and six joint starts per pilot are allowed, counted from the ledger with failed and interrupted ones; restart, renaming or a new pilot cannot reset the first limit. Intents already measured in any arm are never proposed again. Every arm except the parent adds to the cumulative nominal level. All results on used dates stay EXPLORATORY_DEVELOPMENT_ONLY."
+      },
+      {
+        "requirement_id": "R005",
+        "source": "pytest",
+        "test": "test_robust_matched_comparison",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/data_layer/analytical_research/test_research_optimization.py::test_robust_matched_comparison",
+        "expected_result": "Challenger, parent and NO_TRADE are compared on the common known points of one joint receipt, with coverage, denominators and unknown counts stated. The closed result is INSUFFICIENT_EVIDENCE, NO_IMPROVEMENT, FRAGILE or LEAD_FOR_FRESH_DATA. The seeded moving-block bootstrap draws the same consecutive hour blocks for both arms: six hours per block, at least 20 disjoint blocks of consecutive hours, 2000 draws, central 99 percent interval, exactly repeatable. With fewer blocks no interval is given. The current source has at most 48 hours, so it can never pass this rule; the result then names the missing data. Scenario fees never replace the unknown fee, spread already in executable prices is not charged again, and no result here qualifies or promotes anything."
+      },
+      {
+        "requirement_id": "R006",
+        "source": "pytest",
+        "test": "test_closed_learning_loop",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_closed_learning_loop",
+        "expected_result": "Real cycle ticks with real study processes on fixture data, across a restart, show evidence, diagnosis, a new mechanism or challenger, its joint study under the frozen plan, and a changed next choice or a reasoned NO_CHANGE. Each START names its rule set; records and projections written before this package verify with their exact bytes under their own rules, including an old promising handoff, and one state root continues from old to new rules. The routing record keeps the unchanged baseline choice and the reason for the new one. An interrupted study is counted once and never repeated. Negative results, blocked hypotheses, reasons, counts and the exact rollback identity stay visible in memory, queue, improvement lineage and owner review. The incumbent stays NO_TRADE, approved stays false, and the forecast rule A8 is unchanged."
+      }
+    ]
+  },
+  "successor_boundary": {
+    "next_wp": "S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02-HOST",
+    "next_title": "After merge: owner deployment, new pilot record and first real cycles under the new rules",
+    "separately_gated": true,
+    "feature_validator_moved_to": "S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02",
+    "forbidden_in_this_wp": [
+      "No provider call, deployment, unit change, data collection, order, paper session or capital action.",
+      "No read of challenge, DATA-03 or other unlisted dates, and no cycle write access to mission, policy, evaluator, limits or grants."
+    ]
+  }
+}

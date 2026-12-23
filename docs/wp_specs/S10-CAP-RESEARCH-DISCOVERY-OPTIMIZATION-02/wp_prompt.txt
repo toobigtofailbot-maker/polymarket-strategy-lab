@@ -1,0 +1,159 @@
+Package Identity:
+  WP ID: S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02
+  Title: Mechanism discovery, matched-evidence qualification and bounded parameter optimization in the native cycle
+  Repository: toobigtofailbot-maker/polymarket-strategy-lab
+  Base branch: main
+  Suggested branch: claude/s10-cap-research-discovery-optimization-02
+  Package class: OPERATIONAL_RESEARCH_SCHEDULER
+  Package size class: L (17 exact paths)
+  Evidence mode expected: PUBLIC_VERIFIER_PASS
+  Runtime impact: the existing cycle gains new study choices and one joint study protocol; no new service, timer or resource limit
+  Product impact: qualification integrity, hypothesis discovery, bounded optimization, owner-visible reasons
+  Network impact: none
+  Credential impact: none
+  Dependency impact: NONE
+  Trading impact: zero; no order, paper session, risk or execution change
+  Governance track expected: PROTECTED
+Recommended Claude/Codex Mode:
+  Model/reasoning: Claude Opus 5.6 medium; Ponytail LITE first
+  Escalate to higher reasoning or STOP if: protected boundary, holdout read, changed old bytes or scope conflict.
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 4
+workflow_governance: false
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: true
+workflow_files: false
+dependencies: false
+network: false
+credentials: false
+scheduler: true
+hermes_runtime: false
+strategy: false
+paper: false
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+## Objective and ADOPT LOOP
+Turn the native cycle into a loop that proposes distinct falsifiable mechanisms, repairs parameters only where evidence allows it, compares alternatives on the same opportunities and learns from failure. No edge is assumed. Predecessor: PR 309, S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01, head c6f23a589a0f56f04697e9a2b016811cc228b0db, merged as main bb025244573bf73e762fc426d3c697072ea5cfa5.
+KEEP the cycle, ledger, pilot record, Alpha Factory memory, WP170 bindings, matched receipt, A8 and A9, the fixed grid as benchmark and NO_TRADE as incumbent. ADOPT mechanism and falsifier driven discovery, intent-level dedupe, conditional local search and paired comparison. ADAPT the bounded evaluator to several preregistered arms per pass and a moving-block bootstrap (Politis and Romano 1994) on compact hourly rows. DEFER Bayesian or random search (the legal domain has 288 points and at most six joint starts), PBO, DSR and SPA until aligned histories exist, fresh confirmation and calibrated simulation. REJECT random row shuffling, independent-hour claims, simulated price paths, passive fills, model-ranked results and self-modifying code. No external code or dependency.
+
+Facts this package respects. The recorded result on real data, 0.5 at 30 s: gross markout +0.98 cents, taker gross -2.08 cents before fees; passive variant closed. The development source holds 48 hours. Measured bounded study on it: 31 minutes, 1.76 GiB peak with 3 workers, limits 90 minutes and 4 GiB. No verified pilot cycle and no real profit exist.
+
+## Authority / Non-Authority Posture
+Karl's brief of 2026-12-23 authorizes this bundled scope, directly related defect repair and PR publication. It grants no provider call, credential, unit change, deployment, purchase, data collection, order, capital or merge. An independent certificate over the exact frozen bytes precedes every product edit. Boundary groups of docs/ai/codex/PROTECTED_PATHS.md: only the existing scheduler/bot loop surface is extended by software; none of the others is crossed.
+Implementation authority: the exact paths below, after the certificate. Report/export authority: research records and the owner review. Runtime/scheduler authority: choices inside the existing tick only; no loop, timer, unit or limit. Canonical evidence authority: development evidence and frozen WP records only. Paper, execution, live, credential, network and dependency-change authority: NONE. Not authorized: src/execution_gateway, src/risk_engine, src/paper_trading, src/live_pilot, src/strategy_lifecycle, tools/hermes, tools/deployment/systemd, .github and the cockpit.
+
+## Hard stops and native preflight
+STOP if a path outside the exact list is needed, because certification covers only that list.
+STOP if an old receipt, trial, projection or protocol would change bytes, because recorded evidence would no longer verify.
+STOP if a challenge, DATA-03 or other unlisted date would be read, because untouched data cannot be made untouched again.
+STOP if a cycle could write mission, policy, evaluator, limits or grants, because it could then approve itself.
+STOP if a resource limit or a dependency file would have to change, because both need their own authority.
+STOP if final validation cannot be repeated after the last source change, because older results prove nothing about it.
+Require IMPLEMENTATION_READY from tools/wp/wp_readiness_gate.py with the certificate and the exact native diff guard. No self-certification.
+
+## Exact scope and design
+17 exact required paths:
+- docs/deferred_items_log.md
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/research_platform_runtime_baseline_contract.md
+- docs/status_entries/S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02.md
+- docs/wp_specs/S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02/draftability_certificate.json
+- docs/wp_specs/S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02/wp_prompt.txt
+- docs/wp_specs/S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02/wp_spec.json
+- src/data_layer/analytical_research/economic_review.py
+- src/data_layer/analytical_research/research_cycle.py
+- src/data_layer/analytical_research/research_optimization.py
+- tests/data_layer/analytical_research/test_economic_review.py
+- tests/data_layer/analytical_research/test_research_optimization.py
+- tests/deployment/test_research_cycle.py
+- tests/tools/alpha/test_hf_l2_research.py
+- tools/alpha/run_hf_l2_research.py
+- tools/deployment/run_research_cycle.py
+
+Context budget. Read first: AGENTS.md and the native start and state machine documents. Read for this WP: these paths and their direct imports. Read only if blocked: experiment_os.py, alpha_factory.py, the predecessor pair. Do not read or touch: credentials, sealed data, dependency files and the subsystems named above. Search terms: study_outcome, successor_cards, PAIRED_SCHEMA. research_optimization.py is pure: no file, clock, process or network access. It owns hypothesis table, intent identity, planner and comparison; research_cycle.py keeps records, fold and outcome mapping.
+
+Compatibility check. PASS with these version rules: outcome mapping follows the trial record version; queue and review follow the rule set named by the last START of the ledger prefix (none means the predecessor's rules); a study interrupted before this package reconciles under its own version. The predecessor code cannot read version 3 trials and refuses them, so going back needs the pre-deployment state backup.
+
+Files of one version 3 study, all write-once, the report last: out.json is the challenger arm's report in the existing form, out.paired.json its matched receipt, out.joint.json the arms, states, hourly pairs and stress sums. The ledger outcome keeps the compact facts and all digests; verify recomputes them, including the bootstrap. An ordinary point keeps protocol version 1 and its two files.
+
+Legal domain. threshold 0.3, 0.5, 0.7, 0.9; holding 10, 30, 60, 120 s; maximum quoted spread none, 0.01, 0.02; minimum displayed notional at the best entry price none, 100, 500 USDC; persistence any or same side. The not persistent value exists only for a control arm. The rejected plain point 0.5 at 30 s is refused in every arm. Entry and exit stay 100 USDC taker walks over displayed depth; a short side is a book markout, not proof of a tradable short.
+
+Handoff version 2 names both receipt digests, scored and priced signals, unpriced entries and exits, the paired gross interval in USDC per share, the hurdle, fees UNKNOWN and the pending status. An inconclusive result writes no handoff and no supportive episode.
+
+Hypothesis contract: mechanism, typed parameters, source and cohort, parent evidence, rationale, observable features, expected direction, assumptions, counter-evidence, falsifier, control, capacity limits. The intent identity covers mechanism, canonical parameters, source cohort and the cost, fill and feature assumptions; it excludes names, origin, agent, pilot, date subset and protocol version.
+
+Arms. Exactly one challenger and one parent, at most two neighbors or one control. Neighbors are one legal threshold step and one legal holding step from the challenger, upward first, else downward; an arm equal to another is dropped. Persistent means that the same side also held at the previous scheduled instant. Feature missing means that no fresh valid book exists at the previous scheduled instant 30 s earlier.
+
+Discovery table, in order. (1) Persistent imbalance, TESTABLE once an ordinary matched study shows a positive lower markout bound; run at the ordinary point with the greatest headroom. Rationale: a quote that stays one-sided reflects waiting demand, a single one may be noise. Falsifier: its mean markout is not above that of the not persistent control; undecided with code CONTROL_TOO_THIN when either arm has fewer than 100 priced signals. The two arms hold different opportunities, so this is a descriptive contrast, not a paired gain. (2) Linked complementary contracts, blocked: needs synchronized executable prices of all legs and verified fees; each study's count of complement points below one is recorded as an observation only. (3) Wallet flow as of public activity with decay, blocked: needs an as-of activity feed joined to executable prices. (4) Resolution rule or fundamental discrepancy in sports, blocked: needs join coverage and rule texts as of decision time. Cards 2 to 4 appear only while their adopted finding or observation exists.
+
+Headroom in cents per share = upper bound of the matched markout minus cost. Cost is the measured round trip; without a spread filter it is at most 1 cent, the modeled round trip at a one cent spread. This is a planning assumption, not a measured cost. A neighborhood is adequately measured with three matched studies over two thresholds and two holding times. For a mechanism without open ordinary points MEASURE_NEIGHBORHOOD becomes NO_CHANGE with code WATCH.
+
+Planner decisions, in this precedence. WAITING_FOR_VERIFIED_PILOT_EVIDENCE: fewer than two studies with receipts. DATA_OR_EVAL_REPAIR_FIRST: receipts exist but none has matched evidence. SCOPE_PAUSED: no study in an adequately measured neighborhood has headroom. MEASURE_NEIGHBORHOOD: none has headroom but the neighborhood is not yet adequate. BUDGET_EXHAUSTED: a limit is reached. NO_CHANGE: no new legal point, or a fragile parent. Else CHALLENGER. Only challenger arms and ordinary studies feed it; parent, neighbor and control arms count as measured intents but never become a parent. The parent is the matched study with the greatest headroom. The first legal, new lever wins: tighter spread (0.01, then 0.02) if the measured cost exceeds 1 cent; more displayed depth (100, then 500) if over 10 percent of scored signals are unpriced; next longer holding; next higher threshold. A mechanism whose falsifier fired gets no challenger. The first study of a new mechanism counts toward the six joint starts per pilot, not toward the three challengers. An untried one-cent successor of the predecessor stays listed as superseded; a tried one counts as the same intent.
+
+Exploratory accounting. Each arm except the parent adds nominal 0.05/15 to the cumulative sum that starts from the predecessor's 0.05. It is a disclosure, never a familywise claim. A confirmatory test needs a new family on untouched prospective data in its own package.
+
+Block rule evidence. A synthetic simulation (200 runs each, hourly dependence 0.5, no effect) gave a 95 percent interval above zero in 10 percent of cases at 48 hours and 6.5 percent at 120 hours, nominal 2.5. Hence at least 120 hours and the wider 99 percent interval; it stays approximate and never qualifies anything.
+
+Comparison order. A thin or minority-priced arm gives INSUFFICIENT_EVIDENCE. NO_IMPROVEMENT follows when the challenger does not beat both the parent and, after 1 cent adverse, NO_TRADE. FRAGILE follows when a preregistered neighbor does not agree or is unknown. Then INSUFFICIENT_EVIDENCE with a code when no neighbor was run (NO_NEIGHBOR, the case of a first mechanism study with its control), when the resampled evidence is inadequate or when its interval includes zero; else LEAD_FOR_FRESH_DATA. Only FRAGILE stops a mechanism from being a parent.
+
+Stress scenarios, fixed and labelled SCENARIO: half displayed depth; entry at the first later book event within five seconds, else unavailable; 1 and 3 cents adverse per share; round-trip fees of 0.25, 0.5 and 1 cent per share and the break-even fee. Each is compared on the points priced both ways, with the unavailable count.
+
+Routing order. Challenger with remaining headroom, untested new mechanism, open ordinary point; a paused scope is not run. After two consecutive studies of one mechanism another eligible one goes first. Ordinary points are taken in space-filling order: greatest grid distance from all measured points, ties by the preregistered order.
+
+Resources. One study per tick, three workers, unchanged limits. Point lists are kept once per holding time, not per arm. The fixture benchmark reports time and memory of one joint pass against separate passes with equal results; real host cost stays unmeasured until a pilot runs.
+
+## Requirements and negative test matrix
+Brief R1 is R001; R2 is R002 and R003; R3 is R003, R004 and R005; R4 is R006.
+
+R001 — matched_evidence_qualification: An ordinary version 3 trial is PROMISING_RESEARCH_ONLY only if the native signal verdict supports it, the second receipt passes the native matched-evidence check, and the unrounded lower bound of the paired gross at the study's own adjusted level is strictly above 0.01 USDC per share. An otherwise promising result is else INCONCLUSIVE: MATCHED_EVIDENCE_REQUIRED plus the exact economic code without valid evidence, GROSS_LOWER_BOUND_NOT_ABOVE_HURDLE with it. Rejected and not testable results keep their outcome; exploratory trials are never promising. Only a promising result writes a pending version 2 handoff, approved false. Trials of versions 1 and 2 keep mapping and bytes; an old promising handoff without this proof is reported as not eligible, never rewritten. A second receipt lost before recording gives one final inconclusive outcome; lost or changed afterwards it is an integrity fault. Version 3 verification also compares reasons and digests.
+
+R002 — mechanism_discovery_and_critique: A closed code-owned table turns verified outcomes and adopted findings into at most three new hypothesis cards per verified study outcome, blocked ones included. Each card carries the full hypothesis contract and one status: TESTABLE, BLOCKED_PREREQUISITE, DUPLICATE_ECONOMIC_INTENT, REJECTED_EXACT_SCOPE or WATCH_FOR_MATERIAL_CHANGE. A blocked card names the missing input, the cheapest next step and its reopen trigger, uses no study start, and stays blocked until both the input and a native evaluator exist. Identity is economic intent, not text: a renamed proposal, or one equal to an open or tried card, is a duplicate. Verified specialist proposals enter only through closed typed fields; without them they stay blocked with the missing fields named. No text is executed and no confidence score counts as evidence. One losing point never closes a mechanism.
+
+R003 — joint_causal_arm_study: Study protocol version 3 evaluates two to four arms, all fixed before the run, in one pass over the same scheduled market instants of both development dates. The new mechanism is persistent displayed-book imbalance, with the plain signal as parent and the not persistent signal as control. Later information cannot change an earlier decision. The joint receipt is bound to the report digest and puts every scheduled point of every arm in exactly one state: excluded, feature missing, abstained, filtered, censored, unpriced entry, unpriced exit or priced. Only abstained and filtered count as zero; an unknown state never does. Pairs of arms are compared by hourly USDC sums over their common known points, with all state counts, so different populations are never subtracted. Stress results stay separate. Versions 1 and 2 keep their bytes. Any unlisted date or value, wrong arm count, duplicate arm or the rejected plain point refuses before data is read.
+
+R004 — bounded_parameter_rehabilitation: The planner reads only recorded evidence and returns one closed decision per mechanism: WAITING_FOR_VERIFIED_PILOT_EVIDENCE, DATA_OR_EVAL_REPAIR_FIRST, SCOPE_PAUSED, MEASURE_NEIGHBORHOOD, BUDGET_EXHAUSTED, NO_CHANGE or one CHALLENGER. A challenger changes one lever of its parent inside the finite legal domain and is frozen with parent, neighbors, reason, falsifier, comparators and allocation before any data is read. At most three challenger starts per mechanism on the unchanged cohort and six joint starts per pilot are allowed, counted from the ledger with failed and interrupted ones; restart, renaming or a new pilot cannot reset the first limit. Intents already measured in any arm are never proposed again. Every arm except the parent adds to the cumulative nominal level. All results on used dates stay EXPLORATORY_DEVELOPMENT_ONLY.
+
+R005 — robust_matched_comparison: Challenger, parent and NO_TRADE are compared on the common known points of one joint receipt, with coverage, denominators and unknown counts stated. The closed result is INSUFFICIENT_EVIDENCE, NO_IMPROVEMENT, FRAGILE or LEAD_FOR_FRESH_DATA. The seeded moving-block bootstrap draws the same consecutive hour blocks for both arms: six hours per block, at least 20 disjoint blocks of consecutive hours, 2000 draws, central 99 percent interval, exactly repeatable. With fewer blocks no interval is given. The current source has at most 48 hours, so it can never pass this rule; the result then names the missing data. Scenario fees never replace the unknown fee, spread already in executable prices is not charged again, and no result here qualifies or promotes anything.
+
+R006 — closed_learning_loop: Real cycle ticks with real study processes on fixture data, across a restart, show evidence, diagnosis, a new mechanism or challenger, its joint study under the frozen plan, and a changed next choice or a reasoned NO_CHANGE. Each START names its rule set; records and projections written before this package verify with their exact bytes under their own rules, including an old promising handoff, and one state root continues from old to new rules. The routing record keeps the unchanged baseline choice and the reason for the new one. An interrupted study is counted once and never repeated. Negative results, blocked hypotheses, reasons, counts and the exact rollback identity stay visible in memory, queue, improvement lineage and owner review. The incumbent stays NO_TRADE, approved stays false, and the forecast rule A8 is unchanged.
+
+Negative matrix: qualification (receipt missing, foreign, tampered, thin, minority priced; bound just below, equal, just above; reason or digest changed; lost before and after recording; legacy promising); discovery (missing or extra field, wrong type, executable or unknown value, renamed duplicate, exact rejected point, fourth card, blocked card routed, input present without evaluator); arms (future row changed, stale or missing prior instant, duplicate arm, five arms, unlisted date or value, later event outside the window, unpriced exit, invalid or extra key, altered or foreign joint receipt); planner (every decision branch, one receipt only, isolated peak, repeated intent through card, origin, date subset or pilot, budget after failure and restart, forged allocation); comparison (unknown counted as zero, unequal coverage, hour gap, 19 blocks, repeated seed, neighbor disagreement, no neighbor, scenario fee as real fee, double spread); loop (old state bytes, mixed rules, altered queue or review, interruption, promotion or approval, A8 change).
+
+## Evidence plan
+R001: python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_matched_evidence_qualification
+R002: python -B -m pytest -q -p no:cacheprovider tests/data_layer/analytical_research/test_research_optimization.py::test_mechanism_discovery_and_critique
+R003: python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hf_l2_research.py::test_joint_arm_study
+R004: python -B -m pytest -q -p no:cacheprovider tests/data_layer/analytical_research/test_research_optimization.py::test_bounded_parameter_rehabilitation
+R005: python -B -m pytest -q -p no:cacheprovider tests/data_layer/analytical_research/test_research_optimization.py::test_robust_matched_comparison
+R006: python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_closed_learning_loop
+
+Each node holds positive and negative cases; every new guard is removed once and must fail its test on a passing baseline. One paired cost and coverage example is computed by hand, independent of the code. Run the predecessor nodes, the A8, A9 and cockpit suites, the full suite, ruff, Semgrep, whitespace and generated artifact checks, exact scope guard, hosted CI and the posted verifier on one head. Hosted CI is one final exact-head run, not the test loop: focused checks locally while editing, one full local suite on the stable candidate, draft until then; any later source change needs a fresh run. The PR body carries the requirement-to-evidence table. All demonstrations are CONTROLLED_FIXTURE and prove the mechanism, not a profit.
+
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|economic_research|matched_evidence_qualification|bounded_research_cycle|REQUIRE|verified_or_refused|requirements.r001|R001
+NR002|economic_research|mechanism_discovery_and_critique|bounded_research_cycle|REQUIRE|verified_or_refused|requirements.r002|R002
+NR003|economic_research|joint_causal_arm_study|bounded_research_cycle|REQUIRE|verified_or_refused|requirements.r003|R003
+NR004|economic_research|bounded_parameter_rehabilitation|bounded_research_cycle|REQUIRE|verified_or_refused|requirements.r004|R004
+NR005|economic_research|robust_matched_comparison|bounded_research_cycle|REQUIRE|verified_or_refused|requirements.r005|R005
+NR006|economic_research|closed_learning_loop|bounded_research_cycle|REQUIRE|verified_or_refused|requirements.r006|R006
+END_NORMATIVE_RULE_MATRIX_V1
+
+## Hard merge gate
+Before the branch, and again before the first product edit:
+git fetch origin --prune; git rev-parse main origin/main; git log -1 --oneline; git status --short --branch
+Main must hold the predecessor merge named above, the tree must be clean, and no other branch or PR of this WP may exist.
+Before merge: certificate-bound readiness, exact scope, all six nodes, full suite, required checks, hosted CI on the exact head, guard and posted verifier pass, and Side27 has reviewed that head. Karl alone merges.
+
+## Successor boundary
+Deployment of the merged sha, a new pilot record and the first real cycles are owner steps under the existing plan; the staged predecessor kit is not touched. Prospective data collection, confirmatory tests, evaluators for the blocked hypotheses, qualification, paper, live use and capital are separately gated.
+
+## Report-back
+Return one compact ZIP: 00_REPORT_BACK.md, frozen pair, evidence, MANIFEST.sha256. No raw data, secrets or logs. One PR.
