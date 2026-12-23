@@ -1,0 +1,455 @@
+{
+  "schema_id": "polymarket-work-package-spec",
+  "schema_version": "1.0.0",
+  "identity": {
+    "wp_id": "S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01",
+    "title": "Profit-first economic review and recursive research loop over the native cycle",
+    "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
+    "package_class": "OPERATIONAL_RESEARCH_SCHEDULER",
+    "package_size_class": "XL",
+    "risk_level": 4,
+    "base_branch": "main",
+    "suggested_branch": "claude/s10-cap-profit-aligned-recursive-research-01",
+    "required_predecessor": {
+      "pr_number": 308,
+      "head_sha": "47db04b0bf16cd72c9f4494384afe4344b5b5d0b",
+      "merge_sha": "7518bb0926056c17dad967d745c75e4effdb8de4"
+    },
+    "objective": "Measure the research system by independently verified net economics: one accounting statement, one owner review, evidence-driven task selection with full trial accounting, pending improvement records and visible status, inside the existing native cycle and without new authority.",
+    "capital_at_risk_usd": 0,
+    "xl_explicit_authorization": true,
+    "xl_authorization_basis": "Karl, repository owner, 2026-12-22, in this session after the refreshed freeze candidate was returned: \"I explicitly authorize the 23-path XL scope of S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01.\" The basis covers exactly the 23 required paths of this spec; it is not a certificate and grants no merge, deployment, provider call, order or capital authority."
+  },
+  "scope": {
+    "required_changed_files": [
+      "docs/deferred_items_log.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/research_platform_runtime_baseline_contract.md",
+      "docs/status_entries/S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01.md",
+      "docs/wp_specs/S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01/draftability_certificate.json",
+      "docs/wp_specs/S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01/wp_spec.json",
+      "src/data_layer/analytical_research/bot_improvement.py",
+      "src/data_layer/analytical_research/economic_review.py",
+      "src/data_layer/analytical_research/research_cycle.py",
+      "src/operator_cockpit_agent_ops.py",
+      "src/operator_cockpit_frontend/src/api.ts",
+      "src/operator_cockpit_frontend/src/app.tsx",
+      "tests/data_layer/analytical_research/test_economic_review.py",
+      "tests/deployment/test_research_cycle.py",
+      "tests/test_operator_cockpit_ops.py",
+      "tests/tools/alpha/test_hermes_provider_specialists.py",
+      "tests/tools/alpha/test_hf_l2_research.py",
+      "tools/alpha/run_bot_improvement.py",
+      "tools/alpha/run_hermes_provider_specialists.py",
+      "tools/alpha/run_hf_l2_research.py",
+      "tools/deployment/run_research_cycle.py"
+    ],
+    "allowed_changed_files": [
+      "docs/deferred_items_log.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/research_platform_runtime_baseline_contract.md",
+      "docs/status_entries/S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01.md",
+      "docs/wp_specs/S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01/draftability_certificate.json",
+      "docs/wp_specs/S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01/wp_spec.json",
+      "src/data_layer/analytical_research/bot_improvement.py",
+      "src/data_layer/analytical_research/economic_review.py",
+      "src/data_layer/analytical_research/research_cycle.py",
+      "src/operator_cockpit_agent_ops.py",
+      "src/operator_cockpit_frontend/src/api.ts",
+      "src/operator_cockpit_frontend/src/app.tsx",
+      "tests/data_layer/analytical_research/test_economic_review.py",
+      "tests/deployment/test_research_cycle.py",
+      "tests/test_operator_cockpit_ops.py",
+      "tests/tools/alpha/test_hermes_provider_specialists.py",
+      "tests/tools/alpha/test_hf_l2_research.py",
+      "tools/alpha/run_bot_improvement.py",
+      "tools/alpha/run_hermes_provider_specialists.py",
+      "tools/alpha/run_hf_l2_research.py",
+      "tools/deployment/run_research_cycle.py"
+    ],
+    "forbidden_prefixes": [
+      ".github/",
+      "agent_memory/",
+      "agent_runtime/",
+      "config/",
+      "credentials/",
+      "docs/roadmaps/",
+      "local_data/",
+      "secrets/",
+      "src/execution_gateway/",
+      "src/live_pilot/",
+      "src/paper_trading/",
+      "src/risk_engine/",
+      "src/strategy_lifecycle/",
+      "tools/deployment/systemd/",
+      "tools/hermes/"
+    ],
+    "max_changed_files": 23,
+    "exact_scope_required": true,
+    "historical_compatibility_edits": [],
+    "rollback_surface": "Revert the exact 23 paths; the cycle returns to its preregistered order; earlier records and receipts are unchanged.",
+    "mode_boundaries": [
+      {
+        "boundary": "workflow_governance",
+        "crossed": false
+      },
+      {
+        "boundary": "local_offline_tooling",
+        "crossed": true
+      },
+      {
+        "boundary": "canonical_evidence_policy",
+        "crossed": true
+      },
+      {
+        "boundary": "docs",
+        "crossed": true
+      },
+      {
+        "boundary": "tests",
+        "crossed": true
+      },
+      {
+        "boundary": "source_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "workflow_files",
+        "crossed": false
+      },
+      {
+        "boundary": "dependencies",
+        "crossed": false
+      },
+      {
+        "boundary": "network",
+        "crossed": false
+      },
+      {
+        "boundary": "credentials",
+        "crossed": false
+      },
+      {
+        "boundary": "scheduler",
+        "crossed": true
+      },
+      {
+        "boundary": "hermes_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "strategy",
+        "crossed": false
+      },
+      {
+        "boundary": "paper",
+        "crossed": false
+      },
+      {
+        "boundary": "execution",
+        "crossed": false
+      },
+      {
+        "boundary": "live",
+        "crossed": false
+      }
+    ]
+  },
+  "authority": {
+    "workflow_governance": false,
+    "local_offline_tooling": true,
+    "canonical_evidence_policy": true,
+    "docs": true,
+    "tests": true,
+    "source_runtime": true,
+    "workflow_files": false,
+    "dependencies": false,
+    "network": false,
+    "credentials": false,
+    "scheduler": true,
+    "hermes_runtime": true,
+    "strategy": false,
+    "paper": false,
+    "execution": false,
+    "live": false
+  },
+  "api_matrix": {
+    "applicable": true,
+    "reason": "One pure module and additive extensions of four existing surfaces.",
+    "items": [
+      {
+        "surface": "economic_review.py",
+        "before": "No independent statement joins real, marked, estimated and operating figures.",
+        "after": "Pure statement, policy review and mission identity.",
+        "change_authorized": true,
+        "compatibility_requirement": "No writer, clock, network or model input.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "run_research_cycle.py report; research_cycle ranking and lineage",
+        "before": "Fixed grid order.",
+        "after": "Evidence-based order, successor hypothesis, improvement record, owner report and economics records in authorize.",
+        "change_authorized": true,
+        "compatibility_requirement": "Ledger, trial and pilot schemas stay readable; old state roots verify.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "run_hf_l2_research.py study protocol v2",
+        "before": "Threshold and horizon only.",
+        "after": "Closed spread condition and internal forward split, labelled exploratory.",
+        "change_authorized": true,
+        "compatibility_requirement": "Version 1 and run outputs byte-identical.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "specialist context, A9 projection and cockpit section",
+        "before": "No mission or economics.",
+        "after": "Mission digest and optional economic_review section.",
+        "change_authorized": true,
+        "compatibility_requirement": "Existing plans, receipts and projections byte-identical.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      }
+    ]
+  },
+  "semantic_fields": {
+    "applicable": true,
+    "reason": "One semantic rule per required evidence node.",
+    "items": [
+      {
+        "path": "requirements.r001",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "One pure statement builder keeps four separate sections (verified realized, marked open, research estimates, operating expenditure) plus gross, costs, net and coverage for one currency and window. The scheduler has no authorized path to live accounting (execution_host and custody stay inaccessible), so its real sections are NOT_YET_MEASURABLE with code LIVE_ACCOUNTING_INGRESS_ABSENT; no other input can fill them. An unknown price, fee, settlement or cost stays UNKNOWN with a code, never zero, and makes the net UNKNOWN. Deposits and transfers are not results. For each family the estimate section states the economic gap in cents per share: measured round-trip cost minus gross markout with its interval, so progress towards a positive net is measurable before any real order; it is not a profit figure. Paper, replay, study and fixture evidence fills only the estimate section. A model claim of profit is never an input.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "One pure statement builder keeps four separate sections (verified realized, marked open, research estimates, operating expenditure) plus gross, costs, net and coverage for one currency and window. The scheduler has no authorized path to live accounting (execution_host and custody stay inaccessible), so its real sections are NOT_YET_MEASURABLE with code LIVE_ACCOUNTING_INGRESS_ABSENT; no other input can fill them. An unknown price, fee, settlement or cost stays UNKNOWN with a code, never zero, and makes the net UNKNOWN. Deposits and transfers are not results. For each family the estimate section states the economic gap in cents per share: measured round-trip cost minus gross markout with its interval, so progress towards a positive net is measurable before any real order; it is not a profit figure. Paper, replay, study and fixture evidence fills only the estimate section. A model claim of profit is never an input.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or recorded research outcome; never order, paper, qualification or execution admission.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r002",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The owner policy and cost records (s10-economic-policy-v1, s10-operating-cost-v1, closed keys) live beside the pilot record in /etc/polymarket/research-pilot, installed only by the existing uid-0, terminal and typed-digest authorize path and trusted only under its rule (uid-0 regular file and directory, not group or world writable, no symlink); the service reads them read-only and never writes them. Each review binds both digests. A missing record or limit gives OWNER_DECISION_REQUIRED or UNKNOWN cost; an untrusted, corrupt or changed one gives a closed code; research continues in every case. The deterministic review over 30, 90 and 180 days returns CONTINUE_RESEARCH, INSUFFICIENT_COVERAGE, NOT_YET_MEASURABLE, REVIEW_CANDIDATE, or recommends PAUSE, REVIEW or STOP. It is advice: it changes no timer, stop file, limit, capital or grant.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The owner policy and cost records (s10-economic-policy-v1, s10-operating-cost-v1, closed keys) live beside the pilot record in /etc/polymarket/research-pilot, installed only by the existing uid-0, terminal and typed-digest authorize path and trusted only under its rule (uid-0 regular file and directory, not group or world writable, no symlink); the service reads them read-only and never writes them. Each review binds both digests. A missing record or limit gives OWNER_DECISION_REQUIRED or UNKNOWN cost; an untrusted, corrupt or changed one gives a closed code; research continues in every case. The deterministic review over 30, 90 and 180 days returns CONTINUE_RESEARCH, INSUFFICIENT_COVERAGE, NOT_YET_MEASURABLE, REVIEW_CANDIDATE, or recommends PAUSE, REVIEW or STOP. It is advice: it changes no timer, stop file, limit, capital or grant.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or recorded research outcome; never order, paper, qualification or execution admission.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r003",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Verified outcomes of earlier trials change later routing: ranking uses the preregistered decision value; a family whose upper bound cannot cover the measured round-trip cost is deprioritized with its reason, not deleted; a failed result may open only the listed successor hypothesis with its new mechanism and falsifier. Every successor trial on the used HF-L2 dates is EXPLORATORY_DEVELOPMENT_ONLY: 2026-11-19 is an internal forward split of used data, not independent validation; no trial there may claim familywise control, an independent net edge or a promotion. Reports state all prior attempts and the cumulative nominal allocation, starting from the predecessor's 0.05; predecessor receipts stay unchanged. Two consecutive verified cycles, one failed on purpose, prove a changed choice against the unchanged baseline order, with unique lineage across a restart. Challenge dates and DATA-03 stay unread; a hard-linked source file is refused from metadata before any content is opened.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Verified outcomes of earlier trials change later routing: ranking uses the preregistered decision value; a family whose upper bound cannot cover the measured round-trip cost is deprioritized with its reason, not deleted; a failed result may open only the listed successor hypothesis with its new mechanism and falsifier. Every successor trial on the used HF-L2 dates is EXPLORATORY_DEVELOPMENT_ONLY: 2026-11-19 is an internal forward split of used data, not independent validation; no trial there may claim familywise control, an independent net edge or a promotion. Reports state all prior attempts and the cumulative nominal allocation, starting from the predecessor's 0.05; predecessor receipts stay unchanged. Two consecutive verified cycles, one failed on purpose, prove a changed choice against the unchanged baseline order, with unique lineage across a restart. Challenge dates and DATA-03 stay unread; a hard-linked source file is refused from metadata before any content is opened.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or recorded research outcome; never order, paper, qualification or execution admission.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r004",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "A cycle may append one versioned improvement record: baseline and candidate digests, evidence class, measured delta, regression tests, rollback identity, status PENDING_INDEPENDENT_REVIEW, or one reasoned NO_CHANGE. It uses the native A8 rule unchanged for forecasts and states NOT_APPLICABLE for markout studies. Evidence from already used development dates can never replace the incumbent; the incumbent also stays on a loss, tie, small sample or unknown cost. Records cannot edit code, policy, mission, evaluator, limits or grants; stale, forged or self-approving records are refused and the previous identity is restored exactly.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "A cycle may append one versioned improvement record: baseline and candidate digests, evidence class, measured delta, regression tests, rollback identity, status PENDING_INDEPENDENT_REVIEW, or one reasoned NO_CHANGE. It uses the native A8 rule unchanged for forecasts and states NOT_APPLICABLE for markout studies. Evidence from already used development dates can never replace the incumbent; the incumbent also stays on a loss, tie, small sample or unknown cost. Records cannot edit code, policy, mission, evaluator, limits or grants; stale, forged or self-approving records are refused and the previous identity is restored exactly.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or recorded research outcome; never order, paper, qualification or execution admission.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r005",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The mission text has one owner in economic_review.py with version and sha256; trial records, episodes and new role-contract cases bind that digest and the real context builder places the exact text once in the model-visible context, while existing cases, plans and receipts keep their bytes. The native projection gains one optional closed economic_review section (mission, stage, net or NOT_YET_MEASURABLE, costs, coverage, incumbent and challenger, rejections, recommendation, source times, evidence class), absent for old projections; the existing cockpit page shows it. Fixture evidence is labelled and can never show a real grade.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The mission text has one owner in economic_review.py with version and sha256; trial records, episodes and new role-contract cases bind that digest and the real context builder places the exact text once in the model-visible context, while existing cases, plans and receipts keep their bytes. The native projection gains one optional closed economic_review section (mission, stage, net or NOT_YET_MEASURABLE, costs, coverage, incumbent and challenger, rejections, recommendation, source times, evidence class), absent for old projections; the existing cockpit page shows it. Fixture evidence is labelled and can never show a real grade.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal or recorded research outcome; never order, paper, qualification or execution admission.",
+        "derivation_rule_id": null
+      }
+    ]
+  },
+  "identity_derivations": {
+    "applicable": false,
+    "reason": "HF member and lineage ids reuse the WP175D externalmember/lineage SHA256 canonical-JSON pattern with HF-specific preimage keys; the binding id uses the unchanged generic datasetbinding derivation.",
+    "items": []
+  },
+  "state_transitions": {
+    "applicable": true,
+    "reason": "Protected native certification precedes product edits; real operation separately authorized.",
+    "items": [
+      {
+        "from_state": "LOCAL_DRAFT",
+        "to_state": "DRAFTABILITY_PASS",
+        "condition": "Merged predecessor, refreshed facts, exact frozen pair, Karl's XL authorization and independent certificate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "DRAFTABILITY_PASS",
+        "to_state": "AUTHORIZED",
+        "condition": "Karl's profit-first brief and the independent certificate; no host effect from this software.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "AUTHORIZED",
+        "to_state": "IMPLEMENTED_LOCAL",
+        "condition": "All five requirements and final validation on the exact candidate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      }
+    ]
+  },
+  "failure_precedence": {
+    "applicable": true,
+    "reason": "Unchanged native spec guard diagnostic order.",
+    "items": [
+      {
+        "condition_id": "file_unreadable",
+        "category": "FILE_READ_ERROR",
+        "priority": 10
+      },
+      {
+        "condition_id": "json_invalid",
+        "category": "JSON_PARSE_INVALID",
+        "priority": 20
+      },
+      {
+        "condition_id": "schema_unsupported",
+        "category": "SCHEMA_UNSUPPORTED",
+        "priority": 30
+      },
+      {
+        "condition_id": "unknown_field",
+        "category": "UNKNOWN_FIELD",
+        "priority": 40
+      },
+      {
+        "condition_id": "field_missing",
+        "category": "FIELD_MISSING",
+        "priority": 50
+      },
+      {
+        "condition_id": "field_type_invalid",
+        "category": "FIELD_TYPE_INVALID",
+        "priority": 60
+      },
+      {
+        "condition_id": "field_value_invalid",
+        "category": "FIELD_VALUE_INVALID",
+        "priority": 70
+      },
+      {
+        "condition_id": "certificate_hash_mismatch",
+        "category": "CERTIFICATE_HASH_MISMATCH",
+        "priority": 80
+      },
+      {
+        "condition_id": "draftability_incomplete",
+        "category": "DRAFTABILITY_INCOMPLETE",
+        "priority": 90
+      },
+      {
+        "condition_id": "scope_policy_invalid",
+        "category": "SCOPE_POLICY_INVALID",
+        "priority": 100
+      },
+      {
+        "condition_id": "authority_contradiction",
+        "category": "AUTHORITY_CONTRADICTION",
+        "priority": 110
+      },
+      {
+        "condition_id": "semantic_contradiction",
+        "category": "SEMANTIC_CONTRADICTION",
+        "priority": 120
+      },
+      {
+        "condition_id": "identity_derivation_invalid",
+        "category": "IDENTITY_DERIVATION_INVALID",
+        "priority": 130
+      },
+      {
+        "condition_id": "failure_precedence_invalid",
+        "category": "FAILURE_PRECEDENCE_INVALID",
+        "priority": 140
+      },
+      {
+        "condition_id": "example_truth_invalid",
+        "category": "EXAMPLE_TRUTH_INVALID",
+        "priority": 150
+      }
+    ]
+  },
+  "examples": {
+    "applicable": false,
+    "reason": "Native positive and adversarial executable tests rather than illustrative receipts.",
+    "items": []
+  },
+  "evidence_plan": {
+    "applicable": true,
+    "reason": "Named positive/negative nodes plus full native governance validation.",
+    "items": [
+      {
+        "requirement_id": "R001",
+        "source": "pytest",
+        "test": "test_independent_economic_accountability",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/data_layer/analytical_research/test_economic_review.py::test_independent_economic_accountability",
+        "expected_result": "One pure statement builder keeps four separate sections (verified realized, marked open, research estimates, operating expenditure) plus gross, costs, net and coverage for one currency and window. The scheduler has no authorized path to live accounting (execution_host and custody stay inaccessible), so its real sections are NOT_YET_MEASURABLE with code LIVE_ACCOUNTING_INGRESS_ABSENT; no other input can fill them. An unknown price, fee, settlement or cost stays UNKNOWN with a code, never zero, and makes the net UNKNOWN. Deposits and transfers are not results. For each family the estimate section states the economic gap in cents per share: measured round-trip cost minus gross markout with its interval, so progress towards a positive net is measurable before any real order; it is not a profit figure. Paper, replay, study and fixture evidence fills only the estimate section. A model claim of profit is never an input."
+      },
+      {
+        "requirement_id": "R002",
+        "source": "pytest",
+        "test": "test_profit_first_review_policy",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/data_layer/analytical_research/test_economic_review.py::test_profit_first_review_policy",
+        "expected_result": "The owner policy and cost records (s10-economic-policy-v1, s10-operating-cost-v1, closed keys) live beside the pilot record in /etc/polymarket/research-pilot, installed only by the existing uid-0, terminal and typed-digest authorize path and trusted only under its rule (uid-0 regular file and directory, not group or world writable, no symlink); the service reads them read-only and never writes them. Each review binds both digests. A missing record or limit gives OWNER_DECISION_REQUIRED or UNKNOWN cost; an untrusted, corrupt or changed one gives a closed code; research continues in every case. The deterministic review over 30, 90 and 180 days returns CONTINUE_RESEARCH, INSUFFICIENT_COVERAGE, NOT_YET_MEASURABLE, REVIEW_CANDIDATE, or recommends PAUSE, REVIEW or STOP. It is advice: it changes no timer, stop file, limit, capital or grant."
+      },
+      {
+        "requirement_id": "R003",
+        "source": "pytest",
+        "test": "test_recursive_two_cycle_learning",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_recursive_two_cycle_learning",
+        "expected_result": "Verified outcomes of earlier trials change later routing: ranking uses the preregistered decision value; a family whose upper bound cannot cover the measured round-trip cost is deprioritized with its reason, not deleted; a failed result may open only the listed successor hypothesis with its new mechanism and falsifier. Every successor trial on the used HF-L2 dates is EXPLORATORY_DEVELOPMENT_ONLY: 2026-11-19 is an internal forward split of used data, not independent validation; no trial there may claim familywise control, an independent net edge or a promotion. Reports state all prior attempts and the cumulative nominal allocation, starting from the predecessor's 0.05; predecessor receipts stay unchanged. Two consecutive verified cycles, one failed on purpose, prove a changed choice against the unchanged baseline order, with unique lineage across a restart. Challenge dates and DATA-03 stay unread; a hard-linked source file is refused from metadata before any content is opened."
+      },
+      {
+        "requirement_id": "R004",
+        "source": "pytest",
+        "test": "test_bounded_improvement_lineage",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_bounded_improvement_lineage",
+        "expected_result": "A cycle may append one versioned improvement record: baseline and candidate digests, evidence class, measured delta, regression tests, rollback identity, status PENDING_INDEPENDENT_REVIEW, or one reasoned NO_CHANGE. It uses the native A8 rule unchanged for forecasts and states NOT_APPLICABLE for markout studies. Evidence from already used development dates can never replace the incumbent; the incumbent also stays on a loss, tie, small sample or unknown cost. Records cannot edit code, policy, mission, evaluator, limits or grants; stale, forged or self-approving records are refused and the previous identity is restored exactly."
+      },
+      {
+        "requirement_id": "R005",
+        "source": "pytest",
+        "test": "test_economic_review_projection",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_ops.py::test_economic_review_projection",
+        "expected_result": "The mission text has one owner in economic_review.py with version and sha256; trial records, episodes and new role-contract cases bind that digest and the real context builder places the exact text once in the model-visible context, while existing cases, plans and receipts keep their bytes. The native projection gains one optional closed economic_review section (mission, stage, net or NOT_YET_MEASURABLE, costs, coverage, incumbent and challenger, rejections, recommendation, source times, evidence class), absent for old projections; the existing cockpit page shows it. Fixture evidence is labelled and can never show a real grade."
+      }
+    ]
+  },
+  "successor_boundary": {
+    "next_wp": "S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01-HOST",
+    "next_title": "After merge: deploy the exact sha, owner policy and cost records, observe verified cycles",
+    "separately_gated": true,
+    "feature_validator_moved_to": "S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01",
+    "forbidden_in_this_wp": [
+      "No provider call, deployment, unit change, data collection, order, paper session or capital action.",
+      "No cycle or agent write access to mission, policy, evaluator, limits, accounting records or grants."
+    ]
+  }
+}
