@@ -1,0 +1,760 @@
+"""Bounded autonomous research cycle operator (S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01).
+
+  authorize --record FILE   owner only: uid 0, interactive terminal, typed sha256; installs the pilot record
+  tick                      one locked cycle (the oneshot service runs this); never loops, never retries
+  status                    pilot, starts used, last outcome, next tick and deadline, from records only
+  stop                      writes the stop file; the next tick records STOPPED and does no research
+  verify                    offline recomputation of ledger, queue, trials and source verdicts
+
+The only I/O surface of ``src/data_layer/analytical_research/research_cycle.py``. Lanes run as fixed argv
+lists of this interpreter without a shell: the native HF-L2 ``study`` and the native read-only
+``verify-real-batch``. No socket is opened here (the unit also has PrivateNetwork=yes), no provider,
+specialist batch, download, order, paper or qualification path exists. Card, receipt and model text
+are data only. Output is one JSON line of closed codes and counts, never paths or values.
+
+Exit codes: 0 done (including recorded BLOCKED/PAUSED/STOPPED/OVERLAP_SKIPPED), 1 refused, 2 usage.
+"""
+from __future__ import annotations
+
+import argparse
+from contextlib import contextmanager
+import errno
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import stat
+import subprocess
+import sys
+import time
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from src.data_layer.analytical_research import research_cycle as RC  # noqa: E402
+
+STATE_ROOT = Path("/var/lib/polymarket/research_ops")
+PILOT_DIR = Path("/etc/polymarket/research-pilot")
+PILOT_NAME = "pilot.json"
+TRUSTED_OWNER_UID = 0
+OVERLAP_MAX_BYTES = 1 << 20
+OVERLAP_LINE_MAX = 512
+TOOL_HF = REPO_ROOT / "tools" / "alpha" / "run_hf_l2_research.py"
+TOOL_SPECIALISTS = REPO_ROOT / "tools" / "alpha" / "run_hermes_provider_specialists.py"
+MAX_CHILD_OUTPUT = 1 << 20
+
+
+def _now_ns() -> int:
+    return time.time_ns()
+
+
+def active_release() -> str:
+    """The verified release this code runs from (R008 identity); a checkout uses git HEAD."""
+    from tools.deployment import runtime_baseline as RB
+    return RB.release_identity(REPO_ROOT, lambda: subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, capture_output=True, text=True, check=True, timeout=30).stdout.strip())
+
+
+def memory_available_bytes() -> int | None:
+    try:
+        for line in Path("/proc/meminfo").read_text(encoding="ascii").splitlines():
+            if line.startswith("MemAvailable:"):
+                return int(line.split()[1]) * 1024
+    except (OSError, ValueError, IndexError):
+        return None
+    return None
+
+
+# ------------------------------------------------------------------ durable files
+
+def _fsync_dir(path: Path) -> None:
+    if os.name == "nt":
+        return
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _append_durable(path: Path, data: bytes) -> None:
+    with open(path, "ab") as handle:
+        handle.write(data)
+        handle.flush()
+        os.fsync(handle.fileno())
+
+
+def _write_once(path: Path, data: bytes) -> None:
+    with open(path, "xb") as handle:
+        handle.write(data)
+        handle.flush()
+        os.fsync(handle.fileno())
+    _fsync_dir(path.parent)
+
+
+class Ledger:
+    """Chained append-only ledger; only the lock holder appends."""
+
+    def __init__(self, root: Path) -> None:
+        self.path = root / "ledger.jsonl"
+        data = self.path.read_bytes() if self.path.exists() else b""
+        self.entries, self.last = RC.replay_ledger(data)
+
+    def append(self, entry: dict) -> dict:
+        line = RC.ledger_line(self.last, len(self.entries), entry)
+        _append_durable(self.path, line + b"\n")
+        self.entries.append(dict(entry, ordinal=len(self.entries)))
+        self.last = line
+        return self.entries[-1]
+
+
+@contextmanager
+def _lock(root: Path):
+    """One non-blocking exclusive lock per state root; yields False when another tick holds it."""
+    import fcntl
+    with open(root / "cycle.lock", "ab") as handle:
+        try:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+            return
+        try:
+            yield True
+        finally:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+def _overlap(root: Path, now_ns: int) -> None:
+    """Bounded telemetry outside the ledger chain: one O_APPEND write of at most 512 bytes, capped at 1 MiB."""
+    path = root / "overlap.jsonl"
+    line = RC.canonical({"kind": "OVERLAP_SKIPPED", "at": RC.ns_utc(now_ns)}) + b"\n"
+    if len(line) > OVERLAP_LINE_MAX:
+        return
+    try:
+        if path.exists() and path.stat().st_size + len(line) > OVERLAP_MAX_BYTES:
+            return
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o640)
+        try:
+            os.write(fd, line)
+        finally:
+            os.close(fd)
+    except OSError:
+        return
+
+
+# ------------------------------------------------------------------ owner record
+
+def read_pilot() -> tuple[dict, bytes]:
+    """The owner record, trusted only as a uid-0 regular file in a uid-0 directory, neither group/world writable."""
+    record = PILOT_DIR / PILOT_NAME
+    for path in (PILOT_DIR, record):
+        try:
+            info = os.lstat(path)
+        except OSError:
+            raise RC.CycleStop("PILOT_RECORD_MISSING") from None
+        kind_ok = stat.S_ISDIR(info.st_mode) if path == PILOT_DIR else stat.S_ISREG(info.st_mode)
+        if not kind_ok or info.st_uid != TRUSTED_OWNER_UID or info.st_mode & 0o022:
+            raise RC.CycleStop("PILOT_RECORD_UNTRUSTED")
+    try:
+        raw = record.read_bytes()
+    except OSError:
+        raise RC.CycleStop("PILOT_RECORD_MISSING") from None
+    return RC.validate_pilot(raw), raw
+
+
+def _typed_digest() -> str:
+    """Only an interactive terminal can supply the digest (the native owner convention)."""
+    if sys.stdin is None or not sys.stdin.isatty():
+        raise RC.CycleStop("OPERATOR_TERMINAL_REQUIRED")
+    print("Type the SHA-256 of the pilot record: ", end="", file=sys.stderr, flush=True)
+    return sys.stdin.readline(200).strip()
+
+
+def cmd_authorize(record_file: Path) -> dict:
+    if not hasattr(os, "geteuid") or os.geteuid() != TRUSTED_OWNER_UID:
+        raise RC.CycleStop("OWNER_ROOT_REQUIRED")
+    try:
+        raw = record_file.read_bytes()
+    except OSError:
+        raise RC.CycleStop("PILOT_RECORD_MISSING") from None
+    record = RC.validate_pilot(raw)
+    if _typed_digest() != RC.sha(raw):
+        raise RC.CycleStop("TYPED_DIGEST_MISMATCH")
+    try:
+        release = active_release()
+    except Exception:  # noqa: BLE001 - closed code only
+        raise RC.CycleStop("RELEASE_IDENTITY_UNAVAILABLE") from None
+    if record["release_sha"] != release:
+        raise RC.CycleStop("PILOT_FOREIGN_RELEASE")
+    PILOT_DIR.mkdir(mode=0o755, parents=True, exist_ok=True)
+    os.chmod(PILOT_DIR, 0o755)
+    tmp = PILOT_DIR / f".{PILOT_NAME}.{os.getpid()}"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+    try:
+        os.write(fd, raw)
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, PILOT_DIR / PILOT_NAME)
+    _fsync_dir(PILOT_DIR)
+    return {"command": "authorize", "status": "PILOT_RECORD_INSTALLED", "pilot_id": record["pilot_id"],
+            "pilot_sha256": RC.sha(raw)}
+
+
+# ------------------------------------------------------------------ sources
+
+def _open_confined(parts: list[str], leaf_flags: int, base: int | None = None) -> int:
+    """Descriptor of ``base``/parts (from "/" without a base); a link in any component is refused, never followed."""
+    fd = os.open("/", os.O_PATH | os.O_DIRECTORY | os.O_CLOEXEC) if base is None else os.dup(base)
+    try:
+        for index, part in enumerate(parts):
+            flags = leaf_flags if index == len(parts) - 1 else os.O_PATH | os.O_DIRECTORY
+            following = os.open(part, flags | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=fd)
+            os.close(fd)
+            fd = following
+        return fd
+    except OSError as error:
+        os.close(fd)
+        if error.errno in (errno.ELOOP, errno.ENOTDIR):
+            raise RC.CycleStop("SOURCE_SYMLINK_OR_SPECIAL") from None
+        raise
+
+
+def _open_directory(directory: str) -> int:
+    return _open_confined([part for part in directory.split("/") if part], os.O_RDONLY | os.O_DIRECTORY)
+
+
+def _identity(info: os.stat_result) -> tuple[int, int, int, int]:
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+
+
+def _scan(root_fd: int, sealed: tuple[str, ...]) -> list[tuple[str, str, tuple]]:
+    """Every item under the root from names and metadata only. The first sealed name, link or special file
+    refuses the whole source before any file is opened; a sealed directory is not entered."""
+    items: list[tuple[str, str, tuple]] = []
+    pending = [""]
+    while pending:
+        prefix = pending.pop()
+        fd = _open_confined((prefix or ".").split("/"), os.O_RDONLY | os.O_DIRECTORY, root_fd)
+        try:
+            for name in sorted(os.listdir(fd)):
+                if RC.sealed_hit(name, sealed):
+                    raise RC.CycleStop("SOURCE_SEALED_PATH")
+                info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+                rel = f"{prefix}/{name}" if prefix else name
+                if stat.S_ISDIR(info.st_mode):
+                    items.append((rel, "dir", ()))
+                    pending.append(rel)
+                elif stat.S_ISREG(info.st_mode):
+                    items.append((rel, "file", _identity(info)))
+                else:
+                    raise RC.CycleStop("SOURCE_SYMLINK_OR_SPECIAL")
+        finally:
+            os.close(fd)
+    return sorted(items)
+
+
+def _read_verified(root_fd: int, rel: str, identity: tuple, keep: bool) -> tuple[str, bytes]:
+    """(sha256, bytes if kept) of the exact file the scan saw; a swapped file is refused before its first byte."""
+    fd = _open_confined(rel.split("/"), os.O_RDONLY | os.O_NONBLOCK, root_fd)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or _identity(info) != identity:
+            raise RC.CycleStop("SOURCE_ALTERED")
+        digest, kept = hashlib.sha256(), []
+        for block in iter(lambda: os.read(fd, 1 << 20), b""):
+            digest.update(block)
+            if keep:
+                kept.append(block)
+        return digest.hexdigest(), b"".join(kept)
+    finally:
+        os.close(fd)
+
+
+def _listing(directory: str, sealed: tuple[str, ...]) -> tuple[list[tuple[str, str, int, str]], dict[str, bytes]]:
+    """(listing, bytes of the two control files). Admission by metadata is complete before any content is read."""
+    if RC.sealed_hit(directory, sealed):
+        raise RC.CycleStop("SOURCE_SEALED_PATH")
+    root_fd = _open_directory(directory)
+    try:
+        items, control = [], {"MANIFEST.sha256": b"", "SOURCE.json": b""}
+        for rel, kind, identity in _scan(root_fd, sealed):
+            digest = ""
+            if kind == "file":
+                digest, kept = _read_verified(root_fd, rel, identity, rel in control)
+                if rel in control:
+                    control[rel] = kept
+            items.append((rel, kind, identity[2] if identity else 0, digest))
+        return items, control
+    finally:
+        os.close(root_fd)
+
+
+def verify_sources(pilot: dict) -> dict[str, dict]:
+    sealed = tuple(pilot["sealed_paths"])
+    out: dict[str, dict] = {}
+    for entry in pilot["sources"]:
+        try:
+            listing, control = _listing(entry["directory"], sealed)
+        except RC.CycleStop as stop:
+            out[entry["source_id"]] = {"source_id": entry["source_id"], "status": "BLOCKED", "code": str(stop)}
+            continue
+        except OSError:
+            out[entry["source_id"]] = {"source_id": entry["source_id"], "status": "BLOCKED", "code": "SOURCE_FILE_MISSING"}
+            continue
+        out[entry["source_id"]] = RC.finish_source_verdict(entry, listing, control["MANIFEST.sha256"],
+                                                              control["SOURCE.json"], sealed)
+    return out
+
+
+# ------------------------------------------------------------------ research memory
+
+def load_memory(registry: Path) -> tuple[list[dict], dict[str, dict], dict[str, dict]]:
+    from src.data_layer.analytical_research import alpha_factory_registry as AR
+    loaded = AR.load_and_verify_alpha_factory_registry(registry)
+    if not loaded.is_valid or loaded.snapshot is None:
+        raise RC.CycleStop("REGISTRY_INVALID")
+    episodes, families, candidates = [], {}, {}
+    for e in loaded.snapshot.entries:
+        mapping = dict(AR.record_to_mapping(e.record))
+        for key in [k for k in mapping if k.endswith("_json")]:
+            try:
+                mapping[key[:-5]] = json.loads(mapping[key]) if isinstance(mapping[key], str) else None
+            except ValueError:
+                raise RC.CycleStop("REGISTRY_INVALID") from None
+        if e.record_kind == "RESEARCH_EPISODE":
+            episodes.append(mapping)
+        elif e.record_kind == "HYPOTHESIS_FAMILY":
+            families[e.record_id] = mapping
+        elif e.record_kind == "OPPORTUNITY_CANDIDATE":
+            candidates[e.record_id] = mapping
+    return episodes, families, candidates
+
+
+def append_episode(registry: Path, mapping: dict) -> str:
+    from src.data_layer.analytical_research import alpha_factory as AF
+    from src.data_layer.analytical_research import alpha_factory_registry as AR
+    built = AF.build_research_episode(mapping)
+    if not built.is_valid:
+        return "EPISODE_REFUSED"
+    appended = AR.append_alpha_factory_records(registry, [built.record])
+    return "APPENDED" if appended.is_valid else "EPISODE_APPEND_REFUSED"
+
+
+# ------------------------------------------------------------------ lanes
+
+def _child_env() -> dict:
+    env = {"PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1", "LANG": "C.UTF-8"}
+    if os.name == "nt":
+        env["SYSTEMROOT"] = os.environ.get("SYSTEMROOT", "")
+    return env
+
+
+def run_child(argv: list[str], deadline: int) -> tuple[str, dict | None]:
+    """One native operator as a fixed argv in its own process group; killed with the group at the deadline."""
+    remaining = (deadline - _now_ns()) / 1_000_000_000
+    if remaining <= 1:
+        return "TIMEOUT", None
+    process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                               cwd=str(REPO_ROOT), env=_child_env(), start_new_session=(os.name != "nt"))
+    try:
+        stdout, _ = process.communicate(timeout=remaining)
+    except subprocess.TimeoutExpired:
+        if os.name != "nt":
+            import signal
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        else:
+            process.kill()
+        process.communicate()
+        return "TIMEOUT", None
+    lines = stdout[:MAX_CHILD_OUTPUT].decode("utf-8", "replace").strip().splitlines()
+    try:
+        result = json.loads(lines[-1]) if lines else None
+    except ValueError:
+        result = None
+    return ("EXITED", result if type(result) is dict else None)
+
+
+def hf_argv(source_dir: str, trial_dir: Path, protocol_sha256: str) -> list[str]:
+    return [sys.executable, "-B", str(TOOL_HF), "study", "--root", source_dir, "--protocol",
+            str(trial_dir / "protocol.json"), "--protocol-sha256", protocol_sha256, "--out",
+            str(trial_dir / "out.json"), "--workers", "3"]
+
+
+def intake_argv(set_entry: dict) -> list[str]:
+    return [sys.executable, "-B", str(TOOL_SPECIALISTS), "verify-real-batch", "--batch-dir", set_entry["batch_dir"],
+            "--registry", set_entry["registry"]]
+
+
+def _read_report(path: Path) -> object:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _hf_result(trial_id: str, trial_dir: Path) -> tuple[str, list[str], str | None]:
+    out = trial_dir / "out.json"
+    if not out.exists():
+        raise RC.CycleStop("RECEIPT_INVALID")
+    data = out.read_bytes()
+    outcome, reasons = RC.study_outcome(_read_report(out), trial_id)
+    return outcome, reasons, RC.sha(data)
+
+
+def run_lane(trial_id: str, trial: dict, pilot: dict, verdicts: dict, trial_dir: Path, deadline: int) -> dict:
+    """Exactly one outcome for one claimed trial."""
+    if trial["lane"] == RC.LANE_HF:
+        source = next(s for s in pilot["sources"] if s["source_id"] == RC.HF_SOURCE_ID)
+        base = verdicts[RC.HF_SOURCE_ID]
+        plan = next((r["sha256"] for r in base["receipts"] if r["path"] == "receipts/ACQUISITION_PLAN.json"), None)
+        if plan is None:
+            return {"outcome": "NOT_TESTABLE", "reasons": ["ACQUISITION_PLAN_MISSING"], "receipt_sha256": None}
+        protocol = RC.study_protocol(trial_id, trial, plan)
+        _write_once(trial_dir / "protocol.json", protocol)
+        state, result = run_child(hf_argv(source["directory"], trial_dir, RC.sha(protocol)), deadline)
+        if state == "TIMEOUT":
+            return {"outcome": "INCONCLUSIVE", "reasons": ["TIMEOUT"], "receipt_sha256": None}
+        if result is not None and result.get("code") == "STUDY_RESOURCE_EXHAUSTED":
+            return {"outcome": "INCONCLUSIVE", "reasons": ["RESOURCE_EXHAUSTED"], "receipt_sha256": None}
+        if result is not None and result.get("status") == "REFUSED":
+            return {"outcome": "NOT_TESTABLE", "reasons": ["NATIVE_REFUSED", str(result.get("code"))[:64]],
+                    "receipt_sha256": None}
+        try:
+            outcome, reasons, receipt = _hf_result(trial_id, trial_dir)
+        except RC.CycleStop:
+            return {"outcome": "INCONCLUSIVE", "reasons": ["RECEIPT_INVALID"], "receipt_sha256": None}
+        if result is None or result.get("out_sha256") != receipt:
+            return {"outcome": "INCONCLUSIVE", "reasons": ["RECEIPT_MISMATCH"], "receipt_sha256": receipt}
+        return {"outcome": outcome, "reasons": reasons, "receipt_sha256": receipt}
+    set_entry = next(s for s in pilot["specialist_sets"] if s["set_id"] == trial["parameters"]["set_id"])
+    try:
+        os.close(_open_directory(set_entry["batch_dir"]))  # a link must not lead the intake outside its named directory
+    except (OSError, RC.CycleStop):
+        return {"outcome": "NOT_TESTABLE", "reasons": ["BATCH_DIRECTORY_INVALID"], "receipt_sha256": None}
+    state, result = run_child(intake_argv(set_entry), deadline)
+    if state == "TIMEOUT":
+        return {"outcome": "INCONCLUSIVE", "reasons": ["TIMEOUT"], "receipt_sha256": None}
+    if result is None or result.get("status") != "VERIFIED":
+        code = None if result is None else result.get("reason_code")
+        return {"outcome": "NOT_TESTABLE", "reasons": ["NATIVE_REFUSED", str(code)[:64]], "receipt_sha256": None}
+    try:
+        batch_bytes = (Path(set_entry["batch_dir"]) / "batch.json").read_bytes()
+        outcome, reasons, proposals = RC.intake_outcome(result, json.loads(batch_bytes), set_entry)
+    except (OSError, ValueError, RC.CycleStop):
+        return {"outcome": "NOT_TESTABLE", "reasons": ["RECEIPT_INVALID"], "receipt_sha256": None}
+    return {"outcome": outcome, "reasons": reasons, "receipt_sha256": RC.sha(batch_bytes), "proposals": proposals}
+
+
+def reconcile(trial_id: str, trial: dict, trial_dir: Path) -> dict:
+    """A claimed trial without an outcome: its own write-once receipt, else INCONCLUSIVE INTERRUPTED. Never re-run."""
+    if trial["lane"] == RC.LANE_HF and (trial_dir / "out.json").exists():
+        try:
+            outcome, reasons, receipt = _hf_result(trial_id, trial_dir)
+            return {"outcome": outcome, "reasons": reasons, "receipt_sha256": receipt}
+        except RC.CycleStop:
+            pass
+    return {"outcome": "INCONCLUSIVE", "reasons": ["INTERRUPTED"], "receipt_sha256": None}
+
+
+# ------------------------------------------------------------------ tick
+
+def _atomic_write(path: Path, data: bytes) -> None:
+    tmp = path.with_name(f".{path.name}.{os.getpid()}")
+    with open(tmp, "wb") as handle:
+        handle.write(data)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(tmp, path)
+    _fsync_dir(path.parent)
+
+
+def projections(state: dict) -> tuple[bytes, bytes]:
+    """Inbox and handoff are pure projections of the ledger's OUTCOME entries (crash-safe by construction)."""
+    inbox, handoff = [], []
+    for o in sorted(state["outcomes"].values(), key=lambda o: o["ordinal"]):
+        trial = state["trials"][o["trial_id"]]["trial"]
+        inbox.append(RC.canonical(RC.inbox_record(o["trial_id"], trial, o["outcome"], o["reasons"],
+                                                  o["receipt_sha256"])) + b"\n")
+        if o["outcome"] == "PROMISING_RESEARCH_ONLY":
+            handoff.append(RC.canonical(RC.handoff_record(o["trial_id"], trial, o["receipt_sha256"], o["reasons"])) + b"\n")
+    return b"".join(inbox), b"".join(handoff)
+
+
+def project(root: Path, ledger: Ledger, registry: str | None, memory: tuple | None) -> dict:
+    """Rewrite inbox/handoff from the ledger and append one native episode per HF outcome (idempotent)."""
+    state = RC.fold(ledger.entries)
+    inbox, handoff = projections(state)
+    _atomic_write(root / "inbox.jsonl", inbox)
+    _atomic_write(root / "handoff.jsonl", handoff)
+    learning = {"appended": 0, "present": 0, "refused": 0, "skipped": 0}
+    recorded = set() if memory is None else {
+        (e.get("exact_scope") or {}).get("trial_id") for e in memory[0] if e.get("producer_type") == "DETERMINISTIC_ANALYSIS"}
+    for o in sorted(state["outcomes"].values(), key=lambda o: o["ordinal"]):
+        trial = state["trials"][o["trial_id"]]["trial"]
+        if trial["lane"] != RC.LANE_HF or registry is None or memory is None:
+            learning["skipped"] += 1
+            continue
+        if o["trial_id"] in recorded:
+            learning["present"] += 1
+            continue
+        adopted = next((e for e in memory[0] if e["hypothesis_family_id"] == trial["family"]
+                        and e.get("producer_type") == "HUMAN_RESEARCH"), None)
+        if adopted is None:
+            learning["skipped"] += 1
+            continue
+        status = append_episode(Path(registry), RC.episode_input(
+            o["trial_id"], trial, o["outcome"], o["reasons"], o["receipt_sha256"], adopted["candidate_id"],
+            adopted["research_episode_id"], trial["created_at"]))
+        learning["appended" if status == "APPENDED" else "refused"] += 1
+    return learning
+
+
+def queue_bytes(memory: tuple, pilot: dict, state: dict) -> bytes:
+    """The research-memory card queue as of the ledger state (a projection; selection never reads it back)."""
+    tried = {t["trial"]["card_id"] for t in state["trials"].values()}
+    cards = RC.derive_cards(memory[0], memory[1], pilot, state["ingested_sets"], state["proposals"])
+    return b"".join(RC.canonical({k: c[k] for k in ("card_id", "origin", "family", "lane", "parameters", "order",
+                                                    "prerequisite")} | {"status": "TRIED" if c["card_id"] in tried
+                                                                        else c["status"]}) + b"\n" for c in cards)
+
+
+def _record_outcome(ledger: Ledger, trial_id: str, result: dict, now: int, reconciled: bool = False) -> None:
+    entry = {"kind": "OUTCOME", "trial_id": trial_id, "outcome": result["outcome"], "reasons": result["reasons"],
+             "receipt_sha256": result["receipt_sha256"], "cost": "UNKNOWN", "reconciled": reconciled,
+             "at": RC.ns_utc(now)}
+    if "proposals" in result:
+        entry["proposals"] = result["proposals"]
+    ledger.append(entry)
+
+
+def _memory_or_none(pilot: dict | None):
+    if pilot is None:
+        return None
+    try:
+        return load_memory(Path(pilot["registry_path"]))
+    except RC.CycleStop:
+        return None
+
+
+def cmd_tick() -> dict:
+    root = STATE_ROOT
+    now = _now_ns()
+    if not root.is_dir():
+        raise RC.CycleStop("STATE_ROOT_MISSING")
+    with _lock(root) as held:
+        if not held:
+            _overlap(root, now)
+            return {"command": "tick", "status": "OVERLAP_SKIPPED"}
+        ledger = Ledger(root)
+        state = RC.fold(ledger.entries)
+        pilot: dict | None = None
+        pilot_raw = b""
+        try:
+            pilot, pilot_raw = read_pilot()
+        except RC.CycleStop as stop:
+            pilot_code = str(stop)
+        else:
+            pilot_code = None
+        # Recovery first: a dangling start closes once; a claimed trial without outcome reconciles once.
+        if state["open_start"] is not None:
+            ledger.append({"kind": "INTERRUPTED", "start_ordinal": state["open_start"], "at": RC.ns_utc(now)})
+        pending = [t for tid, t in state["trials"].items() if tid not in state["outcomes"]]
+        for t in pending:
+            result = reconcile(t["trial_id"], t["trial"], root / "trials" / t["trial_id"])
+            _record_outcome(ledger, t["trial_id"], result, now, reconciled=True)
+        project(root, ledger, None if pilot is None else pilot["registry_path"], _memory_or_none(pilot))
+        state = RC.fold(ledger.entries)
+        if (root / "STOP").exists():
+            ledger.append({"kind": "STOPPED", "code": "STOP_FILE_PRESENT", "at": RC.ns_utc(now)})
+            return {"command": "tick", "status": "STOPPED", "code": "STOP_FILE_PRESENT"}
+        if pilot_code is not None:
+            ledger.append({"kind": "BLOCKED", "code": pilot_code, "at": RC.ns_utc(now)})
+            return {"command": "tick", "status": "BLOCKED", "code": pilot_code}
+        pilot_sha = RC.sha(pilot_raw)
+        try:
+            release = active_release()
+        except Exception:  # noqa: BLE001 - closed code only
+            release = None
+        blocking = None
+        kind = "BLOCKED"
+        known = state["pilots"].get(pilot["pilot_id"])
+        if release != pilot["release_sha"]:
+            blocking = "PILOT_FOREIGN_RELEASE"
+        elif known is not None and known["sha256"] != pilot_sha:
+            blocking = "PILOT_RECORD_CHANGED"
+        else:
+            window = RC.pilot_window(pilot, now)
+            if window == "PILOT_NOT_YET_VALID":
+                blocking = window
+            elif window == "PILOT_EXPIRED":
+                blocking, kind = window, "PAUSED"
+            elif known is not None and known["starts"] >= pilot["max_starts"]:
+                blocking, kind = "STARTS_EXHAUSTED", "PAUSED"
+            elif shutil.disk_usage(root).free < pilot["disk_floor_bytes"]:
+                blocking, kind = "DISK_BELOW_FLOOR", "STOPPED"
+            else:
+                available = memory_available_bytes()
+                if available is None or available < pilot["memory_floor_bytes"]:
+                    blocking, kind = "MEMORY_BELOW_FLOOR", "STOPPED"
+        if blocking is not None:
+            ledger.append({"kind": kind, "code": blocking, "pilot_id": pilot["pilot_id"], "at": RC.ns_utc(now)})
+            return {"command": "tick", "status": kind, "code": blocking}
+        start = ledger.append({"kind": "START", "pilot_id": pilot["pilot_id"], "pilot_sha256": pilot_sha,
+                               "at": RC.ns_utc(now)})
+        deadline = RC.deadline_ns(pilot, now)
+        verdicts = verify_sources(pilot)
+        admitted = {sid for sid, v in verdicts.items() if v["status"] == "ADMITTED_FOR_RESEARCH"}
+        summary = {"sources": {sid: v.get("code", v["status"]) for sid, v in sorted(verdicts.items())}}
+        try:
+            memory = load_memory(Path(pilot["registry_path"]))
+            cards = RC.derive_cards(memory[0], memory[1], pilot, state["ingested_sets"], state["proposals"])
+        except RC.CycleStop as stop:
+            ledger.append({"kind": "END", "start_ordinal": start["ordinal"], "status": "BLOCKED", "code": str(stop),
+                           **summary, "at": RC.ns_utc(_now_ns())})
+            return {"command": "tick", "status": "BLOCKED", "code": str(stop)}
+        card = RC.select_card(cards, state, admitted, pilot["lanes"])
+        if card is None:
+            _atomic_write(root / "queue.jsonl", queue_bytes(memory, pilot, state))
+            unset = RC.LANE_INTAKE in pilot["lanes"] and not (
+                {s["set_id"] for s in pilot["specialist_sets"]} - state["ingested_sets"])
+            status, code = ("BLOCKED", "NO_AUTHORIZED_SET") if unset else ("NO_ELIGIBLE_CANDIDATE", None)
+            ledger.append({"kind": "END", "start_ordinal": start["ordinal"], "status": status, "code": code,
+                           **summary, "cards": len(cards), "at": RC.ns_utc(_now_ns())})
+            return {"command": "tick", "status": status, "code": code}
+        made = RC.trial_record(card, len(state["trials"]), verdicts, pilot, RC.ns_utc(now))
+        trial_id, trial = made["trial_id"], made["trial"]
+        trial_dir = root / "trials" / trial_id
+        trial_dir.parent.mkdir(exist_ok=True)
+        trial_dir.mkdir()
+        _write_once(trial_dir / "trial.json", RC.canonical(trial))
+        ledger.append({"kind": "TRIAL", "trial_id": trial_id, "trial": trial, "card_id": card["card_id"],
+                       "at": RC.ns_utc(now)})
+        _write_once(trial_dir / "claim", RC.canonical({"trial_id": trial_id, "start_ordinal": start["ordinal"]}))
+        result = run_lane(trial_id, trial, pilot, verdicts, trial_dir, deadline)
+        _record_outcome(ledger, trial_id, result, _now_ns())
+        learning = project(root, ledger, pilot["registry_path"], memory)
+        _atomic_write(root / "queue.jsonl", queue_bytes(memory, pilot, RC.fold(ledger.entries)))
+        ledger.append({"kind": "END", "start_ordinal": start["ordinal"], "status": "TRIAL_COMPLETE", **summary,
+                       "trial_id": trial_id, "outcome": result["outcome"], "learning": learning,
+                       "at": RC.ns_utc(_now_ns())})
+        return {"command": "tick", "status": "TRIAL_COMPLETE", "outcome": result["outcome"], "card_id": card["card_id"],
+                "lane": trial["lane"]}
+
+
+# ------------------------------------------------------------------ status, stop, verify
+
+def _require_state_root() -> None:
+    if not STATE_ROOT.is_dir():
+        raise RC.CycleStop("STATE_ROOT_MISSING")
+
+
+def cmd_status() -> dict:
+    _require_state_root()
+    ledger = Ledger(STATE_ROOT)
+    state = RC.fold(ledger.entries)
+    now = _now_ns()
+    out = {"command": "status", "ledger_entries": len(ledger.entries), "last_outcome": state["last_outcome"],
+           "next_tick_utc": RC.next_tick_utc(now), "stop_file": (STATE_ROOT / "STOP").exists(),
+           "open_start": state["open_start"] is not None}
+    try:
+        pilot, raw = read_pilot()
+        used = state["pilots"].get(pilot["pilot_id"], {"starts": 0})["starts"]
+        out.update(pilot_id=pilot["pilot_id"], pilot_sha256=RC.sha(raw), starts_used=used, max_starts=pilot["max_starts"],
+                   deadline_utc=pilot["valid_until"], window=RC.pilot_window(pilot, now) or "ACTIVE")
+    except RC.CycleStop as stop:
+        out["pilot"] = str(stop)
+    overlap = STATE_ROOT / "overlap.jsonl"
+    out["overlap_skipped"] = overlap.read_bytes().count(b"\n") if overlap.exists() else 0
+    return out
+
+
+def cmd_stop() -> dict:
+    _require_state_root()
+    path = STATE_ROOT / "STOP"
+    if not path.exists():
+        _write_once(path, b"STOP\n")
+    return {"command": "stop", "status": "STOP_FILE_PRESENT"}
+
+
+def cmd_verify() -> dict:
+    """Offline: chain, fold, trial files against the ledger, outcomes recomputed from receipts, inbox, sources."""
+    _require_state_root()
+    ledger = Ledger(STATE_ROOT)
+    state = RC.fold(ledger.entries)
+    for trial_id, t in state["trials"].items():
+        trial_dir = STATE_ROOT / "trials" / trial_id
+        try:
+            recorded = (trial_dir / "trial.json").read_bytes()
+        except OSError:
+            raise RC.CycleStop("TRIAL_FILE_MISSING") from None
+        if recorded != RC.canonical(t["trial"]) or RC.sha(recorded) != trial_id:
+            raise RC.CycleStop("TRIAL_REWRITTEN")
+        outcome = state["outcomes"].get(trial_id)
+        if outcome is not None and t["trial"]["lane"] == RC.LANE_HF and outcome["receipt_sha256"] is not None:
+            got, _reasons, receipt = _hf_result(trial_id, trial_dir)
+            if receipt != outcome["receipt_sha256"] or got != outcome["outcome"]:
+                raise RC.CycleStop("OUTCOME_NOT_REPRODUCED")
+    inbox, handoff = projections(state)
+    for name, data in (("inbox.jsonl", inbox), ("handoff.jsonl", handoff)):
+        path = STATE_ROOT / name
+        if (path.read_bytes() if path.exists() else b"") != data:
+            raise RC.CycleStop("PROJECTION_MISMATCH")
+    out = {"command": "verify", "status": "VERIFIED", "ledger_entries": len(ledger.entries),
+           "trials": len(state["trials"]), "outcomes": len(state["outcomes"])}
+    try:
+        pilot, raw = read_pilot()
+    except RC.CycleStop as stop:
+        out["sources"] = str(stop)
+        return out
+    out["sources"] = {sid: v.get("code", v["status"]) for sid, v in sorted(verify_sources(pilot).items())}
+    try:
+        memory = load_memory(Path(pilot["registry_path"]))
+        cards = RC.derive_cards(memory[0], memory[1], pilot, state["ingested_sets"], state["proposals"])
+    except RC.CycleStop as stop:
+        out["queue"] = str(stop)
+        return out
+    known = {c["card_id"] for c in cards}
+    if any(t["trial"]["card_id"] not in known for t in state["trials"].values()):
+        raise RC.CycleStop("TRIAL_CARD_UNKNOWN")
+    starts = [e for e in ledger.entries if e["kind"] == "START"]
+    queue = STATE_ROOT / "queue.jsonl"
+    if starts and starts[-1]["pilot_sha256"] == RC.sha(raw) and queue.exists() \
+            and queue.read_bytes() != queue_bytes(memory, pilot, state):
+        raise RC.CycleStop("QUEUE_MISMATCH")
+    out["queue"] = {"cards": len(cards), "open": sum(c["status"] == "OPEN" for c in cards),
+                    "tried": len({t["trial"]["card_id"] for t in state["trials"].values()})}
+    return out
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    auth = sub.add_parser("authorize")
+    auth.add_argument("--record", required=True, type=Path)
+    for name in ("tick", "status", "stop", "verify"):
+        sub.add_parser(name)
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "authorize":
+            result = cmd_authorize(args.record)
+        else:
+            result = {"tick": cmd_tick, "status": cmd_status, "stop": cmd_stop, "verify": cmd_verify}[args.command]()
+    except RC.CycleStop as stop:
+        print(json.dumps({"command": args.command, "status": "REFUSED", "code": str(stop)}, sort_keys=True))
+        return 1
+    except OSError:
+        print(json.dumps({"command": args.command, "status": "REFUSED", "code": "IO_REFUSED"}, sort_keys=True))
+        return 1
+    print(json.dumps(result, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

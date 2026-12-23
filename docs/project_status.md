@@ -2492,6 +2492,13 @@ Predecessor PR265 is merged at 7b8d2c895122682bcba915325dd3dd9dafdaa770 (head f7
 - **Evidence and limits.** Real bytes: a fixed 48-hour development window (2026-11-18 to 2026-11-20 UTC), 96 pinned files, read and bound natively. Fees are UNKNOWN, figures are gross, markouts are not fills or settlement, and the window never qualifies. See `docs/status_entries/S10-CAP-HF-L2-RESEARCH-01.md`.
 - **Authority.** No venue, provider or account network effects, orders, paper, live or capital. PMXT not retried. LIVE DISABLED, `PRODUCTION_METHODS` empty. Karl alone merges.
 
+## S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01 — bounded autonomous research cycle, HF-L2 development study lane and git-free release identity
+
+- **Base and authority.** PR #307 merged at 1ec6c37e9a0494cc3872e23aaabecdd8c10684ec. SIDE27 Amendment 01 pair R3 (prompt b15ca4eb…b396, spec 049f24f9…056f) independently certified PASS; R1 and R2 retired. Exact 21-path XL/PROTECTED/Risk 4 package, XL by Karl's explicit authorization. Karl alone merges.
+- **Software.** A default-off oneshot service and 3-hourly timer run one locked cycle under an owner pilot record (72 h, at most 24 starts): admitted-source rehash, cards from the native research memory, one preregistered trial through a closed lane (HF-L2 `study` or read-only specialist intake), one outcome, one native research episode, learning inbox and, for a promising outcome only, a pending independent-qualification handoff. A shared release identity lets owner-attended specialist runs work on a deployed release without git. The study evaluates both development dates hour by hour in bounded memory and equals the unchanged native result.
+- **Evidence and limits.** Research cycles ran only on fixture data before merge; the final study code ran once on the real development files as a resource check, result unread. The service has no network, cannot see custody homes, backups or sealed data, and never runs a specialist batch. Fees UNKNOWN. See `docs/status_entries/S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01.md`.
+- **Authority.** No orders, paper, live or capital; no provider call. The timer stays disabled until the owner authorizes a pilot after merge. LIVE DISABLED, `PRODUCTION_METHODS` empty.
+
 ## S10-CAP-HF-L2-VALIDATION-01 — passive-quote screen on HF-L2 development bytes: no clearance, candidate closed
 
 - **Base and authority.** PR #306 merged at a883ee7d88c833633264f39303a925fb6bed36ae (head d026ac99246931a67017a5fdb889642556a6294b). Karl's standing scope covers this exact ten-path L/RUNTIME/Risk 3 software package and zero-cost read-only analysis of the admitted bytes.

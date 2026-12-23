@@ -4,6 +4,11 @@
   run      --root ROOT --out FILE [--workers N] [--registry FILE]
                                            native load + the frozen development diagnostic of
                                            receipts/DEVELOPMENT_PROTOCOL.json + one native binding
+  study    --root ROOT --protocol FILE --protocol-sha256 HEX --out FILE [--workers N]
+                                           S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01: the same diagnostic
+                                           under one closed, preregistered parameter point over
+                                           development dates only, Bonferroni-adjusted; out is write-once.
+                                           Evaluated hour by hour in at most 3 fresh worker processes
 
 ROOT is an owner-private data root: ``receipts/ACQUISITION_PLAN.json``,
 ``receipts/DEVELOPMENT_PROTOCOL.json`` and ``raw/<revision>/<object name>``. The tool never
@@ -18,13 +23,20 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import multiprocessing
+import os
+from array import array
 from bisect import bisect_right
 from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 import statistics
 import sys
+
+import pyarrow as pa
+import pyarrow.parquet as pq
 
 REPO = Path(__file__).resolve().parents[2]
 if str(REPO) not in sys.path:
@@ -32,6 +44,8 @@ if str(REPO) not in sys.path:
 from src.data_layer import analytical_research as ar  # noqa: E402
 from src.data_layer.analytical_research import experiment_os as EOS  # noqa: E402
 from src.data_layer.analytical_research import hf_l2 as H  # noqa: E402
+from src.data_layer.point_in_time_market_research import canonical_json_bytes  # noqa: E402
+from src.data_layer.polymarket.market_truth_websocket import MarketBookState  # noqa: E402
 from src.research_runtime.nautilus_offline import experiment_bridge as EB  # noqa: E402
 
 PROTOCOL_SCHEMA = "s10-cap-hf-l2-development-protocol"
@@ -45,6 +59,24 @@ KEEP_NOTIONAL = Decimal(1000)
 ADVERSE = (Decimal("0.01"), Decimal("0.03"))
 MIN_SIGNALS = 100
 MIN_DECISIONS = 1000
+DEFAULT_PARAMS = {"threshold": THRESHOLD, "horizon_ns": HORIZON_NS, "grid_ns": GRID_NS, "fresh_ns": FRESH_NS}
+
+
+# S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01 study protocol: a closed grid over development dates only.
+STUDY_SCHEMA = "s10-cap-hf-l2-study-protocol"
+STUDY_KEYS = {"schema_id", "version", "card_id", "trial_id", "plan_sha256", "dates", "threshold", "horizon_seconds",
+              "grid_seconds", "fresh_seconds", "family_size"}
+STUDY_DATES = ("2026-11-18", "2026-11-19")
+STUDY_THRESHOLDS = ("0.3", "0.5", "0.7", "0.9")
+STUDY_HORIZONS = (10, 30, 60, 120)
+REJECTED_POINT = ("0.5", 30)  # S10-CAP-HF-L2-RESEARCH-01, closed EXECUTION_UNECONOMIC
+FAMILY_ALPHA = 0.05
+# Bounded study evaluation (Amendment 01).
+STUDY_MAX_WORKERS = 3
+STUDY_BATCH_ROWS = 2048
+STUDY_SCAN_ROWS = 8192
+STUDY_REORDER_ROWS = 20_000
+HOUR_NS = 3_600_000_000_000
 
 
 class Refused(Exception):
@@ -124,7 +156,7 @@ def load_dataset(sources: list[H.HfL2SourceFile], workers: int) -> H.HfL2Dataset
 # ── Frozen development diagnostic ───────────────────────────────────────────
 
 
-def _state(timeline, t):
+def _state(timeline, t, fresh_ns=FRESH_NS):
     times, events = timeline
     i = bisect_right(times, t)
     if i == 0:
@@ -132,7 +164,7 @@ def _state(timeline, t):
     e = events[i - 1]
     if not e.valid:
         return None, "INVALID"
-    if t - e.availability_time_ns > FRESH_NS or t - e.event_time_ns > FRESH_NS:
+    if t - e.availability_time_ns > fresh_ns or t - e.event_time_ns > fresh_ns:
         return None, "STALE"
     return e, None
 
@@ -183,96 +215,280 @@ def _mean_se(rows):
                                                               round(mean + 1.96 * clustered, 8)]}
 
 
-def diagnostic(dataset: H.HfL2Dataset) -> tuple[dict, dict]:
+class _Tally:
+    """Scores scheduled points and assembles the diagnostic report; points may arrive in any market order."""
+
+    def __init__(self, threshold: Decimal, light: bool = False) -> None:
+        self.threshold, self.light = threshold, light
+        self.scheduled = self.mirror = self.censored = 0
+        self.reasons: dict[str, int] = {}
+        self.pairs, self.signals = [], []  # (market index, t, ...)
+        self.costs = {str(n): {"pnl": [], "short": 0} for n in NOTIONALS}
+        self.per_instrument: dict[str, list] = {}
+
+    def point(self, index: int, t: int, inst: str, first: tuple, second: tuple, later) -> None:
+        self.scheduled += 1
+        (a, ra), (b, rb) = first, second
+        if a is None or b is None:
+            key = "PAIR_" + (ra or rb)
+            self.reasons[key] = self.reasons.get(key, 0) + 1
+            return
+        self.mirror += a.best_ask == 1 - b.best_bid and a.best_bid == 1 - b.best_ask
+        d_mid = None if later is None else _mid(later) - _mid(a)
+        self.pairs.append((index, t, a.best_ask - a.best_bid, a.ask_size * a.best_ask, a.best_ask + b.best_ask - 1, d_mid))
+        imbalance = (a.bid_size - a.ask_size) / (a.bid_size + a.ask_size)
+        side = 1 if imbalance >= self.threshold else -1 if imbalance <= -self.threshold else 0
+        if not side:
+            return
+        if d_mid is None:
+            self.censored += 1
+            return
+        self.signals.append((index, t, side * d_mid))
+        row = (t, replace(a, bids=(), asks=()), None, side) if self.light else (t, a, later, side)
+        self.per_instrument.setdefault(inst, []).append(row)
+        for n in NOTIONALS:
+            entry_levels, exit_levels = (a.asks, later.bids) if side > 0 else (a.bids, later.asks)
+            entry, q = _walk(entry_levels, notional=n)
+            exit_px = _walk(exit_levels, shares=q)[0] if entry is not None else None
+            if exit_px is None:
+                self.costs[str(n)]["short"] += 1
+            else:
+                self.costs[str(n)]["pnl"].append((index, t, side * (exit_px - entry)))
+
+    def report(self, dataset: H.HfL2Dataset, book_events: int, lags) -> dict:
+        def hourly(rows):  # (market, time) order fixes the order of every float sum
+            return [(r[1] // HOUR_NS, r[-1]) for r in sorted(rows, key=lambda r: r[:2]) if r[-1] is not None]
+        signal = _mean_se(hourly(self.signals))
+        nonzero = sum(1 for r in self.signals if r[2] != 0)
+        hits = sum(1 for r in self.signals if r[2] > 0)
+        economics = {}
+        for n, c in self.costs.items():
+            base = _mean_se(hourly(c["pnl"]))
+            economics[n] = {"gross_per_share": base, "depth_short_or_censored": c["short"],
+                            "adverse": {str(a): None if base is None else round(base["mean"] - float(a), 8)
+                                        for a in ADVERSE},
+                            "break_even_fee_per_share": None if base is None else max(round(base["mean"], 8), 0.0)}
+        valid_pairs, scored = len(self.pairs), len(self.signals)
+        verdict = "INADEQUATE_DATA" if valid_pairs < MIN_DECISIONS else (
+            "NO_SIGNAL" if signal is None or scored < MIN_SIGNALS or signal["ci95_clustered"] is None
+            or signal["ci95_clustered"][0] <= 0 <= signal["ci95_clustered"][1] else "SIGNAL_DEVELOPMENT_ONLY")
+        lag = {k: v if k == "n" else str(Decimal(v) / 1_000_000) for k, v in _summary(lags).items()}
+        return {
+            "coverage": {"markets": len(dataset.market_tokens), "tokens": 2 * len(dataset.market_tokens),
+                         "book_events": book_events, "book_refusals": dict(dataset.refusals),
+                         "duplicate_rows": dataset.duplicate_rows, "trade_rows": dataset.trade_rows,
+                         "markets_with_trades": len(dataset.trade_rows_by_market),
+                         "receive_minus_event_ms": lag,
+                         "negative_receive_lag": 0, "continuity": dataset.continuity},
+            "grid": {"scheduled_points": self.scheduled, "valid_pairs": valid_pairs, "excluded_by_reason": self.reasons,
+                     "spread": _summary([r[2] for r in self.pairs]),
+                     "top_ask_notional_usdc": _summary([r[3] for r in self.pairs]),
+                     "best_ask_sum_minus_1": _summary([r[4] for r in self.pairs]), "exact_mirror_pairs": self.mirror,
+                     "gross_complement_arbitrage_points": sum(1 for r in self.pairs if r[4] < 0)},
+            "baselines": {"market_drift_mean_dmid": _mean_se(hourly(self.pairs)),
+                          "neutral_no_change": "predicts dmid=0; signal must beat 0 on signed markout"},
+            "test": {"signals_scored": scored, "signals_censored": self.censored,
+                     "mean_signed_markout": signal,
+                     "hit_rate_nonzero": None if not nonzero else round(hits / nonzero, 6), "nonzero_moves": nonzero},
+            "economics": economics, "fees": "UNKNOWN (no verified historical fee facts); figures are gross",
+            "verdict": verdict,
+        }
+
+
+def diagnostic(dataset: H.HfL2Dataset, params: dict | None = None) -> tuple[dict, dict]:
+    """The frozen development diagnostic. ``params`` (S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01 study) replaces the
+    threshold, horizon, grid and freshness; the default is exactly the frozen constants."""
+    p = DEFAULT_PARAMS if params is None else params
+    threshold, horizon_ns, grid_ns, fresh_ns = p["threshold"], p["horizon_ns"], p["grid_ns"], p["fresh_ns"]
     by_token: dict[str, list] = {}
     for e in dataset.books:
         by_token.setdefault(e.asset_id, []).append(e)
     timelines = {t: ([e.availability_time_ns for e in es], es) for t, es in by_token.items()}
-    reasons: dict[str, int] = {}
-    scheduled = valid_pairs = 0
-    spreads, top_notional, mirror, ask_sum, drift, lags = [], [], 0, [], [], []
-    signal_rows, hits, nonzero, costs = [], 0, 0, {str(n): {"pnl": [], "short": 0} for n in NOTIONALS}
-    per_instrument: dict[str, list] = {}
-    censored = 0
-    for e in dataset.books:
-        lags.append(e.availability_time_ns - e.event_time_ns)
-    for market, (inst, other) in dataset.market_tokens:
+    tally = _Tally(threshold)
+    for index, (_market, (inst, other)) in enumerate(dataset.market_tokens):
         all_times = timelines[inst][0] + timelines[other][0]
         first, last = min(all_times), max(all_times)
-        t = -(-first // GRID_NS) * GRID_NS
-        while t <= last:
-            scheduled += 1
-            a, ra = _state(timelines[inst], t)
-            b, rb = _state(timelines[other], t)
-            if a is None or b is None:
-                key = "PAIR_" + (ra or rb)
-                reasons[key] = reasons.get(key, 0) + 1
-                t += GRID_NS
+        for t in range(-(-first // grid_ns) * grid_ns, last + 1, grid_ns):
+            tally.point(index, t, inst, _state(timelines[inst], t, fresh_ns), _state(timelines[other], t, fresh_ns),
+                        _state(timelines[inst], t + horizon_ns, fresh_ns)[0])
+    lags = [e.availability_time_ns - e.event_time_ns for e in dataset.books]
+    return tally.report(dataset, len(dataset.books), lags), tally.per_instrument
+
+
+# ── Bounded study evaluation: the same facts as load_dataset + diagnostic, hour by hour ──
+
+
+def _stream_rows(source: H.HfL2SourceFile):
+    try:
+        reader = pq.ParquetFile(Path(source.path))
+        if not reader.schema_arrow.remove_metadata().equals(H.HF_L2_BOOK_SCHEMA):
+            raise H.HfL2Error("HF_L2_SCHEMA_INVALID")
+        with reader:
+            for batch in reader.iter_batches(batch_size=STUDY_BATCH_ROWS):
+                yield from batch.to_pylist()
+    except MemoryError:
+        raise
+    except Exception:  # noqa: BLE001 - closed refusal, never echoed
+        raise H.HfL2Error("HF_L2_SCHEMA_INVALID") from None
+
+
+def _load_hour(source: H.HfL2SourceFile, grid_ns: int, horizon_ns: int) -> tuple:
+    """Worker: one book hour. Every row is checked, reduced and counted natively; only the last event at or before
+    each scheduled instant and the last event of the hour are returned, per token."""
+    pa.set_memory_pool(pa.system_memory_pool())  # returns freed batches to the system
+    _table, _partition, start_ms = H._check_file(source)
+    keys, identities = [], []
+    for position, row in enumerate(_stream_rows(source)):
+        H._row_identity(row, "books")
+        ev_ns, recv_ns = H._row_times(row, start_ms)
+        digest = hashlib.sha256(canonical_json_bytes(H._canonical_row(row, ev_ns, recv_ns))).digest()
+        keys.append((recv_ns, ev_ns, digest, row["source_rowid"], position))
+        identities.append(hashlib.sha256(f"{row['capture']}|{row['source_rowid']}".encode()).digest() + digest)
+    keys.sort()  # the canonical order of H.order_and_number; equal rows keep file order
+    lags = array("q", (k[0] - k[1] for k in keys))
+    offsets = {0, horizon_ns % grid_ns}
+
+    def scheduled(start: int, end: int) -> bool:
+        return any(-(-(start - o) // grid_ns) * grid_ns + o < end for o in offsets)
+    seen: dict[bytes, int] = {}
+    states: dict[str, MarketBookState] = {}
+    latest: dict[str, H.HfL2BookEvent] = {}
+    kept: dict[str, list] = {}
+    refusals: dict[str, int] = {}
+    waiting: dict[int, dict] = {}
+    seq = duplicates = 0
+    for position, row in enumerate(_stream_rows(source)):
+        waiting[position] = row
+        while seq < len(keys) and keys[seq][4] in waiting:
+            recv_ns, ev_ns, digest, _rowid, at = keys[seq]
+            current = waiting.pop(at)
+            token, ordinal = current["asset_id"], seen.get(digest, 0)
+            seen[digest] = ordinal + 1
+            duplicates += ordinal > 0
+            state = states.setdefault(token, MarketBookState([token]))
+            valid, refusal, bids, asks = H._reduce_book(state, current, seq, recv_ns)
+            if refusal:
+                refusals[refusal] = refusals.get(refusal, 0) + 1
+            previous = latest.get(token)
+            if previous is not None and scheduled(previous.availability_time_ns, recv_ns):
+                kept.setdefault(token, []).append(previous)
+            latest[token] = H.HfL2BookEvent(
+                f"{digest.hex()}:{ordinal}", current["market"], token, ev_ns, recv_ns, valid, refusal,
+                bids[0][0] if valid else None, asks[0][0] if valid else None,
+                bids[0][1] if valid else None, asks[0][1] if valid else None,
+                _truncate(bids) if valid else (), _truncate(asks) if valid else ())
+            seq += 1
+        if len(waiting) > STUDY_REORDER_ROWS:
+            raise H.HfL2Error("STUDY_REORDER_BOUND")
+    for token, event in latest.items():
+        kept.setdefault(token, []).append(event)
+    return kept, lags, b"".join(identities), duplicates, refusals
+
+
+def _token_spans(books: list[H.HfL2SourceFile]) -> tuple[tuple, int, dict, dict]:
+    """The native binary token map plus each token's first and last receive time, from three columns."""
+    market_of, first, last = {}, {}, {}
+    for source in books:
+        with pq.ParquetFile(Path(source.path)) as reader:
+            for batch in reader.iter_batches(batch_size=STUDY_SCAN_ROWS, columns=["market", "asset_id", "recv_ts"]):
+                for market, token, recv in zip(*(column.to_pylist() for column in batch.columns)):
+                    if market_of.setdefault(token, market) != market:
+                        raise H.HfL2Error("HF_L2_MAPPING_INVALID")
+                    recv_ns = H.recv_seconds_to_ns(recv)
+                    first[token] = min(first.get(token, recv_ns), recv_ns)
+                    last[token] = max(last.get(token, recv_ns), recv_ns)
+    tokens: dict[str, list] = {}
+    for token, market in market_of.items():
+        tokens.setdefault(market, []).append(token)
+    pairs = tuple((m, tuple(sorted(tokens[m], key=int))) for m in sorted(tokens) if len(tokens[m]) == 2)
+    return pairs, len(tokens) - len(pairs), first, last
+
+
+def _hour_results(books: list[H.HfL2SourceFile], workers: int, grid_ns: int, horizon_ns: int):
+    """(end of the consumed hour, its worker result) in file order, at most ``workers`` hours in flight."""
+    todo, running = iter(books), []
+    with ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("spawn"),
+                             max_tasks_per_child=1) as pool:
+        def submit() -> None:
+            source = next(todo, None)
+            if source is not None:
+                running.append((source, pool.submit(_load_hour, source, grid_ns, horizon_ns)))
+        for _ in range(workers):
+            submit()
+        while running:
+            source, future = running.pop(0)
+            result = future.result()
+            submit()
+            day, hour = source.object_name.split("/")[3], source.object_name.split("/")[4][:2]
+            start_ms = H._mt.rfc3339_to_epoch_ms(f"{day}T{hour}:00:00.000000Z")
+            del future
+            yield start_ms * 1_000_000 + HOUR_NS, result
+
+
+def bounded_study(sources: list[H.HfL2SourceFile], params: dict, workers: int) -> tuple[dict, dict, H.HfL2Dataset]:
+    """(report, scored rows per instrument, dataset header) equal to the native load and diagnostic. The header's
+    ``books`` hold only the scored decision events that the native binding looks up."""
+    threshold, horizon_ns, grid_ns, fresh_ns = (params[k] for k in ("threshold", "horizon_ns", "grid_ns", "fresh_ns"))
+    dataset_id, objects = H.describe_files(sources)
+    books = sorted((s for s in sources if s.object_name.split("/")[2] == "books"), key=lambda s: s.object_name)
+    trades = [s for s in sources if s.object_name.split("/")[2] == "trades"]
+    pairs, excluded, first, last = _token_spans(books)
+    total, per_market, unmapped = H.count_trades(trades, {t: m for m, pair in pairs for t in pair})
+    open_points = {i: -(-min(first[x], first[y]) // grid_ns) * grid_ns for i, (_m, (x, y)) in enumerate(pairs)}
+    timelines: dict[str, tuple[list, list]] = {t: ([], []) for _m, pair in pairs for t in pair}
+    tally = _Tally(threshold, light=True)  # the binding needs identities and times, not depth levels
+
+    def advance(known_until: int | None) -> None:
+        """Score every open instant whose lookahead lies inside the consumed hours; keep the causal state."""
+        for i in list(open_points):
+            (inst, other), t = pairs[i][1], open_points[i]
+            end = max(last[inst], last[other])
+            while t <= end and (known_until is None or t + horizon_ns < known_until):
+                tally.point(i, t, inst, _state(timelines[inst], t, fresh_ns), _state(timelines[other], t, fresh_ns),
+                            _state(timelines[inst], t + horizon_ns, fresh_ns)[0])
+                t += grid_ns
+            if t > end:
+                del open_points[i], timelines[inst], timelines[other]
                 continue
-            valid_pairs += 1
-            spreads.append(a.best_ask - a.best_bid)
-            top_notional.append(a.ask_size * a.best_ask)
-            ask_sum.append(a.best_ask + b.best_ask - 1)
-            mirror += a.best_ask == 1 - b.best_bid and a.best_bid == 1 - b.best_ask
-            hour = t // 3_600_000_000_000
-            later, _r = _state(timelines[inst], t + HORIZON_NS)
-            d_mid = None if later is None else _mid(later) - _mid(a)
-            if d_mid is not None:
-                drift.append((hour, d_mid))
-            imbalance = (a.bid_size - a.ask_size) / (a.bid_size + a.ask_size)
-            side = 1 if imbalance >= THRESHOLD else -1 if imbalance <= -THRESHOLD else 0
-            if side:
-                if d_mid is None:
-                    censored += 1
-                else:
-                    signal_rows.append((hour, side * d_mid))
-                    per_instrument.setdefault(inst, []).append((t, a, later, side))
-                    if d_mid != 0:
-                        nonzero += 1
-                        hits += (side * d_mid) > 0
-                    for n in NOTIONALS:
-                        entry_levels, exit_levels = (a.asks, later.bids) if side > 0 else (a.bids, later.asks)
-                        entry, q = _walk(entry_levels, notional=n)
-                        exit_px = _walk(exit_levels, shares=q)[0] if entry is not None else None
-                        if exit_px is None:
-                            costs[str(n)]["short"] += 1
-                        else:
-                            costs[str(n)]["pnl"].append((hour, side * (exit_px - entry)))
-            t += GRID_NS
-    signal = _mean_se(signal_rows)
-    economics = {}
-    for n, c in costs.items():
-        base = _mean_se(c["pnl"])
-        economics[n] = {"gross_per_share": base, "depth_short_or_censored": c["short"],
-                        "adverse": {str(a): None if base is None else round(base["mean"] - float(a), 8)
-                                    for a in ADVERSE},
-                        "break_even_fee_per_share": None if base is None else max(round(base["mean"], 8), 0.0)}
-    verdict = "INADEQUATE_DATA" if valid_pairs < MIN_DECISIONS else (
-        "NO_SIGNAL" if signal is None or len(signal_rows) < MIN_SIGNALS or signal["ci95_clustered"] is None
-        or signal["ci95_clustered"][0] <= 0 <= signal["ci95_clustered"][1] else "SIGNAL_DEVELOPMENT_ONLY")
-    report = {
-        "coverage": {"markets": len(dataset.market_tokens), "tokens": 2 * len(dataset.market_tokens),
-                     "book_events": len(dataset.books), "book_refusals": dict(dataset.refusals),
-                     "duplicate_rows": dataset.duplicate_rows, "trade_rows": dataset.trade_rows,
-                     "markets_with_trades": len(dataset.trade_rows_by_market),
-                     "receive_minus_event_ms": _summary([Decimal(v) / 1_000_000 for v in lags]),
-                     "negative_receive_lag": 0, "continuity": dataset.continuity},
-        "grid": {"scheduled_points": scheduled, "valid_pairs": valid_pairs, "excluded_by_reason": reasons,
-                 "spread": _summary(spreads), "top_ask_notional_usdc": _summary(top_notional),
-                 "best_ask_sum_minus_1": _summary(ask_sum), "exact_mirror_pairs": mirror,
-                 "gross_complement_arbitrage_points": sum(1 for v in ask_sum if v < 0)},
-        "baselines": {"market_drift_mean_dmid": _mean_se(drift),
-                      "neutral_no_change": "predicts dmid=0; signal must beat 0 on signed markout"},
-        "test": {"signals_scored": len(signal_rows), "signals_censored": censored,
-                 "mean_signed_markout": signal,
-                 "hit_rate_nonzero": None if not nonzero else round(hits / nonzero, 6), "nonzero_moves": nonzero},
-        "economics": economics, "fees": "UNKNOWN (no verified historical fee facts); figures are gross",
-        "verdict": verdict,
-    }
-    return report, per_instrument
+            open_points[i] = t
+            for token in (inst, other):
+                times, events = timelines[token]
+                carry = bisect_right(times, t) - 1  # the last event at or before the next open instant stays
+                if carry > 0:
+                    del times[:carry], events[:carry]
+    lags, identities, duplicates, refusals = array("q"), [], 0, {}
+    for hour_end, (kept, hour_lags, hour_ids, hour_duplicates, hour_refusals) in _hour_results(books, workers, grid_ns, horizon_ns):
+        lags.extend(hour_lags)
+        identities.append(hour_ids)
+        duplicates += hour_duplicates
+        for code, count in hour_refusals.items():
+            refusals[code] = refusals.get(code, 0) + count
+        for token, events in kept.items():
+            if token in timelines:
+                timelines[token][0].extend(e.availability_time_ns for e in events)
+                timelines[token][1].extend(events)
+        del kept
+        advance(hour_end)
+    advance(None)
+    records = sorted(block[o:o + 64] for block in identities for o in range(0, len(block), 64))
+    if any(x[:32] == y[:32] and x[32:] != y[32:] for x, y in zip(records, records[1:])):
+        raise H.HfL2Error("HF_L2_DUPLICATE_CONFLICT")
+    del records
+    refusals = {"MARKET_NOT_BINARY_PAIR": excluded, "TRADE_TOKEN_UNMAPPED": unmapped, **refusals}
+    scored = {a.source_event_digest: a for rows in tally.per_instrument.values() for _t, a, _later, _side in rows}
+
+    def canonical(e: H.HfL2BookEvent) -> tuple:
+        digest, ordinal = e.source_event_digest.split(":")
+        return e.availability_time_ns, e.event_time_ns, digest, int(ordinal)
+    header = H.HfL2Dataset(dataset_id, H.HF_L2_PINNED_REVISION, objects, tuple(sorted(scored.values(), key=canonical)),
+                           pairs, total, tuple(sorted(per_market.items())), tuple(sorted(refusals.items())), duplicates)
+    return tally.report(header, len(lags), lags), tally.per_instrument, header
 
 
-def native_binding(dataset: H.HfL2Dataset, per_instrument: dict, registry: Path | None) -> dict:
+def native_binding(dataset: H.HfL2Dataset, per_instrument: dict, registry: Path | None,
+                   params: dict | None = None) -> dict:
+    p = DEFAULT_PARAMS if params is None else params
+    horizon_s, fresh_s = p["horizon_ns"] // 1_000_000_000, p["fresh_ns"] // 1_000_000_000
     if not per_instrument:
         return {"status": "NOT_BOUND", "reason": "NO_SCORED_SIGNAL"}
     instrument = sorted(per_instrument, key=lambda k: (-len(per_instrument[k]), int(k)))[0]
@@ -302,24 +518,24 @@ def native_binding(dataset: H.HfL2Dataset, per_instrument: dict, registry: Path 
                         "related_group_id": None, "leakage_group_id": f"hour:{t // 3_600_000_000_000}",
                         "decision_time": decision,
                         "feature_availability_time": H.ns_to_utc_micros_ceiling(member.availability_time_ns),
-                        "target_time": H.ns_to_utc_micros_ceiling(t + HORIZON_NS),
-                        "label_availability_time": H.ns_to_utc_micros_ceiling(t + HORIZON_NS)})
+                        "target_time": H.ns_to_utc_micros_ceiling(t + p["horizon_ns"]),
+                        "label_availability_time": H.ns_to_utc_micros_ceiling(t + p["horizon_ns"])})
     feature = ar.build_feature_definition({
         "feature_name": "top_of_book_imbalance", "feature_version": "1.0.0",
         "description": "(bid1 size - ask1 size)/(bid1 size + ask1 size) of one fresh snapshot.",
         "source_dependencies": ["market_observation.best_ask", "market_observation.best_bid",
                                 "market_observation.liquidity"],
-        "parameters": {"threshold": "0.5", "fresh_seconds": 5}, "lookback_rule": "POINT_IN_TIME",
+        "parameters": {"threshold": str(p["threshold"]), "fresh_seconds": fresh_s}, "lookback_rule": "POINT_IN_TIME",
         "availability_rule": "SOURCE_AVAILABILITY_TIME", "missing_data_policy": "REJECT_SAMPLE",
         "transformation_version": "s10-cap-hf-l2:1",
         "no_future_information_rule": "FEATURE_AVAILABLE_AT_OR_BEFORE_DECISION_TIME"})
     label = ar.build_label_definition({
-        "label_name": "midpoint_markout_30s", "label_version": "1.0.0",
-        "prediction_target": "signed midpoint change 30 s after decision (not settlement, not a fill)",
-        "horizon_rule": "FIXED_30_SECONDS", "target_time_rule": "DECISION_TIME_PLUS_30_SECONDS",
-        "outcome_source_rule": "HF_L2_SNAPSHOT_MIDPOINT_FRESH_5_SECONDS",
+        "label_name": f"midpoint_markout_{horizon_s}s", "label_version": "1.0.0",
+        "prediction_target": f"signed midpoint change {horizon_s} s after decision (not settlement, not a fill)",
+        "horizon_rule": f"FIXED_{horizon_s}_SECONDS", "target_time_rule": f"DECISION_TIME_PLUS_{horizon_s}_SECONDS",
+        "outcome_source_rule": f"HF_L2_SNAPSHOT_MIDPOINT_FRESH_{fresh_s}_SECONDS",
         "availability_time_rule": "TARGET_TIME", "censoring_rule": "MISSING_OR_STALE_IS_CENSORED",
-        "parameters": {"horizon_seconds": 30}, "code_version": "s10-cap-hf-l2:1"})
+        "parameters": {"horizon_seconds": horizon_s}, "code_version": "s10-cap-hf-l2:1"})
     if not feature.is_valid or not label.is_valid:
         return {"status": "REFUSED", "stage": "definitions"}
     manifest = EB.build_hf_l2_research_dataset_manifest(
@@ -356,6 +572,89 @@ def cmd_run(root: Path, workers: int, registry: Path | None) -> dict:
     return report
 
 
+def _hex64(value: object) -> bool:
+    return isinstance(value, str) and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
+
+
+def study_protocol(raw: bytes, expected_sha256: str) -> dict:
+    """The closed study protocol; every refusal is a stable code without input values."""
+    if not _hex64(expected_sha256) or hashlib.sha256(raw).hexdigest() != expected_sha256:
+        raise Refused("PROTOCOL_DIGEST_MISMATCH")
+    try:
+        protocol = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        raise Refused("PROTOCOL_INVALID") from None
+    if type(protocol) is not dict or set(protocol) != STUDY_KEYS or protocol["schema_id"] != STUDY_SCHEMA \
+            or type(protocol["version"]) is not int or protocol["version"] != 1:
+        raise Refused("PROTOCOL_INVALID")
+    if not all(_hex64(protocol[k]) for k in ("card_id", "trial_id", "plan_sha256")):
+        raise Refused("PROTOCOL_INVALID")
+    dates = protocol["dates"]
+    if type(dates) is not list or not dates or len(set(dates)) != len(dates) \
+            or not all(isinstance(d, str) for d in dates):
+        raise Refused("PROTOCOL_INVALID")
+    if not set(dates) <= set(STUDY_DATES):
+        raise Refused("CHALLENGE_LOCKED")  # any other date is challenge, seed hour or unseen: never read here
+    if protocol["threshold"] not in STUDY_THRESHOLDS or type(protocol["horizon_seconds"]) is not int \
+            or protocol["horizon_seconds"] not in STUDY_HORIZONS or type(protocol["grid_seconds"]) is not int \
+            or protocol["grid_seconds"] != 30 or type(protocol["fresh_seconds"]) is not int \
+            or protocol["fresh_seconds"] != 5 or type(protocol["family_size"]) is not int \
+            or not 1 <= protocol["family_size"] <= 16:
+        raise Refused("PARAMETER_OUTSIDE_GRID")
+    if (protocol["threshold"], protocol["horizon_seconds"]) == REJECTED_POINT:
+        raise Refused("EXACT_REJECTED_HYPOTHESIS")
+    return protocol
+
+
+def cmd_study(root: Path, protocol_path: Path, protocol_sha256: str, out: Path, workers: int) -> dict:
+    protocol = study_protocol(protocol_path.read_bytes(), protocol_sha256)
+    try:
+        plan_bytes = (root / "receipts" / "ACQUISITION_PLAN.json").read_bytes()
+    except OSError:
+        raise Refused("RECEIPT_INVALID") from None
+    if hashlib.sha256(plan_bytes).hexdigest() != protocol["plan_sha256"]:
+        raise Refused("PLAN_DIGEST_MISMATCH")
+    if out.exists():
+        raise Refused("OUTPUT_EXISTS")
+    sources = [s for s in sources_from_plan(root) if s.object_name.split("/")[3] in protocol["dates"]]
+    if {s.object_name.split("/")[3] for s in sources if s.object_name.split("/")[2] == "books"} != set(protocol["dates"]):
+        raise Refused("DATES_UNAVAILABLE")
+    params = {"threshold": Decimal(protocol["threshold"]), "horizon_ns": protocol["horizon_seconds"] * 1_000_000_000,
+              "grid_ns": protocol["grid_seconds"] * 1_000_000_000, "fresh_ns": protocol["fresh_seconds"] * 1_000_000_000}
+    try:
+        report, per_instrument, dataset = bounded_study(sources, params, workers)
+    except (BrokenProcessPool, MemoryError):  # a killed worker: no output, no retry
+        raise Refused("STUDY_RESOURCE_EXHAUSTED") from None
+    alpha = FAMILY_ALPHA / protocol["family_size"]
+    z = statistics.NormalDist().inv_cdf(1 - alpha / 2)
+    signal = report["test"]["mean_signed_markout"]
+    adjusted = None
+    if signal is not None and signal["hour_clustered_se"] is not None:
+        adjusted = [round(signal["mean"] - z * signal["hour_clustered_se"], 8),
+                    round(signal["mean"] + z * signal["hour_clustered_se"], 8)]
+    valid_pairs = report["grid"]["valid_pairs"]
+    if valid_pairs < MIN_DECISIONS:
+        verdict = "INADEQUATE_DATA"
+    elif adjusted is None or report["test"]["signals_scored"] < MIN_SIGNALS or adjusted[0] <= 0 <= adjusted[1]:
+        verdict = "NO_SIGNAL"
+    else:
+        verdict = "SIGNAL_DEVELOPMENT_ONLY"
+    report.update({"verdict": verdict, "frozen_verdict_at_95": report["verdict"],
+                   "native_binding": native_binding(dataset, per_instrument, None, params),
+                   "study": {"card_id": protocol["card_id"], "trial_id": protocol["trial_id"],
+                             "threshold": protocol["threshold"], "horizon_seconds": protocol["horizon_seconds"],
+                             "grid_seconds": protocol["grid_seconds"], "fresh_seconds": protocol["fresh_seconds"],
+                             "dates": sorted(protocol["dates"]), "family_size": protocol["family_size"],
+                             "bonferroni_alpha": round(alpha, 10), "z": round(z, 8),
+                             "ci_clustered_adjusted": adjusted, "min_signals": MIN_SIGNALS,
+                             "min_decisions": MIN_DECISIONS},
+                   "command": "study", "protocol_sha256": protocol_sha256, "plan_sha256": protocol["plan_sha256"],
+                   "external_dataset_id": dataset.external_dataset_id, "revision": dataset.revision,
+                   "files": len(dataset.source_objects), "role": "DEVELOPMENT_ONLY", "advisory_only": True,
+                   "no_execution_authority": True})
+    return report
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -366,10 +665,34 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--out", required=True)
     r.add_argument("--workers", type=int, default=1)
     r.add_argument("--registry")
+    st = sub.add_parser("study")
+    st.add_argument("--root", required=True)
+    st.add_argument("--protocol", required=True)
+    st.add_argument("--protocol-sha256", required=True)
+    st.add_argument("--out", required=True)
+    st.add_argument("--workers", type=int, default=1)
     args = parser.parse_args(argv)
     try:
         if args.command == "verify":
             result = cmd_verify(Path(args.root))
+        elif args.command == "study":
+            out = Path(args.out)
+            try:
+                report = cmd_study(Path(args.root), Path(args.protocol), args.protocol_sha256, out,
+                                   max(1, min(args.workers, STUDY_MAX_WORKERS)))
+            except OSError:
+                raise Refused("PROTOCOL_INVALID") from None
+            data = (json.dumps(report, default=str, sort_keys=True, indent=1) + "\n").encode("utf-8")
+            try:
+                with open(out, "xb") as handle:  # write-once: a second writer fails
+                    handle.write(data)
+                    handle.flush()
+                    os.fsync(handle.fileno())
+            except FileExistsError:
+                raise Refused("OUTPUT_EXISTS") from None
+            except OSError:
+                raise Refused("OUTPUT_UNWRITABLE") from None
+            result = {"command": "study", "verdict": report["verdict"], "out_sha256": hashlib.sha256(data).hexdigest()}
         else:
             result = cmd_run(Path(args.root), max(1, args.workers), Path(args.registry) if args.registry else None)
             Path(args.out).write_text(json.dumps(result, default=str, sort_keys=True, indent=1) + "\n", encoding="utf-8", newline="\n")

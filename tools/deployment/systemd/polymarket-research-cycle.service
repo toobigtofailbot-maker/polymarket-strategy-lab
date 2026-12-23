@@ -1,0 +1,29 @@
+[Unit]
+Description=Bounded autonomous research cycle (one locked tick; S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+User=polymarket
+Group=polymarket
+Slice=polymarket-research.slice
+ExecStart=/opt/polymarket/current/.venv/bin/python -B /opt/polymarket/current/tools/deployment/run_research_cycle.py tick
+Environment=PYTHONDONTWRITEBYTECODE=1
+KillMode=control-group
+TimeoutStartSec=95min
+RuntimeMaxSec=95min
+MemoryMax=4G
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateNetwork=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/polymarket/research_ops /var/lib/polymarket/local_data/research_memory
+ReadOnlyPaths=/var/lib/polymarket/local_data/research_sources /etc/polymarket/research-pilot
+InaccessiblePaths=-/var/lib/polymarket/controlled_research -/var/lib/polymarket/backups -/var/lib/polymarket/restore_drills -/var/lib/polymarket/execution_host
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true

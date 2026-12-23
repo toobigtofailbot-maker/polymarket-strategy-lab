@@ -73,6 +73,8 @@ BOOT_ID_PATH = pathlib.Path("/proc/sys/kernel/random/boot_id")
 RELEASES_ROOT = pathlib.Path("/opt/polymarket/releases")
 EXECUTION_HOST_STATE = STATE_ROOT / "execution_host"
 CRITICAL_PROBE_UNIT = "polymarket-execution-critical-probe.service"
+# S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01: default-off research cycle units, bound to the verified release.
+RESEARCH_CYCLE_UNITS = ("polymarket-research-cycle.service", "polymarket-research-cycle.timer")
 CRITICAL_PROBE_PERIOD_MS = 250
 CRITICAL_PROBE_MAX_DURATION_SECONDS = 600
 BINDING_SCHEMA_ID = "polymarket-execution-host-binding"
@@ -398,6 +400,7 @@ def _unit_hashes(unit_dir: pathlib.Path) -> dict[str, str]:
         "polymarket-host-telemetry.timer",
         "polymarket-research.slice",
         "polymarket-research.target",
+        *RESEARCH_CYCLE_UNITS,
     )
     return {
         name: _sha256(unit_dir / name)
@@ -537,6 +540,53 @@ def append_telemetry(output: pathlib.Path, payload: dict[str, Any]) -> None:
     _rotate(output)
     with output.open("ab") as handle:
         handle.write(_canonical_bytes(payload) + b"\n")
+
+
+def _require_research_cycle_units(active_release: pathlib.Path, unit_dir: pathlib.Path) -> None:
+    """Installed research cycle units must be exactly the verified release's copies (or both absent)."""
+    for name in RESEARCH_CYCLE_UNITS:
+        shipped = pathlib.Path(active_release) / "tools" / "deployment" / "systemd" / name
+        installed = pathlib.Path(unit_dir) / name
+        shipped_ok = shipped.is_file() and not shipped.is_symlink()
+        installed_ok = installed.is_file() and not installed.is_symlink()
+        if shipped_ok != installed_ok or installed.is_symlink() or (
+                shipped_ok and _sha256(shipped) != _sha256(installed)):
+            raise BaselineError("RESEARCH_CYCLE_UNIT_MISMATCH")
+
+
+def release_identity(
+    repo_root: pathlib.Path,
+    checkout_identity: Callable[[], str],
+    *,
+    releases_root: pathlib.Path | None = None,
+) -> str:
+    """S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01 R008: the one release identity.
+
+    A git checkout keeps its caller's own git rule (``checkout_identity``). A deployed
+    release has no ``.git``: its identity is the manifest ``repo_sha`` only when the
+    resolved root is exactly ``RELEASES_ROOT/<sha>`` and the native ``verify_release``
+    accepts every file for that sha. Anything else is RELEASE_IDENTITY_UNAVAILABLE,
+    without paths or values.
+    """
+    try:
+        root = pathlib.Path(repo_root).resolve(strict=True)
+    except OSError:
+        raise BaselineError("RELEASE_IDENTITY_UNAVAILABLE") from None
+    if (root / ".git").exists():
+        return checkout_identity()
+    trusted = RELEASES_ROOT if releases_root is None else releases_root
+    try:
+        manifest = json.loads((root / MANIFEST_NAME).read_text(encoding="utf-8"))
+        sha = manifest.get("repo_sha") if isinstance(manifest, dict) else None
+        if not isinstance(sha, str) or not _HEX40.fullmatch(sha):
+            raise BaselineError("RELEASE_IDENTITY_UNAVAILABLE")
+        if root != (pathlib.Path(trusted) / sha).resolve(strict=True):
+            raise BaselineError("RELEASE_IDENTITY_UNAVAILABLE")
+        if verify_release(root, sha, allow_activation_artifacts=True).get("status") != "RELEASE_VERIFIED":
+            raise BaselineError("RELEASE_IDENTITY_UNAVAILABLE")
+    except (OSError, ValueError, BaselineError):
+        raise BaselineError("RELEASE_IDENTITY_UNAVAILABLE") from None
+    return sha
 
 
 def _iter_state_files(
@@ -1033,6 +1083,7 @@ def evaluate_execution_host_currentness(
     unit_sha = _critical_probe_unit_sha256(unit_dir)
     if unit_sha != bound["critical_probe_unit_sha256"]:
         raise BaselineError("CRITICAL_PROBE_UNIT_MISMATCH")
+    _require_research_cycle_units(active_release, unit_dir)
     boot_instance_id = read_boot_instance_id(boot_id_path)
     ntp_state = _ntp_state()
     firewall_state = _firewall_state(ssh_port)

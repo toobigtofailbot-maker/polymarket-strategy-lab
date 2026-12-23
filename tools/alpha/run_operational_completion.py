@@ -76,14 +76,23 @@ def _now() -> str:
 
 
 def _release() -> str:
-    """The exact checked-out release; a changed tracked file is not that release."""
+    """The exact checked-out release; a changed tracked file is not that release. A deployed release without .git is
+    the natively verified manifest sha (S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01 R008)."""
+    from tools.deployment import runtime_baseline as RB
+
+    def checkout() -> str:
+        try:
+            dirty, head = (subprocess.run(["git", *args], cwd=REPO_ROOT, capture_output=True, text=True, check=True, timeout=30).stdout
+                           for args in (("status", "--porcelain", "--untracked-files=no"), ("rev-parse", "HEAD")))
+        except (OSError, subprocess.SubprocessError):
+            raise PS.StudyStop("RELEASE_UNREADABLE") from None
+        PS.require(not dirty.strip(), "RELEASE_TREE_CHANGED")
+        return head.strip()
+
     try:
-        dirty, head = (subprocess.run(["git", *args], cwd=REPO_ROOT, capture_output=True, text=True, check=True, timeout=30).stdout
-                       for args in (("status", "--porcelain", "--untracked-files=no"), ("rev-parse", "HEAD")))
-    except (OSError, subprocess.SubprocessError):
+        return RB.release_identity(REPO_ROOT, checkout)
+    except RB.BaselineError:
         raise PS.StudyStop("RELEASE_UNREADABLE") from None
-    PS.require(not dirty.strip(), "RELEASE_TREE_CHANGED")
-    return head.strip()
 
 
 def _bytes(path: Path, code: str) -> bytes:

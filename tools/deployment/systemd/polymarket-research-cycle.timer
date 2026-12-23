@@ -1,0 +1,11 @@
+[Unit]
+Description=Bounded autonomous research cycle every 3 hours (default off; only the owner enables it)
+
+[Timer]
+OnCalendar=*-*-* 00/3:00:00 UTC
+Persistent=false
+AccuracySec=1min
+Unit=polymarket-research-cycle.service
+
+[Install]
+WantedBy=timers.target

@@ -2169,3 +2169,94 @@ def test_w14bc_protected_custody(monkeypatch, tmp_path):
         assert report["status"] == "DONE" and not {"slot_observation", "control_requests", "credential_read"} & set(report)
         assert legacy("dispatch", "legacy-02")._run_child("dispatch", {}, 60)["reason_code"] == "OPERATOR_BINDING_INVALID"
         assert not {"used.json", "claim.json", "dispatch-used.json"} & set(world.tree())
+
+
+# ------------------------------------------------------------------ S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01 R008
+
+def _deployed_release(base: Path, sha: str, files: dict) -> Path:
+    from tools.deployment import runtime_baseline as RB
+    root = base / "releases" / sha
+    inventory = []
+    for name, data in sorted(files.items()):
+        target = root / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(data)
+        inventory.append({"path": name, "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)})
+    payload = RB._release_payload(sha, inventory)
+    RB._write_json(root / RB.MANIFEST_NAME,
+                   {**payload, "release_manifest_sha256": hashlib.sha256(RB._canonical_bytes(payload)).hexdigest()})
+    return root
+
+
+def test_deployed_release_identity(tmp_path, monkeypatch):
+    """One verified identity for the three callers; a checkout keeps its own git rule; everything else refuses."""
+    from tools.alpha import run_operational_completion as OPS
+    from tools.deployment import runtime_baseline as RB
+    sha, other = "a" * 40, "b" * 40
+    files = {"src/x.py": b"x = 1\n", "tools/y.py": b"y = 2\n"}
+    root = _deployed_release(tmp_path, sha, files)
+    releases = tmp_path / "releases"
+    (root / ".venv").mkdir()  # activation artifact the native verifier allows
+    (root / ".venv" / "python").write_bytes(b"bin")
+    current = tmp_path / "current"
+    try:
+        current.symlink_to(root, target_is_directory=True)
+    except OSError:  # no symlink privilege (Windows): the resolved root is used directly
+        current = root
+
+    def never():
+        raise AssertionError("checkout rule used on a deployed release")
+
+    # Positive: the native verifier binds the manifest sha, through the activation link as well.
+    assert RB.release_identity(current, never, releases_root=releases) == sha
+    monkeypatch.setattr(RB, "RELEASES_ROOT", releases)
+    monkeypatch.setattr(op, "_REPO_ROOT", current)
+    monkeypatch.setattr(OPS, "REPO_ROOT", current)
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(op.stage_b, "verify_runtime_profile", lambda pin: "c" * 64)
+    assert op._release_identity() == sha
+    assert op._specialist_release(tmp_path) == {"source_commit": sha, "profile": "c" * 64}
+    assert OPS._release() == sha
+
+    # Checkout: the caller's own git rule decides and the manifest is not consulted.
+    checkout = tmp_path / "checkout"
+    (checkout / ".git").mkdir(parents=True)
+    assert RB.release_identity(checkout, lambda: "d" * 40, releases_root=releases) == "d" * 40
+
+    def refuses(target):
+        for call in (lambda: RB.release_identity(target, never, releases_root=releases),):
+            with pytest.raises(RB.BaselineError) as raised:
+                call()
+            assert str(raised.value) == "RELEASE_IDENTITY_UNAVAILABLE" and str(target) not in str(raised.value)
+        monkeypatch.setattr(op, "_REPO_ROOT", target)
+        monkeypatch.setattr(OPS, "REPO_ROOT", target)
+        with pytest.raises(op.SpecialistRefused) as refused:
+            op._specialist_release(tmp_path)
+        assert str(refused.value) == "RELEASE_IDENTITY_UNAVAILABLE"
+        with pytest.raises(OPS.PS.StudyStop) as stopped:
+            OPS._release()
+        assert str(stopped.value) == "RELEASE_UNREADABLE"
+        with pytest.raises(RB.BaselineError):
+            op._release_identity()
+
+    # Negative matrix: tampered file, extra file, missing manifest, sha mismatch, root outside RELEASES_ROOT.
+    tampered = _deployed_release(tmp_path / "t", sha, files)
+    (tampered / "src/x.py").write_bytes(b"x = 9\n")
+    monkeypatch.setattr(RB, "RELEASES_ROOT", tmp_path / "t" / "releases")
+    refuses(tampered)
+    extra = _deployed_release(tmp_path / "e", sha, files)
+    (extra / "tools/evil.py").write_bytes(b"import os\n")
+    monkeypatch.setattr(RB, "RELEASES_ROOT", tmp_path / "e" / "releases")
+    refuses(extra)
+    missing = _deployed_release(tmp_path / "m", sha, files)
+    (missing / RB.MANIFEST_NAME).unlink()
+    monkeypatch.setattr(RB, "RELEASES_ROOT", tmp_path / "m" / "releases")
+    refuses(missing)
+    renamed = _deployed_release(tmp_path / "r", sha, files)
+    renamed = renamed.rename(renamed.parent / other)  # directory name no longer the manifest sha
+    monkeypatch.setattr(RB, "RELEASES_ROOT", tmp_path / "r" / "releases")
+    refuses(renamed)
+    outside = _deployed_release(tmp_path / "o", sha, files)
+    monkeypatch.setattr(RB, "RELEASES_ROOT", releases)  # a valid release, but not under the trusted root
+    refuses(outside)
+    refuses(tmp_path / "does-not-exist")
