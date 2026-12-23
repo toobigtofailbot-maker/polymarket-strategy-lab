@@ -1143,6 +1143,7 @@ def test_unpaired_study_keeps_its_outcome_without_a_cost_claim(costly, monkeypat
 
 def test_bounded_improvement_lineage(costly, monkeypatch):
     world = costly
+    monkeypatch.setattr(sys, "path", list(sys.path))  # the old release puts its own root first; later tests must not import from it
     monkeypatch.setattr(R, "RULES", None)
     assert world.tick()[1]["status"] == "TRIAL_COMPLETE"
     _three_hours(world)
