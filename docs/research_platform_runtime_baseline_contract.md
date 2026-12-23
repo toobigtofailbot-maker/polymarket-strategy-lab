@@ -159,7 +159,8 @@ S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01 adds one default-off research schedule
 hardened oneshot (`User=polymarket`, research slice, `PrivateNetwork=yes`,
 `ProtectSystem=strict`, `MemoryMax=4G`, 95 min runtime cap) whose only writable
 paths are `/var/lib/polymarket/research_ops` and the native research memory;
-sources and `/etc/polymarket/research-pilot` are read-only; custody homes,
+sources (admitted by path and metadata, without following links, before any
+content is opened) and `/etc/polymarket/research-pilot` are read-only; custody homes,
 backups, restore drills and execution host state are inaccessible.
 `polymarket-research-cycle.timer` fires at 00/3:00 UTC, is not persistent and is
 not wanted by the research target. Bootstrap installs and verifies both units and

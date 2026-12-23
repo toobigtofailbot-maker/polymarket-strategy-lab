@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 from contextlib import contextmanager
+import errno
 import hashlib
 import json
 import os
@@ -205,50 +206,107 @@ def cmd_authorize(record_file: Path) -> dict:
 
 # ------------------------------------------------------------------ sources
 
-def _listing(directory: Path) -> list[tuple[str, str, int, str]]:
-    items: list[tuple[str, str, int, str]] = []
-    root = directory
-    for current, dirs, files in os.walk(root, followlinks=False):
-        here = Path(current)
-        for name in sorted(dirs) + sorted(files):
-            path = here / name
-            rel = path.relative_to(root).as_posix()
-            info = os.lstat(path)
-            if stat.S_ISLNK(info.st_mode):
-                items.append((rel, "symlink", 0, ""))
-            elif stat.S_ISDIR(info.st_mode):
-                items.append((rel, "dir", 0, ""))
-            elif stat.S_ISREG(info.st_mode):
-                digest = hashlib.sha256()
-                with open(path, "rb") as handle:
-                    for block in iter(lambda: handle.read(1 << 20), b""):
-                        digest.update(block)
-                items.append((rel, "file", info.st_size, digest.hexdigest()))
-            else:
-                items.append((rel, "other", 0, ""))
-        dirs[:] = [d for d in dirs if not os.path.islink(here / d)]
+def _open_confined(parts: list[str], leaf_flags: int, base: int | None = None) -> int:
+    """Descriptor of ``base``/parts (from "/" without a base); a link in any component is refused, never followed."""
+    fd = os.open("/", os.O_PATH | os.O_DIRECTORY | os.O_CLOEXEC) if base is None else os.dup(base)
+    try:
+        for index, part in enumerate(parts):
+            flags = leaf_flags if index == len(parts) - 1 else os.O_PATH | os.O_DIRECTORY
+            following = os.open(part, flags | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=fd)
+            os.close(fd)
+            fd = following
+        return fd
+    except OSError as error:
+        os.close(fd)
+        if error.errno in (errno.ELOOP, errno.ENOTDIR):
+            raise RC.CycleStop("SOURCE_SYMLINK_OR_SPECIAL") from None
+        raise
+
+
+def _open_directory(directory: str) -> int:
+    return _open_confined([part for part in directory.split("/") if part], os.O_RDONLY | os.O_DIRECTORY)
+
+
+def _identity(info: os.stat_result) -> tuple[int, int, int, int]:
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+
+
+def _scan(root_fd: int, sealed: tuple[str, ...]) -> list[tuple[str, str, tuple]]:
+    """Every item under the root from names and metadata only. The first sealed name, link or special file
+    refuses the whole source before any file is opened; a sealed directory is not entered."""
+    items: list[tuple[str, str, tuple]] = []
+    pending = [""]
+    while pending:
+        prefix = pending.pop()
+        fd = _open_confined((prefix or ".").split("/"), os.O_RDONLY | os.O_DIRECTORY, root_fd)
+        try:
+            for name in sorted(os.listdir(fd)):
+                if RC.sealed_hit(name, sealed):
+                    raise RC.CycleStop("SOURCE_SEALED_PATH")
+                info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+                rel = f"{prefix}/{name}" if prefix else name
+                if stat.S_ISDIR(info.st_mode):
+                    items.append((rel, "dir", ()))
+                    pending.append(rel)
+                elif stat.S_ISREG(info.st_mode):
+                    items.append((rel, "file", _identity(info)))
+                else:
+                    raise RC.CycleStop("SOURCE_SYMLINK_OR_SPECIAL")
+        finally:
+            os.close(fd)
     return sorted(items)
+
+
+def _read_verified(root_fd: int, rel: str, identity: tuple, keep: bool) -> tuple[str, bytes]:
+    """(sha256, bytes if kept) of the exact file the scan saw; a swapped file is refused before its first byte."""
+    fd = _open_confined(rel.split("/"), os.O_RDONLY | os.O_NONBLOCK, root_fd)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or _identity(info) != identity:
+            raise RC.CycleStop("SOURCE_ALTERED")
+        digest, kept = hashlib.sha256(), []
+        for block in iter(lambda: os.read(fd, 1 << 20), b""):
+            digest.update(block)
+            if keep:
+                kept.append(block)
+        return digest.hexdigest(), b"".join(kept)
+    finally:
+        os.close(fd)
+
+
+def _listing(directory: str, sealed: tuple[str, ...]) -> tuple[list[tuple[str, str, int, str]], dict[str, bytes]]:
+    """(listing, bytes of the two control files). Admission by metadata is complete before any content is read."""
+    if RC.sealed_hit(directory, sealed):
+        raise RC.CycleStop("SOURCE_SEALED_PATH")
+    root_fd = _open_directory(directory)
+    try:
+        items, control = [], {"MANIFEST.sha256": b"", "SOURCE.json": b""}
+        for rel, kind, identity in _scan(root_fd, sealed):
+            digest = ""
+            if kind == "file":
+                digest, kept = _read_verified(root_fd, rel, identity, rel in control)
+                if rel in control:
+                    control[rel] = kept
+            items.append((rel, kind, identity[2] if identity else 0, digest))
+        return items, control
+    finally:
+        os.close(root_fd)
 
 
 def verify_sources(pilot: dict) -> dict[str, dict]:
     sealed = tuple(pilot["sealed_paths"])
     out: dict[str, dict] = {}
     for entry in pilot["sources"]:
-        directory = Path(entry["directory"])
         try:
-            info = os.lstat(directory)
-            if not stat.S_ISDIR(info.st_mode):
-                raise RC.CycleStop("SOURCE_SYMLINK_OR_SPECIAL")
-            listing = _listing(directory)
-            manifest = (directory / "MANIFEST.sha256").read_bytes()
-            descriptor = (directory / "SOURCE.json").read_bytes()
+            listing, control = _listing(entry["directory"], sealed)
         except RC.CycleStop as stop:
             out[entry["source_id"]] = {"source_id": entry["source_id"], "status": "BLOCKED", "code": str(stop)}
             continue
         except OSError:
             out[entry["source_id"]] = {"source_id": entry["source_id"], "status": "BLOCKED", "code": "SOURCE_FILE_MISSING"}
             continue
-        out[entry["source_id"]] = RC.finish_source_verdict(entry, listing, manifest, descriptor, sealed)
+        out[entry["source_id"]] = RC.finish_source_verdict(entry, listing, control["MANIFEST.sha256"],
+                                                              control["SOURCE.json"], sealed)
     return out
 
 
@@ -376,6 +434,10 @@ def run_lane(trial_id: str, trial: dict, pilot: dict, verdicts: dict, trial_dir:
             return {"outcome": "INCONCLUSIVE", "reasons": ["RECEIPT_MISMATCH"], "receipt_sha256": receipt}
         return {"outcome": outcome, "reasons": reasons, "receipt_sha256": receipt}
     set_entry = next(s for s in pilot["specialist_sets"] if s["set_id"] == trial["parameters"]["set_id"])
+    try:
+        os.close(_open_directory(set_entry["batch_dir"]))  # a link must not lead the intake outside its named directory
+    except (OSError, RC.CycleStop):
+        return {"outcome": "NOT_TESTABLE", "reasons": ["BATCH_DIRECTORY_INVALID"], "receipt_sha256": None}
     state, result = run_child(intake_argv(set_entry), deadline)
     if state == "TIMEOUT":
         return {"outcome": "INCONCLUSIVE", "reasons": ["TIMEOUT"], "receipt_sha256": None}

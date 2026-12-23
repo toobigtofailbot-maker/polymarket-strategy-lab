@@ -470,6 +470,173 @@ def test_admitted_source_verification(world):
     assert not copied and stat.S_IMODE(world.hf.stat().st_mode) == 0o550
 
 
+@pytest.fixture
+def content_access(monkeypatch):
+    """(device, inode) of every file really opened and really read in this process, however it was addressed."""
+    import builtins
+    import io
+    opened, read = set(), set()
+    real_os_open, real_os_read, real_open = os.open, os.read, io.open
+
+    def note(target, fd):
+        info = os.fstat(fd)
+        target.add((info.st_dev, info.st_ino))
+
+    def os_open(*args, **kwargs):
+        fd = real_os_open(*args, **kwargs)
+        note(opened, fd)
+        return fd
+
+    def os_read(fd, size):
+        note(read, fd)
+        return real_os_read(fd, size)
+
+    def text_open(*args, **kwargs):
+        handle = real_open(*args, **kwargs)
+        note(opened, handle.fileno())
+        note(read, handle.fileno())
+        return handle
+    monkeypatch.setattr(os, "open", os_open)
+    monkeypatch.setattr(os, "read", os_read)
+    monkeypatch.setattr(io, "open", text_open)
+    monkeypatch.setattr(builtins, "open", text_open)
+    return opened, read
+
+
+def _inode(path: Path) -> tuple[int, int]:
+    info = os.stat(path)
+    return info.st_dev, info.st_ino
+
+
+def test_source_admission_precedes_content(world, monkeypatch, content_access):
+    """SIDE27 F01: a sealed or escaped path refuses from metadata; its content is never opened or hashed."""
+    opened, read = content_access
+    foot, name = world.foot, "openfootball_fixture"
+    pilot = world.pilot()
+    outside = world.base / "outside"
+    outside.mkdir()
+    reserved = outside / "reserved.json"  # a stand-in: no real sealed data is used
+    reserved.write_bytes(b'{"reserved": true}\n')
+    legitimate = {_inode(p) for p in foot.rglob("*") if p.is_file()}
+
+    def verdict(record=None):
+        opened.clear()
+        read.clear()
+        return R.verify_sources(record or pilot)[name]
+    # Positive control: the admitted tree is really read through the spied calls, every file of it.
+    assert verdict()["status"] == "ADMITTED_FOR_RESEARCH" and legitimate <= read and legitimate <= opened
+    assert all(v["status"] == "ADMITTED_FOR_RESEARCH" for v in R.verify_sources(pilot).values())
+
+    def refused(code, build, payload=None):
+        """``build`` places the item and returns its undo; nothing in the refused tree may be opened."""
+        _writable(foot)
+        undo = build()
+        _readonly(foot)
+        hidden = {_inode(p) for p in (payload or [])} | {_inode(reserved)}
+        got = verdict()
+        assert (got["status"], got.get("code")) == ("BLOCKED", code), got
+        assert not hidden & (opened | read)  # the sealed or escaped payload
+        assert not legitimate & (opened | read)  # admission is complete before the first content byte
+        _writable(foot)
+        undo()
+        _readonly(foot)
+        assert verdict()["status"] == "ADMITTED_FOR_RESEARCH"
+    for relative in ("data/2026-11-20/00.parquet", "data/nested/books/2026-11-22.parquet", "data/DATA-03/rows.json",
+                     "receipts/data_03.json", "aaa/challenge/deep/x.json", "data/Evaluation/scores.json"):
+        target = foot / relative
+
+        def sealed(target=target):
+            top = next(p for p in (target, *target.parents) if p.parent.exists())
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(b"stand-in")
+            return lambda: shutil.rmtree(top) if top.is_dir() else top.unlink()
+        _writable(foot)
+        undo = sealed()
+        _readonly(foot)
+        inodes = {_inode(p) for p in (target, *target.parents) if foot in p.parents and RC.sealed_hit(
+            p.relative_to(foot).as_posix(), RC.SEALED_FIXED)}
+        assert _inode(target) in inodes
+        assert verdict()["code"] == "SOURCE_SEALED_PATH"
+        assert not inodes & (opened | read), "sealed payload was opened"
+        assert not legitimate & (opened | read), "content was read before admission"
+        _writable(foot)
+        undo()
+        _readonly(foot)
+        assert verdict()["status"] == "ADMITTED_FOR_RESEARCH"
+
+    def replaced_by_link(relative, target):
+        def build():
+            path, parked = foot / relative, outside / "parked"
+            path.rename(parked)
+            path.symlink_to(target)
+            return lambda: (path.unlink(), parked.rename(path))
+        return build
+    copies = {}
+    for control in ("SOURCE.json", "MANIFEST.sha256"):  # same bytes outside: only the link is wrong
+        copies[control] = outside / control
+        copies[control].write_bytes((foot / control).read_bytes())
+        refused("SOURCE_SYMLINK_OR_SPECIAL", replaced_by_link(control, copies[control]), [copies[control]])
+    refused("SOURCE_SYMLINK_OR_SPECIAL", replaced_by_link("data/a.json", reserved))
+
+    def linked_directory():
+        (foot / "data/more").symlink_to(outside, target_is_directory=True)
+        return lambda: (foot / "data/more").unlink()
+    refused("SOURCE_SYMLINK_OR_SPECIAL", linked_directory)
+
+    def fifo():
+        os.mkfifo(foot / "data/pipe")
+        return lambda: (foot / "data/pipe").unlink()
+    refused("SOURCE_SYMLINK_OR_SPECIAL", fifo)
+
+    # A linked root and a linked ancestor refuse although every byte behind them is admissible.
+    entry = world.entry(foot, name)
+    (world.base / "root_link").symlink_to(foot, target_is_directory=True)
+    (world.base / "ancestor_link").symlink_to(foot.parent, target_is_directory=True)
+    for directory in (world.base / "root_link", world.base / "ancestor_link" / foot.name):
+        got = verdict(world.pilot(sources=[dict(entry, directory=str(directory))]))
+        assert got["code"] == "SOURCE_SYMLINK_OR_SPECIAL" and not legitimate & (opened | read)
+    got = verdict(world.pilot(sources=[dict(entry, directory=str(outside / "data-03"))]))
+    assert got["code"] == "SOURCE_SEALED_PATH" and not opened
+
+    # A path swapped after admission: a link is not followed, another file is refused before its first byte.
+    real_scan, only_foot = R._scan, world.pilot(sources=[entry])
+    for swap, code in ((lambda p: p.symlink_to(reserved), "SOURCE_SYMLINK_OR_SPECIAL"),
+                       (lambda p: os.link(reserved, p), "SOURCE_ALTERED")):
+        def swapped(root_fd, sealed, swap=swap):
+            found = real_scan(root_fd, sealed)
+            _writable(foot)
+            (foot / "data/a.json").rename(outside / "parked")
+            swap(foot / "data/a.json")
+            return found
+        monkeypatch.setattr(R, "_scan", swapped)
+        assert verdict(only_foot)["code"] == code and _inode(reserved) not in read
+        monkeypatch.setattr(R, "_scan", real_scan)
+        (foot / "data/a.json").unlink()
+        (outside / "parked").rename(foot / "data/a.json")
+        _readonly(foot)
+
+    # A blocked HF-L2 source starts no study: no child process, no trial, nothing claimed.
+    monkeypatch.setattr(R, "run_child", lambda *a: pytest.fail("study started on a blocked source"))
+    challenge = world.hf / f"raw/{H.HF_L2_PINNED_REVISION}/data/crypto_updown/books/2026-11-20"
+    _writable(world.hf)
+    challenge.mkdir()
+    (challenge / "00.parquet").write_bytes(b"stand-in")
+    _readonly(world.hf)
+    inodes = {_inode(challenge), _inode(challenge / "00.parquet")}
+    opened.clear()
+    read.clear()
+    rc, out = world.tick()
+    assert rc == 0 and out["status"] == "NO_ELIGIBLE_CANDIDATE" and not (world.state / "trials").exists()
+    assert world.ledger()[-1]["sources"][RC.HF_SOURCE_ID] == "SOURCE_SEALED_PATH" and not inodes & (opened | read)
+
+    # The specialist intake does not follow a linked batch directory either.
+    (world.base / "batch_link").symlink_to(outside, target_is_directory=True)
+    entry = {"set_id": "s1", "batch_dir": str(world.base / "batch_link"), "registry": "/r"}
+    lane = R.run_lane("t", {"lane": RC.LANE_INTAKE, "parameters": {"set_id": "s1"}}, {"specialist_sets": [entry]}, {},
+                      world.state, 0)
+    assert (lane["outcome"], lane["reasons"]) == ("NOT_TESTABLE", ["BATCH_DIRECTORY_INVALID"])
+
+
 # ------------------------------------------------------------------ R004
 
 def test_research_memory_queue_and_selection(world):
