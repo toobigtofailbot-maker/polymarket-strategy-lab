@@ -1742,6 +1742,144 @@ def test_bundled_resource_profile(moving, monkeypatch):
     assert not alive() and not (folder / "out.json").exists()
 
 
+# ------------------------------------------------------------------ R006
+
+
+def _specialist_set(world, base: Path, trials: list[dict], answers: list) -> dict:
+    """The owner side of one set over eligible P5 cases of this ledger: profile, admission, reservation, two blind mock roles
+    per plan and the version 2 batch receipt. With the pinned Hermes checkout every step is the native one; without it only
+    the sealed files of the run are replaced by a stand-in of the same schema. Returns the pilot's set entry."""
+    from tests.research_runtime.hermes_controlled_runtime import test_oauth_plan_stage_b as STAGE_B
+    from tests.tools.alpha import test_hermes_provider_specialists as S
+    facts = [dict(id=t["trial_id"], text=f"study {t['trial']['parameters']['threshold']} for {t['trial']['parameters']['horizon_seconds']} s ended without a lead") for t in trials]
+    if sys.platform != "linux" or not (S.APPROVED and S.WORK):
+        rows = [dict(ordinal=i, plan_sha256=f"{i + 1:064x}", status="RUN_COMPLETE", reason_code=None, receipt_id=f"r-{i}", sends=2, contract=S.P5_V2, case_sha256=f"{i + 50:064x}",
+                     hypothesis="ABSTAINED" if a is None else "PROPOSED", proposal=a, proposal_sha256=None if a is None else S.OP._sha_json(a)) for i, a in enumerate(answers)]
+        base.mkdir()
+        (base / "batch.json").write_bytes(RC.canonical(dict(schema_id=RC.BATCH_SCHEMA_V2, set_id="set-v2", set_sha256="1" * 64, mode=S.SYNTHETIC, results=rows, skipped=[],
+                                                            not_started=[], status="SET_COMPLETE", cost="UNKNOWN")))
+        return {"set_id": "set-v2", "set_sha256": "1" * 64, "batch_dir": str(base), "registry": str(world.registry)}
+    seeded = S.grounded_world(world.base / "grounding")
+    work = world.base / "owner"
+    work.mkdir()
+    with pytest.MonkeyPatch.context() as patch, STAGE_B.siwc_posix_root() as directory:
+        assert STAGE_B.specialist_fixture_hooks(patch, S.APPROVED) == STAGE_B.LINUX_PROFILE
+        campaign = S._Campaign(seeded, directory, work)
+        admission, plans, mocks = S.admission_file(campaign.world), [], []
+        for i, answer in enumerate(answers):
+            own = [*facts, dict(id="note", text=f"question {i}")]
+            case = dict(S._batch_case(seeded, S.P5), contract=S.P5_V2, supplied=dict(IMPROVEMENT=own, IMPROVEMENT_REVIEWER=own))
+            campaign.case = S._write_case(work, case, f"case-{i}.json")
+            plans.append((campaign.plan(admission)[0], campaign.case))
+            wire = [dict(status=200, chunks=S._stream(t, role=k, model="gpt-6.2-sol")) for k, t in enumerate(S.hypothesis_answers(answer, trials[0]["trial_id"]))]
+            mocks.append(campaign.world.mock(*wire, models=dict(status=200, body=dict(models=[dict(slug="gpt-6.2-sol", visibility="list")]))))
+        result, batch, entry = S.real_batch(campaign, base, plans, mocks)
+        assert result["status"] == "RUN_COMPLETE", (batch / "batch.json").read_text()
+        rows = [json.loads(line) for line in (campaign.world.root / "quota/ledger.jsonl").read_bytes().splitlines()]
+        assert [r["kind"] for r in rows] == ["SNAPSHOT"] + ["RESERVED", "TERMINAL"] * len(answers) and {r["outcome"] for r in rows if r["kind"] == "TERMINAL"} == {"COMPLETED"}
+        assert [r["plan_sha256"] for r in rows if r["kind"] == "RESERVED"] == [r["plan_sha256"] for r in json.loads((batch / "batch.json").read_bytes())["results"]]
+    return {**entry, "batch_dir": str(batch), "registry": str(campaign.registry)}
+
+
+def test_bundled_offline_learning_chain(moving, monkeypatch):
+    """R006: profile and quota admission, two blind mock roles, typed proposals, receipt verification, intake, critique, the
+    planner's own lawful choice, a real study, its recorded outcome and the next decision, in one ledger. Synthetic data only."""
+    from tests.tools.alpha import test_hermes_provider_specialists as S
+    world, RO = moving, RC.RO
+    monkeypatch.setattr(R, "host_facts", lambda: C16G)
+    v2 = lambda name, **changes: world.write_pilot(world.pilot(**{"schema_id": RC.PILOT_SCHEMA_V2, "pilot_id": name, "resource_profile": PROFILE, **changes}))  # noqa: E731
+    v2("pilot-a")
+    for _ in range(2):
+        assert world.tick()[1]["status"] == "TRIAL_COMPLETE"
+        _three_hours(world)
+    trials = [e for e in world.ledger() if e["kind"] == "TRIAL"]
+
+    # A specialist set that cannot be read costs nothing but its own cycle: the deterministic studies go on below.
+    missing = {"set_id": "set-lost", "set_sha256": "2" * 64, "batch_dir": str(world.base / "nowhere"), "registry": str(world.registry)}
+    v2("pilot-b", lanes=[RC.LANE_INTAKE], specialist_sets=[missing])
+    assert world.tick()[1]["outcome"] == "NOT_TESTABLE" and _last(world, "OUTCOME")["reasons"] == ["BATCH_DIRECTORY_INVALID"]
+    _three_hours(world)
+
+    # Four answers: a new lawful point, the same point again, a point that is already measured, and an abstention.
+    measured = trials[1]["trial"]["parameters"]
+    new = dict(threshold="0.9", horizon_seconds=10, max_spread="0.02", min_entry_notional="500", persistence=None)
+    given = lambda **p: S.hypothesis(parent_evidence=[trials[0]["trial_id"]], parameters=dict(new, **p))  # noqa: E731
+    answers = [given(), dict(given(), rationale="The same point in other words."), given(threshold=measured["threshold"], horizon_seconds=measured["horizon_seconds"],
+                                                                                           max_spread=None, min_entry_notional=None), None]
+    entry = _specialist_set(world, world.base / "set", trials, answers)
+    raw = (Path(entry["batch_dir"]) / "batch.json").read_bytes()
+    if entry["set_sha256"] == "1" * 64:  # no pinned checkout: the native verifier has no sealed plan folders to read
+        monkeypatch.setattr(R, "run_child", lambda argv, d: ("EXITED", {"status": "VERIFIED", "kind": "batch", "set_id": "set-v2", "batch_sha256": RC.sha(raw)}))
+    v2("pilot-c", lanes=[RC.LANE_INTAKE], specialist_sets=[entry])
+    assert world.tick()[1]["outcome"] == "NOT_TESTABLE", world.ledger()[-2:]
+    monkeypatch.undo()
+    for name, value in (("STATE_ROOT", world.state), ("PILOT_DIR", world.pilot_dir), ("TRUSTED_OWNER_UID", os.geteuid()), ("active_release", lambda: RELEASE),
+                        ("memory_available_bytes", lambda: 8 << 30), ("_now_ns", lambda: world.now), ("host_facts", lambda: C16G)):
+        monkeypatch.setattr(R, name, value)  # the real child again
+    taken = _last(world, "OUTCOME")
+    assert (taken["receipt_sha256"], taken["reasons"]) == (RC.sha(raw), ["ADVISORY_RECEIPTS_ARE_NOT_BACKTESTS"]), taken
+    assert taken["hypotheses"] == dict(plans=4, PROPOSED=3, ABSTAINED=1, REFUSED=0, NOT_COMPLETED=0, NOT_APPLICABLE=0)
+    assert [p["structured"] for p in taken["proposals"]] == answers
+
+    # Critique: one testable point, its repeat, a measured point and the abstention, each with one status; no text decides.
+    def cards():
+        queue = [json.loads(line) for line in (world.state / "queue.jsonl").read_bytes().splitlines()]
+        return [(c["status"], c["prerequisite"]) for c in queue if c["origin"] == "AGENT_PROPOSAL"]
+    wanted = [("BLOCKED_PREREQUISITE", "NO_HYPOTHESIS_ABSTAINED"), ("DUPLICATE_ECONOMIC_INTENT", "INTENT_ALREADY_CLAIMED"),
+              ("DUPLICATE_ECONOMIC_INTENT", "INTENT_ALREADY_OPEN"), ("TESTABLE", "ONLY_THE_PLANNER_STARTS_STUDIES")]
+    assert sorted(cards()) == wanted
+    shown = json.loads((world.state / "economic_review.json").read_bytes())["discovery"]["specialist_hypotheses"]
+    assert shown["plans"]["plans"] == 4 and len(shown["cards"]) == 3
+    # A forged digest is refused; a set read under the older rules, or an older receipt, gives no typed hypothesis.
+    verified = {"status": "VERIFIED", "set_id": "set-v2", "batch_sha256": RC.sha(raw)}
+    assert RC.intake_outcome(verified, json.loads(raw), entry, RC.sha(raw), True)[2] == taken["proposals"]
+    assert [p["structured"] for p in RC.intake_outcome(verified, json.loads(raw), entry, RC.sha(raw), False)[2]] == [None] * 4
+    with pytest.raises(RC.CycleStop, match="RECEIPT_INVALID"):
+        RC.intake_outcome(dict(verified, batch_sha256="0" * 64), json.loads(raw), entry, RC.sha(raw), True)
+    first = json.loads(raw)
+    first.update(schema_id="s10-hermes-specialist-batch-receipt-v1", results=[{k: r[k] for k in ("ordinal", "plan_sha256", "status", "reason_code", "receipt_id", "sends")} for r in first["results"]])
+    old = RC.intake_outcome({k: v for k, v in verified.items() if k != "batch_sha256"}, first, entry, None, True)
+    assert old[3] is None and all(set(p) == {"receipt_id", "plan_sha256", "mode", "structured"} and p["structured"] is None for p in old[2])
+
+    # The planner makes its own choice; the study is a real process and its outcome changes the next decision.
+    before = RC.optimization_plan(RC.fold(world.ledger()))
+    v2("pilot-d")
+    _three_hours(world)
+    assert world.tick()[1]["status"] == "TRIAL_COMPLETE"
+    study, learned = _last(world, "TRIAL"), _last(world, "OUTCOME")
+    assert study["trial"]["kind"] == "JOINT" and study["trial"]["parameters"]["arms"][0]["intent_id"] in {j["arms"][0]["intent_id"] for j in before["joint"]}
+    assert learned["comparison"]["result"] in ("NO_IMPROVEMENT", "FRAGILE", "INSUFFICIENT_EVIDENCE") and learned["outcome"] != "PROMISING_RESEARCH_ONLY"
+    after = RC.optimization_plan(RC.fold(world.ledger()))
+    claimed = {a["intent_id"] for a in study["trial"]["parameters"]["arms"]}
+    assert after["decisions"] != before["decisions"] and not claimed & {j["arms"][0]["intent_id"] for j in after["joint"]}
+    checked = run(["verify"])[1]
+    assert (checked["status"], checked.get("economic_review")) == ("VERIFIED", "VERIFIED") and sorted(cards()) == wanted, (checked, cards())
+
+    # The same native bytes, damaged: thin, foreign, lost or with an impossible amount, they never support a result.
+    folder = world.state / "trials" / study["trial_id"]
+    data, paired, joint = ((folder / name).read_bytes() for name in ("out.json", "out.paired.json", "out.joint.json"))
+    result = lambda p=paired, j=joint: RC.study_result(study["trial_id"], study["trial"], data, p, j)  # noqa: E731
+    assert result()["outcome"] == learned["outcome"] and result()["comparison"] == learned["comparison"]
+
+    def edited(raw_, change):
+        value = json.loads(raw_)
+        change(value)
+        return RC.canonical(value)
+    foreign, huge = (lambda v: v.update(report_sha256="9" * 64)), (lambda v: v["arms"][0]["hours"][0].__setitem__(2, "1e999999999"))
+    for name, got in (("lost pair", result(p=None)), ("lost joint", result(j=None)), ("foreign pair", result(p=edited(paired, foreign))),
+                      ("foreign joint", result(j=edited(joint, foreign))), ("amount", result(j=edited(joint, huge)))):
+        assert got["outcome"] == "INCONCLUSIVE" and got["comparison"] is None and got["economics"] is None, (name, got)
+    from tests.data_layer.analytical_research.test_economic_review import level
+    thin, twin = _bound(level(0.020, 0.013, n=30), trials[0]["trial_id"], trials[0]["trial"])
+    assert RC.economic_evidence(json.loads(thin), RC.sha(thin), twin)[1] == "PRICED_SAMPLE_TOO_SMALL"
+
+    # And once more: the next cycle takes another point that nothing has claimed.
+    _three_hours(world)
+    assert world.tick()[1]["status"] == "TRIAL_COMPLETE"
+    following = _last(world, "TRIAL")
+    assert following["card_id"] != study["card_id"] and run(["verify"])[1]["status"] == "VERIFIED"
+
+
 UNCHANGED = {
     "polymarket-host-telemetry.service": "e10fa846b65cd59d22db8d14d66c5ac0abacc56933feee59e26e99df6da54fd2",
     "polymarket-host-telemetry.timer": "c7cb8ce4ef55647b40351d881675b22be300e135c294505aabb0a37ee16373b1",

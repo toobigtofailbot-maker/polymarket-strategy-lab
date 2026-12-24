@@ -2171,6 +2171,111 @@ def test_w14bc_protected_custody(monkeypatch, tmp_path):
         assert not {"used.json", "claim.json", "dispatch-used.json"} & set(world.tree())
 
 
+# ------------------------------------------------------------------ S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01 R004
+
+
+def _typed_plan(world, quota, contract="role-output-p5-v2", escalation=None, worker=None, **change):
+    """A custody-level version 2 plan whose profile, route, body and charge come from the owner's quota directory."""
+    from src.research_runtime.hermes_controlled_runtime import delegated_specialists as DS
+    from src.research_runtime.hermes_controlled_runtime import reasoning_policy as RP
+    reasoning, _ = RP.plan_reasoning(quota, contract, escalation, time.time_ns())
+    route, body, home = DS.provider_parts(reasoning["profile"])
+    plan = json.loads(world.plan())
+    plan.update(schema_id=DS.CUSTODY_PLAN_SCHEMA_V2, reasoning=reasoning, route=route, body=body, home_config_sha256=hashlib.sha256(home).hexdigest(),
+                roles=list(DS.ROLE_CONTRACTS[contract][0]), bounds=DS.CUSTODY_BOUNDS, worker_sha256=hashlib.sha256(worker).hexdigest())
+    plan.update(change)
+    return world.h["siwc_bytes"](plan)
+
+
+def test_bundled_profile_binding(monkeypatch):
+    """R004/R005: one plan binds one profile everywhere, its quota is reserved before the first child, and its end is recorded."""
+    from src.research_runtime.hermes_controlled_runtime import delegated_specialists as DS
+    from src.research_runtime.hermes_controlled_runtime import reasoning_policy as RP
+    from tests.research_runtime.hermes_controlled_runtime import test_reasoning_policy as QUOTA
+    from tests.tools.alpha.test_hermes_provider_specialists import _stream
+    h = siwc_helpers()
+    profile = DS.reasoning_profile("gpt-6.2-sol", "medium")
+    route, body, _ = DS.provider_parts(profile)
+    need = dict(profile=profile, profile_id=DS.reasoning_profile_id(profile), eligibility_sha256="1" * 64, policy_sha256="2" * 64,
+                selection=dict(rule="MEDIUM", escalation=None), work_class="CORE", charge_bp=[300, 60], quota_root="/owner/quota")
+    assert h["_REASONING_KEYS"] == RP.REASONING_KEYS and (route["model"], body["reasoning"]["effort"]) == ("gpt-6.2-sol", "medium")
+    valid = h["siwc_specialist_reasoning"]
+    assert valid(dict(reasoning=need, route=route))
+    for change in (dict(charge_bp=[300]), dict(charge_bp=[300, True]), dict(charge_bp=[0, 60]), dict(charge_bp=[300, 10001]), dict(profile_id="3" * 64), dict(profile=dict(profile, effort="low")),
+                   dict(profile=dict(profile, note="x")), dict(work_class="ANY"), dict(selection=dict(rule="MEDIUM")), dict(eligibility_sha256="x"), dict(quota_root=""), dict(token="x")):
+        assert not valid(dict(reasoning=dict(need, **change), route=route)), change
+    assert not valid(dict(reasoning=need, route=dict(op.ROUTE))) and not valid(dict(reasoning=None, route=route))
+    # The answering model must be the requested one; reported token counts are kept, a missing count stays unknown.
+    answer = lambda **kw: "".join(_stream("{}", **kw)).encode()  # noqa: E731
+    assert DS.custody_response(answer(model="gpt-6.2-sol"), "gpt-6.2-sol")["text"] == "{}"
+    with pytest.raises(DS.DelegationRefusal):
+        DS.custody_response(answer(), "gpt-6.2-sol")
+    counted = DS.custody_tokens(answer(model="gpt-6.2-sol"))
+    assert (counted["input"], counted["output"], counted["cached"], counted["reasoning"]) == (1500, 500, "UNKNOWN", "UNKNOWN")
+
+    pin = os.environ.get("POLYMARKET_HERMES_APPROVED_PIN_ROOT")
+    if sys.platform != "linux" or not pin:
+        pytest.skip("protected custody runs only on Linux with the approved-profile pin")
+    assert specialist_fixture_hooks(monkeypatch, pin) == LINUX_PROFILE
+    # The real worker source with the fixture's step driver instead of the upstream campaign.
+    worker = Path(DS.__file__).read_bytes() + b"\n" + SPECIALIST_STUB[SPECIALIST_STUB.index(b"import json"):]
+    listed = lambda *slugs: dict(models=dict(status=200, body=dict(models=[dict(slug=s, visibility="list") for s in slugs])))  # noqa: E731
+    with siwc_posix_root() as directory:
+        world = SpecialistWorld(directory, pin=pin, release=specialist_release(LINUX_PROFILE))
+        quota = QUOTA.owner_directory(world.root / "quota", time.time_ns(), records=dict(policy=QUOTA.policy(core_bp=6500)))
+        good = [dict(status=200, chunks=_stream("{}", role=i, model="gpt-6.2-sol", usage=(1000, 200, 1200))) for i in (0, 1)]
+        sends = (("send", 0, "a"), ("send", 1, "b"))
+        ledger = lambda: [r for r in QUOTA.rows(quota) if r["kind"] != "SNAPSHOT"]  # noqa: E731
+        plan = _typed_plan(world, quota, worker=worker)
+        digest = hashlib.sha256(plan).hexdigest()
+
+        # Reserved, visible in the ledger before the first child, and closed with the reported counts.
+        real_child, order = op.SpecialistCustody._child, []
+        monkeypatch.setattr(op.SpecialistCustody, "_child", lambda self, *a, **k: (order.append(len(ledger())), real_child(self, *a, **k))[1])
+        code, custody, _ = world.run(plan, steps=sends, worker=worker, mock=world.mock(*good, **listed("gpt-6.1-sol", "gpt-6.2-sol")))
+        assert code == "DONE" and order == [1, 1] and world.counts()[1:] == (1, 2), code
+        first, end = ledger()
+        assert (first["plan_sha256"], first["model"], first["charge_bp"]) == (digest, "gpt-6.2-sol", [300, 60]) and custody.reservation_sha256
+        assert (end["outcome"], end["counts"], end["tokens"]["input"], end["tokens"]["output"], end["tokens"]["reasoning"]) == (
+            "COMPLETED", dict(reserved=2, sent=2, answered=2, completed=2), 2000, 400, "UNKNOWN")
+        seen = world.counts()
+        code, custody, _ = world.run(plan, steps=sends, worker=worker)  # the same plan again: no child, no request
+        assert code == "PLAN_ALREADY_RESERVED" and custody.effects == NO_EFFECTS and world.counts() == seen and len(ledger()) == 2
+
+        # Every other binding refuses in the host with no reservation and no child.
+        half = json.loads(plan)
+        astra = DS.provider_parts(DS.reasoning_profile("gpt-6.3-astra", "medium"))
+        for name, change, wanted in (
+                ("route", dict(route=dict(op.ROUTE)), "SPECIALIST_PLAN_INVALID"), ("body", dict(body=dict(half["body"], reasoning=dict(effort="high", summary="auto"))), "SPECIALIST_PLAN_INVALID"),
+                ("legacy body", dict(body=dict(DS.PROVIDER_BODY)), "SPECIALIST_PLAN_INVALID"), ("home", dict(home_config_sha256=hashlib.sha256(astra[2]).hexdigest()), "SPECIALIST_PLAN_INVALID"),
+                ("schema", dict(schema_id=DS.CUSTODY_PLAN_SCHEMA), "SPECIALIST_PLAN_INVALID"), ("charge", dict(reasoning=dict(half["reasoning"], charge_bp=[1, 1])), "SELECTION_MISMATCH"),
+                ("roles", dict(roles=list(DS.ROLE_CONTRACTS["role-output-p4-v2"][0])), "SELECTION_MISMATCH"),
+                ("directory", dict(reasoning=dict(half["reasoning"], quota_root="/")), "QUOTA_ROOT_UNSAFE")):
+            code, custody, _ = world.run(_typed_plan(world, quota, worker=worker, **change), steps=sends, worker=worker)
+            assert (code, custody.effects, len(ledger())) == (wanted, NO_EFFECTS, 2), name
+        untyped = json.loads(_typed_plan(world, quota, worker=worker))
+        del untyped["reasoning"]
+        assert world.run(world.h["siwc_bytes"](untyped), steps=sends, worker=worker)[0] == "SPECIALIST_PLAN_INVALID" and world.counts() == seen
+
+        # A catalogue without the planned model: consumed before any generation, never another model.
+        code, custody, _ = world.run(_typed_plan(world, quota, worker=worker), steps=sends, worker=worker, mock=world.mock(*good, **listed("gpt-6.1-sol")))
+        assert code not in ("DONE", "WORKER_FAILED") and custody.effects["sent"] == 0 and [r["kind"] for r in ledger()[-2:]] == ["RESERVED", "TERMINAL"]
+        assert ledger()[-1]["outcome"] == "FAILED" and world.counts()[2] == seen[2], code
+        # A killed generation child leaves its reservation with an unknown end.
+        code, _, _ = world.run(_typed_plan(world, quota, worker=worker), steps=sends, worker=worker, mock=world.mock(*good, crash="generation", **listed("gpt-6.2-sol")))
+        assert code == "SPECIALIST_CHILD_LOST" and ledger()[-1]["outcome"] == "UNKNOWN" and ledger()[-1]["counts"]["sent"] == "UNKNOWN"
+        # A usage limit answer pauses new work until the owner's newer reading; no other model, account or key is tried.
+        limited = dict(status=429, chunks=[json.dumps(dict(error=dict(code="usage_limit_reached", message="private text")))])
+        code, _, _ = world.run(_typed_plan(world, quota, worker=worker), steps=sends[:1], worker=worker, mock=world.mock(limited, good[1], **listed("gpt-6.2-sol")))
+        assert ledger()[-1]["outcome"] == "USAGE_LIMIT" and "private text" not in (quota / "ledger.jsonl").read_text()
+        before = world.counts()
+        assert world.run(_typed_plan(world, quota, worker=worker), steps=sends, worker=worker)[0] == "PAUSED_USAGE_LIMIT" and world.counts() == before
+        # A version 1 plan knows none of this.
+        kept = (quota / "ledger.jsonl").read_bytes()
+        code, custody, _ = world.run(world.plan(), steps=SPECIALIST_SENDS)
+        assert code == "DONE" and custody.reservation_sha256 is None and (quota / "ledger.jsonl").read_bytes() == kept
+
+
 # ------------------------------------------------------------------ S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01 R008
 
 def _deployed_release(base: Path, sha: str, files: dict) -> Path:

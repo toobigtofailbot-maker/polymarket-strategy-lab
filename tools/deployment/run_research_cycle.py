@@ -923,7 +923,8 @@ def cmd_verify() -> dict:
     except RC.CycleStop as stop:
         out["queue"] = str(stop)
         return out
-    known = {c["card_id"] for c in cards}
+    known = {c["card_id"] for c in cards} | {RC.set_card(t["trial"]["parameters"], True)["card_id"] for t in state["trials"].values()
+                                             if t["trial"]["lane"] == RC.LANE_INTAKE}
     if any(t["trial"]["card_id"] not in known for t in state["trials"].values()):
         raise RC.CycleStop("TRIAL_CARD_UNKNOWN")
     starts = [e for e in ledger.entries if e["kind"] == "START"]

@@ -36,7 +36,9 @@ import re
 
 from src.strategy_lifecycle.models import strict_json_loads
 
+from . import delegated_specialists as DS
 from . import real_provider_stage_b as real01
+from . import reasoning_policy as RP
 from . import tool_free_stage_b as stage_b
 
 ROUTE = dict(provider="custom", api_mode="codex_responses", base_url="https://api.openai.com/v1",
@@ -1151,13 +1153,29 @@ def siwc_specialist_selection(raw):
         raise SIWCBlocked("STORAGE_UNSAFE")
     return selection
 
+_REASONING_KEYS = {"profile","profile_id","eligibility_sha256","policy_sha256","selection","work_class","charge_bp","quota_root"}
+
+def siwc_specialist_reasoning(plan):
+    """The closed ``reasoning`` field of a version 2 plan; which profile it may name is checked against the worker's table."""
+    need = plan["reasoning"]
+    if type(need) is not dict or set(need) != _REASONING_KEYS or type(need["profile"]) is not dict or type(need["selection"]) is not dict:
+        return False
+    profile, charge = need["profile"], need["charge_bp"]
+    return (set(profile) == {"schema_id","model","effort","instruction_version"} and all(siwc_text(v,128) for v in profile.values())
+            and need["profile_id"] == hashlib.sha256(siwc_bytes({"profile":profile})).hexdigest()
+            and siwc_hex(need["eligibility_sha256"]) and siwc_hex(need["policy_sha256"])
+            and set(need["selection"]) == {"rule","escalation"} and need["work_class"] in ("CORE","ESCALATION")
+            and type(charge) is list and len(charge) == 2 and all(type(c) is int and 1 <= c <= 10000 for c in charge)
+            and siwc_text(need["quota_root"]) and type(plan["route"]) is dict and plan["route"].get("model") == profile["model"])
+
 def siwc_specialist_documents(plan_raw, selection_raw, grant_raw, *, now_ns, source_commit, profile, mode):
     """One validator for host and child: the plan, the private selection and the grant agree exactly."""
     plan, selection, grant = siwc_json(plan_raw,65536), siwc_specialist_selection(selection_raw), siwc_json(grant_raw,16384)
     digest = hashlib.sha256(plan_raw).hexdigest()
-    control = plan.get("control_plane")
-    if (set(plan) != _SPECIALIST_PLAN_KEYS or plan["schema_id"] != "s10-hermes-specialist-plan-v1"
-            or siwc_bytes(plan) != plan_raw or plan["mode"] != mode or not siwc_hex(plan["nonce"],32)
+    control, second = plan.get("control_plane"), plan.get("schema_id") == "s10-hermes-specialist-plan-v2"
+    if (set(plan) != _SPECIALIST_PLAN_KEYS | ({"reasoning"} if second else set())
+            or not second and plan["schema_id"] != "s10-hermes-specialist-plan-v1"
+            or second and not siwc_specialist_reasoning(plan) or siwc_bytes(plan) != plan_raw or plan["mode"] != mode or not siwc_hex(plan["nonce"],32)
             or not siwc_hex(plan["selection_sha256"]) or not siwc_hex(plan["worker_sha256"])
             or not siwc_text(plan["code_identity"],128)
             or type(control) is not dict or set(control) != {"preflight","refresh","catalogue"}
@@ -1853,8 +1871,16 @@ def phase_specialist(report):
     worker = types.ModuleType("delegated_worker")
     sys.modules["delegated_worker"] = worker
     exec(compile(spec["worker_source"],"delegated_worker","exec"),worker.__dict__)
-    if bounds != worker.CUSTODY_BOUNDS or plan["url"] != worker.PROVIDER_URL or plan["body"] != worker.PROVIDER_BODY:
+    if bounds != worker.CUSTODY_BOUNDS or plan["url"] != worker.PROVIDER_URL:
         raise SIWCBlocked("SPECIALIST_PLAN_INVALID")
+    second = "reasoning" in plan
+    if not second and plan["body"] != worker.PROVIDER_BODY: raise SIWCBlocked("SPECIALIST_PLAN_INVALID")
+    if second:  # this child derives the route, the body and the home config again from the closed table of its own worker source
+        try: parts = worker.provider_parts(plan["reasoning"]["profile"])
+        except worker.DelegationRefusal: raise SIWCBlocked("SPECIALIST_PLAN_INVALID") from None
+        if (plan["route"],plan["body"],plan["home_config_sha256"]) != (*parts[:2],sha(parts[2])):
+            raise SIWCBlocked("SPECIALIST_PLAN_INVALID")
+        report.update(provider_answers=[],provider_tokens=[])
     tokens = [record[k] for k in ("access_token","refresh_token","id_token")]
     patterns, exposed = secret_patterns(tokens), []
     private = [v.encode("utf-8") for v in tokens+spec["private_values"] if len(v) >= 8]
@@ -1926,6 +1952,11 @@ def phase_specialist(report):
             window.link = None
             http.close()
             if link["peer"] is not None: link["peer"].close()
+        if second:  # closed facts for the quota terminal: status, allowlisted error code and reported token counts only
+            limited = code == "PROVIDER_HTTP_ERROR"
+            failed = None if limited or code else worker.custody_failure_label(bytes(data))
+            report["provider_answers"].append([status,worker.custody_error_label(bytes(data)) if limited else failed])
+            report["provider_tokens"].append(worker.custody_tokens(bytes(data)) if code is None else {})
         if any(p in data for p in patterns):  # an echoed token never leaves this function, so it never reaches a file
             exposed.append(index)
             return status, b"", "SPECIALIST_BEARER_EXPOSED", request_id
@@ -2416,14 +2447,14 @@ def _attempts_ok(report: dict, hosts: set) -> bool:
                                           for a in attempts)
 
 
-def evaluate_preflight(report: object, *, attestation: object, checked_at_ns: int) -> PlanEligibility:
+def evaluate_preflight(report: object, *, attestation: object, checked_at_ns: int, model: str = ROUTE["model"]) -> PlanEligibility:
     """Pure R001 verdict over one preflight report and the operator's credit/model attestation.
 
     Purchased-credit state has no API: only the operator's explicit attestation can establish it.
     """
     def verdict(code: str | None, facts: dict, mode: str = "UNKNOWN") -> PlanEligibility:
         body = dict(status=PLAN_USAGE_UNVERIFIED if code else PLAN_USAGE_ELIGIBLE, reason_code=code,
-                    model=ROUTE["model"], checked_at_ns=checked_at_ns, mode=mode, facts=facts)
+                    model=model, checked_at_ns=checked_at_ns, mode=mode, facts=facts)
         return PlanEligibility(**body, eligibility_id=ELIGIBILITY_PREFIX + stage_b._digest(body),
                                _witness=_OBSERVED if code is None else None)
     if type(report) is not dict or report.get("schema") != _CHILD_SCHEMA or report.get("phase") != "preflight":
@@ -2835,6 +2866,9 @@ class SpecialistCustody:
                        "preflight-only": str(preflight_record), "specialist-dispatch": str(specialist_record)}
         self._worker_source, self._code_identity = worker_source, code_identity
         self._admission: dict = {}
+        self._reasoning: dict | None = None  # the admitted version 2 plan; its reservation is taken before the first child
+        self.reservation_sha256: str | None = None
+        self._closed, self._catalogue_status, self._report = False, None, {}
         self._eligibility, self._observation, self._profile, self._slot_path = None, None, "", ""
         self.plan_sha256, self.reason_code = _sha(plan), None
         self.grant_sha256, self.rubric_commitment = None, None
@@ -2866,7 +2900,7 @@ class SpecialistCustody:
                 self._plan, selection_raw, grant_raw,
                 mode=SPECIALIST_REAL if self._mode == "real" else SPECIALIST_SYNTHETIC, **release)
             if plan["code_identity"] != self._code_identity or plan["worker_sha256"] != _sha(self._worker_source) \
-                    or plan["route"] != ROUTE or plan["hermes_commit"] != stage_b.PINNED_HERMES_COMMIT:
+                    or "reasoning" not in plan and plan["route"] != ROUTE or plan["hermes_commit"] != stage_b.PINNED_HERMES_COMMIT:
                 raise SpecialistRefused("SPECIALIST_RELEASE_MISMATCH")
             # All four owner files must be acceptable to the child too: under the approved root, outside the slot.
             raws = {k: h["siwc_specialist_private"](path, selection["approved_storage_root"],
@@ -2883,6 +2917,14 @@ class SpecialistCustody:
                                             grant_valid_until_ns=grant["valid_until_ns"])
             if min(ends) < now + SPECIALIST_MARGIN_S * 10**9:
                 raise SpecialistRefused("SPECIALIST_VALIDITY_TOO_SHORT")
+            if "reasoning" in plan:
+                try:
+                    parts = DS.provider_parts(plan["reasoning"]["profile"])
+                except DS.DelegationRefusal:
+                    raise SpecialistRefused("SPECIALIST_PLAN_INVALID") from None
+                if (plan["route"], plan["body"], plan["home_config_sha256"]) != (*parts[:2], _sha(parts[2])):
+                    raise SpecialistRefused("SPECIALIST_PLAN_INVALID")
+                self._reasoning = plan
         except h["SIWCBlocked"] as stop:
             raise SpecialistRefused(str(stop)) from None
         except (OSError, ValueError, subprocess.SubprocessError):
@@ -2893,26 +2935,65 @@ class SpecialistCustody:
     def _child(self, operation: str, phase: str, extra: dict, timeout_s: float, **launch) -> dict:
         transport = OAuthPlanTransport(self._pin_root, self._slot_path, mode=self._mode, mock=self._mock,
                                        operator_record_path=self._paths[operation])
+        if self._reasoning is not None:  # the catalogue check and the child's route name the planned model
+            extra = dict(extra, model=self._reasoning["route"]["model"], route=self._reasoning["route"])
         return transport._run_child(phase, dict(extra, specialist_admission=self._admission[operation],
                                                 grant_path=self._paths["grant"], grant_sha256=self.grant_sha256,
                                                 runtime_profile_sha256=self._profile), timeout_s, **launch)
 
-    def preflight(self) -> None:
-        """C4 steps 2 and 3: the bound native preflight child, then the canonical eligibility verdict."""
+    def _terminal(self, answers: object, *, done: bool = False, lost: bool = False, tokens: object = None) -> None:
+        """Close the reservation of a version 2 plan once. A terminal that cannot be written leaves it reserved and UNKNOWN."""
         import time
-        if not self._admission or self.effects["preflight_children"]:
+        if self._reasoning is None or self.reservation_sha256 is None or self._closed:
+            return
+        self._closed = True
+        rows = tokens if type(tokens) is list and len(tokens) == 2 and all(type(t) is dict for t in tokens) else []
+        total = {k: sum(t[k] for t in rows) for k in RP.TOKENS if rows and all(type(t.get(k)) is int for t in rows)}
+        try:
+            RP.terminal(self._reasoning, self.plan_sha256, "UNKNOWN" if lost else RP.outcome_of(answers, done), self.effects, total, time.time_ns())
+        except (RP.PolicyStop, OSError):
+            pass
+
+    def preflight(self) -> None:
+        """C4 steps 2 and 3: the quota reservation of a version 2 plan, the bound native preflight child, then the
+        canonical eligibility verdict."""
+        import time
+        if not self._admission or self.effects["preflight_children"] or self.reservation_sha256 is not None:
             raise SpecialistRefused("SPECIALIST_ADMISSION_REQUIRED")
+        if self._reasoning is not None:
+            try:
+                self.reservation_sha256 = RP.reserve(self._reasoning, self.plan_sha256, time.time_ns())
+            except RP.PolicyStop as stop:
+                raise SpecialistRefused(str(stop)) from None
+            except OSError:
+                raise SpecialistRefused("QUOTA_ROOT_UNSAFE") from None
+        lost = True
+        try:
+            self._preflight()
+            lost = False
+        except SpecialistRefused as stop:
+            lost = str(stop) == "PREFLIGHT_CHILD_LOST"
+            raise
+        finally:
+            if lost or self._eligibility is None:
+                self._terminal([[self._catalogue_status, None]], lost=lost)
+
+    def _preflight(self) -> None:
+        import time
         self.effects.update(preflight_children=1, credential_reads="UNKNOWN", refresh="UNKNOWN", catalogue="UNKNOWN")
         try:
             report = self._child("preflight-only", "preflight", {}, 120)
             refresh, catalogue = report["control_requests"]
         except Exception:  # noqa: BLE001 - a lost child leaves UNKNOWN counters; no exception text is echoed
             raise SpecialistRefused("PREFLIGHT_CHILD_LOST") from None
+        calls = report.get("http_calls") or [[None]]
+        self._catalogue_status = calls[-1][3] if calls[-1][:3] == ["GET", API_HOST, MODELS_PATH] else None
         self.effects.update(credential_reads=int(report.get("credential_read") is True), refresh=refresh,
                             catalogue=catalogue)
         if report.get("status") != "DONE":
             raise SpecialistRefused(str(report.get("reason_code"))[:64])
-        eligibility = evaluate_preflight(report, checked_at_ns=time.time_ns(), attestation=dict(_ATTESTATION) if
+        eligibility = evaluate_preflight(report, model=(self._reasoning or {"route": ROUTE})["route"]["model"],
+                                         checked_at_ns=time.time_ns(), attestation=dict(_ATTESTATION) if
                                          report.get("operator_attestation_checked") is True else None)
         synthetic = self._mode == "mock" and eligibility.reason_code == "MOCK_TRANSPORT_NOT_ELIGIBLE"
         if not synthetic and not eligibility_is_witnessed(eligibility):
@@ -2924,6 +3005,12 @@ class SpecialistCustody:
 
     def launch(self, executable: str, script: str, args: list, *, env: dict, cwd: str, timeout_seconds: float):
         """C4 step 4 with the delegation worker's launcher signature: same home and cwd, but inside the custody child."""
+        result = self._launch(args, env=env, cwd=cwd, timeout_seconds=timeout_seconds)
+        self._terminal(self._report.get("provider_answers"), done=result.exit_code == 0, tokens=self._report.get("provider_tokens"),
+                       lost=self.reason_code == "SPECIALIST_CHILD_LOST")
+        return result
+
+    def _launch(self, args: list, *, env: dict, cwd: str, timeout_seconds: float):
         import subprocess
         import time
 
@@ -2951,7 +3038,7 @@ class SpecialistCustody:
             return outcome(None)
         if report.get("schema") != _CHILD_SCHEMA:
             return outcome(None)
-        self.reason_code = None
+        self.reason_code, self._report = None, report
         self.effects["credential_reads"] = reads + int(report.get("credential_read") is True)
         # The child reports its counters from the campaign record on; without them nothing was attempted.
         self.effects.update(report.get("effects") or dict.fromkeys(_GENERATION_EFFECTS, 0))

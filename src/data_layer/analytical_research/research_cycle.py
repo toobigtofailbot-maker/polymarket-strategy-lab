@@ -526,6 +526,13 @@ def _card(origin: str, family: str, lane: str | None, hypothesis: str, mechanism
             "prerequisite": prerequisite, "order": order}
 
 
+def set_card(entry: dict, ingested: bool) -> dict:
+    """The intake card of one owner set; a recorded intake keeps it when a later pilot no longer names the set."""
+    return _card("OWNER_SET", "specialist_intake", LANE_INTAKE, "verify one owner-run specialist set", "native_verify_real_batch", [],
+                 {"set_id": entry["set_id"], "set_sha256": entry["set_sha256"]}, "native_verify_status", "INGESTED" if ingested else "OPEN",
+                 entry["set_id"], None, 0)
+
+
 def derive_cards(episodes: list[dict], families: dict[str, dict], pilot: dict, ingested_sets: set,
                  proposals: list[dict]) -> list[dict]:
     """Cards from the natively verified registry (episodes as record mappings), owner-named specialist sets and
@@ -560,10 +567,7 @@ def derive_cards(episodes: list[dict], families: dict[str, dict], pilot: dict, i
                                                                "dates": list(HF_DATES), "mode": "taker_markout"},
                                    HF_METRIC, "OPEN", ep["research_episode_id"], None, order))
     for entry in sorted(pilot["specialist_sets"], key=lambda s: s["set_id"]):
-        cards.append(_card("OWNER_SET", "specialist_intake", LANE_INTAKE, "verify one owner-run specialist set",
-                           "native_verify_real_batch", [], {"set_id": entry["set_id"], "set_sha256": entry["set_sha256"]},
-                           "native_verify_status", "INGESTED" if entry["set_id"] in ingested_sets else "OPEN",
-                           entry["set_id"], None, 0))
+        cards.append(set_card(entry, entry["set_id"] in ingested_sets))
     for proposal in proposals:
         cards.append(proposal_card(proposal))
     seen: dict[str, str] = {}
