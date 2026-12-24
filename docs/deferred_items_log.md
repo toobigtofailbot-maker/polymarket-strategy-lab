@@ -1,5 +1,15 @@
 # Deferred Items Log
 
+## S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02 deferred items
+
+| ID | Issue | Status | Priority | Required closure | Evidence/containment |
+|---|---|---|---|---|---|
+| S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02-D001 | The admitted source has 48 hours, too few for twenty disjoint six-hour blocks, so no comparison on it can become a lead | RECORDED_LIMITATION | P2 | At least 120 consecutive hours of separately admitted fresh data with its own preregistered budget | Result INSUFFICIENT_EVIDENCE with TOO_FEW_BLOCKS and 120_CONSECUTIVE_HOURS_OF_FRESH_DATA; the challenge window stays sealed |
+| S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02-D002 | Three hypotheses (linked complement contracts, public wallet flow, sports resolution rules) have no native evaluator and no admitted input | BLOCKED_PREREQUISITE | P2 | A certified package admits the named input and adds its evaluator | Their cards state input, next step and trigger; they have no lane and never take a start |
+| S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02-D003 | The block bootstrap and the 99 percent interval are not calibrated, and the search has no familywise error control | RECORDED_LIMITATION | P2 | Calibration on fresh data in the qualification package | Labelled approximate; cumulative nominal level and tested intents are reported; no joint result is promising |
+| S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02-D004 | Venue fees of the historical days stay unknown | OWNER_OR_SOURCE_REQUIRED | P2 | Verified dated fee facts for each market | Fee scenarios and a break-even fee per share are shown; fees read UNKNOWN and no net is claimed |
+| S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02-D005 | Specialist proposals reach the critique only through typed fields, which no provider run fills yet | DEFERRED_SEPARATE_WP | P3 | Separately authorized specialist activation writes typed proposals | Untyped proposals read BLOCKED_PREREQUISITE with TYPED_FIELDS_MISSING; only the planner starts studies |
+
 ## S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01 deferred items
 
 | ID | Issue | Status | Priority | Required closure | Evidence/containment |

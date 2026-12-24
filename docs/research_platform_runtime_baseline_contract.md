@@ -226,6 +226,55 @@ and no successor opens. Unpriced opportunities are counted, never valued. The ga
 interval is that of the paired gross; it is not a net confidence interval, and fees stay
 UNKNOWN.
 
+## Mechanism Discovery And Matched Comparison
+
+S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02 adds a second rule set to the same cycle;
+units, paths, starts, time, memory and the three study workers are unchanged. Each START
+names its rule set, `s10-optimization-rules-v1`; entries without a name keep the earlier
+rules and their exact bytes. A state root moves from the old rules to the new ones and
+never back: the earlier release refuses a ledger that names them. Going back is an owner
+operation: archive the state root, then restore it; claims are not forgotten.
+
+Qualification. An ordinary study is promising only with valid matched evidence whose lower
+gross bound is above 0.01 USDC per share. Otherwise it is INCONCLUSIVE and names the reason.
+Its handoff is version 2 and waits for independent qualification. Earlier promising records
+stay as written and are listed as not eligible.
+
+Hypotheses. A closed table holds four mechanisms. At most three cards become visible per
+verified outcome. Three are BLOCKED_PREREQUISITE and name the missing input, the next step
+and the trigger; they never take a start. One economic intent is one combination of source,
+models, mechanism and parameters. It is claimed once, by START, whether its study finishes,
+fails or is interrupted; another name, date, card or pilot gives nothing back.
+
+Planner. It reads recorded evidence only and returns one closed decision per mechanism. It
+waits for two verified outcomes, then may change one parameter of a measured parent inside
+the closed grid. Three challenger starts per mechanism over all pilots and six joint
+starts per pilot are the limits; the first study of a new mechanism is exempt from the three
+once. A region is paused only when it is measured well, has no measured headroom and no
+cheaper diagnostic. After two studies of one mechanism in a row another eligible one
+goes first.
+
+Joint study. Protocol version 3 fixes two to four arms before data is read: challenger,
+parent, then neighbors or one control. One pass scores all of them at the same scheduled
+points and writes `out.paired.json` and `out.joint.json` before `out.json`. An arm that
+abstains or is filtered before entry holds no position and counts as a known zero; a
+censored, unpriced or missing point is unknown and never a zero. Scenarios show half of
+the displayed depth, a delayed entry, one and three cents per share, and three fee levels.
+The two receipts are one evidence set: if either is missing, foreign or inconsistent, the
+study is INCONCLUSIVE with the exact code, has no figures or comparison, and is never a parent.
+
+Comparison. The unit is USDC per intended 100 USDC decision on points known for both arms.
+Results are INSUFFICIENT_EVIDENCE, NO_IMPROVEMENT, FRAGILE or LEAD_FOR_FRESH_DATA. A lead needs
+support, a gain over the parent and over no trade after one cent per share, agreeing
+neighbors, and both lower bounds of a seeded block bootstrap above zero with at least twenty
+disjoint six-hour blocks. The present source has 48 hours and cannot reach that. Every joint
+result is EXPLORATORY_DEVELOPMENT_ONLY and at most INCONCLUSIVE; fees stay UNKNOWN.
+
+`economic_review.json` carries a `discovery` report with hypotheses, decisions, claims, results
+and limits. It is outside the operator section, whose schema is unchanged; its trial count
+is the number of tested hypotheses. `verify` recomputes every version 3 fact from the stored
+receipts, bootstrap included.
+
 ## Activation And Successor Boundary
 
 Post-merge activation must separately prove exact merged-main deployment,

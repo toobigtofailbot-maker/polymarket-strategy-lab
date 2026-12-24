@@ -12,14 +12,20 @@ learning/handoff records. Nothing here can place, approve, qualify or promote an
 from __future__ import annotations
 
 from datetime import datetime, timezone
-import hashlib
 import json
 import math
 import re
 
+from src.data_layer.analytical_research import research_optimization as RO
+from src.data_layer.analytical_research.research_optimization import CycleStop, _require, canonical, sha
+
 PILOT_SCHEMA = "s10-research-pilot-v1"
 TRIAL_SCHEMA = "s10-research-trial-v2"  # v1 records stay as written; v2 adds the mission digest
+TRIAL_SCHEMA_V3 = "s10-research-trial-v3"  # S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02: a kind and closed outcome fields
+KINDS = ("ORDINARY", "JOINT", "INTAKE")
+RULES = "s10-optimization-rules-v1"  # named by every START of this rule set; a START without it follows the predecessor's
 HANDOFF_SCHEMA = "s10-research-handoff-v1"
+HANDOFF_SCHEMA_V2 = "s10-research-handoff-v2"
 INBOX_SCHEMA = "s10-research-learning-inbox-v1"
 LEDGER_SCHEMA = "s10-research-ledger-v1"
 IMPROVEMENT_SCHEMA = "s10-research-improvement-v1"
@@ -73,6 +79,21 @@ STUDY_SECONDS = 1896  # measured once on the frozen 96-file source; a constant, 
 REGRESSION_TESTS = ("tests/deployment/test_research_cycle.py::test_recursive_two_cycle_learning",
                     "tests/deployment/test_research_cycle.py::test_bounded_improvement_lineage")
 
+REGRESSION_TESTS_V3 = ("tests/deployment/test_research_cycle.py::test_matched_evidence_qualification",
+                       "tests/deployment/test_research_cycle.py::test_closed_learning_loop")
+HURDLE = 0.01  # USDC per share: the lower bound of the paired gross must be strictly above it
+PERSISTENT_PREFIX = "persistent:"
+JOINT_MODE = "joint_arms"
+JOINT_METRIC = "aligned_usdc_per_intended_100_usdc_decision_against_parent_and_no_trade"
+JOINT_KEYS = frozenset({"mode", "mechanism", "lever", "parent_trial_id", "dates", "arms"})
+TRIAL_V3_KEYS = frozenset({"schema_id", "kind", "card_id", "family", "lane", "trial_ordinal", "parameters", "metric", "family_size", "sources",
+                           "holdout", "pilot_id", "budget_seconds", "created_at", "mission_sha256"})
+OUTCOME_V3_KEYS = frozenset({"kind", "trial_id", "outcome", "reasons", "receipt_sha256", "paired_sha256", "joint_sha256", "cost", "reconciled", "at",
+                             "economics", "economics_code", "comparison", "allocation_sha256"})
+DIGESTS = ("receipt_sha256", "paired_sha256", "joint_sha256")
+UNREPORTED = ("ACQUISITION_PLAN_MISSING", "TIMEOUT", "RESOURCE_EXHAUSTED", "NATIVE_REFUSED", "INTERRUPTED", "REPORT_MISSING")
+UNREADABLE = ("RECEIPT_INVALID", "RECEIPT_MISMATCH")
+
 # Adopted DATA_INSUFFICIENT findings: blocked until a native lane and the named input exist.
 ADOPTED_PREREQUISITES = {
     "weather": "SEALED_DATA03_NOT_READABLE_AND_DATA02_DEVELOPMENT_ONLY",
@@ -86,23 +107,6 @@ _HEX40 = re.compile(r"^[0-9a-f]{40}$")
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
 _UTC = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 _ABS = re.compile(r"^/[A-Za-z0-9_./-]{1,250}$")
-
-
-class CycleStop(Exception):
-    """Closed refusal: the message is the stable code only."""
-
-
-def _require(condition: bool, code: str) -> None:
-    if not condition:
-        raise CycleStop(code)
-
-
-def canonical(value: object) -> bytes:
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
-
-
-def sha(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
 
 
 def utc_ns(text: object) -> int:
@@ -239,7 +243,8 @@ def fold(entries: list[dict]) -> dict:
     """Ledger state; any structural contradiction is LEDGER_INVALID."""
     state = {"pilots": {}, "open_start": None, "trials": {}, "outcomes": {}, "families": {}, "last_attempt": {},
              "last_family": None, "ingested_sets": set(), "proposals": [], "last_outcome": None, "starts_total": 0,
-             "trial_of_start": {}, "studies": 0, "exploratory": 0}
+             "trial_of_start": {}, "studies": 0, "exploratory": 0, "rules": None, "pilot_id": None, "admitted": {}, "claims": {},
+             "joint": {}, "challengers": {}, "first_studies": set(), "exposures": 0}
     for e in entries:
         kind = e["kind"]
         if kind == "START":
@@ -249,26 +254,36 @@ def fold(entries: list[dict]) -> dict:
             pilot["starts"] += 1
             state["starts_total"] += 1
             state["open_start"] = e["ordinal"]
+            _require(e.get("rules") in (None, RULES) and (state["rules"] is None or e.get("rules") == RULES), "LEDGER_INVALID")
+            state["rules"], state["pilot_id"] = e.get("rules"), e["pilot_id"]
         elif kind in ("END", "INTERRUPTED"):
             _require(state["open_start"] == e.get("start_ordinal"), "LEDGER_INVALID")
             state["open_start"] = None
+            state["admitted"] = e.get("admitted", state["admitted"])
         elif kind == "TRIAL":
             _require(state["open_start"] is not None and e["trial_id"] not in state["trials"]
                      and state["open_start"] not in state["trial_of_start"], "LEDGER_INVALID")
-            if e["trial"]["lane"] == LANE_HF:
+            _require((e["trial"].get("schema_id") == TRIAL_SCHEMA_V3) == (state["rules"] is not None), "LEDGER_INVALID")
+            if state["rules"] is not None:
+                _claim_v3(state, e)
+            elif e["trial"]["lane"] == LANE_HF:
                 successor = "max_spread" in e["trial"]["parameters"]
                 expected = (EXPLORATORY, allocation(state), [FORWARD_SPLIT]) if successor else (None, None, None)
                 _require((e["trial"].get("evidence_label"), e["trial"].get("allocation"),
                           e["trial"]["parameters"]["dates"] if successor else None) == expected, "LEDGER_INVALID")
                 state["studies"] += 1
                 state["exploratory"] += successor
+                state["claims"].setdefault(RO.intent_id(RO.recorded_point(e["trial"]["parameters"])), {"measured": False, "trial_id": e["trial_id"]})
             state["trials"][e["trial_id"]] = e
             state["trial_of_start"][state["open_start"]] = e["trial_id"]
         elif kind == "OUTCOME":
             trial = state["trials"].get(e["trial_id"])
-            _require(trial is not None and e["trial_id"] not in state["outcomes"] and e["outcome"] in OUTCOMES,
+            _require(trial is not None and e["trial_id"] not in state["outcomes"] and e.get("outcome") in OUTCOMES,
                      "LEDGER_INVALID")
+            if trial["trial"].get("schema_id") == TRIAL_SCHEMA_V3:
+                _check_outcome_v3(trial["trial"], e)
             state["outcomes"][e["trial_id"]] = e
+            _measured(state, trial["trial"], e)
             card = trial["trial"]["card_id"]
             family = trial["trial"]["family"]
             state["families"][family] = state["families"].get(family, 0) + 1
@@ -279,6 +294,83 @@ def fold(entries: list[dict]) -> dict:
                 state["ingested_sets"].add(trial["trial"]["parameters"]["set_id"])
                 state["proposals"].extend(e.get("proposals", []))
     return state
+
+
+def _claim_v3(state: dict, entry: dict) -> None:
+    """A version 3 trial claims all its new intents at once, inside the recorded limits; nothing gives one back."""
+    trial, claims = entry["trial"], state["claims"]
+    try:
+        kind, p = trial["kind"], trial["parameters"]
+        _require(kind in KINDS and set(trial) == TRIAL_V3_KEYS | ({"evidence_label", "falsifier", "allocation"} if kind == "JOINT" else set())
+                 and trial["lane"] == (LANE_INTAKE if kind == "INTAKE" else LANE_HF) and trial["pilot_id"] == state["pilot_id"]
+                 and type(entry["admitted"]) is dict, "LEDGER_INVALID")
+        state["admitted"] = entry["admitted"]
+        if kind == "INTAKE":
+            return
+        _require(trial["sources"] == {HF_SOURCE_ID: entry["admitted"][HF_SOURCE_ID]} and p["dates"] == list(HF_DATES), "LEDGER_INVALID")
+        new = [RO.intent_id(RO.recorded_point(p))] if kind == "ORDINARY" else []
+        if kind == "ORDINARY":
+            _require(set(p) == {"threshold", "horizon_seconds", "dates", "mode"} and p["mode"] == "taker_markout"
+                     and RO.legal(RO.recorded_point(p)) and new[0] not in claims, "LEDGER_INVALID")
+        else:
+            arms, mechanism, first = RO.check_claims(p["arms"]), p["mechanism"], p["lever"] == "FIRST_MECHANISM_STUDY"
+            new = [a["intent_id"] for a in arms if a["claim"] == "NEW"]
+            _require(set(p) == JOINT_KEYS and p["mode"] == JOINT_MODE and mechanism == RO.MECHANISM[arms[0]["persistence"]]
+                     and p["parent_trial_id"] in state["outcomes"] and all((a["intent_id"] in claims) == (a["claim"] == "COMPARATOR") for a in arms)
+                     and all(claims[a["intent_id"]]["measured"] for a in arms if a["claim"] == "COMPARATOR"), "LEDGER_INVALID")
+            _require(state["joint"].get(trial["pilot_id"], 0) < RO.MAX_JOINT and (
+                mechanism == RO.PERSISTENT and mechanism not in state["first_studies"] if first
+                else state["challengers"].get(mechanism, 0) < RO.MAX_CHALLENGERS), "LEDGER_INVALID")
+            _require(trial["evidence_label"] == EXPLORATORY and trial["falsifier"] == joint_falsifier(mechanism)
+                     and trial["allocation"] == joint_allocation(state, arms), "LEDGER_INVALID")
+            state["joint"][trial["pilot_id"]] = state["joint"].get(trial["pilot_id"], 0) + 1
+            if first:
+                state["first_studies"].add(mechanism)
+            else:
+                state["challengers"][mechanism] = state["challengers"].get(mechanism, 0) + 1
+            state["exploratory"] += len(new)
+            state["exposures"] += len(arms) - len(new)
+        for intent in new:
+            claims[intent] = {"measured": False, "trial_id": entry["trial_id"]}
+        state["studies"] += 1
+    except (CycleStop, KeyError, TypeError, AttributeError):
+        raise CycleStop("LEDGER_INVALID") from None
+
+
+def _check_outcome_v3(trial: dict, e: dict) -> None:
+    """Closed outcome fields of a version 3 trial: nothing missing, nothing extra, no default is ever filled in."""
+    kind = trial["kind"]
+    _require(set(e) - {"ordinal"} == OUTCOME_V3_KEYS | ({"proposals"} if kind == "INTAKE" else set())
+             and type(e["reasons"]) is list and e["reasons"] and all(type(x) is str and x for x in e["reasons"])
+             and all(e[k] is None or (type(e[k]) is str and _HEX64.fullmatch(e[k]) is not None) for k in DIGESTS), "LEDGER_INVALID")
+    _require(e["allocation_sha256"] == (sha(canonical(trial["allocation"])) if kind == "JOINT" else None), "LEDGER_INVALID")
+    facts = e["economics"], e["comparison"]
+    if kind == "INTAKE":
+        _require(facts == (None, None) and e["economics_code"] is None and e["paired_sha256"] is e["joint_sha256"] is None, "LEDGER_INVALID")
+        return
+    if e["receipt_sha256"] is None:
+        _require(facts == (None, None) and e["paired_sha256"] is e["joint_sha256"] is None and e["economics_code"] == "STUDY_NOT_REPORTED"
+                 and e["reasons"][0] in UNREPORTED and e["outcome"] in ("NOT_TESTABLE", "INCONCLUSIVE"), "LEDGER_INVALID")
+        return
+    _require((e["economics"] is None) == (type(e["economics_code"]) is str) and e["reasons"][0] not in UNREPORTED
+             and (kind == "JOINT" or e["comparison"] is None and e["joint_sha256"] is None)
+             and (kind != "JOINT" or (e["economics"] is None and e["outcome"] in ("NOT_TESTABLE", "INCONCLUSIVE") if e["comparison"] is None
+                                      else e["economics_code"] in (None, *TOO_THIN)))
+             and (e["outcome"] != "PROMISING_RESEARCH_ONLY" or kind == "ORDINARY" and e["economics"] is not None), "LEDGER_INVALID")
+
+
+def _measured(state: dict, trial: dict, e: dict) -> None:
+    """Which claimed intents now have matched evidence, so that they may return as comparators."""
+    if trial["lane"] != LANE_HF:
+        return
+    if trial.get("kind") != "JOINT":
+        own = RO.intent_id(RO.recorded_point(trial["parameters"])) if "threshold" in trial["parameters"] else None
+        if own in state["claims"] and e.get("economics"):
+            state["claims"][own]["measured"] = True
+        return
+    for arm in (e["comparison"] or {"arms": []})["arms"]:
+        if arm["support"] is None and (arm["role"] != "CHALLENGER" or e["economics"]):
+            state["claims"][arm["intent_id"]]["measured"] = True
 
 
 # ------------------------------------------------------------------ sources
@@ -470,6 +562,154 @@ def successor_cards(state: dict) -> list[dict]:
     return cards
 
 
+# ------------------------------------------------------------------ optimization rules (RULES)
+
+def studies(state: dict) -> list[dict]:
+    """Verified study outcomes in ledger order: a readable, adequate report on the source that is admitted now, and for
+    a joint study a sound set of both receipts."""
+    out, now = [], state["admitted"].get(HF_SOURCE_ID)
+    for o in sorted(state["outcomes"].values(), key=lambda o: o["ordinal"]):
+        trial = state["trials"][o["trial_id"]]["trial"]
+        if trial["lane"] != LANE_HF or o["receipt_sha256"] is None or o["reasons"][0] in ("INADEQUATE_DATA", *UNREADABLE) \
+                or trial.get("kind") == "JOINT" and o["comparison"] is None or now is None or trial["sources"].get(HF_SOURCE_ID) != now:
+            continue
+        p, comparison = trial["parameters"], o.get("comparison") or {}
+        plain = trial.get("kind") != "JOINT"
+        where = RO.recorded_point(p) if plain else {k: p["arms"][0][k] for k in RO.PARAMETERS}
+        out.append({"trial_id": o["trial_id"], "kind": "ORDINARY" if plain and where["max_spread"] is None else "CHALLENGER", "point": where,
+                    "facts": o.get("economics"), "result": comparison.get("result"),
+                    "falsified": (comparison.get("persistence") or {}).get("status") == "POINT_FALSIFIED"})
+    return out
+
+
+def optimization_plan(state: dict) -> dict:
+    """The planner's closed decisions; a pure function of the ledger."""
+    return RO.plan(studies(state), state["claims"], {"joint": state["joint"].get(state["pilot_id"], 0), "challengers": state["challengers"],
+                                                     "first": state["first_studies"]})
+
+
+def joint_falsifier(mechanism: str) -> str:
+    return RO.HYPOTHESES[0]["falsifier"] if mechanism == RO.PERSISTENT else RO.LEVER_FALSIFIER
+
+
+def _joint_card(parameters: dict, family: str, order: int) -> dict:
+    mechanism = parameters["mechanism"]
+    text = "a persistent displayed imbalance pays more per intended decision than the plain signal" if mechanism == RO.PERSISTENT else (
+        "one changed parameter pays more per intended decision than its measured parent")
+    return _card("PLANNED_STUDY", family, LANE_HF, text, mechanism, [HF_SOURCE_ID], parameters, JOINT_METRIC, "OPEN", parameters["parent_trial_id"], None, order)
+
+
+def hypothesis_cards(episodes: list[dict], state: dict, plan: dict) -> list[dict]:
+    """The closed table's cards that the verified outcomes and adopted findings have opened so far, three per outcome."""
+    lanes = {(ep.get("exact_scope") or {}).get("lane") for ep in episodes if ep.get("producer_type") == "HUMAN_RESEARCH"}
+    adopted = {h["mechanism"] for h in RO.HYPOTHESES if h["lane"] in lanes and h["lane"] is not None}
+    seen, qualified, history = studies(state), False, []
+    for s in seen:
+        qualified = qualified or s["kind"] == "ORDINARY" and s["facts"] is not None and s["facts"]["markout_lower_cents"] > 0
+        history.append(adopted | ({RO.PERSISTENT} if qualified else set()))
+    visible, cards = RO.emitted(history), []
+    for order, h in enumerate(RO.HYPOTHESES, 1):
+        if h["mechanism"] not in visible:
+            continue
+        own = h["mechanism"] == RO.PERSISTENT
+        planned = next((j for j in plan["joint"] if j["mechanism"] == h["mechanism"]), None)
+        mine = [s for s in seen if RO.MECHANISM[s["point"]["persistence"]] == h["mechanism"]]
+        waiting = own and RO.PERSISTENT not in state["first_studies"]
+        status = "BLOCKED_PREREQUISITE" if not own else "TESTABLE" if waiting or planned else "WATCH_FOR_MATERIAL_CHANGE"
+        contract = {"mechanism": h["mechanism"], "parameters": {k: planned["arms"][0][k] for k in RO.PARAMETERS} if planned else None,
+                    "source_cohort": RO.COHORT["dataset_revision"], "parent_evidence": [planned["parent_trial_id"]] if planned else [],
+                    "counter_evidence": [{"trial_id": s["trial_id"], "result": s["result"], "point_falsified": s["falsified"]} for s in mine],
+                    **{k: h[k] for k in ("rationale", "observable_features", "expected_direction", "assumptions", "falsifier", "control", "capacity_limits", "reopen_trigger")}}
+        cards.append(dict(_card("HYPOTHESIS_TABLE", "mechanism:" + h["mechanism"].lower(), None, h["rationale"], h["mechanism"], [], {}, "UNSPECIFIED", status,
+                                "closed-table", None if own else h["missing"], order), contract=contract, next_step=None if own else h["next_step"]))
+    return cards
+
+
+def optimized_cards(episodes: list[dict], families: dict[str, dict], pilot: dict, state: dict, plan: dict) -> list[dict]:
+    """All cards under RULES: the unchanged base cards with their present status, then proposals, superseded successors,
+    hypotheses, claimed joint studies and the planned ones."""
+    base = derive_cards(episodes, families, pilot, state["ingested_sets"], [])
+    tried = {t["trial"]["card_id"] for t in state["trials"].values()}
+    paused = {RO.intent_id(p) for p in plan["paused"]}
+    cards, home = [], None
+    for c in base:
+        if c["origin"] == "NATIVE_DISCOVERY":
+            home, own = c["family"], RO.intent_id(RO.recorded_point(c["parameters"]))
+            if c["card_id"] not in tried and (own in state["claims"] or own in paused):
+                c = dict(c, status="SUPERSEDED_BY_JOINT_CLAIM" if own in state["claims"] else "SCOPE_PAUSED")
+        cards.append(c)
+    claimed, falsified = set(state["claims"]), {RO.intent_id(s["point"]) for s in studies(state) if s["falsified"]}
+    opened = {RO.intent_id(p) for p in plan["ordinary"] + plan["paused"]} | {j["arms"][0]["intent_id"] for j in plan["joint"]}
+    for proposal in state["proposals"]:
+        try:
+            verdict = RO.critique(proposal.get("structured"), claimed, opened, falsified)
+        except CycleStop as stop:
+            verdict = {"status": "BLOCKED_PREREQUISITE", "detail": [str(stop)], "intent_id": None}
+        if verdict["status"] == "TESTABLE":
+            opened.add(verdict["intent_id"])
+        cards.append(dict(proposal_card(dict(proposal, structured=None)), status=verdict["status"], prerequisite=",".join(verdict["detail"])))
+    cards += [c if c["card_id"] in tried else dict(c, status="SUPERSEDED_BY_OPTIMIZATION_RULES") for c in successor_cards(state)]
+    cards += hypothesis_cards(episodes, state, plan)
+    if home is not None:
+        done = [(t["trial"]["parameters"], t["trial"]["family"]) for t in state["trials"].values() if t["trial"].get("kind") == "JOINT"]
+        todo = [({"mode": JOINT_MODE, **{k: j[k] for k in ("mechanism", "lever", "parent_trial_id", "arms")}, "dates": list(HF_DATES)},
+                 (PERSISTENT_PREFIX if j["mechanism"] == RO.PERSISTENT else "") + home) for j in plan["joint"]]
+        cards += [_joint_card(parameters, family, order) for order, (parameters, family) in enumerate(done + todo, 1)]
+    _require(len({c["card_id"] for c in cards}) == len(cards), "DUPLICATE_HYPOTHESIS")
+    return cards
+
+
+def card_mechanism(card: dict) -> str | None:
+    return card["mechanism"] if card["origin"] == "PLANNED_STUDY" else RO.PLAIN if card["origin"] == "NATIVE_DISCOVERY" else None
+
+
+def route_optimized(cards: list[dict], state: dict, plan: dict, admitted: set[str], lanes: list[str]) -> tuple[dict | None, dict | None]:
+    """(card, routing record): challenger, untested mechanism, owner set, then the open ordinary points in space-filling
+    order; after two consecutive studies of one mechanism another eligible one goes first. Names the baseline choice."""
+    eligible = _eligible(cards, state, admitted, lanes)
+    place = {RO.intent_id(p): i for i, p in enumerate(plan["ordinary"])}
+
+    def rank(c: dict) -> tuple:
+        if c["origin"] == "PLANNED_STUDY":
+            return (1 if c["parameters"]["lever"] == "FIRST_MECHANISM_STUDY" else 0), c["order"]
+        return (2, c["order"]) if c["lane"] == LANE_INTAKE else (3, place[RO.intent_id(RO.recorded_point(c["parameters"]))])
+    eligible.sort(key=lambda c: (*rank(c), c["card_id"]))
+    if not eligible:
+        return None, None
+    card, reason = eligible[0], None
+    recent = [RO.PLAIN if t["trial"].get("kind") != "JOINT" else t["trial"]["parameters"]["mechanism"]
+              for t in state["trials"].values() if t["trial"]["lane"] == LANE_HF][-2:]
+    if len(recent) == 2 and recent[0] == recent[1] == card_mechanism(card):
+        other = next((c for c in eligible if card_mechanism(c) not in (None, recent[0])), None)
+        card, reason = (card, None) if other is None else (other, "MECHANISM_ROTATION")
+    reason = reason or (("CHALLENGER", "UNTESTED_MECHANISM", "OWNER_SET", "SPACE_FILLING_ORDER")[rank(card)[0]])
+    baseline = select_card([dict(c, status="OPEN") for c in cards if c["origin"] in ("NATIVE_DISCOVERY", "OWNER_SET") and c["status"] != "INGESTED"],
+                           state, admitted, lanes)
+    return card, {"rule": RULES, "reason": reason, "baseline_card_id": None if baseline is None else baseline["card_id"], "decisions": plan["decisions"]}
+
+
+def discovery(state: dict, cards: list[dict], plan: dict) -> dict:
+    """What the owner sees of the search: hypotheses, decisions with reasons, claims, results and what stays blocked."""
+    results = []
+    for o in sorted(state["outcomes"].values(), key=lambda o: o["ordinal"]):
+        if state["trials"][o["trial_id"]]["trial"].get("kind") == "JOINT":
+            c = o["comparison"]
+            results.append({"trial_id": o["trial_id"], "outcome": o["outcome"], "reasons": o["reasons"], **{
+                k: None if c is None else c[k] for k in ("result", "code", "base", "persistence", "missing_data")}})
+    return {"rules": RULES, "source_verdict_sha256": state["admitted"].get(HF_SOURCE_ID), "decisions": plan["decisions"],
+            "paused_points": [{k: p[k] for k in ("threshold", "horizon_seconds")} for p in plan["paused"]],
+            "hypotheses": [{"status": c["status"], "missing": c["prerequisite"], "next_step": c["next_step"], **c["contract"]}
+                           for c in cards if c["origin"] == "HYPOTHESIS_TABLE"],
+            "claims": {"intents": len(state["claims"]), "exploratory_intents": state["exploratory"], "repeated_exposures": state["exposures"],
+                       "studies": state["studies"], "joint_studies_this_pilot": state["joint"].get(state["pilot_id"], 0),
+                       "challenger_starts": dict(sorted(state["challengers"].items())), "limits": {"challengers_per_mechanism": RO.MAX_CHALLENGERS,
+                                                                                                    "joint_per_pilot": RO.MAX_JOINT}},
+            "joint_results": results, "old_handoffs_not_eligible": [
+                {"trial_id": i, "code": "MATCHED_EVIDENCE_REQUIRED"} for i, o in state["outcomes"].items()
+                if o["outcome"] == "PROMISING_RESEARCH_ONLY" and state["trials"][i]["trial"].get("schema_id") != TRIAL_SCHEMA_V3],
+            "evidence_label": EXPLORATORY, "rollback": "OWNER_OPERATION_ARCHIVE_THEN_RESTORE_CLAIMS_ARE_NOT_FORGOTTEN"}
+
+
 def _eligible(cards: list[dict], state: dict, admitted: set[str], lanes: list[str]) -> list[dict]:
     tried = {t["trial"]["card_id"] for t in state["trials"].values()}
     return [c for c in cards if c["status"] == "OPEN" and c["card_id"] not in tried and c["lane"] in lanes
@@ -514,6 +754,8 @@ def route_card(cards: list[dict], state: dict, admitted: set[str], lanes: list[s
 
 def open_paths(cards: list[dict], state: dict) -> int:
     """Open, untried study cards whose family is not already known to be unable to cover its cost."""
+    if state["rules"] is not None:
+        return len(_eligible(cards, state, {HF_SOURCE_ID}, [LANE_HF]))
     values = decision_values(state)
     return sum((values.get(c["family"]) or {"value": None})["value"] != 0
                for c in _eligible(cards, state, {HF_SOURCE_ID}, [LANE_HF]))
@@ -544,6 +786,13 @@ def allocation(state: dict) -> dict:
             "cumulative_nominal": cumulative_nominal(state["exploratory"] + 1), "familywise_control_claimed": False}
 
 
+def joint_allocation(state: dict, arms: list[dict]) -> dict:
+    """Stated before a joint study runs: every new intent adds 0.05/15 at its claim, a comparator is only an exposure."""
+    new = sum(a["claim"] == "NEW" for a in arms)
+    return {"nominal_alpha": f"0.05/{HF_FAMILY_SIZE}", "prior_studies": state["studies"], "new_intents": new, "repeated_exposures": len(arms) - new,
+            "cumulative_nominal": cumulative_nominal(state["exploratory"] + new), "familywise_control_claimed": False}
+
+
 def trial_record(card: dict, state: dict, source_verdicts: dict, pilot: dict, created_at: str, mission_sha256: str) -> dict:
     trial = {"schema_id": TRIAL_SCHEMA, "card_id": card["card_id"], "family": card["family"], "lane": card["lane"],
              "trial_ordinal": len(state["trials"]), "parameters": card["parameters"], "metric": card["metric"],
@@ -551,13 +800,22 @@ def trial_record(card: dict, state: dict, source_verdicts: dict, pilot: dict, cr
              "sources": {sid: source_verdicts[sid]["verdict_sha256"] for sid in card["required_sources"]},
              "holdout": card["holdout"], "pilot_id": pilot["pilot_id"], "budget_seconds": pilot["cycle_budget_seconds"],
              "created_at": created_at, "mission_sha256": mission_sha256}
-    if "max_spread" in card["parameters"]:
+    if state["rules"] is not None:
+        kind = "INTAKE" if card["lane"] == LANE_INTAKE else "JOINT" if card["origin"] == "PLANNED_STUDY" else "ORDINARY"
+        trial.update(schema_id=TRIAL_SCHEMA_V3, kind=kind)
+        if kind == "JOINT":
+            trial.update(evidence_label=EXPLORATORY, falsifier=joint_falsifier(card["mechanism"]), allocation=joint_allocation(state, card["parameters"]["arms"]))
+    elif "max_spread" in card["parameters"]:
         trial.update(evidence_label=EXPLORATORY, falsifier=SUCCESSOR["falsifier"], allocation=allocation(state))
     return {"trial_id": sha(canonical(trial)), "trial": trial}
 
 
 def study_protocol(trial_id: str, trial: dict, plan_sha256: str) -> bytes:
     p = trial["parameters"]
+    if trial.get("kind") == "JOINT":
+        return canonical({"schema_id": "s10-cap-hf-l2-study-protocol", "version": RO.PROTOCOL_VERSION, "card_id": trial["card_id"], "trial_id": trial_id,
+                          "plan_sha256": plan_sha256, "dates": list(p["dates"]), "grid_seconds": 30, "fresh_seconds": 5,
+                          "family_size": trial["family_size"], "arms": p["arms"]})
     extra = {"max_spread": p["max_spread"]} if "max_spread" in p else {}
     return canonical({"schema_id": "s10-cap-hf-l2-study-protocol", "version": 2 if extra else 1, **extra, "card_id": trial["card_id"],
                       "trial_id": trial_id, "plan_sha256": plan_sha256, "dates": list(p["dates"]),
@@ -595,6 +853,7 @@ def study_outcome(report: object, trial_id: str, exploratory: bool = False) -> t
 
 
 PAIRED_SCHEMA = "s10-cap-hf-l2-paired-economics-v1"
+PAIRED_SCHEMA_V2 = "s10-cap-hf-l2-paired-economics-v2"
 PAIRED_BOUND = ("protocol_sha256", "plan_sha256", "external_dataset_id", "fees")  # equal to the report itself
 PAIRED_STUDY = ("card_id", "trial_id", "threshold", "horizon_seconds")  # equal to the report's study
 POPULATION = ("scheduled", "excluded", "abstained", "filtered", "censored", "scored", "unpriced_entry", "unpriced_exit", "priced")
@@ -602,46 +861,59 @@ PAIRED_KEYS = frozenset({"schema_id", "report_sha256", "notional_usdc", "fill_ru
                          "population", "hours", *PAIRED_BOUND, *PAIRED_STUDY})
 
 
-def _clustered(rows: list[tuple[int, float]], z: float) -> tuple[float, float, float]:
-    """(mean, lower, upper) from (count, sum) per hour: the evaluator's hour-clustered CR1 interval at its level."""
-    n, g = sum(r[0] for r in rows), len(rows)
-    mean = sum(r[1] for r in rows) / n
-    half = z * (g / (g - 1) * sum((s - c * mean) ** 2 for c, s in rows)) ** 0.5 / n
-    return mean, mean - half, mean + half
+TOO_THIN = ("STUDY_NOT_ADEQUATE", "PRICED_SAMPLE_TOO_SMALL", "PRICED_COVERAGE_TOO_LOW")  # a sound receipt with little support
 
 
-def _paired_facts(report: dict, receipt_sha256: str, paired: bytes | None) -> dict:
+_clustered = RO.clustered
+
+
+def _paired_facts(report: dict, receipt_sha256: str, paired: bytes | None, kind: str | None = None) -> dict:
     _require(paired is not None, "PAIRED_EVIDENCE_MISSING")
     try:
         p = json.loads(paired)
         study, test, taker = report["study"], report["test"], report["economics"]["100"]
-        second = "max_spread" in study
-        _require(set(p) == PAIRED_KEYS and p["schema_id"] == PAIRED_SCHEMA and p["report_sha256"] == receipt_sha256
+        joint = kind == "JOINT"
+        second = kind is None and "max_spread" in study  # a version 3 trial is told apart by its kind only
+        _require(set(p) == PAIRED_KEYS | ({"intent_id"} if joint else set()) and p["schema_id"] == (PAIRED_SCHEMA_V2 if joint else PAIRED_SCHEMA)
+                 and (not joint or p["intent_id"] == study["arms"][0]["intent_id"]) and p["report_sha256"] == receipt_sha256
                  and all(p[k] == report[k] for k in PAIRED_BOUND) and all(p[k] == study[k] for k in PAIRED_STUDY)
-                 and (p["notional_usdc"], p["fill_rule"]) == ("100", "EXACT_V2" if second else "ROUNDED_V1")
-                 and re.fullmatch(r"[0-9a-f]{64}", p["opportunities_sha256"]), "PAIRED_EVIDENCE_INVALID")
+                 and (p["notional_usdc"], p["fill_rule"]) == ("100", RO.FILL_RULE if joint else "EXACT_V2" if second else "ROUNDED_V1")
+                 and re.fullmatch(r"[0-9a-f]{64}", p["opportunities_sha256"])
+                 and (not joint or p["spread_rule"] == f"maximum quoted spread {study['arms'][0]['max_spread'] or 'none'}"), "PAIRED_EVIDENCE_INVALID")
         # Every scheduled point is in exactly one place, and the report counted the same ones.
         q, gross = p["population"], taker["gross_per_share"]
-        _require(set(q) == set(POPULATION) and all(type(v) is int and v >= 0 for v in q.values())
-                 and q["scheduled"] == sum(q[k] for k in ("excluded", "abstained", "filtered", "censored", "scored"))
+        fates = ("excluded", "abstained", "filtered", "censored", "scored", *(("feature_missing",) if joint else ()))
+        _require(set(q) == {*POPULATION, *fates} and all(type(v) is int and v >= 0 for v in q.values())
+                 and q["scheduled"] == sum(q[k] for k in fates)
                  and q["scored"] == q["unpriced_entry"] + q["unpriced_exit"] + q["priced"]
                  and q["scheduled"] == report["grid"]["scheduled_points"] and q["excluded"] == q["scheduled"] - report["grid"]["valid_pairs"]
                  and (q["censored"], q["scored"]) == (test["signals_censored"], test["signals_scored"])
-                 and q["filtered"] == (report["spread_filter"]["signals_skipped"] if second else 0)
+                 and q["filtered"] == (report["spread_filter"]["signals_skipped"] if second else report["arm_filter"]["filtered"] if joint else 0)
+                 and (not joint or q["feature_missing"] == report["arm_filter"]["feature_missing"])
                  and q["scored"] - q["priced"] == taker["depth_short_or_censored"], "PAIRED_POPULATION_MISMATCH")
         hours = [(h, n, float(m), float(g)) for h, n, m, g in p["hours"]]
         _require(all(type(h) is int and type(n) is int and n > 0 and math.isfinite(m) and math.isfinite(g) for h, n, m, g in hours)
                  and [h[0] for h in hours] == sorted({h[0] for h in hours}) and sum(h[1] for h in hours) == q["priced"], "PAIRED_POPULATION_MISMATCH")
+        z = study["z"]
+
+        def reconciled() -> None:
+            """The sums belong to this report. It rounds its means to 8 places."""
+            _require(type(z) is float and math.isfinite(z) and z > 0, "PAIRED_EVIDENCE_INVALID")
+            if not q["priced"]:
+                _require(gross is None, "PAIRED_POPULATION_MISMATCH")
+                return
+            means = [sum(h[i] for h in hours) / q["priced"] for i in (2, 3)]
+            _require(abs(means[1] - gross["mean"]) < 2e-8 and (q["priced"] != q["scored"] or abs(
+                means[0] - test["mean_signed_markout"]["mean"]) < 2e-8), "PAIRED_POPULATION_MISMATCH")
+            _require(all(m - g > 0 for _h, _n, m, g in hours), "PAIRED_COST_NOT_POSITIVE")
+        if joint:
+            reconciled()  # before the support limits, so that a thin receipt never hides a foreign one
         _require(report["verdict"] != "INADEQUATE_DATA", "STUDY_NOT_ADEQUATE")
         _require(q["priced"] >= study["min_signals"] and len(hours) > 1, "PRICED_SAMPLE_TOO_SMALL")
         _require(2 * q["priced"] > q["scored"], "PRICED_COVERAGE_TOO_LOW")
-        z = study["z"]
-        _require(type(z) is float and math.isfinite(z) and z > 0, "PAIRED_EVIDENCE_INVALID")
         markout, gain = _clustered([(n, m) for _h, n, m, _g in hours], z), _clustered([(n, g) for _h, n, _m, g in hours], z)
-        # The report rounds its means to 8 places.
-        _require(abs(gain[0] - gross["mean"]) < 2e-8 and (q["priced"] != q["scored"] or abs(
-            markout[0] - test["mean_signed_markout"]["mean"]) < 2e-8), "PAIRED_POPULATION_MISMATCH")
-        _require(all(m - g > 0 for _h, _n, m, g in hours), "PAIRED_COST_NOT_POSITIVE")
+        if not joint:
+            reconciled()  # after the figures: recorded versions keep their exact codes
         net = taker["adverse"]["0.01"]
         _require(type(net) is float and math.isfinite(net), "PAIRED_EVIDENCE_INVALID")
     except (KeyError, TypeError, ValueError, AttributeError, OverflowError, RecursionError):
@@ -652,19 +924,84 @@ def _paired_facts(report: dict, receipt_sha256: str, paired: bytes | None) -> di
     return {"paired_sha256": sha(paired), "gross_markout_cents": cents(markout[0]), "markout_lower_cents": cents(markout[1]),
             "markout_upper_cents": cents(markout[2]), "round_trip_cost_cents": cents(markout[0] - gain[0]), "gap_cents": cents(-gain[0]),
             "gap_low_cents": cents(-gain[2]), "gap_high_cents": cents(-gain[1]), "net_after_adverse_cents": cents(net),
-            "signals": q["scored"], "priced_signals": q["priced"], "unpriced_exits": q["unpriced_exit"], "fees": "UNKNOWN"}
+            "signals": q["scored"], "priced_signals": q["priced"], "unpriced_exits": q["unpriced_exit"], "fees": "UNKNOWN",
+            # Version 3 keeps the unrounded bounds, because the hurdle is strict.
+            **({} if kind is None else {"gross_lower_usdc_per_share": repr(gain[1]), "gross_upper_usdc_per_share": repr(gain[2])})}
 
 
-def economic_evidence(report: dict, receipt_sha256: str, paired: bytes | None) -> tuple[dict | None, str | None]:
+def economic_evidence(report: dict, receipt_sha256: str, paired: bytes | None, kind: str | None = None) -> tuple[dict | None, str | None]:
     """(figures in cents per share, None), or (None, code) when the matched evidence is missing, not proven or too thin.
 
     Markout, cost and gross are all taken over the same priced opportunities of the bound second receipt of the same
     study. The cost is what a 100 USDC taker entry and exit gave up against the midpoint; the gap interval is that of
     the paired gross itself. Opportunities without a displayed fill are counted, never valued; fees are not included."""
     try:
-        return _paired_facts(report, receipt_sha256, paired), None
+        return _paired_facts(report, receipt_sha256, paired, kind), None
     except CycleStop as stop:
         return None, str(stop)
+
+
+def qualified_outcome(outcome: str, reasons: list[str], economics: dict | None, code: str | None) -> tuple[str, list[str]]:
+    """The version 3 rule: an otherwise promising study needs valid matched evidence whose lower gross bound is above the hurdle."""
+    if outcome != "PROMISING_RESEARCH_ONLY":
+        return outcome, reasons
+    if economics is None:
+        return "INCONCLUSIVE", ["MATCHED_EVIDENCE_REQUIRED", str(code), "FEES_UNKNOWN"]
+    if not float(economics["gross_lower_usdc_per_share"]) > HURDLE:
+        return "INCONCLUSIVE", ["GROSS_LOWER_BOUND_NOT_ABOVE_HURDLE", "FEES_UNKNOWN"]
+    return outcome, [*reasons, "PAIRED_LOWER_BOUND_ABOVE_HURDLE"]
+
+
+def joint_outcome(comparison: dict | None, code: str | None) -> tuple[str, list[str]]:
+    """Never promising: a rejection of the exact challenger on this cohort, or an exploratory diagnostic."""
+    if comparison is None:
+        return "INCONCLUSIVE", [str(code), EXPLORATORY]
+    extra = ["POINT_FALSIFIED"] if (comparison["persistence"] or {}).get("status") == "POINT_FALSIFIED" else []
+    named = [comparison["result"], *([comparison["code"]] if comparison["code"] else []), *extra, EXPLORATORY, "FEES_UNKNOWN"]
+    return "REJECTED" if comparison["result"] == "NO_IMPROVEMENT" else "INCONCLUSIVE", named
+
+
+def study_result(trial_id: str, trial: dict, data: bytes, paired: bytes | None, joint: bytes | None) -> dict:
+    """Everything a version 3 study outcome keeps, computed from the stored receipts only. The two receipts of a joint
+    study are one evidence set: one that is missing, foreign or inconsistent leaves no figure and no comparison, only
+    INCONCLUSIVE with its code. A sound but thin set is still compared."""
+    kind, digest = trial["kind"], sha(data)
+    out = {"receipt_sha256": digest, "paired_sha256": None if paired is None else sha(paired), "joint_sha256": None if joint is None else sha(joint),
+           "economics": None, "economics_code": "RECEIPT_INVALID", "comparison": None}
+    try:
+        report = json.loads(data)
+        _require(type(report) is dict and type(report.get("study")) is dict and (kind == "JOINT" or joint is None)
+                 and report.get("protocol_sha256") == sha(study_protocol(trial_id, trial, report.get("plan_sha256")))
+                 and report["study"].get("arms") == (trial["parameters"]["arms"] if kind == "JOINT" else None)
+                 and (kind == "JOINT" or "max_spread" not in report["study"]), "RECEIPT_INVALID")
+        outcome, reasons = study_outcome(report, trial_id, kind == "JOINT")
+    except (CycleStop, ValueError, RecursionError):
+        return {**out, "outcome": "INCONCLUSIVE", "reasons": ["RECEIPT_INVALID"]}
+    out["economics"], out["economics_code"] = economic_evidence(report, digest, paired, kind)
+    if kind == "ORDINARY":
+        outcome, reasons = qualified_outcome(outcome, reasons, out["economics"], out["economics_code"])
+    else:
+        try:
+            _require(out["economics_code"] in (None, *TOO_THIN), str(out["economics_code"]))
+            receipt = RO.check_joint(joint, report=report, report_sha256=digest, trial_id=trial_id, arms=trial["parameters"]["arms"])
+            _same_challenger(receipt["arms"][0], paired)
+            if reasons != ["INADEQUATE_DATA"]:
+                out["comparison"] = RO.compare(receipt, out["joint_sha256"], report["study"]["z"])
+                outcome, reasons = joint_outcome(out["comparison"], None)
+        except CycleStop as stop:
+            out.update(economics=None, economics_code=str(stop), comparison=None)
+            outcome, reasons = joint_outcome(None, str(stop))
+    return {**out, "outcome": outcome, "reasons": reasons}
+
+
+def _same_challenger(arm: dict, paired: bytes) -> None:
+    """Both receipts describe the same challenger: the same count in every state and the same hourly sums."""
+    try:
+        p = json.loads(paired)
+        same = p["hours"] == arm["hours"] and all(p["population"][k] == arm["states"][k] for k in RO.STATES)
+    except (KeyError, TypeError, ValueError):
+        same = False
+    _require(same, "JOINT_CHALLENGER_MISMATCH")
 
 
 def intake_outcome(verified: object, batch: object, set_entry: dict) -> tuple[str, list[str], list[dict]]:
@@ -689,9 +1026,11 @@ def episode_input(trial_id: str, trial: dict, outcome: str, reasons: list[str], 
     state = RESULT_STATE.get(outcome) or ("EXECUTION_UNECONOMIC" if "EXECUTION_UNECONOMIC" in reasons
                                           else "HYPOTHESIS_FALSIFIED")
     p = trial["parameters"]
+    joint = trial.get("kind") == "JOINT"
     finding = [f"Preregistered study outcome {outcome}: " + ", ".join(reasons)]
-    successor = "max_spread" in p
-    question = (f"Does top-of-book imbalance at threshold {p['threshold']} pay after costs over {p['horizon_seconds']} s when "
+    successor = "max_spread" in p or joint
+    question = (f"Does the {p['mechanism']} challenger ({p['lever']}) pay more per intended 100 USDC decision than its measured parent and no trade "
+                f"on the common known points of both development dates?") if joint else (f"Does top-of-book imbalance at threshold {p['threshold']} pay after costs over {p['horizon_seconds']} s when "
                 f"the quoted spread is at most {p['max_spread']}, on the internal forward split?") if successor else (
                 f"Does top-of-book imbalance at threshold {p['threshold']} predict the {p['horizon_seconds']} s "
                 f"midpoint markout on HF-L2 development dates at the family level?")
@@ -714,7 +1053,7 @@ def episode_input(trial_id: str, trial: dict, outcome: str, reasons: list[str], 
                                                                            else []) + list(reasons),
             "what_would_change_the_conclusion": ["Independent validation on unseen data"],
             "suggested_next_research_steps": ["Independent qualification only for PROMISING_RESEARCH_ONLY"],
-            "source_reference_ids": [], "deterministic_evidence_refs": [f"research-cycle-trial:sha256:{t}" for t in (trial_id, *([p["successor_of"]] if successor else []))],
+            "source_reference_ids": [], "deterministic_evidence_refs": [f"research-cycle-trial:sha256:{t}" for t in (trial_id, *([p["parent_trial_id"] if joint else p["successor_of"]] if successor else []))],
             "material_change_basis": [], "producer_type": "DETERMINISTIC_ANALYSIS",
             "producer_version": "s10-research-cycle-1",
             "producer_receipt_ref": None if receipt_sha256 is None else f"hf-l2-study:sha256:{receipt_sha256}",
@@ -733,6 +1072,18 @@ def handoff_record(trial_id: str, trial: dict, receipt_sha256: str, reasons: lis
             "receipt_sha256": receipt_sha256, "limitations": ["development data only", "fees unknown",
                                                               "not a qualification candidate"] + list(reasons),
             "approved": False}
+
+
+def handoff_record_v2(trial_id: str, trial: dict, o: dict) -> dict:
+    """A pending request for independent review with its matched evidence; the cycle can never approve it."""
+    e = o["economics"]
+    return {"schema_id": HANDOFF_SCHEMA_V2, "status": "PENDING_INDEPENDENT_QUALIFICATION", "trial_id": trial_id, "card_id": trial["card_id"],
+            "family": trial["family"], "family_size": trial["family_size"], "receipt_sha256": o["receipt_sha256"], "paired_sha256": o["paired_sha256"],
+            "scored_signals": e["signals"], "priced_signals": e["priced_signals"], "unpriced_exits": e["unpriced_exits"],
+            "unpriced_entries": e["signals"] - e["priced_signals"] - e["unpriced_exits"],
+            "paired_gross_interval_usdc_per_share": [e["gross_lower_usdc_per_share"], e["gross_upper_usdc_per_share"]],
+            "hurdle_usdc_per_share": str(HURDLE), "fees": "UNKNOWN", "approved": False,
+            "limitations": ["development data only", "fees unknown", "not a qualification candidate", *o["reasons"]]}
 
 
 # ------------------------------------------------------------------ improvement lineage
@@ -757,17 +1108,20 @@ def improvement_records(state: dict) -> list[dict]:
             continue  # recorded before this package: its bytes and files stay as they were
         trial, e = state["trials"][o["trial_id"]]["trial"], o["economics"]
         delta = None if e is None else e["net_after_adverse_cents"]
-        gain = delta is not None and delta > 0
+        kind = trial.get("kind")
+        gain = delta is not None and delta > 0 and (kind is None or o["outcome"] == "PROMISING_RESEARCH_ONLY"
+                                                    or (o["comparison"] or {}).get("result") == "LEAD_FOR_FRESH_DATA")
         baseline = sha(canonical(INCUMBENT))
         out.append({"schema_id": IMPROVEMENT_SCHEMA, "version": len(out) + 1, "trial_id": o["trial_id"],
                     "previous_sha256": sha(canonical(out[-1])) if out else GENESIS, "baseline_sha256": baseline,
                     "candidate_sha256": sha(canonical({k: trial[k] for k in ("card_id", "lane", "parameters")})),
                     "evidence_class": "USED_DEVELOPMENT_DATA", "measured_delta_cents": delta,
-                    "paired_rule": "NOT_APPLICABLE_MARKOUT_STUDY", "regression_tests": list(REGRESSION_TESTS),
+                    "paired_rule": "JOINT_COMMON_KNOWN_POINTS" if kind == "JOINT" else "NOT_APPLICABLE_MARKOUT_STUDY",
+                    "regression_tests": list(REGRESSION_TESTS if kind is None else REGRESSION_TESTS_V3),
                     "decision": "IMPROVEMENT_PROPOSED" if gain else "NO_CHANGE",
                     "status": "PENDING_INDEPENDENT_REVIEW" if gain else "NO_CHANGE",
                     "incumbent_stays_because": incumbent_reasons(
-                        "USED_DEVELOPMENT_DATA", delta, not {"TOO_FEW_SIGNALS", "INADEQUATE_DATA"} & set(o["reasons"]), False),
+                        "USED_DEVELOPMENT_DATA", delta, not {"TOO_FEW_SIGNALS", "INADEQUATE_DATA", "INSUFFICIENT_EVIDENCE"} & set(o["reasons"]), False),
                     "incumbent_after_sha256": baseline, "rollback_sha256": baseline, "approved": False, "authorizes": "NOTHING"})
     return out
 

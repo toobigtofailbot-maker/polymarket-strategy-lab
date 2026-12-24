@@ -222,6 +222,13 @@ def test_profit_first_review_policy(tmp_path, monkeypatch, capsys) -> None:
     assert today["rejections"] == [{"code": "EXECUTION_UNECONOMIC", "count": 1}] and today["challenger"]["gap_cents"] == 2.08
     assert today["multiple_testing"] == {"deflated_sharpe": "INSUFFICIENT_EVIDENCE", "backtest_overfitting": "INSUFFICIENT_EVIDENCE"}
     assert today["attempts"] == {"trials": 1, "exploratory": 0, "cumulative_nominal": "0.050000", "familywise_control_claimed": False}
+    # A joint study counts every hypothesis it claims, not one run; its search report changes no figure and stays out of the operator section.
+    allocated = {"new_intents": 3, "cumulative_nominal": "0.060000"}
+    joint = state(study("1" * 64, 0), study("2" * 64, 1, kind="JOINT", allocation=allocated, evidence_label=RC.EXPLORATORY))
+    plain, found = review(on=joint), review(on=joint, discovery={"decisions": []})
+    assert plain["attempts"] == {"trials": 4, "exploratory": 3, "cumulative_nominal": "0.060000", "familywise_control_claimed": False}
+    assert found == {**plain, "discovery": {"decisions": []}} and "discovery" not in {**plain, **ER.section(found)}
+    assert dict(ER.section(found), review_sha256="") == dict(ER.section(plain), review_sha256="")  # only the digest of the whole review differs
     assert (review(paths=0)["recommendation"], review(paths=0)["codes"]) == ("REVIEW", ["NO_CREDIBLE_PATH_LEFT"])
     assert review(on=state(), paths=0)["recommendation"] == "CONTINUE_RESEARCH"  # nothing was tried yet
     # A period with costs only is not underperformance, but it can exceed the owner's limit.
