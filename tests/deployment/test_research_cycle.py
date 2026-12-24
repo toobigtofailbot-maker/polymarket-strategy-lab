@@ -1785,7 +1785,7 @@ def test_bundled_offline_learning_chain(moving, monkeypatch):
     """R006: profile and quota admission, two blind mock roles, typed proposals, receipt verification, intake, critique, the
     planner's own lawful choice, a real study, its recorded outcome and the next decision, in one ledger. Synthetic data only."""
     from tests.tools.alpha import test_hermes_provider_specialists as S
-    world, RO = moving, RC.RO
+    world = moving
     monkeypatch.setattr(R, "host_facts", lambda: C16G)
     v2 = lambda name, **changes: world.write_pilot(world.pilot(**{"schema_id": RC.PILOT_SCHEMA_V2, "pilot_id": name, "resource_profile": PROFILE, **changes}))  # noqa: E731
     v2("pilot-a")
