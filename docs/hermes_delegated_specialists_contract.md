@@ -289,12 +289,24 @@ This section adds one contract and one receipt version. Contracts, plans and rec
 
 The same blind pair as p5-v2 with the same proposal and checks. Each role may also return at most two `requests`, each with `role`,
 `question`, `why` and `evidence_ids` from its own case. Neither role sees the other's text. A question is text, never an instruction.
+The task text names the three roles that can answer now and asks for a question of at most 160 characters.
 
 ### 11.2 Batch receipt `s10-hermes-specialist-batch-receipt-v3`
 
-Written when a plan of the set uses p5-v3 or a case supplies a request id. It is version 2 plus, for each plan, the reviewer verdict,
-the questions and the ids of the questions it answered. `verify-real-batch` recomputes all of them from the sealed plan folders. The case and
-the output are checked before a send; writing the receipt refuses nothing afterwards.
+Written when a plan of the set uses p5-v3 or a case supplies a request id. It is version 2 plus these fields for each plan:
+
+| Field | Content |
+|---|---|
+| `subject_sha256` | digest of the question fields of the case |
+| `review` | the reviewer verdict |
+| `requests` | the questions, with the text digest of every fact they rest on |
+| `carried` | the request ids that the case supplied |
+| `answers` | one row for each statement that names a carried request id together with a supplied fact |
+
+Carrying a question is not answering it, and neither is an accepted output that does not name it. An answer row holds the request id, the role and
+the digests of the question text, of each cited fact and of the statement. `verify-real-batch` recomputes all fields from the sealed plan
+folders. The case is checked before a send; writing the receipt refuses nothing afterwards. The first form of this version, with bare ids as
+answers, existed only before the merge and is refused; the task text of p5-v3 changed in the same way before the merge.
 
 ### 11.3 Routing
 
@@ -304,12 +316,30 @@ the output are checked before a send; writing the receipt refuses nothing afterw
 |---|---|
 | ADMITTED | open; its text appears as a suggested case |
 | DEFERRED | over 4 in one set or 8 open |
-| DUPLICATE | the same question to the same role is already open or answered |
-| REFUSED | the asking plan itself answers a question: one step, never a chain |
-| EXPIRED | 72 hours passed; a later answer is still recorded |
-| ANSWERED | a later plan carried its id |
+| DEFERRED, `ROLE_CANNOT_ANSWER` | SCOUT, RESEARCHER, FORECASTER, FALSIFIER, RELATIONS: their contracts have no field for an answer |
+| DEFERRED, `QUESTION_TOO_LONG` | the question does not fit one supplied fact of 300 characters |
+| DUPLICATE | the same context is already open or answered, or the plan was read before |
+| REFUSED | the case of the asking plan carried a question: one step, never a chain |
+| EXPIRED | 72 hours passed without an answer |
+| ANSWERED | a response named this occurrence; `quality` stays UNVERIFIED |
 
-A suggested case authorizes nothing. The owner approves every set, and the quota admission of section 10 applies as before. Without an
+Context: role, wording without case and spacing, subject, and the ids and text digests of the evidence. The same words about other evidence are
+another question. A request id names one occurrence: the context, the asking plan and the asking role. Asked again later, it gets a new id.
+
+Every response gets one result, and only the first of them closes a question.
+
+| Result | Meaning |
+|---|---|
+| ANSWERED | the asked role named the open question, unchanged, and at least one fact it rests on (same id and text) |
+| REPEATED | the question was already answered |
+| LATE | at or after the deadline; it stays EXPIRED and may be asked again |
+| UNBOUND | `UNKNOWN_REQUEST`, `WRONG_ROLE`, `QUESTION_CHANGED`, `EVIDENCE_NOT_CITED` or `NOT_ADMITTED`; closes nothing |
+
+ANSWERED says that a bound response exists. It does not say that the response is right or settles the question: it may say that the facts do not decide
+it, or name CHANCE. LATE is measured by the time at which the batch was recorded in the research ledger, not by the time the answer was sealed.
+
+A suggested case holds the question text and `copy_facts`: the facts of the asking case that go with it unchanged. Questions whose facts
+share an id but not the text get separate cases. A suggested case authorizes nothing. The owner approves every set, and the quota admission of section 10 applies as before. Without an
 answer the deterministic research continues. A `BLOCKER` or `NO_CHANGE` verdict puts that proposal behind the others; it does not veto it.
 The id of a question is no evidence: an answer that names only such ids is refused, and a case without another fact is skipped.
 
@@ -322,9 +352,9 @@ The id of a question is no evidence: an answer that names only such ids is refus
 | A3 Forecaster | FORECASTER | p2 | forecast review |
 | A4 Falsifier | FALSIFIER | p2 | blind partner of A3 |
 | A5 Relations | RELATIONS | p3 | relation review |
-| A6 Wallet | WALLET | p3 | wallet review |
-| A7 Execution economics | EXECUTION | p4 | cost review |
-| A8 Learning | LEARNING | p4 | outcome review |
+| A6 Wallet | WALLET | p3 | wallet review; answers questions, except with `INSUFFICIENT` |
+| A7 Execution economics | EXECUTION | p4 | cost review; answers questions |
+| A8 Learning | LEARNING | p4 | outcome review; answers questions |
 | A9 Improvement | cannot be asked | p5 | proposes; its reviewer is blind |
 
 The nine names are the receipts of `nine_role_coordination.py`, not nine running agents. A provider plan always holds one pair.

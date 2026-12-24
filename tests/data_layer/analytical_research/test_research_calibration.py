@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from src.data_layer.analytical_research import research_calibration as CAL
+from src.data_layer.analytical_research import research_cycle as RC
 from src.data_layer.analytical_research import research_optimization as RO
 
 P = RO.point
@@ -210,3 +211,40 @@ def test_decision_accuracy_keeps_unknown_apart() -> None:
     for bad in ((1, True), (True, 1), (True, "YES")):
         with pytest.raises(RO.CycleStop, match="DECISION_ROW_INVALID"):
             CAL.accuracy([bad])
+
+
+def test_a_point_measured_twice_is_one_point() -> None:
+    """F01-C: a measured-only point and its later promoted comparison share one source, so the domain summary counts the point."""
+    source = {RC.HF_SOURCE_ID: "a" * 64}
+    x, y, z = P("0.7", 60, "0.01"), P("0.8", 60, "0.01"), P("0.9", 60, "0.01")
+
+    def study(at, first, facts_, probes=(), where=source):
+        arms = [{"intent_id": RO.intent_id(p), "role": role, **p} for role, p in (("CHALLENGER", first), *((RO.PROBE, q) for q, _ in probes))]
+        return ({"trial": {"lane": RC.LANE_HF, "kind": "JOINT", "sources": where, "parameters": {"arms": arms}}},
+                {"ordinal": at, "trial_id": f"s{at}", "receipt_sha256": "b" * 64, "reasons": ["MEASURED"], "economics": facts_,
+                 "comparison": {"result": "NO_IMPROVEMENT", "persistence": None, "probes": [{"intent_id": RO.intent_id(q), "facts": f} for q, f in probes]}})
+
+    def domain(*made):
+        state = {"admitted": source, "claims": {}, "first_studies": set(), "trials": {o["trial_id"]: t for t, o in made}, "outcomes": {o["trial_id"]: o for _t, o in made}}
+        out = RC.closure(state, {"paused": [], "joint": []})
+        assert out == RC.closure({**state, "outcomes": dict(reversed(state["outcomes"].items()))}, {"paused": [], "joint": []})
+        return out, tuple(out[k] for k in ("with_matched_evidence", "measurements", "above_cost_and_one_cent"))
+    good, bad = facts(net=0.4), facts(net=-0.3)
+    out, counted = domain(study(1, y, bad, [(x, good)]), study(2, x, good))
+    assert counted == (2, 3, 1) and out["unequal_measurements"] == [] and (out["nearest"]["point"], out["nearest"]["trial_id"]) == (x, "s1")
+    assert domain(study(1, y, good, [(x, good), (z, good)]))[1] == (3, 3, 3)  # three points are three candidates
+    assert domain(study(1, y, bad, [(x, bad)]), study(2, x, bad))[1] == (2, 3, 0)
+    assert domain(study(1, y, bad, [(x, None)]), study(2, x, good))[1] == (2, 2, 1)  # a point without evidence is no measurement
+    # Two different results for one point: the cautious one counts, wherever it stands, and both are shown.
+    for first, second in ((good, bad), (bad, good)):
+        out, counted = domain(study(1, y, facts(net=-5.0), [(x, first)]), study(2, x, second))
+        assert counted == (2, 3, 0) and out["nearest"]["net_after_adverse_cents"] == -0.3
+        shown, = out["unequal_measurements"]
+        assert shown["intent_id"] == RO.intent_id(x) and shown["both_sides_of_the_hurdle"] is True
+        assert [(m["trial_id"], m["kind"], m["net_after_adverse_cents"]) for m in shown["measured"]] == [("s1", "PROBE", first["net_after_adverse_cents"]), ("s2", "CHALLENGER", second["net_after_adverse_cents"])]
+    out, counted = domain(study(1, y, bad, [(x, facts(net=0.4))]), study(2, x, facts(net=0.2)))
+    assert counted == (2, 3, 1) and out["nearest"]["net_after_adverse_cents"] == 0.2 and out["unequal_measurements"][0]["both_sides_of_the_hurdle"] is False
+    out, counted = domain(study(1, y, bad, [(x, facts(net=0.4, half=0.1))]), study(2, x, facts(net=0.4, half=0.9)))
+    assert counted == (2, 3, 1) and out["nearest"]["trial_id"] == "s2"  # an equal mean stands with its wider interval
+    # A measurement on another source is not evidence for this one.
+    assert domain(study(1, y, bad, [(x, bad)]), study(2, x, good, where={RC.HF_SOURCE_ID: "c" * 64}))[1] == (2, 2, 0)

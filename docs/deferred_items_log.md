@@ -10,6 +10,7 @@
 | S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01-D004 | The other consumers of role batches still read version 1 | DEFERRED_SEPARATE_WP | P2 | As S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01-D001: their own package after a real version 2 or 3 batch exists | They refuse other versions with ROLE_CONTRACT_INVALID |
 | S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01-D005 | Two build-time npm packages have moderate advisories (glob 13.0.7, minimatch 10.2.6) | DEFERRED_SEPARATE_WP | P3 | A dependency package that updates the cockpit lock file | Not shipped to the host; the hosted gate at level high passes |
 | S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01-D006 | `src/README.md` and `src/execution_gateway/README.md` say that no runtime implementation exists | RECORDED_LIMITATION | P3 | Correct them in the next package that touches these folders | Listed as out of date in the context map |
+| S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01-D007 | Five of the eight roles that can be asked (SCOUT, RESEARCHER, FORECASTER, FALSIFIER, RELATIONS) have no output field that names a question, so they cannot answer one | DEFERRED_SEPARATE_WP | P2 | After the calibration of D003 shows that such questions occur: a new contract version with a typed answer field | The router records such a question as DEFERRED with ROLE_CANNOT_ANSWER; nothing is shown as answered |
 
 ## S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01 deferred items
 

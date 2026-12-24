@@ -1898,7 +1898,7 @@ def _exchange_set(world, name: str, rows: list[dict]) -> dict:
     base.mkdir()
     results = [dict(ordinal=i, plan_sha256=RC.sha(f"{name}{i}".encode()), status="RUN_COMPLETE", reason_code=None, receipt_id=f"{name}-{i}", sends=2, contract="role-output-p5-v3", case_sha256=f"{i + 50:064x}",
                     hypothesis="ABSTAINED" if r["proposal"] is None else "PROPOSED", proposal=r["proposal"], proposal_sha256=None if r["proposal"] is None else S.OP._sha_json(r["proposal"]),
-                    review=r["review"], requests=r.get("requests", []), answers=r.get("answers", [])) for i, r in enumerate(rows)]
+                    subject_sha256="5" * 64, review=r["review"], requests=r.get("requests", []), carried=r.get("carried", []), answers=r.get("answers", [])) for i, r in enumerate(rows)]
     (base / "batch.json").write_bytes(RC.canonical(dict(schema_id=RC.BATCH_SCHEMA_V3, set_id=name, set_sha256="1" * 64, mode=S.SYNTHETIC, results=results, skipped=[], not_started=[],
                                                         status="SET_COMPLETE", cost="UNKNOWN")))
     return {"set_id": name, "set_sha256": "1" * 64, "batch_dir": str(base), "registry": str(world.registry)}
@@ -1932,7 +1932,8 @@ def test_bundled_adaptive_research_chain(moving, monkeypatch):
     # Two blind plans: one point without objection and a question, one doubted point. Both are heard; the doubted one goes last.
     calm, doubted = (dict(threshold=t, horizon_seconds=h, max_spread="0.01", min_entry_notional="500", persistence=None) for t, h in (("0.7", 10), ("0.9", 120)))
     given = lambda p: S.hypothesis(parent_evidence=[trials[0]["trial_id"]], parameters=p)  # noqa: E731
-    question = {"from": "IMPROVEMENT", "role": "EXECUTION", "question": "Is 500 USDC really shown at the touch?", "why": "The filter rests on it.", "evidence_ids": [trials[0]["trial_id"]]}
+    question = {"from": "IMPROVEMENT", "role": "EXECUTION", "question": "Is 500 USDC really shown at the touch?", "why": "The filter rests on it.", "evidence_ids": [trials[0]["trial_id"]],
+                "evidence_sha256": {trials[0]["trial_id"]: "6" * 64}}
     child = R.run_child
 
     def intake(name: str, rows: list[dict]) -> dict:
@@ -1950,7 +1951,7 @@ def test_bundled_adaptive_research_chain(moving, monkeypatch):
     asked = found()["delegation"]
     assert [(r["status"], r["contract"]) for r in asked["requests"]] == [("ADMITTED", "role-output-p4-v2")] and [d["review"] for d in asked["dissent"]] == ["BLOCKER"]
     own = asked["requests"][0]["request_id"]
-    assert asked["suggested_cases"][0]["supplied"]["EXECUTION"] == [{"id": own, "text": question["question"]}] and asked["suggested_cases"][0]["authorizes"] == "NOTHING"
+    assert asked["suggested_cases"][0]["supplied"]["EXECUTION"] == [{"id": own, "text": RC.SD.request_text(question)}] and asked["suggested_cases"][0]["authorizes"] == "NOTHING"
 
     # The wide study: the planner's own comparison first, then 32 measured-only points, the specialists' two at the front.
     v3("pilot-b")
@@ -1976,10 +1977,22 @@ def test_bundled_adaptive_research_chain(moving, monkeypatch):
     assert (following["trial"]["parameters"]["lever"], following["trial"]["parameters"]["arms"][0]["intent_id"] in good) == (RO.PROMOTION, True)
     assert not {a["intent_id"] for a in arms} & {a["intent_id"] for a in following["trial"]["parameters"]["arms"] if a["claim"] == "NEW"}
 
-    # The answer closes the question; the answering plan cannot open a chain.
+    # The promoted point was measured twice on the same source: one point, one candidate, two measurements.
+    state = RC.fold(world.ledger())
+    lifted, domain = following["trial"]["parameters"]["arms"][0]["intent_id"], found()["calibration"]["domain"]
+    measured = [s for s in RC.studies(state) if s["facts"] is not None]
+    assert [RO.intent_id(s["point"]) for s in measured].count(lifted) == 2 and domain["measurements"] == len(measured) > domain["with_matched_evidence"] == len({RO.intent_id(s["point"]) for s in measured})
+    above = {RO.intent_id(s["point"]) for s in measured if s["facts"]["net_after_adverse_cents"] > 0}
+    assert lifted in above and domain["above_cost_and_one_cent"] == len(above) < sum(s["facts"]["net_after_adverse_cents"] > 0 for s in measured) and domain["unequal_measurements"] == []
+
+    # A plan that only carried the question leaves it open; the response that names it closes it. Neither can open a chain.
     _three_hours(world)
-    intake("set-2", [dict(proposal=None, review="NO_CHANGE", answers=[own], requests=[dict(question, question="And at the bid?")])])
+    intake("set-2", [dict(proposal=None, review="NO_CHANGE", carried=[own], requests=[dict(question, question="And at the bid?")])])
+    assert [(r["status"], r["reason"]) for r in found()["delegation"]["requests"]] == [("ADMITTED", None), ("REFUSED", "DEPTH_LIMIT")] and found()["delegation"]["suggested_cases"] == asked["suggested_cases"]
+    answer = {"request_id": own, "role": "EXECUTION", "text_sha256": RC.sha(RC.SD.request_text(question).encode()), "facts_sha256": question["evidence_sha256"], "response_sha256": "7" * 64}
+    intake("set-3", [dict(proposal=None, review=None, carried=[own], answers=[answer])])
     assert [(r["status"], r["reason"]) for r in found()["delegation"]["requests"]] == [("ANSWERED", None), ("REFUSED", "DEPTH_LIMIT")] and not found()["delegation"]["suggested_cases"]
+    assert [(r["set_id"], r["result"], r["quality"]) for r in found()["delegation"]["responses"]] == [("set-3", "ANSWERED", "UNVERIFIED")]
 
     # Restart: the same bytes give the same plan, level and records; nothing in memory matters.
     entries = world.ledger()
@@ -2012,6 +2025,8 @@ def test_bundled_adaptive_research_chain(moving, monkeypatch):
     forged(asking, lambda e: e.pop("exchange"))
     forged(asking, lambda e: e["exchange"][0].update(review="APPROVED"))
     forged(asking, lambda e: e["exchange"][1]["requests"][0].update(role="IMPROVEMENT"))
+    forged(asking, lambda e: e["exchange"][1].update(answers=[own]))  # the bare id of the unmerged first form
+    forged(asking, lambda e: e["exchange"][1]["requests"][0].pop("evidence_sha256"))
     outcome = next(i for i in at["OUTCOME"] if entries[i]["trial_id"] == study["trial_id"])
     ledger, whole = world.state / "ledger.jsonl", (world.state / "ledger.jsonl").read_bytes()
     lines, previous = [], None

@@ -6,10 +6,12 @@
 - Branch: claude/s10-cap-repo-audit-icm-calibration-01
 - PR and current live head: see GitHub PR metadata and PR body.
 - Base commit: da9a0a7eac390fb558718683dcb4e8e2388291d2 (PR #311 merge).
-- Committed prompt SHA-256 c7a1b95a2db6afde7ca2468c347247c295a09f5798286641b0b9e3a8cfb9d7df.
-- Committed spec SHA-256 968c9b010e6f11013b3c6c59dab06d8d595fff84d6a2ac714d2a8b71a07951d8.
-- Independent certificate SHA-256 e7217b7a2f754614463c7cf10b4f0e2427c93401a9b0bf325dc56fadd03a0726, result PASS, written by a separate review session that this
+- Committed prompt SHA-256 ebe30c60fc52874ca3544f34158a6fdbf610e3db69b8f26c33b387168471b89e.
+- Committed spec SHA-256 7e2f0eb039852c8054d67fabf0ec850880437763bb99dc3f6ce3e5ef9eb9df21.
+- Independent certificate SHA-256 17f9a59ba8413afc82ab52fd4aeb43ace10f923fdbbcaec436d72187e2235862, result PASS, written by a separate review session that this
   session started and copied unchanged. It refused a first pair for three wording faults, which were corrected. It reviews the frozen pair, not the code.
+- Amendment F01: the pair above replaces the one with prompt SHA-256 c7a1b95a2db6afde7ca2468c347247c295a09f5798286641b0b9e3a8cfb9d7df after the review of head
+  de1862af14efdcaa2e19270fbcf85153bf23dacb. The new certificate was written before the product files changed.
 - Final suite, security and hosted result: see exact-head PR body.
 - Merge: Karl alone. No self-certification, no deployment, no account or provider contact.
 
@@ -22,12 +24,25 @@ Workflow network: Git synchronization, PR publication and CI. Runtime network: n
 |---|---|
 | R001 | Joint receipts use the planner's unbounded canonical encoder; the diff limit of the improvement role is 2000 files. `tests/tools/alpha/test_hf_l2_research.py::test_joint_receipt_of_the_whole_cohort_is_written`. |
 | R002 | One closed profile table, adaptive level, point population and label accounting. `tests/data_layer/analytical_research/test_research_calibration.py::test_profiles_widen_the_search_only`. |
-| R003 | Contract p5-v3, batch receipt version 3 and a pure router. `tests/tools/alpha/test_hermes_provider_specialists.py::test_specialist_exchange_between_roles`. |
+| R003 | Contract p5-v3, batch receipt version 3 and a pure router. `tests/tools/alpha/test_hermes_provider_specialists.py::test_specialist_exchange_between_roles`, and the router cases in `tests/data_layer/analytical_research/test_specialist_delegation.py`. |
 | R004 | `docs/context_map.md`. `tests/test_multi_agent_startup_docs.py::test_context_map_is_a_complete_routing_table`. |
 | R005 | Startup read of sections instead of whole logs. `tests/test_multi_agent_startup_docs.py::test_startup_context_budget`. |
 | R006 | One ledger from profile to rollback with real study processes. `tests/deployment/test_research_cycle.py::test_bundled_adaptive_research_chain`. |
 | R007 | Phase 1 of the state machine holds the startup steps. `tests/test_multi_agent_startup_docs.py::test_startup_steps_have_one_home`. |
 | R008 | Two simulated risk profiles over the unchanged paper decision. `tests/paper_trading/test_simulated_risk.py::test_simulated_risk_has_no_live_path`. |
+
+## Amendment F01
+
+| Defect of the reviewed head | Now |
+|---|---|
+| A question counted as answered when it was only supplied to an accepted role | Only a statement of the asked role that names this request id, with the unchanged question, and a fact it rests on closes it; quality stays UNVERIFIED |
+| A request id held only role and wording, so other evidence was a duplicate and one answer closed every copy | The context binds role, wording, subject and evidence; the id binds one occurrence, its plan and role |
+| A promoted point counted twice above cost and one cent | Each point counts once with its most cautious measurement; repeats and differing measurements are separate |
+| A question above about 200 characters had no usable suggested case | It is DEFERRED with QUESTION_TOO_LONG; the task text of p5-v3 asks for 160 |
+
+Five roles have no field for an answer. Questions to them wait, see D007. In a replay on the used data the domain summary of the wide profile said 11
+candidates before and 8 now, from 242 measurements of 239 points. The search itself, its 247 measured points and the 8 candidates below did not change:
+247 also counts neighbours that were measured only inside a comparison.
 
 ## Measured before and after
 
@@ -63,7 +78,10 @@ starting cash, not from the peak. Doing nothing is 0. Wider simulated limits did
 | Region pause | many points of two studies; the same points in a third study | not paused; paused |
 | Evidence | only the id of a question; a case without another fact | role REFUSED; skipped before any send |
 | Questions | third, self, unknown role, foreign evidence id, extra field | role REFUSED before the receipt |
-| Router | duplicate, fifth in a set, ninth open, chain, 72 hours | one closed status each |
+| Router | duplicate, fifth in a set, ninth open, chain, 72 hours, replayed plan, role without an answer field, too long | one closed status each |
+| Answer | only supplied, question alone, unrelated fact, wrong role, changed question, other evidence text, unknown id, INSUFFICIENT, late, repeated, bare id | question stays open or expired |
+| Context | other evidence, evidence text or subject, also in one set; reopened after the deadline | separate questions; an answer closes one |
+| Domain summary | point measured twice: equal, different, on both sides of the hurdle, in both orders, without evidence, other source | one point, the cautious measurement, the difference listed |
 | Batch receipt | changed verdict, question, answer, missing field, wrong version | BATCH_PLAN_NOT_CONSISTENT |
 | Joint receipt | lost, foreign, thin, 48 hours, 416 further points | INCONCLUSIVE without figures, or written |
 | Simulated risk | bad price, time, quantity, unknown profile, empty list, drawdown limit | OPPORTUNITY_INVALID, zero trades or stop |
@@ -85,4 +103,4 @@ show better answers from p5-v3, a faster host, a calibrated bootstrap or that an
 
 ## Deferred
 
-S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01-D001 to D006 in `docs/deferred_items_log.md`.
+S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01-D001 to D007 in `docs/deferred_items_log.md`.

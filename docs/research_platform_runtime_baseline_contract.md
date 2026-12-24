@@ -333,8 +333,10 @@ signals earns one matched comparison. All points of one study share one sample, 
 and in the pause of a region. A promoted point was claimed before; its neighbours and further measured-only points may be new claims.
 
 Review. `discovery` shows the exposure, each decision with `independent_label` UNKNOWN, the state of the domain
-(`COHORT_EXHAUSTED_NEW_DATA_OR_MECHANISM_NEEDED` when no lawful point is left) and the specialist questions. Error rates need labels fixed before the
-decision; unknown and censored rows stay outside them.
+(`COHORT_EXHAUSTED_NEW_DATA_OR_MECHANISM_NEEDED` when no lawful point is left) and the specialist questions with their responses. Error rates need labels
+fixed before the decision; unknown and censored rows stay outside them. The domain summary counts points, not measurements: a point that was
+measured again as a promoted comparison stays one point and one candidate, and stands with its most cautious measurement. `measurements` counts
+the repeats, and `unequal_measurements` lists every point whose measurements differ.
 
 Simulated risk. `run_hf_l2_research.py simulate-risk` replays the challenger of one frozen joint protocol through the unchanged
 paper risk decision and accounting, under `SIM_BASELINE` and `SIM_EXPLORATORY`. Mode `PAPER_SIMULATION_ONLY`, `live_eligible` false, fees

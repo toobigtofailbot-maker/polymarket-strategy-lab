@@ -874,13 +874,24 @@ def decision_ledger(state: dict) -> list[dict]:
 
 def closure(state: dict, plan: dict) -> dict:
     """How much of the closed domain is measured and the point nearest to paying its cost. Every point was read on the same
-    used days, so the nearest one is the luckiest one too; it is a pointer for new data, never a result."""
-    seen = [s for s in studies(state) if s["facts"] is not None]
+    used days, so the nearest one is the luckiest one too; it is a pointer for new data, never a result.
+
+    A promoted point is measured twice on the same source, so points are counted, not measurements: each stands with its most
+    cautious one, and where its measurements differ they are listed."""
+    points: dict[str, list[dict]] = {}
+    for s in studies(state):
+        if s["facts"] is not None:
+            points.setdefault(RO.intent_id(s["point"]), []).append(s)
+    seen = [min(same, key=lambda s: (s["facts"]["net_after_adverse_cents"], s["facts"]["gap_low_cents"] - 2 * s["facts"]["gap_cents"], s["trial_id"])) for same in points.values()]
+    unequal = {i: same for i, same in points.items() if any(s["facts"]["net_after_adverse_cents"] != same[0]["facts"]["net_after_adverse_cents"] for s in same)}
     best = min(seen, key=lambda s: (s["facts"]["gap_cents"], RO.intent_id(s["point"])), default=None)
     counts = CAL.population(state["claims"], plan["paused"], RO.PERSISTENT in state["first_studies"], [])
     left = sum(counts[k] for k in ("OPEN_ORDINARY", "DEFERRED_TO_LATER_STUDY", "WAITS_FOR_FIRST_CONTROLLED_STUDY"))
-    return {"points": counts, "with_matched_evidence": len({RO.intent_id(s["point"]) for s in seen}),
+    return {"points": counts, "with_matched_evidence": len(seen), "measurements": sum(map(len, points.values())),
             "above_cost_and_one_cent": sum(s["facts"]["net_after_adverse_cents"] > 0 for s in seen),
+            "unequal_measurements": [{"intent_id": i, "both_sides_of_the_hurdle": len({s["facts"]["net_after_adverse_cents"] > 0 for s in same}) == 2,
+                                      "measured": [{"trial_id": s["trial_id"], "kind": s["kind"], "net_after_adverse_cents": s["facts"]["net_after_adverse_cents"]} for s in same]}
+                                     for i, same in sorted(unequal.items())],
             "nearest": None if best is None else {"point": best["point"], "trial_id": best["trial_id"], **{
                 k: best["facts"][k] for k in ("gap_cents", "gap_low_cents", "net_after_adverse_cents", "priced_signals")}},
             "status": "OPEN" if left or plan["joint"] else "COHORT_EXHAUSTED_NEW_DATA_OR_MECHANISM_NEEDED", "evidence_label": EXPLORATORY}
@@ -901,8 +912,8 @@ def discovery(state: dict, cards: list[dict], plan: dict) -> dict:
     if state["rules"] == RULES_V3:
         record = calibration(state)
         limits = CAL.profile(record["level"])
-        routed = SD.route(state["exchange"], utc_ns(state["as_of"]))
-        second["delegation"] = {"requests": routed, "suggested_cases": SD.suggested_cases(routed),
+        routed, responses = SD.route(state["exchange"], utc_ns(state["as_of"]))
+        second["delegation"] = {"requests": routed, "responses": responses, "suggested_cases": SD.suggested_cases(routed),
                                 "dissent": [{"plan_sha256": r["plan_sha256"], "review": r["review"]} for s in state["exchange"] for r in s["rows"] if r["review"] not in (None, "NO_OBJECTION")]}
         second["calibration"] = {"selection": state["selection"], "next": record, "decisions": decision_ledger(state), "domain": closure(state, plan)}
     return {"rules": state["rules"], **second, "source_verdict_sha256": state["admitted"].get(HF_SOURCE_ID), "decisions": plan["decisions"],
@@ -1243,7 +1254,7 @@ def intake_exchange(batch: dict) -> list[dict] | None:
     """What the plans of one verified version 3 set said to each other; None for an older receipt."""
     if batch.get("schema_id") != BATCH_SCHEMA_V3:
         return None
-    return SD.check_exchange([{k: r[k] for k in ("plan_sha256", "review", "requests", "answers")} for r in batch["results"]])
+    return SD.check_exchange([{k: r[k] for k in SD.ROW_KEYS} for r in batch["results"]])
 
 
 def episode_input(trial_id: str, trial: dict, outcome: str, reasons: list[str], receipt_sha256: str | None,

@@ -1318,7 +1318,7 @@ def exchange_answers(proposal, asked=(), doubts=(), verdict="NO_OBJECTION"):
 
 def test_specialist_exchange_between_roles(seeded, tmp_path, monkeypatch):
     """R003: a role may name what another one should find out. The two of a plan stay blind to each other; the receipt carries
-    the reviewer's dissent, the questions and which question a later plan answers."""
+    the reviewer's dissent, the questions, and as an answer only a response that names the question and what it rests on."""
     SD = OP.SD
     case, ctx = dict(_batch_case(seeded, P5), contract=P5_V3), _context(seeded)
     ask = lambda index, text, c=case: OP.role_output(index, text, c, ctx)  # noqa: E731
@@ -1327,7 +1327,7 @@ def test_specialist_exchange_between_roles(seeded, tmp_path, monkeypatch):
     for index in (0, 1):
         for rows in ([], [question], [question, dict(question, role="LEARNING")]):
             assert ask(index, exchange_answers(good, rows, rows)[index])["status"] == "ACCEPTED"
-        for rows, reason in (([question] * 3, "REQUESTS_INVALID"), ([question, dict(question, question="does the SHOWN size survive one second?")], "REQUESTS_INVALID"), (None, "REQUESTS_INVALID"),
+        for rows, reason in (([question] * 3, "REQUESTS_INVALID"), ([question, dict(question, question="does the SHOWN size  survive one second?")], "REQUESTS_INVALID"), (None, "REQUESTS_INVALID"),
                              ({}, "REQUESTS_INVALID"), ([dict(question, role="IMPROVEMENT")], "REQUESTS_INVALID"), ([dict(question, role="IMPROVEMENT_REVIEWER")], "REQUESTS_INVALID"),
                              ([dict(question, role="A2")], "REQUESTS_INVALID"), ([dict(question, role=["EXECUTION"])], "REQUESTS_INVALID"), ([dict(question, evidence_ids=["t9"])], "REQUESTS_INVALID"),
                              ([dict(question, evidence_ids=[])], "REQUESTS_INVALID"), ([dict(question, tool="terminal")], "REQUESTS_INVALID"), ([dict(question, question="x" * 401)], "REQUESTS_INVALID"),
@@ -1342,7 +1342,7 @@ def test_specialist_exchange_between_roles(seeded, tmp_path, monkeypatch):
     assert v3[0] == v2[0] and v3[2] == tuple(tuple(sorted((*keys, "requests"))) for keys in v2[2]) and len(set(v3[1])) == 2
     assert OP.hypothesis_domain() in OP._batch_inputs(case, {"context": "base", "goals": ("g0", "g1")})["context"]
     # Only a set in which a role may ask, or is given an open question, needs the third receipt version.
-    own = SD.request_id(question)
+    own, facts = "request-0123456789abcdef", {i: OP.SG.sha256_hex(t.encode()) for i, t in BATCH_ITEMS[P5][0]}
     plans = lambda *cs: [{"contract": c} for c in cs]  # noqa: E731
     answer = {"supplied": {"EXECUTION": [{"id": own, "text": "x"}], "LEARNING": []}}
     assert [OP._batch_schema(plans(*cs), cases) for cs, cases in (((P4_V2,), []), ((P5_V2, P4_V2), [{"supplied": {"EXECUTION": [{"id": "depth", "text": "x"}]}}]), ((P5_V3,), []), ((P4_V2,), [answer]))] == [
@@ -1358,22 +1358,67 @@ def test_specialist_exchange_between_roles(seeded, tmp_path, monkeypatch):
     with STAGE_B.siwc_posix_root() as directory:
         assert STAGE_B.specialist_fixture_hooks(monkeypatch, APPROVED) == STAGE_B.LINUX_PROFILE
         campaign = _Campaign(seeded, directory, tmp_path, life=60)
-        admission, plans = admission_file(campaign.world), []
-        for name, c in (("asks", case), ("answers", dict(_batch_case(seeded, P4, items=(((own, question["question"]), ("depth", "40 shares at 0.60")), (("case-1", "said 0.9, did not happen"),))), contract=P4_V2))):
-            campaign.case = _write_case(campaign.tmp, c, f"{name}.json")
-            plans.append((campaign.plan(admission)[0], campaign.case))
-        profiles = [json.loads(p.read_bytes())["reasoning"]["profile"] for p, _c in plans]
-        models = dict(models=dict(status=200, body=dict(models=[dict(slug=m, visibility="list") for m in sorted({p["model"] for p in profiles})])))
-        texts = (exchange_answers(good, [question], [dict(question, role="FALSIFIER")], "BLOCKER"),
-                 (json.dumps(dict(notes=[dict(fact_ids=[own, "depth"], text=_NOTE)])), json.dumps(dict(diagnoses=[dict(case_ids=["case-1"], cause="CHANCE", text=_NOTE)]))))
-        mocks = [campaign.world.mock(*[dict(status=200, chunks=_stream(t, role=i, model=p["model"])) for i, t in enumerate(pair)], **models) for pair, p in zip(texts, profiles)]
-        result, batch, _entry = real_batch(campaign, campaign.tmp / "b3", plans, mocks, "set-v3")
-        assert result["status"] == "RUN_COMPLETE", (batch / "batch.json").read_text()
-        receipt = json.loads((batch / "batch.json").read_bytes())
-        asks, answers = receipt["results"]
-        assert receipt["schema_id"] == OP.BATCH_SCHEMA_V3 and (asks["review"], asks["proposal"], asks["answers"]) == ("BLOCKER", good, [])
-        assert asks["requests"] == [dict(question, **{"from": "IMPROVEMENT"}), dict(question, role="FALSIFIER", **{"from": "IMPROVEMENT_REVIEWER"})]
-        assert (answers["hypothesis"], answers["review"], answers["requests"], answers["answers"]) == ("NOT_APPLICABLE", None, [], [own])
+        admission = admission_file(campaign.world)
+
+        def ran(name, *pairs):
+            """One set through synthetic custody and the pinned delegate: (case, both texts) for each plan -> (folder, receipt)."""
+            plans = []
+            for k, (c, _texts) in enumerate(pairs):
+                campaign.case = _write_case(campaign.tmp, c, f"{name}-{k}.json")
+                plans.append((campaign.plan(admission)[0], campaign.case))
+            profiles = [json.loads(p.read_bytes())["reasoning"]["profile"] for p, _c in plans]
+            models = dict(models=dict(status=200, body=dict(models=[dict(slug=m, visibility="list") for m in sorted({p["model"] for p in profiles})])))
+            mocks = [campaign.world.mock(*[dict(status=200, chunks=_stream(t, role=i, model=p["model"])) for i, t in enumerate(texts)], **models) for (_c, texts), p in zip(pairs, profiles)]
+            result, folder, _entry = real_batch(campaign, campaign.tmp / name, plans, mocks, name)
+            assert result["status"] == "RUN_COMPLETE", (folder / "batch.json").read_text()
+            return folder, json.loads((folder / "batch.json").read_bytes())
+
+        # One set asks. The router alone decides from its receipt which question is open and how it is worded in the next case.
+        batch, receipt = ran("set-v3", (case, exchange_answers(good, [question], [dict(question, role="FALSIFIER")], "BLOCKER")))
+        asks = receipt["results"][0]
+        assert receipt["schema_id"] == OP.BATCH_SCHEMA_V3 and (asks["review"], asks["proposal"], asks["carried"], asks["answers"]) == ("BLOCKER", good, [], [])
+        rests = {"evidence_sha256": {"t1": facts["t1"]}}
+        assert asks["requests"] == [dict(question, **rests, **{"from": "IMPROVEMENT"}), dict(question, role="FALSIFIER", **rests, **{"from": "IMPROVEMENT_REVIEWER"})]
+        exchanged = lambda r: [{k: row[k] for k in SD.ROW_KEYS} for row in r["results"]]  # noqa: E731
+        sets = [dict(set_id="set-v3", at_ns=0, rows=SD.check_exchange(exchanged(receipt)))]
+        routed, _ = SD.route(sets, 1)
+        assert [(r["status"], r["reason"]) for r in routed] == [("ADMITTED", None), ("DEFERRED", "ROLE_CANNOT_ANSWER")]
+        suggested, = SD.suggested_cases(routed)
+        given, = suggested["supplied"]["EXECUTION"]
+        copied = [i for i in case["supplied"][suggested["copy_facts"][0]["from"]] if i["id"] in suggested["copy_facts"][0]["ids"]]
+        note = lambda *ids: json.dumps(dict(notes=[dict(fact_ids=list(ids), text=_NOTE)]))  # noqa: E731
+        learned = json.dumps(dict(diagnoses=[dict(case_ids=["case-1"], cause="CHANCE", text=_NOTE)]))
+
+        def answering(tag, *cited):
+            """A lawful p4 case with the open question, its copied fact and another one, answered with one accepted note."""
+            c = _batch_case(seeded, P4, items=((), (("case-1", f"said 0.9, did not happen ({tag})"),)))
+            return dict(c, contract=P4_V2, supplied=dict(c["supplied"], EXECUTION=[given, *copied, dict(id="depth", text="40 shares at 0.60")])), (note(*cited), learned)
+        # Both outputs are accepted. The first names only an unrelated fact, so it is no response; the second one names the question.
+        silent, unrelated = ran("set-quiet", answering("a", "depth"))
+        assert [r["status"] for r in json.loads((silent / "plan-00/receipt.json").read_bytes())["core"]["cooperation"]["roles"]] == ["ACCEPTED"] * 2
+        assert (unrelated["results"][0]["carried"], unrelated["results"][0]["answers"]) == ([given["id"]], [])
+        quiet = [*sets, dict(set_id="set-quiet", at_ns=1, rows=SD.check_exchange(exchanged(unrelated)))]
+        assert SD.route(quiet, 1)[0][0]["status"] == "ADMITTED" and SD.suggested_cases(SD.route(quiet, 1)[0]) == [suggested]
+        spoken, replied = ran("set-reply", answering("b", given["id"], "t1", "depth"))
+        reply, = replied["results"][0]["answers"]
+        assert (reply["request_id"], reply["role"], set(reply["facts_sha256"])) == (given["id"], "EXECUTION", {"t1", "depth"})
+        closed, responses = SD.route([*quiet, dict(set_id="set-reply", at_ns=2, rows=SD.check_exchange(exchanged(replied)))], 2)
+        assert [r["status"] for r in closed] == ["ANSWERED", "DEFERRED"] and [(r["result"], r["quality"]) for r in responses] == [("ANSWERED", "UNVERIFIED")]
+        assert closed[0]["answered_by"]["receipt_id"] == replied["results"][0]["receipt_id"] and closed[0]["depends_on"]["receipt_id"] == asks["receipt_id"]
+
+        # Every answer row is recomputed from the sealed folders: added, removed, moved or altered, it is refused.
+        for folder, changes in ((silent, (lambda r: r.update(answers=[reply]), lambda r: r.update(answers=[given["id"]]), lambda r: r.update(carried=[]))),
+                                (spoken, (lambda r: r.update(answers=[]), lambda r: r["answers"][0].update(response_sha256="0" * 64), lambda r: r["answers"][0]["facts_sha256"].pop("depth"),
+                                          lambda r: r["answers"][0].update(role="LEARNING"), lambda r: r["answers"][0].update(request_id=own), lambda r: r.update(subject_sha256="0" * 64)))):
+            whole = (folder / "batch.json").read_bytes()
+            assert OP.verify_real_batch(folder, campaign.registry)["status"] == "VERIFIED"
+            for change in changes:
+                copy = json.loads(whole)
+                change(copy["results"][0])
+                (folder / "batch.json").write_bytes(SG.canonical_bytes(copy))
+                with pytest.raises(HC.CoopStop, match="BATCH_PLAN_NOT_CONSISTENT"):
+                    OP.verify_real_batch(folder, campaign.registry)
+            (folder / "batch.json").write_bytes(whole)
         checked = OP.verify_real_batch(batch, campaign.registry)
         assert checked["status"] == "VERIFIED"
         # Neither blind role saw the other's answer or question.
@@ -1381,9 +1426,9 @@ def test_specialist_exchange_between_roles(seeded, tmp_path, monkeypatch):
             sent = (batch / "plan-00/wire" / f"request-{i}.json").read_text(encoding="utf-8")
             assert question["question"] not in sent and (i == 0 or foreign not in sent)
         kept = (batch / "batch.json").read_bytes()
-        for change in (lambda c: c["results"][0].update(review="NO_OBJECTION"), lambda c: c["results"][0].update(requests=[]), lambda c: c["results"][1].update(answers=[]),
+        for change in (lambda c: c["results"][0].update(review="NO_OBJECTION"), lambda c: c["results"][0].update(requests=[]), lambda c: c["results"][0]["requests"][0]["evidence_sha256"].update(t1="0" * 64),
                        lambda c: c["results"][0].update(answers=[own]), lambda c: c.update(schema_id=OP.BATCH_SCHEMA_V2), lambda c: c["results"][0]["requests"][0].update(role="WALLET"),
-                       lambda c: [r.pop(k) for r in c["results"] for k in ("review", "requests", "answers")]):
+                       lambda c: [r.pop(k) for r in c["results"] for k in ("subject_sha256", "review", "requests", "carried", "answers")]):
             copy = json.loads(kept)
             change(copy)
             (batch / "batch.json").write_bytes(SG.canonical_bytes(copy))

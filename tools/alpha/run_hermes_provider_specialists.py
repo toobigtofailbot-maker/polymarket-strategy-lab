@@ -583,7 +583,7 @@ def _requests_refusal(rows: object, ids: set) -> str | None:
     """At most two questions to other roles, each resting on supplied ids; the same question once."""
     ok = _rows(rows, set(SD.REQUEST_KEYS), SD.MAX_PER_ROLE, 0) and all(
         type(r["role"]) is str and r["role"] in SD.CONTRACT_OF and _note(r["question"], 400) and _note(r["why"], 400) and _named(r["evidence_ids"], ids)
-        for r in rows) and len({SD.request_id(r) for r in rows}) == len(rows)
+        for r in rows) and len({json.dumps([SD.same_question(r), sorted(r["evidence_ids"])]) for r in rows}) == len(rows)
     return None if ok else "REQUESTS_INVALID"
 
 
@@ -1035,16 +1035,19 @@ def _hypothesis(contract: str, folder: Path, complete: bool) -> dict:
 
 
 def _exchange(contract: str, folder: Path, complete: bool) -> dict:
-    """What one sealed plan says to the others: the blind reviewer's verdict, both roles' questions, and which it answers."""
-    review, requests, answers = None, [], []
+    """What one sealed plan says to the others: the blind reviewer's verdict, both roles' questions with the digest of what they
+    rest on, the questions its case carried, and the responses that name one of them. Carrying a question answers nothing."""
+    subject, review, requests, carried, answers = None, None, [], [], []
     if complete:
         roles = SGCLI._strict_json((folder / "receipt.json").read_bytes(), "BATCH_PLAN_NOT_CONSISTENT")["core"]["cooperation"]["roles"]
-        supplied = parse_real_case((folder / "inputs" / "case.json").read_bytes()).get("supplied") or {}
-        answers = sorted({i["id"] for r in roles if r["status"] == "ACCEPTED" for i in supplied[r["role"]] if SD.is_request(i["id"])})
+        case = parse_real_case((folder / "inputs" / "case.json").read_bytes())
+        supplied, subject = case.get("supplied") or {}, _sha_json(case["question"])
+        carried = sorted({i["id"] for items in supplied.values() for i in items if SD.is_request(i["id"])})
+        answers = [a for r in roles if r["status"] == "ACCEPTED" for a in SD.answers(contract, r["role"], r["output"], supplied[r["role"]])]
         if contract in HYPOTHESIS_CONTRACTS and roles[1]["status"] == "ACCEPTED":
             review = roles[1]["output"]["verdict"]
-        requests = [{"from": r["role"], **q} for r in roles if r["status"] == "ACCEPTED" for q in r["output"].get("requests", ())]
-    return {"review": review, "requests": requests, "answers": answers}
+        requests = [{"from": r["role"], "evidence_sha256": SD.digests(q["evidence_ids"], supplied[r["role"]]), **q} for r in roles if r["status"] == "ACCEPTED" for q in r["output"].get("requests", ())]
+    return {"subject_sha256": subject, "review": review, "requests": requests, "carried": carried, "answers": answers}
 
 
 def _batch_schema(plans: list[dict], cases: list[dict]) -> str:
