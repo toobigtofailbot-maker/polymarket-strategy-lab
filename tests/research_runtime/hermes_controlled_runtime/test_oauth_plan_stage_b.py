@@ -2250,6 +2250,7 @@ def test_bundled_profile_binding(monkeypatch):
                 ("legacy body", dict(body=dict(DS.PROVIDER_BODY)), "SPECIALIST_PLAN_INVALID"), ("home", dict(home_config_sha256=hashlib.sha256(astra[2]).hexdigest()), "SPECIALIST_PLAN_INVALID"),
                 ("schema", dict(schema_id=DS.CUSTODY_PLAN_SCHEMA), "SPECIALIST_PLAN_INVALID"), ("charge", dict(reasoning=dict(half["reasoning"], charge_bp=[1, 1])), "SELECTION_MISMATCH"),
                 ("roles", dict(roles=list(DS.ROLE_CONTRACTS["role-output-p4-v2"][0])), "SELECTION_MISMATCH"),
+                ("open field", dict(reasoning=dict(half["reasoning"], selection=dict(half["reasoning"]["selection"], note="x"))), "SPECIALIST_PLAN_INVALID"),
                 ("directory", dict(reasoning=dict(half["reasoning"], quota_root="/")), "QUOTA_ROOT_UNSAFE")):
             code, custody, _ = world.run(_typed_plan(world, quota, worker=worker, **change), steps=sends, worker=worker)
             assert (code, custody.effects, len(ledger())) == (wanted, NO_EFFECTS, 2), name

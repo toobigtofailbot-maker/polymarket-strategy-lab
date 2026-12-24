@@ -2658,3 +2658,16 @@ Exact 17-path L PROTECTED/Risk 4 package on PR #309 merge `bb025244573bf73e762fc
 (Mechanism Discovery And Matched Comparison). Focused tests: `tests/data_layer/analytical_research/test_research_optimization.py`,
 `tests/data_layer/analytical_research/test_economic_review.py`, `tests/deployment/test_research_cycle.py`, `tests/tools/alpha/test_hf_l2_research.py`.
 Frozen pair and certificate: `docs/wp_specs/S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02/`. Stable evidence: `docs/status_entries/S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02.md`. No network, orders, paper or capital. LIVE DISABLED.
+
+## S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01
+
+Exact 33-path PROTECTED/Risk 4 package on PR #310 merge `112e2e2886f4a0412c5c94e259a5d198359c0a37`. Pilot version 2, rule set 2 and typed intake in
+`src/data_layer/analytical_research/research_cycle.py` and `tools/deployment/run_research_cycle.py`; the directed search in
+`src/data_layer/analytical_research/research_optimization.py`; study workers in `tools/alpha/run_hf_l2_research.py`; C16G floors and limits in
+`tools/deployment/runtime_baseline.py`, `tools/deployment/bootstrap_ubuntu_24_04.sh` and two units. Model profiles and version 2 role contracts in
+`src/research_runtime/hermes_controlled_runtime/delegated_specialists.py`; selection and quota ledger in
+`src/research_runtime/hermes_controlled_runtime/reasoning_policy.py`; version 2 custody in `src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py`;
+plans and batch receipt version 2 in `tools/alpha/run_hermes_provider_specialists.py`. Contracts: `docs/research_platform_runtime_baseline_contract.md`
+(Resource Profile, Directed Search And Typed Hypotheses), `docs/hermes_delegated_specialists_contract.md` section 10,
+`docs/hermes_real_provider_stage_b_contract.md` (Version 2 plans). Frozen pair and certificate: `docs/wp_specs/S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01/`. Stable evidence and successor steps:
+`docs/status_entries/S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01.md`. No network, account, orders, paper or capital. LIVE DISABLED.

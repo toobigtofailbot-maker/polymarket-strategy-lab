@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import random
 import sys
+import tempfile
 import threading
 
 import pytest
@@ -73,7 +74,6 @@ def typed(root, contract=P5, escalation=None, now=NOW):
 
 def private_home():
     """A real private ancestor: the policy refuses a directory that another user could enter."""
-    import tempfile
     return tempfile.TemporaryDirectory(prefix="quota-", dir=Path.home())
 
 
@@ -296,6 +296,17 @@ def _ledger(home):
             RP.reserve(plan, "5" * 64, NOW + 90 * NS)
         assert ledger.read_bytes() == damaged
     ledger.write_bytes(whole)
+    chained, previous = b"", "0" * 64
+    for i, r in enumerate([json.loads(line) for line in (lines[0], lines[1], lines[1])]):  # a second reservation of one plan, soundly chained
+        line = DS._canonical(dict(r, ordinal=i, prev=previous))
+        chained, previous = chained + line + b"\n", hashlib.sha256(line).hexdigest()
+    with pytest.raises(RP.PolicyStop, match="QUOTA_LEDGER_INVALID"):
+        RP.parse_ledger(chained)
+    inside = Path(tempfile.mkdtemp(prefix=".quota-", dir=Path(__file__).resolve().parents[3]))  # private, but in the repository
+    try:
+        refuses("QUOTA_ROOT_UNSAFE", lambda r: r.update(quota_root=str(inside)))
+    finally:
+        inside.rmdir()
 
     # Two operators at once: the lock admits one after the other, so the last free place is given once.
     race = owner_directory(home / "race", NOW, five=1800, week=9000, elapsed=(0.999, 0.9))

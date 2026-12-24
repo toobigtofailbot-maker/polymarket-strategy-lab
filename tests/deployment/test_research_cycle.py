@@ -1841,6 +1841,14 @@ def test_bundled_offline_learning_chain(moving, monkeypatch):
     old = RC.intake_outcome({k: v for k, v in verified.items() if k != "batch_sha256"}, first, entry, None, True)
     assert old[3] is None and all(set(p) == {"receipt_id", "plan_sha256", "mode", "structured"} and p["structured"] is None for p in old[2])
 
+    # Grounding is decided against this ledger: an unmeasured parent, no parent or another cohort blocks the same point.
+    state, memory, pilot = RC.fold(world.ledger()), R.load_memory(world.registry), world.pilot()
+    for change, code in ((dict(parent_evidence=["7" * 64]), "PARENT_EVIDENCE_NOT_MEASURED"), (dict(parent_evidence=[]), "PARENT_EVIDENCE_NOT_MEASURED"),
+                         (dict(source_cohort="0" * 40), "SOURCE_COHORT_MISMATCH"), ({}, None)):
+        state["proposals"] = [dict(taken["proposals"][0], structured=dict(answers[0], **change))]
+        card = next(c for c in RC.optimized_cards(*memory[:2], pilot, state, RC.optimization_plan(state)) if c["origin"] == "AGENT_PROPOSAL")
+        assert (card["status"], card["prerequisite"]) == (("TESTABLE", "ONLY_THE_PLANNER_STARTS_STUDIES") if code is None else ("BLOCKED_PREREQUISITE", code))
+
     # The planner makes its own choice; the study is a real process and its outcome changes the next decision.
     before = RC.optimization_plan(RC.fold(world.ledger()))
     v2("pilot-d")
