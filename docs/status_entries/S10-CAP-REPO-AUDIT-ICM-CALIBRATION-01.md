@@ -42,7 +42,7 @@ Used development data of 2026-11-18 and 2026-11-19 only. Both days were read bef
 
 BASELINE gives the same replay as before. The likely next lever is fresh data or a new mechanism, not more points of this domain.
 
-A run of the changed evaluator over the same two days scored 416 further points in one read: 2250 s with 3 workers on the development PC, against
+A run of the changed evaluator over the same two days scored 413 further points in one read: 2250 s with 3 workers on the development PC, against
 1896 s recorded earlier for one plain study and a cap of 5400 s. 8 points had a mean gain above cost plus one cent, none a positive lower bound.
 
 Simulated risk on the 595 priced opportunities of one tested filter (threshold 0.5, 120 s, 100 USDC at the best price), 1000 USDC at the start, before
