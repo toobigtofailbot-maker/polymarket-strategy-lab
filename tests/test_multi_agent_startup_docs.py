@@ -139,3 +139,47 @@ def test_work_package_template_includes_execution_agent():
 
 def test_repo_truth_index_includes_ai_coding_agent_start_here():
     assert "AI_CODING_AGENT_START_HERE.md" in _read(REPO_TRUTH_INDEX)
+
+
+# --- S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01: one routing map, one list of startup steps, a bounded startup read ---
+
+CONTEXT_MAP = ROOT / "docs" / "context_map.md"
+STATE_MACHINE = ROOT / "docs" / "ai" / "codex" / "WP_EXECUTION_STATE_MACHINE.md"
+LARGE_LOGS = ("docs/project_status.md", "docs/repo_truth_index.md", "docs/deferred_items_log.md")
+
+
+def test_context_map_is_a_complete_routing_table():
+    """Every link opens, every area names code, contract and tests, and the logs that are too large to load are named with their search."""
+    import re
+    text = _read(CONTEXT_MAP)
+    links = re.findall(r"\]\(([^)#]+)(?:#[^)]*)?\)", text)
+    missing = [link for link in links if not (CONTEXT_MAP.parent / link).resolve().exists()]
+    assert len(links) > 40 and not missing, missing
+    areas = text.split("## Areas an editor most often needs")[1].split("\n## ")[0]
+    rows = [[c.strip() for c in line.strip("|").split("|")] for line in areas.splitlines() if line.startswith("|")][2:]
+    assert len(rows) >= 5 and all(len(r) == 4 and all("](" in cell for cell in r[1:]) for r in rows)
+    whole = text.split("## Never load whole")[1].split("\n## ")[0]
+    for name in LARGE_LOGS:
+        assert name.removeprefix("docs/") in whole and (ROOT / name).stat().st_size > 100_000
+    assert whole.count("grep -n") >= 3 and "git log --merges" in whole
+    assert "holds no rules and no package status" in text and len(text.encode()) < 8_000  # a map, not a second home for facts
+
+
+def test_startup_context_budget():
+    """What a session must load before it opens task files, in bytes (about four per token). It was 1.44 MB with the three logs."""
+    for adapter in (CLAUDE_START, CODEX_START):
+        orient = (AGENTS, AI_START, adapter, CONTEXT_MAP)
+        assert sum(p.stat().st_size for p in orient) < 32_000
+        assert sum(p.stat().st_size for p in (*orient, CODEX_README, STATE_MACHINE)) < 72_000
+
+
+def test_startup_steps_have_one_home():
+    """Phase 1 of the state machine, which wins over other workflow docs, holds the steps; the shorter read drops no required fact."""
+    phase = _read(STATE_MACHINE).split("## Phase 1")[1].split("\n## Phase 2")[0]
+    assert "one home of the startup read" in phase and "`docs/context_map.md`" in phase and "Every open item of `docs/deferred_items_log.md`" in phase
+    assert "direct predecessor in `docs/project_status.md` and `docs/repo_truth_index.md`" in phase and "check `git log --merges`" in phase
+    for name in LARGE_LOGS:
+        assert f"\n- `{name}`\n" not in phase, name
+    for name in ("AGENTS.md", "AI_CODING_AGENT_START_HERE.md", "CLAUDE_START_HERE.md", "CODEX_START_HERE.md", "docs/ai/codex/README.md"):
+        assert f"`{name}`" in phase, name
+    assert "the state machine wins" in _read(AGENTS)

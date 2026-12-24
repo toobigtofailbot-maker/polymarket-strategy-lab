@@ -2671,3 +2671,14 @@ plans and batch receipt version 2 in `tools/alpha/run_hermes_provider_specialist
 (Resource Profile, Directed Search And Typed Hypotheses), `docs/hermes_delegated_specialists_contract.md` section 10,
 `docs/hermes_real_provider_stage_b_contract.md` (Version 2 plans). Frozen pair and certificate: `docs/wp_specs/S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01/`. Stable evidence and successor steps:
 `docs/status_entries/S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01.md`. No network, account, orders, paper or capital. LIVE DISABLED.
+
+## S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01
+
+Exact 31-path PROTECTED/Risk 4 package on PR #311 merge `da9a0a7eac390fb558718683dcb4e8e2388291d2`. Profiles, level and decision accounting in
+`src/data_layer/analytical_research/research_calibration.py`; measured-only points and promotion in `src/data_layer/analytical_research/research_optimization.py`;
+pilot version 3 and rule set 3 in `src/data_layer/analytical_research/research_cycle.py` and `tools/deployment/run_research_cycle.py`; questions between roles in
+`src/data_layer/analytical_research/specialist_delegation.py`; contract p5-v3 in `src/research_runtime/hermes_controlled_runtime/delegated_specialists.py`; batch receipt
+version 3 in `tools/alpha/run_hermes_provider_specialists.py`; simulated risk in `src/paper_trading/simulated_risk.py` and `tools/alpha/run_hf_l2_research.py`.
+Contracts: `docs/research_platform_runtime_baseline_contract.md` (Research Profiles, Measured-Only Points And Simulated Risk),
+`docs/hermes_delegated_specialists_contract.md` section 11. Routing: `docs/context_map.md`; startup read: Phase 1 of `docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md`.
+Frozen pair and certificate: `docs/wp_specs/S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01/`. Stable evidence: `docs/status_entries/S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01.md`. No network, account, orders, paper session or capital. LIVE DISABLED.

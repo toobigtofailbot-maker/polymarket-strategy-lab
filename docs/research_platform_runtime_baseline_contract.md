@@ -303,6 +303,61 @@ a study. Receipts of version 1 stay untyped. An unreadable or absent set costs i
 
 `verify` keeps knowing a recorded intake after a later pilot no longer names its set.
 
+## Research Profiles, Measured-Only Points And Simulated Risk
+
+S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01 adds rule set 3, `s10-optimization-rules-v3`, selected only by a version 3 pilot.
+Earlier pilots, ledgers, protocols and receipts keep their meaning. Timer, starts and time caps are unchanged.
+
+Owner record. `s10-research-pilot-v3` is version 2 plus `research_profile`: the widest profile allowed (`ceiling`), `FIXED`
+or `ADAPTIVE`, and the digest of the exact profile table.
+
+| Profile | Joint studies per pilot | Challengers per mechanism | Measured-only points per study | Also |
+|---|---|---|---|---|
+| BASELINE | 6 | 3 | 0 | plans exactly like rule set 2 |
+| BALANCED | 10 | 5 | 32 | |
+| AGGRESSIVE | 16 | 8 | 416 | unmet cost conditions rank last instead of never; fragile results may be parents; the first controlled study may use an uncertain signal |
+
+A profile decides how widely to search. It cannot change the rejected exact point, falsified scopes, one claim per point, 24
+starts, the hurdle of cost plus one cent, 100 priced signals, the block bootstrap, 120 consecutive hours for a lead, unknown fees
+or the separate qualification.
+
+Level. `ADAPTIVE` starts at BALANCED. Two studies in a row that answered without a candidate raise it. Two that taught nothing
+lower it, and it stays there until a study teaches something. An open candidate keeps it. A level with no joint study left gives way to
+the next one inside the ceiling. Each trial records level, reason, digest and where all 432 points stand; every reader recomputes them.
+Rollback is a new owner pilot with a lower ceiling.
+
+Measured-only points. One study reads the source once, so further points cost little. They follow the compared arms with role `PROBE`
+in protocol version 4 and joint receipt version 2. They are claimed and counted as tried, but never compared, never a lead and never a neighbour.
+Grounded specialist points go first, then the point farthest from everything measured. A point above cost plus one cent on 100 priced
+signals earns one matched comparison. All points of one study share one sample, so they count as one study in every gate
+and in the pause of a region. A promoted point was claimed before; its neighbours and further measured-only points may be new claims.
+
+Review. `discovery` shows the exposure, each decision with `independent_label` UNKNOWN, the state of the domain
+(`COHORT_EXHAUSTED_NEW_DATA_OR_MECHANISM_NEEDED` when no lawful point is left) and the specialist questions with their responses. Error rates need labels
+fixed before the decision; unknown and censored rows stay outside them. The domain summary counts points, not measurements: a point that was
+measured again as a promoted comparison stays one point and one candidate, and stands with its most cautious measurement. `measurements` counts
+the repeats, and `unequal_measurements` lists every point whose measurements differ.
+
+Simulated risk. `run_hf_l2_research.py simulate-risk` replays the challenger of one frozen joint protocol through the unchanged
+paper risk decision and accounting, under `SIM_BASELINE` and `SIM_EXPLORATORY`. Mode `PAPER_SIMULATION_ONLY`, `live_eligible` false, fees
+unknown. No cycle, paper session or live path reads these profiles or their result.
+
+### Prospective comparison, registered before any fresh data
+
+- Question: does a wider search find a better candidate that survives, or only a luckier one?
+- Data: one separately admitted source with at least 240 consecutive hours that no study has read. Hours 1 to 120 are for search,
+  hours 121 to 240 for one confirmation. No hour serves both.
+- Arms: rule set 3 with ceiling BASELINE, and `ADAPTIVE` with ceiling AGGRESSIVE. Same source, same 24 starts, separate state roots.
+- Nomination: each arm names at most one point, by the best lower bound in the search hours. No qualifying point means no trade, net zero.
+- Primary measure: matched net per share after cost, verified fees and one cent, on the confirmation hours, with a one-sided bound at
+  0.05 divided by the number of nominated points (block bootstrap, 6-hour blocks).
+- Gaps: a missing confirmation hour ends the test as insufficient. Nothing extends the window. An hour
+  without a matched opportunity of the point also breaks a block; 120 hours give exactly 20 blocks, so this is strict on purpose.
+- Also reported: starts, points, CPU time, tail loss, drawdown, turnover, displayed capacity, and unknown or censored rows.
+- Stop: fees not verified, fewer than 100 priced signals or 20 blocks for a point, or a look at the confirmation hours before nomination.
+- Result: UNKNOWN. This test comes on top of the lead hurdle above and does not replace it. Neither outcome changes
+  live limits; a survivor goes to the separate qualification.
+
 ## Activation And Successor Boundary
 
 Post-merge activation must separately prove exact merged-main deployment,

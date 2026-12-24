@@ -17,16 +17,21 @@ import math
 import re
 
 from src.data_layer.analytical_research import research_optimization as RO
+from src.data_layer.analytical_research import research_calibration as CAL
+from src.data_layer.analytical_research import specialist_delegation as SD
 from src.data_layer.analytical_research.research_optimization import CycleStop, _require, canonical, sha
 
 PILOT_SCHEMA = "s10-research-pilot-v1"
 PILOT_SCHEMA_V2 = "s10-research-pilot-v2"  # S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01: version 1 plus the resource profile
+PILOT_SCHEMA_V3 = "s10-research-pilot-v3"  # S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01: version 2 plus the research profile selection
 TRIAL_SCHEMA = "s10-research-trial-v2"  # v1 records stay as written; v2 adds the mission digest
 TRIAL_SCHEMA_V3 = "s10-research-trial-v3"  # S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02: a kind and closed outcome fields
 KINDS = ("ORDINARY", "JOINT", "INTAKE")
 RULES = "s10-optimization-rules-v1"  # named by every START of this rule set; a START without it follows the predecessor's
 RULES_V2 = "s10-optimization-rules-v2"  # evidence-directed search; named only by a START of a version 2 pilot
-RULE_ORDER = (None, RULES, RULES_V2)  # a state root only moves forward in this order
+RULES_V3 = "s10-optimization-rules-v3"  # the same evidence rules with a research profile; named only by a START of a version 3 pilot
+RULE_ORDER = (None, RULES, RULES_V2, RULES_V3)  # a state root only moves forward in this order
+TYPED_RULES = (RULES_V2, RULES_V3)  # read the typed hypotheses of verified specialist sets
 HANDOFF_SCHEMA = "s10-research-handoff-v1"
 HANDOFF_SCHEMA_V2 = "s10-research-handoff-v2"
 INBOX_SCHEMA = "s10-research-learning-inbox-v1"
@@ -36,6 +41,7 @@ IMPROVEMENT_SCHEMA = "s10-research-improvement-v1"
 PILOT_KEYS = frozenset({"schema_id", "pilot_id", "release_sha", "valid_from", "valid_until", "interval_seconds",
                         "max_starts", "cycle_budget_seconds", "disk_floor_bytes", "memory_floor_bytes",
                         "registry_path", "sources", "sealed_paths", "lanes", "specialist_sets"})
+PILOT_PROFILES = {PILOT_SCHEMA: set(), PILOT_SCHEMA_V2: {"resource_profile"}, PILOT_SCHEMA_V3: {"resource_profile", "research_profile"}}
 RESOURCE_SCHEMA = "s10-resource-profile-v1"
 HOST_FLOORS = {"C16G": (6, 15000 * 1024 * 1024)}  # CPUs, total memory in bytes; a 16 GB host reports a little less than 16384 MiB
 STUDY_WORKERS = (3, 4, 5)
@@ -157,18 +163,23 @@ def check_resource_profile(value: object) -> dict:
 
 
 def study_workers(pilot: dict) -> int:
-    return pilot["resource_profile"]["study_workers"] if pilot["schema_id"] == PILOT_SCHEMA_V2 else 3
+    return pilot["resource_profile"]["study_workers"] if "resource_profile" in pilot else 3
 
 
 def check_host(pilot: dict, cpus: object, memory_bytes: object) -> None:
-    """A version 2 pilot runs only on a host that shows the capacity of its class; an unreadable fact refuses."""
-    if pilot["schema_id"] == PILOT_SCHEMA_V2:
+    """A version 2 or 3 pilot runs only on a host that shows the capacity of its class; an unreadable fact refuses."""
+    if "resource_profile" in pilot:
         floor = HOST_FLOORS[pilot["resource_profile"]["host_class"]]
         _require(type(cpus) is int and type(memory_bytes) is int and cpus >= floor[0] and memory_bytes >= floor[1], "HOST_PROFILE_NOT_VERIFIED")
 
 
 def pilot_rules(pilot: dict, older: str | None) -> str | None:
-    return RULES_V2 if pilot["schema_id"] == PILOT_SCHEMA_V2 else older
+    return {PILOT_SCHEMA_V2: RULES_V2, PILOT_SCHEMA_V3: RULES_V3}.get(pilot["schema_id"], older)
+
+
+def start_profiles(pilot: dict) -> dict:
+    """What a START records beside its rules: the owner's resource and research profiles, where the pilot has them."""
+    return {k: pilot[k] for k in ("resource_profile", "research_profile") if k in pilot}
 
 
 def validate_pilot(raw: bytes) -> dict:
@@ -177,11 +188,12 @@ def validate_pilot(raw: bytes) -> dict:
         record = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, ValueError):
         raise CycleStop("PILOT_RECORD_INVALID") from None
-    second = type(record) is dict and record.get("schema_id") == PILOT_SCHEMA_V2
-    _require(type(record) is dict and set(record) == PILOT_KEYS | ({"resource_profile"} if second else set())
-             and (second or record["schema_id"] == PILOT_SCHEMA), "PILOT_RECORD_INVALID")
-    if second:
+    schema = record.get("schema_id") if type(record) is dict else None
+    _require(type(schema) is str and schema in PILOT_PROFILES and set(record) == PILOT_KEYS | PILOT_PROFILES[schema], "PILOT_RECORD_INVALID")
+    if "resource_profile" in record:
         check_resource_profile(record["resource_profile"])
+    if "research_profile" in record:
+        CAL.check_selection(record["research_profile"])
     _require(isinstance(record["pilot_id"], str) and _SAFE_ID.fullmatch(record["pilot_id"]) is not None
              and isinstance(record["release_sha"], str) and _HEX40.fullmatch(record["release_sha"]) is not None,
              "PILOT_RECORD_INVALID")
@@ -276,9 +288,10 @@ def fold(entries: list[dict]) -> dict:
     state = {"pilots": {}, "open_start": None, "trials": {}, "outcomes": {}, "families": {}, "last_attempt": {},
              "last_family": None, "ingested_sets": set(), "proposals": [], "last_outcome": None, "starts_total": 0,
              "trial_of_start": {}, "studies": 0, "exploratory": 0, "rules": None, "pilot_id": None, "admitted": {}, "claims": {},
-             "joint": {}, "challengers": {}, "first_studies": set(), "exposures": 0}
+             "joint": {}, "challengers": {}, "first_studies": set(), "exposures": 0, "selection": None, "verdicts": [], "exchange": [], "as_of": None}
     for e in entries:
         kind = e["kind"]
+        state["as_of"] = e.get("at", state["as_of"])
         if kind == "START":
             _require(state["open_start"] is None, "LEDGER_INVALID")
             pilot = state["pilots"].setdefault(e["pilot_id"], {"sha256": e["pilot_sha256"], "starts": 0})
@@ -287,13 +300,15 @@ def fold(entries: list[dict]) -> dict:
             state["starts_total"] += 1
             state["open_start"] = e["ordinal"]
             _require(e.get("rules") in RULE_ORDER and RULE_ORDER.index(e.get("rules")) >= RULE_ORDER.index(state["rules"])
-                     and ("resource_profile" in e) == (e.get("rules") == RULES_V2), "LEDGER_INVALID")
-            if "resource_profile" in e:
-                try:
+                     and ("resource_profile" in e) == (e.get("rules") in TYPED_RULES) and ("research_profile" in e) == (e.get("rules") == RULES_V3), "LEDGER_INVALID")
+            try:
+                if "resource_profile" in e:
                     check_resource_profile(e["resource_profile"])
-                except CycleStop:
-                    raise CycleStop("LEDGER_INVALID") from None
-            state["rules"], state["pilot_id"] = e.get("rules"), e["pilot_id"]
+                if "research_profile" in e:
+                    CAL.check_selection(e["research_profile"])
+            except CycleStop:
+                raise CycleStop("LEDGER_INVALID") from None
+            state["rules"], state["pilot_id"], state["selection"] = e.get("rules"), e["pilot_id"], e.get("research_profile")
         elif kind in ("END", "INTERRUPTED"):
             _require(state["open_start"] == e.get("start_ordinal"), "LEDGER_INVALID")
             state["open_start"] = None
@@ -319,8 +334,10 @@ def fold(entries: list[dict]) -> dict:
             _require(trial is not None and e["trial_id"] not in state["outcomes"] and e.get("outcome") in OUTCOMES,
                      "LEDGER_INVALID")
             if trial["trial"].get("schema_id") == TRIAL_SCHEMA_V3:
-                _check_outcome_v3(trial["trial"], e, state["rules"] == RULES_V2)
+                _check_outcome_v3(trial["trial"], e, state["rules"])
             state["outcomes"][e["trial_id"]] = e
+            if "calibration" in trial and trial["trial"]["lane"] == LANE_HF:
+                state["verdicts"].append(CAL.verdict(e))
             _measured(state, trial["trial"], e)
             card = trial["trial"]["card_id"]
             family = trial["trial"]["family"]
@@ -331,6 +348,8 @@ def fold(entries: list[dict]) -> dict:
             if trial["trial"]["lane"] == LANE_INTAKE:
                 state["ingested_sets"].add(trial["trial"]["parameters"]["set_id"])
                 state["proposals"].extend(e.get("proposals", []))
+                if e.get("exchange"):
+                    state["exchange"].append({"set_id": trial["trial"]["parameters"]["set_id"], "at_ns": utc_ns(e["at"]), "rows": e["exchange"]})
     return state
 
 
@@ -343,6 +362,8 @@ def _claim_v3(state: dict, entry: dict) -> None:
                  and trial["lane"] == (LANE_INTAKE if kind == "INTAKE" else LANE_HF) and trial["pilot_id"] == state["pilot_id"]
                  and type(entry["admitted"]) is dict, "LEDGER_INVALID")
         state["admitted"] = entry["admitted"]
+        _require(entry.get("calibration") == calibration(state), "LEDGER_INVALID")
+        limits = CAL.profile(entry["calibration"]["level"]) if state["rules"] == RULES_V3 else CAL.PROFILES[0]
         if kind == "INTAKE":
             return
         _require(trial["sources"] == {HF_SOURCE_ID: entry["admitted"][HF_SOURCE_ID]} and p["dates"] == list(HF_DATES), "LEDGER_INVALID")
@@ -356,11 +377,16 @@ def _claim_v3(state: dict, entry: dict) -> None:
             _require(set(p) == JOINT_KEYS and p["mode"] == JOINT_MODE and mechanism == RO.MECHANISM[arms[0]["persistence"]]
                      and p["parent_trial_id"] in state["outcomes"] and all((a["intent_id"] in claims) == (a["claim"] == "COMPARATOR") for a in arms)
                      and all(claims[a["intent_id"]]["measured"] for a in arms if a["claim"] == "COMPARATOR"), "LEDGER_INVALID")
-            _require(state["joint"].get(trial["pilot_id"], 0) < RO.MAX_JOINT and (
+            _require(state["joint"].get(trial["pilot_id"], 0) < limits["joint_per_pilot"] and RO.probes(arms) <= limits["probes_per_study"] and (
                 mechanism == RO.PERSISTENT and mechanism not in state["first_studies"] if first
-                else state["challengers"].get(mechanism, 0) < RO.MAX_CHALLENGERS), "LEDGER_INVALID")
+                else state["challengers"].get(mechanism, 0) < limits["challengers_per_mechanism"]), "LEDGER_INVALID")
             _require(trial["evidence_label"] == EXPLORATORY and trial["falsifier"] == joint_falsifier(mechanism)
                      and trial["allocation"] == joint_allocation(state, arms), "LEDGER_INVALID")
+            lifted = arms[0]["claim"] != "NEW"
+            _require(lifted == (p["lever"] == RO.PROMOTION) and not (lifted and claims[arms[0]["intent_id"]].get("compared"))
+                     and (state["rules"] == RULES_V3 or not lifted), "LEDGER_INVALID")
+            if lifted:
+                claims[arms[0]["intent_id"]]["compared"] = True
             state["joint"][trial["pilot_id"]] = state["joint"].get(trial["pilot_id"], 0) + 1
             if first:
                 state["first_studies"].add(mechanism)
@@ -378,16 +404,19 @@ def _claim_v3(state: dict, entry: dict) -> None:
 HYPOTHESIS_STATUSES = ("PROPOSED", "ABSTAINED", "REFUSED", "NOT_COMPLETED", "NOT_APPLICABLE")  # of one plan in a version 2 batch receipt
 
 
+INTAKE_KEYS = {RULES: set(), RULES_V2: {"hypotheses"}, RULES_V3: {"hypotheses", "exchange"}}
+
+
 def _check_counts(counts: object) -> None:
     """What became of every plan of an owner set, or None when no version 2 batch receipt was read."""
     _require(counts is None or type(counts) is dict and set(counts) == {"plans", *HYPOTHESIS_STATUSES}
              and all(type(v) is int and v >= 0 for v in counts.values()) and counts["plans"] == sum(counts[k] for k in HYPOTHESIS_STATUSES), "LEDGER_INVALID")
 
 
-def _check_outcome_v3(trial: dict, e: dict, second: bool = False) -> None:
+def _check_outcome_v3(trial: dict, e: dict, rules: str = RULES) -> None:
     """Closed outcome fields of a version 3 trial: nothing missing, nothing extra, no default is ever filled in."""
     kind = trial["kind"]
-    _require(set(e) - {"ordinal"} == OUTCOME_V3_KEYS | ({"proposals"} | ({"hypotheses"} if second else set()) if kind == "INTAKE" else set())
+    _require(set(e) - {"ordinal"} == OUTCOME_V3_KEYS | ({"proposals"} | INTAKE_KEYS[rules] if kind == "INTAKE" else set())
              and type(e["reasons"]) is list and e["reasons"] and all(type(x) is str and x for x in e["reasons"])
              and all(e[k] is None or (type(e[k]) is str and _HEX64.fullmatch(e[k]) is not None) for k in DIGESTS), "LEDGER_INVALID")
     _require(e["allocation_sha256"] == (sha(canonical(trial["allocation"])) if kind == "JOINT" else None), "LEDGER_INVALID")
@@ -395,6 +424,11 @@ def _check_outcome_v3(trial: dict, e: dict, second: bool = False) -> None:
     if kind == "INTAKE":
         _require(facts == (None, None) and e["economics_code"] is None and e["paired_sha256"] is e["joint_sha256"] is None, "LEDGER_INVALID")
         _check_counts(e.get("hypotheses"))
+        if "exchange" in e and e["exchange"] is not None:
+            try:
+                SD.check_exchange(e["exchange"])
+            except CycleStop:
+                raise CycleStop("LEDGER_INVALID") from None
         return
     if e["receipt_sha256"] is None:
         _require(facts == (None, None) and e["paired_sha256"] is e["joint_sha256"] is None and e["economics_code"] == "STUDY_NOT_REPORTED"
@@ -631,13 +665,58 @@ def studies(state: dict) -> list[dict]:
         out.append({"trial_id": o["trial_id"], "kind": "ORDINARY" if plain and where["max_spread"] is None else "CHALLENGER", "point": where,
                     "facts": o.get("economics"), "result": comparison.get("result"),
                     "falsified": (comparison.get("persistence") or {}).get("status") == "POINT_FALSIFIED"})
+        arms = {a["intent_id"]: a for a in p.get("arms", ())}
+        out += [{"trial_id": o["trial_id"], "kind": RO.PROBE, "point": {k: arms[m["intent_id"]][k] for k in RO.PARAMETERS}, "facts": m["facts"],
+                 "result": None, "falsified": False} for m in comparison.get("probes", ())]
     return out
+
+
+def _grounded_points(state: dict, seen: list[dict]) -> list[dict]:
+    """The untested points of typed specialist proposals that pass the same critique and evidence rules as their cards. The
+    blind reviewer's dissent decides who goes last, not who is heard: measuring a doubted idea costs no extra start."""
+    claimed, falsified = set(state["claims"]), {RO.intent_id(s["point"]) for s in seen if s["falsified"]}
+    measured, out = {s["trial_id"] for s in seen if s["facts"] is not None}, []
+    dissent = {r["plan_sha256"]: r["review"] for s in state["exchange"] for r in s["rows"]}
+    for proposal in sorted(state["proposals"], key=lambda p: (None, *SD.VERDICTS).index(dissent.get(p["plan_sha256"]))):
+        if proposal.get("structured") is None or "hypothesis" not in proposal:
+            continue
+        try:
+            verdict, _ = _grounded(proposal, RO.critique(proposal["structured"], claimed, set(), falsified), measured)
+        except CycleStop:
+            continue
+        point = proposal["structured"]["parameters"]
+        if verdict["status"] == "TESTABLE" and point not in out:
+            out.append(point)
+    return out
+
+
+def _planned(state: dict) -> tuple[dict, dict | None]:
+    """(plan, calibration record or None): under rule set 3 the plan of the level the ledger has earned, or of the next
+    wider one inside the owner's ceiling when that level has no joint study left and no revert holds it."""
+    seen = studies(state)
+    budgets = {"joint": state["joint"].get(state["pilot_id"], 0), "challengers": state["challengers"], "first": state["first_studies"]}
+    if state["rules"] != RULES_V3:
+        return RO.plan(seen, state["claims"], budgets, state["rules"] == RULES_V2), None
+    level, reason, held = CAL.level(state["selection"], state["verdicts"])
+    wanted, choice = _grounded_points(state, seen), None
+    for name in (level, *([] if held else CAL.wider(level, state["selection"]["ceiling"]))):
+        plan = RO.plan(seen, state["claims"], budgets, True, CAL.profile(name), wanted)
+        if choice is None or plan["joint"]:
+            choice = plan, name, reason if name == level else "WIDER_NO_CANDIDATE_AT_LEVEL"
+        if plan["joint"]:
+            break
+    plan, name, reason = choice
+    return plan, {"level": name, "reason": reason, "profile_sha256": sha(canonical(CAL.profile(name)))}
 
 
 def optimization_plan(state: dict) -> dict:
     """The planner's closed decisions; a pure function of the ledger."""
-    return RO.plan(studies(state), state["claims"], {"joint": state["joint"].get(state["pilot_id"], 0), "challengers": state["challengers"],
-                                                     "first": state["first_studies"]}, state["rules"] == RULES_V2)
+    return _planned(state)[0]
+
+
+def calibration(state: dict) -> dict | None:
+    """The research profile in force for the next study and why, recomputed whenever the ledger is read; else None."""
+    return _planned(state)[1]
 
 
 def joint_falsifier(mechanism: str) -> str:
@@ -718,7 +797,7 @@ def optimized_cards(episodes: list[dict], families: dict[str, dict], pilot: dict
         structured, extra = proposal.get("structured"), {}
         try:
             verdict = RO.critique(structured, claimed, opened, falsified)
-            if state["rules"] == RULES_V2 and "hypothesis" in proposal:
+            if state["rules"] in TYPED_RULES and "hypothesis" in proposal:
                 verdict, extra = _grounded(proposal, verdict, measured)
         except CycleStop as stop:
             verdict = {"status": "BLOCKED_PREREQUISITE", "detail": [str(stop)], "intent_id": None}
@@ -762,13 +841,60 @@ def route_optimized(cards: list[dict], state: dict, plan: dict, admitted: set[st
     reason = reason or (("CHALLENGER", "UNTESTED_MECHANISM", "OWNER_SET", "SPACE_FILLING_ORDER")[rank(card)[0]])
     baseline = select_card([dict(c, status="OPEN") for c in cards if c["origin"] in ("NATIVE_DISCOVERY", "OWNER_SET") and c["status"] != "INGESTED"],
                            state, admitted, lanes)
-    return card, {"rule": state["rules"], "reason": reason, "baseline_card_id": None if baseline is None else baseline["card_id"], "decisions": plan["decisions"]}
+    third = {} if state["rules"] != RULES_V3 else {"population": CAL.population(state["claims"], plan["paused"], RO.PERSISTENT in state["first_studies"], _new_arms(card))}
+    return card, {"rule": state["rules"], "reason": reason, "baseline_card_id": None if baseline is None else baseline["card_id"], "decisions": plan["decisions"], **third}
+
+
+def _new_arms(card: dict) -> list[dict]:
+    """The points a chosen card would claim, as arms."""
+    if card["origin"] == "PLANNED_STUDY":
+        return card["parameters"]["arms"]
+    return [] if card["lane"] != LANE_HF else [{"intent_id": RO.intent_id(RO.recorded_point(card["parameters"])), "claim": "NEW"}]
 
 
 def _sum_counts(state: dict) -> dict:
     """Every plan of every ingested version 2 set, so that no abstention or refusal is lost."""
     rows = [o["hypotheses"] for o in state["outcomes"].values() if o.get("hypotheses")]
     return {k: sum(r[k] for r in rows) for k in ("plans", *HYPOTHESIS_STATUSES)}
+
+
+def decision_ledger(state: dict) -> list[dict]:
+    """One row per study chosen under rule set 3: the population it was chosen from, the profile, and what it returned. No
+    label of a later independent test exists here, so whether a choice was right stays UNKNOWN."""
+    rows = []
+    for t in state["trials"].values():
+        if "calibration" in t:
+            o = state["outcomes"].get(t["trial_id"])
+            rows.append({"trial_id": t["trial_id"], "kind": t["trial"]["kind"], **t["calibration"], "population": t["routing"]["population"],
+                         "verdict": None if o is None or t["trial"]["lane"] != LANE_HF else CAL.verdict(o), "outcome": None if o is None else o["outcome"],
+                         "measured_points": 0 if o is None or not o["comparison"] else sum(m["facts"] is not None for m in o["comparison"].get("probes", ())),
+                         "independent_label": "UNKNOWN"})
+    return rows
+
+
+def closure(state: dict, plan: dict) -> dict:
+    """How much of the closed domain is measured and the point nearest to paying its cost. Every point was read on the same
+    used days, so the nearest one is the luckiest one too; it is a pointer for new data, never a result.
+
+    A promoted point is measured twice on the same source, so points are counted, not measurements: each stands with its most
+    cautious one, and where its measurements differ they are listed."""
+    points: dict[str, list[dict]] = {}
+    for s in studies(state):
+        if s["facts"] is not None:
+            points.setdefault(RO.intent_id(s["point"]), []).append(s)
+    seen = [min(same, key=lambda s: (s["facts"]["net_after_adverse_cents"], s["facts"]["gap_low_cents"] - 2 * s["facts"]["gap_cents"], s["trial_id"])) for same in points.values()]
+    unequal = {i: same for i, same in points.items() if any(s["facts"]["net_after_adverse_cents"] != same[0]["facts"]["net_after_adverse_cents"] for s in same)}
+    best = min(seen, key=lambda s: (s["facts"]["gap_cents"], RO.intent_id(s["point"])), default=None)
+    counts = CAL.population(state["claims"], plan["paused"], RO.PERSISTENT in state["first_studies"], [])
+    left = sum(counts[k] for k in ("OPEN_ORDINARY", "DEFERRED_TO_LATER_STUDY", "WAITS_FOR_FIRST_CONTROLLED_STUDY"))
+    return {"points": counts, "with_matched_evidence": len(seen), "measurements": sum(map(len, points.values())),
+            "above_cost_and_one_cent": sum(s["facts"]["net_after_adverse_cents"] > 0 for s in seen),
+            "unequal_measurements": [{"intent_id": i, "both_sides_of_the_hurdle": len({s["facts"]["net_after_adverse_cents"] > 0 for s in same}) == 2,
+                                      "measured": [{"trial_id": s["trial_id"], "kind": s["kind"], "net_after_adverse_cents": s["facts"]["net_after_adverse_cents"]} for s in same]}
+                                     for i, same in sorted(unequal.items())],
+            "nearest": None if best is None else {"point": best["point"], "trial_id": best["trial_id"], **{
+                k: best["facts"][k] for k in ("gap_cents", "gap_low_cents", "net_after_adverse_cents", "priced_signals")}},
+            "status": "OPEN" if left or plan["joint"] else "COHORT_EXHAUSTED_NEW_DATA_OR_MECHANISM_NEEDED", "evidence_label": EXPLORATORY}
 
 
 def discovery(state: dict, cards: list[dict], plan: dict) -> dict:
@@ -779,17 +905,24 @@ def discovery(state: dict, cards: list[dict], plan: dict) -> dict:
             c = o["comparison"]
             results.append({"trial_id": o["trial_id"], "outcome": o["outcome"], "reasons": o["reasons"], **{
                 k: None if c is None else c[k] for k in ("result", "code", "base", "persistence", "missing_data")}})
-    second = {} if state["rules"] != RULES_V2 else {"specialist_hypotheses": {
+    second = {} if state["rules"] not in TYPED_RULES else {"specialist_hypotheses": {
         "plans": _sum_counts(state), "cards": [{k: c[k] for k in ("origin_ref", "status", "prerequisite", "next_step")} | {"mechanism": c["contract"]["mechanism"]}
                                                for c in cards if c["origin"] == "AGENT_PROPOSAL" and "contract" in c]}}
+    limits = CAL.PROFILES[0]
+    if state["rules"] == RULES_V3:
+        record = calibration(state)
+        limits = CAL.profile(record["level"])
+        routed, responses = SD.route(state["exchange"], utc_ns(state["as_of"]))
+        second["delegation"] = {"requests": routed, "responses": responses, "suggested_cases": SD.suggested_cases(routed),
+                                "dissent": [{"plan_sha256": r["plan_sha256"], "review": r["review"]} for s in state["exchange"] for r in s["rows"] if r["review"] not in (None, "NO_OBJECTION")]}
+        second["calibration"] = {"selection": state["selection"], "next": record, "decisions": decision_ledger(state), "domain": closure(state, plan)}
     return {"rules": state["rules"], **second, "source_verdict_sha256": state["admitted"].get(HF_SOURCE_ID), "decisions": plan["decisions"],
             "paused_points": [{k: p[k] for k in ("threshold", "horizon_seconds")} for p in plan["paused"]],
             "hypotheses": [{"status": c["status"], "missing": c["prerequisite"], "next_step": c["next_step"], **c["contract"]}
                            for c in cards if c["origin"] == "HYPOTHESIS_TABLE"],
             "claims": {"intents": len(state["claims"]), "exploratory_intents": state["exploratory"], "repeated_exposures": state["exposures"],
                        "studies": state["studies"], "joint_studies_this_pilot": state["joint"].get(state["pilot_id"], 0),
-                       "challenger_starts": dict(sorted(state["challengers"].items())), "limits": {"challengers_per_mechanism": RO.MAX_CHALLENGERS,
-                                                                                                    "joint_per_pilot": RO.MAX_JOINT}},
+                       "challenger_starts": dict(sorted(state["challengers"].items())), "limits": {k: limits[k] for k in ("challengers_per_mechanism", "joint_per_pilot")}},
             "joint_results": results, "old_handoffs_not_eligible": [
                 {"trial_id": i, "code": "MATCHED_EVIDENCE_REQUIRED"} for i, o in state["outcomes"].items()
                 if o["outcome"] == "PROMISING_RESEARCH_ONLY" and state["trials"][i]["trial"].get("schema_id") != TRIAL_SCHEMA_V3],
@@ -899,7 +1032,7 @@ def trial_record(card: dict, state: dict, source_verdicts: dict, pilot: dict, cr
 def study_protocol(trial_id: str, trial: dict, plan_sha256: str) -> bytes:
     p = trial["parameters"]
     if trial.get("kind") == "JOINT":
-        return canonical({"schema_id": "s10-cap-hf-l2-study-protocol", "version": RO.PROTOCOL_VERSION, "card_id": trial["card_id"], "trial_id": trial_id,
+        return canonical({"schema_id": "s10-cap-hf-l2-study-protocol", "version": RO.protocol_version(p["arms"]), "card_id": trial["card_id"], "trial_id": trial_id,
                           "plan_sha256": plan_sha256, "dates": list(p["dates"]), "grid_seconds": 30, "fresh_seconds": 5,
                           "family_size": trial["family_size"], "arms": p["arms"]})
     extra = {"max_spread": p["max_spread"]} if "max_spread" in p else {}
@@ -1090,7 +1223,7 @@ def _same_challenger(arm: dict, paired: bytes) -> None:
     _require(same, "JOINT_CHALLENGER_MISMATCH")
 
 
-BATCH_SCHEMA_V2 = "s10-hermes-specialist-batch-receipt-v2"
+BATCH_SCHEMA_V2, BATCH_SCHEMA_V3 = "s10-hermes-specialist-batch-receipt-v2", "s10-hermes-specialist-batch-receipt-v3"
 
 
 def intake_outcome(verified: object, batch: object, set_entry: dict, batch_sha256: str | None = None, second: bool = False) -> tuple[str, list[str], list[dict], dict | None]:
@@ -1099,7 +1232,7 @@ def intake_outcome(verified: object, batch: object, set_entry: dict, batch_sha25
     _require(type(verified) is dict and verified.get("status") == "VERIFIED" and verified.get("set_id") == set_entry["set_id"]
              and type(batch) is dict and batch.get("set_sha256") == set_entry["set_sha256"]
              and type(batch.get("results")) is list, "RECEIPT_INVALID")
-    typed = batch.get("schema_id") == BATCH_SCHEMA_V2
+    typed = batch.get("schema_id") in (BATCH_SCHEMA_V2, BATCH_SCHEMA_V3)
     _require(not typed or batch_sha256 is not None and verified.get("batch_sha256") == batch_sha256, "RECEIPT_INVALID")
     proposals = [{"receipt_id": r["receipt_id"], "plan_sha256": r["plan_sha256"], "mode": batch.get("mode"),
                   "structured": None, **({k: r[k] for k in ("case_sha256", "proposal_sha256", "hypothesis")} | {"structured": r["proposal"]} if typed and second else {})}
@@ -1115,6 +1248,13 @@ def intake_outcome(verified: object, batch: object, set_entry: dict, batch_sha25
 
 RESULT_STATE = {"NOT_TESTABLE": "DATA_INSUFFICIENT", "INCONCLUSIVE": "DATA_INSUFFICIENT",
                 "PROMISING_RESEARCH_ONLY": "RESEARCH_SUPPORTIVE"}
+
+
+def intake_exchange(batch: dict) -> list[dict] | None:
+    """What the plans of one verified version 3 set said to each other; None for an older receipt."""
+    if batch.get("schema_id") != BATCH_SCHEMA_V3:
+        return None
+    return SD.check_exchange([{k: r[k] for k in SD.ROW_KEYS} for r in batch["results"]])
 
 
 def episode_input(trial_id: str, trial: dict, outcome: str, reasons: list[str], receipt_sha256: str | None,

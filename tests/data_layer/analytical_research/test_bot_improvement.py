@@ -445,3 +445,17 @@ def test_no_authority_or_completion_promotion():
     for i in items:
         rel, name = i["command"].rsplit(" ", 1)[1].split("::")
         assert re.search(r"^def " + name + r"\(", (REPO_ROOT / rel).read_text(encoding="utf-8"), re.M), name
+
+
+def test_diff_evidence_survives_a_growing_repository() -> None:
+    """The failing head is fixed and the release moves on: at 201 changed files the improvement role lost its evidence."""
+    item = {"range_base_sha": "a" * 40, "head_sha": "b" * 40}
+
+    def facts(count: int) -> dict:
+        files = [f"src/m{i:04d}.py" for i in range(count)]
+        return BI.diff_facts(item, {"summary_schema_version": "1.0", "base": "a" * 12, "head": "b" * 12, "changed_files_by_status": {"added": files}, "counts": {"added": count},
+                                    "total_changed_files": count, "protected_path_hits": [], "diff_check_errors": [], "dependency_lock_changes": []})
+    for count in (1, 200, 201, 2000):
+        assert len(facts(count)["changed_files"]) == count
+    with pytest.raises(Exception, match="DIFF_FIELDS_INVALID"):
+        facts(2001)

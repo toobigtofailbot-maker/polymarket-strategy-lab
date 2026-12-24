@@ -1,0 +1,190 @@
+Package Identity:
+  WP ID: S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01
+  Title: Repository audit, research calibration, bounded specialist delegation and ICM context routing
+  Repository: toobigtofailbot-maker/polymarket-strategy-lab
+  Base branch: main
+  Required predecessor: PR311 accepted head ba109ba33643ddae2ce6db2a953ed0b9ee687568; merge da9a0a7eac390fb558718683dcb4e8e2388291d2
+  Suggested branch: claude/s10-cap-repo-audit-icm-calibration-01
+  Package class: OPERATIONAL_RESEARCH_SCHEDULER
+  Package size class: XL (31 exact paths; explicit consolidated request)
+  Evidence mode expected: PUBLIC_VERIFIER_PASS
+  Governance track expected: PROTECTED
+  Product impact: research software and developer documents only
+  Runtime impact: offline research software, specialist role contract and receipt version, simulated paper risk comparison
+  Network impact: workflow only, no real product or account calls
+  Credential impact: NONE
+  Dependency impact: NONE
+  Trading impact: zero
+Recommended Claude/Codex Mode:
+  Model/reasoning: Opus 5.6, medium
+  Reason: bounded scope with a tested prototype; Ponytail LITE first
+  Escalate to higher reasoning or STOP if: a hard stop below applies or an old receipt would change
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 4
+workflow_governance: true
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: true
+workflow_files: false
+dependencies: false
+network: false
+credentials: false
+scheduler: true
+hermes_runtime: true
+strategy: false
+paper: true
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+## Exact changed-file scope
+- docs/ai/codex/README.md
+- docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md
+- docs/context_map.md
+- docs/deferred_items_log.md
+- docs/hermes_delegated_specialists_contract.md
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/research_platform_runtime_baseline_contract.md
+- docs/status_entries/S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01.md
+- docs/wp_specs/S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01/draftability_certificate.json
+- docs/wp_specs/S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01/wp_prompt.txt
+- docs/wp_specs/S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01/wp_spec.json
+- src/data_layer/analytical_research/bot_improvement.py
+- src/data_layer/analytical_research/research_calibration.py
+- src/data_layer/analytical_research/research_cycle.py
+- src/data_layer/analytical_research/research_optimization.py
+- src/data_layer/analytical_research/specialist_delegation.py
+- src/paper_trading/simulated_risk.py
+- src/research_runtime/hermes_controlled_runtime/delegated_specialists.py
+- src/research_runtime/hermes_controlled_runtime/reasoning_policy.py
+- tests/data_layer/analytical_research/test_bot_improvement.py
+- tests/data_layer/analytical_research/test_research_calibration.py
+- tests/data_layer/analytical_research/test_specialist_delegation.py
+- tests/deployment/test_research_cycle.py
+- tests/paper_trading/test_simulated_risk.py
+- tests/test_multi_agent_startup_docs.py
+- tests/tools/alpha/test_hermes_provider_specialists.py
+- tests/tools/alpha/test_hf_l2_research.py
+- tools/alpha/run_hermes_provider_specialists.py
+- tools/alpha/run_hf_l2_research.py
+- tools/deployment/run_research_cycle.py
+
+## Objective and ADOPT LOOP
+Karl's authorization of 2026-12-24 covers one consolidated package with full engineering autonomy inside this scope: audit the whole repository, challenge excessive caution, implement, test and measure justified improvements, and publish one PR. The aim is more useful research per start and per read of the source, and an earlier honest end of a search that cannot pay. It is not more activity and not a profit promise. Amendment F01, the same day: the independent review of the published head de1862af14efdcaa2e19270fbcf85153bf23dacb reproduced three defects in D6, D7 and D8, and Karl authorized their repair on the existing branch and PR 312. This freeze replaces the pair with prompt SHA-256 c7a1b95a2db6afde7ca2468c347247c295a09f5798286641b0b9e3a8cfb9d7df. Only D6, D7, D8, R003, R006, their matrix rows, the merge gate and the amendment facts differ; the 31 paths and every authority stay.
+
+## Authority / Non-Authority Posture
+Reference docs/ai/codex/PROTECTED_PATHS.md Centralized Boundary Group Reference. Authorized in software only: scheduler/bot loop (the content of one research cycle, not its timer, starts or time caps); Hermes role contract, batch receipt and synthetic transport tests; paper engine only as one new pure module that calls the existing risk decision and accounting without changing them, with mode separation proved by R008; workflow governance only for the Phase 1 startup read of the state machine and the guidance text of docs/ai/codex/README.md, effective after the merge, with no change to a gate, guard, evidence mode, certificate or merge rule; canonical evidence policy only for this package's own frozen files. All other groups stay untouched: credentials, authenticated clients, wallet and account behavior, orders and cancel, execution gateway, live pilot, strategy lifecycle, dashboard, workflow files (.github), dependencies and locks, external source copying, generated artifacts. No provider, account or market network call, no data acquisition, no deployment, no paper session, no live order, no capital. LIVE DISABLED. Workflow network (Git, CI, PR) is permitted and reported as such. Karl alone merges after independent exact-head review.
+
+Implementation authority: the exact scope above, after the independent certificate.
+Report/export authority: research receipts, review texts and suggested cases that authorize nothing.
+Paper authority: the pure simulation of D9 only; no paper session, no change to an existing paper file.
+Execution authority: NONE. Live authority: NONE. Credential authority: NONE. Dependency-change authority: NONE.
+Runtime/scheduler authority: research cycle content in software; no host effect, timer, start count or time cap change.
+Canonical evidence authority: this package's frozen files and its status entry.
+Workflow-governance authority: Phase 1 startup read and README guidance only.
+Network authority: Git, CI and PR workflow only.
+
+## Pre-draft facts (one pass, before this freeze)
+- Main and origin/main were equal and clean at da9a0a7eac390fb558718683dcb4e8e2388291d2, with PR311 merged.
+- A throwaway clone outside the repository holds a working prototype of this scope. It is discovery evidence, not product code: after the certificate its content is reviewed and moved to the package branch, and all checks run again there.
+- Defect 1. The joint receipt is written with the bounded encoder of the event records (1024 nodes, 256 items). Over the adopted 48 hours a joint study with three or four arms exceeds it and ends in an uncaught error after its full run time; one with two arms fits. Fixture studies cover three hours and stayed below the limit. The paired receipt of an ordinary study has one row per hour and fits, so the predecessor kit bb02524 is not affected.
+- Defect 2. The improvement role refuses release diffs above 200 files. Its fixed reference head, a test fixture for a recorded failure, is 195 files behind the base commit, so this package or the next one would end its evidence.
+- Defect 3. The blind reviewer's verdict of a p5 plan is sealed but never read again, and a specialist proposal that passes every check has no way into a study.
+- Search. On the two used development days, the current planner measured 32 to 35 of 431 lawful points in 21 starts and found none of the 8 points whose mean gain exceeded cost and one cent. No point had a positive lower bound on the first day. The wide profile claimed all 431 points in 15 starts and measured the 247 that have matched evidence. This is a replay on used data: it measures search, not profit.
+- One more point costs far less than one more start, because one study reads the source once.
+- Root files. The scope guard has no authority rule for files in the repository root, so AGENTS.md and the three start files cannot be in a frozen scope. The gate is not changed here. The shorter startup read goes into the state machine, which AGENTS.md already names as the winner of a conflict, and the root files become a deferred owner item.
+- Amendment F01, reproduced on the exact published source. First, a request id that was only supplied to an accepted role counted as its answer. Second, a request id held only the role and the wording, so the same words about other evidence were dropped as a duplicate, and an answer to one marked every earlier or later copy. Third, a measured-only point that was compared later counted twice as a point above cost and one cent. Found beside them: a question may have 400 characters while one supplied fact of a native case holds 300, so a long question had no usable suggested case. Batch receipt version 3 and rule set 3 exist only on this unmerged branch and in fixtures; no real receipt, ledger or pilot of them exists, so both are corrected under their names and the earlier form is refused.
+
+## Frozen design decisions (bind the requirements below)
+D1 Versions. Owner pilot schema s10-research-pilot-v3 is version 2 plus one closed field research_profile {schema_id s10-research-profile-selection-v1, ceiling, selection FIXED or ADAPTIVE, profiles_sha256}. Its START names rule set s10-optimization-rules-v3 and records both profiles. Rule order is none, v1, v2, v3 and never back; an older pilot on a newer state root is refused as before. Pilots, ledgers, protocols and receipts of versions 1 and 2 keep their bytes and meaning.
+D2 Profiles. One closed table with mode RESEARCH_ONLY. BASELINE: 6 joint studies per pilot, 3 challengers per mechanism, no extra points; it plans exactly like rule set 2 on the same history. BALANCED: 10, 5 and 32. AGGRESSIVE: 16, 8 and 416, and three flags: a lever whose cost condition is not met is tried after every met one and marked NOT_MET_ADVISORY; a FRAGILE result may be a parent; the first controlled study may start from an uncertain signal. Hard rules are the same in every profile: the rejected exact point, falsified scopes, one lever, one claim per point, 24 starts per pilot, the evidence hurdle, 100 priced signals, the bootstrap and 120 consecutive hours for a lead, fees UNKNOWN, no qualification.
+D3 Level. FIXED uses the ceiling. ADAPTIVE starts at BALANCED or the lower ceiling. Two finished studies in a row that answered without a candidate raise the level by one; two uninformative ones lower it by one and hold it until a study teaches something. An open candidate keeps the level. If a level has no joint study left and is not held, the next wider level inside the ceiling is used and the reason recorded. Level, reason and profile digest are stored with each trial and recomputed by every reader. A lower ceiling in a new owner pilot is the rollback.
+D4 Measured-only points. Under BALANCED and AGGRESSIVE a joint study carries more points of the closed domain after its compared arms, role PROBE. Grounded specialist points go first, those with a reviewer objection last among them, then the point farthest from all measured ones. Plain points keep their own study. Persistence points wait for the first controlled study. Points are claimed, counted in the exposure record, scored in the same pass and never compared, never a lead and never a neighbour. Such a study uses protocol version 4 and receipt s10-cap-hf-l2-joint-receipt-v2; the compared arms have the same figures with and without them. All points of one trial count as one study for every evidence gate and for the pause of a local region.
+D5 Promotion. A measured-only point above cost and one cent on at least 100 priced signals earns one matched comparison as challenger, best lower bound first, against the nearest measured point with another filter. The challenger opens no new claim, while its neighbours and further measured-only points may; it happens once per point, and needs a profile with measured-only points.
+D6 Accounting. Each trial records the disposition of all 432 domain points. The review lists decisions with level, reason, verdict and independent_label UNKNOWN, and the domain closure with status OPEN or COHORT_EXHAUSTED_NEW_DATA_OR_MECHANISM_NEEDED. The closure counts points of the admitted source, not measurements: with_matched_evidence and above_cost_and_one_cent count each intent once. A point measured more than once stands with its most cautious measurement: the lowest gain after cost and one cent, then the lowest lower bound, then the smallest trial id. The number of measurements is a separate field, and points whose measurements differ in that gain are listed with every value and whether they stand on both sides of the hurdle. Error rates use matured labels only; unknown and censored rows are counted apart.
+D7 Specialists. Contract role-output-p5-v3 keeps the pair, the proposal and all checks of v2, and adds requests to both roles: at most two questions with role, question, why and evidence_ids from the case. A set with such a plan, or with a case that supplies a request id, writes batch receipt s10-hermes-specialist-batch-receipt-v3: version 2 plus, for each plan, the digest of the case question as subject, the review, the requests with the text digest of every fact they rest on, the request ids its case carried, and its answers, all recomputed from the sealed folders. An answer exists only where one statement of an accepted output names a carried request id together with a supplied fact that is no request. It records the request id, role, digest of the supplied question text, digests of the cited facts and digest of the statement. Only the fields that name ids per statement can hold one: notes of EXECUTION, diagnoses of LEARNING, and the WALLET reading unless it is INSUFFICIENT. No free text is interpreted and no model decides it. The task text of p5-v3 says which roles can answer now and asks for a question of at most 160 characters; a longer one refuses no output. Nothing may refuse after the sends. Contracts, plans and receipts of versions 1 and 2 are unchanged and keep their consumers.
+D8 Router. A pure function of the recorded exchanges gives each question one status, ADMITTED, DEFERRED, DUPLICATE, REFUSED, EXPIRED or ANSWERED, and each response one result, ANSWERED, REPEATED, LATE or UNBOUND, with a reason and quality UNVERIFIED: a recorded response is not a verified fact. The context of a question is its role, its wording without regard to case and spacing, its subject and the ids and text digests of the evidence it rests on; the same context while one is open or answered is a DUPLICATE, and other contexts never affect each other. A request id names one occurrence: the context, the asking plan and the asking role. A response answers only the open occurrence it names, and only with the asked role, the unchanged question text and at least one fact that question rests on, by id and text; otherwise it is recorded as UNBOUND with the reason. A response at or after the deadline is LATE and answers nothing; the same question may then be asked again as a new occurrence. A second response is REPEATED. A plan that is read twice asks nothing new. SCOUT, RESEARCHER, FORECASTER, FALSIFIER and RELATIONS have no field for an answer, so a question to them is DEFERRED as ROLE_CANNOT_ANSWER, as is one whose text does not fit a supplied fact. Limits: 4 per set, 8 open, 72 hours, improvement roles cannot be asked, and a plan whose case carried a question cannot ask one. A request id is a question, not evidence: an answer that cites only request ids is refused. The result is a suggested case text for the owner, with the facts to copy from the asking case. It starts no plan and spends no quota; research continues without an answer. Sharing between roles happens only after both blind outputs are sealed.
+D9 Simulated risk. src/paper_trading/simulated_risk.py holds SIM_BASELINE and SIM_EXPLORATORY with mode PAPER_SIMULATION_ONLY. It replays priced opportunities through the unchanged native risk decision and accounting, with no trade as zero, cost stress, drawdown, tail, turnover, exposure and concentration. run_hf_l2_research.py simulate-risk uses it for the challenger of one frozen joint protocol. No live, execution, configuration or research cycle path reads or imports it; the evaluator loads it inside that one command.
+D10 Context. docs/context_map.md routes tasks to files. Phase 1 of docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md is the one home of the startup read: the sections of the active package and its predecessor and every open deferred item of the touched area, not the whole logs. docs/ai/codex/README.md loses its false references and gains short instruction-writing rules with links to the official vendor guidance.
+D11 Upstream. The Interpretable Context Methodology and icm-architect (both MIT) were read at pinned revisions; the method is adapted and no file is copied. Repositories without a license contribute ideas only. No upstream installer, hook or dependency is added.
+D12 Prospective protocol. The runtime contract document records before any fresh data: one separately admitted source with at least 240 consecutive hours that no study has read, hours 1 to 120 for search and hours 121 to 240 for one confirmation; two arms of rule set 3 with 24 starts each and separate state roots, ceiling BASELINE and ADAPTIVE with ceiling AGGRESSIVE; each arm nominates at most one point by the best lower bound of the search hours; primary measure: matched net per share after cost, verified fees and one cent on the confirmation hours; multiple-testing rule: a one-sided bound at 0.05 divided by the number of nominated points, block bootstrap with 6-hour blocks; a missing confirmation hour ends the test as insufficient and nothing extends the window; stop on unverified fees, fewer than 100 priced signals or 20 blocks for a point, or a look at the confirmation hours before nomination; the result is UNKNOWN.
+
+## Requirements
+- R001 repository_defects: The evaluator writes a complete joint receipt for the whole 48-hour cohort with four arms and with every measured-only point; the bytes of every paired or joint receipt that the bounded record encoder could write stay equal (receipts hold ASCII text only); the improvement role accepts a release diff of 201 to 2000 changed files and refuses 2001.
+  Evidence: tests/tools/alpha/test_hf_l2_research.py::test_joint_receipt_of_the_whole_cohort_is_written
+- R002 research_profile: Three closed RESEARCH_ONLY profiles behind an owner ceiling with a pinned table digest: BASELINE plans exactly like rule set 2, BALANCED and AGGRESSIVE only widen parents, levers, starts and measured-only points; no field for evidence rules, hurdle, qualification, risk, orders or capital; the adaptive level is a pure function of recorded verdicts, bounded by the ceiling, with revert and hold; every domain point has one disposition; unknown and censored labels never enter an error rate; the runtime contract document states the D12 protocol values and the result UNKNOWN.
+  Evidence: tests/data_layer/analytical_research/test_research_calibration.py::test_profiles_widen_the_search_only
+- R003 specialist_exchange: Contract role-output-p5-v3 keeps the two blind roles; each may name at most two grounded questions to other roles; batch receipt version 3 carries the reviewer verdict, questions and responses recomputed from sealed plan folders; a question is answered only by a response of the asked role that names this one occurrence and a fact it rests on, never by being supplied or by an accepted output; the same words in another context are another question; the pure router gives one status per question and one result per response with set, open, depth, duplicate and deadline limits and starts nothing; no role sees the other's output.
+  Evidence: tests/tools/alpha/test_hermes_provider_specialists.py::test_specialist_exchange_between_roles
+- R004 context_map: docs/context_map.md routes each kind of task to code, contract and tests, names the three large logs with their search, holds no rules or package status, has only working links and stays below 8000 bytes; the design is adapted from the MIT-licensed icm-architect method, no upstream file is copied.
+  Evidence: tests/test_multi_agent_startup_docs.py::test_context_map_is_a_complete_routing_table
+- R005 startup_context: The files a session loads to orient itself stay below 32000 bytes and those for executing a package below 72000 bytes, for both adapters; Phase 1 of the state machine is the one home of the startup read and keeps the active package, its predecessor and every open deferred item of the touched area.
+  Evidence: tests/test_multi_agent_startup_docs.py::test_startup_context_budget
+- R006 adaptive_research_chain: One offline ledger goes from owner profile and population through typed specialist points with dissent and a question, a wide study with real processes, scored points, a promoted comparison that stays one point in the domain summary, a carried but unanswered question, the answer, the earned level, a restart and a rollback to BASELINE; forged levels, digests, promotions, selections, exchanges and scored points are refused; older pilots, receipts and ledgers keep their meaning.
+  Evidence: tests/deployment/test_research_cycle.py::test_bundled_adaptive_research_chain
+- R007 shared_guidance: The startup steps have one home in the state machine, the other files are named there, and no required fact is dropped; skill use, reviews, hashes, exact scope and hosted evidence are recorded as observed, never as assumed.
+  Evidence: tests/test_multi_agent_startup_docs.py::test_startup_steps_have_one_home
+- R008 simulated_risk: Two PAPER_SIMULATION_ONLY risk profiles replay priced research opportunities through the unchanged native paper risk decision and accounting; every record says live_eligible false; only the offline evaluator uses the module; no execution, live, pilot, lifecycle or configuration file names it or can select a profile.
+  Evidence: tests/paper_trading/test_simulated_risk.py::test_simulated_risk_has_no_live_path
+These nodes do not exist on the base commit. They are added in the paths named above.
+
+## Prior deferred items
+PR311 D001 stays deferred: the other batch consumers read version 1 until a real version 2 batch exists. D002, D003 and D005 stay owner actions. D004 and D006 stay as recorded. New deferrals of this package are logged in docs/deferred_items_log.md.
+
+## Skills
+Ponytail LITE first, Spec Kit second on an external scratch projection, then wp-predraft-inspector, wp-minimum-test-plan, prompt-optimizer, wp-one-shot-review and wp-readiness-preflight before the certificate; doc-coauthoring for instruction and document changes; verification-before-completion and pr-evidence-reconcile before publication; session-handoff-compact at the end. Record what was really invoked; a skill that cannot be invoked is reported with its error.
+
+## Context Budget
+Read first: the startup files, then this package's sections. Read for this package: the scoped files, their direct consumers and tests. Read only if blocked: the predecessor's frozen files. Do not read or touch: execution, live, credential, workflow and dependency files, sealed data (2026-11-20 to 2026-11-22 of the L2 source and DATA-03), secrets, home profiles, live accounts and unrelated history. No new service, framework or dependency.
+
+## Compatibility / Impossibility Check
+Source rights, fees, model entitlement, allowance, host capacity and profit are UNKNOWN and stay so. No fixture or used-data result may be reported as an edge. The admitted source has 48 hours and cannot confirm a lead.
+
+## Hard stops
+- STOP if main drifted, the tree is dirty or the predecessor is missing, because the certificate binds the base commit.
+- STOP before any product edit without an independent certificate over these exact bytes, because this package is PROTECTED.
+- STOP if a sealed source, a real network, an account or a credential is needed, because this package has no such authority.
+- STOP if a live, order, capital or existing paper file must change, because deterministic risk and execution stay untouched.
+- STOP if the evidence hurdle, a rejected exact scope or the meaning of an older receipt would change, because recorded results must stay readable and comparable.
+- STOP if a changed file, dependency or lock file lies outside the exact scope, because scope changes need a new certificate.
+- STOP as blocked if a required final test, security check or hosted check cannot run, because an unverified head is not reviewable.
+
+## Evidence plan
+Each requirement names its new pytest node above. The code also tests this negative matrix; every row has a refused or bounded case next to a positive one.
+- R001: 48-hour cohort; malformed or oversized diff evidence.
+- R002: unknown profile name, wrong table digest, extra or missing field, ceiling crossover, forged level or probe count, claim reuse, promotion twice, thin sample, uninformative streak, exhausted budget, unknown and censored labels, older pilot after rule set 3.
+- R003: hidden peer answer, ungrounded evidence id, unknown role, self question, third question, duplicate, chain of questions, full set and open limits, expiry, forged receipt row, unsupported profile, quota refusal through the unchanged native gates. For an answer: question only supplied, question cited alone, unrelated fact, wrong role, changed question, other case or evidence text, unknown request, refused or INSUFFICIENT output, role without an answer field, late, repeated and reopened, bare id of the earlier form. For a context: other evidence, evidence text or subject, also inside one set; replayed plan; too long question.
+- R004, R005, R007: broken link, oversized map, whole-log read instruction, a missing required step.
+- R006: malformed input, unsupported schema, foreign receipt, lost process, restart in the middle, rollback, quota pause through the unchanged native rule; a point measured twice with equal, different and conflicting results, in both orders, without evidence, and on another source.
+- R008: live importer, real-mode name, missing price or cost, zero trades, drawdown limit, wrong protocol or source digest.
+
+## Validation
+Focused tests while editing; the negative-test matrix in code; targeted mutation of the new guards; pinned Hermes positives; one full suite on the stable candidate; diff, artifact, secret and scope checks; readiness with the certificate and with --check-diff; exact-head hosted CI; posted evidence verification. Counts and results are reported as observed.
+
+## Successor boundary
+After the owner merge: the unchanged predecessor kit bb02524 and its first two real ticks come first, once Karl confirms the host upgrade. Then the exact merged successor release with backup and restore, a host comparison of 3, 4 and 5 workers, and a version 2 or 3 pilot of the owner's choice. Because of defect 1, real joint studies with three or four arms need this package or a later one. Owner-attended specialist calibration stays at or below half of both allowance windows. Each step has its own authorization.
+
+## Report-back
+One ZIP with the decision, PR URL, exact base, head and tree, frozen pair and certificate hashes, coverage and adoption register, before and after figures, requirement-to-evidence table, negative matrix, skill ledger, test, security and CI results, UNKNOWN facts, deferrals and a manifest. No credentials, sealed data or large logs.
+
+## Identity example
+In wp_spec.json the example digest is SHA-256 over canonical JSON of the projected object {"research_profile": profile}, UTF-8, sorted keys, compact separators, no NaN, explicit nulls preserved. It is synthetic. The native table digest is separate and pinned in the owner record.
+
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|adaptive_research|repository_defects|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r001|R001
+NR002|adaptive_research|research_profile|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r002|R002
+NR003|adaptive_research|specialist_exchange|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r003|R003
+NR004|adaptive_research|context_map|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r004|R004
+NR005|adaptive_research|startup_context|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r005|R005
+NR006|adaptive_research|adaptive_research_chain|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r006|R006
+NR007|adaptive_research|shared_guidance|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r007|R007
+NR008|adaptive_research|simulated_risk|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r008|R008
+END_NORMATIVE_RULE_MATRIX_V1
+
+## Hard merge gate
+Before the branch: git fetch origin --prune; git pull --ff-only origin main on a clean main; git rev-parse main origin/main; git log -1 --oneline; git status --short --branch. Record that PR311 is merged with the head and merge commit above, that no newer pull request conflicts, and that no branch, pull request or status entry of this package exists. Independent certificate on the exact frozen prompt and spec before product edits. Run the native wp_readiness_gate with --wp, --spec, --certificate and --format json; at the end with --check-diff --base origin/main --head HEAD. Native exact scope, required tests, hosted CI and posted evidence verification must pass on the exact head. Karl alone merges. For amendment F01 the branch and PR 312 already exist: work continues there from de1862af14efdcaa2e19270fbcf85153bf23dacb without rebase, second branch or second pull request.

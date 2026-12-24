@@ -151,14 +151,16 @@ Rules:
 **Verifier:** Agent self-check.
 
 Required reads (Claude Code):
-- `AGENTS.md`
-- `CLAUDE_START_HERE.md`
-- `CODEX_START_HERE.md`
-- `docs/project_status.md`
-- `docs/repo_truth_index.md`
-- `docs/deferred_items_log.md`
+- `AGENTS.md`, `AI_CODING_AGENT_START_HERE.md` and `CLAUDE_START_HERE.md` (Codex: `CODEX_START_HERE.md`)
+- `docs/context_map.md`
+- The sections of the active WP and its direct predecessor in `docs/project_status.md` and `docs/repo_truth_index.md`
+- Every open item of `docs/deferred_items_log.md` for both WPs and the touched area
 - `docs/ai/codex/README.md`
 - Task-relevant docs only after the above.
+
+This list is the one home of the startup read. `AGENTS.md`, `AI_CODING_AGENT_START_HERE.md` and the two adapters still name the three large logs
+(`docs/project_status.md`, `docs/repo_truth_index.md`, `docs/deferred_items_log.md`) as files to read. That means these sections, not the whole
+files. A search that finds nothing for the predecessor is a missing fact: check `git log --merges` before going on.
 
 ---
 

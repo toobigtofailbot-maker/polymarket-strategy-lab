@@ -138,7 +138,7 @@ def check_snapshot(value: dict) -> dict:
 def select(contract: str, escalation: str | None, eligibility: dict, policy: dict) -> dict:
     """The whole two-role batch profile, deterministic from the contract, one closed condition and the two owner records.
     An unavailable choice raises DEFERRED_*: it is never replaced by a weaker profile."""
-    _require(contract in DS.ROLE_CONTRACTS and contract.endswith("-v2"), "ROLE_CONTRACT_INVALID")
+    _require(contract in DS.ROLE_CONTRACTS and DS.profiled_contract(contract), "ROLE_CONTRACT_INVALID")
     _require(escalation is None or escalation in ESCALATIONS, "ESCALATION_CONDITION_INVALID")
     known = {p["profile_id"] for p in eligibility["profiles"]}
     approved = {(q["profile_id"], q["contract"]) for q in eligibility["quality"]}
@@ -165,9 +165,10 @@ def select(contract: str, escalation: str | None, eligibility: dict, policy: dic
 
 
 def contract_of(plan: dict) -> str:
-    """The version 2 contract of a plan, from its two roles; every role pair belongs to one contract family."""
-    found = [k for k, v in DS.ROLE_CONTRACTS.items() if k.endswith("-v2") and list(v[0]) == plan["roles"]]
-    _require(len(found) == 1, "ROLE_CONTRACT_INVALID")
+    """The profiled contract of a plan, from its two roles. Every role pair belongs to one contract family; the versions of
+    one family that carry a profile share one selection rule, so the oldest of them stands for all."""
+    found = [k for k, v in DS.ROLE_CONTRACTS.items() if DS.profiled_contract(k) and list(v[0]) == plan["roles"]]
+    _require(bool(found) and len({k.rpartition("-")[0] for k in found}) == 1 and len({k in SIMPLE_CONTRACTS for k in found}) == 1, "ROLE_CONTRACT_INVALID")
     return found[0]
 
 

@@ -820,3 +820,99 @@ def test_joint_arm_study(tmp_path, capsys, monkeypatch) -> None:
     refused("ARMS_INVALID", arms=[persistent[0], dict(persistent[1], claim="NEW", reuse_reason=None), persistent[2]])
     refused("ARMS_INVALID", arms=[levers[0], levers[1], dict(persistent[2], role="NEIGHBOR")])
     assert not (tmp_path / "never.json").exists()
+
+
+# ── S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01: measured-only points and simulated risk (CONTROLLED_FIXTURE) ──
+
+
+def test_wide_study_and_simulated_risk(tmp_path, capsys, monkeypatch) -> None:
+    rows = study_books()
+    for r in (r for hour in rows.values() for r in hour):
+        for levels in (r["bids"], r["asks"]):
+            levels[:1] = [dict(x, size=str(20 * int(x["size"]))) for x in levels[:1]]
+    sources, P = study_sources(tmp_path, rows, "root/raw"), RO.point
+    root = tmp_path / "root"
+    (root / "receipts").mkdir()
+    (root / "receipts" / "ACQUISITION_PLAN.json").write_text(json.dumps({
+        "schema_id": T.PLAN_SCHEMA, "source": {"id": "x@" + H.HF_L2_PINNED_REVISION},
+        "files": [{"path": f.object_name, "sha256": f.sha256, "bytes": f.byte_length} for f in sources]}), encoding="utf-8")
+    monkeypatch.setattr(T, "ProcessPoolExecutor", _InlinePool)
+    base = joint_arms(("CHALLENGER", P("0.3", 10, persistence="SAME_SIDE")), ("PARENT", P("0.3", 10)), ("CONTROL", P("0.3", 10, persistence="NOT_SAME_SIDE")))
+    taken = {a["intent_id"] for a in base}
+    extra = [("PROBE", p) for p in RO.domain() if RO.legal(p) and not RO.ordinary(p) and RO.intent_id(p) not in taken]
+    wide = base + joint_arms(*extra)
+    shape = dict(dates=["2026-11-18", "2026-11-19"], threshold=KeyError, horizon_seconds=KeyError)
+    narrow_file, wide_file = (study_protocol_file(tmp_path, root, f"v{v}.json", version=v, arms=a, **shape) for v, a in ((3, base), (4, wide)))
+
+    def command(name, protocol, out):
+        return run(capsys, name, "--root", str(root), "--protocol", str(protocol[0]), "--protocol-sha256", protocol[1], "--out", str(out), "--workers", "3")
+    read = lambda path: json.loads(path.read_bytes())  # noqa: E731
+    small, large = tmp_path / "small.json", tmp_path / "large.json"
+    assert command("study", narrow_file, small)[0] == command("study", wide_file, large)[0] == 0
+    one, two = read(T.joint_path(small)), read(T.joint_path(large))
+    # The extra points change nothing that was compared: the same universe, states, sums and pairs, under a new receipt version.
+    assert (one["schema_id"], two["schema_id"]) == (RO.JOINT_SCHEMA, RO.JOINT_SCHEMA_PROBES) and len(two["arms"]) == len(wide) == 3 + 414
+    assert all(one[k] == two[k] for k in ("universe_sha256", "scheduled", "excluded", "pairs"))
+    assert [{k: a[k] for k in ("states", "hours", "points_sha256")} for a in one["arms"]] == [{k: a[k] for k in ("states", "hours", "points_sha256")} for a in two["arms"][:3]]
+    assert read(T.paired_path(small))["hours"] == read(T.paired_path(large))["hours"] and read(small)["test"] == read(large)["test"]
+    assert all(sum(a["states"].values()) == two["scheduled"] for a in two["arms"])
+    # Each measured-only point has exactly the figures of its own study as a challenger.
+    chosen = next(i for i, a in enumerate(two["arms"]) if i > 2 and a["states"]["priced"])
+    own = {k: wide[chosen][k] for k in RO.PARAMETERS}
+    alone = joint_arms(("CHALLENGER", own), ("PARENT", P("0.3", 10)), *([("CONTROL", dict(own, persistence="NOT_SAME_SIDE"))] if own["persistence"] == "SAME_SIDE" else []))
+    if own["persistence"] != "NOT_SAME_SIDE":
+        assert command("study", study_protocol_file(tmp_path, root, "alone.json", version=3, arms=alone, **shape), tmp_path / "alone.json.out.json")[0] == 0
+        single = read(T.joint_path(tmp_path / "alone.json.out.json"))["arms"][0]
+        assert {k: single[k] for k in ("states", "hours", "points_sha256")} == {k: two["arms"][chosen][k] for k in ("states", "hours", "points_sha256")}
+    report = read(large)
+    bound = dict(report=report, report_sha256=hashlib.sha256(large.read_bytes()).hexdigest(), trial_id="d" * 64, arms=wide)
+    raw = T.joint_path(large).read_bytes()
+    compared = RO.compare(RO.check_joint(raw, **bound), "0" * 64, report["study"]["z"])
+    assert len(compared["probes"]) == 414 and all((p["facts"] is None) == (p["code"] is not None) for p in compared["probes"]) and "probes" not in RO.compare(
+        RO.check_joint(T.joint_path(small).read_bytes(), report=read(small), report_sha256=hashlib.sha256(small.read_bytes()).hexdigest(), trial_id="d" * 64, arms=base), "0" * 64, report["study"]["z"])
+    for change in (lambda c: c.update(schema_id=RO.JOINT_SCHEMA), lambda c: c["arms"].pop(), lambda c: c["arms"][9].update(role="NEIGHBOR"), lambda c: c["arms"][9]["states"].update(priced=10 ** 6)):
+        copy = json.loads(raw)
+        change(copy)
+        with pytest.raises(RO.CycleStop, match="JOINT_"):
+            RO.check_joint(json.dumps(copy).encode(), **bound)
+    # A version and its arms belong together, and a used challenger is only the promoted one.
+    promoted = [dict(base[0], claim="COMPARATOR", reuse_reason=RO.PROMOTED), *base[1:]]
+    for version, arms, code in ((3, wide, "PROTOCOL_INVALID"), (4, base, "PROTOCOL_INVALID"), (3, promoted, "PROTOCOL_INVALID"), (4, wide + wide[-1:], "ARMS_DUPLICATE"),
+                                (4, [*wide[:3], dict(wide[3], role="CONTROL")], "ARMS_INVALID"), (5, wide, "PROTOCOL_INVALID"), (True, wide, "PROTOCOL_INVALID")):
+        got = command("study", study_protocol_file(tmp_path, root, "bad.json", version=version, arms=arms, **shape), tmp_path / "bad.out.json")[1]
+        assert got == {"status": "REFUSED", "code": code}, (version, got)
+    assert command("study", study_protocol_file(tmp_path, root, "ok.json", version=4, arms=promoted, **shape), tmp_path / "ok.out.json")[0] == 0
+
+    # Simulated risk reads the same frozen protocol and prices the challenger's points only; it is advice about nothing live.
+    out = tmp_path / "risk.json"
+    code, result = command("simulate-risk", wide_file, out)
+    found = read(out)
+    assert code == 0 and result["out_sha256"] == hashlib.sha256(out.read_bytes()).hexdigest() and not T.joint_path(out).exists()
+    assert result["opportunities"] == two["arms"][0]["states"]["priced"] > 0 and found["fees"].startswith("UNKNOWN") and found["no_execution_authority"] is True
+    assert found["simulation"]["mode"] == "PAPER_SIMULATION_ONLY" and len(found["simulation"]["runs"]) == 6 and found["intent_id"] == wide[0]["intent_id"]
+    again = tmp_path / "again.json"
+    assert command("simulate-risk", narrow_file, again)[0] == 0 and read(again)["simulation"] == found["simulation"]
+    assert command("simulate-risk", wide_file, out)[1]["code"] == "OUTPUT_EXISTS"
+    assert command("simulate-risk", study_protocol_file(tmp_path, root, "plain.json", threshold="0.3"), tmp_path / "x.json")[1]["code"] == "JOINT_PROTOCOL_REQUIRED"
+    # Selling a token at its bid is buying the other token of the pair at one minus it, for the same shares and gain.
+    from decimal import Decimal as D
+    sold = T._opportunity(("0xm", ("1", "2")), 0, 10, -1, (D("0.40"), D("250"), D("0.35")))
+    assert (sold["asset_id"], sold["entry_price"], sold["exit_price"], sold["quantity"]) == ("2", "0.60", "0.65", "250")
+
+
+def test_joint_receipt_of_the_whole_cohort_is_written(tmp_path, capsys, monkeypatch) -> None:
+    """The adopted cohort has 48 hours. Its joint receipt is larger than the bounded record encoder accepts, for four arms already."""
+    P, claims = RO.point, {RO.intent_id(RO.point("0.5", 60)): {"measured": True}}
+    arms = RO.build_arms(P("0.5", 60, "0.02"), P("0.5", 60), claims, False)
+    whole = arms + [RO._arm("PROBE", p, claims) for p in RO.domain() if RO.legal(p) and not RO.ordinary(p) and RO.intent_id(p) not in {a["intent_id"] for a in arms}]
+    for chosen in (arms, whole):
+        joint = {"arms": [dict(role=a["role"], hours=[[h, 3, "0.1", "0.1"] for h in range(48)]) for a in chosen],
+                 "pairs": [dict(arm=i, hours=[[h, 3, 3, "0.1", "0.1", "9", "9"] for h in range(48)]) for i in (0, 2, 3)]}
+        with pytest.raises(ValueError, match="_LIMIT_EXCEEDED"):
+            T.canonical_json_bytes(joint)
+        monkeypatch.setattr(T, "cmd_study", lambda *a, j=joint: ({"verdict": "NO_SIGNAL"}, {"hours": []}, j))
+        out = tmp_path / f"{len(chosen)}.json"
+        code, result = run(capsys, "study", "--root", "x", "--protocol", "x", "--protocol-sha256", "0" * 64, "--out", str(out))
+        assert code == 0 and json.loads(T.joint_path(out).read_bytes()) == dict(joint, report_sha256=result["out_sha256"])
+    small = {"b": ["1.5", 2, None, True], "a": "x"}
+    assert RO.canonical(small) == T.canonical_json_bytes(small)  # the same bytes as before wherever both can write

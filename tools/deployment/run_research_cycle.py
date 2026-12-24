@@ -43,7 +43,7 @@ PILOT_DIR = Path("/etc/polymarket/research-pilot")
 PILOT_NAME = "pilot.json"
 # schema_id -> (file, code prefix, schema check): one directory, one trust rule, one installation path
 OWNER_RECORDS = {RC.PILOT_SCHEMA: (PILOT_NAME, "PILOT", RC.validate_pilot),
-                 RC.PILOT_SCHEMA_V2: (PILOT_NAME, "PILOT", RC.validate_pilot),
+                 RC.PILOT_SCHEMA_V2: (PILOT_NAME, "PILOT", RC.validate_pilot), RC.PILOT_SCHEMA_V3: (PILOT_NAME, "PILOT", RC.validate_pilot),
                  ER.POLICY_SCHEMA: ("economic-policy.json", "POLICY", ER.validate_policy),
                  ER.COST_SCHEMA: ("operating-cost.json", "COST", ER.validate_cost)}
 TRUSTED_OWNER_UID = 0
@@ -528,9 +528,10 @@ def run_lane(trial_id: str, trial: dict, pilot: dict, verdicts: dict, trial_dir:
     try:
         batch_bytes = (Path(set_entry["batch_dir"]) / "batch.json").read_bytes()
         outcome, reasons, proposals, counts = RC.intake_outcome(result, json.loads(batch_bytes), set_entry, RC.sha(batch_bytes), second)
+        exchange = RC.intake_exchange(json.loads(batch_bytes))
     except (OSError, ValueError, KeyError, TypeError, RC.CycleStop):
         return {"outcome": "NOT_TESTABLE", "reasons": ["RECEIPT_INVALID"], "receipt_sha256": None}
-    return {"outcome": outcome, "reasons": reasons, "receipt_sha256": RC.sha(batch_bytes), "proposals": proposals, "hypotheses": counts}
+    return {"outcome": outcome, "reasons": reasons, "receipt_sha256": RC.sha(batch_bytes), "proposals": proposals, "hypotheses": counts, "exchange": exchange}
 
 
 def reconcile(trial_id: str, trial: dict, trial_dir: Path) -> dict:
@@ -679,8 +680,7 @@ def _record_outcome(ledger: Ledger, trial_id: str, trial: dict, result: dict, no
             RC.canonical(trial["allocation"])) if trial["kind"] == "JOINT" else None)
         if trial["kind"] == "INTAKE":
             entry["proposals"] = result.get("proposals", [])
-            if RC.fold(ledger.entries)["rules"] == RC.RULES_V2:
-                entry["hypotheses"] = result.get("hypotheses")
+            entry.update({k: result.get(k) for k in RC.INTAKE_KEYS[RC.fold(ledger.entries)["rules"]]})
         elif result["receipt_sha256"] is None:
             entry["economics_code"] = "STUDY_NOT_REPORTED"
     elif "proposals" in result:
@@ -698,7 +698,7 @@ def _memory_or_none(pilot: dict | None):
 
 
 def _host_verified(pilot: dict) -> bool:
-    if pilot["schema_id"] != RC.PILOT_SCHEMA_V2:
+    if "resource_profile" not in pilot:
         return True
     try:
         RC.check_host(pilot, *host_facts())
@@ -778,7 +778,7 @@ def cmd_tick() -> dict:
             return {"command": "tick", "status": kind, "code": blocking}
         start = ledger.append({"kind": "START", "pilot_id": pilot["pilot_id"], "pilot_sha256": pilot_sha,
                                "at": RC.ns_utc(now), **({} if rules is None else {"rules": rules}),
-                               **({"resource_profile": pilot["resource_profile"]} if rules == RC.RULES_V2 else {})})
+                               **RC.start_profiles(pilot)})
         state = RC.fold(ledger.entries)
         deadline = RC.deadline_ns(pilot, now)
         verdicts = verify_sources(pilot)
@@ -806,6 +806,7 @@ def cmd_tick() -> dict:
             _atomic_write(root / "queue.jsonl", queue_bytes(memory, pilot, RC.fold(ledger.entries)))
             write_review(root, ledger, memory, pilot)
             return {"command": "tick", "status": status, "code": code}
+        level = RC.calibration(state)
         made = RC.trial_record(card, state, verdicts, pilot, RC.ns_utc(now), ER.mission()["sha256"])
         trial_id, trial = made["trial_id"], made["trial"]
         trial_dir = root / "trials" / trial_id
@@ -813,9 +814,9 @@ def cmd_tick() -> dict:
         trial_dir.mkdir()
         _write_once(trial_dir / "trial.json", RC.canonical(trial))
         ledger.append({"kind": "TRIAL", "trial_id": trial_id, "trial": trial, "card_id": card["card_id"],
-                       "routing": routing, "at": RC.ns_utc(now), **named})
+                       "routing": routing, "at": RC.ns_utc(now), **named, **({} if level is None else {"calibration": level})})
         _write_once(trial_dir / "claim", RC.canonical({"trial_id": trial_id, "start_ordinal": start["ordinal"]}))
-        result = run_lane(trial_id, trial, pilot, verdicts, trial_dir, deadline, rules == RC.RULES_V2)
+        result = run_lane(trial_id, trial, pilot, verdicts, trial_dir, deadline, rules in RC.TYPED_RULES)
         _record_outcome(ledger, trial_id, trial, result, _now_ns())
         learning = project(root, ledger, pilot["registry_path"], memory)
         _atomic_write(root / "queue.jsonl", queue_bytes(memory, pilot, RC.fold(ledger.entries)))
