@@ -465,9 +465,11 @@ def _persistence(arms: list[dict], z: float) -> dict | None:
 
 
 def amounts(*values: object) -> None:
-    """Every recorded sum is finite canonical decimal text of a size that real sums can have."""
+    """Every recorded sum is finite canonical decimal text of a size that real sums can have, with at most the 12 places
+    the evaluator writes. No step here or later can then leave the range of the decimal context."""
     try:
-        ok = all(type(v) is str and len(v) <= 40 and Decimal(v).is_finite() and abs(Decimal(v)) < 10 ** 15 for v in values)
+        ok = all(type(v) is str and len(v) <= 40 and Decimal(v).is_finite() and Decimal(v).copy_abs() < 10 ** 15
+                 and Decimal(v).as_tuple().exponent >= -12 for v in values)
     except InvalidOperation:
         ok = False
     _require(ok, "JOINT_RECEIPT_INVALID")

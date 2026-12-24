@@ -543,9 +543,19 @@ def test_joint_receipts_are_one_evidence_set() -> None:
         broken("JOINT_RECEIPT_INVALID", on_joint=lambda j, k=key: j.update({k: "9" * 64}))
     broken("JOINT_POPULATION_MISMATCH", on_joint=lambda j: j["arms"][1]["states"].update(abstained=849))
     broken("JOINT_CHALLENGER_MISMATCH", on_joint=lambda j: j["arms"][0]["hours"][0].__setitem__(2, "2.26"))
-    for amount in ("1e200", "-1e999", "NaN"):  # no figure can stop the cycle
-        broken("JOINT_RECEIPT_INVALID", on_joint=lambda j, a=amount: j["arms"][1]["hours"][0].__setitem__(2, a))
-        broken("JOINT_RECEIPT_INVALID", on_joint=lambda j, a=amount: j["pairs"][0]["hours"][0].__setitem__(3, a))
+    # No figure can stop the cycle: beyond the decimal context, at the bound, not finite, or finer than the 12 places written.
+    for amount in ("1e200", "1e1000000", "-1e1000000", "1e999999999", "1e15", "-1e15", "Infinity", "NaN", "1e-1000000", "-1e-1000000", "1e-13"):
+        for i in (0, 1):
+            broken("JOINT_RECEIPT_INVALID", on_joint=lambda j, a=amount, i=i: j["arms"][i]["hours"][0].__setitem__(2, a))
+        for column in (3, 4, 5, 6):
+            broken("JOINT_RECEIPT_INVALID", on_joint=lambda j, a=amount, c=column: [h.__setitem__(c, a) for h in j["pairs"][0]["hours"]])
+        broken("JOINT_RECEIPT_INVALID", on_joint=lambda j, a=amount: j["pairs"][0]["half_depth"].__setitem__(4, a))
+        broken("JOINT_RECEIPT_INVALID", on_joint=lambda j, a=amount: j["pairs"][0]["delayed_entry"].__setitem__(4, a))
+    # The extremes that are allowed are computed, in every column at once.
+    for amount in ("999999999999999.999999999999", "-999999999999999.999999999999", "1E-12", "-0.000000000001", "0E-12"):
+        for columns in ((3,), (5,), (3, 5), (4, 6), (3, 4, 5, 6)):
+            got = judged(sound, on_joint=lambda j, a=amount, cs=columns: [h.__setitem__(c, a) for h in j["pairs"][0]["hours"] for c in cs])
+            assert got["comparison"] is not None and got["economics_code"] is None
 
     # Sound but thin is insufficient support, not corruption: it is still compared, and its counts stay visible.
     for priced, code, support in ((60, "PRICED_SAMPLE_TOO_SMALL", "ARM_PRICED_BELOW_100"), (0, "PRICED_SAMPLE_TOO_SMALL", "ARM_PRICED_BELOW_100")):
