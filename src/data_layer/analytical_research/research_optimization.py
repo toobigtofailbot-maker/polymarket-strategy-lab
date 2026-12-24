@@ -55,6 +55,9 @@ CLAIM_KEYS = ARM_KEYS | {"claim", "reuse_reason"}
 REUSE = ("ALIGNED_COMPARATOR", "PARENT_RECOMPUTED_UNDER_EXACT_FILL")  # neighbor or control, parent
 FILL_RULE = "EXACT"
 PROTOCOL_VERSION = 3
+PROTOCOL_VERSION_PROBES = 4  # version 3 plus measured-only points after the compared arms; only rule set 3 plans one
+PROMOTION, PROMOTED = "PROMOTED_PROBE", "MEASURED_PROBE_COMPARED_ONCE"
+PROBE, MAX_PROBES = "PROBE", 416  # every point of the domain that is not a plain grid point
 
 
 def point(threshold: str, horizon: int, spread: str | None = None, depth: str | None = None, persistence: str | None = None) -> dict:
@@ -67,6 +70,16 @@ def legal(p: dict) -> bool:
             and all(v is None or type(v) is str for v in (p["max_spread"], p["min_entry_notional"], p["persistence"]))
             and p["max_spread"] in SPREADS and p["min_entry_notional"] in DEPTHS and p["persistence"] in MECHANISM
             and {k: p[k] for k in PARAMETERS} != point(*REJECTED))
+
+
+def domain() -> list[dict]:
+    """Every point of the closed domain in one fixed order, the rejected one included."""
+    return [point(t, h, s, d, k) for k in MECHANISM for t in THRESHOLDS for h in HORIZONS for s in SPREADS for d in DEPTHS]
+
+
+def ordinary(p: dict) -> bool:
+    """A plain grid point. Only its own study can qualify it, so no other study takes it as a mere measured point."""
+    return p["max_spread"] is p["min_entry_notional"] is p["persistence"] is None
 
 
 def intent_id(p: dict) -> str:
@@ -87,27 +100,45 @@ def evaluation_id(**fields: object) -> str:
     return sha(canonical(fields))
 
 
+def probes(arms: list[dict]) -> int:
+    """How many measured-only points a study carries; they are always its last arms."""
+    return sum(a["role"] == PROBE for a in arms)
+
+
+def protocol_version(arms: list[dict]) -> int:
+    """Version 4 only for what version 3 does not know: measured-only points, or a challenger that was one before."""
+    return PROTOCOL_VERSION_PROBES if probes(arms) or arms[0].get("claim", "NEW") != "NEW" else PROTOCOL_VERSION
+
+
 def check_arms(arms: object, keys: frozenset = ARM_KEYS) -> list[dict]:
     """The arms of one joint study: closed fields, roles, legal values, recomputed identities, no duplicate."""
     _require(type(arms) is list and all(type(a) is dict and set(a) == keys for a in arms)
-             and all(type(a["role"]) is str for a in arms) and tuple(a["role"] for a in arms) in ROLES, "ARMS_INVALID")
+             and all(type(a["role"]) is str for a in arms), "ARMS_INVALID")
+    compared = arms[:len(arms) - probes(arms)]
+    _require(tuple(a["role"] for a in compared) in ROLES and len(arms) - len(compared) <= MAX_PROBES
+             and not any(ordinary(a) for a in arms[len(compared):]), "ARMS_INVALID")
     for a in arms:
         try:
             ok = legal(a)
         except TypeError:
             ok = False
         _require(ok, "EXACT_REJECTED_HYPOTHESIS" if {k: a[k] for k in PARAMETERS} == point(*REJECTED) else "PARAMETER_OUTSIDE_GRID")
-        _require((a["persistence"] == NOT_SAME) == (a["role"] == "CONTROL"), "ARMS_INVALID")
+        _require(a["role"] == PROBE or (a["persistence"] == NOT_SAME) == (a["role"] == "CONTROL"), "ARMS_INVALID")
         _require(a["intent_id"] == intent_id(a), "ARMS_INVALID")
     _require(len({a["intent_id"] for a in arms}) == len(arms), "ARMS_DUPLICATE")
     return arms
 
 
+def _reuse(role: str) -> str:
+    return PROMOTED if role == "CHALLENGER" else REUSE[role == "PARENT"]
+
+
 def check_claims(arms: object) -> list[dict]:
     """The frozen arms of a protocol or trial: also who is a new claim and why a measured intent is used again."""
     check_arms(arms, CLAIM_KEYS)
-    _require(arms[0]["claim"] == "NEW" and arms[1]["claim"] == "COMPARATOR"
-             and all((a["claim"], a["reuse_reason"]) in (("NEW", None), ("COMPARATOR", REUSE[a["role"] == "PARENT"])) for a in arms), "ARMS_INVALID")
+    _require((arms[0]["claim"] == "NEW" or arms[0]["reuse_reason"] == PROMOTED) and arms[1]["claim"] == "COMPARATOR"
+             and all(a["claim"] == "NEW" for a in arms if a["role"] == PROBE)
+             and all((a["claim"], a["reuse_reason"]) in (("NEW", None), ("COMPARATOR", _reuse(a["role"]))) for a in arms), "ARMS_INVALID")
     return arms
 
 
@@ -229,15 +260,16 @@ def _near(p: dict, q: dict) -> bool:
     return all(abs(a - b) <= 1 for a, b in zip(_cell(p), _cell(q)))
 
 
-def _eligible_parent(s: dict) -> bool:
-    return (s["kind"] in ("ORDINARY", "CHALLENGER") and s["facts"] is not None and s["facts"]["gross_markout_cents"] > 0
-            and not s["falsified"] and s["result"] != "FRAGILE")
+def _eligible_parent(s: dict, fragile: bool = False) -> bool:
+    return (s["kind"] in ("ORDINARY", "CHALLENGER", PROBE) and s["facts"] is not None and s["facts"]["gross_markout_cents"] > 0
+            and not s["falsified"] and (fragile or s["result"] != "FRAGILE"))
 
 
 def region_paused(center: dict, studies: list[dict], claimed: set) -> bool:
-    """Only this local region: adequately measured, no measured headroom, no cheaper diagnostic left."""
+    """Only this local region: adequately measured, no measured headroom, no cheaper diagnostic left. The points of one
+    study share their hours, so three separate studies are needed, not three points."""
     region = [s for s in studies if s["facts"] is not None and _near(center, s["point"])]
-    return (len(region) >= 3 and len({s["point"]["threshold"] for s in region}) > 1
+    return (len({s["trial_id"] for s in region}) >= 3 and len({s["point"]["threshold"] for s in region}) > 1
             and len({s["point"]["horizon_seconds"] for s in region}) > 1 and all(headroom(s["facts"])[0] <= 0 for s in region)
             and not any(_eligible_parent(s) and levers(s["point"], s["facts"], claimed) for s in region))
 
@@ -259,7 +291,7 @@ def open_points(studies: list[dict], claims: dict) -> tuple[list[dict], list[dic
 def _arm(role: str, p: dict, claims: dict) -> dict:
     own = intent_id(p)
     return {"role": role, "intent_id": own, **p, "claim": "COMPARATOR" if own in claims else "NEW",
-            "reuse_reason": REUSE[role == "PARENT"] if own in claims else None}
+            "reuse_reason": _reuse(role) if own in claims else None}
 
 
 def build_arms(challenger: dict, parent: dict, claims: dict, control: bool) -> list[dict]:
@@ -289,12 +321,18 @@ def grid_distance(p: dict, q: dict) -> int:
     return sum(abs(d.index(p[k]) - d.index(q[k])) for k, d in zip(PARAMETERS, domains))
 
 
-def directed_choice(parents: list[dict], measured: list[dict], claimed: set, first: bool, baseline: tuple | None) -> tuple[tuple | None, dict]:
+def directed_choice(parents: list[dict], measured: list[dict], claimed: set, first: bool, baseline: tuple | None,
+                    advisory: bool = False) -> tuple[tuple | None, dict]:
     """(choice, its record) of the evidence-directed rules. ``parents`` passed every gate already and come best first;
     ``measured``: the measured points of this mechanism; ``baseline``: what the previous rules choose on the same evidence.
 
     The first feasible lever of the first parent that has one decides, as before. Only within that lever the point farthest
-    from everything measured goes first, then the declared order, then the intent. No metric crosses two mechanisms."""
+    from everything measured goes first, then the declared order, then the intent. No metric crosses two mechanisms.
+    ``advisory``: a lever whose cost condition is not met is tried after every parent's met ones instead of never."""
+    if advisory:
+        strict = directed_choice(parents, measured, claimed, first, baseline)
+        if strict[0] is not None:
+            return strict
     choice, listed, removed, passed = None, [], [], []
     for s in parents:
         if choice is not None:
@@ -304,7 +342,7 @@ def directed_choice(parents: list[dict], measured: list[dict], claimed: set, fir
         feasible, out = [], []
         for order, (lever, q, holds) in enumerate(changes):
             own = intent_id(q)
-            why = "EXACT_REJECTED_HYPOTHESIS" if not legal(q) else "INTENT_ALREADY_CLAIMED" if own in claimed else None if holds else "LEVER_CONDITION_NOT_MET"
+            why = "EXACT_REJECTED_HYPOTHESIS" if not legal(q) else "INTENT_ALREADY_CLAIMED" if own in claimed else None if holds or advisory else "LEVER_CONDITION_NOT_MET"
             row = {"lever": lever, "intent_id": own}
             if why is not None:
                 out.append({**row, "reason": why})
@@ -312,7 +350,7 @@ def directed_choice(parents: list[dict], measured: list[dict], claimed: set, fir
                 out.append({**row, "reason": "LATER_LEVER"})
             else:
                 away = min((grid_distance(q, m) for m in measured), default=None)
-                feasible.append((order, q, {**row, "distance": away}))
+                feasible.append((order, q, {**row, "distance": away, **({} if holds else {"condition": "NOT_MET_ADVISORY"})}))
         if not feasible:
             passed.append({"trial_id": s["trial_id"], "reason": "NO_FEASIBLE_CHANGE"})
             continue
@@ -327,16 +365,54 @@ def directed_choice(parents: list[dict], measured: list[dict], claimed: set, fir
                     "baseline": None if baseline is None else {"parent_trial_id": baseline[0]["trial_id"], "lever": baseline[1], "intent_id": intent_id(baseline[2])}}
 
 
-def plan(studies: list[dict], claims: dict, budgets: dict, directed: bool = False) -> dict:
+def promoted(own: list[dict], claims: dict) -> tuple[dict, dict] | None:
+    """(probe, parent) for the one matched comparison a measured-only point can earn: it paid its cost and one cent more on
+    enough priced opportunities. The best lower bound goes first, not the luckiest mean; the parent is the nearest measured
+    point with another filter, because one with the same filter is a neighbour that has to agree. Its claim was already counted, so comparing it opens no new intent."""
+    ready = [s for s in own if s["kind"] == PROBE and s["facts"]["net_after_adverse_cents"] > 0 and s["facts"]["priced_signals"] >= MIN_PRICED
+             and claims[intent_id(s["point"])]["measured"] and not claims[intent_id(s["point"])].get("compared")]
+    for s in sorted(ready, key=lambda s: (2 * s["facts"]["gap_cents"] - s["facts"]["gap_low_cents"], intent_id(s["point"]))):
+        others = [q for q in own if q["point"] != s["point"] and claims[intent_id(q["point"])]["measured"]]
+        if others:
+            return s, min(others, key=lambda q: (all(q["point"][k] == s["point"][k] for k in ("max_spread", "min_entry_notional")), grid_distance(s["point"], q["point"]), q["facts"]["gap_cents"], intent_id(q["point"])))
+    return None
+
+
+def choose_probes(arms: list[dict], studies: list[dict], claims: dict, wanted: list[dict], first_done: bool, limit: int) -> list[dict]:
+    """Up to ``limit`` more points for the same pass over the source: grounded specialist proposals first, then always the
+    point farthest from everything measured or already chosen. A plain point keeps its own study; every point that needs the
+    earlier second waits until the first controlled study ran. They are measured, never compared here, and never a result."""
+    taken = set(claims) | {a["intent_id"] for a in arms}
+    free = [p for p in domain() if legal(p) and not ordinary(p) and (first_done or p["persistence"] is None)
+            and intent_id(p) not in taken]
+    chosen = [p for p in wanted if p in free][:limit]
+    free = [p for p in free if p not in chosen]
+    if len(chosen) + len(free) <= limit:
+        return [_arm(PROBE, p, claims) for p in chosen + free]
+    known = [s["point"] for s in studies if s["facts"] is not None] + arms + chosen
+    away = [min(grid_distance(p, q) for q in known) for p in free]
+    while free and len(chosen) < limit:
+        at = max(range(len(free)), key=lambda i: (away[i], -i))
+        chosen.append(free.pop(at))
+        away.pop(at)
+        away = [min(d, grid_distance(p, chosen[-1])) for d, p in zip(away, free)]
+    return [_arm(PROBE, p, claims) for p in chosen]
+
+
+def plan(studies: list[dict], claims: dict, budgets: dict, directed: bool = False, profile: dict | None = None, wanted: list[dict] = ()) -> dict:
     """One closed decision per mechanism from recorded evidence, and the joint studies it allows, best first.
 
     ``studies``: verified outcomes in ledger order, each {trial_id, kind, point, facts, result, falsified}. ``claims``:
     intent id -> {measured}. ``budgets``: {joint: starts of this pilot, challengers: {mechanism: starts}, first: set}.
-    ``directed``: the evidence-directed rules; the gates and budgets are the same and each decision also records its search."""
+    ``directed``: the evidence-directed rules; the gates and budgets are the same and each decision also records its search.
+    ``profile``: a research profile of rule set 3, which sets the budgets and how wide the search is; ``wanted``: its grounded
+    specialist points. Without one everything is as in the rule set before."""
+    limits = (MAX_JOINT, MAX_CHALLENGERS) if profile is None else (profile["joint_per_pilot"], profile["challengers_per_mechanism"])
+    wide, early = (False, False) if profile is None else (profile["fragile_parents_allowed"], profile["first_mechanism_study_on_uncertain_signal"])
     claimed, joint, decisions = set(claims), [], []
     routable, paused = open_points(studies, claims)
     matched = [s for s in studies if s["facts"] is not None]
-    gate = "WAITING_FOR_VERIFIED_PILOT_EVIDENCE" if len(studies) < 2 else None if matched else "DATA_OR_EVAL_REPAIR_FIRST"
+    gate = "WAITING_FOR_VERIFIED_PILOT_EVIDENCE" if len({s["trial_id"] for s in studies}) < 2 else None if matched else "DATA_OR_EVAL_REPAIR_FIRST"
 
     def rank(s: dict) -> tuple:
         return -headroom(s["facts"])[0], studies.index(s)
@@ -345,8 +421,8 @@ def plan(studies: list[dict], claims: dict, budgets: dict, directed: bool = Fals
         first = mechanism == PERSISTENT and mechanism not in budgets["first"]
         row = {"mechanism": mechanism, "decision": "NO_CHANGE", "code": None, "parent_trial_id": None, "lever": None,
                "measured_headroom_cents": None, "hypothetical_headroom_cents": None}
-        parents = sorted((s for s in (matched if first else own) if _eligible_parent(s) and (
-            not first or s["kind"] == "ORDINARY" and s["facts"]["markout_lower_cents"] > 0)), key=rank)
+        parents = sorted((s for s in (matched if first else own) if _eligible_parent(s, wide) and (
+            not first or s["kind"] == "ORDINARY" and (early or s["facts"]["markout_lower_cents"] > 0))), key=rank)
         choice = None
         for s in parents:
             options = [("FIRST_MECHANISM_STUDY", dict(s["point"], persistence=SAME))] if first else levers(s["point"], s["facts"], claimed)
@@ -356,13 +432,19 @@ def plan(studies: list[dict], claims: dict, budgets: dict, directed: bool = Fals
                 break
         if directed:
             supported = sorted(parents, key=lambda s: (s["facts"]["priced_signals"] < MIN_PRICED, *rank(s)))
-            choice, search = directed_choice(supported, [s["point"] for s in own], claimed, first, choice)
-            row["search"] = {**search, "budgets": {"joint_starts": budgets["joint"], "joint_limit": MAX_JOINT,
-                                                   "challenger_starts": budgets["challengers"].get(mechanism, 0), "challenger_limit": MAX_CHALLENGERS}}
+            choice, search = directed_choice(supported, [s["point"] for s in own], claimed, first, choice,
+                                             profile is not None and profile["unmet_lever_conditions_rank_last"])
+            row["search"] = {**search, "budgets": {"joint_starts": budgets["joint"], "joint_limit": limits[0],
+                                                   "challenger_starts": budgets["challengers"].get(mechanism, 0), "challenger_limit": limits[1]}}
+        lift = None if first or profile is None or not profile["probes_per_study"] else promoted(own, claims)
+        if lift is not None:
+            choice = (lift[1], PROMOTION, lift[0]["point"])
+            row["search"].update(parent_trial_id=lift[1]["trial_id"], candidates=[{"lever": PROMOTION, "intent_id": intent_id(lift[0]["point"]), "distance": 0}],
+                                 selected_intent_id=intent_id(lift[0]["point"]), selected_reason="MEASURED_ABOVE_COST_AND_ONE_CENT")
         if gate is not None:
             row["decision"] = gate
-        elif budgets["joint"] >= MAX_JOINT or not first and budgets["challengers"].get(mechanism, 0) >= MAX_CHALLENGERS:
-            row.update(decision="BUDGET_EXHAUSTED", code="PILOT_JOINT_BUDGET" if budgets["joint"] >= MAX_JOINT else "MECHANISM_BUDGET")
+        elif budgets["joint"] >= limits[0] or not first and budgets["challengers"].get(mechanism, 0) >= limits[1]:
+            row.update(decision="BUDGET_EXHAUSTED", code="PILOT_JOINT_BUDGET" if budgets["joint"] >= limits[0] else "MECHANISM_BUDGET")
         elif choice is not None:
             parent, lever, challenger = choice
             measured, hypothetical = headroom(parent["facts"])
@@ -377,7 +459,9 @@ def plan(studies: list[dict], claims: dict, budgets: dict, directed: bool = Fals
         else:
             row["code"] = "WATCH" if first else "NO_LEGAL_LEVER" if parents else "NO_USABLE_PARENT"
         decisions.append(row)
-    joint.sort(key=lambda j: (j["first"], -j["headroom"], j["mechanism"]))
+    joint.sort(key=lambda j: (j["lever"] != PROMOTION, j["first"], -j["headroom"], j["mechanism"]))
+    for j in joint if profile is not None else ():
+        j["arms"] += choose_probes(j["arms"], studies, claims, list(wanted), PERSISTENT in budgets["first"], profile["probes_per_study"])
     return {"decisions": decisions, "joint": joint, "ordinary": routable, "paused": paused}
 
 
@@ -491,6 +575,7 @@ def compare(receipt: dict, receipt_sha256: str, z: float) -> dict:
             "arms": [{"role": a["role"], "intent_id": a["intent_id"], "support": arm_support(a["states"]), **{s: a["states"][s] for s in STATES}} for a in arms],
             "interval_99_approximate": interval, "scenarios": stress,
             "break_even_fee_per_share": _text(max(t["arm"] / t["arm_shares"], Decimal(0))) if t["arm_shares"] else None,
+            **({"probes": [dict(zip(("intent_id", "facts", "code"), (a["intent_id"], *probe_facts(a, z)))) for a in arms if a["role"] == PROBE]} if probes(arms) else {}),
             "persistence": _persistence(arms, z), "missing_data": "120_CONSECUTIVE_HOURS_OF_FRESH_DATA" if code == "TOO_FEW_BLOCKS" else None,
             "parent_basis": "RECOMPUTED_UNDER_EXACT_FILL_NOT_THE_RECORDED_STUDY", "familywise_control_claimed": False}
 
@@ -528,6 +613,30 @@ def amounts(*values: object) -> None:
 
 HEX64 = re.compile(r"[0-9a-f]{64}")
 JOINT_SCHEMA = "s10-cap-hf-l2-joint-receipt-v1"
+JOINT_SCHEMA_PROBES = "s10-cap-hf-l2-joint-receipt-v2"  # the same fields with measured-only arms at the end
+
+
+def joint_schema(arms: list[dict]) -> str:
+    return JOINT_SCHEMA_PROBES if probes(arms) else JOINT_SCHEMA
+
+
+def probe_facts(arm: dict, z: float) -> tuple[dict | None, str | None]:
+    """The matched figures of one measured-only arm in cents per share, or why it has none. Same priced opportunities for
+    markout and cost, like the study facts; it only shows where to look and never enters a comparison."""
+    q, code = arm["states"], arm_support(arm["states"])
+    if code is None and len(arm["hours"]) < 2:
+        code = "ARM_IN_ONE_HOUR"
+    if code is not None:
+        return None, code
+    markout, gain = (clustered([(h[1], float(h[i])) for h in arm["hours"]], z) for i in (2, 3))
+
+    def cents(value: float) -> float:
+        return round(100 * value, 4)
+    return {"gross_markout_cents": cents(markout[0]), "markout_lower_cents": cents(markout[1]), "markout_upper_cents": cents(markout[2]),
+            "round_trip_cost_cents": cents(markout[0] - gain[0]), "gap_cents": cents(-gain[0]), "gap_low_cents": cents(-gain[2]),
+            "net_after_adverse_cents": cents(gain[0] - float(ADVERSE)), "signals": q["priced"] + q["unpriced_entry"] + q["unpriced_exit"],
+            "priced_signals": q["priced"], "fees": "UNKNOWN"}, None
+
 JOINT_KEYS = frozenset({"schema_id", "report_sha256", "card_id", "trial_id", "protocol_sha256", "plan_sha256", "external_dataset_id", "fees", "dates",
                         "fill_rule", "notional_usdc", "universe_sha256", "scheduled", "excluded", "arms", "pairs"})
 RECEIPT_ARM_KEYS = ARM_KEYS | {"evaluation_id", "states", "points_sha256", "hours"}
@@ -538,7 +647,7 @@ def check_joint(raw: bytes | None, *, report: dict, report_sha256: str, trial_id
     _require(raw is not None, "JOINT_RECEIPT_MISSING")
     try:
         r = json.loads(raw)
-        _require(type(r) is dict and set(r) == JOINT_KEYS and r["schema_id"] == JOINT_SCHEMA and r["report_sha256"] == report_sha256
+        _require(type(r) is dict and set(r) == JOINT_KEYS and r["schema_id"] == joint_schema(arms) and r["report_sha256"] == report_sha256
                  and r["trial_id"] == trial_id == report["study"]["trial_id"] and r["card_id"] == report["study"]["card_id"]
                  and all(r[k] == report[k] for k in ("protocol_sha256", "plan_sha256", "external_dataset_id", "fees"))
                  and (r["fill_rule"], r["notional_usdc"], r["dates"]) == (FILL_RULE, "100", list(DATES))
@@ -548,7 +657,7 @@ def check_joint(raw: bytes | None, *, report: dict, report_sha256: str, trial_id
                  and r["excluded"] == r["scheduled"] - report["grid"]["valid_pairs"], "JOINT_POPULATION_MISMATCH")
         for got, arm in zip(r["arms"], arms):
             _require(set(got) == RECEIPT_ARM_KEYS and all(got[k] == arm[k] for k in ARM_KEYS) and HEX64.fullmatch(got["points_sha256"]) is not None
-                     and got["evaluation_id"] == evaluation_id(trial_id=trial_id, role=arm["role"], intent_id=arm["intent_id"], protocol_version=PROTOCOL_VERSION,
+                     and got["evaluation_id"] == evaluation_id(trial_id=trial_id, role=arm["role"], intent_id=arm["intent_id"], protocol_version=protocol_version(arms),
                                                                protocol_sha256=r["protocol_sha256"], plan_sha256=r["plan_sha256"], dates=list(DATES),
                                                                fill_rule=FILL_RULE), "JOINT_RECEIPT_INVALID")
             q = got["states"]

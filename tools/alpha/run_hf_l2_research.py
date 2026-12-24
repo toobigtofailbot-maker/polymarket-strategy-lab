@@ -385,6 +385,15 @@ def _fill(entry_book: H.HfL2BookEvent, exit_book: H.HfL2BookEvent, side: int, sh
     return entry, q, None if entry is None else _walk(((p, s * share) for p, s in closing), shares=q, exact=True)[0]
 
 
+def _opportunity(market: tuple, t: int, horizon_ns: int, side: int, fill: tuple) -> dict:
+    """One priced point as a purchase. Selling the token at its bid is buying the other one of the pair at one minus it."""
+    entry, shares, leave = fill
+    if side < 0:
+        entry, leave = 1 - entry, 1 - leave
+    return {"market_id": market[0], "asset_id": market[1][side < 0], "entry_ns": t, "exit_ns": t + horizon_ns,
+            "entry_price": str(entry), "exit_price": str(leave), "quantity": str(shares)}
+
+
 def _following(timeline: tuple, t: int, fresh_ns: int = FRESH_NS) -> H.HfL2BookEvent | None:
     """The first valid book event strictly after ``t`` and at most the freshness limit later."""
     times, events = timeline
@@ -399,8 +408,9 @@ def _following(timeline: tuple, t: int, fresh_ns: int = FRESH_NS) -> H.HfL2BookE
 class _Joint:
     """All arms of one joint study at the same scheduled points. Keeps running digests and hourly sums, no rows."""
 
-    def __init__(self, arms: list[dict], markets: tuple) -> None:
+    def __init__(self, arms: list[dict], markets: tuple, collect: list | None = None) -> None:
         self.arms, self.markets, self.scheduled, self.excluded = arms, markets, 0, 0
+        self.collect = collect  # the first arm's priced points, only for the simulated risk comparison
         self.universe: dict = {}
         self.points: list[dict] = [{} for _ in arms]
         self.states = [dict.fromkeys(RO.STATES, 0) for _ in arms]
@@ -448,6 +458,8 @@ class _Joint:
             self._note(points, index, [t, state, side, None if arm["persistence"] is None or prior is None else prior.source_event_digest,
                                        a.source_event_digest, None if later is None else later.source_event_digest,
                                        *(None if v is None else str(v) for v in fill)])
+            if state == "priced" and self.collect is not None and arm is self.arms[0]:
+                self.collect.append(_opportunity(self.markets[index], t, arm["horizon_ns"], side, fill))
             if state == "priced":
                 row = hours.setdefault(t // HOUR_NS, [0, Decimal(0), Decimal(0)])
                 row[0] += 1
@@ -640,7 +652,7 @@ def bounded_study(sources: list[H.HfL2SourceFile], params: dict, workers: int,
     timelines: dict[str, tuple[list, list]] = {t: ([], []) for _m, pair in pairs for t in pair}
     tally = _Tally(threshold, light=True, max_spread=params.get("max_spread"), exact="arms" in params)  # the binding needs no depth levels
     arms = params.get("arms", ())
-    scorer = _Joint(arms, pairs) if arms else None
+    scorer = _Joint(arms, pairs, params.get("collect")) if arms else None
     horizons = tuple(sorted({horizon_ns, *(a["horizon_ns"] for a in arms)}))
     back_ns = grid_ns if arms else 0  # the persistence feature looks one instant back
 
@@ -814,6 +826,8 @@ def _joint_protocol(protocol: dict) -> dict:
         RO.check_claims(protocol["arms"])
     except RO.CycleStop as stop:
         raise Refused(str(stop)) from None
+    if protocol["version"] != RO.protocol_version(protocol["arms"]):
+        raise Refused("PROTOCOL_INVALID")
     return protocol
 
 
@@ -825,7 +839,7 @@ def study_protocol(raw: bytes, expected_sha256: str) -> dict:
         protocol = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, ValueError):
         raise Refused("PROTOCOL_INVALID") from None
-    if type(protocol) is dict and type(protocol.get("version")) is int and protocol["version"] == RO.PROTOCOL_VERSION:
+    if type(protocol) is dict and type(protocol.get("version")) is int and protocol["version"] in (RO.PROTOCOL_VERSION, RO.PROTOCOL_VERSION_PROBES):
         return _joint_protocol(protocol)
     second = type(protocol) is dict and "max_spread" in protocol
     if type(protocol) is not dict or set(protocol) != STUDY_KEYS | ({"max_spread"} if second else set()) \
@@ -862,7 +876,7 @@ def joint_path(out: Path) -> Path:
     return out.with_name(out.stem + ".joint.json")
 
 
-def cmd_study(root: Path, protocol_path: Path, protocol_sha256: str, out: Path, workers: int) -> tuple[dict, dict, dict | None]:
+def cmd_study(root: Path, protocol_path: Path, protocol_sha256: str, out: Path, workers: int, collect: list | None = None) -> tuple[dict, dict, dict | None]:
     """(report, matched evidence, joint receipt or None), all of the same traversal; the receipts never change the report."""
     protocol = study_protocol(protocol_path.read_bytes(), protocol_sha256)
     try:
@@ -885,8 +899,8 @@ def cmd_study(root: Path, protocol_path: Path, protocol_sha256: str, out: Path, 
         params["max_spread"] = Decimal(protocol["max_spread"])
         second = {"max_spread": protocol["max_spread"], "evidence_label": EXPLORATORY}
     if arms is not None:
-        params["arms"] = [study_arm(a) for a in arms]
-        second = {"protocol_version": RO.PROTOCOL_VERSION, "arms": arms, "fill_rule": RO.FILL_RULE, "evidence_label": EXPLORATORY}
+        params.update(arms=[study_arm(a) for a in arms], collect=collect)
+        second = {"protocol_version": protocol["version"], "arms": arms, "fill_rule": RO.FILL_RULE, "evidence_label": EXPLORATORY}
     paired: dict = {}
     joint: dict = {}
     try:
@@ -932,10 +946,24 @@ def cmd_study(root: Path, protocol_path: Path, protocol_sha256: str, out: Path, 
     dates = sorted(protocol["dates"])
     for arm, evidence in zip(arms, joint["arms"]):
         evidence.update({k: arm[k] for k in RO.ARM_KEYS}, evaluation_id=RO.evaluation_id(
-            trial_id=protocol["trial_id"], role=arm["role"], intent_id=arm["intent_id"], protocol_version=RO.PROTOCOL_VERSION,
+            trial_id=protocol["trial_id"], role=arm["role"], intent_id=arm["intent_id"], protocol_version=protocol["version"],
             protocol_sha256=protocol_sha256, plan_sha256=protocol["plan_sha256"], dates=dates, fill_rule=RO.FILL_RULE))
     return report, {"schema_id": PAIRED_SCHEMA_V2, "fill_rule": RO.FILL_RULE, "spread_rule": f"maximum quoted spread {lead['max_spread'] or 'none'}",
-                    "intent_id": lead["intent_id"], **matched}, {"schema_id": RO.JOINT_SCHEMA, "fill_rule": RO.FILL_RULE, "dates": dates, **bound, **joint}
+                    "intent_id": lead["intent_id"], **matched}, {"schema_id": RO.joint_schema(arms), "fill_rule": RO.FILL_RULE, "dates": dates, **bound, **joint}
+
+
+def cmd_simulate_risk(root: Path, protocol_path: Path, protocol_sha256: str, out: Path, workers: int) -> dict:
+    """What the challenger's priced points of one frozen joint protocol would have done to a simulated account under every
+    simulated risk profile. Used development data, before unknown fees; it feeds nothing and authorizes nothing."""
+    from src.paper_trading import simulated_risk as SIM  # only here: a research study never loads the paper engine
+    if "arms" not in study_protocol(protocol_path.read_bytes(), protocol_sha256):
+        raise Refused("JOINT_PROTOCOL_REQUIRED")
+    rows: list[dict] = []
+    report = cmd_study(root, protocol_path, protocol_sha256, out, workers, rows)[0]
+    rows.sort(key=lambda r: (r["entry_ns"], r["asset_id"]))
+    return {"command": "simulate-risk", "protocol_sha256": protocol_sha256, **{k: report[k] for k in ("plan_sha256", "external_dataset_id", "fees")},
+            "intent_id": report["study"]["arms"][0]["intent_id"], "opportunities_sha256": hashlib.sha256(RO.canonical(rows)).hexdigest(),
+            "evidence_label": EXPLORATORY, "advisory_only": True, "no_execution_authority": True, "simulation": SIM.compare(rows)}
 
 
 def _write_new(path: Path, data: bytes) -> None:
@@ -960,16 +988,27 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--out", required=True)
     r.add_argument("--workers", type=int, default=1)
     r.add_argument("--registry")
-    st = sub.add_parser("study")
-    st.add_argument("--root", required=True)
-    st.add_argument("--protocol", required=True)
-    st.add_argument("--protocol-sha256", required=True)
-    st.add_argument("--out", required=True)
-    st.add_argument("--workers", default="3")
+    for name in ("study", "simulate-risk"):
+        st = sub.add_parser(name)
+        st.add_argument("--root", required=True)
+        st.add_argument("--protocol", required=True)
+        st.add_argument("--protocol-sha256", required=True)
+        st.add_argument("--out", required=True)
+        st.add_argument("--workers", default="3")
     args = parser.parse_args(argv)
     try:
         if args.command == "verify":
             result = cmd_verify(Path(args.root))
+        elif args.command == "simulate-risk":
+            if args.workers not in STUDY_WORKERS:
+                raise Refused("STUDY_WORKERS_INVALID")
+            try:
+                result = cmd_simulate_risk(Path(args.root), Path(args.protocol), args.protocol_sha256, Path(args.out), STUDY_WORKERS[args.workers])
+            except OSError:
+                raise Refused("PROTOCOL_INVALID") from None
+            data = RO.canonical(result) + b"\n"
+            _write_new(Path(args.out), data)
+            result = {"command": "simulate-risk", "opportunities": result["simulation"]["runs"][0]["opportunities"], "out_sha256": hashlib.sha256(data).hexdigest()}
         elif args.command == "study":
             out = Path(args.out)
             if args.workers not in STUDY_WORKERS:
@@ -980,10 +1019,11 @@ def main(argv: list[str] | None = None) -> int:
             except OSError:
                 raise Refused("PROTOCOL_INVALID") from None
             data = (json.dumps(report, default=str, sort_keys=True, indent=1) + "\n").encode("utf-8")
-            # The report is the completion marker, so it is written last.
+            # The report is the completion marker, so it is written last. The receipts grow with hours and points, so they use
+            # the unbounded encoder: the bounded one of the event records stops at 1024 nodes, less than one 48-hour joint study.
             for path, receipt in ((paired_path(out), paired), (joint_path(out), joint)):
                 if receipt is not None:
-                    _write_new(path, canonical_json_bytes(dict(receipt, report_sha256=hashlib.sha256(data).hexdigest())) + b"\n")
+                    _write_new(path, RO.canonical(dict(receipt, report_sha256=hashlib.sha256(data).hexdigest())) + b"\n")
             _write_new(out, data)
             result = {"command": "study", "verdict": report["verdict"], "out_sha256": hashlib.sha256(data).hexdigest()}
         else:

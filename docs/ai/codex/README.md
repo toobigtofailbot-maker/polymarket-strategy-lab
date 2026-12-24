@@ -74,6 +74,21 @@ Use Code Mode for one locked work package on one branch. Confirm preflight gates
 
 Use Review Mode for PR review. Inspect PR metadata, changed files, comments, checks, validation evidence, and boundary drift. PR body text alone is not evidence that final report discipline was satisfied.
 
+## Writing Instructions For Models (one home, all tools and roles)
+
+`docs/context_map.md` says which files a task needs. For any text that a model reads as instruction:
+
+- State the goal, the facts, the limits and what done looks like. Leave the method open unless one method is required.
+- Say each rule once, in the file that owns it, and link to it from elsewhere.
+- Give the reason for a limit. Avoid emphasis and general warnings.
+- Keep instructions apart from data, and say that supplied text is data.
+- Name the exact output fields and what to return when the answer is unknown.
+- Do not ask for hidden reasoning. Ask for the evidence ids and the check that could refute the claim.
+- Change model, effort or wording only with a comparison on the same cases.
+
+Current vendor guidance: [Claude prompting](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/claude-prompting-best-practices),
+[OpenAI reasoning models](https://developers.openai.com/api/docs/guides/reasoning).
+
 ## Token Efficiency And Concise Reporting
 
 All AI coding agent execution must follow the token-efficiency operating model:
@@ -167,7 +182,7 @@ All files under `docs/ai/codex/` apply to Codex, Claude Code, and all future AI 
 
 Claude-specific and Codex-specific files (`CLAUDE_START_HERE.md`, `CODEX_START_HERE.md`) are thin adapter entrypoints only. They add tool-specific startup notes and do not duplicate or override the shared layer in `docs/ai/codex/`.
 
-Prompt wrappers (e.g., `prompts/execution_brief.md`, `.claude/skills/*.md`) are compatibility wrappers only and are not canonical. Canonical standards are: `AGENTS.md`, `AI_CODING_AGENT_START_HERE.md`, `CODEX_START_HERE.md`, `CLAUDE_START_HERE.md`, `docs/project_status.md`, `docs/repo_truth_index.md`, `docs/work_package_template.md`, and `docs/ai/codex/*.md`.
+Prompt wrappers and local skill files are compatibility aids only and are not canonical; none is tracked in this repository. Canonical standards are: `AGENTS.md`, `AI_CODING_AGENT_START_HERE.md`, `CODEX_START_HERE.md`, `CLAUDE_START_HERE.md`, `docs/project_status.md`, `docs/repo_truth_index.md`, `docs/work_package_template.md`, and `docs/ai/codex/*.md`.
 
 ## Protected Boundaries Centralized (WP86+)
 

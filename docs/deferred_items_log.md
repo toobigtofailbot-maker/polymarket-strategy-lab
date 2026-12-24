@@ -1,5 +1,16 @@
 # Deferred Items Log
 
+## S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01 deferred items
+
+| ID | Issue | Status | Priority | Required closure | Evidence/containment |
+|---|---|---|---|---|---|
+| S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01-D001 | The four files in the repository root (`AGENTS.md`, the shared start file and two adapters) still tell a session to read three large logs, and one calls the repository private | OWNER_DECISION_REQUIRED | P2 | A rule for root files in the scope guard, then a small document package | The state machine, which wins on conflict, defines the bounded read; `docs/context_map.md` warns about the outdated statements |
+| S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01-D002 | The taker domain has no proven point on the used 48 hours; the wide profile exhausts it in about 15 starts | BLOCKED_PREREQUISITE | P1 | A separately admitted fresh source of at least 240 consecutive hours, or a new mechanism with its own evaluator | Closure status in the review; the prospective protocol is registered with result UNKNOWN |
+| S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01-D003 | The value of p5-v3 questions and wider profiles with a real model is not measured | OWNER_ACTION_REQUIRED | P2 | The blind comparison of contract section 11.5 inside the owner's calibration campaign | No set starts by itself; v2 stays available |
+| S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01-D004 | The other consumers of role batches still read version 1 | DEFERRED_SEPARATE_WP | P2 | As S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01-D001: their own package after a real version 2 or 3 batch exists | They refuse other versions with ROLE_CONTRACT_INVALID |
+| S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01-D005 | Two build-time npm packages have moderate advisories (glob 13.0.7, minimatch 10.2.6) | DEFERRED_SEPARATE_WP | P3 | A dependency package that updates the cockpit lock file | Not shipped to the host; the hosted gate at level high passes |
+| S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01-D006 | `src/README.md` and `src/execution_gateway/README.md` say that no runtime implementation exists | RECORDED_LIMITATION | P3 | Correct them in the next package that touches these folders | Listed as out of date in the context map |
+
 ## S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01 deferred items
 
 | ID | Issue | Status | Priority | Required closure | Evidence/containment |

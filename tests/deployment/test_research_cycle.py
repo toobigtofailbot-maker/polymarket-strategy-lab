@@ -1888,6 +1888,161 @@ def test_bundled_offline_learning_chain(moving, monkeypatch):
     assert following["card_id"] != study["card_id"] and run(["verify"])[1]["status"] == "VERIFIED"
 
 
+# ------------------------------------------------------------------ S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01 R002/R006
+
+
+def _exchange_set(world, name: str, rows: list[dict]) -> dict:
+    """A version 3 batch receipt of mock roles: the shape the native runner writes, for the parts this cycle reads."""
+    from tests.tools.alpha import test_hermes_provider_specialists as S
+    base = world.base / name
+    base.mkdir()
+    results = [dict(ordinal=i, plan_sha256=RC.sha(f"{name}{i}".encode()), status="RUN_COMPLETE", reason_code=None, receipt_id=f"{name}-{i}", sends=2, contract="role-output-p5-v3", case_sha256=f"{i + 50:064x}",
+                    hypothesis="ABSTAINED" if r["proposal"] is None else "PROPOSED", proposal=r["proposal"], proposal_sha256=None if r["proposal"] is None else S.OP._sha_json(r["proposal"]),
+                    review=r["review"], requests=r.get("requests", []), answers=r.get("answers", [])) for i, r in enumerate(rows)]
+    (base / "batch.json").write_bytes(RC.canonical(dict(schema_id=RC.BATCH_SCHEMA_V3, set_id=name, set_sha256="1" * 64, mode=S.SYNTHETIC, results=results, skipped=[], not_started=[],
+                                                        status="SET_COMPLETE", cost="UNKNOWN")))
+    return {"set_id": name, "set_sha256": "1" * 64, "batch_dir": str(base), "registry": str(world.registry)}
+
+
+def test_bundled_adaptive_research_chain(moving, monkeypatch):
+    """R006: population, owner profile, typed proposals with dissent and a question, one wide study with real processes, its
+    scored points, the next experiment chosen from them, the answer, the earned level, restart, refusals and the way back."""
+    from tests.tools.alpha import test_hermes_provider_specialists as S
+    world, RO, CAL = moving, RC.RO, RC.CAL
+    monkeypatch.setattr(R, "host_facts", lambda: C16G)
+    choice = {"schema_id": CAL.SELECTION_SCHEMA, "ceiling": "AGGRESSIVE", "selection": "ADAPTIVE", "profiles_sha256": CAL.TABLE_SHA256}
+    record = lambda name, profile=choice, **changes: world.pilot(**{"schema_id": RC.PILOT_SCHEMA_V3, "pilot_id": name, "resource_profile": PROFILE, "research_profile": profile, **changes})  # noqa: E731
+    v3 = lambda *a, **k: world.write_pilot(record(*a, **k))  # noqa: E731
+    # A closed pilot record: the owner names a ceiling and a table digest, nothing else, and nothing that is about risk or orders.
+    for bad in (None, "AGGRESSIVE", dict(choice, ceiling="SIM_EXPLORATORY"), dict(choice, profiles_sha256="0" * 64), dict(choice, max_order=5), dict(choice, selection="SELF")):
+        with pytest.raises(RC.CycleStop):
+            RC.validate_pilot(RC.canonical(record("x", bad)))
+    for bad in (dict(record("x"), schema_id=RC.PILOT_SCHEMA_V2), {k: v for k, v in record("x").items() if k != "research_profile"}):
+        with pytest.raises(RC.CycleStop, match="PILOT_RECORD_INVALID"):
+            RC.validate_pilot(RC.canonical(bad))
+
+    v3("pilot-a")
+    for _ in range(2):
+        assert world.tick()[1]["status"] == "TRIAL_COMPLETE"
+        _three_hours(world)
+    trials = [e for e in world.ledger() if e["kind"] == "TRIAL"]
+    assert {e["rules"] for e in world.ledger() if e["kind"] == "START"} == {RC.RULES_V3} and [t["calibration"]["level"] for t in trials] == ["BALANCED"] * 2
+    assert all(sum(t["routing"]["population"].values()) == 432 and t["routing"]["population"]["SELECTED"] == 1 for t in trials)
+
+    # Two blind plans: one point without objection and a question, one doubted point. Both are heard; the doubted one goes last.
+    calm, doubted = (dict(threshold=t, horizon_seconds=h, max_spread="0.01", min_entry_notional="500", persistence=None) for t, h in (("0.7", 10), ("0.9", 120)))
+    given = lambda p: S.hypothesis(parent_evidence=[trials[0]["trial_id"]], parameters=p)  # noqa: E731
+    question = {"from": "IMPROVEMENT", "role": "EXECUTION", "question": "Is 500 USDC really shown at the touch?", "why": "The filter rests on it.", "evidence_ids": [trials[0]["trial_id"]]}
+    child = R.run_child
+
+    def intake(name: str, rows: list[dict]) -> dict:
+        entry = _exchange_set(world, name, rows)
+        digest = RC.sha((Path(entry["batch_dir"]) / "batch.json").read_bytes())
+        monkeypatch.setattr(R, "run_child", lambda argv, d: ("EXITED", {"status": "VERIFIED", "kind": "batch", "set_id": name, "batch_sha256": digest}))
+        v3(f"pilot-{name}", lanes=[RC.LANE_INTAKE], specialist_sets=[entry])
+        assert world.tick()[1]["outcome"] == "NOT_TESTABLE", world.ledger()[-1]
+        monkeypatch.setattr(R, "run_child", child)
+        _three_hours(world)
+        return _last(world, "OUTCOME")
+    taken = intake("set-1", [dict(proposal=given(doubted), review="BLOCKER"), dict(proposal=given(calm), review="NO_OBJECTION", requests=[question])])
+    assert [r["review"] for r in taken["exchange"]] == ["BLOCKER", "NO_OBJECTION"] and taken["exchange"][1]["requests"] == [question]
+    found = lambda: json.loads((world.state / "economic_review.json").read_bytes())["discovery"]  # noqa: E731
+    asked = found()["delegation"]
+    assert [(r["status"], r["contract"]) for r in asked["requests"]] == [("ADMITTED", "role-output-p4-v2")] and [d["review"] for d in asked["dissent"]] == ["BLOCKER"]
+    own = asked["requests"][0]["request_id"]
+    assert asked["suggested_cases"][0]["supplied"]["EXECUTION"] == [{"id": own, "text": question["question"]}] and asked["suggested_cases"][0]["authorizes"] == "NOTHING"
+
+    # The wide study: the planner's own comparison first, then 32 measured-only points, the specialists' two at the front.
+    v3("pilot-b")
+    assert world.tick()[1]["status"] == "TRIAL_COMPLETE"
+    study, learned = _last(world, "TRIAL"), _last(world, "OUTCOME")
+    arms = study["trial"]["parameters"]["arms"]
+    probes = [a for a in arms if a["role"] == RO.PROBE]
+    assert study["trial"]["kind"] == "JOINT" and len(probes) == 32 and [{k: a[k] for k in RO.PARAMETERS} for a in probes[:2]] == [calm, doubted]
+    folder = world.state / "trials" / study["trial_id"]
+    assert json.loads((folder / "protocol.json").read_bytes())["version"] == 4 and json.loads((folder / "out.joint.json").read_bytes())["schema_id"] == RO.JOINT_SCHEMA_PROBES
+    scored = {p["intent_id"]: p["facts"] for p in learned["comparison"]["probes"]}
+    assert list(scored) == [a["intent_id"] for a in probes] and any(scored.values()) and learned["outcome"] != "PROMISING_RESEARCH_ONLY"
+    assert study["routing"]["population"]["SELECTED"] == sum(a["claim"] == "NEW" for a in arms) and study["trial"]["allocation"]["new_intents"] == study["routing"]["population"]["SELECTED"]
+
+    # The scored points choose the next experiment, once each, and the ledger alone says which level was earned.
+    _three_hours(world)
+    state = RC.fold(world.ledger())
+    assert RC.calibration(state)["level"] == CAL.level(choice, state["verdicts"])[0] and len(state["verdicts"]) == 3
+    good = [i for i, f in scored.items() if f and f["priced_signals"] >= RO.MIN_PRICED and f["markout_upper_cents"] > f["round_trip_cost_cents"]]
+    assert world.tick()[1]["status"] == "TRIAL_COMPLETE"
+    following = _last(world, "TRIAL")
+    assert following["card_id"] != study["card_id"] and following["trial"]["kind"] == "JOINT" and good
+    assert (following["trial"]["parameters"]["lever"], following["trial"]["parameters"]["arms"][0]["intent_id"] in good) == (RO.PROMOTION, True)
+    assert not {a["intent_id"] for a in arms} & {a["intent_id"] for a in following["trial"]["parameters"]["arms"] if a["claim"] == "NEW"}
+
+    # The answer closes the question; the answering plan cannot open a chain.
+    _three_hours(world)
+    intake("set-2", [dict(proposal=None, review="NO_CHANGE", answers=[own], requests=[dict(question, question="And at the bid?")])])
+    assert [(r["status"], r["reason"]) for r in found()["delegation"]["requests"]] == [("ANSWERED", None), ("REFUSED", "DEPTH_LIMIT")] and not found()["delegation"]["suggested_cases"]
+
+    # Restart: the same bytes give the same plan, level and records; nothing in memory matters.
+    entries = world.ledger()
+    state = RC.fold(entries)
+    assert RC.calibration(state) == RC.calibration(RC.fold(json.loads(json.dumps(entries)))) and run(["verify"])[1]["status"] == "VERIFIED"
+    rows = found()["calibration"]["decisions"]
+    assert [r["trial_id"] for r in rows] == [e["trial_id"] for e in entries if e["kind"] == "TRIAL"] and {r["independent_label"] for r in rows} == {"UNKNOWN"}
+    assert rows[3]["measured_points"] == sum(f is not None for f in scored.values()) and rows[3]["verdict"] in ("OPEN_CANDIDATE", "ANSWERED", "UNINFORMATIVE")
+
+    # Forged levels, digests, populations, promotions, selections and exchanges are refused by every reader.
+    at = {k: [i for i, e in enumerate(entries) if e["kind"] == k] for k in ("START", "TRIAL", "OUTCOME")}
+
+    def forged(i, change):
+        copy = json.loads(json.dumps(entries))
+        change(copy[i])
+        with pytest.raises(RC.CycleStop):
+            RC.fold(copy)
+    joint = next(i for i in at["TRIAL"] if entries[i]["trial_id"] == study["trial_id"])
+    lifted = next(i for i in at["TRIAL"] if entries[i]["trial_id"] == following["trial_id"])
+    asking = next(i for i in at["OUTCOME"] if entries[i].get("exchange"))
+    forged(joint, lambda e: e["calibration"].update(level="AGGRESSIVE"))
+    forged(joint, lambda e: e["calibration"].update(profile_sha256="0" * 64))
+    forged(joint, lambda e: e["calibration"].update(reason="FIXED_BY_OWNER"))
+    forged(joint, lambda e: e.pop("calibration"))
+    forged(lifted, lambda e: e["trial"]["parameters"].update(lever="TIGHTER_SPREAD"))
+    forged(at["START"][0], lambda e: e.pop("research_profile"))
+    forged(at["START"][0], lambda e: e["research_profile"].update(ceiling="BASELINE"))
+    forged(at["START"][0], lambda e: e["research_profile"].update(profiles_sha256="0" * 64))
+    forged(at["START"][-1], lambda e: e.update(rules=RC.RULES_V2))
+    forged(asking, lambda e: e.pop("exchange"))
+    forged(asking, lambda e: e["exchange"][0].update(review="APPROVED"))
+    forged(asking, lambda e: e["exchange"][1]["requests"][0].update(role="IMPROVEMENT"))
+    outcome = next(i for i in at["OUTCOME"] if entries[i]["trial_id"] == study["trial_id"])
+    ledger, whole = world.state / "ledger.jsonl", (world.state / "ledger.jsonl").read_bytes()
+    lines, previous = [], None
+    for i, e in enumerate(json.loads(json.dumps(entries))):  # a well formed ledger with an invented probe result
+        if i == outcome:
+            fact = next(p for p in e["comparison"]["probes"] if p["facts"])["facts"]
+            fact["gap_low_cents"] -= 1
+        previous = RC.ledger_line(previous, i, {k: v for k, v in e.items() if k != "ordinal"})
+        lines.append(previous + b"\n")
+    ledger.write_bytes(b"".join(lines))
+    assert run(["verify"])[1]["code"] == "OUTCOME_NOT_REPRODUCED"
+    ledger.write_bytes(whole)
+
+    # The way back: a new owner record with the baseline level. History stays, the search is exactly rule set 2 again, no study is wide.
+    v3("pilot-c", dict(choice, ceiling="BASELINE", selection="FIXED"))
+    assert world.tick()[1]["status"] == "TRIAL_COMPLETE"
+    back = _last(world, "TRIAL")
+    assert (back["calibration"]["level"], back["calibration"]["reason"]) == ("BASELINE", "FIXED_BY_OWNER") and not RO.probes(back["trial"]["parameters"].get("arms", []))
+    assert ledger.read_bytes().startswith(whole) and run(["verify"])[1]["status"] == "VERIFIED"
+    state = RC.fold(world.ledger())
+    same = RC.optimization_plan(state)
+    state["rules"] = RC.RULES_V2
+    assert RC.optimization_plan(state) == same
+    _three_hours(world)
+    world.write_pilot(world.pilot(schema_id=RC.PILOT_SCHEMA_V2, pilot_id="pilot-old", resource_profile=PROFILE))
+    assert world.tick()[1]["code"] == "PILOT_RULES_OLDER_THAN_LEDGER"
+    # No order path, no capital, no live setting is reachable from any of it.
+    review = json.loads((world.state / "economic_review.json").read_bytes())
+    assert (review["incumbent"], review["recommendation"]) == ("NO_TRADE", "CONTINUE_RESEARCH") and (world.state / "handoff.jsonl").read_bytes() == b""
+
+
 UNCHANGED = {
     "polymarket-host-telemetry.service": "e10fa846b65cd59d22db8d14d66c5ac0abacc56933feee59e26e99df6da54fd2",
     "polymarket-host-telemetry.timer": "c7cb8ce4ef55647b40351d881675b22be300e135c294505aabb0a37ee16373b1",

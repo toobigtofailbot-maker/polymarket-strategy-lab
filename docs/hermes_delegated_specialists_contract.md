@@ -280,3 +280,58 @@ One private owner directory (mode 0700, outside the repository) holds:
 - A reservation counts until a newer reading names it. A crash leaves it counted with an unknown end. A reading is valid for 1800 seconds and before both resets; a missing clock admits nothing.
 - A usage-limit answer pauses until a newer reading, a 403 until a new eligibility record, a 503 for 900 seconds (after three in a row until a newer reading). No reset time is read from an error.
 - A refusal here stops specialist work only. The offline research cycle has no dependency on it.
+
+## 11. Reviewer verdict and bounded questions (S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01)
+
+This section adds one contract and one receipt version. Contracts, plans and receipts of versions 1 and 2 are unchanged.
+
+### 11.1 Contract `role-output-p5-v3`
+
+The same blind pair as p5-v2 with the same proposal and checks. Each role may also return at most two `requests`, each with `role`,
+`question`, `why` and `evidence_ids` from its own case. Neither role sees the other's text. A question is text, never an instruction.
+
+### 11.2 Batch receipt `s10-hermes-specialist-batch-receipt-v3`
+
+Written when a plan of the set uses p5-v3 or a case supplies a request id. It is version 2 plus, for each plan, the reviewer verdict,
+the questions and the ids of the questions it answered. `verify-real-batch` recomputes all of them from the sealed plan folders. The case and
+the output are checked before a send; writing the receipt refuses nothing afterwards.
+
+### 11.3 Routing
+
+`specialist_delegation.route` is a pure function of the recorded sets. Every question gets one status.
+
+| Status | Meaning |
+|---|---|
+| ADMITTED | open; its text appears as a suggested case |
+| DEFERRED | over 4 in one set or 8 open |
+| DUPLICATE | the same question to the same role is already open or answered |
+| REFUSED | the asking plan itself answers a question: one step, never a chain |
+| EXPIRED | 72 hours passed; a later answer is still recorded |
+| ANSWERED | a later plan carried its id |
+
+A suggested case authorizes nothing. The owner approves every set, and the quota admission of section 10 applies as before. Without an
+answer the deterministic research continues. A `BLOCKER` or `NO_CHANGE` verdict puts that proposal behind the others; it does not veto it.
+The id of a question is no evidence: an answer that names only such ids is refused, and a case without another fact is skipped.
+
+### 11.4 Which role answers what
+
+| Owner's name | Asked as | Contract | Used by |
+|---|---|---|---|
+| A1 Scout | SCOUT | p1 | source review |
+| A2 Research | RESEARCHER | p1 | source review |
+| A3 Forecaster | FORECASTER | p2 | forecast review |
+| A4 Falsifier | FALSIFIER | p2 | blind partner of A3 |
+| A5 Relations | RELATIONS | p3 | relation review |
+| A6 Wallet | WALLET | p3 | wallet review |
+| A7 Execution economics | EXECUTION | p4 | cost review |
+| A8 Learning | LEARNING | p4 | outcome review |
+| A9 Improvement | cannot be asked | p5 | proposes; its reviewer is blind |
+
+The nine names are the receipts of `nine_role_coordination.py`, not nine running agents. A provider plan always holds one pair.
+
+### 11.5 Blind comparison with a real account (not run)
+
+Fixed before any call: 12 closed cases from used development studies, one p5-v2 and one p5-v3 plan each, in random order, same model
+and effort. A grader who sees neither version nor role scores grounding, whether the proposed test can refute the claim, and new information.
+Report tokens, latency, refusals and window use beside the scores. Keep v3 only if grounding is not worse and at least one more case in four
+gives a testable new point. It needs the owner's calibration approval and stays inside half of both windows. Result: UNKNOWN.
