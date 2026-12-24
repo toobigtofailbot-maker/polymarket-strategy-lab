@@ -7,9 +7,11 @@ authorizes repository implementation only. Provider purchase, provisioning,
 remote login, credentials, post-merge activation, product scheduling, paper
 sessions, execution, Gate C, live trading, capital, and orders remain unauthorized.
 
-The baseline targets AlphaVPS C8G in Sofia, Bulgaria: Ubuntu 24.04 LTS x86-64,
-4 logical CPUs, at least 7.5 GiB visible RAM, and at least 70 GiB target-filesystem
-capacity. Before activation, the human operator must recheck that this offering
+The baseline targets AlphaVPS C16G in Sofia, Bulgaria: Ubuntu 24.04 LTS x86-64,
+at least 6 logical CPUs, at least 15000 MiB visible RAM, and at least 70 GiB
+target-filesystem capacity. Bootstrap checks these floors before any change and
+refuses a smaller host. Releases up to PR #310 keep their own C8G floors and limits;
+the closed capacity result names below stay unchanged. Before activation, the human operator must recheck that this offering
 still materially matches the resource floor and that official Polymarket
 restriction documentation still does not list Bulgaria as restricted. Drift is
 `STOP HOST_DIRECTION_DRIFT`; no alternate provider, region, or tier is implicit.
@@ -69,8 +71,8 @@ seven rotations are retained.
 
 ## Systemd Isolation
 
-`polymarket-research.slice` freezes `CPUWeight=25`, `CPUQuota=250%`,
-`MemoryHigh=4G`, `MemoryMax=5G`, and `IOWeight=25`.
+`polymarket-research.slice` freezes `CPUWeight=25`, `CPUQuota=400%`,
+`MemoryHigh=6G`, `MemoryMax=8G`, and `IOWeight=25`.
 
 `polymarket-critical.slice` reserves `CPUWeight=100`, `MemoryLow=2G`, and
 `IOWeight=100`. No execution unit is activated by this package.
@@ -157,7 +159,7 @@ prove future execution/live capacity.
 
 S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01 adds one default-off research scheduler. `polymarket-research-cycle.service` is a
 hardened oneshot (`User=polymarket`, research slice, `PrivateNetwork=yes`,
-`ProtectSystem=strict`, `MemoryMax=4G`, 95 min runtime cap) whose only writable
+`ProtectSystem=strict`, `MemoryMax=6G`, 95 min runtime cap) whose only writable
 paths are `/var/lib/polymarket/research_ops` and the native research memory;
 sources (admitted by path and metadata, without following links, before any
 content is opened) and `/etc/polymarket/research-pilot` are read-only; custody homes,
@@ -174,7 +176,7 @@ its window (at most 72 h) and start budget (at most 24). One flock; overlap is
 counted outside the chained ledger; START is fsynced before work; a dangling start
 or claimed trial is closed exactly once and never re-run. Lanes are fixed argv:
 the HF-L2 `study` operator (closed grid, Bonferroni family level, challenge dates
-refused; evaluated hour by hour in at most three fresh worker processes, exhaustion
+refused; evaluated hour by hour in three fresh worker processes, or the 3 to 5 of a version 2 pilot, exhaustion
 closes the trial INCONCLUSIVE without a retry) and the read-only `verify-real-batch` intake of an owner-run specialist
 set. Outcomes append native research episodes; a promising outcome is only a
 pending independent-qualification handoff. Kill switch: `systemctl disable --now
@@ -274,6 +276,32 @@ result is EXPLORATORY_DEVELOPMENT_ONLY and at most INCONCLUSIVE; fees stay UNKNO
 and limits. It is outside the operator section, whose schema is unchanged; its trial count
 is the number of tested hypotheses. `verify` recomputes every version 3 fact from the stored
 receipts, bootstrap included.
+
+## Resource Profile, Directed Search And Typed Hypotheses
+
+S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01 adds a third rule set, `s10-optimization-rules-v2`,
+selected only by a version 2 pilot record. Timer, starts, time caps and study budgets are unchanged.
+
+Resource profile. `s10-research-pilot-v2` is version 1 plus `resource_profile` with host class C16G
+and 3, 4 or 5 study workers. `authorize` checks 6 CPUs and 15000 MiB before it writes, and every tick
+checks them before START; else `HOST_PROFILE_NOT_VERIFIED`. The count changes speed only: it is
+recorded in START and never enters a trial, protocol, report or receipt, whose bytes are equal for 3, 4
+and 5. A version 1 pilot keeps three workers, its rules and its START bytes. A state root moves forward
+only; an older pilot on a newer one is blocked with `PILOT_RULES_OLDER_THAN_LEDGER`.
+
+Search. The earlier gates, budgets and lever order still choose the lever. Parents with at least 100
+priced signals come first, then measured headroom, then ledger order. Within the lever, the point
+farthest from every measured point of the same mechanism is taken. Each decision records the earlier
+choice beside the new one, at most four candidates per parent, and one closed reason per removed option.
+
+Typed hypotheses. Intake reads a batch receipt version 2 only if its digest equals the one the native
+verifier returned. The outcome keeps the proposal, its case and receipt digests, and the count of every
+planned question: proposed, abstained, refused, not completed, not applicable. A proposal gets one closed
+status. It is testable only if its point is legal, unclaimed, not falsified, and rests on studies this
+ledger measured on the source admitted now. Its text is stored, never run, and only the planner starts
+a study. Receipts of version 1 stay untyped. An unreadable or absent set costs its own cycle only.
+
+`verify` keeps knowing a recorded intake after a later pilot no longer names its set.
 
 ## Activation And Successor Boundary
 

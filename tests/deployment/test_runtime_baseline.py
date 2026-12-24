@@ -169,8 +169,8 @@ def test_host_floor_accepts_frozen_target() -> None:
             "os_id": "ubuntu",
             "os_version": "24.04",
             "architecture": "x86_64",
-            "logical_cpu_count": 4,
-            "memory_total_bytes": 8 * 1024**3,
+            "logical_cpu_count": 6,
+            "memory_total_bytes": 15_000 * 1024**2,
             "disk_total_bytes": 75 * 1024**3,
         }
     ) is None
@@ -181,8 +181,8 @@ def test_host_floor_accepts_frozen_target() -> None:
     [
         ("os_version", "22.04", "HOST_OS_UNSUPPORTED"),
         ("architecture", "aarch64", "HOST_ARCH_UNSUPPORTED"),
-        ("logical_cpu_count", 3, "HOST_CPU_FLOOR_NOT_MET"),
-        ("memory_total_bytes", 1, "HOST_MEMORY_FLOOR_NOT_MET"),
+        ("logical_cpu_count", 5, "HOST_CPU_FLOOR_NOT_MET"),
+        ("memory_total_bytes", 15_000 * 1024**2 - 1, "HOST_MEMORY_FLOOR_NOT_MET"),
         ("disk_total_bytes", 1, "HOST_DISK_FLOOR_NOT_MET"),
     ],
 )
@@ -191,8 +191,8 @@ def test_host_floor_rejects_wrong_facts(field: str, value: object, code: str) ->
         "os_id": "ubuntu",
         "os_version": "24.04",
         "architecture": "x86_64",
-        "logical_cpu_count": 4,
-        "memory_total_bytes": 8 * 1024**3,
+        "logical_cpu_count": 6,
+        "memory_total_bytes": 15_000 * 1024**2,
         "disk_total_bytes": 75 * 1024**3,
     }
     facts[field] = value
@@ -509,7 +509,7 @@ def _unit(name: str) -> str:
 
 def test_research_slice_has_exact_controls() -> None:
     text = _unit("polymarket-research.slice")
-    for value in ("CPUWeight=25", "CPUQuota=250%", "MemoryHigh=4G", "MemoryMax=5G", "IOWeight=25"):
+    for value in ("CPUWeight=25", "CPUQuota=400%", "MemoryHigh=6G", "MemoryMax=8G", "IOWeight=25"):
         assert value in text
 
 

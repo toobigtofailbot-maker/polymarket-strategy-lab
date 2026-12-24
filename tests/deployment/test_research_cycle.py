@@ -1630,11 +1630,269 @@ def test_closed_learning_loop(moving, monkeypatch):
 
 # ------------------------------------------------------------------ R007
 
+PROFILE = {"schema_id": "s10-resource-profile-v1", "host_class": "C16G", "study_workers": 3}
+C16G = (6, 15000 * 1024 * 1024)
+
+
+def test_bundled_resource_profile(moving, monkeypatch):
+    world, RO = moving, RC.RO
+    v2 = lambda **changes: world.pilot(**{"schema_id": RC.PILOT_SCHEMA_V2, "pilot_id": "pilot-02", "resource_profile": PROFILE, **changes})  # noqa: E731
+    # Closed record: exactly one new field with exact types; version 1 keeps its keys, three workers and no profile.
+    for workers in (3, 4, 5):
+        record = RC.validate_pilot(RC.canonical(v2(resource_profile=dict(PROFILE, study_workers=workers))))
+        assert RC.study_workers(record) == workers and RC.pilot_rules(record, RC.RULES) == RC.RULES_V2
+        assert R.hf_argv("/s", Path("/t"), "0" * 64, RC.study_workers(record))[-2:] == ["--workers", str(workers)]
+    first = RC.validate_pilot(RC.canonical(world.pilot()))
+    assert RC.study_workers(first) == 3 and RC.pilot_rules(first, RC.RULES) == RC.RULES and R.hf_argv("/s", Path("/t"), "0" * 64)[-1] == "3"
+    bad = [dict(PROFILE, study_workers=w) for w in (0, 1, 2, 6, -3, True, 3.0, "3", None, [3])] + [
+        dict(PROFILE, host_class="C8G"), dict(PROFILE, host_class=["C16G"]), dict(PROFILE, schema_id="x"), dict(PROFILE, extra=1), {}, None, 3]
+    for record in [v2(resource_profile=p) for p in bad] + [dict(world.pilot(), resource_profile=PROFILE), {k: v for k, v in v2().items() if k != "resource_profile"},
+                                                           v2(schema_id="s10-research-pilot-v3")]:
+        with pytest.raises(RC.CycleStop, match="PILOT_RECORD_INVALID"):
+            RC.validate_pilot(RC.canonical(record))
+    # One set of host floors in the core, the baseline and the installer, which checks it before any change.
+    assert RC.HOST_FLOORS == {"C16G": C16G}
+    script = (REPO / "tools/deployment/bootstrap_ubuntu_24_04.sh").read_text(encoding="utf-8")
+    assert f"((cpu_count >= {C16G[0]})) || fail CPU_FLOOR_NOT_MET" in script and f"((mem_kib >= {C16G[1] // 1024})) || fail MEMORY_FLOOR_NOT_MET" in script
+    changes = [script.index(s) for s in ("ufw", "useradd", "install -d", "systemctl enable", "cp -a --no-preserve=ownership \"$release_dir\"")]
+    assert script.index("MEMORY_FLOOR_NOT_MET") < min(script.index("run_or_fail FIREWALL_APPLY_FAILED"), *changes[1:])
+    slice_, service = _unit("polymarket-research.slice"), _unit("polymarket-research-cycle.service")
+    assert (slice_["CPUQuota"], slice_["MemoryHigh"], slice_["MemoryMax"], service["MemoryMax"]) == (["400%"], ["6G"], ["8G"], ["6G"])
+    cpus, total = R.host_facts()
+    assert cpus == os.cpu_count() and total >= R.memory_available_bytes() > 0
+
+    # The owner command writes nothing on a host below the class, and an old record needs no host class.
+    raw, path = RC.canonical(v2()), world.base / "new.json"
+    path.write_bytes(raw)
+    monkeypatch.setattr(R, "_typed_digest", lambda: RC.sha(raw))
+    os.chmod(world.pilot_dir, 0o755)
+    kept = {p.name: p.read_bytes() for p in world.pilot_dir.iterdir()}
+    for facts in ((5, C16G[1]), (6, C16G[1] - 1), (None, C16G[1]), (6, None), (True, C16G[1])):
+        monkeypatch.setattr(R, "host_facts", lambda facts=facts: facts)
+        assert run(["authorize", "--record", str(path)])[1]["code"] == "HOST_PROFILE_NOT_VERIFIED"
+        assert {p.name: p.read_bytes() for p in world.pilot_dir.iterdir()} == kept
+    # A version 1 pilot: the same START bytes as before, on any host.
+    monkeypatch.setattr(R, "run_child", lambda argv, d: seen.append(argv[-1]) or ("EXITED", {"status": "REFUSED", "code": "X"}))
+    seen: list[str] = []
+    assert world.tick()[1]["status"] == "TRIAL_COMPLETE" and seen == ["3"]
+    start = world.ledger()[0]
+    assert start == {"kind": "START", "ordinal": 0, "pilot_id": "pilot-01", "pilot_sha256": RC.sha(RC.canonical(world.pilot())), "at": utc(NOW), "rules": RC.RULES}
+    # A version 2 pilot on a small host is blocked before START; on a verified one it runs and is recorded.
+    assert run(["authorize", "--record", str(path)])[1]["code"] == "HOST_PROFILE_NOT_VERIFIED"
+    monkeypatch.setattr(R, "host_facts", lambda: C16G)
+    assert run(["authorize", "--record", str(path)])[1]["status"] == "PILOT_RECORD_INSTALLED"
+    _three_hours(world)
+    monkeypatch.setattr(R, "host_facts", lambda: (4, C16G[1]))
+    assert world.tick()[1] == {"command": "tick", "status": "BLOCKED", "code": "HOST_PROFILE_NOT_VERIFIED"} and kinds(world)[-1] == "BLOCKED"
+    monkeypatch.setattr(R, "host_facts", lambda: C16G)
+    four = v2(resource_profile=dict(PROFILE, study_workers=4), pilot_id="pilot-03")
+    world.write_pilot(four)
+    assert world.tick()[1]["status"] == "TRIAL_COMPLETE" and seen == ["3", "4"]
+    begun, trial = _last(world, "START"), _last(world, "TRIAL")
+    assert (begun["rules"], begun["resource_profile"]) == (RC.RULES_V2, four["resource_profile"]) and "workers" not in json.dumps(trial)
+    assert run(["status"])[1]["study_workers"] == 4 and run(["verify"])[1]["status"] == "VERIFIED"
+    # An older pilot cannot continue a newer state root, and a ledger never goes back.
+    world.write_pilot(world.pilot(pilot_id="pilot-04"))
+    _three_hours(world)
+    assert world.tick()[1]["code"] == "PILOT_RULES_OLDER_THAN_LEDGER" and seen == ["3", "4"]
+    opened, closed = {"kind": "START", "pilot_id": "p", "pilot_sha256": "0" * 64, "ordinal": 0}, {"kind": "END", "start_ordinal": 0, "ordinal": 1}
+    new = {"rules": RC.RULES_V2, "resource_profile": PROFILE}
+    for before in ({"rules": None}, {"rules": RC.RULES}, new):
+        assert RC.fold([dict(opened, **before), closed, dict(opened, ordinal=2, **new)])["rules"] == RC.RULES_V2
+    for before, after in ((new, {"rules": RC.RULES}), (new, {}), ({}, {"rules": RC.RULES_V2}), ({}, dict(new, resource_profile=dict(PROFILE, study_workers=6))),
+                          ({}, {"rules": RC.RULES, "resource_profile": PROFILE}), ({}, {"rules": "s10-optimization-rules-v3"})):
+        with pytest.raises(RC.CycleStop, match="LEDGER_INVALID"):
+            RC.fold([dict(opened, **before), closed, dict(opened, ordinal=2, **after)])
+
+    # Real processes: an ordinary and a joint study give the same bytes in every receipt with 3, 4 and 5 workers.
+    plan = RC.sha((world.hf / "receipts" / "ACQUISITION_PLAN.json").read_bytes())
+    parent = RO.point("0.7", 10)
+    arms = RO.build_arms(dict(parent, max_spread="0.01"), parent, {RO.intent_id(parent): {"measured": True}}, False)
+    base = {"card_id": "c" * 64, "family_size": RC.HF_FAMILY_SIZE}
+    for name, trial in (("ordinary", {**base, "parameters": {"threshold": "0.7", "horizon_seconds": 10, "dates": list(RC.HF_DATES)}}),
+                        ("joint", {**base, "kind": "JOINT", "parameters": {"dates": list(RC.HF_DATES), "arms": arms}})):
+        protocol, results = RC.study_protocol("d" * 64, trial, plan), []
+        for workers in (3, 4, 5):
+            folder = world.base / f"{name}{workers}"
+            folder.mkdir()
+            (folder / "protocol.json").write_bytes(protocol)
+            argv = R.hf_argv(str(world.hf), folder, RC.sha(protocol), workers)
+            subprocess.run(argv, check=True, capture_output=True, timeout=120, cwd=REPO)
+            results.append({p.name: p.read_bytes() for p in folder.iterdir()})
+        assert results[0] == results[1] == results[2] and len(results[0]) == (4 if name == "joint" else 3)
+    # A deadline ends every worker process of the group and leaves no report.
+    monkeypatch.undo()
+    folder = world.base / "late"
+    folder.mkdir()
+    (folder / "protocol.json").write_bytes(protocol)
+    assert R.run_child(R.hf_argv(str(world.hf), folder, RC.sha(protocol), 5), time.time_ns() + 2 * 10 ** 9) == ("TIMEOUT", None)
+
+    def alive() -> list:
+        out = []
+        for entry in Path("/proc").iterdir():
+            try:
+                if entry.name.isdigit() and int(entry.name) != os.getpid() and str(world.base).encode() in (entry / "cmdline").read_bytes():
+                    out.append(entry.name)
+            except OSError:
+                continue
+        return out
+    deadline = time.monotonic() + 10
+    while alive() and time.monotonic() < deadline:
+        time.sleep(0.1)
+    assert not alive() and not (folder / "out.json").exists()
+
+
+# ------------------------------------------------------------------ R006
+
+
+def _specialist_set(world, base: Path, trials: list[dict], answers: list) -> dict:
+    """The owner side of one set over eligible P5 cases of this ledger: profile, admission, reservation, two blind mock roles
+    per plan and the version 2 batch receipt. With the pinned Hermes checkout every step is the native one; without it only
+    the sealed files of the run are replaced by a stand-in of the same schema. Returns the pilot's set entry."""
+    from tests.research_runtime.hermes_controlled_runtime import test_oauth_plan_stage_b as STAGE_B
+    from tests.tools.alpha import test_hermes_provider_specialists as S
+    facts = [dict(id=t["trial_id"], text=f"study {t['trial']['parameters']['threshold']} for {t['trial']['parameters']['horizon_seconds']} s ended without a lead") for t in trials]
+    if sys.platform != "linux" or not (S.APPROVED and S.WORK):
+        rows = [dict(ordinal=i, plan_sha256=f"{i + 1:064x}", status="RUN_COMPLETE", reason_code=None, receipt_id=f"r-{i}", sends=2, contract=S.P5_V2, case_sha256=f"{i + 50:064x}",
+                     hypothesis="ABSTAINED" if a is None else "PROPOSED", proposal=a, proposal_sha256=None if a is None else S.OP._sha_json(a)) for i, a in enumerate(answers)]
+        base.mkdir()
+        (base / "batch.json").write_bytes(RC.canonical(dict(schema_id=RC.BATCH_SCHEMA_V2, set_id="set-v2", set_sha256="1" * 64, mode=S.SYNTHETIC, results=rows, skipped=[],
+                                                            not_started=[], status="SET_COMPLETE", cost="UNKNOWN")))
+        return {"set_id": "set-v2", "set_sha256": "1" * 64, "batch_dir": str(base), "registry": str(world.registry)}
+    seeded = S.grounded_world(world.base / "grounding")
+    work = world.base / "owner"
+    work.mkdir()
+    with pytest.MonkeyPatch.context() as patch, STAGE_B.siwc_posix_root() as directory:
+        assert STAGE_B.specialist_fixture_hooks(patch, S.APPROVED) == STAGE_B.LINUX_PROFILE
+        campaign = S._Campaign(seeded, directory, work)
+        admission, plans, mocks = S.admission_file(campaign.world), [], []
+        for i, answer in enumerate(answers):
+            own = [*facts, dict(id="note", text=f"question {i}")]
+            case = dict(S._batch_case(seeded, S.P5), contract=S.P5_V2, supplied=dict(IMPROVEMENT=own, IMPROVEMENT_REVIEWER=own))
+            campaign.case = S._write_case(work, case, f"case-{i}.json")
+            plans.append((campaign.plan(admission)[0], campaign.case))
+            wire = [dict(status=200, chunks=S._stream(t, role=k, model="gpt-6.2-sol")) for k, t in enumerate(S.hypothesis_answers(answer, trials[0]["trial_id"]))]
+            mocks.append(campaign.world.mock(*wire, models=dict(status=200, body=dict(models=[dict(slug="gpt-6.2-sol", visibility="list")]))))
+        result, batch, entry = S.real_batch(campaign, base, plans, mocks)
+        assert result["status"] == "RUN_COMPLETE", (batch / "batch.json").read_text()
+        rows = [json.loads(line) for line in (campaign.world.root / "quota/ledger.jsonl").read_bytes().splitlines()]
+        assert [r["kind"] for r in rows] == ["SNAPSHOT"] + ["RESERVED", "TERMINAL"] * len(answers) and {r["outcome"] for r in rows if r["kind"] == "TERMINAL"} == {"COMPLETED"}
+        assert [r["plan_sha256"] for r in rows if r["kind"] == "RESERVED"] == [r["plan_sha256"] for r in json.loads((batch / "batch.json").read_bytes())["results"]]
+    return {**entry, "batch_dir": str(batch), "registry": str(campaign.registry)}
+
+
+def test_bundled_offline_learning_chain(moving, monkeypatch):
+    """R006: profile and quota admission, two blind mock roles, typed proposals, receipt verification, intake, critique, the
+    planner's own lawful choice, a real study, its recorded outcome and the next decision, in one ledger. Synthetic data only."""
+    from tests.tools.alpha import test_hermes_provider_specialists as S
+    world = moving
+    monkeypatch.setattr(R, "host_facts", lambda: C16G)
+    v2 = lambda name, **changes: world.write_pilot(world.pilot(**{"schema_id": RC.PILOT_SCHEMA_V2, "pilot_id": name, "resource_profile": PROFILE, **changes}))  # noqa: E731
+    v2("pilot-a")
+    for _ in range(2):
+        assert world.tick()[1]["status"] == "TRIAL_COMPLETE"
+        _three_hours(world)
+    trials = [e for e in world.ledger() if e["kind"] == "TRIAL"]
+
+    # A specialist set that cannot be read costs nothing but its own cycle: the deterministic studies go on below.
+    missing = {"set_id": "set-lost", "set_sha256": "2" * 64, "batch_dir": str(world.base / "nowhere"), "registry": str(world.registry)}
+    v2("pilot-b", lanes=[RC.LANE_INTAKE], specialist_sets=[missing])
+    assert world.tick()[1]["outcome"] == "NOT_TESTABLE" and _last(world, "OUTCOME")["reasons"] == ["BATCH_DIRECTORY_INVALID"]
+    _three_hours(world)
+
+    # Four answers: a new lawful point, the same point again, a point that is already measured, and an abstention.
+    measured = trials[1]["trial"]["parameters"]
+    new = dict(threshold="0.9", horizon_seconds=10, max_spread="0.02", min_entry_notional="500", persistence=None)
+    given = lambda **p: S.hypothesis(parent_evidence=[trials[0]["trial_id"]], parameters=dict(new, **p))  # noqa: E731
+    answers = [given(), dict(given(), rationale="The same point in other words."), given(threshold=measured["threshold"], horizon_seconds=measured["horizon_seconds"],
+                                                                                           max_spread=None, min_entry_notional=None), None]
+    entry = _specialist_set(world, world.base / "set", trials, answers)
+    raw = (Path(entry["batch_dir"]) / "batch.json").read_bytes()
+    if entry["set_sha256"] == "1" * 64:  # no pinned checkout: the native verifier has no sealed plan folders to read
+        monkeypatch.setattr(R, "run_child", lambda argv, d: ("EXITED", {"status": "VERIFIED", "kind": "batch", "set_id": "set-v2", "batch_sha256": RC.sha(raw)}))
+    v2("pilot-c", lanes=[RC.LANE_INTAKE], specialist_sets=[entry])
+    assert world.tick()[1]["outcome"] == "NOT_TESTABLE", world.ledger()[-2:]
+    monkeypatch.undo()
+    for name, value in (("STATE_ROOT", world.state), ("PILOT_DIR", world.pilot_dir), ("TRUSTED_OWNER_UID", os.geteuid()), ("active_release", lambda: RELEASE),
+                        ("memory_available_bytes", lambda: 8 << 30), ("_now_ns", lambda: world.now), ("host_facts", lambda: C16G)):
+        monkeypatch.setattr(R, name, value)  # the real child again
+    taken = _last(world, "OUTCOME")
+    assert (taken["receipt_sha256"], taken["reasons"]) == (RC.sha(raw), ["ADVISORY_RECEIPTS_ARE_NOT_BACKTESTS"]), taken
+    assert taken["hypotheses"] == dict(plans=4, PROPOSED=3, ABSTAINED=1, REFUSED=0, NOT_COMPLETED=0, NOT_APPLICABLE=0)
+    assert [p["structured"] for p in taken["proposals"]] == answers
+
+    # Critique: one testable point, its repeat, a measured point and the abstention, each with one status; no text decides.
+    def cards():
+        queue = [json.loads(line) for line in (world.state / "queue.jsonl").read_bytes().splitlines()]
+        return [(c["status"], c["prerequisite"]) for c in queue if c["origin"] == "AGENT_PROPOSAL"]
+    wanted = [("BLOCKED_PREREQUISITE", "NO_HYPOTHESIS_ABSTAINED"), ("DUPLICATE_ECONOMIC_INTENT", "INTENT_ALREADY_CLAIMED"),
+              ("DUPLICATE_ECONOMIC_INTENT", "INTENT_ALREADY_OPEN"), ("TESTABLE", "ONLY_THE_PLANNER_STARTS_STUDIES")]
+    assert sorted(cards()) == wanted
+    shown = json.loads((world.state / "economic_review.json").read_bytes())["discovery"]["specialist_hypotheses"]
+    assert shown["plans"]["plans"] == 4 and len(shown["cards"]) == 3
+    # A forged digest is refused; a set read under the older rules, or an older receipt, gives no typed hypothesis.
+    verified = {"status": "VERIFIED", "set_id": "set-v2", "batch_sha256": RC.sha(raw)}
+    assert RC.intake_outcome(verified, json.loads(raw), entry, RC.sha(raw), True)[2] == taken["proposals"]
+    assert [p["structured"] for p in RC.intake_outcome(verified, json.loads(raw), entry, RC.sha(raw), False)[2]] == [None] * 4
+    with pytest.raises(RC.CycleStop, match="RECEIPT_INVALID"):
+        RC.intake_outcome(dict(verified, batch_sha256="0" * 64), json.loads(raw), entry, RC.sha(raw), True)
+    first = json.loads(raw)
+    first.update(schema_id="s10-hermes-specialist-batch-receipt-v1", results=[{k: r[k] for k in ("ordinal", "plan_sha256", "status", "reason_code", "receipt_id", "sends")} for r in first["results"]])
+    old = RC.intake_outcome({k: v for k, v in verified.items() if k != "batch_sha256"}, first, entry, None, True)
+    assert old[3] is None and all(set(p) == {"receipt_id", "plan_sha256", "mode", "structured"} and p["structured"] is None for p in old[2])
+
+    # Grounding is decided against this ledger: an unmeasured parent, no parent or another cohort blocks the same point.
+    state, memory, pilot = RC.fold(world.ledger()), R.load_memory(world.registry), world.pilot()
+    for change, code in ((dict(parent_evidence=["7" * 64]), "PARENT_EVIDENCE_NOT_MEASURED"), (dict(parent_evidence=[]), "PARENT_EVIDENCE_NOT_MEASURED"),
+                         (dict(source_cohort="0" * 40), "SOURCE_COHORT_MISMATCH"), ({}, None)):
+        state["proposals"] = [dict(taken["proposals"][0], structured=dict(answers[0], **change))]
+        card = next(c for c in RC.optimized_cards(*memory[:2], pilot, state, RC.optimization_plan(state)) if c["origin"] == "AGENT_PROPOSAL")
+        assert (card["status"], card["prerequisite"]) == (("TESTABLE", "ONLY_THE_PLANNER_STARTS_STUDIES") if code is None else ("BLOCKED_PREREQUISITE", code))
+
+    # The planner makes its own choice; the study is a real process and its outcome changes the next decision.
+    before = RC.optimization_plan(RC.fold(world.ledger()))
+    v2("pilot-d")
+    _three_hours(world)
+    assert world.tick()[1]["status"] == "TRIAL_COMPLETE"
+    study, learned = _last(world, "TRIAL"), _last(world, "OUTCOME")
+    assert study["trial"]["kind"] == "JOINT" and study["trial"]["parameters"]["arms"][0]["intent_id"] in {j["arms"][0]["intent_id"] for j in before["joint"]}
+    assert learned["comparison"]["result"] in ("NO_IMPROVEMENT", "FRAGILE", "INSUFFICIENT_EVIDENCE") and learned["outcome"] != "PROMISING_RESEARCH_ONLY"
+    after = RC.optimization_plan(RC.fold(world.ledger()))
+    claimed = {a["intent_id"] for a in study["trial"]["parameters"]["arms"]}
+    assert after["decisions"] != before["decisions"] and not claimed & {j["arms"][0]["intent_id"] for j in after["joint"]}
+    checked = run(["verify"])[1]
+    assert (checked["status"], checked.get("economic_review")) == ("VERIFIED", "VERIFIED") and sorted(cards()) == wanted, (checked, cards())
+
+    # The same native bytes, damaged: thin, foreign, lost or with an impossible amount, they never support a result.
+    folder = world.state / "trials" / study["trial_id"]
+    data, paired, joint = ((folder / name).read_bytes() for name in ("out.json", "out.paired.json", "out.joint.json"))
+    result = lambda p=paired, j=joint: RC.study_result(study["trial_id"], study["trial"], data, p, j)  # noqa: E731
+    assert result()["outcome"] == learned["outcome"] and result()["comparison"] == learned["comparison"]
+
+    def edited(raw_, change):
+        value = json.loads(raw_)
+        change(value)
+        return RC.canonical(value)
+    foreign, huge = (lambda v: v.update(report_sha256="9" * 64)), (lambda v: v["arms"][0]["hours"][0].__setitem__(2, "1e999999999"))
+    for name, got in (("lost pair", result(p=None)), ("lost joint", result(j=None)), ("foreign pair", result(p=edited(paired, foreign))),
+                      ("foreign joint", result(j=edited(joint, foreign))), ("amount", result(j=edited(joint, huge)))):
+        assert got["outcome"] == "INCONCLUSIVE" and got["comparison"] is None and got["economics"] is None, (name, got)
+    from tests.data_layer.analytical_research.test_economic_review import level
+    thin, twin = _bound(level(0.020, 0.013, n=30), trials[0]["trial_id"], trials[0]["trial"])
+    assert RC.economic_evidence(json.loads(thin), RC.sha(thin), twin)[1] == "PRICED_SAMPLE_TOO_SMALL"
+
+    # And once more: the next cycle takes another point that nothing has claimed.
+    _three_hours(world)
+    assert world.tick()[1]["status"] == "TRIAL_COMPLETE"
+    following = _last(world, "TRIAL")
+    assert following["card_id"] != study["card_id"] and run(["verify"])[1]["status"] == "VERIFIED"
+
+
 UNCHANGED = {
     "polymarket-host-telemetry.service": "e10fa846b65cd59d22db8d14d66c5ac0abacc56933feee59e26e99df6da54fd2",
     "polymarket-host-telemetry.timer": "c7cb8ce4ef55647b40351d881675b22be300e135c294505aabb0a37ee16373b1",
     "polymarket-research.target": "d440372c357239c70e7db93468a56727fa12993d332a5ff11811dfd17dc95bd7",
-    "polymarket-research.slice": "98d46016d65eb5169fb5a37039ef63dc725c71a7e2d26ec1672c4f13c922991c",
+    "polymarket-research.slice": "affcb160117d196562396071cb9b070215e42c956cd600915cee578b40c24956",  # C16G ceilings
     "polymarket-execution-critical-probe.service": "fd54168cbdf6ba8bb59a89e23f5453c336393718dbe026007f4b19c81d685b5d",
     "polymarket-critical.slice": "475330a8d8eb401edc7d658d5e49eb917bb5c2b962e55a197027c3c944ce36c8",
 }
@@ -1653,7 +1911,7 @@ def test_research_cycle_units_and_operator_surface(world, tmp_path, monkeypatch)
     service, timer = _unit("polymarket-research-cycle.service"), _unit("polymarket-research-cycle.timer")
     expected = {"Type": ["oneshot"], "User": ["polymarket"], "Group": ["polymarket"],
                 "Slice": ["polymarket-research.slice"], "KillMode": ["control-group"], "TimeoutStartSec": ["95min"],
-                "RuntimeMaxSec": ["95min"], "MemoryMax": ["4G"], "NoNewPrivileges": ["true"], "PrivateTmp": ["true"],
+                "RuntimeMaxSec": ["95min"], "MemoryMax": ["6G"], "NoNewPrivileges": ["true"], "PrivateTmp": ["true"],
                 "PrivateNetwork": ["true"], "ProtectSystem": ["strict"], "ProtectHome": ["true"],
                 "ReadWritePaths": ["/var/lib/polymarket/research_ops /var/lib/polymarket/local_data/research_memory"],
                 "ReadOnlyPaths": ["/var/lib/polymarket/local_data/research_sources /etc/polymarket/research-pilot"],

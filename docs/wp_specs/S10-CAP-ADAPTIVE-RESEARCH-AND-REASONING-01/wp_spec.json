@@ -1,0 +1,551 @@
+{
+  "schema_id": "polymarket-work-package-spec",
+  "schema_version": "1.0.0",
+  "identity": {
+    "wp_id": "S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01",
+    "title": "C16G resource scaling, evidence-directed research and quota-aware Hermes reasoning",
+    "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
+    "package_class": "OPERATIONAL_RESEARCH_SCHEDULER",
+    "package_size_class": "XL",
+    "risk_level": 4,
+    "base_branch": "main",
+    "suggested_branch": "claude/s10-cap-adaptive-research-and-reasoning-01",
+    "required_predecessor": {
+      "pr_number": 310,
+      "head_sha": "d982efa8cbc8551860553cb2abde5e82878dd154",
+      "merge_sha": "112e2e2886f4a0412c5c94e259a5d198359c0a37"
+    },
+    "objective": "One offline software package for measured C16G readiness, better bounded research, versioned specialist reasoning and dedicated Plus quota admission; no new economic authority.",
+    "capital_at_risk_usd": 0,
+    "xl_explicit_authorization": true,
+    "xl_authorization_basis": "Karl 2026-12-23 explicitly requested one bundled WP incorporating all previously agreed CPU, hypothesis, optimization, model, skill and dedicated Plus changes with CC full autonomy. Draft exact scope is subject to independent protected review."
+  },
+  "scope": {
+    "required_changed_files": [
+      "docs/deferred_items_log.md",
+      "docs/execution_host_runtime_contract.md",
+      "docs/hermes_delegated_specialists_contract.md",
+      "docs/hermes_real_provider_stage_b_contract.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/research_platform_runtime_baseline_contract.md",
+      "docs/status_entries/S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01.md",
+      "docs/wp_specs/S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01/draftability_certificate.json",
+      "docs/wp_specs/S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01/wp_spec.json",
+      "src/data_layer/analytical_research/research_cycle.py",
+      "src/data_layer/analytical_research/research_optimization.py",
+      "src/research_runtime/hermes_controlled_runtime/delegated_specialists.py",
+      "src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py",
+      "src/research_runtime/hermes_controlled_runtime/reasoning_policy.py",
+      "tests/data_layer/analytical_research/test_research_optimization.py",
+      "tests/deployment/test_research_cycle.py",
+      "tests/deployment/test_runtime_baseline.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_autonomous_feedback.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_reasoning_policy.py",
+      "tests/test_hermes_advisory_foundation_architecture_docs.py",
+      "tests/test_hermes_input_output_contracts_and_validator_requirements_docs.py",
+      "tests/tools/alpha/test_hermes_provider_specialists.py",
+      "tests/tools/alpha/test_hf_l2_research.py",
+      "tools/alpha/run_hermes_provider_specialists.py",
+      "tools/alpha/run_hf_l2_research.py",
+      "tools/deployment/bootstrap_ubuntu_24_04.sh",
+      "tools/deployment/run_research_cycle.py",
+      "tools/deployment/runtime_baseline.py",
+      "tools/deployment/systemd/polymarket-research-cycle.service",
+      "tools/deployment/systemd/polymarket-research.slice"
+    ],
+    "allowed_changed_files": [
+      "docs/deferred_items_log.md",
+      "docs/execution_host_runtime_contract.md",
+      "docs/hermes_delegated_specialists_contract.md",
+      "docs/hermes_real_provider_stage_b_contract.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/research_platform_runtime_baseline_contract.md",
+      "docs/status_entries/S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01.md",
+      "docs/wp_specs/S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01/draftability_certificate.json",
+      "docs/wp_specs/S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01/wp_spec.json",
+      "src/data_layer/analytical_research/research_cycle.py",
+      "src/data_layer/analytical_research/research_optimization.py",
+      "src/research_runtime/hermes_controlled_runtime/delegated_specialists.py",
+      "src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py",
+      "src/research_runtime/hermes_controlled_runtime/reasoning_policy.py",
+      "tests/data_layer/analytical_research/test_research_optimization.py",
+      "tests/deployment/test_research_cycle.py",
+      "tests/deployment/test_runtime_baseline.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_autonomous_feedback.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_reasoning_policy.py",
+      "tests/test_hermes_advisory_foundation_architecture_docs.py",
+      "tests/test_hermes_input_output_contracts_and_validator_requirements_docs.py",
+      "tests/tools/alpha/test_hermes_provider_specialists.py",
+      "tests/tools/alpha/test_hf_l2_research.py",
+      "tools/alpha/run_hermes_provider_specialists.py",
+      "tools/alpha/run_hf_l2_research.py",
+      "tools/deployment/bootstrap_ubuntu_24_04.sh",
+      "tools/deployment/run_research_cycle.py",
+      "tools/deployment/runtime_baseline.py",
+      "tools/deployment/systemd/polymarket-research-cycle.service",
+      "tools/deployment/systemd/polymarket-research.slice"
+    ],
+    "forbidden_prefixes": [
+      ".github/",
+      "agent_memory/",
+      "agent_runtime/",
+      "config/",
+      "credentials/",
+      "local_data/",
+      "secrets/",
+      "src/execution_gateway/",
+      "src/live_pilot/",
+      "src/paper_trading/",
+      "src/risk_engine/",
+      "src/strategy_lifecycle/",
+      "tools/hermes/"
+    ],
+    "max_changed_files": 33,
+    "exact_scope_required": true,
+    "historical_compatibility_edits": [],
+    "rollback_surface": "Revert exact certified list after archiving new-state records; restore verified old release, units, pilot and pre-change state backup. Legacy records never rewritten.",
+    "mode_boundaries": [
+      {
+        "boundary": "workflow_governance",
+        "crossed": false
+      },
+      {
+        "boundary": "local_offline_tooling",
+        "crossed": true
+      },
+      {
+        "boundary": "canonical_evidence_policy",
+        "crossed": true
+      },
+      {
+        "boundary": "docs",
+        "crossed": true
+      },
+      {
+        "boundary": "tests",
+        "crossed": true
+      },
+      {
+        "boundary": "source_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "workflow_files",
+        "crossed": false
+      },
+      {
+        "boundary": "dependencies",
+        "crossed": false
+      },
+      {
+        "boundary": "network",
+        "crossed": false
+      },
+      {
+        "boundary": "credentials",
+        "crossed": false
+      },
+      {
+        "boundary": "scheduler",
+        "crossed": true
+      },
+      {
+        "boundary": "hermes_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "strategy",
+        "crossed": false
+      },
+      {
+        "boundary": "paper",
+        "crossed": false
+      },
+      {
+        "boundary": "execution",
+        "crossed": false
+      },
+      {
+        "boundary": "live",
+        "crossed": false
+      }
+    ]
+  },
+  "authority": {
+    "workflow_governance": false,
+    "local_offline_tooling": true,
+    "canonical_evidence_policy": true,
+    "docs": true,
+    "tests": true,
+    "source_runtime": true,
+    "workflow_files": false,
+    "dependencies": false,
+    "network": false,
+    "credentials": false,
+    "scheduler": true,
+    "hermes_runtime": true,
+    "strategy": false,
+    "paper": false,
+    "execution": false,
+    "live": false
+  },
+  "api_matrix": {
+    "applicable": true,
+    "reason": "Six scoped surfaces; existing schemas and evidence preserved through explicit versions.",
+    "items": [
+      {
+        "surface": "resource_profile",
+        "before": "Existing pilot v1 and fixed worker path",
+        "after": "Profile v2 plus safe staged unit limits; legacy replay",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "structured_hypothesis",
+        "before": "Legacy specialist output and structured=None",
+        "after": "Versioned grounded bounded proposal; verified intake",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "evidence_directed_search",
+        "before": "PR310 bounded optimization rules v1",
+        "after": "Versioned shortlist and auditable ranking, same native evaluator",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "profile_binding",
+        "before": "Fixed gpt-6.1-sol medium and existing custody",
+        "after": "Versioned allowlisted eligible profile with real authorization deferred",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "quota_admission",
+        "before": "Owner-attended one-use batches with unknown subscription cost",
+        "after": "Budget gate for new versioned plans; synthetic evidence only",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "offline_learning_chain",
+        "before": "Separate native provider and research subsystems",
+        "after": "Verified end-to-end offline integration and recoverable release preparation",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      }
+    ]
+  },
+  "semantic_fields": {
+    "applicable": true,
+    "reason": "One invariant per required evidence node.",
+    "items": [
+      {
+        "path": "requirements.r001",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Versioned owner profile selects 3, 4 or 5 study workers with exact bounds and recorded provenance; unverified C16G install is refused before effects, prior pilot/ledger unchanged, timer and starts unchanged, same evaluator facts with different worker counts.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Versioned owner profile selects 3, 4 or 5 study workers with exact bounds and recorded provenance; unverified C16G install is refused before effects, prior pilot/ledger unchanged, timer and starts unchanged, same evaluator facts with different worker counts.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r002",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Only new cold-verified role/batch receipt carrying a closed native hypothesis proposal and admitted evidence IDs reaches intake; preserved role independence and old schema, no arbitrary lane or model-started trial; missing source/evaluator, invalid and duplicate outcomes closed.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Only new cold-verified role/batch receipt carrying a closed native hypothesis proposal and admitted evidence IDs reaches intake; preserved role independence and old schema, no arbitrary lane or model-started trial; missing source/evaluator, invalid and duplicate outcomes closed.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r003",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "New explicitly versioned planner orders only eligible unclaimed one-lever candidates using existing cost/headroom gates, measured-neighborhood diversity and stable tie order; preserve family/intent/claim limits, paired economics, no extra starts or sealed data and old replay; no false support from thin or invalid receipts.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "New explicitly versioned planner orders only eligible unclaimed one-lever candidates using existing cost/headroom gates, measured-neighborhood diversity and stable tie order; preserve family/intent/claim limits, paired economics, no extra starts or sealed data and old replay; no false support from thin or invalid receipts.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r004",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Explicit new specialist plan binds admitted model/effort and versioned compact role instructions, case/cutoff and policy identity to existing protected custody; route, exact body, grants, home configuration and response model reverified; old contracts and blind challenge unchanged, unsupported profile refuses before generation.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Explicit new specialist plan binds admitted model/effort and versioned compact role instructions, case/cutoff and policy identity to existing protected custody; route, exact body, grants, home configuration and response model reverified; old contracts and blind challenge unchanged, unsupported profile refuses before generation.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r005",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Dedicated bot-only Plus admission uses both observed windows and stricter app limits, exact persistent reservations and per-attempt terminals, conservative defined observation reconciliation, failure/unknown quota pause, no inferred reset, weaker fallback, repeated attempts or billing; deterministic research continues.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Dedicated bot-only Plus admission uses both observed windows and stricter app limits, exact persistent reservations and per-attempt terminals, conservative defined observation reconciliation, failure/unknown quota pause, no inferred reset, weaker fallback, repeated attempts or billing; deterministic research continues.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r006",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "A mock two-role batch traverses validated profile and reservation, typed receipt/verification, native intake, critique, bounded planner, native study outcome and next decision; old receipt replay, inadequate and corrupt evidence fail closed, no actual provider/host or capital effect.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "A mock two-role batch traverses validated profile and reservation, typed receipt/verification, native intake, critique, bounded planner, native study outcome and next decision; old receipt replay, inadequate and corrupt evidence fail closed, no actual provider/host or capital effect.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      }
+    ]
+  },
+  "identity_derivations": {
+    "applicable": true,
+    "reason": "New profile digest uses exact canonical profile bytes; other native identities retain current derivations.",
+    "items": [
+      {
+        "rule_id": "reasoning_profile_id",
+        "target_path": "reasoning_profile_id",
+        "algorithm": "SHA256_CANONICAL_JSON",
+        "source_paths": [
+          "profile"
+        ],
+        "excluded_paths": [],
+        "prefix": "",
+        "canonicalization": {
+          "sort_keys": true,
+          "separators": [
+            ",",
+            ":"
+          ],
+          "ensure_ascii": false,
+          "allow_nan": false,
+          "encoding": "utf-8",
+          "preserve_explicit_nulls": true,
+          "preserve_array_order": true
+        }
+      }
+    ]
+  },
+  "examples": {
+    "applicable": true,
+    "reason": "Profile identity worked example is synthetic, not actual entitlement. Full contract cases in WP evidence.",
+    "items": [
+      {
+        "example_id": "legacy_candidate_profile",
+        "input": {
+          "profile": {
+            "schema_id": "s10-reasoning-profile-v1",
+            "model": "gpt-6.1-sol",
+            "effort": "medium",
+            "instruction_version": "legacy-v1"
+          },
+          "reasoning_profile_id": "323ff2f0cda0b97dd5b7f11c4964243e8604dfc141308375d1d0208c2e42c421"
+        },
+        "expected_valid": true,
+        "expected_error_codes": [],
+        "intended_fault_count": 0,
+        "derivation_rule_ids": [
+          "reasoning_profile_id"
+        ]
+      }
+    ]
+  },
+  "state_transitions": {
+    "applicable": true,
+    "reason": "Protected native certification precedes product edits; real operation separately authorized.",
+    "items": [
+      {
+        "from_state": "LOCAL_DRAFT",
+        "to_state": "DRAFTABILITY_PASS",
+        "condition": "Merged predecessor, refreshed facts, exact frozen pair and independent certificate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "DRAFTABILITY_PASS",
+        "to_state": "AUTHORIZED",
+        "condition": "Karl's bundled brief of 2026-12-23 and the independent certificate; no host effect from this software.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "AUTHORIZED",
+        "to_state": "IMPLEMENTED_LOCAL",
+        "condition": "All six requirements and final validation on the exact candidate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      }
+    ]
+  },
+  "failure_precedence": {
+    "applicable": true,
+    "reason": "Unchanged native spec guard diagnostic order.",
+    "items": [
+      {
+        "condition_id": "file_unreadable",
+        "category": "FILE_READ_ERROR",
+        "priority": 10
+      },
+      {
+        "condition_id": "json_invalid",
+        "category": "JSON_PARSE_INVALID",
+        "priority": 20
+      },
+      {
+        "condition_id": "schema_unsupported",
+        "category": "SCHEMA_UNSUPPORTED",
+        "priority": 30
+      },
+      {
+        "condition_id": "unknown_field",
+        "category": "UNKNOWN_FIELD",
+        "priority": 40
+      },
+      {
+        "condition_id": "field_missing",
+        "category": "FIELD_MISSING",
+        "priority": 50
+      },
+      {
+        "condition_id": "field_type_invalid",
+        "category": "FIELD_TYPE_INVALID",
+        "priority": 60
+      },
+      {
+        "condition_id": "field_value_invalid",
+        "category": "FIELD_VALUE_INVALID",
+        "priority": 70
+      },
+      {
+        "condition_id": "certificate_hash_mismatch",
+        "category": "CERTIFICATE_HASH_MISMATCH",
+        "priority": 80
+      },
+      {
+        "condition_id": "draftability_incomplete",
+        "category": "DRAFTABILITY_INCOMPLETE",
+        "priority": 90
+      },
+      {
+        "condition_id": "scope_policy_invalid",
+        "category": "SCOPE_POLICY_INVALID",
+        "priority": 100
+      },
+      {
+        "condition_id": "authority_contradiction",
+        "category": "AUTHORITY_CONTRADICTION",
+        "priority": 110
+      },
+      {
+        "condition_id": "semantic_contradiction",
+        "category": "SEMANTIC_CONTRADICTION",
+        "priority": 120
+      },
+      {
+        "condition_id": "identity_derivation_invalid",
+        "category": "IDENTITY_DERIVATION_INVALID",
+        "priority": 130
+      },
+      {
+        "condition_id": "failure_precedence_invalid",
+        "category": "FAILURE_PRECEDENCE_INVALID",
+        "priority": 140
+      },
+      {
+        "condition_id": "example_truth_invalid",
+        "category": "EXAMPLE_TRUTH_INVALID",
+        "priority": 150
+      }
+    ]
+  },
+  "evidence_plan": {
+    "applicable": true,
+    "reason": "Six named new pytest nodes with direct positive and negative evidence.",
+    "items": [
+      {
+        "requirement_id": "R001",
+        "source": "pytest",
+        "test": "test_bundled_resource_profile",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_bundled_resource_profile",
+        "expected_result": "Versioned owner profile selects 3, 4 or 5 study workers with exact bounds and recorded provenance; unverified C16G install is refused before effects, prior pilot/ledger unchanged, timer and starts unchanged, same evaluator facts with different worker counts."
+      },
+      {
+        "requirement_id": "R002",
+        "source": "pytest",
+        "test": "test_bundled_structured_hypothesis",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hermes_provider_specialists.py::test_bundled_structured_hypothesis",
+        "expected_result": "Only new cold-verified role/batch receipt carrying a closed native hypothesis proposal and admitted evidence IDs reaches intake; preserved role independence and old schema, no arbitrary lane or model-started trial; missing source/evaluator, invalid and duplicate outcomes closed."
+      },
+      {
+        "requirement_id": "R003",
+        "source": "pytest",
+        "test": "test_bundled_evidence_directed_search",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/data_layer/analytical_research/test_research_optimization.py::test_bundled_evidence_directed_search",
+        "expected_result": "New explicitly versioned planner orders only eligible unclaimed one-lever candidates using existing cost/headroom gates, measured-neighborhood diversity and stable tie order; preserve family/intent/claim limits, paired economics, no extra starts or sealed data and old replay; no false support from thin or invalid receipts."
+      },
+      {
+        "requirement_id": "R004",
+        "source": "pytest",
+        "test": "test_bundled_profile_binding",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py::test_bundled_profile_binding",
+        "expected_result": "Explicit new specialist plan binds admitted model/effort and versioned compact role instructions, case/cutoff and policy identity to existing protected custody; route, exact body, grants, home configuration and response model reverified; old contracts and blind challenge unchanged, unsupported profile refuses before generation."
+      },
+      {
+        "requirement_id": "R005",
+        "source": "pytest",
+        "test": "test_bundled_quota_admission",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/research_runtime/hermes_controlled_runtime/test_reasoning_policy.py::test_bundled_quota_admission",
+        "expected_result": "Dedicated bot-only Plus admission uses both observed windows and stricter app limits, exact persistent reservations and per-attempt terminals, conservative defined observation reconciliation, failure/unknown quota pause, no inferred reset, weaker fallback, repeated attempts or billing; deterministic research continues."
+      },
+      {
+        "requirement_id": "R006",
+        "source": "pytest",
+        "test": "test_bundled_offline_learning_chain",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_bundled_offline_learning_chain",
+        "expected_result": "A mock two-role batch traverses validated profile and reservation, typed receipt/verification, native intake, critique, bounded planner, native study outcome and next decision; old receipt replay, inadequate and corrupt evidence fail closed, no actual provider/host or capital effect."
+      }
+    ]
+  },
+  "successor_boundary": {
+    "next_wp": "S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01-HOST",
+    "next_title": "Owner postcheck, pinned predecessor pilot, successor deploy and permitted real quota/quality calibration",
+    "separately_gated": true,
+    "feature_validator_moved_to": "S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01",
+    "forbidden_in_this_wp": [
+      "No actual host deployment, provider/account network, credential operation, billing, data acquisition, paper/live orders or capital.",
+      "No sealed data or retrospective result promotion; no changes to time/start/pilot caps or earlier deployment kit."
+    ]
+  }
+}

@@ -11,6 +11,16 @@ One new custody operation and child phase, `specialist-dispatch`, for the two de
 - **Egress.** All connections are denied except on the thread that holds a reserved send, and then only to the resolved approved host on port 443. TLS verification on, no environment proxy, no redirects, no retries.
 - **Counters.** Every refusal reports attempted, admitted, reserved, sent, answered and completed sends, credential reads, refresh and catalogue requests. `credential_reads` counts child phases that read the credential (at most 2), not physical file reads: the native preflight reads the file several times, the generation child once. A lost child reports `UNKNOWN`, never zero.
 
+### Version 2 plans (S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01)
+
+`SpecialistCustody` also accepts plan schema `s10-hermes-specialist-plan-v2`. Differences from the rules above, which stay in force:
+
+- `admit` checks the closed `reasoning` field and derives route, body and home config digest from its profile. The preflight and generation children receive that model; the generation child derives the same values again from its own worker source. The catalogue must list the planned model.
+- `preflight` first reserves quota (`reasoning_policy.reserve`). A refusal there has no effect: no child, credential read or request. After it the plan is consumed.
+- The child reports, per send, the HTTP status, an allowlisted error code and the token counts the provider stated; no text. The host writes one terminal row. If it cannot, the reservation stays and its end is UNKNOWN.
+
+Version 1 plans and the single-dispatch route have no quota ledger and are unchanged.
+
 ## S10-HERMES-SIWC-VM-01 protected software bridge
 
 The normative exact-byte package is `docs/wp_specs/S10-HERMES-SIWC-VM-01/`.

@@ -12,7 +12,7 @@ Environment=PYTHONDONTWRITEBYTECODE=1
 KillMode=control-group
 TimeoutStartSec=95min
 RuntimeMaxSec=95min
-MemoryMax=4G
+MemoryMax=6G
 NoNewPrivileges=true
 PrivateTmp=true
 PrivateNetwork=true

@@ -50,8 +50,10 @@ from src.data_layer.analytical_research import alpha_factory as AF  # noqa: E402
 from src.data_layer.analytical_research import alpha_factory_registry as AFR  # noqa: E402
 from src.data_layer.analytical_research import economic_review as ER  # noqa: E402
 from src.data_layer.analytical_research import research_cooperation as HC  # noqa: E402
+from src.data_layer.analytical_research import research_optimization as RO  # noqa: E402
 from src.data_layer.analytical_research import source_grounding as SG  # noqa: E402
 from src.research_runtime.hermes_controlled_runtime import delegated_specialists as DS  # noqa: E402
+from src.research_runtime.hermes_controlled_runtime import reasoning_policy as RP  # noqa: E402
 from src.research_runtime.hermes_controlled_runtime.policy import DelegatedSpecialistsPolicy  # noqa: E402
 from tools.alpha import run_hermes_cooperation as COOP  # noqa: E402
 from tools.alpha import run_hermes_delegated_specialists as W13  # noqa: E402
@@ -86,7 +88,18 @@ OUTCOME_TABLE = (
     ("CAMPAIGN_RESERVED_NO_SEND", "PLAN_AND_CAMPAIGN", "0_GENERATION_REQUESTS", "REFUSED"),
     ("ROLE_SEND_RESERVED", "PLAN_CAMPAIGN_AND_ROLE", "AT_MOST_1_PER_RESERVED_ROLE_UNKNOWN_IF_AMBIGUOUS", "REFUSED"),
     ("TERMINAL_RECORDED_OR_AMBIGUOUS", "PLAN_AND_CAMPAIGN", "AS_RECORDED_OR_UNKNOWN", "REFUSED"))
-OK_STATUSES = ("RUN_COMPLETE", "VERIFIED", "IDEMPOTENT_VERIFIED", "PLAN_WRITTEN", "BATCH_SKIPPED", REAL_GRADE)
+# Version 2 plans: the quota reservation is the first effect, before the preflight child; from it on nothing runs again.
+OUTCOME_TABLE_V2 = (
+    ("REFUSED_BY_HOST_CHECKS_OR_QUOTA_ADMISSION", "NOTHING", "0/0/0", "ALLOWED_AFTER_OWNER_CORRECTION"),
+    ("QUOTA_RESERVED", "RESERVATION_AND_PLAN", "AT_MOST_1/1/0_UNKNOWN_IF_IN_FLIGHT_AT_A_CRASH", "REFUSED"),
+    ("REFUSED_BY_PREFLIGHT_CHILD", "RESERVATION_AND_PLAN", "AT_MOST_1/1/0", "REFUSED"),
+    ("REFUSED_BEFORE_CAMPAIGN_RECORD", "RESERVATION_PREFLIGHT_AND_PLAN", "NO_GENERATION_REQUEST", "REFUSED"),
+    ("CAMPAIGN_RESERVED_NO_SEND", "RESERVATION_PLAN_AND_CAMPAIGN", "0_GENERATION_REQUESTS", "REFUSED"),
+    ("ROLE_SEND_RESERVED", "RESERVATION_PLAN_CAMPAIGN_AND_ROLE", "AT_MOST_1_PER_RESERVED_ROLE_UNKNOWN_IF_AMBIGUOUS", "REFUSED"),
+    ("TERMINAL_RECORDED_OR_AMBIGUOUS", "RESERVATION_PLAN_AND_CAMPAIGN", "AS_RECORDED_OR_UNKNOWN", "REFUSED"))
+ADMISSION_SCHEMA = "s10-reasoning-admission-v1"  # owner input of ``plan-real`` for a version 2 contract
+HYPOTHESIS_CONTRACT = "role-output-p5-v2"
+OK_STATUSES = ("RUN_COMPLETE", "VERIFIED", "IDEMPOTENT_VERIFIED", "PLAN_WRITTEN", "BATCH_SKIPPED", "BATCH_DEFERRED", REAL_GRADE)
 CONDITIONS = {
     "W12_D002_R3-05": "CLOSURE_CANDIDATE_REAL_PROVIDER_ACCEPTANCE_BLOCKED",
     "W12_D002_R3-05-CITATIONS": "CLOSURE_CANDIDATE_REAL_PROVIDER_ACCEPTANCE_BLOCKED",
@@ -100,7 +113,8 @@ CODE_FILES = (Path(__file__), Path(W13.__file__), Path(DS.__file__), Path(HC.__f
               Path(AF.__file__), Path(AFR.__file__))
 _RUNTIME = REPO_ROOT / "src" / "research_runtime" / "hermes_controlled_runtime"
 REAL_CODE_FILES = (*CODE_FILES, Path(ER.__file__), Path(COOP.__file__), Path(SGCLI.__file__), *(_RUNTIME / name for name in (
-    "oauth_plan_stage_b.py", "tool_free_stage_b.py", "real_provider_stage_b.py", "runner.py", "policy.py")))
+    "oauth_plan_stage_b.py", "tool_free_stage_b.py", "real_provider_stage_b.py", "runner.py", "policy.py", "reasoning_policy.py")),
+    Path(RO.__file__))
 _require, _sha_json = W13._require, W13._sha_json
 
 
@@ -471,13 +485,18 @@ def _supplied_ids(contract: object, supplied: object) -> list[set]:
     return found
 
 
+def _family(contract: str) -> str:
+    """Both versions of one contract share their answer checks."""
+    return contract.rpartition("-")[0]
+
+
 def batch_skip(contract: str, supplied: dict) -> str | None:
     """Why this batch would add nothing now, or None. A skipped batch writes no plan and sends nothing."""
     first, second = (len(ids) for ids in _supplied_ids(contract, supplied))
-    return {"role-output-p1-v1": "NEEDS_TWO_MARKETS_OR_A_CONTRADICTION" if first < 2 and not second else None,
-            "role-output-p3-v1": "NEEDS_TWO_LINKED_MARKETS_OR_WALLET_FACTS" if first < 2 and not second else None,
-            "role-output-p4-v1": "NEEDS_A_NATIVE_RECEIPT" if not first + second else None,
-            "role-output-p5-v1": "NEEDS_A_FAILED_ITEM" if not first else None}.get(contract)
+    return {"role-output-p1": "NEEDS_TWO_MARKETS_OR_A_CONTRADICTION" if first < 2 and not second else None,
+            "role-output-p3": "NEEDS_TWO_LINKED_MARKETS_OR_WALLET_FACTS" if first < 2 and not second else None,
+            "role-output-p4": "NEEDS_A_NATIVE_RECEIPT" if not first + second else None,
+            "role-output-p5": "NEEDS_A_FAILED_ITEM" if not first else None}.get(_family(contract))
 
 
 def _note(value: object, limit: int = 600) -> bool:
@@ -491,6 +510,31 @@ def _rows(value: object, keys: set, high: int, low: int = 1) -> bool:
 
 def _named(value: object, ids: set, *, low: int = 1) -> bool:
     return type(value) is list and all(type(v) is str for v in value) and low <= len(value) == len(set(value)) and set(value) <= ids
+
+
+def _proposal_refusal(proposal: object, ids: set) -> str | None:
+    """Null abstains. Else exactly the native hypothesis fields, resting on given ids and the admitted source cohort. The
+    native critique decides later what it is worth; here only its shape, its evidence and its text are admitted."""
+    if proposal is None:
+        return None
+    if type(proposal) is not dict or set(proposal) != set(RO.CONTRACT):
+        return "PROPOSAL_FIELDS_INVALID"
+    try:
+        RO.critique(proposal, set(), set())
+    except RO.CycleStop as stop:
+        return str(stop)
+    lists = [t for k in ("observable_features", "assumptions") for t in proposal[k]]
+    if not proposal["observable_features"] or not all(_note(t, RO.MAX_TEXT) for t in lists + [
+            proposal[k] for k in ("mechanism", "rationale", "expected_direction", "falsifier", "control", "capacity_limits", "reopen_trigger")]):
+        return "PROPOSAL_TEXT_INVALID"
+    given = proposal["parameters"]
+    if type(given) is not dict or len(given) > 8 or not all(
+            _note(k, 60) and (v is None or type(v) is int or _note(v, 60)) for k, v in given.items()):
+        return "PROPOSAL_INVALID"
+    if not _named(proposal["parent_evidence"], ids) or not _named(proposal["counter_evidence"], ids, low=0) \
+            or set(proposal["parent_evidence"]) & set(proposal["counter_evidence"]):
+        return "PROPOSAL_EVIDENCE_UNKNOWN"
+    return None if proposal["source_cohort"] == RO.COHORT["dataset_revision"] else "SOURCE_COHORT_MISMATCH"
 
 
 def _output_refusal(index: int, contract: str, out: dict, ids: set, case: dict, ctx: dict) -> str | None:
@@ -509,21 +553,23 @@ def _output_refusal(index: int, contract: str, out: dict, ids: set, case: dict, 
         if not all(type(p) is str and re.fullmatch(r"0\.[0-9]{1,6}", p) and float(p) > 0 for p in (low, mid, high)):
             return "PROBABILITY_INVALID"
         return None if float(low) <= float(mid) <= float(high) else "BOUNDS_REVERSED"
-    if contract == "role-output-p1-v1":
+    if _family(contract) == "role-output-p1":
         return None if _named(out["ranking"], ids) and set(out["ranking"]) == ids and _note(out["why"], 400) else "RANKING_INVALID"
-    if contract == "role-output-p3-v1" and index == 0:
+    if _family(contract) == "role-output-p3" and index == 0:
         rows = out["relations"]
         return None if _rows(rows, {"left", "right", "kind", "why"}, 8, 0) and all(
             r["left"] != r["right"] and _named([r["left"], r["right"]], ids) and r["kind"] in RELATION_KINDS and _note(r["why"])
             for r in rows) else "RELATIONS_INVALID"
-    if contract == "role-output-p3-v1":
+    if _family(contract) == "role-output-p3":
         return None if out["reading"] in WALLET_READINGS and _named(out["fact_ids"], ids) and _note(out["why"]) else "READING_INVALID"
-    if contract == "role-output-p4-v1":
+    if _family(contract) == "role-output-p4":
         rows, key = (out["notes"], "fact_ids") if index == 0 else (out["diagnoses"], "case_ids")
         return None if _rows(rows, {key, "text"} | ({"cause"} if index else set()), 6) and all(
             _named(r[key], ids) and _note(r["text"]) and (index == 0 or r["cause"] in CAUSES) for r in rows) else "NOTES_INVALID"
     if index == 0:
-        return None if _named(out["evidence_ids"], ids) and _note(out["finding"]) and _note(out["check"]) else "FINDING_INVALID"
+        if not (_named(out["evidence_ids"], ids) and _note(out["finding"]) and _note(out["check"])):
+            return "FINDING_INVALID"
+        return _proposal_refusal(out["proposal"], ids) if "proposal" in out else None
     return None if out["verdict"] in VERDICTS and _named(out["evidence_ids"], ids) and _note(out["reason"]) else "VERDICT_INVALID"
 
 
@@ -589,8 +635,18 @@ def _freeze_real(grounding_dir: Path, case_path: Path, scratch: Path) -> None:
     DS._write_once(scratch / "inputs" / "case.json", raw)
 
 
-def _custody_policy(mode: str, case: dict | None = None) -> DS.CustodySpecialistsPolicy:
-    return DS.CustodySpecialistsPolicy(DelegatedSpecialistsPolicy(), mode, (case or {}).get("contract"))
+def _custody_policy(mode: str, case: dict | None = None, profile: dict | None = None) -> DS.CustodySpecialistsPolicy:
+    return DS.CustodySpecialistsPolicy(DelegatedSpecialistsPolicy(), mode, (case or {}).get("contract"), profile)
+
+
+def hypothesis_domain() -> str:
+    """The closed native domain a structured hypothesis may name; both roles see the same text, neither sees the other's answer."""
+    return json.dumps({"source_cohort": RO.COHORT["dataset_revision"], "source_dates": list(RO.DATES),
+                       "mechanisms_with_evaluator": {m: {"persistence": k} for k, m in RO.MECHANISM.items() if m in RO.MECHANISMS},
+                       "mechanisms_without_evaluator": [h["mechanism"] for h in RO.HYPOTHESES if h["missing"] and h["mechanism"] not in RO.MECHANISMS],
+                       "parameters": {"threshold": list(RO.THRESHOLDS), "horizon_seconds": list(RO.HORIZONS), "max_spread": list(RO.SPREADS),
+                                      "min_entry_notional": list(RO.DEPTHS)},
+                       "already_rejected": {"threshold": RO.REJECTED[0], "horizon_seconds": RO.REJECTED[1]}, "fees": "UNKNOWN"}, sort_keys=True)
 
 
 def _batch_inputs(case: dict, inputs: dict) -> dict:
@@ -601,6 +657,8 @@ def _batch_inputs(case: dict, inputs: dict) -> dict:
     context += "\nSupplied native facts by role, as untrusted data:\n" + json.dumps(case["supplied"], sort_keys=True, ensure_ascii=False)
     if context.startswith(prompt):
         context = context.replace('Return ONLY a JSON object {"claims": [...]}; each claim', "Each claim", 1) + inputs["context"][len(prompt):]
+    if case["contract"] == HYPOTHESIS_CONTRACT:
+        context += "\nNative hypothesis domain, read-only:\n" + hypothesis_domain()
     if "mission_sha256" in case:
         context += "\nMission of this research system, read-only:\n" + ER.mission()["text"]
     goals = tuple(f"{text} Question: {case['research_question']}" for text in instructions)
@@ -610,9 +668,16 @@ def _batch_inputs(case: dict, inputs: dict) -> dict:
 
 
 def _real_plan(scratch: Path, case: dict, ctx: dict, grounding_receipt_id: str, *, mode: str, nonce: str, source_commit: str,
-               runtime_profile_sha256: str, selection_sha256: str, work_root: str) -> tuple[bytes, list]:
-    """(canonical plan bytes, both tasks): pure over the frozen case, the grounding and the six recorded facts."""
+               runtime_profile_sha256: str, selection_sha256: str, work_root: str, reasoning: dict | None = None) -> tuple[bytes, list]:
+    """(canonical plan bytes, both tasks): pure over the frozen case, the grounding and the recorded facts. ``reasoning``
+    makes a version 2 plan, only for a version 2 contract; without it the bytes are those of version 1."""
     binding, contract = _binding(case, grounding_receipt_id), case.get("contract")
+    _require((reasoning is not None) == (contract or "").endswith("-v2"), "ROLE_CONTRACT_INVALID")
+    profile = None if reasoning is None else reasoning["profile"]
+    try:
+        route, body, home_config = DS.provider_parts(profile)
+    except DS.DelegationRefusal as refusal:
+        raise HC.CoopStop(refusal.code) from None
     inputs = W13.wire_inputs(_with_empty_script(case), ctx, binding)
     inputs = _batch_inputs(case, inputs) if contract else inputs
     tasks = DS.wire_tasks(inputs["goals"], inputs["context"], nonce, contract)
@@ -620,8 +685,8 @@ def _real_plan(scratch: Path, case: dict, ctx: dict, grounding_receipt_id: str, 
             "request_id": "w14bc-" + binding[:32], "source_commit": source_commit,
             "runtime_profile_sha256": runtime_profile_sha256, "hermes_commit": DS.PIN_COMMIT,
             "code_identity": code_identity(REAL_CODE_FILES), "worker_sha256": SG.sha256_hex(Path(DS.__file__).read_bytes()),
-            "policy_id": _custody_policy(mode, case).policy_id, "route": dict(DS.PROVIDER_ROUTE), "url": DS.PROVIDER_URL,
-            "body": dict(DS.PROVIDER_BODY), "roles": list(DS.ROLE_CONTRACTS[contract][0] if contract else DS.ROLE_BY_INDEX),
+            "policy_id": _custody_policy(mode, case, profile).policy_id, "route": route, "url": DS.PROVIDER_URL,
+            "body": body, "roles": list(DS.ROLE_CONTRACTS[contract][0] if contract else DS.ROLE_BY_INDEX),
             "case_sha256": SG.sha256_hex((scratch / "inputs" / "case.json").read_bytes()),
             "corpus_sha256": SG.sha256_hex(inputs["context"].encode("utf-8")),
             "grounding_receipt_id": grounding_receipt_id, "source_binding_sha256": binding,
@@ -629,9 +694,11 @@ def _real_plan(scratch: Path, case: dict, ctx: dict, grounding_receipt_id: str, 
             "task_sha256": [SG.sha256_hex(DS._canonical(t)) for t in tasks], "selection_sha256": selection_sha256,
             "control_plane": {"preflight": 1, "refresh": case["control_plane_refresh"], "catalogue": 1},
             "generation": {"campaigns": 1, "sends": 2, "sends_per_role": 1}, "bounds": dict(DS.CUSTODY_BOUNDS),
-            "work_root": work_root, "home_config_sha256": SG.sha256_hex(DS.PROVIDER_HOME_CONFIG),
+            "work_root": work_root, "home_config_sha256": SG.sha256_hex(home_config),
             "cost": "UNKNOWN_SUBSCRIPTION_QUOTA_NO_PROVIDER_SIDE_TOKEN_OR_MONEY_CAP",
             "outcome_table": [list(row) for row in OUTCOME_TABLE], "authority": dict(W13.AUTHORITY)}
+    if reasoning is not None:
+        plan.update(schema_id=DS.CUSTODY_PLAN_SCHEMA_V2, reasoning=reasoning, outcome_table=[list(row) for row in OUTCOME_TABLE_V2])
     return DS._canonical(plan), tasks
 
 
@@ -643,12 +710,33 @@ def _recorded_plan(plan_bytes: bytes, mode: str, scratch: Path, grounded: tuple)
                                             for k, n in keys.items()) and type(plan.get("work_root")) is str
              and plan["runtime_profile_sha256"] in DS.approved_profile_ids(), "PLAN_INVALID")
     case, ctx, grounding_receipt_id, _ = grounded
-    return _real_plan(scratch, case, ctx, grounding_receipt_id, mode=mode, work_root=plan["work_root"],
+    reasoning = plan.get("reasoning")
+    _require(reasoning is None and "reasoning" not in plan or type(reasoning) is dict and set(reasoning) == RP.REASONING_KEYS, "PLAN_INVALID")
+    return _real_plan(scratch, case, ctx, grounding_receipt_id, mode=mode, work_root=plan["work_root"], reasoning=reasoning,
                       **{k: plan[k] for k in keys})
 
 
+def _admission(path: Path | None, contract: str | None) -> tuple[dict | None, str | None]:
+    """(reasoning field, admission verdict now) for a version 2 contract from the owner's admission input, else (None, None)."""
+    second = (contract or "").endswith("-v2")
+    _require((path is not None) == second, "ADMISSION_INPUT_REQUIRED" if second else "ADMISSION_INPUT_UNEXPECTED")
+    if path is None:
+        return None, None
+    try:
+        given = SGCLI._strict_json(Path(path).read_bytes(), "ADMISSION_INPUT_INVALID")
+    except OSError:
+        raise HC.CoopStop("ADMISSION_INPUT_INVALID") from None
+    _require(type(given) is dict and set(given) == {"schema_id", "quota_root", "escalation"} and given["schema_id"] == ADMISSION_SCHEMA
+             and type(given["quota_root"]) is str, "ADMISSION_INPUT_INVALID")
+    return RP.plan_reasoning(given["quota_root"], contract, given["escalation"], time.time_ns())
+
+
+def _plan_profile(plan_bytes: bytes) -> dict | None:
+    return (json.loads(plan_bytes).get("reasoning") or {}).get("profile")
+
+
 def plan_real(case_path: Path, grounding_dir: Path, scratch_dir: Path, pin_root: Path, work_root: Path,
-              selection_path: Path, *, mode: str = DS.CUSTODY_REAL) -> dict:
+              selection_path: Path, admission: Path | None = None, *, mode: str = DS.CUSTODY_REAL) -> dict:
     """Offline on the target host: freeze and ground the case and write the exact plan an owner grant must bind."""
     custody, scratch = _custody(), COOP._check_scratch(Path(scratch_dir))
     _require(not (scratch.exists() and any(scratch.iterdir())), "SCRATCH_NOT_EMPTY")
@@ -665,30 +753,40 @@ def plan_real(case_path: Path, grounding_dir: Path, scratch_dir: Path, pin_root:
             result = {"status": "BATCH_SKIPPED", "reason_code": skip, "contract": case["contract"], "sends": 0}
             DS._write_once(scratch / "skipped.json", SG.canonical_bytes(result))
             return result
+        try:
+            reasoning, quota_now = _admission(admission, case.get("contract"))
+        except RP.PolicyStop as stop:  # no plan, and never a weaker profile instead: the batch waits for the owner
+            result = {"status": "BATCH_DEFERRED", "reason_code": str(stop), "contract": case["contract"], "sends": 0}
+            DS._write_once(scratch / "deferred.json", SG.canonical_bytes(result))
+            return result
         plan, _ = _real_plan(scratch, case, ctx, grounding_receipt_id, mode=mode, nonce=secrets.token_hex(16),
-                             work_root=str(Path(work_root).resolve()), **facts)
+                             work_root=str(Path(work_root).resolve()), reasoning=reasoning, **facts)
     _require(not attempts, "NETWORK_ATTEMPT_BLOCKED")
     DS._write_once(scratch / "operator_plan.json", plan)
     digest = SG.sha256_hex(plan)
     return {"status": "PLAN_WRITTEN", "mode": mode, "plan_sha256": digest, "key": digest[:32],
             "preflight_alias": f"sp-{digest[:32]}-p", "specialist_alias": f"sp-{digest[:32]}-g",
             "code_identity": code_identity(REAL_CODE_FILES), "control_plane_refresh": case["control_plane_refresh"],
+            **({} if reasoning is None else {"model": reasoning["profile"]["model"], "effort": reasoning["profile"]["effort"],
+                                             "charge_bp": reasoning["charge_bp"], "quota_now": quota_now}),
             **{k: facts[k] for k in ("source_commit", "runtime_profile_sha256")}, "network_attempts": 0}
 
 
 def _derive_custody(mode: str, scratch: Path, grounded: tuple):
     """A ``derive`` for one custody mode: exact plan, frozen bytes and witness body first, then the native episode."""
     def derive_custody(body: dict, case: dict, ctx: dict, grounding_receipt_id: str, evidence_dir: Path) -> tuple[dict, object]:
-        policy_, plan_bytes = _custody_policy(mode, case), (evidence_dir / "plan.json").read_bytes()
+        plan_bytes = (evidence_dir / "plan.json").read_bytes()
         expected, tasks = _recorded_plan(plan_bytes, mode, scratch, grounded)
         _require(expected == plan_bytes, "PLAN_MISMATCH")
+        profile = _plan_profile(plan_bytes)
+        policy_ = _custody_policy(mode, case, profile)
         plan = json.loads(plan_bytes)
         try:
             section, children = DS.custody_evidence(policy_, evidence_dir, plan_bytes=plan_bytes, tasks=tasks)
         except DS.DelegationRefusal as refusal:
             raise HC.CoopStop(refusal.code) from None
         code = DS.wire_witness_refusal(policy_, body, section, children, plan["source_binding_sha256"],
-                                       plan["request_id"], lane=DS.CUSTODY_LANES[mode])
+                                       plan["request_id"], lane=DS.custody_lane(mode, profile))
         _require(code is None, str(code))
         return _episode(body, section, case, ctx, grounding_receipt_id, CUSTODY_LANES[mode])
     return derive_custody
@@ -739,7 +837,7 @@ def run_real(plan_path: Path, grant_path: Path, selection_path: Path, preflight_
             lane, evidence_dir = CUSTODY_LANES[mode], scratch / "wire"
             _require_unrecorded(W13._registry_lineage(registry, frozen_registry, case, ctx),
                                 _binding(case, grounding_receipt_id), lane)
-            policy_ = _custody_policy(mode, case)  # plan, policy and both exact tasks name one contract before any child starts
+            policy_ = _custody_policy(mode, case, _plan_profile(plan_bytes))  # plan, policy and both exact tasks name one contract before any child starts
             refusal = DS.plan_contract_refusal(policy_, json.loads(plan_bytes), tasks)
             _require(refusal is None, str(refusal))
             custody.preflight()
@@ -782,7 +880,8 @@ def _custody_facts(custody) -> dict:
     """Digests, the eligibility verdict and age, and counters; never the native eligibility facts or the observation."""
     return {"plan_sha256": custody.plan_sha256, "grant_sha256": custody.grant_sha256,
             "rubric_commitment": custody.rubric_commitment, "eligibility": dict(custody.eligibility),
-            "effects": dict(custody.effects), "campaign_seconds": custody.campaign_seconds}
+            "effects": dict(custody.effects), "campaign_seconds": custody.campaign_seconds,
+            **({} if custody.reservation_sha256 is None else {"quota_reservation_sha256": custody.reservation_sha256})}
 
 
 def _custody_facts_ok(facts: dict, plan: dict, mode: str) -> bool:
@@ -790,7 +889,10 @@ def _custody_facts_ok(facts: dict, plan: dict, mode: str) -> bool:
     effects, eligibility = dict(facts["effects"]), facts["eligibility"]
     refresh = effects.pop("refresh")
     verdict = "PLAN_USAGE_ELIGIBLE" if mode == DS.CUSTODY_REAL else "SYNTHETIC_NOT_ELIGIBLE"
-    return (set(facts) == {"plan_sha256", "grant_sha256", "rubric_commitment", "eligibility", "effects", "campaign_seconds"}
+    second = "reasoning" in plan
+    return (set(facts) == {"plan_sha256", "grant_sha256", "rubric_commitment", "eligibility", "effects", "campaign_seconds",
+                           *(["quota_reservation_sha256"] if second else [])}
+            and (not second or RP._hex(facts["quota_reservation_sha256"]))
             and DS._canonical(effects) == DS._canonical(dict(DS.CUSTODY_GENERATION_EFFECTS, preflight_children=1,
                                                              credential_reads=2, catalogue=1))
             and type(refresh) is int and 0 <= refresh <= plan["control_plane"]["refresh"]
@@ -863,6 +965,7 @@ def read_batch(scratch_dir: Path, registry_path: Path, contract: str, origin: st
 # ------------------------------------------------------------------ batch set (S10-CAP-OPERATIONAL-SCALING-01, 3.6 G)
 
 BATCH_SCHEMA = "s10-hermes-specialist-batch-receipt-v1"
+BATCH_SCHEMA_V2 = "s10-hermes-specialist-batch-receipt-v2"  # a set with a hypothesis plan: one closed status per planned plan
 BATCH_INPUT_KEYS = {"plan", "grant", "selection", "preflight_record", "specialist_record", "case", "grounding_scratch"}
 
 
@@ -906,6 +1009,16 @@ def _batch_admit(set_path: Path, inputs_path: Path, batch: Path) -> tuple:
     return found, digest, {k: {n: Path(v) for n, v in paths.items()} for k, paths in private.items()}
 
 
+def _hypothesis(contract: str, folder: Path, complete: bool) -> dict:
+    """The structured result of one plan, only from its sealed native receipt: closed status, the proposal and its digest."""
+    status, proposal = "NOT_APPLICABLE" if contract != HYPOTHESIS_CONTRACT else "NOT_COMPLETED", None
+    if contract == HYPOTHESIS_CONTRACT and complete:
+        role = SGCLI._strict_json((folder / "receipt.json").read_bytes(), "BATCH_PLAN_NOT_CONSISTENT")["core"]["cooperation"]["roles"][0]
+        proposal = role["output"]["proposal"] if role["status"] == "ACCEPTED" else None
+        status = "REFUSED" if role["status"] != "ACCEPTED" else "ABSTAINED" if proposal is None else "PROPOSED"
+    return {"hypothesis": status, "proposal": proposal, "proposal_sha256": None if proposal is None else _sha_json(proposal)}
+
+
 def _log(path: Path, line: str) -> None:
     import os
     with open(path, "ab") as handle:  # append-only: an earlier line is never rewritten
@@ -934,7 +1047,7 @@ def run_real_batch(set_path: Path, inputs_path: Path, registry_path: Path, pin_r
             OPS._seal(root / f"set-{found['set_id']}.json", {"set_sha256": digest, "admitted_at": time.time_ns()})
     except OPS.PS.StudyStop as stop:
         raise HC.CoopStop(str(stop)) from None
-    log, results = root / f"set-{found['set_id']}.log", []
+    log, results, sent = root / f"set-{found['set_id']}.log", [], []
     batch.mkdir(parents=True, exist_ok=True)
     for ordinal, entry in enumerate(found["plans"]):
         given = private[entry["plan_sha256"]]
@@ -946,32 +1059,68 @@ def run_real_batch(set_path: Path, inputs_path: Path, registry_path: Path, pin_r
         results.append({"ordinal": ordinal, "plan_sha256": entry["plan_sha256"], "status": result["status"],
                         "reason_code": result.get("reason_code"), "receipt_id": result.get("receipt_id"),
                         "sends": (result.get("effects") or {}).get("sends")})
+        sent.append((result.get("effects") or {}).get("sent"))  # version 1 rows keep their recorded ``sends`` value
         if result["status"] != "RUN_COMPLETE":
             break
+    second = any(p["contract"] == HYPOTHESIS_CONTRACT for p in found["plans"])
+    if second:  # the whole planned denominator, also the plans that a stop left untouched
+        for ordinal, entry in enumerate(found["plans"]):
+            if ordinal < len(sent):
+                results[ordinal]["sends"] = sent[ordinal]
+            else:
+                results.append({"ordinal": ordinal, "plan_sha256": entry["plan_sha256"], "status": "NOT_STARTED", "reason_code": None,
+                                "receipt_id": None, "sends": 0})
+            row = results[ordinal]
+            row.update(contract=entry["contract"], case_sha256=SG.sha256_hex(private[entry["plan_sha256"]]["case"].read_bytes()),
+                       **_hypothesis(entry["contract"], batch / f"plan-{ordinal:02d}", row["status"] == "RUN_COMPLETE"))
+    ran = [r for r in results if r["status"] != "NOT_STARTED"]
     complete = len(results) == len(found["plans"]) and all(r["status"] == "RUN_COMPLETE" for r in results)
-    receipt = {"schema_id": BATCH_SCHEMA, "set_id": found["set_id"], "set_sha256": digest, "mode": mode, "results": results,
-               "skipped": found["skipped"], "not_started": [p["plan_sha256"] for p in found["plans"][len(results):]],
+    receipt = {"schema_id": BATCH_SCHEMA_V2 if second else BATCH_SCHEMA, "set_id": found["set_id"], "set_sha256": digest, "mode": mode, "results": results,
+               "skipped": found["skipped"], "not_started": [p["plan_sha256"] for p in found["plans"][len(ran):]],
                "status": "SET_COMPLETE" if complete else "SET_STOPPED", "cost": "UNKNOWN"}
     DS._write_once(batch / "batch.json", SG.canonical_bytes(receipt))
     return {"status": "RUN_COMPLETE" if complete else "STOPPED", "reason_code": None if complete else "SET_STOPPED",
-            "set_id": found["set_id"], "plans_run": len(results), "results": [{k: r[k] for k in ("ordinal", "status", "receipt_id")}
-                                                                             for r in results]}
+            "set_id": found["set_id"], "plans_run": len(ran), "results": [{k: r[k] for k in ("ordinal", "status", "receipt_id")}
+                                                                         for r in ran]}
 
 
 def verify_real_batch(batch_dir: Path, registry_path: Path) -> dict:
     """Offline and read-only: each completed plan of the batch through the native ``verify_real``, no replay."""
     batch = Path(batch_dir).resolve()
-    receipt = SGCLI._strict_json((batch / "batch.json").read_bytes(), "BATCH_RECEIPT_INVALID")
-    _require(type(receipt) is dict and receipt.get("schema_id") == BATCH_SCHEMA and SG.canonical_bytes(receipt) == (batch / "batch.json").read_bytes(),
+    raw = (batch / "batch.json").read_bytes()
+    receipt = SGCLI._strict_json(raw, "BATCH_RECEIPT_INVALID")
+    _require(type(receipt) is dict and receipt.get("schema_id") in (BATCH_SCHEMA, BATCH_SCHEMA_V2) and SG.canonical_bytes(receipt) == raw,
              "BATCH_RECEIPT_INVALID")
-    started = {f"plan-{r['ordinal']:02d}" for r in receipt["results"]}
+    second = receipt["schema_id"] == BATCH_SCHEMA_V2
+    ran = [r for r in receipt["results"] if not second or r["status"] != "NOT_STARTED"]
+    started = {f"plan-{r['ordinal']:02d}" for r in ran}
     _require({p.name for p in batch.iterdir()} <= started | {"batch.json"}, "BATCH_RECEIPT_INVALID")
     for result in receipt["results"]:
         if result["status"] == "RUN_COMPLETE":
             checked = verify_real(batch / f"plan-{result['ordinal']:02d}", registry_path, mode=receipt["mode"])
             _require(checked["status"] == REAL_GRADE and checked["receipt_id"] == result["receipt_id"], "BATCH_PLAN_NOT_CONSISTENT")
-    return {"status": "VERIFIED", "kind": "batch", "set_id": receipt["set_id"], "plans": len(receipt["results"]),
-            "set_status": receipt["status"], "network_attempts": 0}
+    if second:
+        _check_batch_v2(batch, receipt, ran)
+    return {"status": "VERIFIED", "kind": "batch", "set_id": receipt["set_id"], "plans": len(ran),
+            "set_status": receipt["status"], "network_attempts": 0, **({"batch_sha256": SG.sha256_hex(raw)} if second else {})}
+
+
+def _check_batch_v2(batch: Path, receipt: dict, ran: list[dict]) -> None:
+    """Every row of a version 2 receipt again from the sealed plan folders: position, plan, case, status and proposal."""
+    rows, code = receipt["results"], "BATCH_PLAN_NOT_CONSISTENT"
+    _require(rows[:len(ran)] == ran and [r["ordinal"] for r in rows] == list(range(len(rows)))
+             and receipt["not_started"] == [r["plan_sha256"] for r in rows[len(ran):]]
+             and len({r["plan_sha256"] for r in rows}) == len(rows)
+             and all(r["status"] == "RUN_COMPLETE" for r in ran[:-1]) and any(r["contract"] == HYPOTHESIS_CONTRACT for r in rows)
+             and receipt["status"] == ("SET_COMPLETE" if all(r["status"] == "RUN_COMPLETE" for r in rows) else "SET_STOPPED"), code)
+    for row in rows:
+        folder, complete = batch / f"plan-{row['ordinal']:02d}", row["status"] == "RUN_COMPLETE"
+        if complete:
+            case = (folder / "inputs" / "case.json").read_bytes()
+            _require(row["case_sha256"] == SG.sha256_hex(case) and row["contract"] == parse_real_case(case).get("contract")
+                     and row["plan_sha256"] == SG.sha256_hex((folder / "wire" / "plan.json").read_bytes()), code)
+        found = _hypothesis(row["contract"], folder, complete)
+        _require(DS._canonical({k: row[k] for k in found}) == DS._canonical(found), code)
 
 
 # ------------------------------------------------------------------ operator
@@ -987,7 +1136,7 @@ def run_safe(args) -> dict:
             return verify_provider_mock(args.scratch_dir, args.registry)
         if args.command == "plan-real":
             return plan_real(args.case, args.grounding_scratch, args.scratch_dir, args.pin_root, args.work_root,
-                             args.selection)
+                             args.selection, args.admission)
         if args.command == "verify-real":
             return verify_real(args.scratch_dir, args.registry)
         if args.command == "run-real-batch":
@@ -1023,6 +1172,8 @@ def main(argv: list[str] | None = None) -> int:
         command_parser = sub.add_parser(command)
         for flag in names:
             command_parser.add_argument(flag, required=True, type=Path)
+        if command == "plan-real":
+            command_parser.add_argument("--admission", type=Path, default=None)  # required for, and only for, a version 2 contract
     result = run_safe(parser.parse_args(argv))
     print(json.dumps(result, sort_keys=True))
     return 0 if result["status"] in OK_STATUSES else 1

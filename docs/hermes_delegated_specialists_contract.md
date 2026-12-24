@@ -237,3 +237,46 @@ The real case schema is `s10-hermes-specialist-real-case-v1`: the W13 question f
 - Replay protection holds for one slot under the trusted-owner model. Cross-host replay is not claimed.
 - Raw responses (with opaque reasoning content) stay in protected local evidence; the receipt carries digests.
 - Software evidence is synthetic. Real specialist acceptance needs a separate owner grant and Side27's independent grading.
+
+## 10. Model profiles, typed proposals and quota admission (S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01)
+
+The certified prompt `docs/wp_specs/S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01/wp_prompt.txt` (D4 to D8, R002, R004, R005) owns the rules. Everything here is proven with an in-memory provider only. No model, effort or allowance of the real account is known or claimed.
+
+### 10.1 Version 2 contracts and plans
+
+- `role-output-p1-v2` to `p5-v2` keep the role pairs and checks of version 1 with compact instructions. Only `p5-v2` has a new field: `proposal`, null or exactly the native hypothesis fields. The reviewer has no such field and never sees the proposal.
+- Both roles of `p5-v2` receive the same read-only text of the native domain: cohort, mechanisms, parameter values and the point already rejected.
+- A proposal is refused for a wrong field set, an id outside the case, another cohort, a point outside the grid, unsafe or long text. A known or new mechanism without an evaluator is accepted as advice and becomes a blocked card.
+- A version 2 contract needs plan schema `s10-hermes-specialist-plan-v2`, and the reverse. The plan adds one field, `reasoning`. Route, body and home config follow from the profile in `delegated_specialists.py`; host and custody child derive them separately and compare. The provider must answer with exactly the requested model.
+- Version 1 plans, contracts, policies and receipts keep their bytes. The existing batch consumers refuse version 2 with `ROLE_CONTRACT_INVALID`; only the research intake reads `p5-v2`.
+- A set with a `p5-v2` plan writes `s10-hermes-specialist-batch-receipt-v2`: one row for every planned question, also those a stop left untouched. `verify-real-batch` recomputes each completed row from the sealed plan folders and returns the receipt digest.
+
+### 10.2 Selection
+
+`reasoning_policy.select` is a pure function of contract, one optional closed escalation condition, eligibility and policy.
+
+| Contract | Profile |
+|---|---|
+| p1, p4 | LOW tier only with a recorded quality approval for that exact profile and contract, else MEDIUM |
+| p2, p3, p5 | MEDIUM tier |
+| any, with an escalation condition | ESCALATION tier, work class ESCALATION |
+
+Escalation conditions: `MATERIAL_CONTRADICTION`, `REVIEWER_BLOCKER_UNRESOLVED`, `REPEATED_FAILURE_SAME_CAUSE`, `MATERIAL_ECONOMIC_DECISION`. High effort and Astra exist only in that tier. An unavailable choice returns `DEFERRED_*` and no plan; nothing weaker replaces it.
+
+### 10.3 Quota directory
+
+One private owner directory (mode 0700, outside the repository) holds:
+
+| File | Content |
+|---|---|
+| `eligibility.json` | account digest, verified profiles with evidence digests, low-effort quality approvals |
+| `policy.json` | CALIBRATION or ROUTINE, budgets, tiers, one upper-bound charge per profile for each window, daily campaign cap of 1 to 4 |
+| `snapshot.json` | remaining basis points, start and reset of the five-hour and the weekly window, optional model limits, plan digests the reading already includes |
+| `ledger.jsonl` | created empty by the owner; chained rows SNAPSHOT, RESERVED, TERMINAL |
+
+- `plan-real --admission FILE` names the directory and the escalation condition. It writes nothing there and prints what admission would say now.
+- `run-real` and `run-real-batch` reserve inside the custody object, after its host checks and before its first child, so neither path reaches a provider without a reservation. A plan is reserved once, ever.
+- For each window: used + unresolved + new charge at most 5000 (calibration) or 8500 (routine), at least 1500 left, and at most the even pace plus one largest plan. Class caps: 6500 core, 2000 escalation. All values are integers.
+- A reservation counts until a newer reading names it. A crash leaves it counted with an unknown end. A reading is valid for 1800 seconds and before both resets; a missing clock admits nothing.
+- A usage-limit answer pauses until a newer reading, a 403 until a new eligibility record, a 503 for 900 seconds (after three in a row until a newer reading). No reset time is read from an error.
+- A refusal here stops specialist work only. The offline research cycle has no dependency on it.

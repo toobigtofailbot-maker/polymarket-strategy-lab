@@ -43,13 +43,14 @@ PILOT_DIR = Path("/etc/polymarket/research-pilot")
 PILOT_NAME = "pilot.json"
 # schema_id -> (file, code prefix, schema check): one directory, one trust rule, one installation path
 OWNER_RECORDS = {RC.PILOT_SCHEMA: (PILOT_NAME, "PILOT", RC.validate_pilot),
+                 RC.PILOT_SCHEMA_V2: (PILOT_NAME, "PILOT", RC.validate_pilot),
                  ER.POLICY_SCHEMA: ("economic-policy.json", "POLICY", ER.validate_policy),
                  ER.COST_SCHEMA: ("operating-cost.json", "COST", ER.validate_cost)}
 TRUSTED_OWNER_UID = 0
 OVERLAP_MAX_BYTES = 1 << 20
 OVERLAP_LINE_MAX = 512
 TOOL_HF = REPO_ROOT / "tools" / "alpha" / "run_hf_l2_research.py"
-RULES = RC.RULES  # the rule set every new START names; older entries keep their own
+RULES = RC.RULES  # the rule set a START of a version 1 pilot names; older entries keep their own
 TOOL_SPECIALISTS = REPO_ROOT / "tools" / "alpha" / "run_hermes_provider_specialists.py"
 MAX_CHILD_OUTPUT = 1 << 20
 
@@ -65,14 +66,23 @@ def active_release() -> str:
         ["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, capture_output=True, text=True, check=True, timeout=30).stdout.strip())
 
 
-def memory_available_bytes() -> int | None:
+def _meminfo_bytes(field: str) -> int | None:
     try:
         for line in Path("/proc/meminfo").read_text(encoding="ascii").splitlines():
-            if line.startswith("MemAvailable:"):
+            if line.startswith(field + ":"):
                 return int(line.split()[1]) * 1024
     except (OSError, ValueError, IndexError):
         return None
     return None
+
+
+def memory_available_bytes() -> int | None:
+    return _meminfo_bytes("MemAvailable")
+
+
+def host_facts() -> tuple[int | None, int | None]:
+    """CPUs and total memory of this host, read by the kernel's own counters."""
+    return os.cpu_count(), _meminfo_bytes("MemTotal")
 
 
 # ------------------------------------------------------------------ durable files
@@ -218,6 +228,7 @@ def cmd_authorize(record_file: Path) -> dict:
             raise RC.CycleStop("RELEASE_IDENTITY_UNAVAILABLE") from None
         if record["release_sha"] != release:
             raise RC.CycleStop("PILOT_FOREIGN_RELEASE")
+        RC.check_host(record, *host_facts())
     PILOT_DIR.mkdir(mode=0o755, parents=True, exist_ok=True)
     os.chmod(PILOT_DIR, 0o755)
     tmp = PILOT_DIR / f".{name}.{os.getpid()}"
@@ -437,10 +448,10 @@ def run_child(argv: list[str], deadline: int) -> tuple[str, dict | None]:
     return ("EXITED", result if type(result) is dict else None)
 
 
-def hf_argv(source_dir: str, trial_dir: Path, protocol_sha256: str) -> list[str]:
+def hf_argv(source_dir: str, trial_dir: Path, protocol_sha256: str, workers: int = 3) -> list[str]:
     return [sys.executable, "-B", str(TOOL_HF), "study", "--root", source_dir, "--protocol",
             str(trial_dir / "protocol.json"), "--protocol-sha256", protocol_sha256, "--out",
-            str(trial_dir / "out.json"), "--workers", "3"]
+            str(trial_dir / "out.json"), "--workers", str(workers)]
 
 
 def intake_argv(set_entry: dict) -> list[str]:
@@ -470,7 +481,7 @@ def _hf_result(trial_id: str, trial: dict, trial_dir: Path) -> dict:
     return {"outcome": outcome, "reasons": reasons, "receipt_sha256": RC.sha(data), "economics": economics, "economics_code": code}
 
 
-def run_lane(trial_id: str, trial: dict, pilot: dict, verdicts: dict, trial_dir: Path, deadline: int) -> dict:
+def run_lane(trial_id: str, trial: dict, pilot: dict, verdicts: dict, trial_dir: Path, deadline: int, second: bool = False) -> dict:
     """Exactly one outcome for one claimed trial."""
     if trial["lane"] == RC.LANE_HF:
         source = next(s for s in pilot["sources"] if s["source_id"] == RC.HF_SOURCE_ID)
@@ -480,7 +491,7 @@ def run_lane(trial_id: str, trial: dict, pilot: dict, verdicts: dict, trial_dir:
             return {"outcome": "NOT_TESTABLE", "reasons": ["ACQUISITION_PLAN_MISSING"], "receipt_sha256": None}
         protocol = RC.study_protocol(trial_id, trial, plan)
         _write_once(trial_dir / "protocol.json", protocol)
-        state, result = run_child(hf_argv(source["directory"], trial_dir, RC.sha(protocol)), deadline)
+        state, result = run_child(hf_argv(source["directory"], trial_dir, RC.sha(protocol), RC.study_workers(pilot)), deadline)
         if trial["schema_id"] == RC.TRIAL_SCHEMA_V3 and (trial_dir / "out.json").exists():
             measured = _hf_result(trial_id, trial, trial_dir)  # the report is written last, so the study is complete
             if state == "TIMEOUT" or (result or {}).get("out_sha256") == measured["receipt_sha256"]:
@@ -516,10 +527,10 @@ def run_lane(trial_id: str, trial: dict, pilot: dict, verdicts: dict, trial_dir:
         return {"outcome": "NOT_TESTABLE", "reasons": ["NATIVE_REFUSED", str(code)[:64]], "receipt_sha256": None}
     try:
         batch_bytes = (Path(set_entry["batch_dir"]) / "batch.json").read_bytes()
-        outcome, reasons, proposals = RC.intake_outcome(result, json.loads(batch_bytes), set_entry)
-    except (OSError, ValueError, RC.CycleStop):
+        outcome, reasons, proposals, counts = RC.intake_outcome(result, json.loads(batch_bytes), set_entry, RC.sha(batch_bytes), second)
+    except (OSError, ValueError, KeyError, TypeError, RC.CycleStop):
         return {"outcome": "NOT_TESTABLE", "reasons": ["RECEIPT_INVALID"], "receipt_sha256": None}
-    return {"outcome": outcome, "reasons": reasons, "receipt_sha256": RC.sha(batch_bytes), "proposals": proposals}
+    return {"outcome": outcome, "reasons": reasons, "receipt_sha256": RC.sha(batch_bytes), "proposals": proposals, "hypotheses": counts}
 
 
 def reconcile(trial_id: str, trial: dict, trial_dir: Path) -> dict:
@@ -668,6 +679,8 @@ def _record_outcome(ledger: Ledger, trial_id: str, trial: dict, result: dict, no
             RC.canonical(trial["allocation"])) if trial["kind"] == "JOINT" else None)
         if trial["kind"] == "INTAKE":
             entry["proposals"] = result.get("proposals", [])
+            if RC.fold(ledger.entries)["rules"] == RC.RULES_V2:
+                entry["hypotheses"] = result.get("hypotheses")
         elif result["receipt_sha256"] is None:
             entry["economics_code"] = "STUDY_NOT_REPORTED"
     elif "proposals" in result:
@@ -682,6 +695,16 @@ def _memory_or_none(pilot: dict | None):
         return load_memory(Path(pilot["registry_path"]))
     except RC.CycleStop:
         return None
+
+
+def _host_verified(pilot: dict) -> bool:
+    if pilot["schema_id"] != RC.PILOT_SCHEMA_V2:
+        return True
+    try:
+        RC.check_host(pilot, *host_facts())
+    except RC.CycleStop:
+        return False
+    return True
 
 
 def cmd_tick() -> dict:
@@ -726,11 +749,16 @@ def cmd_tick() -> dict:
             release = None
         blocking = None
         kind = "BLOCKED"
+        rules = RC.pilot_rules(pilot, RULES)
         known = state["pilots"].get(pilot["pilot_id"])
         if release != pilot["release_sha"]:
             blocking = "PILOT_FOREIGN_RELEASE"
         elif known is not None and known["sha256"] != pilot_sha:
             blocking = "PILOT_RECORD_CHANGED"
+        elif RC.RULE_ORDER.index(rules) < RC.RULE_ORDER.index(state["rules"]):
+            blocking = "PILOT_RULES_OLDER_THAN_LEDGER"
+        elif not _host_verified(pilot):
+            blocking = "HOST_PROFILE_NOT_VERIFIED"
         else:
             window = RC.pilot_window(pilot, now)
             if window == "PILOT_NOT_YET_VALID":
@@ -749,7 +777,8 @@ def cmd_tick() -> dict:
             ledger.append({"kind": kind, "code": blocking, "pilot_id": pilot["pilot_id"], "at": RC.ns_utc(now)})
             return {"command": "tick", "status": kind, "code": blocking}
         start = ledger.append({"kind": "START", "pilot_id": pilot["pilot_id"], "pilot_sha256": pilot_sha,
-                               "at": RC.ns_utc(now), **({} if RULES is None else {"rules": RULES})})
+                               "at": RC.ns_utc(now), **({} if rules is None else {"rules": rules}),
+                               **({"resource_profile": pilot["resource_profile"]} if rules == RC.RULES_V2 else {})})
         state = RC.fold(ledger.entries)
         deadline = RC.deadline_ns(pilot, now)
         verdicts = verify_sources(pilot)
@@ -786,7 +815,7 @@ def cmd_tick() -> dict:
         ledger.append({"kind": "TRIAL", "trial_id": trial_id, "trial": trial, "card_id": card["card_id"],
                        "routing": routing, "at": RC.ns_utc(now), **named})
         _write_once(trial_dir / "claim", RC.canonical({"trial_id": trial_id, "start_ordinal": start["ordinal"]}))
-        result = run_lane(trial_id, trial, pilot, verdicts, trial_dir, deadline)
+        result = run_lane(trial_id, trial, pilot, verdicts, trial_dir, deadline, rules == RC.RULES_V2)
         _record_outcome(ledger, trial_id, trial, result, _now_ns())
         learning = project(root, ledger, pilot["registry_path"], memory)
         _atomic_write(root / "queue.jsonl", queue_bytes(memory, pilot, RC.fold(ledger.entries)))
@@ -817,7 +846,8 @@ def cmd_status() -> dict:
         pilot, raw = read_pilot()
         used = state["pilots"].get(pilot["pilot_id"], {"starts": 0})["starts"]
         out.update(pilot_id=pilot["pilot_id"], pilot_sha256=RC.sha(raw), starts_used=used, max_starts=pilot["max_starts"],
-                   deadline_utc=pilot["valid_until"], window=RC.pilot_window(pilot, now) or "ACTIVE")
+                   deadline_utc=pilot["valid_until"], window=RC.pilot_window(pilot, now) or "ACTIVE", study_workers=RC.study_workers(pilot),
+                   rules=RC.pilot_rules(pilot, RULES))
     except RC.CycleStop as stop:
         out["pilot"] = str(stop)
     overlap = STATE_ROOT / "overlap.jsonl"
@@ -893,7 +923,8 @@ def cmd_verify() -> dict:
     except RC.CycleStop as stop:
         out["queue"] = str(stop)
         return out
-    known = {c["card_id"] for c in cards}
+    known = {c["card_id"] for c in cards} | {RC.set_card(t["trial"]["parameters"], True)["card_id"] for t in state["trials"].values()
+                                             if t["trial"]["lane"] == RC.LANE_INTAKE}
     if any(t["trial"]["card_id"] not in known for t in state["trials"].values()):
         raise RC.CycleStop("TRIAL_CARD_UNKNOWN")
     starts = [e for e in ledger.entries if e["kind"] == "START"]

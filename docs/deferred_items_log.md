@@ -1,5 +1,16 @@
 # Deferred Items Log
 
+## S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01 deferred items
+
+| ID | Issue | Status | Priority | Required closure | Evidence/containment |
+|---|---|---|---|---|---|
+| S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01-D001 | The research consumers of role batches (forecast bridge, integrated campaign, execution, learning and improvement operators) read version 1 contracts only | DEFERRED_SEPARATE_WP | P2 | Their own certified change after a real version 2 batch exists | `read_batch` refuses version 2 with ROLE_CONTRACT_INVALID; only the research intake reads `role-output-p5-v2` |
+| S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01-D002 | The models, efforts and exact effort strings that the dedicated account may use are not known | OWNER_ACTION_REQUIRED | P1 | Owner reads the account catalogue and records eligibility with evidence digests | No profile is eligible by default; a missing one returns DEFERRED_PROFILE_NOT_ELIGIBLE |
+| S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01-D003 | The real quota cost of one plan and the behaviour of both windows are not measured | OWNER_ACTION_REQUIRED | P1 | One owner-approved calibration campaign, then at least one representative week, before ROUTINE mode | CALIBRATION is limited to 5000 basis points; ROUTINE needs a calibration evidence digest |
+| S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01-D004 | Low effort and the compact instructions have no measured quality against the medium baseline | DEFERRED_SEPARATE_WP | P2 | A fixed blind comparison on real, authorized outputs | Low effort needs a recorded quality approval for the exact profile and contract |
+| S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01-D005 | The C16G host is not observed: capacity, throttling, swap, p95 cycle time and the best worker count | OWNER_ACTION_REQUIRED | P1 | Host postcheck after the upgrade, then a measured comparison of 3, 4 and 5 workers | Bootstrap, authorize and tick refuse a smaller host; the default stays 3; the timer is unchanged |
+| S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01-D006 | `docs/production_vps_hosting_direction.md` still describes the C8G decision | RECORDED_LIMITATION | P3 | Update with the observed host after the upgrade | It is a dated decision record; the current floors are in the runtime baseline contract |
+
 ## S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02 deferred items
 
 | ID | Issue | Status | Priority | Required closure | Evidence/containment |

@@ -33,7 +33,8 @@ verification/tamper rejection, immutable `/opt/polymarket/releases/<sha>`, the a
 user, the per-release venv, the Ubuntu 24.04 / x86-64 floor, NTP-before-activation, SSH-only UFW
 without sshd mutation, sanitized telemetry, the 60-second telemetry timer, SQLite-aware hashed
 backup, isolated restore drills and the public read-only research smoke are reused unchanged. The
-research slice (CPUWeight 25, CPUQuota 250%, MemoryHigh 4G, MemoryMax 5G, IOWeight 25) and the
+research slice (CPUWeight 25, CPUQuota 400%, MemoryHigh 6G, MemoryMax 8G, IOWeight 25; C16G hosts only since
+S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01) and the
 critical slice (CPUWeight 100, MemoryLow 2G, IOWeight 100) are unchanged.
 
 ## Host And Boot Identity

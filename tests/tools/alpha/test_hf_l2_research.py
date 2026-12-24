@@ -499,7 +499,7 @@ def test_hf_l2_bounded_study_equivalence(tmp_path, capsys, monkeypatch) -> None:
         market=MARKET2)) == "HF_L2_MAPPING_INVALID"
     assert both("partition", lambda r: r[early].append(dict(r[late][0], source_rowid=99999))) == "HF_L2_PARTITION_INVALID"
     assert both("time", lambda r: r[early][0].update(ev_ts=r[early][0]["ev_ts"] + 10 ** 7)) == "HF_L2_TIMESTAMP_INVALID"
-    assert T.STUDY_REORDER_ROWS == 20_000 and T.STUDY_BATCH_ROWS == 2048 and T.STUDY_MAX_WORKERS == 3
+    assert T.STUDY_REORDER_ROWS == 20_000 and T.STUDY_BATCH_ROWS == 2048 and T.STUDY_WORKERS == {"3": 3, "4": 4, "5": 5}
     monkeypatch.setattr(T, "STUDY_REORDER_ROWS", 3)
     assert refusal(lambda: T.bounded_study(sources, params, 3)) == "STUDY_REORDER_BOUND"
     monkeypatch.setattr(T, "STUDY_REORDER_ROWS", 20_000)
@@ -528,8 +528,13 @@ def test_hf_l2_bounded_study_equivalence(tmp_path, capsys, monkeypatch) -> None:
     monkeypatch.setattr(T, "_load_hour", worker)
     seen = []
     monkeypatch.setattr(T, "bounded_study", lambda s, p, w, paired: seen.append((len(s), w)) or (_ for _ in ()).throw(MemoryError))
-    assert run(capsys, *argv[:-1], "9")[1]["code"] == "STUDY_RESOURCE_EXHAUSTED"
-    assert seen == [(2, 3)]  # the date outside the protocol is not a source; at most three workers
+    for asked in ("3", "4", "5"):
+        assert run(capsys, *argv[:-1], asked)[1]["code"] == "STUDY_RESOURCE_EXHAUSTED"
+    assert run(capsys, *argv[:-2])[1]["code"] == "STUDY_RESOURCE_EXHAUSTED"  # three by default
+    assert seen == [(2, 3), (2, 4), (2, 5), (2, 3)]  # the date outside the protocol is not a source
+    for asked in ("0", "1", "2", "6", "9", "-3", "03", "3.0", "True", "true", "three", ""):  # refused, never moved into the range
+        assert run(capsys, *argv[:-1], asked) == (1, {"status": "REFUSED", "code": "STUDY_WORKERS_INVALID"})
+    assert len(seen) == 4 and not out.exists()
 
 
 # ── S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02 R003: fixed arms over one universe (CONTROLLED_FIXTURE) ──
