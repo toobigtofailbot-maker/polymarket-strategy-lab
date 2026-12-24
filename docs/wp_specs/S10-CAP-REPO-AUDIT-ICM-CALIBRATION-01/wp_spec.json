@@ -18,7 +18,7 @@
     "objective": "One package that audits the repository, repairs proven defects, widens offline research search under versioned profiles, connects specialist dissent and questions, compares simulated risk and cuts the startup context; no new economic authority.",
     "capital_at_risk_usd": 0,
     "xl_explicit_authorization": true,
-    "xl_authorization_basis": "Karl on 2026-12-24 authorized the attached consolidated XL package S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01 with full engineering autonomy inside its authority; the exact scope is subject to independent protected review."
+    "xl_authorization_basis": "Karl on 2026-12-24 authorized the attached consolidated XL package S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01 with full engineering autonomy inside its authority; the exact scope is subject to independent protected review. Amendment F01 of the same day repairs three reviewed defects inside the same scope."
   },
   "scope": {
     "required_changed_files": [
@@ -213,7 +213,7 @@
       {
         "surface": "specialist_exchange",
         "before": "Reviewer verdict dropped at intake; no way to ask another role",
-        "after": "Contract p5-v3, batch receipt version 3 and a deterministic router with suggested cases that authorize nothing",
+        "after": "Contract p5-v3, batch receipt version 3 with bound responses and a deterministic router with suggested cases that authorize nothing",
         "change_authorized": true,
         "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
         "authority": "RESEARCH_SOFTWARE_ONLY"
@@ -294,11 +294,11 @@
         "path": "requirements.r003",
         "source": "DERIVED",
         "type": "object",
-        "required_rule": "Contract role-output-p5-v3 keeps the two blind roles; each may name at most two grounded questions to other roles; batch receipt version 3 carries the reviewer verdict, questions and answered request ids recomputed from sealed plan folders; the pure router gives one status per question with set, open, depth, duplicate and deadline limits and starts nothing; no role sees the other's output.",
+        "required_rule": "Contract role-output-p5-v3 keeps the two blind roles; each may name at most two grounded questions to other roles; batch receipt version 3 carries the reviewer verdict, questions and responses recomputed from sealed plan folders; a question is answered only by a response of the asked role that names this one occurrence and a fact it rests on, never by being supplied or by an accepted output; the same words in another context are another question; the pure router gives one status per question and one result per response with set, open, depth, duplicate and deadline limits and starts nothing; no role sees the other's output.",
         "mutable": false,
         "identity_role": "NONE",
         "exclusion_reason": null,
-        "validation_rule": "Contract role-output-p5-v3 keeps the two blind roles; each may name at most two grounded questions to other roles; batch receipt version 3 carries the reviewer verdict, questions and answered request ids recomputed from sealed plan folders; the pure router gives one status per question with set, open, depth, duplicate and deadline limits and starts nothing; no role sees the other's output.",
+        "validation_rule": "Contract role-output-p5-v3 keeps the two blind roles; each may name at most two grounded questions to other roles; batch receipt version 3 carries the reviewer verdict, questions and responses recomputed from sealed plan folders; a question is answered only by a response of the asked role that names this one occurrence and a fact it rests on, never by being supplied or by an accepted output; the same words in another context are another question; the pure router gives one status per question and one result per response with set, open, depth, duplicate and deadline limits and starts nothing; no role sees the other's output.",
         "failure_category": "SEMANTIC_CONTRADICTION",
         "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
         "derivation_rule_id": null
@@ -333,11 +333,11 @@
         "path": "requirements.r006",
         "source": "DERIVED",
         "type": "object",
-        "required_rule": "One offline ledger goes from owner profile and population through typed specialist points with dissent and a question, a wide study with real processes, scored points, a promoted comparison, the answer, the earned level, a restart and a rollback to BASELINE; forged levels, digests, promotions, selections, exchanges and scored points are refused; older pilots, receipts and ledgers keep their meaning.",
+        "required_rule": "One offline ledger goes from owner profile and population through typed specialist points with dissent and a question, a wide study with real processes, scored points, a promoted comparison that stays one point in the domain summary, a carried but unanswered question, the answer, the earned level, a restart and a rollback to BASELINE; forged levels, digests, promotions, selections, exchanges and scored points are refused; older pilots, receipts and ledgers keep their meaning.",
         "mutable": false,
         "identity_role": "NONE",
         "exclusion_reason": null,
-        "validation_rule": "One offline ledger goes from owner profile and population through typed specialist points with dissent and a question, a wide study with real processes, scored points, a promoted comparison, the answer, the earned level, a restart and a rollback to BASELINE; forged levels, digests, promotions, selections, exchanges and scored points are refused; older pilots, receipts and ledgers keep their meaning.",
+        "validation_rule": "One offline ledger goes from owner profile and population through typed specialist points with dissent and a question, a wide study with real processes, scored points, a promoted comparison that stays one point in the domain summary, a carried but unanswered question, the answer, the earned level, a restart and a rollback to BASELINE; forged levels, digests, promotions, selections, exchanges and scored points are refused; older pilots, receipts and ledgers keep their meaning.",
         "failure_category": "SEMANTIC_CONTRADICTION",
         "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
         "derivation_rule_id": null
@@ -555,7 +555,7 @@
         "source": "pytest",
         "test": "test_specialist_exchange_between_roles",
         "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hermes_provider_specialists.py::test_specialist_exchange_between_roles",
-        "expected_result": "Contract role-output-p5-v3 keeps the two blind roles; each may name at most two grounded questions to other roles; batch receipt version 3 carries the reviewer verdict, questions and answered request ids recomputed from sealed plan folders; the pure router gives one status per question with set, open, depth, duplicate and deadline limits and starts nothing; no role sees the other's output."
+        "expected_result": "Contract role-output-p5-v3 keeps the two blind roles; each may name at most two grounded questions to other roles; batch receipt version 3 carries the reviewer verdict, questions and responses recomputed from sealed plan folders; a question is answered only by a response of the asked role that names this one occurrence and a fact it rests on, never by being supplied or by an accepted output; the same words in another context are another question; the pure router gives one status per question and one result per response with set, open, depth, duplicate and deadline limits and starts nothing; no role sees the other's output."
       },
       {
         "requirement_id": "R004",
@@ -576,7 +576,7 @@
         "source": "pytest",
         "test": "test_bundled_adaptive_research_chain",
         "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_bundled_adaptive_research_chain",
-        "expected_result": "One offline ledger goes from owner profile and population through typed specialist points with dissent and a question, a wide study with real processes, scored points, a promoted comparison, the answer, the earned level, a restart and a rollback to BASELINE; forged levels, digests, promotions, selections, exchanges and scored points are refused; older pilots, receipts and ledgers keep their meaning."
+        "expected_result": "One offline ledger goes from owner profile and population through typed specialist points with dissent and a question, a wide study with real processes, scored points, a promoted comparison that stays one point in the domain summary, a carried but unanswered question, the answer, the earned level, a restart and a rollback to BASELINE; forged levels, digests, promotions, selections, exchanges and scored points are refused; older pilots, receipts and ledgers keep their meaning."
       },
       {
         "requirement_id": "R007",
