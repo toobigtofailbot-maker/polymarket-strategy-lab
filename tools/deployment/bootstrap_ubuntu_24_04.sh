@@ -136,10 +136,12 @@ source /etc/os-release || fail HOST_SETUP_FAILED
 [[ ${ID:-} == ubuntu && ${VERSION_ID:-} == 24.04 ]] || fail UBUNTU_24_04_REQUIRED
 machine_arch=$(uname -m 2>/dev/null) || fail HOST_SETUP_FAILED
 [[ $machine_arch == x86_64 ]] || fail X86_64_REQUIRED
+# S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01: the unit ceilings of this release need a C16G host. A smaller one is
+# refused here, before any change, and keeps its older release.
 cpu_count=$(nproc 2>/dev/null) || fail HOST_SETUP_FAILED
-((cpu_count >= 4)) || fail CPU_FLOOR_NOT_MET
+((cpu_count >= 6)) || fail CPU_FLOOR_NOT_MET
 mem_kib=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo 2>/dev/null) || fail HOST_SETUP_FAILED
-((mem_kib >= 7864320)) || fail MEMORY_FLOOR_NOT_MET
+((mem_kib >= 15360000)) || fail MEMORY_FLOOR_NOT_MET
 opt_disk_kib=$(df -Pk /opt 2>/dev/null | awk 'NR==2 {print $2}') || fail HOST_SETUP_FAILED
 state_disk_kib=$(df -Pk /var 2>/dev/null | awk 'NR==2 {print $2}') || fail HOST_SETUP_FAILED
 ((opt_disk_kib >= 73400320 && state_disk_kib >= 73400320)) || fail DISK_FLOOR_NOT_MET

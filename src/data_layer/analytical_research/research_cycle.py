@@ -4,7 +4,7 @@ No file, clock, process or network access: every function takes bytes, mappings 
 returns values or raises :class:`CycleStop` with a stable code that never echoes input. The I/O
 surface is ``tools/deployment/run_research_cycle.py``.
 
-What lives here: the owner pilot record schema (s10-research-pilot-v1), the chained ledger and its
+What lives here: the owner pilot record schemas (s10-research-pilot-v1 and -v2), the chained ledger and its
 fold, source verdicts over a caller-made listing, card derivation from the native Alpha Factory
 research memory, deterministic selection, the trial identity, receipt-to-outcome mapping, and the
 learning/handoff records. Nothing here can place, approve, qualify or promote anything.
@@ -20,10 +20,13 @@ from src.data_layer.analytical_research import research_optimization as RO
 from src.data_layer.analytical_research.research_optimization import CycleStop, _require, canonical, sha
 
 PILOT_SCHEMA = "s10-research-pilot-v1"
+PILOT_SCHEMA_V2 = "s10-research-pilot-v2"  # S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01: version 1 plus the resource profile
 TRIAL_SCHEMA = "s10-research-trial-v2"  # v1 records stay as written; v2 adds the mission digest
 TRIAL_SCHEMA_V3 = "s10-research-trial-v3"  # S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02: a kind and closed outcome fields
 KINDS = ("ORDINARY", "JOINT", "INTAKE")
 RULES = "s10-optimization-rules-v1"  # named by every START of this rule set; a START without it follows the predecessor's
+RULES_V2 = "s10-optimization-rules-v2"  # evidence-directed search; named only by a START of a version 2 pilot
+RULE_ORDER = (None, RULES, RULES_V2)  # a state root only moves forward in this order
 HANDOFF_SCHEMA = "s10-research-handoff-v1"
 HANDOFF_SCHEMA_V2 = "s10-research-handoff-v2"
 INBOX_SCHEMA = "s10-research-learning-inbox-v1"
@@ -33,6 +36,9 @@ IMPROVEMENT_SCHEMA = "s10-research-improvement-v1"
 PILOT_KEYS = frozenset({"schema_id", "pilot_id", "release_sha", "valid_from", "valid_until", "interval_seconds",
                         "max_starts", "cycle_budget_seconds", "disk_floor_bytes", "memory_floor_bytes",
                         "registry_path", "sources", "sealed_paths", "lanes", "specialist_sets"})
+RESOURCE_SCHEMA = "s10-resource-profile-v1"
+HOST_FLOORS = {"C16G": (6, 15000 * 1024 * 1024)}  # CPUs, total memory in bytes; a 16 GB host reports a little less than 16384 MiB
+STUDY_WORKERS = (3, 4, 5)
 SOURCE_KEYS = frozenset({"source_id", "directory", "source_json_sha256", "manifest_sha256"})
 SET_KEYS = frozenset({"set_id", "set_sha256", "batch_dir", "registry"})
 
@@ -142,14 +148,40 @@ def _inaccessible(path_text: str) -> bool:
 
 # ------------------------------------------------------------------ owner pilot record
 
+def check_resource_profile(value: object) -> dict:
+    """Closed. It selects only how many processes one study uses; no result, identity or budget depends on it."""
+    _require(type(value) is dict and set(value) == {"schema_id", "host_class", "study_workers"} and value["schema_id"] == RESOURCE_SCHEMA
+             and type(value["host_class"]) is str and value["host_class"] in HOST_FLOORS
+             and type(value["study_workers"]) is int and value["study_workers"] in STUDY_WORKERS, "PILOT_RECORD_INVALID")
+    return value
+
+
+def study_workers(pilot: dict) -> int:
+    return pilot["resource_profile"]["study_workers"] if pilot["schema_id"] == PILOT_SCHEMA_V2 else 3
+
+
+def check_host(pilot: dict, cpus: object, memory_bytes: object) -> None:
+    """A version 2 pilot runs only on a host that shows the capacity of its class; an unreadable fact refuses."""
+    if pilot["schema_id"] == PILOT_SCHEMA_V2:
+        floor = HOST_FLOORS[pilot["resource_profile"]["host_class"]]
+        _require(type(cpus) is int and type(memory_bytes) is int and cpus >= floor[0] and memory_bytes >= floor[1], "HOST_PROFILE_NOT_VERIFIED")
+
+
+def pilot_rules(pilot: dict, older: str | None) -> str | None:
+    return RULES_V2 if pilot["schema_id"] == PILOT_SCHEMA_V2 else older
+
+
 def validate_pilot(raw: bytes) -> dict:
     """Schema only; time, trust, release and budget are checked by the caller with the returned record."""
     try:
         record = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, ValueError):
         raise CycleStop("PILOT_RECORD_INVALID") from None
-    _require(type(record) is dict and set(record) == PILOT_KEYS and record["schema_id"] == PILOT_SCHEMA,
-             "PILOT_RECORD_INVALID")
+    second = type(record) is dict and record.get("schema_id") == PILOT_SCHEMA_V2
+    _require(type(record) is dict and set(record) == PILOT_KEYS | ({"resource_profile"} if second else set())
+             and (second or record["schema_id"] == PILOT_SCHEMA), "PILOT_RECORD_INVALID")
+    if second:
+        check_resource_profile(record["resource_profile"])
     _require(isinstance(record["pilot_id"], str) and _SAFE_ID.fullmatch(record["pilot_id"]) is not None
              and isinstance(record["release_sha"], str) and _HEX40.fullmatch(record["release_sha"]) is not None,
              "PILOT_RECORD_INVALID")
@@ -254,7 +286,13 @@ def fold(entries: list[dict]) -> dict:
             pilot["starts"] += 1
             state["starts_total"] += 1
             state["open_start"] = e["ordinal"]
-            _require(e.get("rules") in (None, RULES) and (state["rules"] is None or e.get("rules") == RULES), "LEDGER_INVALID")
+            _require(e.get("rules") in RULE_ORDER and RULE_ORDER.index(e.get("rules")) >= RULE_ORDER.index(state["rules"])
+                     and ("resource_profile" in e) == (e.get("rules") == RULES_V2), "LEDGER_INVALID")
+            if "resource_profile" in e:
+                try:
+                    check_resource_profile(e["resource_profile"])
+                except CycleStop:
+                    raise CycleStop("LEDGER_INVALID") from None
             state["rules"], state["pilot_id"] = e.get("rules"), e["pilot_id"]
         elif kind in ("END", "INTERRUPTED"):
             _require(state["open_start"] == e.get("start_ordinal"), "LEDGER_INVALID")
@@ -281,7 +319,7 @@ def fold(entries: list[dict]) -> dict:
             _require(trial is not None and e["trial_id"] not in state["outcomes"] and e.get("outcome") in OUTCOMES,
                      "LEDGER_INVALID")
             if trial["trial"].get("schema_id") == TRIAL_SCHEMA_V3:
-                _check_outcome_v3(trial["trial"], e)
+                _check_outcome_v3(trial["trial"], e, state["rules"] == RULES_V2)
             state["outcomes"][e["trial_id"]] = e
             _measured(state, trial["trial"], e)
             card = trial["trial"]["card_id"]
@@ -337,16 +375,26 @@ def _claim_v3(state: dict, entry: dict) -> None:
         raise CycleStop("LEDGER_INVALID") from None
 
 
-def _check_outcome_v3(trial: dict, e: dict) -> None:
+HYPOTHESIS_STATUSES = ("PROPOSED", "ABSTAINED", "REFUSED", "NOT_COMPLETED", "NOT_APPLICABLE")  # of one plan in a version 2 batch receipt
+
+
+def _check_counts(counts: object) -> None:
+    """What became of every plan of an owner set, or None when no version 2 batch receipt was read."""
+    _require(counts is None or type(counts) is dict and set(counts) == {"plans", *HYPOTHESIS_STATUSES}
+             and all(type(v) is int and v >= 0 for v in counts.values()) and counts["plans"] == sum(counts[k] for k in HYPOTHESIS_STATUSES), "LEDGER_INVALID")
+
+
+def _check_outcome_v3(trial: dict, e: dict, second: bool = False) -> None:
     """Closed outcome fields of a version 3 trial: nothing missing, nothing extra, no default is ever filled in."""
     kind = trial["kind"]
-    _require(set(e) - {"ordinal"} == OUTCOME_V3_KEYS | ({"proposals"} if kind == "INTAKE" else set())
+    _require(set(e) - {"ordinal"} == OUTCOME_V3_KEYS | ({"proposals"} | ({"hypotheses"} if second else set()) if kind == "INTAKE" else set())
              and type(e["reasons"]) is list and e["reasons"] and all(type(x) is str and x for x in e["reasons"])
              and all(e[k] is None or (type(e[k]) is str and _HEX64.fullmatch(e[k]) is not None) for k in DIGESTS), "LEDGER_INVALID")
     _require(e["allocation_sha256"] == (sha(canonical(trial["allocation"])) if kind == "JOINT" else None), "LEDGER_INVALID")
     facts = e["economics"], e["comparison"]
     if kind == "INTAKE":
         _require(facts == (None, None) and e["economics_code"] is None and e["paired_sha256"] is e["joint_sha256"] is None, "LEDGER_INVALID")
+        _check_counts(e.get("hypotheses"))
         return
     if e["receipt_sha256"] is None:
         _require(facts == (None, None) and e["paired_sha256"] is e["joint_sha256"] is None and e["economics_code"] == "STUDY_NOT_REPORTED"
@@ -585,7 +633,7 @@ def studies(state: dict) -> list[dict]:
 def optimization_plan(state: dict) -> dict:
     """The planner's closed decisions; a pure function of the ledger."""
     return RO.plan(studies(state), state["claims"], {"joint": state["joint"].get(state["pilot_id"], 0), "challengers": state["challengers"],
-                                                     "first": state["first_studies"]})
+                                                     "first": state["first_studies"]}, state["rules"] == RULES_V2)
 
 
 def joint_falsifier(mechanism: str) -> str:
@@ -625,6 +673,27 @@ def hypothesis_cards(episodes: list[dict], state: dict, plan: dict) -> list[dict
     return cards
 
 
+def _grounded(proposal: dict, verdict: dict, measured: set) -> tuple[dict, dict]:
+    """(verdict, extra card fields) of one plan from a version 2 batch receipt. A typed hypothesis must rest on studies that
+    this ledger measured on the source admitted now; its text stays data and only the planner can start a study."""
+    structured, status = proposal["structured"], proposal["hypothesis"]
+    if structured is None:
+        return {"status": "BLOCKED_PREREQUISITE", "detail": ["NO_HYPOTHESIS_" + status], "intent_id": None}, {}
+    if verdict["status"] != "BLOCKED_PREREQUISITE":
+        code = "SOURCE_COHORT_MISMATCH" if structured["source_cohort"] != RO.COHORT["dataset_revision"] else (
+            "PARENT_EVIDENCE_NOT_MEASURED" if not structured["parent_evidence"] or not set(structured["parent_evidence"]) <= measured else None)
+        if code is not None:
+            verdict = {"status": "BLOCKED_PREREQUISITE", "detail": [code], "intent_id": None}
+    known = next((h for h in RO.HYPOTHESES if h["mechanism"] == structured.get("mechanism")), None)
+    missing = verdict["detail"] == ["NO_NATIVE_EVALUATOR"]
+    if missing and known is not None:
+        verdict = dict(verdict, detail=["NO_NATIVE_EVALUATOR", known["missing"]])
+    step = (known["next_step"] if known else "specify a native evaluator, an admitted source and its control for this mechanism") if missing else {
+        "TESTABLE": "the planner may choose this point in a later cycle", "BLOCKED_PREREQUISITE": "repair the named input in a new owner-approved plan"}.get(
+            verdict["status"])
+    return verdict, {"contract": structured, "next_step": step}
+
+
 def optimized_cards(episodes: list[dict], families: dict[str, dict], pilot: dict, state: dict, plan: dict) -> list[dict]:
     """All cards under RULES: the unchanged base cards with their present status, then proposals, superseded successors,
     hypotheses, claimed joint studies and the planned ones."""
@@ -640,14 +709,18 @@ def optimized_cards(episodes: list[dict], families: dict[str, dict], pilot: dict
         cards.append(c)
     claimed, falsified = set(state["claims"]), {RO.intent_id(s["point"]) for s in studies(state) if s["falsified"]}
     opened = {RO.intent_id(p) for p in plan["ordinary"] + plan["paused"]} | {j["arms"][0]["intent_id"] for j in plan["joint"]}
+    measured = {s["trial_id"] for s in studies(state) if s["facts"] is not None}
     for proposal in state["proposals"]:
+        structured, extra = proposal.get("structured"), {}
         try:
-            verdict = RO.critique(proposal.get("structured"), claimed, opened, falsified)
+            verdict = RO.critique(structured, claimed, opened, falsified)
+            if state["rules"] == RULES_V2 and "hypothesis" in proposal:
+                verdict, extra = _grounded(proposal, verdict, measured)
         except CycleStop as stop:
             verdict = {"status": "BLOCKED_PREREQUISITE", "detail": [str(stop)], "intent_id": None}
         if verdict["status"] == "TESTABLE":
             opened.add(verdict["intent_id"])
-        cards.append(dict(proposal_card(dict(proposal, structured=None)), status=verdict["status"], prerequisite=",".join(verdict["detail"])))
+        cards.append(dict(proposal_card(dict(proposal, structured=None)), status=verdict["status"], prerequisite=",".join(verdict["detail"]), **extra))
     cards += [c if c["card_id"] in tried else dict(c, status="SUPERSEDED_BY_OPTIMIZATION_RULES") for c in successor_cards(state)]
     cards += hypothesis_cards(episodes, state, plan)
     if home is not None:
@@ -685,7 +758,13 @@ def route_optimized(cards: list[dict], state: dict, plan: dict, admitted: set[st
     reason = reason or (("CHALLENGER", "UNTESTED_MECHANISM", "OWNER_SET", "SPACE_FILLING_ORDER")[rank(card)[0]])
     baseline = select_card([dict(c, status="OPEN") for c in cards if c["origin"] in ("NATIVE_DISCOVERY", "OWNER_SET") and c["status"] != "INGESTED"],
                            state, admitted, lanes)
-    return card, {"rule": RULES, "reason": reason, "baseline_card_id": None if baseline is None else baseline["card_id"], "decisions": plan["decisions"]}
+    return card, {"rule": state["rules"], "reason": reason, "baseline_card_id": None if baseline is None else baseline["card_id"], "decisions": plan["decisions"]}
+
+
+def _sum_counts(state: dict) -> dict:
+    """Every plan of every ingested version 2 set, so that no abstention or refusal is lost."""
+    rows = [o["hypotheses"] for o in state["outcomes"].values() if o.get("hypotheses")]
+    return {k: sum(r[k] for r in rows) for k in ("plans", *HYPOTHESIS_STATUSES)}
 
 
 def discovery(state: dict, cards: list[dict], plan: dict) -> dict:
@@ -696,7 +775,10 @@ def discovery(state: dict, cards: list[dict], plan: dict) -> dict:
             c = o["comparison"]
             results.append({"trial_id": o["trial_id"], "outcome": o["outcome"], "reasons": o["reasons"], **{
                 k: None if c is None else c[k] for k in ("result", "code", "base", "persistence", "missing_data")}})
-    return {"rules": RULES, "source_verdict_sha256": state["admitted"].get(HF_SOURCE_ID), "decisions": plan["decisions"],
+    second = {} if state["rules"] != RULES_V2 else {"specialist_hypotheses": {
+        "plans": _sum_counts(state), "cards": [{k: c[k] for k in ("origin_ref", "status", "prerequisite", "next_step")} | {"mechanism": c["contract"]["mechanism"]}
+                                               for c in cards if c["origin"] == "AGENT_PROPOSAL" and "contract" in c]}}
+    return {"rules": state["rules"], **second, "source_verdict_sha256": state["admitted"].get(HF_SOURCE_ID), "decisions": plan["decisions"],
             "paused_points": [{k: p[k] for k in ("threshold", "horizon_seconds")} for p in plan["paused"]],
             "hypotheses": [{"status": c["status"], "missing": c["prerequisite"], "next_step": c["next_step"], **c["contract"]}
                            for c in cards if c["origin"] == "HYPOTHESIS_TABLE"],
@@ -1004,16 +1086,27 @@ def _same_challenger(arm: dict, paired: bytes) -> None:
     _require(same, "JOINT_CHALLENGER_MISMATCH")
 
 
-def intake_outcome(verified: object, batch: object, set_entry: dict) -> tuple[str, list[str], list[dict]]:
-    """A verified owner-run set adds its completed plans as proposals; the intake itself is never a backtest."""
+BATCH_SCHEMA_V2 = "s10-hermes-specialist-batch-receipt-v2"
+
+
+def intake_outcome(verified: object, batch: object, set_entry: dict, batch_sha256: str | None = None, second: bool = False) -> tuple[str, list[str], list[dict], dict | None]:
+    """A verified owner-run set adds its completed plans as proposals; the intake itself is never a backtest. ``second``:
+    the rules of a version 2 pilot, the only ones under which a typed hypothesis of a version 2 receipt is read."""
     _require(type(verified) is dict and verified.get("status") == "VERIFIED" and verified.get("set_id") == set_entry["set_id"]
              and type(batch) is dict and batch.get("set_sha256") == set_entry["set_sha256"]
              and type(batch.get("results")) is list, "RECEIPT_INVALID")
+    typed = batch.get("schema_id") == BATCH_SCHEMA_V2
+    _require(not typed or batch_sha256 is not None and verified.get("batch_sha256") == batch_sha256, "RECEIPT_INVALID")
     proposals = [{"receipt_id": r["receipt_id"], "plan_sha256": r["plan_sha256"], "mode": batch.get("mode"),
-                  "structured": None}
+                  "structured": None, **({k: r[k] for k in ("case_sha256", "proposal_sha256", "hypothesis")} | {"structured": r["proposal"]} if typed and second else {})}
                  for r in batch["results"] if type(r) is dict and r.get("status") == "RUN_COMPLETE"
                  and isinstance(r.get("receipt_id"), str) and isinstance(r.get("plan_sha256"), str)]
-    return "NOT_TESTABLE", ["ADVISORY_RECEIPTS_ARE_NOT_BACKTESTS"], proposals
+    counts = None
+    if typed and second:
+        kinds = [r["hypothesis"] for r in batch["results"]]
+        counts = {"plans": len(kinds), **{k: kinds.count(k) for k in HYPOTHESIS_STATUSES}}
+        _check_counts(counts)
+    return "NOT_TESTABLE", ["ADVISORY_RECEIPTS_ARE_NOT_BACKTESTS"], proposals, counts
 
 
 RESULT_STATE = {"NOT_TESTABLE": "DATA_INSUFFICIENT", "INCONCLUSIVE": "DATA_INSUFFICIENT",

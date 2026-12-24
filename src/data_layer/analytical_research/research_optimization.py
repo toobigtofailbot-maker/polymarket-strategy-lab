@@ -204,23 +204,21 @@ def headroom(facts: dict) -> tuple[float, float]:
     return round(upper - cost, 4), round(upper - min(cost, OPTIMISTIC_COST_CENTS), 4)
 
 
+def _one_lever_changes(p: dict, facts: dict) -> list[tuple[str, dict, bool]]:
+    """Every one-lever change in the declared order, each strictly in its direction, and whether its evidence condition holds."""
+    measured, hypothetical = headroom(facts)
+    open_cost = hypothetical > 0
+    table = (("TIGHTER_SPREAD", "max_spread", SPREADS[SPREADS.index(p["max_spread"]) + 1:][::-1], open_cost and facts["round_trip_cost_cents"] > OPTIMISTIC_COST_CENTS),
+             ("DEEPER_BOOK", "min_entry_notional", DEPTHS[DEPTHS.index(p["min_entry_notional"]) + 1:],
+              open_cost and facts["signals"] - facts["priced_signals"] > MAX_UNPRICED * facts["signals"]),
+             ("LONGER_HOLDING", "horizon_seconds", HORIZONS[HORIZONS.index(p["horizon_seconds"]) + 1:], open_cost),
+             ("HIGHER_THRESHOLD", "threshold", THRESHOLDS[THRESHOLDS.index(p["threshold"]) + 1:], measured > 0))
+    return [(name, dict(p, **{key: v}), holds) for name, key, values, holds in table for v in values]
+
+
 def levers(p: dict, facts: dict, claimed: set) -> list[tuple[str, dict]]:
     """Every legal unclaimed one-lever change, first choice first, each strictly in its direction."""
-    measured, hypothetical = headroom(facts)
-    out: list[tuple[str, dict]] = []
-
-    def steps(name: str, key: str, values: tuple) -> None:
-        out.extend((name, dict(p, **{key: v})) for v in values)
-    if hypothetical > 0 and facts["round_trip_cost_cents"] > OPTIMISTIC_COST_CENTS:
-        tighter = SPREADS[SPREADS.index(p["max_spread"]) + 1:]
-        steps("TIGHTER_SPREAD", "max_spread", tighter[::-1])
-    if hypothetical > 0 and facts["signals"] - facts["priced_signals"] > MAX_UNPRICED * facts["signals"]:
-        steps("DEEPER_BOOK", "min_entry_notional", DEPTHS[DEPTHS.index(p["min_entry_notional"]) + 1:])
-    if hypothetical > 0:
-        steps("LONGER_HOLDING", "horizon_seconds", HORIZONS[HORIZONS.index(p["horizon_seconds"]) + 1:])
-    if measured > 0:
-        steps("HIGHER_THRESHOLD", "threshold", THRESHOLDS[THRESHOLDS.index(p["threshold"]) + 1:])
-    return [(name, q) for name, q in out if legal(q) and intent_id(q) not in claimed]
+    return [(name, q) for name, q, holds in _one_lever_changes(p, facts) if holds and legal(q) and intent_id(q) not in claimed]
 
 
 def _cell(p: dict) -> tuple[int, int]:
@@ -282,11 +280,59 @@ def build_arms(challenger: dict, parent: dict, claims: dict, control: bool) -> l
     return arms
 
 
-def plan(studies: list[dict], claims: dict, budgets: dict) -> dict:
+MAX_LISTED = 4  # candidates kept per parent in the evidence-directed record
+
+
+def grid_distance(p: dict, q: dict) -> int:
+    """Steps between two points on the closed grid, summed over all five parameters."""
+    domains = (THRESHOLDS, HORIZONS, SPREADS, DEPTHS, tuple(MECHANISM))
+    return sum(abs(d.index(p[k]) - d.index(q[k])) for k, d in zip(PARAMETERS, domains))
+
+
+def directed_choice(parents: list[dict], measured: list[dict], claimed: set, first: bool, baseline: tuple | None) -> tuple[tuple | None, dict]:
+    """(choice, its record) of the evidence-directed rules. ``parents`` passed every gate already and come best first;
+    ``measured``: the measured points of this mechanism; ``baseline``: what the previous rules choose on the same evidence.
+
+    The first feasible lever of the first parent that has one decides, as before. Only within that lever the point farthest
+    from everything measured goes first, then the declared order, then the intent. No metric crosses two mechanisms."""
+    choice, listed, removed, passed = None, [], [], []
+    for s in parents:
+        if choice is not None:
+            passed.append({"trial_id": s["trial_id"], "reason": "LOWER_RANKED_PARENT"})
+            continue
+        changes = [("FIRST_MECHANISM_STUDY", dict(s["point"], persistence=SAME), True)] if first else _one_lever_changes(s["point"], s["facts"])
+        feasible, out = [], []
+        for order, (lever, q, holds) in enumerate(changes):
+            own = intent_id(q)
+            why = "EXACT_REJECTED_HYPOTHESIS" if not legal(q) else "INTENT_ALREADY_CLAIMED" if own in claimed else None if holds else "LEVER_CONDITION_NOT_MET"
+            row = {"lever": lever, "intent_id": own}
+            if why is not None:
+                out.append({**row, "reason": why})
+            elif feasible and feasible[0][2]["lever"] != lever:
+                out.append({**row, "reason": "LATER_LEVER"})
+            else:
+                away = min((grid_distance(q, m) for m in measured), default=None)
+                feasible.append((order, q, {**row, "distance": away}))
+        if not feasible:
+            passed.append({"trial_id": s["trial_id"], "reason": "NO_FEASIBLE_CHANGE"})
+            continue
+        feasible.sort(key=lambda c: (-(c[2]["distance"] or 0), c[0], c[2]["intent_id"]))
+        choice = (s, feasible[0][2]["lever"], feasible[0][1])
+        listed, removed = [c[2] for c in feasible[:MAX_LISTED]], out + [
+            {"lever": c[2]["lever"], "intent_id": c[2]["intent_id"], "reason": "CLOSER_TO_MEASURED_POINTS"} for c in feasible[1:]]
+    return choice, {"parent_trial_id": None if choice is None else choice[0]["trial_id"], "candidates": listed, "removed": removed, "other_parents": passed,
+                    "selected_intent_id": None if choice is None else listed[0]["intent_id"],
+                    "selected_reason": None if choice is None else "ONLY_FEASIBLE_CHANGE" if len(listed) == 1 else "NO_MEASURED_POINT_DECLARED_ORDER"
+                    if listed[0]["distance"] is None else "EQUAL_DISTANCE_DECLARED_ORDER" if listed[0]["distance"] == listed[1]["distance"] else "FARTHEST_FROM_MEASURED_POINTS",
+                    "baseline": None if baseline is None else {"parent_trial_id": baseline[0]["trial_id"], "lever": baseline[1], "intent_id": intent_id(baseline[2])}}
+
+
+def plan(studies: list[dict], claims: dict, budgets: dict, directed: bool = False) -> dict:
     """One closed decision per mechanism from recorded evidence, and the joint studies it allows, best first.
 
     ``studies``: verified outcomes in ledger order, each {trial_id, kind, point, facts, result, falsified}. ``claims``:
-    intent id -> {measured}. ``budgets``: {joint: starts of this pilot, challengers: {mechanism: starts}, first: set}."""
+    intent id -> {measured}. ``budgets``: {joint: starts of this pilot, challengers: {mechanism: starts}, first: set}.
+    ``directed``: the evidence-directed rules; the gates and budgets are the same and each decision also records its search."""
     claimed, joint, decisions = set(claims), [], []
     routable, paused = open_points(studies, claims)
     matched = [s for s in studies if s["facts"] is not None]
@@ -308,6 +354,11 @@ def plan(studies: list[dict], claims: dict, budgets: dict) -> dict:
             if options:
                 choice = (s, *options[0])
                 break
+        if directed:
+            supported = sorted(parents, key=lambda s: (s["facts"]["priced_signals"] < MIN_PRICED, *rank(s)))
+            choice, search = directed_choice(supported, [s["point"] for s in own], claimed, first, choice)
+            row["search"] = {**search, "budgets": {"joint_starts": budgets["joint"], "joint_limit": MAX_JOINT,
+                                                   "challenger_starts": budgets["challengers"].get(mechanism, 0), "challenger_limit": MAX_CHALLENGERS}}
         if gate is not None:
             row["decision"] = gate
         elif budgets["joint"] >= MAX_JOINT or not first and budgets["challengers"].get(mechanism, 0) >= MAX_CHALLENGERS:

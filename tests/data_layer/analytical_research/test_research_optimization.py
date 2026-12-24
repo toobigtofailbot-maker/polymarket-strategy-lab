@@ -572,3 +572,96 @@ def test_joint_receipts_are_one_evidence_set() -> None:
     got = judged(inadequate)
     assert (got["outcome"], got["reasons"], got["economics_code"], got["comparison"]) == ("NOT_TESTABLE", ["INADEQUATE_DATA"], "STUDY_NOT_ADEQUATE", None)
     broken("JOINT_RECEIPT_MISSING", inadequate, lost=("joint",))
+
+
+# ------------------------------------------------------------------ S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01 R003
+
+def directed(studies: list[dict], budgets: dict | None = None, extra: dict | None = None) -> dict:
+    claims = {RO.intent_id(s["point"]): {"measured": s["facts"] is not None, "trial_id": "t"} for s in studies}
+    return RO.plan(studies, {**claims, **(extra or {})}, budgets or budget(), directed=True)
+
+
+def search(plan: dict, mechanism: str = RO.PLAIN) -> dict:
+    return next(d for d in plan["decisions"] if d["mechanism"] == mechanism)["search"]
+
+
+def challenger(plan: dict, mechanism: str = RO.PLAIN) -> dict:
+    return next(j for j in plan["joint"] if j["mechanism"] == mechanism)["arms"][0]
+
+
+def test_bundled_evidence_directed_search() -> None:
+    assert RO.grid_distance(P("0.3", 10), P("0.9", 120, "0.01", "500", RO.NOT_SAME)) == 3 + 3 + 2 + 2 + 2 and RO.grid_distance(P("0.5", 60), P("0.5", 60)) == 0
+    # The first feasible lever still decides. Within it, the point far from every measured one replaces the nearest repeat.
+    poor = facts(upper=2.0, cost=3.0)
+    history = [ran(P("0.7", 10), poor, name="a"), ran(P("0.7", 10, "0.01"), facts(upper=0.5, cost=0.8), "CHALLENGER", name="b")]
+    old, new = planned(history), directed(history)
+    got = search(new)
+    assert challenger(old)["max_spread"] == "0.02" == challenger(new)["max_spread"]  # one point is left in that lever
+    assert (got["parent_trial_id"], got["selected_reason"], [c["distance"] for c in got["candidates"]]) == ("a", "ONLY_FEASIBLE_CHANGE", [1])
+    far = [ran(P("0.7", 30), facts(upper=2.0, cost=0.9), name="a"), ran(P("0.7", 60, "0.01"), facts(upper=0.1, cost=0.8), "CHALLENGER", name="b"),
+           ran(P("0.9", 60), facts(upper=0.1, cost=0.8), name="c")]
+    old, new = planned(far), directed(far)
+    got = search(new)
+    assert decision(old) == decision(new) == ("CHALLENGER", "LONGER_HOLDING")
+    assert challenger(old)["horizon_seconds"] == 60
+    assert challenger(new)["horizon_seconds"] == 120
+    assert [(c["lever"], c["distance"]) for c in got["candidates"]] == [("LONGER_HOLDING", 2), ("LONGER_HOLDING", 1)]
+    assert got["selected_reason"] == "FARTHEST_FROM_MEASURED_POINTS" and got["selected_intent_id"] == RO.intent_id(P("0.7", 120))
+    assert got["baseline"] == {"parent_trial_id": "a", "lever": "LONGER_HOLDING", "intent_id": RO.intent_id(P("0.7", 60))}
+    # Every other one-lever change of that parent is named once with one closed reason.
+    reasons = {(r["lever"], r["reason"]) for r in got["removed"]}
+    assert reasons == {("LONGER_HOLDING", "CLOSER_TO_MEASURED_POINTS"), ("TIGHTER_SPREAD", "LEVER_CONDITION_NOT_MET"), ("DEEPER_BOOK", "LEVER_CONDITION_NOT_MET"),
+                       ("HIGHER_THRESHOLD", "LATER_LEVER")}
+    ids = [c["intent_id"] for c in got["candidates"][:1]] + [r["intent_id"] for r in got["removed"]]
+    assert len(set(ids)) == len(ids) == 2 + 2 + 2 + 1
+    assert got["budgets"] == {"joint_starts": 0, "joint_limit": 6, "challenger_starts": 0, "challenger_limit": 3}
+    # Equal distance keeps the declared order; no measured point of a new mechanism keeps it as well.
+    tie = [ran(P("0.7", 10), facts(upper=2.0, cost=3.0), name="a"), ran(P("0.3", 120), None, name="b")]
+    assert search(directed(tie))["selected_reason"] == "FARTHEST_FROM_MEASURED_POINTS" and search(directed(tie), RO.PERSISTENT)["candidates"][0]["distance"] is None
+    even_ = [ran(P("0.3", 60), facts(upper=2.0, cost=0.9), name="a"), ran(P("0.9", 60), facts(upper=0.1, cost=0.8), name="b")]
+    middle = search(directed(even_, extra={RO.intent_id(P("0.3", 120)): {"measured": False, "trial_id": "x"}}))
+    assert [(c["lever"], c["distance"]) for c in middle["candidates"]] == [("HIGHER_THRESHOLD", 1), ("HIGHER_THRESHOLD", 1)][:len(middle["candidates"])]
+    assert middle["selected_reason"] == "EQUAL_DISTANCE_DECLARED_ORDER" and middle["selected_intent_id"] == RO.intent_id(P("0.5", 60))
+    # Verified support comes before a larger but thin figure; between supported parents the measured headroom decides.
+    thin = [ran(P("0.7", 10), facts(upper=9.0, cost=3.0, signals=1000, priced=99), name="thin"), ran(P("0.3", 60), facts(upper=2.0, cost=3.0), name="low"),
+            ran(P("0.3", 10), facts(upper=2.5, cost=3.0), name="high")]
+    assert search(directed(thin))["parent_trial_id"] == "high" and search(directed(thin))["baseline"]["parent_trial_id"] == "thin"
+    assert search(directed(thin))["other_parents"] == [{"trial_id": "low", "reason": "LOWER_RANKED_PARENT"}, {"trial_id": "thin", "reason": "LOWER_RANKED_PARENT"}]
+    # The gates are the ones of the previous rules: too little evidence, damaged receipts, budgets, a fragile or falsified parent.
+    assert decision(directed([ran(P("0.7", 10), poor)])) == ("WAITING_FOR_VERIFIED_PILOT_EVIDENCE", None)
+    assert decision(directed([ran(P("0.7", 10)), ran(P("0.3", 10))])) == ("DATA_OR_EVAL_REPAIR_FIRST", None)
+    assert decision(directed(far, budget(joint=6)))[0] == decision(directed(far, budget(**{RO.PLAIN: 3})))[0] == "BUDGET_EXHAUSTED"
+    for change in (dict(result="FRAGILE"), dict(falsified=True), dict(facts=facts(mean=-1.0))):
+        lost = [dict(far[0], **change), dict(far[1], facts=facts(mean=-1.0)), dict(far[2], facts=facts(mean=-1.0))]
+        assert search(directed(lost))["selected_intent_id"] is None and decision(directed(lost)) == decision(planned(lost))
+
+    # Frozen comparison with the previous planner over many recorded histories: same gates, levers and number of starts, no
+    # repeated intent, never a nearer point, and more distinct reach in total. It says nothing about profit.
+    rng, gain, wider = random.Random(20261223), 0, 0
+    grid = [P(t, h, s) for t in RO.THRESHOLDS for h in RO.HORIZONS for s in RO.SPREADS if RO.legal(P(t, h, s))]
+    for _ in range(300):
+        chosen = rng.sample(grid, rng.randint(2, 8))
+        past = [ran(p, facts(upper=rng.choice((0.4, 1.5, 3.5)), cost=rng.choice((0.8, 2.0, 3.0)), mean=rng.choice((-0.5, 1.0)), priced=rng.choice((950, 700))),
+                    "ORDINARY" if p["max_spread"] is None else "CHALLENGER") for p in chosen]
+        a, b = planned(past), directed(past)
+        assert [decision(a, m) for m in RO.MECHANISMS] == [decision(b, m) for m in RO.MECHANISMS] and len(a["joint"]) == len(b["joint"])
+        assert (a["ordinary"], a["paused"]) == (b["ordinary"], b["paused"]) and directed(past) == b
+        for x, y in zip(sorted(a["joint"], key=lambda j: j["mechanism"]), sorted(b["joint"], key=lambda j: j["mechanism"])):
+            assert (x["mechanism"], x["lever"], x["parent_trial_id"], x["headroom"]) == (y["mechanism"], y["lever"], y["parent_trial_id"], y["headroom"])
+            RO.check_claims(y["arms"])
+            assert y["arms"][0]["intent_id"] not in {RO.intent_id(p) for p in chosen}
+            if x["mechanism"] == RO.PLAIN:
+                near, reach = (min(RO.grid_distance({k: j["arms"][0][k] for k in RO.PARAMETERS}, p) for p in chosen) for j in (x, y))
+                assert reach >= near
+                gain, wider = gain + reach - near, wider + (reach > near)
+        for d in b["decisions"]:
+            assert len(d["search"]["candidates"]) <= RO.MAX_LISTED and "search" not in planned(past)["decisions"][0]
+    assert wider > 20 and gain >= wider
+
+    # The previous rules stay exactly as they were: the ledger's rule name decides, and only version 2 records a search.
+    state = RC.fold([])
+    state["admitted"], state["pilot_id"] = {RC.HF_SOURCE_ID: "s"}, "p1"
+    for rules, has in ((RC.RULES, False), (RC.RULES_V2, True)):
+        state["rules"] = rules
+        assert all(("search" in d) is has for d in RC.optimization_plan(state)["decisions"])
+        assert RC.discovery(state, [], RC.optimization_plan(state))["rules"] == rules

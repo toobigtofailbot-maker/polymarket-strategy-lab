@@ -195,14 +195,14 @@ def _git(repo_root: pathlib.Path, *arguments: str) -> str:
 
 
 def validate_host_facts(facts: dict[str, Any]) -> None:
-    """Require the frozen Ubuntu/x86-64/C8G research-host resource floor."""
+    """Require the Ubuntu/x86-64/C16G host floor of this release; a 16 GB host reports a little less than 16384 MiB."""
     if facts.get("os_id") != "ubuntu" or facts.get("os_version") != "24.04":
         raise BaselineError("HOST_OS_UNSUPPORTED")
     if facts.get("architecture") != "x86_64":
         raise BaselineError("HOST_ARCH_UNSUPPORTED")
-    if not isinstance(facts.get("logical_cpu_count"), int) or facts["logical_cpu_count"] < 4:
+    if not isinstance(facts.get("logical_cpu_count"), int) or facts["logical_cpu_count"] < 6:
         raise BaselineError("HOST_CPU_FLOOR_NOT_MET")
-    if not isinstance(facts.get("memory_total_bytes"), int) or facts["memory_total_bytes"] < 7_500 * 1024 * 1024:
+    if not isinstance(facts.get("memory_total_bytes"), int) or facts["memory_total_bytes"] < 15_000 * 1024 * 1024:
         raise BaselineError("HOST_MEMORY_FLOOR_NOT_MET")
     if not isinstance(facts.get("disk_total_bytes"), int) or facts["disk_total_bytes"] < 70 * 1024 * 1024 * 1024:
         raise BaselineError("HOST_DISK_FLOOR_NOT_MET")

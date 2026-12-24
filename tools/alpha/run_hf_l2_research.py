@@ -4,7 +4,7 @@
   run      --root ROOT --out FILE [--workers N] [--registry FILE]
                                            native load + the frozen development diagnostic of
                                            receipts/DEVELOPMENT_PROTOCOL.json + one native binding
-  study    --root ROOT --protocol FILE --protocol-sha256 HEX --out FILE [--workers N]
+  study    --root ROOT --protocol FILE --protocol-sha256 HEX --out FILE [--workers 3|4|5]
                                            S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01: the same diagnostic
                                            under one closed, preregistered parameter point over
                                            development dates only, Bonferroni-adjusted; out is write-once.
@@ -87,7 +87,7 @@ STUDY_V3_KEYS = {"schema_id", "version", "card_id", "trial_id", "plan_sha256", "
 REJECTED_POINT = ("0.5", 30)  # S10-CAP-HF-L2-RESEARCH-01, closed EXECUTION_UNECONOMIC
 FAMILY_ALPHA = 0.05
 # Bounded study evaluation (Amendment 01).
-STUDY_MAX_WORKERS = 3
+STUDY_WORKERS = {"3": 3, "4": 4, "5": 5}  # parallelism only: the report and receipts are the same for each
 STUDY_BATCH_ROWS = 2048
 STUDY_SCAN_ROWS = 8192
 STUDY_REORDER_ROWS = 20_000
@@ -965,16 +965,18 @@ def main(argv: list[str] | None = None) -> int:
     st.add_argument("--protocol", required=True)
     st.add_argument("--protocol-sha256", required=True)
     st.add_argument("--out", required=True)
-    st.add_argument("--workers", type=int, default=1)
+    st.add_argument("--workers", default="3")
     args = parser.parse_args(argv)
     try:
         if args.command == "verify":
             result = cmd_verify(Path(args.root))
         elif args.command == "study":
             out = Path(args.out)
+            if args.workers not in STUDY_WORKERS:
+                raise Refused("STUDY_WORKERS_INVALID")
             try:
                 report, paired, joint = cmd_study(Path(args.root), Path(args.protocol), args.protocol_sha256, out,
-                                                  max(1, min(args.workers, STUDY_MAX_WORKERS)))
+                                                  STUDY_WORKERS[args.workers])
             except OSError:
                 raise Refused("PROTOCOL_INVALID") from None
             data = (json.dumps(report, default=str, sort_keys=True, indent=1) + "\n").encode("utf-8")
