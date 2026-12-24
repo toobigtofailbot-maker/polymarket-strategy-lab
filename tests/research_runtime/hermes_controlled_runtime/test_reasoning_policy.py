@@ -302,6 +302,9 @@ def _ledger(home):
         chained, previous = chained + line + b"\n", hashlib.sha256(line).hexdigest()
     with pytest.raises(RP.PolicyStop, match="QUOTA_LEDGER_INVALID"):
         RP.parse_ledger(chained)
+    for torn in (whole[:-1], whole + b'{"kind"'):  # an unfinished last row is never dropped silently
+        with pytest.raises(RP.PolicyStop, match="QUOTA_LEDGER_INVALID"):
+            RP.parse_ledger(torn)
     inside = Path(tempfile.mkdtemp(prefix=".quota-", dir=Path(__file__).resolve().parents[3]))  # private, but in the repository
     try:
         refuses("QUOTA_ROOT_UNSAFE", lambda r: r.update(quota_root=str(inside)))
