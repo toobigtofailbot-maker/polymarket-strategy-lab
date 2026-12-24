@@ -38,7 +38,7 @@ Used development data of 2026-11-18 and 2026-11-19 only. Both days were read bef
 | Points measured by the planner in a replay over the real figures of all 431 lawful points | 32 to 35 in 21 starts, then it stalls | 247 with matched evidence, all 431 claimed, in 15 starts |
 | Of the 8 points whose mean gain was above cost plus one cent, found | 0 | 8, of which none has a positive lower bound |
 | 48-hour study with three or four arms | full run, then no receipt | receipt written |
-| Startup read, bytes (about four per token) | 1,442,392 | about 17,000 to orient, about 60,000 to execute a package |
+| Startup read, bytes (about four per token) | 1,442,392 | 19,964 to orient, 58,910 to execute a package, plus the named sections of the three logs |
 
 BASELINE gives the same replay as before. The likely next lever is fresh data or a new mechanism, not more points of this domain.
 
