@@ -35,7 +35,7 @@ Used development data of 2026-11-18 and 2026-11-19 only. Both days were read bef
 
 | Figure | Before | After |
 |---|---|---|
-| Points measured by the planner in a replay over the real figures of all 431 lawful points | 32 to 35 in 21 starts, then it stalls | 247 with matched evidence, all 431 claimed, in 15 starts |
+| Points measured by the planner in a replay over the real figures of all 431 lawful points | 32 to 35 in 21 or 22 starts, then it stalls | 247 with matched evidence, all 431 claimed, in 15 starts |
 | Of the 8 points whose mean gain was above cost plus one cent, found | 0 | 8, of which none has a positive lower bound |
 | 48-hour study with three or four arms | full run, then no receipt | receipt written |
 | Startup read, bytes (about four per token) | 1,442,392 | 19,964 to orient, 58,910 to execute a package, plus the named sections of the three logs |
@@ -44,6 +44,10 @@ BASELINE gives the same replay as before. The likely next lever is fresh data or
 
 A run of the changed evaluator over the same two days scored 416 further points in one read: 2250 s with 3 workers on the development PC, against
 1896 s recorded earlier for one plain study and a cap of 5400 s. 8 points had a mean gain above cost plus one cent, none a positive lower bound.
+
+Simulated risk on the 595 priced opportunities of one tested filter (threshold 0.5, 120 s, 100 USDC at the best price), 1000 USDC at the start, before
+fees: SIM_BASELINE lost 157.99, SIM_EXPLORATORY lost 602.64. The largest falls from a peak were 414.23 and 1059.90; the native drawdown limit counts from the
+starting cash, not from the peak. Doing nothing is 0. Wider simulated limits did not help; no profile is recommended.
 
 ## Negative test matrix
 
