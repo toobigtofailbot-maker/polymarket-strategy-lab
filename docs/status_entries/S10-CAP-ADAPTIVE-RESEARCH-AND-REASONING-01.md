@@ -6,11 +6,14 @@
 - Branch: claude/s10-cap-adaptive-research-and-reasoning-01
 - PR and current live head: see GitHub PR metadata and PR body.
 - Base commit: 112e2e2886f4a0412c5c94e259a5d198359c0a37 (PR #310 merge).
-- Committed prompt SHA-256 090786369159af801f63367d499fb56f39feadf1a29b5f910af58dc71f1f21eb.
+- Committed prompt SHA-256 d28c8ea02aacee0fa5dcafdaf681033928951dac03052f4f954d3c801be977db.
 - Committed spec SHA-256 07144f3d4729d41ab417b8aa12be74bbd4da9d18733460316a80dd8dda2321c2.
-- Independent certificate SHA-256 499a5aeee174946ffc05f24b0fa8781eaddf30da3774ffd9f0b2dd2dade68b8d, result PASS. It was written by a separate review
+- Independent certificate SHA-256 b477a05e423e626b2ca438ea9f3d340ae4ee0a93469b2d4c4bb3b4ebeb46f27a, result PASS. It was written by a separate review
   session that this session started; the file was copied unchanged from that session's commit. A first pair was REFUSED by another separate session
   (existing consumers would have accepted version 2, and one wrong retry rule); both points were corrected and frozen again.
+- The product work was done under the first PASS (prompt 09078636…21eb, certificate 499a5aee…8b8d). After it, two trailing spaces were removed from
+  prompt lines 135 and 139, because `git diff --check` and the exact-scope helper refuse them. The same review session certified the new bytes; no
+  other byte of the pair changed. That second certificate is later than the code, and neither certificate reviews the code.
 - Final suite, security and hosted result: see exact-head PR body.
 - Merge: Karl alone. No self-certification, no deployment, no account or provider contact.
 
