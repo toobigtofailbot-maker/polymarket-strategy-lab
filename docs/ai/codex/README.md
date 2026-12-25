@@ -30,7 +30,7 @@ After the startup read, for every WP and every follow-up, however small, each st
 
 A step that is missing, changed, failed or out of order is `BLOCKED_MANDATORY_SKILL`. There is no manual replacement and no exception by the
 agent: repair the cause, run the steps again in order, or stop and report. If another skill ran too early, start anew and give the receipt the time of
-that new start. Show the output of Spec Kit or `echo $?` right after it, and read a whole `SKILL.md` without a filter. **Proof:** `python -B tools/validation/check_skill_registry.py receipt
+that new start. Use one command for each startup step. Show the output of Spec Kit, also when it stands in a block or in brackets, or `echo $?` right after it, and read a whole `SKILL.md` without a filter. **Proof:** `python -B tools/validation/check_skill_registry.py receipt
 --transcript <session file> --since <UTC>` reads the session file of the tool itself. That file is not signed: the receipt finds a skipped or
 failed step, not somebody who edits the file; its known gaps are in D010 of S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01. It shows that Spec Kit was initialised and that Find Skills was loaded; it checks neither the plan or its
 version, nor the search, nor the bytes of Ponytail. Those stay statements of the ledger. **Ledger:** one row per skill with `at`, `skill`, `sha256_lf`, `channel` (Claude Code or Codex),

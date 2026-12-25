@@ -159,12 +159,13 @@ READY = "Initializing\nProject ready.\n"
     ("& \"C:\\env\\specify.exe\" init --here", "", False, True), (f"mkdir x\n{INIT} > log 2>&1; echo init $?; ls", "init 0\nx", False, True), (f"{INIT}; echo init $?", "init 1", False, False),
     (f"{INIT} 2>&1 | tail -3", "error: no template", False, False), (f"{INIT} 2>&1 | tail -3", READY, False, True), (f"{INIT}; ls", "x", False, False), (f"true || {INIT}", "", False, False),
     (f"grep -rn '{INIT}' docs", READY, False, None), (f'git commit -m "ran {INIT}"', "", False, None), (f"cat > note.md <<'E'\n{INIT}\nE\nls", READY, False, None), (f"$x = @'\n{INIT}\n'@\nls", READY, False, None),
-    (f'{INIT} &> log; echo "exit $?"\n', "exit 0", False, True), (f"({INIT})\n", "", False, True), (f'{INIT} > log; "init=$LASTEXITCODE"', "init=0", False, True), (f'{INIT} > log; "init=$LASTEXITCODE"', "init=1", False, False),
+    (f'{INIT} &> log; echo "exit $?"\n', "exit 0", False, True), (f"({INIT})\n", "", False, False), (f"({INIT})\n", READY, False, True), (f"cd $(dirname $(pwd)) && {INIT}", "", False, True), (f'{INIT} > log; "init=$LASTEXITCODE"', "init=0", False, True), (f'{INIT} > log; "init=$LASTEXITCODE"', "init=1", False, False),
     (f"timeout 60 env A=1 {INIT}", "", False, True), (f'bash -lc "cd x && {INIT}"', READY, False, True), (f"if true; then {INIT}; fi", READY, False, True), (f"exit 0; {INIT}", "", False, False), (f"exec true\n{INIT}", "", False, False), (f"true || (cd x && {INIT})", "", False, False),
     (f"{INIT}; echo $?; echo 0", "1\n0", False, False), (f"[ -d x ] || {INIT}; echo init=$?", "init=0", False, False), (f"[ -d x ] || cd y && {INIT}; echo init=$?", "init=0", False, False),
     (f"if [ ! -d x ]; then {INIT}; fi; echo init=$?", "init=0", False, False), (f"cd x || exit 1; {INIT}; echo init=$?", "init=0", False, True), (f"if false; then {INIT}; echo $?; fi; echo 0", "0", False, False), (f"{INIT}; echo $?", "0", False, True),
     (f"cat <<'EOF-1' > x\r\n{INIT}\r\nEOF-1\r\nls", READY, False, None), (f'git commit -m "5\\" pipe && {INIT}"', READY, False, None), (f"{INIT} &", "", False, False), (f"{INIT}; echo done", "done", False, False),
     (f"mkdir -p x/{{a,b}} && cd x; {INIT} > ${{LOG}} 2>&1; echo init ${{?}}", "init 0", False, True), (f"if ($false) {{{INIT}}}; echo $?", "0", False, False), (f"if ($false) {{ {INIT} }}; echo $?", "0", False, False), (f"try {{ x }} catch {{ y }}\n{INIT}", "", False, False),
+    (f"(Test-Path .specify) -or ({INIT})", "True", False, False), (f"[ -d .specify ] || (cd x; {INIT}; echo $?); echo 0", "0", False, False), (f"break; {INIT}", "", False, False), (f"for x in a; do ls && {INIT}", "", False, False), (f"function f && {INIT}", "", False, False),
     (f"# {INIT}\nls", "", False, None), (f"echo {INIT}", READY, False, None), ("specify init --here --help", "", False, None), ("specify --version", "", False, None), ("specify check --here", "", False, None)])
 def test_spec_kit_counts_only_when_it_ran_and_its_success_is_visible(command, output, error, expected):
     use, answer = claude(2, "spec-kit", error=error)
@@ -224,10 +225,19 @@ def test_codex_own_command_records_decide_where_they_exist():
                            *(([pony, kit, shown(3, name), find], f"BEFORE_THE_STARTUP:{name}") for name in ("speckit-implement", "speckit-constitution", "speckit-other")),
                            # a command in a block that may have been skipped ends well and prints nothing
                            *(([pony, recorded(2, text), find], "FAILED:spec-kit") for text in (f"if ($false) {{ {INIT} }}", f"if (-not (Test-Path .specify)) {{ {INIT} }}", f"<#\n{INIT}\n#>", f"foreach ($x in @()) {{\n{INIT}\n}}")),
-                           ([pony, *codex(1, "wp-minimum-test-plan"), kit, find], "BEFORE_THE_STARTUP:wp-minimum-test-plan"), ([shown(1, "ponytail", source="user_shell"), kit, find], "NOT_RUN:ponytail")):
+                           ([pony, *codex(1, "wp-minimum-test-plan"), kit, find], "BEFORE_THE_STARTUP:wp-minimum-test-plan"), ([shown(1, "ponytail", source="user_shell"), kit, find], "NOT_RUN:ponytail"),
+                           ([pony, *codex(2, "spec-kit"), find], "NOT_RUN:spec-kit"), ([pony, recorded(2, INIT, took=50), shown(2.5, "speckit-plan"), find], "BEFORE_THE_STARTUP:speckit-plan"),
+                           ([pony, recorded(2, INIT, took=-5), find], "NOT_RUN:spec-kit"),
+                           ([recorded(1, f"cat C:/x/ponytail/SKILL.md; {INIT}", "name: ponytail\n" + READY), find], "OUT_OF_ORDER:spec-kit")):  # one command for each step
         found = SK.receipt(meta + lines)
         assert found["status"] == SK.BLOCKED and problem in found["problems"], (problem, found)
     assert SK.receipt(meta + [pony, recorded(2, f"if (1) {{ {INIT} }}", READY), find])["status"] == "STARTUP_COMPLETE"  # its own success line
+    names = ("find-skills", "wp-minimum-test-plan")  # one script with two commands: their own records tell the times
+    batch = codex(4, "wp-minimum-test-plan")
+    batch[0]["payload"]["input"] = ";".join(f'await tools.exec_command({{cmd:"cat x/{n}/SKILL.md"}})' for n in names)
+    batch[1]["payload"]["output"], batch[1]["timestamp"] = "\n".join(f"name: {n}" for n in names), "2026-12-25T17:05:00Z"
+    assert SK.receipt(meta + [pony, kit, *batch, shown(4.1, names[0]), shown(4.5, names[1])])["status"] == "STARTUP_COMPLETE"
+    assert SK.receipt(meta + [pony, kit, *batch, shown(4.1, names[0]), shown(6, names[1])])["problems"] == ["BEFORE_THE_STARTUP:wp-minimum-test-plan"]
     late = shown(1, "ponytail")
     late["payload"]["started_at_ms"] = None
     assert SK.receipt(meta + [late, kit, find])["problems"] == ["NOT_RUN:ponytail"]

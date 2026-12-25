@@ -118,8 +118,10 @@ Spec Kit's own plan step for another skill. The documented Spec Kit command made
 Python ones. And the Codex adapter did not say that `check` needs one `install`. The receipt of `cccde45` had blocked these honest sessions.
 
 The independent review refused the first repair, `d255323`: it let three startups pass that the older receipt had blocked, namely steps that overlapped in the wrong
-order, any skill whose name begins with `speckit-`, and a Spec Kit command in a block that was skipped. The receipt now takes the start of a step and asks that the
-step before it had ended, admits exactly the plan, tasks and analyze steps, and trusts no exit status of a text with a block. The cases of the reviewer are tests.
+order, any skill whose name begins with `speckit-`, and a Spec Kit command in a block that was skipped. The receipt now takes the start of a step and, for the records of Codex,
+asks that the step before it had ended; it admits exactly the plan, tasks and analyze steps, and trusts no exit status of a text with a block. A second look, at
+`23bf43d`, passed with notes: Spec Kit in skipped round brackets still counted, and a script with several commands blocked an honest session. Both are closed. The cases
+of the reviewer are tests.
 
 ## Negative test matrix
 
