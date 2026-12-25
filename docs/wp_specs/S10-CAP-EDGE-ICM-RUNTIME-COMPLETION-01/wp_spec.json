@@ -3,7 +3,7 @@
   "schema_version": "1.0.0",
   "identity": {
     "wp_id": "S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01",
-    "title": "F01 stage A: exact instruction names in the scope guard",
+    "title": "Mechanism evaluators, answering specialists, authentic registered comparison, one shared agent policy and proven startup skills",
     "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
     "package_class": "OPERATIONAL_RESEARCH_SCHEDULER",
     "package_size_class": "XL",
@@ -15,30 +15,40 @@
       "head_sha": "81fd577fa0d38bb000e558ea2d07fd5fc19899f8",
       "merge_sha": "14419654c5cdd5b10adae347d248f8a374919919"
     },
-    "objective": "One package that gives two further mechanisms their evaluators, scores research decisions by later outcomes, lets every asked specialist answer, adds the records and checks of the registered prospective comparison, which stays blocked until data, fees and a later source package exist, and adds Find Skills as a pinned startup step; stage A of F01 adds exact names of instruction files and the authorized XL path limit to the scope guard; no new economic authority.",
+    "objective": "One package that gives two further mechanisms their evaluators, scores research decisions by later outcomes, lets every asked specialist answer, runs the registered comparison only on evidence it produced itself, and gives both agent tools one shared policy with proven startup skills; the comparison stays blocked until data, fees and a later source package exist; no new economic authority.",
     "capital_at_risk_usd": 0,
     "xl_explicit_authorization": true,
-    "xl_authorization_basis": "Karl on 2026-12-24 authorized the consolidated XL package S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01 and on 2026-12-25 its follow-up F01 on the same pull request, with explicit authority for instruction and governance modernization through independent certification; stage A of two. On 2026-12-25 Karl wrote on the number of paths: 'I authorize a permanent 50-file limit for explicitly authorized XL work packages, including the current PR #313 F01. Retain the existing limit for standard packages.'"
+    "xl_authorization_basis": "Karl on 2026-12-24 authorized the consolidated XL package S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01 and on 2026-12-25 its follow-up F01 on the same pull request, with explicit authority for instruction and governance modernization through independent certification; stage B of two. On 2026-12-25 Karl wrote on the number of paths: 'I authorize a permanent 50-file limit for explicitly authorized XL work packages, including the current PR #313 F01. Retain the existing limit for standard packages.'"
   },
   "scope": {
     "required_changed_files": [
+      ".agents/skills/find-skills/SKILL.md",
+      "AGENTS.md",
+      "AI_CODING_AGENT_START_HERE.md",
+      "CLAUDE_START_HERE.md",
+      "CODEX_START_HERE.md",
       "docs/ai/codex/README.md",
+      "docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md",
+      "docs/ai/codex/WP_SPEC_STANDARD.md",
       "docs/ai/codex/skill_registry.json",
       "docs/context_map.md",
       "docs/deferred_items_log.md",
       "docs/hermes_delegated_specialists_contract.md",
       "docs/project_status.md",
+      "docs/repo_truth_index.md",
       "docs/research_platform_runtime_baseline_contract.md",
       "docs/status_entries/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01.md",
       "docs/wp_specs/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01/draftability_certificate.json",
       "docs/wp_specs/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01/wp_prompt.txt",
       "docs/wp_specs/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01/wp_spec.json",
+      "src/README.md",
       "src/data_layer/analytical_research/mechanism_evaluators.py",
       "src/data_layer/analytical_research/prospective_protocol.py",
       "src/data_layer/analytical_research/research_cycle.py",
       "src/data_layer/analytical_research/research_feedback.py",
       "src/data_layer/analytical_research/research_optimization.py",
       "src/data_layer/analytical_research/specialist_delegation.py",
+      "src/execution_gateway/README.md",
       "src/operator_cockpit_frontend/package-lock.json",
       "src/operator_cockpit_frontend/package.json",
       "src/research_runtime/hermes_controlled_runtime/delegated_specialists.py",
@@ -46,6 +56,8 @@
       "tests/data_layer/analytical_research/test_mechanism_research.py",
       "tests/data_layer/analytical_research/test_specialist_delegation.py",
       "tests/deployment/test_research_cycle.py",
+      "tests/research_runtime/test_autonomous_opportunity_cycle.py",
+      "tests/test_architecture_boundaries.py",
       "tests/test_multi_agent_startup_docs.py",
       "tests/tools/alpha/test_hermes_provider_specialists.py",
       "tests/tools/alpha/test_prospective_research.py",
@@ -59,23 +71,33 @@
       "tools/wp/wp_spec_guard.py"
     ],
     "allowed_changed_files": [
+      ".agents/skills/find-skills/SKILL.md",
+      "AGENTS.md",
+      "AI_CODING_AGENT_START_HERE.md",
+      "CLAUDE_START_HERE.md",
+      "CODEX_START_HERE.md",
       "docs/ai/codex/README.md",
+      "docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md",
+      "docs/ai/codex/WP_SPEC_STANDARD.md",
       "docs/ai/codex/skill_registry.json",
       "docs/context_map.md",
       "docs/deferred_items_log.md",
       "docs/hermes_delegated_specialists_contract.md",
       "docs/project_status.md",
+      "docs/repo_truth_index.md",
       "docs/research_platform_runtime_baseline_contract.md",
       "docs/status_entries/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01.md",
       "docs/wp_specs/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01/draftability_certificate.json",
       "docs/wp_specs/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01/wp_prompt.txt",
       "docs/wp_specs/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01/wp_spec.json",
+      "src/README.md",
       "src/data_layer/analytical_research/mechanism_evaluators.py",
       "src/data_layer/analytical_research/prospective_protocol.py",
       "src/data_layer/analytical_research/research_cycle.py",
       "src/data_layer/analytical_research/research_feedback.py",
       "src/data_layer/analytical_research/research_optimization.py",
       "src/data_layer/analytical_research/specialist_delegation.py",
+      "src/execution_gateway/README.md",
       "src/operator_cockpit_frontend/package-lock.json",
       "src/operator_cockpit_frontend/package.json",
       "src/research_runtime/hermes_controlled_runtime/delegated_specialists.py",
@@ -83,6 +105,8 @@
       "tests/data_layer/analytical_research/test_mechanism_research.py",
       "tests/data_layer/analytical_research/test_specialist_delegation.py",
       "tests/deployment/test_research_cycle.py",
+      "tests/research_runtime/test_autonomous_opportunity_cycle.py",
+      "tests/test_architecture_boundaries.py",
       "tests/test_multi_agent_startup_docs.py",
       "tests/tools/alpha/test_hermes_provider_specialists.py",
       "tests/tools/alpha/test_prospective_research.py",
@@ -103,14 +127,13 @@
       "credentials/",
       "local_data/",
       "secrets/",
-      "src/execution_gateway/",
       "src/live_pilot/",
       "src/paper_trading/",
       "src/risk_engine/",
       "src/strategy_lifecycle/",
       "tools/hermes/"
     ],
-    "max_changed_files": 35,
+    "max_changed_files": 47,
     "exact_scope_required": true,
     "historical_compatibility_edits": [],
     "rollback_surface": "Revert the exact certified list. A state root that used rule set 4 stays readable by this release only; going back means the verified older release with its own state backup. Older records are never rewritten.",
@@ -266,6 +289,38 @@
         "change_authorized": true,
         "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
         "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "skill_execution_proof",
+        "before": "Installed by hand; a skipped skill had no consequence",
+        "after": "Tracked pinned copy, installer and receipt from the real session",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "shared_policy",
+        "before": "Policy spread over eight files with contradictions; adapters repeat shared rules",
+        "after": "One short rulebook that routes; drift tests",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "named_tools",
+        "before": "ICM architect read only; five named tools without a disposition",
+        "after": "Recorded dispositions with evidence",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "authentic_evidence",
+        "before": "A caller's report with edited paired values was accepted; any text counted as rights",
+        "after": "Evaluator run by the tool itself and closed bindings",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
       }
     ]
   },
@@ -376,6 +431,58 @@
         "failure_category": "SEMANTIC_CONTRADICTION",
         "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
         "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r009",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "A clean clone of the tracked files gives both agent tools the pinned Find Skills: Codex reads the tracked copy, Claude Code one installed in the main checkout; a missing, changed or extended copy blocks and is never overwritten. A receipt read from the session file of the tool is complete only when Ponytail LITE, Spec Kit and Find Skills really ran with visible success, in this order and before every other skill; a name in a search, quote, heredoc or message is no run, and a failed step may be repaired and run again. A missing, failed, late or only claimed run and a manual exception are BLOCKED_MANDATORY_SKILL. The receipt says that the session file is unsigned.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "A clean clone of the tracked files gives both agent tools the pinned Find Skills: Codex reads the tracked copy, Claude Code one installed in the main checkout; a missing, changed or extended copy blocks and is never overwritten. A receipt read from the session file of the tool is complete only when Ponytail LITE, Spec Kit and Find Skills really ran with visible success, in this order and before every other skill; a name in a search, quote, heredoc or message is no run, and a failed step may be repaired and run again. A missing, failed, late or only claimed run and a manual exception are BLOCKED_MANDATORY_SKILL. The receipt says that the session file is unsigned.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r010",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "AGENTS.md holds ADOPT LOOP, the three startup skills, autonomy, structured context, one delivery and all former binding rules, and is not longer than before; shared rules have one home; adapters hold only differences of their tool; no entry file asks for a whole log; every named path exists; every listed phase has a heading; no file may replace the rulebook; the freeze order for protected work is written down.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "AGENTS.md holds ADOPT LOOP, the three startup skills, autonomy, structured context, one delivery and all former binding rules, and is not longer than before; shared rules have one home; adapters hold only differences of their tool; no entry file asks for a whole log; every named path exists; every listed phase has a heading; no file may replace the rulebook; the freeze order for protected work is written down.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r011",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Each tool named by the owner and each further candidate has a pin, a license, one disposition and a reason in the registry; what was run in isolation is stated apart from what was only read; no developer skill, hook or gateway enters the repository or a Hermes role beyond the tracked Find Skills text; benefit for later packages is UNKNOWN until measured.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Each tool named by the owner and each further candidate has a pin, a license, one disposition and a reason in the registry; what was run in isolation is stated apart from what was only read; no developer skill, hook or gateway enters the repository or a Hermes role beyond the tracked Find Skills text; benefit for later packages is UNKNOWN until measured.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r012",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The registered comparison accepts no report: the final step runs the native evaluator on the opened hours and binds source, plan, nominated point, protocol, evaluator output and paired hours. Opening, confirmation view and final step each compare the frozen plan and work out both nominations again; a negative control never counts. One inventory has one plan, opening and result. A sealed hour read after the freeze stops the opening. An hour needs one file of every feed declared before. Rights and fees need an owner record about this source and its document; a later refusal, or one of the same second, withdraws them. The inventory has an append-only log. Changed code or owner facts stop a frozen study. A recorded result is measured again and must be equal. A study without a point ends as NO_TRADE. A repeated step keeps identical bytes or refuses. A mechanism report must name the admitted observation bytes. Hours, thresholds, starts, blocks and the split of 0.05 are unchanged.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The registered comparison accepts no report: the final step runs the native evaluator on the opened hours and binds source, plan, nominated point, protocol, evaluator output and paired hours. Opening, confirmation view and final step each compare the frozen plan and work out both nominations again; a negative control never counts. One inventory has one plan, opening and result. A sealed hour read after the freeze stops the opening. An hour needs one file of every feed declared before. Rights and fees need an owner record about this source and its document; a later refusal, or one of the same second, withdraws them. The inventory has an append-only log. Changed code or owner facts stop a frozen study. A recorded result is measured again and must be equal. A study without a point ends as NO_TRADE. A repeated step keeps identical bytes or refuses. A mechanism report must name the admitted observation bytes. Hours, thresholds, starts, blocks and the split of 0.05 are unchanged.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
       }
     ]
   },
@@ -450,7 +557,7 @@
       {
         "from_state": "AUTHORIZED",
         "to_state": "IMPLEMENTED_LOCAL",
-        "condition": "All requirements of the pair of stage B and the final validation on the exact candidate; stage A alone never reaches this state, because R002 is open.",
+        "condition": "All requirements of this pair and the final validation on the exact candidate.",
         "failure_category": "DRAFTABILITY_INCOMPLETE"
       }
     ]
@@ -595,6 +702,34 @@
         "test": "test_agent_instruction_paths_need_docs_and_workflow_governance",
         "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/wp/test_wp_spec_guard.py",
         "expected_result": "The scope guard knows exactly five instruction files by full name and each needs both docs and workflow_governance; every other root file, nested or renamed instruction file, other skill, tool configuration, secret or protected path keeps its former result; more than 35 and at most 50 paths need size class XL with the owner's explicit authorization."
+      },
+      {
+        "requirement_id": "R009",
+        "source": "pytest",
+        "test": "test_receipt_accepts_only_three_real_runs_in_order",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/validation/test_check_skill_registry.py::test_receipt_accepts_only_three_real_runs_in_order",
+        "expected_result": "A clean clone of the tracked files gives both agent tools the pinned Find Skills: Codex reads the tracked copy, Claude Code one installed in the main checkout; a missing, changed or extended copy blocks and is never overwritten. A receipt read from the session file of the tool is complete only when Ponytail LITE, Spec Kit and Find Skills really ran with visible success, in this order and before every other skill; a name in a search, quote, heredoc or message is no run, and a failed step may be repaired and run again. A missing, failed, late or only claimed run and a manual exception are BLOCKED_MANDATORY_SKILL. The receipt says that the session file is unsigned."
+      },
+      {
+        "requirement_id": "R010",
+        "source": "pytest",
+        "test": "test_working_policy_is_in_the_file_that_both_tools_load",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_multi_agent_startup_docs.py::test_working_policy_is_in_the_file_that_both_tools_load",
+        "expected_result": "AGENTS.md holds ADOPT LOOP, the three startup skills, autonomy, structured context, one delivery and all former binding rules, and is not longer than before; shared rules have one home; adapters hold only differences of their tool; no entry file asks for a whole log; every named path exists; every listed phase has a heading; no file may replace the rulebook; the freeze order for protected work is written down."
+      },
+      {
+        "requirement_id": "R011",
+        "source": "pytest",
+        "test": "test_startup_order_and_limits_are_written_once",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/validation/test_check_skill_registry.py::test_startup_order_and_limits_are_written_once",
+        "expected_result": "Each tool named by the owner and each further candidate has a pin, a license, one disposition and a reason in the registry; what was run in isolation is stated apart from what was only read; no developer skill, hook or gateway enters the repository or a Hermes role beyond the tracked Find Skills text; benefit for later packages is UNKNOWN until measured."
+      },
+      {
+        "requirement_id": "R012",
+        "source": "pytest",
+        "test": "test_registered_comparison_from_capture_to_result",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_prospective_research.py::test_registered_comparison_from_capture_to_result",
+        "expected_result": "The registered comparison accepts no report: the final step runs the native evaluator on the opened hours and binds source, plan, nominated point, protocol, evaluator output and paired hours. Opening, confirmation view and final step each compare the frozen plan and work out both nominations again; a negative control never counts. One inventory has one plan, opening and result. A sealed hour read after the freeze stops the opening. An hour needs one file of every feed declared before. Rights and fees need an owner record about this source and its document; a later refusal, or one of the same second, withdraws them. The inventory has an append-only log. Changed code or owner facts stop a frozen study. A recorded result is measured again and must be equal. A study without a point ends as NO_TRADE. A repeated step keeps identical bytes or refuses. A mechanism report must name the admitted observation bytes. Hours, thresholds, starts, blocks and the split of 0.05 are unchanged."
       }
     ]
   },
