@@ -18,6 +18,7 @@ The adoption gate is the native one of tools/alpha/evaluate_adaptive_workflow.py
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -37,6 +38,7 @@ _NAME, _SOURCE, _COMMIT, _SHA = (re.compile(p) for p in (r"[a-z0-9][a-z0-9-]{0,6
 
 
 BLOCKED = "BLOCKED_MANDATORY_SKILL"
+OWN_STEPS = ("speckit-plan", "speckit-tasks", "speckit-analyze")  # of Spec Kit, between it and Find Skills
 SHELLS = ("bash", "sh", "zsh", "pwsh", "powershell")
 LEDGER_KEYS = {"at", "skill", "sha256_lf", "channel", "query_class", "outcome", "provenance", "candidates", "claimed"}
 _UTC = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z")
@@ -126,8 +128,10 @@ def _program(word: str) -> str:
 
 def _spec_kit(text: str, output: str, ended_well: bool) -> bool | None:
     """None: Spec Kit was not started. True: its own success line is in the output, or the exit status that the tool saw or
-    printed is the one of this very command."""
+    printed is the one of this very command. In a text with a block or a block comment the command may have been skipped, and
+    then only the success line counts."""
     commands = _commands(text)
+    block = re.search(r"\{|<#", re.sub(r"\$\{[^\s{}]*\}|\{[^\s{}]*,[^\s{}]*\}", "", text)) or any(c[0][0].lower() in ("if", "for", "foreach", "while", "until", "switch", "case", "try", "function") for c in commands)
     for i, (words, _before, after) in enumerate(commands):
         if _program(words[0]) != "specify" or words[1:2] != ["init"] or "--here" not in words or {"--help", "-h"} & set(words):
             continue
@@ -141,7 +145,7 @@ def _spec_kit(text: str, output: str, ended_well: bool) -> bool | None:
         k = i  # the line may go on after a Spec Kit that ``||`` skipped, so its status counts only for a command that had to run
         while k and commands[k][1] == "&&":
             k -= 1
-        return "Project ready." in output or printed and commands[k][1] != "||" or ended_well and reached and set(chain) == {"&&"}
+        return "Project ready." in output or not block and (printed and commands[k][1] != "||" or ended_well and reached and set(chain) == {"&&"})
     return None
 
 
@@ -192,15 +196,22 @@ def _shell_texts(payload: dict) -> list[str]:
 
 
 def _record(payload: object, session: str | None) -> dict | None:
-    """The command that Codex itself recorded as finished in this very session, and not in one of its subagents."""
+    """The command that Codex itself recorded as finished in this very session: not one of a subagent or of the person, and
+    with the times at which it started and ended."""
     item = payload.get("item") if session and type(payload) is dict and payload.get("type") == "item_completed" and payload.get("thread_id") == session else None
-    return item if type(item) is dict and item.get("type") == "CommandExecution" and type(item.get("command")) is list else None
+    known = type(item) is dict and item.get("type") == "CommandExecution" and item.get("source") == "unified_exec_startup" and type(item.get("command")) is list
+    return payload if known and all(type(payload.get(k)) is int for k in ("started_at_ms", "completed_at_ms")) else None
+
+
+def _utc(ms: int) -> str:
+    return datetime.fromtimestamp(ms / 1000, timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def _calls(lines: list[dict]) -> list[dict]:
     """(time, skill, ok) of every skill run in one session file, in order. Subagents, and lines without a time that a
     summarized session repeats, do not count. Codex also records each command that it really started, with its exit status and
-    whole output; where a session has these records they alone count, because the script of a call can hide or cut both."""
+    whole output. Where a session has these records, a startup step in the script of a call does not count, because a script can
+    hide or cut both; another skill in it still counts against the startup. A skill that the app puts in front always counts."""
     calls, asked, answers = [], [], {}
     session = next((line["payload"].get("id") for line in lines if line.get("type") == "session_meta" and type(line.get("payload")) is dict), None)
     records = [_record(line.get("payload"), session) for line in lines]
@@ -212,11 +223,11 @@ def _calls(lines: list[dict]) -> list[dict]:
         add = lambda skill, ok, args=None, typed=False: calls.append({"at": at, "skill": skill, "args": args, "ok": ok, "typed": typed})  # noqa: B023,E731
         if type(payload) is dict:  # Codex: a skill runs by reading its SKILL.md, or the app puts the text of a named skill in front
             if record:
-                own = f"record {len(asked)}"
-                asked += [(at, own, "CODEX", text) for text in _shell_texts({"input": json.dumps({"command": record["command"]})})]
-                answers[own] = (record.get("status") == "completed" and record.get("exit_code") == 0, _texts(record.get("aggregated_output")))
-            elif payload.get("type") in ("function_call", "custom_tool_call") and not recorded:
-                asked += [(at, payload.get("call_id"), "CODEX", text) for text in _shell_texts(payload)]
+                item, own = record["item"], ("record", _utc(record["completed_at_ms"]), len(asked))
+                asked += [(_utc(record["started_at_ms"]), own, "CODEX", text) for text in _shell_texts({"input": json.dumps({"command": item["command"]})})]
+                answers[own] = (item.get("status") == "completed" and item.get("exit_code") == 0, _texts(item.get("aggregated_output")))
+            elif payload.get("type") in ("function_call", "custom_tool_call"):
+                asked += [(at, payload.get("call_id"), "SCRIPT" if recorded else "CODEX", text) for text in _shell_texts(payload)]
             elif payload.get("type") in ("function_call_output", "custom_tool_call_output"):
                 text = _texts(payload.get("output"))
                 answers[payload.get("call_id")] = (re.match(r"(?ims)(?:(?!^output:).)*?exit(?:ed with)?[ _]code\W{0,4}0\b", text) is not None, text)
@@ -244,9 +255,10 @@ def _calls(lines: list[dict]) -> list[dict]:
         if kind == "SKILL":
             calls.append({"at": at, "skill": what.get("skill"), "args": what.get("args") or "", "ok": ok})
             continue
-        calls += [{"at": at, "skill": n, "args": None, "ok": True} for n in (_shown(what, output) if kind == "CODEX" else ())]
-        started = _spec_kit(what, output, ok and kind != "BACKGROUND")
-        calls += [] if started is None else [{"at": at, "skill": "spec-kit", "args": None, "ok": started}]
+        end = own[1] if type(own) is tuple else at
+        calls += [{"at": at, "end": end, "skill": n, "args": None, "ok": True} for n in (_shown(what, output) if kind in ("CODEX", "SCRIPT") else ()) if kind == "CODEX" or n not in ORDER]
+        started = None if kind == "SCRIPT" else _spec_kit(what, output, ok and kind != "BACKGROUND")
+        calls += [] if started is None else [{"at": at, "end": end, "skill": "spec-kit", "args": None, "ok": started}]
     return sorted(calls, key=lambda c: c["at"])
 
 
@@ -255,7 +267,7 @@ def _moment(at: str) -> tuple[str, float]:
 
 
 def receipt(lines: list[dict], since: str | None = None, until: str | None = None, ledger: list | None = None) -> dict:
-    """The three startup steps as they really ran: the first good run of each after the one before it, so a failed step may be
+    """The three startup steps as they really ran: the first good run of each that began after the one before it had ended, so a failed step may be
     repaired and run again. After another skill that came too early, the person starts anew and ``since`` names that new start;
     ``all_runs`` still shows what the period holds. A step that is missing, failed or came too early blocks: there is no manual replacement and no
     exception to grant here. Codex gets no level with a skill, so its Ponytail level is NOT_VISIBLE."""
@@ -271,11 +283,11 @@ def receipt(lines: list[dict], since: str | None = None, until: str | None = Non
             level = "NOT_VISIBLE" if then[0]["args"] is None else "lite"
         if not then:
             problems.append(f"{'OUT_OF_ORDER' if good else 'FAILED' if tries else 'NOT_RUN'}:{name}")
-        last = ran[name] or last
+        last = then[0].get("end", ran[name]) if then else last
     if any(c["skill"] == "ponytail" and c["ok"] and not lite(c) and (ran["ponytail"] or "~") <= c["at"] <= last for c in calls):
         problems.append("LEVEL_CHANGED:ponytail")
     earlier = [c["skill"] for c in calls if c["ok"] and not c.get("typed") and c["skill"] not in ORDER and ran[ORDER[-1]] and c["at"] < ran[ORDER[-1]]
-               and not (str(c["skill"]).startswith("speckit-") and ran["spec-kit"] and c["at"] >= ran["spec-kit"])]  # the plan, tasks and analyze steps of Spec Kit
+               and not (c["skill"] in OWN_STEPS and ran["spec-kit"] and c["at"] >= ran["spec-kit"])]
     problems += [f"BEFORE_THE_STARTUP:{n}" for n in dict.fromkeys(earlier)]
     claimed = []
     for row in ledger or ():

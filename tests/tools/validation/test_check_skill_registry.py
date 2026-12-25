@@ -164,6 +164,7 @@ READY = "Initializing\nProject ready.\n"
     (f"{INIT}; echo $?; echo 0", "1\n0", False, False), (f"[ -d x ] || {INIT}; echo init=$?", "init=0", False, False), (f"[ -d x ] || cd y && {INIT}; echo init=$?", "init=0", False, False),
     (f"if [ ! -d x ]; then {INIT}; fi; echo init=$?", "init=0", False, False), (f"cd x || exit 1; {INIT}; echo init=$?", "init=0", False, True), (f"if false; then {INIT}; echo $?; fi; echo 0", "0", False, False), (f"{INIT}; echo $?", "0", False, True),
     (f"cat <<'EOF-1' > x\r\n{INIT}\r\nEOF-1\r\nls", READY, False, None), (f'git commit -m "5\\" pipe && {INIT}"', READY, False, None), (f"{INIT} &", "", False, False), (f"{INIT}; echo done", "done", False, False),
+    (f"mkdir -p x/{{a,b}} && cd x; {INIT} > ${{LOG}} 2>&1; echo init ${{?}}", "init 0", False, True), (f"if ($false) {{{INIT}}}; echo $?", "0", False, False), (f"if ($false) {{ {INIT} }}; echo $?", "0", False, False), (f"try {{ x }} catch {{ y }}\n{INIT}", "", False, False),
     (f"# {INIT}\nls", "", False, None), (f"echo {INIT}", READY, False, None), ("specify init --here --help", "", False, None), ("specify --version", "", False, None), ("specify check --here", "", False, None)])
 def test_spec_kit_counts_only_when_it_ran_and_its_success_is_visible(command, output, error, expected):
     use, answer = claude(2, "spec-kit", error=error)
@@ -195,9 +196,10 @@ def test_codex_skill_counts_only_when_its_text_was_shown():
     assert seen("specify init --here", "Exit code: 1\nOutput:\nexit code: 0") == seen("specify init --here", "Output:\nlater exit code: 0") == [("spec-kit", False)]
 
 
-def recorded(at, command, output="", code=0, thread="s", **item):
-    item = {"type": "CommandExecution", "command": ["C:\\x\\pwsh.exe", "-Command", command], "status": "failed" if code else "completed", "exit_code": code, "aggregated_output": output, **item}
-    return {"timestamp": f"2026-12-25T17:{at:02d}:00Z", "type": "event_msg", "payload": {"type": "item_completed", "thread_id": thread, "item": item}}
+def recorded(at, command, output="", code=0, thread="s", took=1, **item):
+    start = 1798218000000 + int(at * 60000)  # 17:00 UTC of that day
+    item = {"type": "CommandExecution", "source": "unified_exec_startup", "command": ["C:\\x\\pwsh.exe", "-Command", command], "status": "failed" if code else "completed", "exit_code": code, "aggregated_output": output, **item}
+    return {"timestamp": SK._utc(start + took * 1000), "type": "event_msg", "payload": {"type": "item_completed", "thread_id": thread, "started_at_ms": start, "completed_at_ms": start + took * 1000, "item": item}}
 
 
 def test_codex_own_command_records_decide_where_they_exist():
@@ -216,10 +218,21 @@ def test_codex_own_command_records_decide_where_they_exist():
                            ([shown(1, "ponytail", thread="subagent"), kit, find], "NOT_RUN:ponytail"), ([shown(1, "ponytail", type="AgentMessage"), kit, find], "NOT_RUN:ponytail"),
                            ([recorded(1, "rg name C:/x/ponytail/SKILL.md", "name: ponytail"), kit, find], "NOT_RUN:ponytail"), ([recorded(1, "Get-Content C:/x/ponytail/SKILL.md", "cannot find path", code=1), kit, find], "NOT_RUN:ponytail"),
                            ([pony, shown(1, "speckit-plan"), kit, find], "BEFORE_THE_STARTUP:speckit-plan"), ([pony, kit, shown(3, "wp-minimum-test-plan"), find], "BEFORE_THE_STARTUP:wp-minimum-test-plan"),
-                           ([kit, find, *codex(1, "ponytail")], "NOT_RUN:ponytail")):  # a script that only prints a skill has no record of a command
+                           ([kit, find, *codex(1, "ponytail")], "NOT_RUN:ponytail"),  # a script that only prints a skill has no record of a command
+                           # the time of a step is its start, and the step before it must have ended
+                           ([shown(1.2, "ponytail"), recorded(1, INIT, took=50), find], "OUT_OF_ORDER:spec-kit"), ([pony, recorded(2, INIT, took=40), shown(2.2, "find-skills", took=60)], "OUT_OF_ORDER:find-skills"),
+                           *(([pony, kit, shown(3, name), find], f"BEFORE_THE_STARTUP:{name}") for name in ("speckit-implement", "speckit-constitution", "speckit-other")),
+                           # a command in a block that may have been skipped ends well and prints nothing
+                           *(([pony, recorded(2, text), find], "FAILED:spec-kit") for text in (f"if ($false) {{ {INIT} }}", f"if (-not (Test-Path .specify)) {{ {INIT} }}", f"<#\n{INIT}\n#>", f"foreach ($x in @()) {{\n{INIT}\n}}")),
+                           ([pony, *codex(1, "wp-minimum-test-plan"), kit, find], "BEFORE_THE_STARTUP:wp-minimum-test-plan"), ([shown(1, "ponytail", source="user_shell"), kit, find], "NOT_RUN:ponytail")):
         found = SK.receipt(meta + lines)
         assert found["status"] == SK.BLOCKED and problem in found["problems"], (problem, found)
-    assert SK.receipt([pony, kit, find])["problems"][0] == "NOT_RUN:ponytail"  # whose session it is stays open
+    assert SK.receipt(meta + [pony, recorded(2, f"if (1) {{ {INIT} }}", READY), find])["status"] == "STARTUP_COMPLETE"  # its own success line
+    late = shown(1, "ponytail")
+    late["payload"]["started_at_ms"] = None
+    assert SK.receipt(meta + [late, kit, find])["problems"] == ["NOT_RUN:ponytail"]
+    for thread in ("s", None):  # whose session it is stays open
+        assert SK.receipt([shown(1, "ponytail", thread=thread), recorded(2, INIT, thread=thread), shown(4, "find-skills", thread=thread)])["problems"][0] == "NOT_RUN:ponytail"
 
 
 def test_ponytail_needs_its_level():

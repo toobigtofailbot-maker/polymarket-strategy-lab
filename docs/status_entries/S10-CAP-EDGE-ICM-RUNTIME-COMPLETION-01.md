@@ -112,10 +112,14 @@ focused tests had not covered it. The test now recognizes exactly the two added 
 limit that Karl set. A third pair was certified before this commit.
 
 Fresh sessions of both tools then ran the startup on head `cccde45`. Claude Code completed it. Two Codex sessions stopped, and they showed four defects, all repaired
-in the next commit within the same 50 paths. The receipt read only the script of a Codex call: it missed a Ponytail read through a stored helper and called a
+after it within the same 50 paths. The receipt read only the script of a Codex call: it missed a Ponytail read through a stored helper and called a
 good Spec Kit run failed, because the script had cut its output. It now reads the commands that Codex itself records, with exit status and whole output. It also took
 Spec Kit's own plan step for another skill. The documented Spec Kit command made PowerShell scripts, which Windows refuses in the Codex sandbox; it now asks for the
-Python ones. And the Codex adapter did not say that `check` needs one `install`. The receipt had blocked honest sessions; no false pass was found.
+Python ones. And the Codex adapter did not say that `check` needs one `install`. The receipt of `cccde45` had blocked these honest sessions.
+
+The independent review refused the first repair, `d255323`: it let three startups pass that the older receipt had blocked, namely steps that overlapped in the wrong
+order, any skill whose name begins with `speckit-`, and a Spec Kit command in a block that was skipped. The receipt now takes the start of a step and asks that the
+step before it had ended, admits exactly the plan, tasks and analyze steps, and trusts no exit status of a text with a block. The cases of the reviewer are tests.
 
 ## Negative test matrix
 

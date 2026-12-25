@@ -13,7 +13,8 @@ The Codex adapter. The shared rules are in `AGENTS.md`, the shared start is in `
 1. Follow the startup order of `AI_CODING_AGENT_START_HERE.md` and Phase 1 of `docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md`. `docs/project_status.md`, `docs/repo_truth_index.md` and `docs/deferred_items_log.md` are searched, not loaded whole.
 2. Run the three startup skills as `docs/ai/codex/README.md` says. The session file under the Codex home is the proof that `check_skill_registry.py receipt` reads.
 3. The sandbox may refuse the network. Then Find Skills, `git fetch` or the posted verifier cannot run: ask for that one approval, and report a refusal as blocked. On Windows the sandbox is another user: git may refuse a folder outside the repository as
-   `dubious ownership`, for example the Spec Kit source. That is blocked too; the person allows that one folder, not Codex.
+   `dubious ownership`, for example the Spec Kit source. That is blocked too; the person allows that one folder, not Codex. PowerShell scripts are refused there: write `npx.cmd`
+   instead of `npx`.
 
 Read only files relevant to the active WP; see `docs/ai/codex/TOKEN_EFFICIENCY_OPERATING_MODEL.md`. This never skips a required check.
 
