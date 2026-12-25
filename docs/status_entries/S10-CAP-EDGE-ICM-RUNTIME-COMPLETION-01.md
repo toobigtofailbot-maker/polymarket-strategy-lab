@@ -6,15 +6,16 @@
 - Branch: claude/s10-cap-edge-icm-runtime-completion-01
 - PR and current live head: see GitHub PR metadata and PR body.
 - Base commit: 14419654c5cdd5b10adae347d248f8a374919919 (PR #312 merge).
-- Committed prompt SHA-256 a68662ef21bfb1334ce02cea7ec694a122664e19ae30166b0278f5da914e8b24.
-- Committed spec SHA-256 7de9de8012885b3f108c85b72899ecad4ba5a2b2fa3af2479c15f85daf79b14f.
-- Independent certificate SHA-256 b1466e12c8ed6a4ce3bfcaa38efbf98e60fcf78f05a6ac0bc06c25db15e11e29, result PASS, written by a separate review session that this session started and copied unchanged.
-  It reviews the frozen pair of F01 stage B, not the code. Earlier files, all in the branch history (first 16 digits of prompt, spec, certificate): first version
-  e5e4067d994a7431, e22173d8bb7ac4bc, 6e8c830e253997d7; F01 stage A 98eb061de485bf91, afb13c7667e696c5, 27b8e11fe455f6b6.
+- Committed prompt SHA-256 e3a689823d6778367f4391b8bf6c26c4f4d2b3485bea368bdd9edea2ff3fe41b.
+- Committed spec SHA-256 745a5635d50da9855ca80788028167e27003429e36a7970957ead8588db19260.
+- Independent certificate SHA-256 ffd48b9c093a081743e7c40ef5764c7854796e04fb084a50d1535d9dcd7d9dc0, result PASS, written by a separate review session that this session started and copied unchanged.
+  It reviews the second frozen pair of F01 stage B, not the code. Earlier files, all in the branch history (first 16 digits of prompt, spec, certificate): first version
+  e5e4067d994a7431, e22173d8bb7ac4bc, 6e8c830e253997d7; F01 stage A 98eb061de485bf91, afb13c7667e696c5, 27b8e11fe455f6b6; first pair of stage B
+  a68662ef21bfb133, 7de9de8012885b3f, b1466e12c8ed6a4c.
 - Final suite, security and hosted result: see exact-head PR body.
 - Merge: Karl alone. No self-certification, no deployment, no account or provider contact.
 
-Exact forty-seven paths of the frozen pair. No workflow, timer, venue, order, paper or risk file and no code of the execution gateway changed, only its README. One npm override of a build-time
+Exact forty-nine paths of the frozen pair. No workflow, timer, venue, order, paper or risk file and no code of the execution gateway changed, only its README. One npm override of a build-time
 package changed the cockpit lock. Workflow network: Git synchronization, npm registry, PR publication and CI. Runtime network: none. No order, zero capital,
 LIVE DISABLED, `PRODUCTION_METHODS` empty.
 
@@ -98,7 +99,12 @@ lines undetected at first, a linked skill folder and an opening with another tim
 
 The same independent session then reviewed the committed code of `f4117cc`: PASS_WITH_NOTES, five low and three informational findings, none of them economic.
 All eight are closed in the two next commits, the last one after a second look of that session: a mechanism source without its observations is blocked before it
-uses a start, a failed or skipped Spec Kit no longer reads as a success, and four sentences now say no more than the code does.
+uses a start, a failed or skipped Spec Kit no longer reads as a success except in one rare form that D010 names, and four sentences now say no more than the code does.
+
+The exact-scope helper then failed on that head: `tools/git/diff_scope_summary.py` held a second copy of the path rules and did not know the five instruction files.
+Neither the drafts nor the reviews had run it. The pair was amended from 47 to 49 paths. Its first version was refused, because it said that the product had been
+reviewed before its commit; the reviews of the code came after each commit. The corrected pair was certified before the repair was committed. The helper now reads
+the five names from the guard.
 
 ## Negative test matrix
 
@@ -169,4 +175,4 @@ answers, a faster host or that any strategy earns money.
 
 ## Deferred
 
-S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01-D001 to D014 in `docs/deferred_items_log.md`.
+S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01-D001 to D015 in `docs/deferred_items_log.md`.

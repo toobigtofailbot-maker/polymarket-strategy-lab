@@ -1229,6 +1229,35 @@ def test_security_scan_paths_fail_closed_without_canonical_guard(monkeypatch):
     assert dss._authority_for_path(".gitleaksignore") is None
 
 
+# ── S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01 F01: exact instruction file names, read from the canonical guard ──
+
+
+def _instruction_summary(path, **changes):
+    entries = [{"status": "M", "status_detail": "M", "path": path}]
+    return _spec_summary(allowed_files=[path], required_changed_files=(path,), entries=entries, authority={"docs": True, "workflow_governance": True, **changes})
+
+
+@pytest.mark.parametrize("path", guard.AGENT_INSTRUCTION_PATHS)
+def test_instruction_files_follow_canonical_guard_authority(path):
+    assert tuple(dss._authority_for_path(path)) == guard._authority_requirements(path, "WP159") == ("docs", "workflow_governance")
+    allowed = _instruction_summary(path)
+    assert allowed["exact_scope_pass"] is True and allowed["warning_count"] == 0
+    for missing in ("docs", "workflow_governance"):
+        denied = _instruction_summary(path, **{missing: False})
+        assert denied["exact_scope_pass"] is False and any("contradict declared authority" in warning for warning in denied["warnings"])
+
+
+@pytest.mark.parametrize("path", ["agents.md", "AGENTS.md.bak", "AGENTS.override.md", "CLAUDE.md", "README.md", "sub/AGENTS.md", ".agents/skills/other/SKILL.md", ".agents/skills/find-skills/run.sh", ".claude/settings.json", ".codex/config.toml"])
+def test_instruction_lookalikes_remain_unauthorized(path):
+    assert dss._authority_for_path(path) is None and guard._authority_requirements(path, "WP159") is None
+    assert _instruction_summary(path)["exact_scope_pass"] is False
+
+
+def test_instruction_paths_fail_closed_without_canonical_guard(monkeypatch):
+    monkeypatch.setattr(dss, "_spec_guard_module", lambda: None)
+    assert dss._agent_instruction_paths() == () and dss._authority_for_path("AGENTS.md") is None
+
+
 def test_printed_exit_line_matches_actual_exit_code(monkeypatch, capsys):
     scope = {
         "schema_version": "1.0.0",
