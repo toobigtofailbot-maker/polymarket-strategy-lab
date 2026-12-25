@@ -191,17 +191,31 @@ def _shell_texts(payload: dict) -> list[str]:
         return [re.sub(r"\\(.)", lambda m: "\n" if m[1] == "n" else m[1], m[1] or m[2] or m[3] or "") for m in found]
 
 
+def _record(payload: object, session: str | None) -> dict | None:
+    """The command that Codex itself recorded as finished in this very session, and not in one of its subagents."""
+    item = payload.get("item") if session and type(payload) is dict and payload.get("type") == "item_completed" and payload.get("thread_id") == session else None
+    return item if type(item) is dict and item.get("type") == "CommandExecution" and type(item.get("command")) is list else None
+
+
 def _calls(lines: list[dict]) -> list[dict]:
     """(time, skill, ok) of every skill run in one session file, in order. Subagents, and lines without a time that a
-    summarized session repeats, do not count."""
+    summarized session repeats, do not count. Codex also records each command that it really started, with its exit status and
+    whole output; where a session has these records they alone count, because the script of a call can hide or cut both."""
     calls, asked, answers = [], [], {}
-    for line in lines:
+    session = next((line["payload"].get("id") for line in lines if line.get("type") == "session_meta" and type(line.get("payload")) is dict), None)
+    records = [_record(line.get("payload"), session) for line in lines]
+    recorded = any(records)
+    for line, record in zip(lines, records):
         at, payload = line.get("timestamp"), line.get("payload")
         if type(at) is not str or line.get("isSidechain") is True:
             continue
         add = lambda skill, ok, args=None, typed=False: calls.append({"at": at, "skill": skill, "args": args, "ok": ok, "typed": typed})  # noqa: B023,E731
         if type(payload) is dict:  # Codex: a skill runs by reading its SKILL.md, or the app puts the text of a named skill in front
-            if payload.get("type") in ("function_call", "custom_tool_call"):
+            if record:
+                own = f"record {len(asked)}"
+                asked += [(at, own, "CODEX", text) for text in _shell_texts({"input": json.dumps({"command": record["command"]})})]
+                answers[own] = (record.get("status") == "completed" and record.get("exit_code") == 0, _texts(record.get("aggregated_output")))
+            elif payload.get("type") in ("function_call", "custom_tool_call") and not recorded:
                 asked += [(at, payload.get("call_id"), "CODEX", text) for text in _shell_texts(payload)]
             elif payload.get("type") in ("function_call_output", "custom_tool_call_output"):
                 text = _texts(payload.get("output"))
@@ -260,7 +274,8 @@ def receipt(lines: list[dict], since: str | None = None, until: str | None = Non
         last = ran[name] or last
     if any(c["skill"] == "ponytail" and c["ok"] and not lite(c) and (ran["ponytail"] or "~") <= c["at"] <= last for c in calls):
         problems.append("LEVEL_CHANGED:ponytail")
-    earlier = [c["skill"] for c in calls if c["ok"] and not c.get("typed") and c["skill"] not in ORDER and ran[ORDER[-1]] and c["at"] < ran[ORDER[-1]]]
+    earlier = [c["skill"] for c in calls if c["ok"] and not c.get("typed") and c["skill"] not in ORDER and ran[ORDER[-1]] and c["at"] < ran[ORDER[-1]]
+               and not (str(c["skill"]).startswith("speckit-") and ran["spec-kit"] and c["at"] >= ran["spec-kit"])]  # the plan, tasks and analyze steps of Spec Kit
     problems += [f"BEFORE_THE_STARTUP:{n}" for n in dict.fromkeys(earlier)]
     claimed = []
     for row in ledger or ():

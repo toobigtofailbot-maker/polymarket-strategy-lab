@@ -5,14 +5,15 @@ The Codex adapter. The shared rules are in `AGENTS.md`, the shared start is in `
 ## What Codex Loads By Itself
 
 - `AGENTS.md` of each folder from the repository root down to the working folder, up to 32 KiB together. There is one here, at the root. A file named `AGENTS.override.md` would replace it: do not add one.
-- Skills from `.agents/skills/` between the working folder and the repository root, and personal skills from the Codex home. Find Skills is tracked there and needs no installation. Ponytail is a personal skill of the user, Spec Kit a program outside the repository; if one is missing, say so and stop. Name a skill with `$name`, or read its `SKILL.md` completely and follow it.
+- Skills from `.agents/skills/` between the working folder and the repository root, and personal skills from the Codex home. Find Skills is tracked there; Codex needs no installation, but `check_skill_registry.py check` is `READY` only after one `install` per main checkout. Ponytail is a personal skill of the user, Spec Kit a program outside the repository; if one is missing, say so and stop. Name a skill with `$name`, or read its `SKILL.md` completely and follow it.
 - It does not load this file, the shared start or the state machine. Read them.
 
 ## Before A Work Package
 
 1. Follow the startup order of `AI_CODING_AGENT_START_HERE.md` and Phase 1 of `docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md`. `docs/project_status.md`, `docs/repo_truth_index.md` and `docs/deferred_items_log.md` are searched, not loaded whole.
 2. Run the three startup skills as `docs/ai/codex/README.md` says. The session file under the Codex home is the proof that `check_skill_registry.py receipt` reads.
-3. The sandbox may refuse the network. Then Find Skills, `git fetch` or the posted verifier cannot run: ask for that one approval, and report a refusal as blocked.
+3. The sandbox may refuse the network. Then Find Skills, `git fetch` or the posted verifier cannot run: ask for that one approval, and report a refusal as blocked. On Windows the sandbox is another user: git may refuse a folder outside the repository as
+   `dubious ownership`, for example the Spec Kit source. That is blocked too; the person allows that one folder, not Codex.
 
 Read only files relevant to the active WP; see `docs/ai/codex/TOKEN_EFFICIENCY_OPERATING_MODEL.md`. This never skips a required check.
 

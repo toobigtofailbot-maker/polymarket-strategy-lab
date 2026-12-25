@@ -62,7 +62,7 @@ unchanged guard. Stage B is everything else, judged by the committed rule of sta
 | Requirement | State | Implementation / evidence |
 |---|---|---|
 | R008 | Done | Exact names for five instruction files; 50 paths only for an authorized XL package. `tests/tools/wp/test_wp_spec_guard.py::test_agent_instruction_paths_need_docs_and_workflow_governance`. |
-| R009 | Done; the session file is unsigned (D010) | Tracked skill, installer, receipt from the real session file. `tests/tools/validation/test_check_skill_registry.py::test_clean_checkout_installs_the_tracked_skill_for_both_tools`, `test_receipt_accepts_only_three_real_runs_in_order`. |
+| R009 | Done; the session file is unsigned (D010) | Tracked skill, installer, receipt from the real session file. `tests/tools/validation/test_check_skill_registry.py::test_clean_checkout_installs_the_tracked_skill_for_both_tools`, `test_receipt_accepts_only_three_real_runs_in_order`, `test_codex_own_command_records_decide_where_they_exist`. |
 | R010 | Done | ADOPT LOOP and structured context in `AGENTS.md`; one home for each shared rule. `tests/test_multi_agent_startup_docs.py::test_shared_rules_have_one_home`. |
 | R011 | Done as isolated trials; real benefit for later packages UNKNOWN | Dispositions with pins in `docs/ai/codex/skill_registry.json`. |
 | R012 | Done on fixtures; what stays trusted is named in the contract and D011 | `conclude` runs the evaluator itself. `tests/tools/alpha/test_prospective_research.py::test_registered_comparison_from_capture_to_result`. |
@@ -111,6 +111,12 @@ The complete suite then failed in one test: `tests/tools/alpha/test_run_bot_impr
 focused tests had not covered it. The test now recognizes exactly the two added blocks, each once, and still pins every other byte. That is the fiftieth path, the
 limit that Karl set. A third pair was certified before this commit.
 
+Fresh sessions of both tools then ran the startup on head `cccde45`. Claude Code completed it. Two Codex sessions stopped, and they showed four defects, all repaired
+in the next commit within the same 50 paths. The receipt read only the script of a Codex call: it missed a Ponytail read through a stored helper and called a
+good Spec Kit run failed, because the script had cut its output. It now reads the commands that Codex itself records, with exit status and whole output. It also took
+Spec Kit's own plan step for another skill. The documented Spec Kit command made PowerShell scripts, which Windows refuses in the Codex sandbox; it now asks for the
+Python ones. And the Codex adapter did not say that `check` needs one `install`. The receipt had blocked honest sessions; no false pass was found.
+
 ## Negative test matrix
 
 | Guard | Boundary or negative case | Result |
@@ -131,7 +137,7 @@ limit that Karl set. A third pair was certified before this commit.
 | Answers | missing, repeated or foreign id, unknown fact, question as evidence, wrong effect | role refused |
 | Readers | older reader of a later batch, later reader of an older batch | exact projection, refused |
 | Instruction names in the guard | neighbour, nested, override, other letter case, missing authority, 36 and 51 paths | refused |
-| Skill receipt | missing, failed, late, out of order, only claimed, subagent, other package's run, manual exception; name only searched, quoted, in a heredoc or a message; other Ponytail level; success not visible | BLOCKED_MANDATORY_SKILL or refused |
+| Skill receipt | record of a subagent, of a declined command or without exit status; missing, failed, late, out of order, only claimed, subagent, other package's run, manual exception; name only searched, quoted, in a heredoc or a message; other Ponytail level; success not visible | BLOCKED_MANDATORY_SKILL or refused |
 | Entry files | dead path, second home, whole-log read, a file that would replace the rulebook, phase without heading | test fails |
 | Registered evidence | edited plan, forged or control nomination or opening at each later step, deleted opening or result, sealed hour read after the freeze, foreign receipt, denied, withdrawn, older or foreign owner record, inventory from before a withdrawal, changed or shortened log, missing feed, crash between two files | refused, or resumed with identical bytes |
 | Mechanism report | other observation bytes than admitted; source without observations | refused; blocked before a start |

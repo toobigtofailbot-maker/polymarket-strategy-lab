@@ -195,6 +195,33 @@ def test_codex_skill_counts_only_when_its_text_was_shown():
     assert seen("specify init --here", "Exit code: 1\nOutput:\nexit code: 0") == seen("specify init --here", "Output:\nlater exit code: 0") == [("spec-kit", False)]
 
 
+def recorded(at, command, output="", code=0, thread="s", **item):
+    item = {"type": "CommandExecution", "command": ["C:\\x\\pwsh.exe", "-Command", command], "status": "failed" if code else "completed", "exit_code": code, "aggregated_output": output, **item}
+    return {"timestamp": f"2026-12-25T17:{at:02d}:00Z", "type": "event_msg", "payload": {"type": "item_completed", "thread_id": thread, "item": item}}
+
+
+def test_codex_own_command_records_decide_where_they_exist():
+    """The shapes of two fresh Codex sessions: the script calls a stored helper, and the tool cuts the long answer of Spec Kit."""
+    def shown(at, name, **more):
+        return recorded(at, f"Get-Content -Raw -Encoding UTF8 C:/x/{name}/SKILL.md", f"---\r\nname: {name}\r\n", **more)
+    meta = [{"timestamp": "2026-12-25T17:00:00Z", "type": "session_meta", "payload": {"id": "s"}}]
+    script = [{"timestamp": "2026-12-25T17:01:00Z", "type": "response_item", "payload": {"type": "custom_tool_call", "call_id": "c", "input": 'await eval(load("read"))("Get-Content -Raw C:/x/ponytail/SKILL.md")'}},
+              {"timestamp": "2026-12-25T17:01:01Z", "type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": "c", "output": "Script completed\nOutput:\n---\nname: ponytail\n"}}]
+    pony, kit, find = shown(1, "ponytail"), recorded(2, INIT, "cut"), shown(4, "find-skills")
+    assert SK.receipt(meta + script)["problems"][0] == "NOT_RUN:ponytail"  # without a record of its own the hidden command stays unproven
+    whole = SK.receipt(meta + script + [pony, kit, shown(3, "speckit-plan"), find])
+    assert whole["status"] == "STARTUP_COMPLETE" and whole["ponytail_level"] == "NOT_VISIBLE" and [r[1] for r in whole["all_runs"]] == ["ponytail", "spec-kit", "speckit-plan", "find-skills"]
+    for lines, problem in (([pony, recorded(2, INIT, READY.replace("ready", "failed"), code=1), find], "FAILED:spec-kit"), ([pony, find], "NOT_RUN:spec-kit"), ([pony, find, recorded(5, INIT)], "OUT_OF_ORDER:find-skills"),
+                           ([pony, recorded(2, INIT, status="declined"), find], "FAILED:spec-kit"), ([pony, recorded(2, INIT, exit_code=None), find], "FAILED:spec-kit"),
+                           ([shown(1, "ponytail", thread="subagent"), kit, find], "NOT_RUN:ponytail"), ([shown(1, "ponytail", type="AgentMessage"), kit, find], "NOT_RUN:ponytail"),
+                           ([recorded(1, "rg name C:/x/ponytail/SKILL.md", "name: ponytail"), kit, find], "NOT_RUN:ponytail"), ([recorded(1, "Get-Content C:/x/ponytail/SKILL.md", "cannot find path", code=1), kit, find], "NOT_RUN:ponytail"),
+                           ([pony, shown(1, "speckit-plan"), kit, find], "BEFORE_THE_STARTUP:speckit-plan"), ([pony, kit, shown(3, "wp-minimum-test-plan"), find], "BEFORE_THE_STARTUP:wp-minimum-test-plan"),
+                           ([kit, find, *codex(1, "ponytail")], "NOT_RUN:ponytail")):  # a script that only prints a skill has no record of a command
+        found = SK.receipt(meta + lines)
+        assert found["status"] == SK.BLOCKED and problem in found["problems"], (problem, found)
+    assert SK.receipt([pony, kit, find])["problems"][0] == "NOT_RUN:ponytail"  # whose session it is stays open
+
+
 def test_ponytail_needs_its_level():
     rest = claude(2, "spec-kit") + claude(3, "find-skills")
     for args, problems in (("lite", []), ("LITE then go on", []), (None, ["FAILED:ponytail"]), ("full, not lite", ["FAILED:ponytail"]), ("ultra", ["FAILED:ponytail"])):
