@@ -132,7 +132,7 @@ def _spec_kit(text: str, output: str, ended_well: bool) -> bool | None:
     may have been skipped, and then only the success line counts."""
     commands = _commands(text)
     bare = re.sub(r"\$\{[^\s{}]*\}|\{[^\s{}]*,[^\s{}]*\}", "", text)
-    while bare != (less := re.sub(r"\((?:(?!specify)[^()])*\)", "", bare)):  # brackets around something else
+    while bare != (less := re.sub(r"\((?:(?!(?i:specify))[^()])*\)", "", bare)):  # brackets around something else
         bare = less
     block = re.search(r"[{(]|<#", bare) or any(c[0][0].lower() in ("if", "for", "foreach", "while", "until", "switch", "case", "try", "function", "break", "continue") for c in commands)
     for i, (words, _before, after) in enumerate(commands):
