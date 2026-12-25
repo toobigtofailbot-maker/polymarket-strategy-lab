@@ -188,3 +188,45 @@ def test_specialist_exchange_is_closed() -> None:
                 [row(answers=[dict(answer, role="SCOUT")])], [row(answers=[dict(answer, text_sha256="x")])], [row(answers=[dict(answer, quality="VERIFIED")])], [row(answers=[without(answer, "response_sha256")])]):
         with pytest.raises((CycleStop, TypeError)):
             SD.check_exchange(bad)
+
+
+def test_every_asked_role_can_answer_under_the_later_contracts() -> None:
+    """S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01 R005: one field for supplied questions in the contracts of the five roles that had none."""
+    wide = lambda sets, now=HOUR: SD.route(sets, now, True)  # noqa: E731
+
+    def said_in(own, effect="SUPPORTS", ids=("t1",), role="FALSIFIER"):
+        items = [{"id": own, "text": SD.request_text(ask(role=role))}, *({"id": i, "text": t} for i, t in FACTS.items())]
+        return SD.answers(SD.CONTRACT_OF_V4[role], role, {"responses": [dict(request_id=own, effect=effect, fact_ids=list(ids), text="It follows from the size.")]}, items)
+    for role, contract in SD.CONTRACT_OF_V4.items():
+        assert role in DS.ROLE_CONTRACTS[contract][0]
+        asking = row(ask(role=role))
+        own = SD.request_id(asking, ask(role=role))
+        assert codes(wide([one(asking)])[0]) == [("ADMITTED", None)] and wide([one(asking)])[0][0]["contract"] == contract
+        assert codes(SD.route([one(asking)], 0)[0]) == [("ADMITTED", None) if role in SD.ANSWERED_IN else ("DEFERRED", "ROLE_CANNOT_ANSWER")]  # rule set 3 as before
+        given = said(own, "t1", role=role) if role in SD.ANSWERED_IN else said_in(own, role=role)
+        assert ("effect" in given[0]) == (role not in SD.ANSWERED_IN)
+        got, responses = wide([one(asking), one(row(plan="2" * 64, answers=given), at=HOUR, name="set-b")])
+        assert codes(got) == [("ANSWERED", None)] and got[0]["answered_by"].get("effect") == (None if role in SD.ANSWERED_IN else "SUPPORTS") and responses[0]["quality"] == "UNVERIFIED"
+        assert SD.check_exchange([row(plan="2" * 64, answers=given)])
+    # An honest "cannot answer" closes the question without support, and it is not asked again; so does no other unbound response.
+    asking = row(ask(role="FALSIFIER"))
+    own = SD.request_id(asking, ask(role="FALSIFIER"))
+    reply = lambda given, at=HOUR: one(row(plan="2" * 64, answers=given), at=at, name="set-b")  # noqa: E731
+    unable = said_in(own, "CANNOT_ANSWER", ())
+    got, responses = wide([one(asking), reply(unable), one(row(ask(role="FALSIFIER"), plan="3" * 64), at=HOUR, name="set-c")])
+    assert codes(got) == [("UNANSWERABLE", "ROLE_LACKS_THE_FACTS"), ("DUPLICATE", "ALREADY_ASKED")] and SD.suggested_cases(got) == [] and responses[0]["result"] == "UNANSWERABLE"
+    for given, code in ((said_in(own, ids=("t2",)), ("UNBOUND", "EVIDENCE_NOT_CITED")), (said_in(own, role="FORECASTER"), ("UNBOUND", "WRONG_ROLE"))):
+        got, responses = wide([one(asking), reply(given)])
+        assert got[0]["status"] == "ADMITTED" and (responses[0]["result"], responses[0]["reason"]) == code
+    late, responses = wide([one(asking), reply(said_in(own), 72 * HOUR)], 72 * HOUR)
+    assert late[0]["status"] == "EXPIRED" and responses[0]["result"] == "LATE"
+    # What an answer means for the plan that asked: a contradiction outweighs support, silence and "cannot answer" mean nothing.
+    two = row(ask(role="FALSIFIER"), ask(role="FORECASTER"))
+    first, second = (SD.request_id(two, r) for r in two["requests"])
+    for effects, found in ((("SUPPORTS", None), "SUPPORTS"), (("CONTRADICTS", "SUPPORTS"), "CONTRADICTS"), (("SUPPORTS", "CONTRADICTS"), "CONTRADICTS"), ((None, "CANNOT_ANSWER"), None)):
+        given = [a for q, role, e in ((first, "FALSIFIER", effects[0]), (second, "FORECASTER", effects[1])) if e for a in said_in(q, e, () if e == "CANNOT_ANSWER" else ("t1",), role)]
+        assert SD.effects([one(two), reply(given)]).get("1" * 64) == found
+    assert SD.effects([]) == {}
+    for bad in (dict(effect="BUY"), dict(effect=None), dict(facts_sha256={}), dict(role="EXECUTION"), dict(extra=1)):
+        with pytest.raises(CycleStop, match="EXCHANGE_INVALID"):
+            SD.check_exchange([row(plan="2" * 64, answers=[dict(said_in(own)[0], **bad)])])

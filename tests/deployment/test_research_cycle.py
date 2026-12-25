@@ -2058,6 +2058,138 @@ def test_bundled_adaptive_research_chain(moving, monkeypatch):
     assert (review["incumbent"], review["recommendation"]) == ("NO_TRADE", "CONTINUE_RESEARCH") and (world.state / "handoff.jsonl").read_bytes() == b""
 
 
+def _observed(base: Path, name: str, source_id: str, value: dict) -> Path:
+    """An admitted source whose one payload is an observation document of a mechanism study."""
+    target = base / "var/lib/polymarket/local_data/research_sources" / name
+    (target / "data").mkdir(parents=True)
+    raw = json.dumps(value).encode()
+    (target / "data" / "observations.json").write_bytes(raw)
+    (target / "MANIFEST.sha256").write_text(f"{hashlib.sha256(raw).hexdigest()}  observations.json\n", encoding="utf-8")
+    (target / "SOURCE.json").write_text(json.dumps({"source_id": source_id, "status": "ADMITTED_FOR_RESEARCH", "canonical_pit": False}), encoding="utf-8")
+    _readonly(target)
+    return target
+
+
+def test_mechanism_studies_feed_the_next_decision(moving, monkeypatch):
+    """S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01 R003-R005: planner, own lane, real evaluator process, receipt, matured outcome and the
+    next choice in one ledger; the answers of specialists move a proposal. CONTROLLED_FIXTURE: it proves the chain, never an edge."""
+    from tests.data_layer.analytical_research import test_mechanism_research as M
+    from tests.tools.alpha import test_hermes_provider_specialists as S
+    world, ME = moving, RC.ME
+    monkeypatch.setattr(R, "host_facts", lambda: C16G)
+    choice = {"schema_id": RC.CAL.SELECTION_SCHEMA, "ceiling": "BASELINE", "selection": "FIXED", "profiles_sha256": RC.CAL.TABLE_SHA256}
+    record = lambda name, **changes: world.pilot(**{"schema_id": RC.PILOT_SCHEMA_V4, "pilot_id": name, "resource_profile": PROFILE, "research_profile": choice, **changes})  # noqa: E731
+    v4 = lambda *a, **k: world.write_pilot(record(*a, **k))  # noqa: E731
+    lanes = [RC.LANE_HF, RC.LANE_MECHANISM]
+    with pytest.raises(RC.CycleStop, match="PILOT_RECORD_INVALID"):  # only the fourth version may name the lane
+        RC.validate_pilot(RC.canonical(record("x", schema_id=RC.PILOT_SCHEMA_V3, lanes=lanes)))
+    found = lambda: json.loads((world.state / "economic_review.json").read_bytes())["discovery"]  # noqa: E731
+    row = lambda m: next(h for h in found()["hypotheses"] if h["mechanism"] == m)  # noqa: E731
+
+    # Without an admitted source both mechanisms wait and say for what; the lane alone starts nothing.
+    v4("pilot-wait", lanes=[RC.LANE_MECHANISM])
+    assert world.tick()[1]["status"] == "NO_ELIGIBLE_CANDIDATE"
+    assert {m: (row(m)["status"], row(m)["missing"]) for m in ME.POINTS} == {m: ("BLOCKED_PREREQUISITE", "ADMITTED_SOURCE_REQUIRED:" + s) for m, s in ME.SOURCES.items()}
+
+    # With sources the untested mechanisms promise the most; the ordinary order would have studied something else.
+    def sources(tag, linked, wallet):
+        return [*record("x")["sources"], *(world.entry(_observed(world.base, f"{tag}-{i}", ME.SOURCES[v["mechanism"]], v), ME.SOURCES[v["mechanism"]]) for i, v in enumerate((linked, wallet)))]
+    first = sources("one", M.linked(), M.wallet("0.51"))
+    _three_hours(world)
+    v4("pilot-a", lanes=lanes, sources=first)
+    studied = {}
+    for _ in range(3):
+        assert world.tick()[1]["status"] == "TRIAL_COMPLETE", world.ledger()[-1]
+        trial, outcome = _last(world, "TRIAL"), _last(world, "OUTCOME")
+        studied[trial["trial"]["parameters"].get("mechanism", "HF")] = (trial, outcome)
+        _three_hours(world)
+    assert set(ME.POINTS) < set(studied) and len(studied) == 3
+    for m, (trial, outcome) in studied.items():
+        assert trial["routing"]["reason"] == "EXPECTED_INFORMATION" and (trial["trial"]["kind"] == "MECHANISM") == (m in ME.POINTS)
+        if m in ME.POINTS:
+            assert trial["routing"]["information"][m] == 1.0 and trial["routing"]["baseline_card_id"] not in (None, trial["card_id"])
+            folder = world.state / "trials" / trial["trial_id"]
+            assert outcome["receipt_sha256"] == hashlib.sha256((folder / "out.json").read_bytes()).hexdigest() and outcome["economics"] is None
+    lead, loss = studied[ME.LINKED][1], studied[ME.WALLET][1]
+    assert (lead["outcome"], lead["reasons"]) == ("INCONCLUSIVE", ["LEAD_FOR_FRESH_DATA"]) and (loss["outcome"], loss["reasons"]) == ("REJECTED", ["NO_POINT_ABOVE_ITS_BASELINE"])
+    told = found()["feedback"]
+    assert told["mechanism_points_tried"] == sum(len(p) for p in ME.POINTS.values()) and told["matured"]["independent_studies"] == 0 and told["changes_live_limits"] is False
+    assert {x["mechanism"] for x in told["simulated_sizes"]} == {ME.LINKED} and all(x["fraction"] <= 0.05 and x["live_eligible"] is False for x in told["simulated_sizes"])
+    assert all(told["information"][m] < 1.0 for m in ME.POINTS)
+
+    # One source is one study. The same mechanism again needs another source, and hours read before do not count twice.
+    v4("pilot-same", lanes=[RC.LANE_MECHANISM], sources=first)
+    assert world.tick()[1]["status"] == "NO_ELIGIBLE_CANDIDATE"
+    _three_hours(world)
+    v4("pilot-again", lanes=[RC.LANE_MECHANISM], sources=sources("two", M.linked(hours=127), M.wallet("0.51", hours=127)))
+    assert world.tick()[1]["status"] == "TRIAL_COMPLETE"
+    again = _last(world, "OUTCOME")
+    assert {p["code"] for p in again["mechanism_result"]["points"]} == {"PERIOD_ALREADY_STUDIED"} and again["outcome"] == "NOT_TESTABLE"
+    # Later hours are the outcome of the earlier decision: the price is gone, and the forecast is scored against it.
+    _three_hours(world)
+    v4("pilot-later", lanes=[RC.LANE_MECHANISM], sources=sources("three", M.linked(lambda h: "0.44" if h < 126 else "0.4899", first=M.H0 + 200, hours=130), M.wallet("0.51")))
+    assert world.tick()[1]["status"] == "TRIAL_COMPLETE" and _last(world, "TRIAL")["trial"]["after_hour"] == M.H0 + 127
+    matured = found()["feedback"]["matured"]
+    assert matured["independent_studies"] == 1 and matured["scores"]["n"] > 0 and matured["decisions"]["true_positive"] > 0
+
+    # Refusals of the native evaluator, a changed receipt and forged records.
+    _three_hours(world)
+    broken = dict(M.linked(first=M.H0 + 900), capture="BACKFILLED")
+    v4("pilot-bad", lanes=[RC.LANE_MECHANISM], sources=[world.entry(_observed(world.base, "bad", ME.SOURCES[ME.LINKED], broken), ME.SOURCES[ME.LINKED])])
+    assert world.tick()[1]["status"] == "TRIAL_COMPLETE" and _last(world, "OUTCOME")["reasons"] == ["NATIVE_REFUSED", "BACKFILLED_OBSERVATIONS"]
+    assert run(["verify"])[1]["status"] == "VERIFIED"
+    entries = world.ledger()
+
+    def forged(trial_id, kind, change):
+        copy = json.loads(json.dumps(entries))
+        change(next(e for e in copy if e["kind"] == kind and e["trial_id"] == trial_id))
+        with pytest.raises(RC.CycleStop, match="LEDGER_INVALID"):
+            RC.fold(copy)
+    own = lead["trial_id"]
+    for change in (lambda e: e.pop("mechanism_result"), lambda e: e.update(outcome="PROMISING_RESEARCH_ONLY"), lambda e: e.update(mechanism_result=None),
+                   lambda e: e["mechanism_result"]["points"][0].update(decision="REJECTED"), lambda e: e["mechanism_result"]["points"].pop(), lambda e: e.update(receipt_sha256=None)):
+        forged(own, "OUTCOME", change)
+    for change in (lambda e: e["trial"].update(after_hour=5), lambda e: e["trial"]["parameters"].update(points_sha256="0" * 64), lambda e: e["trial"].update(evidence_label="CONFIRMED"),
+                   lambda e: e["trial"].update(lane=RC.LANE_HF), lambda e: e["trial"]["parameters"].update(mechanism="DISPLAYED_IMBALANCE")):
+        forged(own, "TRIAL", change)
+    receipt = world.state / "trials" / own / "out.json"
+    kept = receipt.read_bytes()
+    os.chmod(receipt, 0o640)
+    receipt.write_bytes(kept.replace(b'"0.44', b'"0.45', 1) + b" ")
+    assert run(["verify"])[1]["code"] == "OUTCOME_NOT_REPRODUCED"
+    receipt.write_bytes(kept)
+    assert run(["verify"])[1]["status"] == "VERIFIED"
+
+    # Specialists: two equal proposals each asked the falsifier. The contradicted one is studied last, whatever its place in the set.
+    child, parent = R.run_child, studied["HF"][0]["trial_id"]
+    ask = {"from": "IMPROVEMENT", "role": "FALSIFIER", "question": "Does the effect survive the spread?", "why": "The idea rests on it.", "evidence_ids": [parent], "evidence_sha256": {parent: "6" * 64}}
+    one, two = (dict(threshold=t, horizon_seconds=120, max_spread="0.01", min_entry_notional="500", persistence=None) for t in ("0.7", "0.9"))
+
+    def intake(name, rows):
+        entry = _exchange_set(world, name, rows)
+        digest = RC.sha((Path(entry["batch_dir"]) / "batch.json").read_bytes())
+        monkeypatch.setattr(R, "run_child", lambda argv, d: ("EXITED", {"status": "VERIFIED", "kind": "batch", "set_id": name, "batch_sha256": digest}))
+        v4(f"pilot-{name}", lanes=[RC.LANE_INTAKE], specialist_sets=[entry])
+        assert world.tick()[1]["outcome"] == "NOT_TESTABLE", world.ledger()[-1]
+        monkeypatch.setattr(R, "run_child", child)
+        _three_hours(world)
+    _three_hours(world)
+    asks = [dict(ask, question=q) for q in ("Does the effect survive the spread?", "Is the filter only a pick among many?")]
+    intake("asks", [dict(proposal=S.hypothesis(parent_evidence=[parent], parameters=p), review="NO_OBJECTION", requests=[q]) for p, q in zip((one, two), asks)])
+    points = lambda: [p["threshold"] for p in RC._grounded_points(RC.fold(world.ledger()), RC.studies(RC.fold(world.ledger())))]  # noqa: E731
+    requests = found()["delegation"]["requests"]
+    assert points() == ["0.7", "0.9"] and [(r["status"], r["contract"]) for r in requests] == [("ADMITTED", "role-output-p2-v3")] * 2
+    given = [{"request_id": r["request_id"], "role": "FALSIFIER", "text_sha256": RC.sha(RC.SD.request_text(q).encode()), "facts_sha256": q["evidence_sha256"], "response_sha256": "7" * 64, "effect": e}
+             for r, q, e in zip(requests, asks, ("CONTRADICTS", "SUPPORTS"))]
+    intake("answers", [dict(proposal=None, review=None, carried=[r["request_id"] for r in requests], answers=given)])
+    assert points() == ["0.9", "0.7"] and [r["status"] for r in found()["delegation"]["requests"]] == ["ANSWERED"] * 2 and not found()["delegation"]["suggested_cases"]
+    # History stays; rule set 3 is no way back for this root, and nothing here reached an order, a limit or a size of money.
+    world.write_pilot(record("pilot-old", schema_id=RC.PILOT_SCHEMA_V3))
+    assert world.tick()[1]["code"] == "PILOT_RULES_OLDER_THAN_LEDGER"
+    review = json.loads((world.state / "economic_review.json").read_bytes())
+    assert (review["incumbent"], review["recommendation"]) == ("NO_TRADE", "CONTINUE_RESEARCH") and (world.state / "handoff.jsonl").read_bytes() == b""
+
+
 UNCHANGED = {
     "polymarket-host-telemetry.service": "e10fa846b65cd59d22db8d14d66c5ac0abacc56933feee59e26e99df6da54fd2",
     "polymarket-host-telemetry.timer": "c7cb8ce4ef55647b40351d881675b22be300e135c294505aabb0a37ee16373b1",

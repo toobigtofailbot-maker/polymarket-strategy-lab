@@ -49,6 +49,7 @@ if str(REPO_ROOT) not in sys.path:
 from src.data_layer.analytical_research import alpha_factory as AF  # noqa: E402
 from src.data_layer.analytical_research import alpha_factory_registry as AFR  # noqa: E402
 from src.data_layer.analytical_research import economic_review as ER  # noqa: E402
+from src.data_layer.analytical_research import mechanism_evaluators as ME  # noqa: E402
 from src.data_layer.analytical_research import research_cooperation as HC  # noqa: E402
 from src.data_layer.analytical_research import research_optimization as RO  # noqa: E402
 from src.data_layer.analytical_research import specialist_delegation as SD  # noqa: E402
@@ -99,8 +100,8 @@ OUTCOME_TABLE_V2 = (
     ("ROLE_SEND_RESERVED", "RESERVATION_PLAN_CAMPAIGN_AND_ROLE", "AT_MOST_1_PER_RESERVED_ROLE_UNKNOWN_IF_AMBIGUOUS", "REFUSED"),
     ("TERMINAL_RECORDED_OR_AMBIGUOUS", "RESERVATION_PLAN_AND_CAMPAIGN", "AS_RECORDED_OR_UNKNOWN", "REFUSED"))
 ADMISSION_SCHEMA = "s10-reasoning-admission-v1"  # owner input of ``plan-real`` for a version 2 contract
-HYPOTHESIS_CONTRACTS = ("role-output-p5-v2", "role-output-p5-v3")
-EXCHANGE_CONTRACT = "role-output-p5-v3"  # its roles may also ask another specialist
+HYPOTHESIS_CONTRACTS = ("role-output-p5-v2", "role-output-p5-v3", "role-output-p5-v4")
+EXCHANGE_CONTRACTS = ("role-output-p5-v3", "role-output-p5-v4")  # their roles may also ask another specialist
 OK_STATUSES = ("RUN_COMPLETE", "VERIFIED", "IDEMPOTENT_VERIFIED", "PLAN_WRITTEN", "BATCH_SKIPPED", "BATCH_DEFERRED", REAL_GRADE)
 CONDITIONS = {
     "W12_D002_R3-05": "CLOSURE_CANDIDATE_REAL_PROVIDER_ACCEPTANCE_BLOCKED",
@@ -116,7 +117,7 @@ CODE_FILES = (Path(__file__), Path(W13.__file__), Path(DS.__file__), Path(HC.__f
 _RUNTIME = REPO_ROOT / "src" / "research_runtime" / "hermes_controlled_runtime"
 REAL_CODE_FILES = (*CODE_FILES, Path(ER.__file__), Path(COOP.__file__), Path(SGCLI.__file__), *(_RUNTIME / name for name in (
     "oauth_plan_stage_b.py", "tool_free_stage_b.py", "real_provider_stage_b.py", "runner.py", "policy.py", "reasoning_policy.py")),
-    Path(RO.__file__), Path(SD.__file__))
+    Path(RO.__file__), Path(SD.__file__), Path(ME.__file__))
 _require, _sha_json = W13._require, W13._sha_json
 
 
@@ -543,6 +544,11 @@ def _proposal_refusal(proposal: object, ids: set) -> str | None:
 
 def _output_refusal(index: int, contract: str, out: dict, ids: set, case: dict, ctx: dict) -> str | None:
     """Why one closed output is refused, or None. Only supplied ids, quoted claims and bounded text pass."""
+    if "responses" in out:
+        refused = _responses_refusal(out["responses"], ids)
+        if refused:
+            return refused
+        ids = {i for i in ids if not SD.is_request(i)}  # beside its own field a question is never named
     if "claims" in out:
         seen: set = set()
         if type(out["claims"]) is not list or not 1 <= len(out["claims"]) <= 8:
@@ -577,6 +583,15 @@ def _output_refusal(index: int, contract: str, out: dict, ids: set, case: dict, 
     else:
         refused = None if out["verdict"] in VERDICTS and _named(out["evidence_ids"], ids) and _note(out["reason"]) else "VERDICT_INVALID"
     return refused or (_requests_refusal(out["requests"], ids) if "requests" in out else None)
+
+
+def _responses_refusal(rows: object, ids: set) -> str | None:
+    """Exactly one response for each supplied question; only "cannot answer" may come without a deciding fact."""
+    ok = _rows(rows, set(SD.RESPONSE_KEYS), MAX_ITEMS, 0) and all(
+        type(r["request_id"]) is str and type(r["effect"]) is str and r["effect"] in SD.EFFECTS and _note(r["text"], 300)
+        and _named(r["fact_ids"], {i for i in ids if not SD.is_request(i)}, low=0 if r["effect"] == "CANNOT_ANSWER" else 1) for r in rows) \
+        and sorted(r["request_id"] for r in rows) == sorted(i for i in ids if SD.is_request(i))
+    return None if ok else "RESPONSES_INVALID"
 
 
 def _requests_refusal(rows: object, ids: set) -> str | None:
@@ -653,11 +668,12 @@ def _custody_policy(mode: str, case: dict | None = None, profile: dict | None = 
     return DS.CustodySpecialistsPolicy(DelegatedSpecialistsPolicy(), mode, (case or {}).get("contract"), profile)
 
 
-def hypothesis_domain() -> str:
+def hypothesis_domain(contract: str = "role-output-p5-v3") -> str:
     """The closed native domain a structured hypothesis may name; both roles see the same text, neither sees the other's answer."""
-    return json.dumps({"source_cohort": RO.COHORT["dataset_revision"], "source_dates": list(RO.DATES),
+    own = ME.SOURCES if contract == "role-output-p5-v4" else {}  # studied by their own evaluators, so not proposed by parameters
+    return json.dumps({**({"mechanisms_waiting_for_an_admitted_source": own} if own else {}), "source_cohort": RO.COHORT["dataset_revision"], "source_dates": list(RO.DATES),
                        "mechanisms_with_evaluator": {m: {"persistence": k} for k, m in RO.MECHANISM.items() if m in RO.MECHANISMS},
-                       "mechanisms_without_evaluator": [h["mechanism"] for h in RO.HYPOTHESES if h["missing"] and h["mechanism"] not in RO.MECHANISMS],
+                       "mechanisms_without_evaluator": [h["mechanism"] for h in RO.HYPOTHESES if h["missing"] and h["mechanism"] not in (*RO.MECHANISMS, *own)],
                        "parameters": {"threshold": list(RO.THRESHOLDS), "horizon_seconds": list(RO.HORIZONS), "max_spread": list(RO.SPREADS),
                                       "min_entry_notional": list(RO.DEPTHS)},
                        "already_rejected": {"threshold": RO.REJECTED[0], "horizon_seconds": RO.REJECTED[1]}, "fees": "UNKNOWN"}, sort_keys=True)
@@ -672,7 +688,7 @@ def _batch_inputs(case: dict, inputs: dict) -> dict:
     if context.startswith(prompt):
         context = context.replace('Return ONLY a JSON object {"claims": [...]}; each claim', "Each claim", 1) + inputs["context"][len(prompt):]
     if case["contract"] in HYPOTHESIS_CONTRACTS:
-        context += "\nNative hypothesis domain, read-only:\n" + hypothesis_domain()
+        context += "\nNative hypothesis domain, read-only:\n" + hypothesis_domain(case["contract"])
     if "mission_sha256" in case:
         context += "\nMission of this research system, read-only:\n" + ER.mission()["text"]
     goals = tuple(f"{text} Question: {case['research_question']}" for text in instructions)
@@ -962,6 +978,24 @@ def native_items(facts: dict) -> list:
     return [{"id": key, "text": "unknown" if value is None else str(value)} for key, value in facts.items()]
 
 
+def as_contract(case: dict, roles: list[dict], contract: str) -> tuple[dict, list[dict]]:
+    """A later version of the same contract as its older reader knows it: the keys of the old version, and no question among
+    the facts or the named ids. ``case["contract"]`` keeps the version that really ran, so no producer identity is rewritten."""
+    ran = case.get("contract")
+    _require(type(ran) is str, "CLAIMS_ONLY_RECEIPT")
+    if ran == contract:
+        return case, roles
+    _require(_family(ran) == _family(contract) and int(ran.rpartition("-v")[2]) > int(contract.rpartition("-v")[2]), "ROLE_CONTRACT_INVALID")
+
+    def plain(value: object) -> object:
+        if type(value) is dict:
+            return {k: plain(v) for k, v in value.items()}
+        return [plain(v) for v in value if not (SD.is_request(v) or type(v) is dict and any(SD.is_request(x) for x in v.values()))] if type(value) is list else value
+    keys = DS.ROLE_CONTRACTS[contract][2]
+    supplied = {role: [i for i in items if not SD.is_request(i["id"])] for role, items in case["supplied"].items()}
+    return dict(case, supplied=supplied), [r if r["output"] is None else dict(r, output={k: plain(r["output"][k]) for k in keys[i]}) for i, r in enumerate(roles)]
+
+
 def read_batch(scratch_dir: Path, registry_path: Path, contract: str, origin: str) -> dict:
     """One natively verified role batch for its deterministic consumer. Fixture evidence needs a synthetic run and the other way round."""
     scratch, registry = Path(scratch_dir).resolve(), Path(registry_path).resolve()
@@ -971,8 +1005,8 @@ def read_batch(scratch_dir: Path, registry_path: Path, contract: str, origin: st
     checked = verify_real(scratch, registry, mode=mode)
     _require(checked["status"] == REAL_GRADE, "ROLE_RECEIPT_NOT_CONSISTENT")
     case, row = parse_real_case((scratch / "inputs" / "case.json").read_bytes()), core["cooperation"]
-    _require(case.get("contract") == contract, "ROLE_CONTRACT_INVALID" if "contract" in case else "CLAIMS_ONLY_RECEIPT")
-    return {"receipt_id": checked["receipt_id"], "checked": checked, "core": core, "case": case, "roles": row["roles"],
+    case, roles = as_contract(case, row["roles"], contract)
+    return {"receipt_id": checked["receipt_id"], "checked": checked, "core": core, "case": case, "roles": roles,
             "cooperation": row["cooperation"], "plan": json.loads((scratch / "wire" / "plan.json").read_bytes())}
 
 
@@ -1052,7 +1086,7 @@ def _exchange(contract: str, folder: Path, complete: bool) -> dict:
 
 def _batch_schema(plans: list[dict], cases: list[dict]) -> str:
     """The receipt version a set needs, from its plans' contracts and the facts their cases supply."""
-    if any(p["contract"] == EXCHANGE_CONTRACT for p in plans) or any(SD.is_request(i["id"]) for c in cases for items in c.get("supplied", {}).values() for i in items):
+    if any(p["contract"] in EXCHANGE_CONTRACTS for p in plans) or any(SD.is_request(i["id"]) for c in cases for items in c.get("supplied", {}).values() for i in items):
         return BATCH_SCHEMA_V3
     return BATCH_SCHEMA_V2 if any(p["contract"] in HYPOTHESIS_CONTRACTS for p in plans) else BATCH_SCHEMA
 
@@ -1155,7 +1189,7 @@ def _check_batch_v2(batch: Path, receipt: dict, ran: list[dict]) -> None:
              and receipt["not_started"] == [r["plan_sha256"] for r in rows[len(ran):]]
              and len({r["plan_sha256"] for r in rows}) == len(rows)
              and all(r["status"] == "RUN_COMPLETE" for r in ran[:-1])
-             and (receipt["schema_id"] == BATCH_SCHEMA_V3 or EXCHANGE_CONTRACT not in {r["contract"] for r in rows} and any(r["contract"] in HYPOTHESIS_CONTRACTS for r in rows))
+             and (receipt["schema_id"] == BATCH_SCHEMA_V3 or not set(EXCHANGE_CONTRACTS) & {r["contract"] for r in rows} and any(r["contract"] in HYPOTHESIS_CONTRACTS for r in rows))
              and receipt["status"] == ("SET_COMPLETE" if all(r["status"] == "RUN_COMPLETE" for r in rows) else "SET_STOPPED"), code)
     for row in rows:
         folder, complete = batch / f"plan-{row['ordinal']:02d}", row["status"] == "RUN_COMPLETE"

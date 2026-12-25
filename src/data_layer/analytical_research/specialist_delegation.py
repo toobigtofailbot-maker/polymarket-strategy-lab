@@ -19,6 +19,12 @@ CONTRACT_OF = {"SCOUT": "role-output-p1-v2", "RESEARCHER": "role-output-p1-v2", 
 # Where an answer of the asked role names ids, one list per statement. The other contracts have no such field (a ranking names
 # every id, a claim quotes a source, a relation joins two markets), so a question to them waits instead of looking answered.
 ANSWERED_IN = {"WALLET": (None, "fact_ids"), "EXECUTION": ("notes", "fact_ids"), "LEARNING": ("diagnoses", "case_ids")}
+# S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01: later output contracts with one field for the supplied questions, so that every role
+# that is not itself a proposer or reviewer can answer. Only rule set 4 admits questions to them.
+RESPONSE_KEYS = ("request_id", "effect", "fact_ids", "text")
+EFFECTS = ("SUPPORTS", "CONTRADICTS", "CANNOT_ANSWER")  # what the response means for the plan that asked
+RESPONDS = {"role-output-p1-v3": ("SCOUT", "RESEARCHER"), "role-output-p2-v3": ("FORECASTER", "FALSIFIER"), "role-output-p3-v3": ("RELATIONS",)}
+CONTRACT_OF_V4 = {**CONTRACT_OF, **{role: contract for contract, roles in RESPONDS.items() for role in roles}, "WALLET": "role-output-p3-v3"}
 REQUEST_KEYS = ("role", "question", "why", "evidence_ids")
 MAX_PER_ROLE, MAX_PER_SET, MAX_OPEN = 2, 4, 8
 MAX_TEXT = 300  # one supplied fact of a native case
@@ -61,7 +67,14 @@ def digests(ids: list[str], items: list[dict]) -> dict:
 
 def answers(contract: str, role: str, output: dict, items: list[dict]) -> list[dict]:
     """The responses of one accepted output: one per statement that names a supplied question together with a supplied fact."""
-    if role not in ANSWERED_IN or CONTRACT_OF[role] != contract or output.get("reading") == "INSUFFICIENT":
+    if role in RESPONDS.get(contract, ()):
+        found = []
+        for said in output["responses"]:
+            texts = digests([said["request_id"], *said["fact_ids"]], items)
+            found.append({"request_id": said["request_id"], "role": role, "text_sha256": texts.pop(said["request_id"]), "facts_sha256": texts,
+                          "response_sha256": sha(canonical(said)), "effect": said["effect"]})
+        return found
+    if role not in ANSWERED_IN or contract not in (CONTRACT_OF[role], CONTRACT_OF_V4[role]) or output.get("reading") == "INSUFFICIENT":
         return []
     rows, key = ANSWERED_IN[role]
     found = []
@@ -94,9 +107,11 @@ def check_exchange(rows: object) -> list[dict]:
                      and all(type(i) is str for i in r["evidence_ids"]) and not all(is_request(i) for i in r["evidence_ids"])
                      and _digest_map(r["evidence_sha256"]) and set(r["evidence_sha256"]) == set(r["evidence_ids"]), "EXCHANGE_INVALID")
         for a in row["answers"]:
-            _require(type(a) is dict and set(a) == ANSWER_KEYS and is_request(a["request_id"]) and a["request_id"] in row["carried"]
-                     and type(a["role"]) is str and a["role"] in ANSWERED_IN and all(type(a[k]) is str and _HEX.fullmatch(a[k]) for k in ("text_sha256", "response_sha256"))
-                     and _digest_map(a["facts_sha256"]) and not any(is_request(i) for i in a["facts_sha256"]), "EXCHANGE_INVALID")
+            _require(type(a) is dict and set(a) - {"effect"} == ANSWER_KEYS and is_request(a["request_id"]) and a["request_id"] in row["carried"]
+                     and type(a["role"]) is str and (type(a["effect"]) is str and a["effect"] in EFFECTS and any(a["role"] in roles for roles in RESPONDS.values())
+                                                     if "effect" in a else a["role"] in ANSWERED_IN)
+                     and all(type(a[k]) is str and _HEX.fullmatch(a[k]) for k in ("text_sha256", "response_sha256"))
+                     and (a["facts_sha256"] == {} if a.get("effect") == "CANNOT_ANSWER" and not a["facts_sha256"] else _digest_map(a["facts_sha256"])) and not any(is_request(i) for i in a["facts_sha256"]), "EXCHANGE_INVALID")
     return rows
 
 
@@ -108,6 +123,8 @@ def _respond(asked: dict | None, given: dict) -> tuple[str, str | None]:
         return "UNBOUND", "WRONG_ROLE"
     if given["text_sha256"] != sha(request_text(asked).encode("utf-8")):
         return "UNBOUND", "QUESTION_CHANGED"
+    if given.get("effect") == "CANNOT_ANSWER" and asked["status"] == "ADMITTED":
+        return "UNANSWERABLE", "ROLE_LACKS_THE_FACTS"
     if not any(not is_request(i) and given["facts_sha256"].get(i) == d for i, d in asked["evidence_sha256"].items()):
         return "UNBOUND", "EVIDENCE_NOT_CITED"
     return {"ADMITTED": ("ANSWERED", None), "ANSWERED": ("REPEATED", "ALREADY_ANSWERED"), "EXPIRED": ("LATE", "DEADLINE_PASSED")}.get(
@@ -120,9 +137,11 @@ def _expire(out: list[dict], at_ns: int) -> None:
             r.update(status="EXPIRED", reason="DEADLINE_PASSED")
 
 
-def route(sets: list[dict], now_ns: int) -> tuple[list[dict], list[dict]]:
+def route(sets: list[dict], now_ns: int, wide: bool = False) -> tuple[list[dict], list[dict]]:
     """(every question ever asked with one status and its reason, every response with what it did). ``sets``: {set_id, at_ns,
-    rows} in ledger order. A question from a plan that was itself given one is refused: one step of delegation, never a chain."""
+    rows} in ledger order. A question from a plan that was itself given one is refused: one step of delegation, never a chain.
+    ``wide``: rule set 4, where every asked role has a contract that can answer."""
+    contracts, can = (CONTRACT_OF_V4, set(CONTRACT_OF_V4)) if wide else (CONTRACT_OF, set(ANSWERED_IN))
     out: list[dict] = []
     responses: list[dict] = []
     for one in sets:
@@ -134,23 +153,34 @@ def route(sets: list[dict], now_ns: int) -> tuple[list[dict], list[dict]]:
                 result, reason = _respond(asked, given)
                 response = {**given, "set_id": one["set_id"], "plan_sha256": row["plan_sha256"], "receipt_id": row["receipt_id"], "result": result, "reason": reason, "quality": "UNVERIFIED"}
                 responses.append(response)
-                if result == "ANSWERED":
-                    asked.update(status="ANSWERED", reason=None, answered_by={k: response[k] for k in ("set_id", "plan_sha256", "receipt_id", "response_sha256", "quality")})
+                if result in ("ANSWERED", "UNANSWERABLE"):
+                    asked.update(status=result, reason=reason, answered_by={k: response[k] for k in ("set_id", "plan_sha256", "receipt_id", "response_sha256", "quality", "effect") if k in response})
         for row in one["rows"]:
             for r in row["requests"]:
                 own, same = request_id(row, r), context(row, r)
-                known = any(o["request_id"] == own or o["context_sha256"] == same and o["status"] in ("ADMITTED", "ANSWERED") for o in out)
+                known = any(o["request_id"] == own or o["context_sha256"] == same and o["status"] in ("ADMITTED", "ANSWERED", "UNANSWERABLE") for o in out)
                 status, reason = ("REFUSED", "DEPTH_LIMIT") if row["carried"] else ("DUPLICATE", "ALREADY_ASKED") if known else (
-                    "DEFERRED", "ROLE_CANNOT_ANSWER") if r["role"] not in ANSWERED_IN else ("DEFERRED", "QUESTION_TOO_LONG") if len(request_text(r)) > MAX_TEXT else (
+                    "DEFERRED", "ROLE_CANNOT_ANSWER") if r["role"] not in can else ("DEFERRED", "QUESTION_TOO_LONG") if len(request_text(r)) > MAX_TEXT else (
                     ("DEFERRED", "SET_BUDGET") if admitted >= MAX_PER_SET else ("DEFERRED", "OPEN_BUDGET")
                     if sum(o["status"] == "ADMITTED" for o in out) >= MAX_OPEN else ("ADMITTED", None))
                 admitted += status == "ADMITTED"
-                out.append({"request_id": own, "context_sha256": same, "status": status, "reason": reason, "contract": CONTRACT_OF[r["role"]],
+                out.append({"request_id": own, "context_sha256": same, "status": status, "reason": reason, "contract": contracts[r["role"]],
                             **{k: r[k] for k in ("from", "evidence_sha256", *REQUEST_KEYS)},
                             "depends_on": {"set_id": one["set_id"], "plan_sha256": row["plan_sha256"], "receipt_id": row["receipt_id"], "subject_sha256": row["subject_sha256"]}, "depth": 1,
                             "deadline_ns": one["at_ns"] + DEADLINE_SECONDS * 10 ** 9, "fallback": FALLBACK, "answered_by": None})
     _expire(out, now_ns)
     return out, responses
+
+
+def effects(sets: list[dict]) -> dict[str, str]:
+    """Per plan that asked: whether an answer contradicts or supports it. One contradiction outweighs any support. It moves a
+    proposal in the queue of the planner and changes no evidence rule."""
+    out: dict[str, str] = {}
+    for r in route(sets, sets[-1]["at_ns"], True)[0] if sets else ():
+        effect = (r["answered_by"] or {}).get("effect")
+        if effect in EFFECTS[:2] and out.get(r["depends_on"]["plan_sha256"]) != "CONTRADICTS":
+            out[r["depends_on"]["plan_sha256"]] = effect
+    return out
 
 
 def suggested_cases(routed: list[dict]) -> list[dict]:

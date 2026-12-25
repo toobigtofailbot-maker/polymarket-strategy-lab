@@ -9,8 +9,8 @@
   report                    the owner's economic review from verified records; read-only advice, changes nothing
 
 The only I/O surface of ``src/data_layer/analytical_research/research_cycle.py``. Lanes run as fixed argv
-lists of this interpreter without a shell: the native HF-L2 ``study`` and the native read-only
-``verify-real-batch``. No socket is opened here (the unit also has PrivateNetwork=yes), no provider,
+lists of this interpreter without a shell: the native HF-L2 ``study``, the native ``mechanism-study`` and the
+read-only ``verify-real-batch``. No socket is opened here (the unit also has PrivateNetwork=yes), no provider,
 specialist batch, download, order, paper or qualification path exists. Card, receipt and model text
 are data only. Output is one JSON line of closed codes, counts and (report) measured figures, never paths.
 
@@ -44,6 +44,7 @@ PILOT_NAME = "pilot.json"
 # schema_id -> (file, code prefix, schema check): one directory, one trust rule, one installation path
 OWNER_RECORDS = {RC.PILOT_SCHEMA: (PILOT_NAME, "PILOT", RC.validate_pilot),
                  RC.PILOT_SCHEMA_V2: (PILOT_NAME, "PILOT", RC.validate_pilot), RC.PILOT_SCHEMA_V3: (PILOT_NAME, "PILOT", RC.validate_pilot),
+                 RC.PILOT_SCHEMA_V4: (PILOT_NAME, "PILOT", RC.validate_pilot),
                  ER.POLICY_SCHEMA: ("economic-policy.json", "POLICY", ER.validate_policy),
                  ER.COST_SCHEMA: ("operating-cost.json", "COST", ER.validate_cost)}
 TRUSTED_OWNER_UID = 0
@@ -52,6 +53,7 @@ OVERLAP_LINE_MAX = 512
 TOOL_HF = REPO_ROOT / "tools" / "alpha" / "run_hf_l2_research.py"
 RULES = RC.RULES  # the rule set a START of a version 1 pilot names; older entries keep their own
 TOOL_SPECIALISTS = REPO_ROOT / "tools" / "alpha" / "run_hermes_provider_specialists.py"
+TOOL_MECHANISM = REPO_ROOT / "tools" / "alpha" / "run_prospective_research.py"
 MAX_CHILD_OUTPUT = 1 << 20
 
 
@@ -454,6 +456,30 @@ def hf_argv(source_dir: str, trial_dir: Path, protocol_sha256: str, workers: int
             str(trial_dir / "out.json"), "--workers", str(workers)]
 
 
+def mechanism_argv(source_dir: str, base: str, trial_dir: Path, protocol_sha256: str) -> list[str]:
+    return [sys.executable, "-B", str(TOOL_MECHANISM), "mechanism-study", "--observations", f"{source_dir}/{base}/observations.json", "--protocol",
+            str(trial_dir / "protocol.json"), "--protocol-sha256", protocol_sha256, "--out", str(trial_dir / "out.json")]
+
+
+def _run_mechanism(trial_id: str, trial: dict, pilot: dict, verdicts: dict, trial_dir: Path, deadline: int) -> dict:
+    """One mechanism study over its admitted source; the outcome is computed from the stored receipt, not from what the child printed."""
+    source_id = next(iter(trial["sources"]))
+    source = next(s for s in pilot["sources"] if s["source_id"] == source_id)
+    protocol = RC.mechanism_protocol(trial_id, trial)
+    _write_once(trial_dir / "protocol.json", protocol)
+    state, result = run_child(mechanism_argv(source["directory"], verdicts[source_id]["payload_base"], trial_dir, RC.sha(protocol)), deadline)
+    if (trial_dir / "out.json").exists():
+        measured = RC.mechanism_result(trial_id, trial, (trial_dir / "out.json").read_bytes())
+        if state == "TIMEOUT" or (result or {}).get("out_sha256") == measured["receipt_sha256"]:
+            return measured
+        return {**measured, "outcome": "INCONCLUSIVE", "reasons": ["RECEIPT_MISMATCH"], "mechanism_result": None}
+    if state == "TIMEOUT":
+        return {"outcome": "INCONCLUSIVE", "reasons": ["TIMEOUT"], "receipt_sha256": None}
+    if result is not None and result.get("status") == "REFUSED":
+        return {"outcome": "NOT_TESTABLE", "reasons": ["NATIVE_REFUSED", str(result.get("code"))[:64]], "receipt_sha256": None}
+    return {"outcome": "INCONCLUSIVE", "reasons": ["REPORT_MISSING"], "receipt_sha256": None}
+
+
 def intake_argv(set_entry: dict) -> list[str]:
     return [sys.executable, "-B", str(TOOL_SPECIALISTS), "verify-real-batch", "--batch-dir", set_entry["batch_dir"],
             "--registry", set_entry["registry"]]
@@ -483,6 +509,8 @@ def _hf_result(trial_id: str, trial: dict, trial_dir: Path) -> dict:
 
 def run_lane(trial_id: str, trial: dict, pilot: dict, verdicts: dict, trial_dir: Path, deadline: int, second: bool = False) -> dict:
     """Exactly one outcome for one claimed trial."""
+    if trial["lane"] == RC.LANE_MECHANISM:
+        return _run_mechanism(trial_id, trial, pilot, verdicts, trial_dir, deadline)
     if trial["lane"] == RC.LANE_HF:
         source = next(s for s in pilot["sources"] if s["source_id"] == RC.HF_SOURCE_ID)
         base = verdicts[RC.HF_SOURCE_ID]
@@ -536,6 +564,8 @@ def run_lane(trial_id: str, trial: dict, pilot: dict, verdicts: dict, trial_dir:
 
 def reconcile(trial_id: str, trial: dict, trial_dir: Path) -> dict:
     """A claimed trial without an outcome: its own write-once receipt, else INCONCLUSIVE INTERRUPTED. Never re-run."""
+    if trial["lane"] == RC.LANE_MECHANISM and (trial_dir / "out.json").exists():
+        return RC.mechanism_result(trial_id, trial, (trial_dir / "out.json").read_bytes())
     if trial["lane"] == RC.LANE_HF and (trial_dir / "out.json").exists():
         try:
             return _hf_result(trial_id, trial, trial_dir)
@@ -681,6 +711,8 @@ def _record_outcome(ledger: Ledger, trial_id: str, trial: dict, result: dict, no
         if trial["kind"] == "INTAKE":
             entry["proposals"] = result.get("proposals", [])
             entry.update({k: result.get(k) for k in RC.INTAKE_KEYS[RC.fold(ledger.entries)["rules"]]})
+        elif trial["kind"] == "MECHANISM":
+            entry["mechanism_result"] = result.get("mechanism_result")
         elif result["receipt_sha256"] is None:
             entry["economics_code"] = "STUDY_NOT_REPORTED"
     elif "proposals" in result:
@@ -877,6 +909,16 @@ def _verify_outcome_v3(trial_id: str, trial: dict, outcome: dict, trial_dir: Pat
         raise RC.CycleStop("OUTCOME_NOT_REPRODUCED")
 
 
+def _verify_mechanism(trial_id: str, trial: dict, outcome: dict, trial_dir: Path) -> None:
+    """The recorded result again from the stored receipt; a report without its digest, or a digest without its report, refuses."""
+    path = trial_dir / "out.json"
+    got = RC.mechanism_result(trial_id, trial, path.read_bytes()) if path.exists() else {"receipt_sha256": None}
+    if outcome["reasons"] == ["RECEIPT_MISMATCH"]:  # what the child printed is not kept
+        got = {"receipt_sha256": got["receipt_sha256"], "mechanism_result": None}
+    if any(outcome[k] != v for k, v in got.items()):
+        raise RC.CycleStop("OUTCOME_NOT_REPRODUCED")
+
+
 def _verified_records() -> tuple[Ledger, dict]:
     """Chain, fold, trial files against the ledger, outcomes and figures recomputed from receipts, projections."""
     ledger = Ledger(STATE_ROOT)
@@ -890,7 +932,9 @@ def _verified_records() -> tuple[Ledger, dict]:
         if recorded != RC.canonical(t["trial"]) or RC.sha(recorded) != trial_id:
             raise RC.CycleStop("TRIAL_REWRITTEN")
         outcome = state["outcomes"].get(trial_id)
-        if outcome is not None and t["trial"]["lane"] == RC.LANE_HF and t["trial"]["schema_id"] == RC.TRIAL_SCHEMA_V3:
+        if outcome is not None and t["trial"]["lane"] == RC.LANE_MECHANISM:
+            _verify_mechanism(trial_id, t["trial"], outcome, trial_dir)
+        elif outcome is not None and t["trial"]["lane"] == RC.LANE_HF and t["trial"]["schema_id"] == RC.TRIAL_SCHEMA_V3:
             _verify_outcome_v3(trial_id, t["trial"], outcome, trial_dir)
         elif outcome is not None and t["trial"]["lane"] == RC.LANE_HF and outcome["receipt_sha256"] is not None:
             got = _hf_result(trial_id, t["trial"], trial_dir)

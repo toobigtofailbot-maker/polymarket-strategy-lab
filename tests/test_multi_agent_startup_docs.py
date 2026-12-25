@@ -183,3 +183,24 @@ def test_startup_steps_have_one_home():
     for name in ("AGENTS.md", "AI_CODING_AGENT_START_HERE.md", "CLAUDE_START_HERE.md", "CODEX_START_HERE.md", "docs/ai/codex/README.md"):
         assert f"`{name}`" in phase, name
     assert "the state machine wins" in _read(AGENTS)
+
+
+# --- S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01: reported repository defects ---
+
+def test_reported_repository_defects_are_closed():
+    """The lock is free of the two reported advisories, and no document repeats a statement that is known to be wrong."""
+    import json
+    front = ROOT / "src" / "operator_cockpit_frontend"
+    packages = json.loads(_read(front / "package-lock.json"))["packages"]
+    version = lambda name: [tuple(map(int, v["version"].split("."))) for k, v in packages.items() if k.endswith("node_modules/" + name)]  # noqa: E731
+    assert version("glob") and all(v > (14, 0, 5) for v in version("glob"))
+    assert version("minimatch") and all(v > (11, 0, 7) for v in version("minimatch"))
+    assert json.loads(_read(front / "package.json"))["overrides"] == {"glob": "15.0.10"}
+    empty = {p.name for p in (ROOT / "src").iterdir() if p.is_dir() and not p.name.startswith("_") and not any(p.rglob("*.py")) and p.name != "operator_cockpit_frontend"}
+    stale = _read(CONTEXT_MAP).split("## Out of date")[1]
+    named = stale.split("Under `src/`, only ")[1].split(" hold no code")[0]
+    assert {name.strip("`/") for name in named.replace(" and ", ", ").split(", ")} == empty
+    lanes = _read(ROOT / "docs" / "hermes_delegated_specialists_contract.md").split("### 12.1")[1]
+    assert all(name in lanes for name in ("`POLYMARKET_HERMES_PIN_ROOT`", "`POLYMARKET_HERMES_APPROVED_PIN_ROOT`", "3.11.9", "3.12.3"))
+    host = " ".join(_read(ROOT / "docs" / "research_platform_runtime_baseline_contract.md").split("### Before the larger host is used")[1].split("\n## ")[0].split())
+    assert "every figure of that host is UNKNOWN" in host and "Rollback" in host and "bb02524" in host

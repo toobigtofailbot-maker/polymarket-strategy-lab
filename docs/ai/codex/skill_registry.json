@@ -1,0 +1,23 @@
+{
+  "schema_id": "skill-registry-v1",
+  "startup_order": ["ponytail", "spec-kit", "find-skills"],
+  "search_cli": {"package": "skills", "version": "1.12.2", "license": "MIT", "run_as": "npx --yes skills@1.12.2 find <capability words>"},
+  "installed": [
+    {
+      "name": "find-skills",
+      "source": "vercel-labs/skills",
+      "commit": "cf40f6eb937e8ec9212250622e95d59b276f6802",
+      "path": "skills/find-skills/SKILL.md",
+      "sha256_lf": "f9b871b279ed2af6400435f7f1ed4168e8e2db9f86b94c4baba0a50a235c09a6",
+      "license": "MIT",
+      "reviewed_on": "2026-12-24",
+      "open_findings": ["Snyk rates it critical (E004, W011, W013) because it reads third-party text and names install and update commands; three other scanners pass it"],
+      "limits": "Search only. No install, no update without a name, no global scope, no skipped prompt."
+    }
+  ],
+  "reviewed_candidates": [
+    {"name": "ml4t-backtest-overfitting", "source": "ml4t/skills", "blob": "1279845cae1e7f9a1137545f55bc43c3cb8668d6", "license": "Apache-2.0", "disposition": "COVERED", "reason": "Counted trials, a closed domain and one sealed confirmation already do this here."},
+    {"name": "backtesting-frameworks", "source": "wshobson/agents", "blob": "1da42f3ba2ff366b33467ec0feec86c86668c174", "license": "MIT", "disposition": "REJECTED", "reason": "General framework code without executable books, unknown fees or censoring."},
+    {"name": "statistical-power", "source": "K-Dense-AI/scientific-agent-skills", "blob": "012cc67f7794ac280ad39383add39afda7ac719a", "license": "MIT", "disposition": "IDEA_ADAPTED", "reason": "Asks for the detectable effect before the data. The package needs new dependencies, so operating_figures does it natively."}
+  ]
+}
