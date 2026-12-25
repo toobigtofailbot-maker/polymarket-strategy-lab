@@ -6,16 +6,16 @@
 - Branch: claude/s10-cap-edge-icm-runtime-completion-01
 - PR and current live head: see GitHub PR metadata and PR body.
 - Base commit: 14419654c5cdd5b10adae347d248f8a374919919 (PR #312 merge).
-- Committed prompt SHA-256 e3a689823d6778367f4391b8bf6c26c4f4d2b3485bea368bdd9edea2ff3fe41b.
-- Committed spec SHA-256 745a5635d50da9855ca80788028167e27003429e36a7970957ead8588db19260.
-- Independent certificate SHA-256 ffd48b9c093a081743e7c40ef5764c7854796e04fb084a50d1535d9dcd7d9dc0, result PASS, written by a separate review session that this session started and copied unchanged.
-  It reviews the second frozen pair of F01 stage B, not the code. Earlier files, all in the branch history (first 16 digits of prompt, spec, certificate): first version
+- Committed prompt SHA-256 a6248e17dfa893510c4a416dc19f698fc3540ea25220658e294639e4f26fdca5.
+- Committed spec SHA-256 78ec7f15b879d235acdd546c325130a051f29eb4593672240fce6b1ba9c882b2.
+- Independent certificate SHA-256 37b8940f54089e5d8ab69213c23da92848559e172882b608e8cce510045b8064, result PASS, written by a separate review session that this session started and copied unchanged.
+  It reviews the third frozen pair of F01 stage B, not the code. Earlier files, all in the branch history (first 16 digits of prompt, spec, certificate): first version
   e5e4067d994a7431, e22173d8bb7ac4bc, 6e8c830e253997d7; F01 stage A 98eb061de485bf91, afb13c7667e696c5, 27b8e11fe455f6b6; first pair of stage B
-  a68662ef21bfb133, 7de9de8012885b3f, b1466e12c8ed6a4c.
+  a68662ef21bfb133, 7de9de8012885b3f, b1466e12c8ed6a4c; second pair of stage B e3a689823d677836, 745a5635d50da985, ffd48b9c093a0817.
 - Final suite, security and hosted result: see exact-head PR body.
 - Merge: Karl alone. No self-certification, no deployment, no account or provider contact.
 
-Exact forty-nine paths of the frozen pair. No workflow, timer, venue, order, paper or risk file and no code of the execution gateway changed, only its README. One npm override of a build-time
+Exact fifty paths of the frozen pair. No workflow, timer, venue, order, paper or risk file and no code of the execution gateway changed, only its README. One npm override of a build-time
 package changed the cockpit lock. Workflow network: Git synchronization, npm registry, PR publication and CI. Runtime network: none. No order, zero capital,
 LIVE DISABLED, `PRODUCTION_METHODS` empty.
 
@@ -106,6 +106,10 @@ The exact-scope helper then failed on that head: `tools/git/diff_scope_summary.p
 Neither the drafts nor the reviews had run it. The pair was amended from 47 to 49 paths. Its first version was refused, because it said that the product had been
 reviewed before its commit; the reviews of the code came after each commit. The corrected pair was certified before the repair was committed. The helper now reads
 the five names from the guard.
+
+The complete suite then failed in one test: `tests/tools/alpha/test_run_bot_improvement.py` keeps the bytes of that helper equal to an earlier release, and the
+focused tests had not covered it. The test now recognizes exactly the two added blocks, each once, and still pins every other byte. That is the fiftieth path, the
+limit that Karl set. A third pair was certified before this commit.
 
 ## Negative test matrix
 

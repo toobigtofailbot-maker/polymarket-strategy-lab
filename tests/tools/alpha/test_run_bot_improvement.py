@@ -63,6 +63,14 @@ NATIVE_SOURCES = (
     "tools/alpha/run_learning_feedback.py", "tools/alpha/run_source_grounding.py",
     "tools/git/diff_scope_summary.py", "tools/git/code_blast_radius.py", "tools/git/status_snapshot.py",
     "tools/validation/validation_output_summary.py")
+# S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01 F01: the two reviewed literal blocks of the exact-scope helper, each directly before the
+# named line. Every other byte of that file stays the one of merged main; a changed, moved or second block fails.
+SCOPE_HELPER_BLOCKS = (
+    (b'    if p.startswith("docs/"):\n        requirements.append("docs")\n    elif p.startswith("tests/"):\n        requirements.append("tests")\n    elif p.startswith("src/"):\n',
+     b"    if p in _agent_instruction_paths():\n        return list(_spec_guard_module().AGENT_INSTRUCTION_AUTHORITY)\n"),
+    (b"def _read_wp_spec_scope(",
+     b'def _agent_instruction_paths() -> tuple[str, ...]:\n    """Exact instruction file names from the canonical guard (none if unavailable: fail closed)."""\n'
+     b'    module = _spec_guard_module()\n    return tuple(getattr(module, "AGENT_INSTRUCTION_PATHS", ())) if module else ()\n\n\n'))
 # learning routing gained its real lane in S10-CAP-INTEGRATED-LIVE-OPS-01: pinned by identity below, no longer by base bytes
 ROUTING_SOURCES = ("src/data_layer/analytical_research/learning_routing.py", "tools/alpha/run_learning_routing.py")
 NATIVE_IDS = {B4: "code:sha256:2b2c657c0be39cfa016a11ad400afb5e7fb90de255da17642f8e722662f7a116",
@@ -1041,7 +1049,11 @@ def test_native_interruption_recovery_and_distinct_continuation(tmp_path, reques
 def test_native_replay_and_compatibility(tmp_path, request, monkeypatch):
     # every native source this WP consumes is byte-identical to merged main and never imports the A9 runner
     for rel in NATIVE_SOURCES:
-        assert (REPO_ROOT / rel).read_bytes().replace(b"\r\n", b"\n") == _git("show", BASE_COMMIT + ":" + rel), rel
+        want = _git("show", BASE_COMMIT + ":" + rel)
+        for place, block in SCOPE_HELPER_BLOCKS if rel == "tools/git/diff_scope_summary.py" else ():
+            assert want.count(place) == 1, rel
+            want = want.replace(place, block + place)
+        assert (REPO_ROOT / rel).read_bytes().replace(b"\r\n", b"\n") == want, rel
         assert b"bot_improvement" not in (REPO_ROOT / rel).read_bytes(), rel
     for rel in ROUTING_SOURCES:
         assert b"bot_improvement" not in (REPO_ROOT / rel).read_bytes(), rel
