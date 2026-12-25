@@ -97,8 +97,8 @@ back; the log now marks a change of the owner's facts, and only that same change
 lines undetected at first, a linked skill folder and an opening with another time; both have tests now.
 
 The same independent session then reviewed the committed code of `f4117cc`: PASS_WITH_NOTES, five low and three informational findings, none of them economic.
-All eight are closed in the next commit: a mechanism source without its observations is blocked before it uses a start, two ways to read a failed Spec Kit run
-as a success are gone, and four sentences now say no more than the code does.
+All eight are closed in the two next commits, the last one after a second look of that session: a mechanism source without its observations is blocked before it
+uses a start, a failed or skipped Spec Kit no longer reads as a success, and four sentences now say no more than the code does.
 
 ## Negative test matrix
 

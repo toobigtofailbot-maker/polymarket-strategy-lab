@@ -161,7 +161,8 @@ READY = "Initializing\nProject ready.\n"
     (f"grep -rn '{INIT}' docs", READY, False, None), (f'git commit -m "ran {INIT}"', "", False, None), (f"cat > note.md <<'E'\n{INIT}\nE\nls", READY, False, None), (f"$x = @'\n{INIT}\n'@\nls", READY, False, None),
     (f'{INIT} &> log; echo "exit $?"\n', "exit 0", False, True), (f"({INIT})\n", "", False, True), (f'{INIT} > log; "init=$LASTEXITCODE"', "init=0", False, True), (f'{INIT} > log; "init=$LASTEXITCODE"', "init=1", False, False),
     (f"timeout 60 env A=1 {INIT}", "", False, True), (f'bash -lc "cd x && {INIT}"', READY, False, True), (f"if true; then {INIT}; fi", READY, False, True), (f"exit 0; {INIT}", "", False, False), (f"exec true\n{INIT}", "", False, False), (f"true || (cd x && {INIT})", "", False, False),
-    (f"{INIT}; echo $?; echo 0", "1\n0", False, False), (f"{INIT}; echo $?", "0", False, True),
+    (f"{INIT}; echo $?; echo 0", "1\n0", False, False), (f"[ -d x ] || {INIT}; echo init=$?", "init=0", False, False), (f"[ -d x ] || cd y && {INIT}; echo init=$?", "init=0", False, False),
+    (f"if [ ! -d x ]; then {INIT}; fi; echo init=$?", "init=0", False, False), (f"cd x || exit 1; {INIT}; echo init=$?", "init=0", False, True), (f"{INIT}; echo $?", "0", False, True),
     (f"cat <<'EOF-1' > x\r\n{INIT}\r\nEOF-1\r\nls", READY, False, None), (f'git commit -m "5\\" pipe && {INIT}"', READY, False, None), (f"{INIT} &", "", False, False), (f"{INIT}; echo done", "done", False, False),
     (f"# {INIT}\nls", "", False, None), (f"echo {INIT}", READY, False, None), ("specify init --here --help", "", False, None), ("specify --version", "", False, None), ("specify check --here", "", False, None)])
 def test_spec_kit_counts_only_when_it_ran_and_its_success_is_visible(command, output, error, expected):

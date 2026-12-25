@@ -110,7 +110,9 @@ def _commands(text: str) -> list[tuple[list[str], str, str]]:
             words.append(re.sub(r"""["']""", "", m["word"]))
     out += [(words, before, "")] if words else []
     inner = []
-    for words, _before, _after in out:
+    for i, (words, _before, after) in enumerate(out):
+        if words[0] in ("then", "else", "do"):  # it may be skipped, like a command after ``||``
+            out[i] = (words, "||", after)
         while len(words) > 1 and re.fullmatch(r"\w+=.*|then|do|else|time|env|\{|\d+[smh]?|timeout", words[0]):  # set before, or run through, the command
             words.pop(0)
         if words and _program(words[0]) in SHELLS:
@@ -136,7 +138,10 @@ def _spec_kit(text: str, output: str, ended_well: bool) -> bool | None:
         printed = bool(seen) and all(m[1] == "0" for m in seen)  # another number of the same form leaves it open which one is meant
         chain = [c[2] for c in commands[i:-1]] + ["&&" if commands[-1][2] in ("", ";", "\n", ")") else commands[-1][2]]
         reached = not any(c[1] == "||" for c in commands[:i + 1]) and not any(_program(c[0][0]) in ("exit", "return", "exec") for c in commands[:i])
-        return "Project ready." in output or printed or ended_well and reached and set(chain) == {"&&"}
+        k = i  # the line may go on after a Spec Kit that ``||`` skipped, so its status counts only for a command that had to run
+        while k and commands[k][1] == "&&":
+            k -= 1
+        return "Project ready." in output or printed and commands[k][1] != "||" or ended_well and reached and set(chain) == {"&&"}
     return None
 
 
