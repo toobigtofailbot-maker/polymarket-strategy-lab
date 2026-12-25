@@ -6,16 +6,17 @@
 - Branch: claude/s10-cap-edge-icm-runtime-completion-01
 - PR and current live head: see GitHub PR metadata and PR body.
 - Base commit: 14419654c5cdd5b10adae347d248f8a374919919 (PR #312 merge).
-- Committed prompt SHA-256 e5e4067d994a74315305c75dc7b0ddf8b2f06259441b3f48908ce51495a83886.
-- Committed spec SHA-256 e22173d8bb7ac4bc7f4ab377e769c249154e1ed1a699b5efb597094771911633.
-- Independent certificate SHA-256 6e8c830e253997d78675f093fc3275667353d17702759eee0851ebec823e4337, result PASS, written by a separate review session that this session started and copied unchanged.
-  Round 1 refused a readiness that promised too much; round 2 passed. The first complete test run then showed two conflicts with existing guards, so the
-  pair was amended, and round 3 refused one version and passed the one named here.
+- Committed prompt SHA-256 98eb061de485bf91c03bd423cba364c837837205d349f06daa456f5a8099cf0f.
+- Committed spec SHA-256 afb13c7667e696c5cf68fb6ed3d93e6aa233f886982509a07b1bba18f326ae64.
+- Independent certificate SHA-256 27b8e11fe455f6b6f43d220a282e2a90b09a2fef5422821c452f56ce76551e6b, result PASS, written by a separate review session that this session started and copied unchanged.
+  These are the files of F01 stage A. The first version had its own: prompt e5e4067d994a7431, spec e22173d8bb7ac4bc, certificate 6e8c830e253997d7 (first 16 digits).
+  Its round 1 refused a readiness that promised too much; round 2 passed. The first complete test run then showed two conflicts with existing guards, so the
+  pair was amended, and round 3 refused one version and passed the committed one.
   It reviews the frozen pair, not the code.
 - Final suite, security and hosted result: see exact-head PR body.
 - Merge: Karl alone. No self-certification, no deployment, no account or provider contact.
 
-Exact thirty-four paths of the frozen pair. No workflow, timer, venue, order, paper, risk or execution file changed. One npm override of a build-time
+Exact thirty-five paths of the frozen pair. No workflow, timer, venue, order, paper, risk or execution file changed. One npm override of a build-time
 package changed the cockpit lock. Workflow network: Git synchronization, npm registry, PR publication and CI. Runtime network: none. No order, zero capital,
 LIVE DISABLED, `PRODUCTION_METHODS` empty.
 
@@ -24,12 +25,25 @@ LIVE DISABLED, `PRODUCTION_METHODS` empty.
 | Requirement | State | Implementation / evidence |
 |---|---|---|
 | R001 | Done | Pinned registry, startup step, read-only check. `tests/tools/validation/test_check_skill_registry.py::test_found_skill_needs_pin_reading_and_a_measured_gain`. |
-| R002 | Records and checks done, real run BLOCKED | Accrual to result. Fixtures stand in for source registration, arm ledgers and confirmation receipts. `tests/tools/alpha/test_prospective_research.py::test_registered_comparison_from_capture_to_result`. |
+| R002 | OPEN at stage A: edited paired values are accepted; stage B repairs it (R012). Real run BLOCKED | Accrual to result. Fixtures stand in for source registration, arm ledgers and confirmation receipts. `tests/tools/alpha/test_prospective_research.py::test_registered_comparison_from_capture_to_result`. |
 | R003 | Done on fixtures, real sources BLOCKED | Two evaluators and the lane. `tests/deployment/test_research_cycle.py::test_mechanism_studies_feed_the_next_decision`. |
 | R004 | Done on fixtures | Waterfall, outcomes, scores, order of studies. `tests/data_layer/analytical_research/test_mechanism_research.py::test_rejection_to_outcome_to_next_decision`. |
 | R005 | Done offline, answer quality UNKNOWN | Contracts and projection. `tests/tools/alpha/test_hermes_provider_specialists.py::test_later_contracts_answer_and_older_readers_still_read`. |
 | R006 | Done, root files and two READMEs deferred | Lock, context map, runtimes, host steps. `tests/test_multi_agent_startup_docs.py::test_reported_repository_defects_are_closed`. |
 | R007 | Done | One home of the order. `tests/tools/validation/test_check_skill_registry.py::test_startup_order_and_limits_are_written_once`. |
+| R008 | Done in F01 stage A | Five exact instruction names in the scope guard; 50 paths for an XL package that the owner explicitly authorized, 35 otherwise. `tests/tools/wp/test_wp_spec_guard.py`. |
+
+## F01 stage A
+
+Karl authorized F01 on 2026-12-25 and decided a permanent limit of 50 files for explicitly authorized XL packages, 35 for all others. Stage A changes only the
+scope guard, judged by the guard that was in force before. Its first pair was refused: no authority for the number of paths, R002 not named as open, chronology
+not exact. `WP_SPEC_STANDARD.md` still says 35 until stage B, and the entry in `docs/repo_truth_index.md` comes back there. Do not merge between the stages.
+
+Chronology of this branch, from its local log of 2026-12-24 (UTC-6). A prototype existed outside the repository before every review. 17:57:50 a certified
+pair of an earlier round was committed, 17:59:24 the first product. 18:15:15 and 18:24:15 product and pair were changed, before the final certificate of the
+changed pair. 18:31:16 the branch was set back to main; 18:31:17 the final pair with its certificate and 18:31:18 the product were committed anew; 18:50:11
+first push. So the product as delivered existed before its final certificate, and the certificate reviewed the pair and not the code. Side27 found this. In F01
+a prototype again existed first, in a clone outside the repository.
 
 ## Before and after
 

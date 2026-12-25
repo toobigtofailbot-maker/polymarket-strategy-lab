@@ -888,3 +888,48 @@ def test_unmapped_root_and_lookalike_paths_remain_authority_contradictions(path)
     document["scope"]["allowed_changed_files"].append(path)
     field_path = f"spec.scope.allowed_changed_files[{len(document['scope']['allowed_changed_files']) - 1}]"
     assert _authority_errors_at(document, field_path) == ["AUTHORITY_CONTRADICTION"]
+
+
+@pytest.mark.parametrize("path", guard.AGENT_INSTRUCTION_PATHS)
+def test_agent_instruction_paths_need_docs_and_workflow_governance(path):
+    document = _spec()
+    document["scope"]["allowed_changed_files"].append(path)
+    field_path = f"spec.scope.allowed_changed_files[{len(document['scope']['allowed_changed_files']) - 1}]"
+    document["authority"].update(docs=True, workflow_governance=True)
+    assert _authority_errors_at(document, field_path) == []
+    for missing in ("docs", "workflow_governance"):
+        denied = copy.deepcopy(document)
+        denied["authority"][missing] = False
+        assert _authority_errors_at(denied, field_path) == ["AUTHORITY_CONTRADICTION"]
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "agents.md", "AGENTS.md.bak", "AGENTS.override.md", "CLAUDE.md", "CLAUDE.local.md", "LICENSE", "SECURITY.md", ".env", ".mcp.json",
+        "secrets/AGENTS.md", "config/AGENTS.md", ".agents/AGENTS.md", ".agents/skills/find-skills/run.py", ".agents/skills/find-skills/skill.md",
+        ".agents/skills/other/SKILL.md", ".agents/skills/find-skills/SKILL.md/x", ".claude/settings.json", ".claude/skills/find-skills/SKILL.md",
+        ".codex/config.toml", ".cursor/rules/AGENTS.md",
+    ],
+)
+def test_every_other_agent_or_root_path_stays_outside(path):
+    document = _spec()
+    document["authority"] = {**dict.fromkeys(document["authority"], True), "credentials": False}
+    document["scope"]["allowed_changed_files"].append(path)
+    field_path = f"spec.scope.allowed_changed_files[{len(document['scope']['allowed_changed_files']) - 1}]"
+    _, errors = guard.validate_spec_document(document)
+    assert guard._authority_requirements(path, document["identity"]["wp_id"]) is None
+    assert [e for e in errors if e["field_path"] == field_path]  # refused by authority, or before that as a protected path
+
+
+@pytest.mark.parametrize(
+    ("size", "authorized", "count", "accepted"),
+    [("L", False, 35, True), ("L", False, 36, False), ("L", True, 36, False), ("XL", False, 36, False), ("XL", True, 36, True), ("XL", True, 50, True), ("XL", True, 51, False), ("XL", "true", 36, False)],
+)
+def test_only_an_authorized_xl_package_may_exceed_the_general_limit(size, authorized, count, accepted):
+    document = _spec()
+    document["identity"].update(package_size_class=size, xl_explicit_authorization=authorized)
+    document["scope"]["allowed_changed_files"] = [f"docs/a{i}.md" for i in range(count)]
+    _, errors = guard.validate_spec_document(document)
+    refused = [e for e in errors if e["field_path"] == "spec.scope.allowed_changed_files" and e["code"] == "FIELD_VALUE_INVALID"]
+    assert (refused == []) is accepted, errors

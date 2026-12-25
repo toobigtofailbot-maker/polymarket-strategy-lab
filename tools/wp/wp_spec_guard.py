@@ -50,6 +50,8 @@ MAX_CERTIFICATE_BYTES = 262_144
 MAX_JSON_DEPTH = 32
 MAX_STRING_LENGTH = 16_384
 MAX_ARRAY_LENGTH = 1_024
+MAX_CHANGED_FILES = 35
+MAX_XL_CHANGED_FILES = 50  # only for a package that the owner authorized as XL by name
 
 ERROR_ORDER = (
     "FILE_READ_ERROR",
@@ -700,10 +702,18 @@ def _validate_scope(
     scope = _object_keys(root.get("scope"), SCOPE_KEYS, "spec.scope", errors)
     if scope is None:
         return None
+    identity = root.get("identity")
+    largest = (
+        MAX_XL_CHANGED_FILES
+        if isinstance(identity, dict)
+        and identity.get("package_size_class") == "XL"
+        and identity.get("xl_explicit_authorization") is True
+        else MAX_CHANGED_FILES
+    )
     for key, maximum in (
-        ("required_changed_files", 35),
-        ("allowed_changed_files", 35),
-        ("historical_compatibility_edits", 35),
+        ("required_changed_files", largest),
+        ("allowed_changed_files", largest),
+        ("historical_compatibility_edits", largest),
         ("forbidden_prefixes", 64),
     ):
         paths = _string_array(
@@ -1010,6 +1020,16 @@ def _is_protected_builtin(path: str) -> bool:
 # No other ``.github/`` path is affected and ``.github/workflows/`` semantics are unchanged.
 PR_TEMPLATE_GOVERNANCE_PATH = ".github/pull_request_template.md"
 PR_TEMPLATE_GOVERNANCE_AUTHORITY = ("workflow_governance", "canonical_evidence_policy")
+# The instruction files that every coding agent loads, by exact name. No folder and no pattern: any other root file,
+# another skill or a configuration of an agent tool stays outside every package.
+AGENT_INSTRUCTION_PATHS = (
+    ".agents/skills/find-skills/SKILL.md",
+    "AGENTS.md",
+    "AI_CODING_AGENT_START_HERE.md",
+    "CLAUDE_START_HERE.md",
+    "CODEX_START_HERE.md",
+)
+AGENT_INSTRUCTION_AUTHORITY = ("docs", "workflow_governance")
 
 
 def _wp_artifact_paths(wp_id: str) -> frozenset[str]:
@@ -1027,6 +1047,8 @@ def _authority_requirements(path: str, wp_id: str) -> tuple[str, ...] | None:
     requirements: list[str] = []
     if path == PR_TEMPLATE_GOVERNANCE_PATH:
         return PR_TEMPLATE_GOVERNANCE_AUTHORITY
+    if path in AGENT_INSTRUCTION_PATHS:
+        return AGENT_INSTRUCTION_AUTHORITY
     if path.startswith("docs/"):
         requirements.append("docs")
     elif path.startswith("tests/"):
