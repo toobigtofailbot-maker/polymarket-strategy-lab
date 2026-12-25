@@ -3,7 +3,7 @@
   "schema_version": "1.0.0",
   "identity": {
     "wp_id": "S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01",
-    "title": "Mechanism evaluators, outcome feedback, answering specialists, registered comparison and Find Skills",
+    "title": "F01 stage A: exact instruction names in the scope guard",
     "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
     "package_class": "OPERATIONAL_RESEARCH_SCHEDULER",
     "package_size_class": "XL",
@@ -15,10 +15,10 @@
       "head_sha": "81fd577fa0d38bb000e558ea2d07fd5fc19899f8",
       "merge_sha": "14419654c5cdd5b10adae347d248f8a374919919"
     },
-    "objective": "One package that gives two further mechanisms their evaluators, scores research decisions by later outcomes, lets every asked specialist answer, adds the records and checks of the registered prospective comparison, which stays blocked until data, fees and a later source package exist, and adds Find Skills as a pinned startup step; no new economic authority.",
+    "objective": "One package that gives two further mechanisms their evaluators, scores research decisions by later outcomes, lets every asked specialist answer, adds the records and checks of the registered prospective comparison, which stays blocked until data, fees and a later source package exist, and adds Find Skills as a pinned startup step; stage A of F01 adds exact names of instruction files and the authorized XL path limit to the scope guard; no new economic authority.",
     "capital_at_risk_usd": 0,
     "xl_explicit_authorization": true,
-    "xl_authorization_basis": "Karl on 2026-12-24 authorized the attached consolidated XL package S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01 with full engineering autonomy inside its authority; the exact scope is subject to independent protected review."
+    "xl_authorization_basis": "Karl on 2026-12-24 authorized the consolidated XL package S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01 and on 2026-12-25 its follow-up F01 on the same pull request, with explicit authority for instruction and governance modernization through independent certification; stage A of two. On 2026-12-25 Karl wrote on the number of paths: 'I authorize a permanent 50-file limit for explicitly authorized XL work packages, including the current PR #313 F01. Retain the existing limit for standard packages.'"
   },
   "scope": {
     "required_changed_files": [
@@ -28,7 +28,6 @@
       "docs/deferred_items_log.md",
       "docs/hermes_delegated_specialists_contract.md",
       "docs/project_status.md",
-      "docs/repo_truth_index.md",
       "docs/research_platform_runtime_baseline_contract.md",
       "docs/status_entries/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01.md",
       "docs/wp_specs/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01/draftability_certificate.json",
@@ -51,11 +50,13 @@
       "tests/tools/alpha/test_hermes_provider_specialists.py",
       "tests/tools/alpha/test_prospective_research.py",
       "tests/tools/validation/test_check_skill_registry.py",
+      "tests/tools/wp/test_wp_spec_guard.py",
       "tools/alpha/run_hermes_provider_specialists.py",
       "tools/alpha/run_hf_l2_research.py",
       "tools/alpha/run_prospective_research.py",
       "tools/deployment/run_research_cycle.py",
-      "tools/validation/check_skill_registry.py"
+      "tools/validation/check_skill_registry.py",
+      "tools/wp/wp_spec_guard.py"
     ],
     "allowed_changed_files": [
       "docs/ai/codex/README.md",
@@ -64,7 +65,6 @@
       "docs/deferred_items_log.md",
       "docs/hermes_delegated_specialists_contract.md",
       "docs/project_status.md",
-      "docs/repo_truth_index.md",
       "docs/research_platform_runtime_baseline_contract.md",
       "docs/status_entries/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01.md",
       "docs/wp_specs/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01/draftability_certificate.json",
@@ -87,11 +87,13 @@
       "tests/tools/alpha/test_hermes_provider_specialists.py",
       "tests/tools/alpha/test_prospective_research.py",
       "tests/tools/validation/test_check_skill_registry.py",
+      "tests/tools/wp/test_wp_spec_guard.py",
       "tools/alpha/run_hermes_provider_specialists.py",
       "tools/alpha/run_hf_l2_research.py",
       "tools/alpha/run_prospective_research.py",
       "tools/deployment/run_research_cycle.py",
-      "tools/validation/check_skill_registry.py"
+      "tools/validation/check_skill_registry.py",
+      "tools/wp/wp_spec_guard.py"
     ],
     "forbidden_prefixes": [
       ".github/",
@@ -108,7 +110,7 @@
       "src/strategy_lifecycle/",
       "tools/hermes/"
     ],
-    "max_changed_files": 34,
+    "max_changed_files": 35,
     "exact_scope_required": true,
     "historical_compatibility_edits": [],
     "rollback_surface": "Revert the exact certified list. A state root that used rule set 4 stays readable by this release only; going back means the verified older release with its own state backup. Older records are never rewritten.",
@@ -199,7 +201,7 @@
   },
   "api_matrix": {
     "applicable": true,
-    "reason": "Seven scoped surfaces; older schemas and evidence keep their meaning through explicit versions.",
+    "reason": "Scoped surfaces; older schemas and evidence keep their meaning through explicit versions.",
     "items": [
       {
         "surface": "find_skills",
@@ -253,6 +255,14 @@
         "surface": "startup_order",
         "before": "Two fixed startup skills",
         "after": "Three fixed startup skills with limits",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "instruction_paths",
+        "before": "No rule for instruction files; at most 35 paths for every package",
+        "after": "Five exact names with two authorities; 50 paths only for an authorized XL package",
         "change_authorized": true,
         "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
         "authority": "RESEARCH_SOFTWARE_ONLY"
@@ -353,6 +363,19 @@
         "failure_category": "SEMANTIC_CONTRADICTION",
         "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
         "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r008",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The scope guard knows exactly five instruction files by full name and each needs both docs and workflow_governance; every other root file, nested or renamed instruction file, other skill, tool configuration, secret or protected path keeps its former result; more than 35 and at most 50 paths need size class XL with the owner's explicit authorization.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The scope guard knows exactly five instruction files by full name and each needs both docs and workflow_governance; every other root file, nested or renamed instruction file, other skill, tool configuration, secret or protected path keeps its former result; more than 35 and at most 50 paths need size class XL with the owner's explicit authorization.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
       }
     ]
   },
@@ -421,13 +444,13 @@
       {
         "from_state": "DRAFTABILITY_PASS",
         "to_state": "AUTHORIZED",
-        "condition": "Karl's authorization of 2026-12-24 and the independent certificate; no host effect from this software.",
+        "condition": "Karl's authorizations of 2026-12-24 and 2026-12-25 and the independent certificate; no host effect from this software.",
         "failure_category": "DRAFTABILITY_INCOMPLETE"
       },
       {
         "from_state": "AUTHORIZED",
         "to_state": "IMPLEMENTED_LOCAL",
-        "condition": "All seven requirements and the final validation on the exact candidate.",
+        "condition": "All requirements of the pair of stage B and the final validation on the exact candidate; stage A alone never reaches this state, because R002 is open.",
         "failure_category": "DRAFTABILITY_INCOMPLETE"
       }
     ]
@@ -515,7 +538,7 @@
   },
   "evidence_plan": {
     "applicable": true,
-    "reason": "Seven named new pytest nodes with direct positive and negative evidence.",
+    "reason": "Named new pytest nodes with direct positive and negative evidence.",
     "items": [
       {
         "requirement_id": "R001",
@@ -565,6 +588,13 @@
         "test": "test_startup_order_and_limits_are_written_once",
         "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/validation/test_check_skill_registry.py::test_startup_order_and_limits_are_written_once",
         "expected_result": "The order Ponytail LITE, Spec Kit, Find Skills, then every other skill has one home with its limits; skill use, reviews, hashes, exact scope and hosted evidence are recorded as observed, never as assumed."
+      },
+      {
+        "requirement_id": "R008",
+        "source": "pytest",
+        "test": "test_agent_instruction_paths_need_docs_and_workflow_governance",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/wp/test_wp_spec_guard.py",
+        "expected_result": "The scope guard knows exactly five instruction files by full name and each needs both docs and workflow_governance; every other root file, nested or renamed instruction file, other skill, tool configuration, secret or protected path keeps its former result; more than 35 and at most 50 paths need size class XL with the owner's explicit authorization."
       }
     ]
   },

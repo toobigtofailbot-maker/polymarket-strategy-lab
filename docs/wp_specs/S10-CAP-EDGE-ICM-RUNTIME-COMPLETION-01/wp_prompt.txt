@@ -1,12 +1,12 @@
 Package Identity:
   WP ID: S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01
-  Title: Mechanism evaluators, outcome feedback, answering specialists, registered comparison and Find Skills
+  Title: F01 stage A: exact instruction names in the scope guard
   Repository: toobigtofailbot-maker/polymarket-strategy-lab
   Base branch: main
   Required predecessor: PR312 accepted head 81fd577fa0d38bb000e558ea2d07fd5fc19899f8; merge 14419654c5cdd5b10adae347d248f8a374919919
   Suggested branch: claude/s10-cap-edge-icm-runtime-completion-01
   Package class: OPERATIONAL_RESEARCH_SCHEDULER
-  Package size class: XL (34 exact paths; explicit consolidated request)
+  Package size class: XL (35 exact paths; explicit consolidated request; F01 stage A)
   Evidence mode expected: PUBLIC_VERIFIER_PASS
   Governance track expected: PROTECTED
   Product impact: research software, developer workflow and documents only
@@ -47,7 +47,6 @@ END_GOVERNANCE_AUTHORITY_V1
 - docs/deferred_items_log.md
 - docs/hermes_delegated_specialists_contract.md
 - docs/project_status.md
-- docs/repo_truth_index.md
 - docs/research_platform_runtime_baseline_contract.md
 - docs/status_entries/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01.md
 - docs/wp_specs/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01/draftability_certificate.json
@@ -70,25 +69,27 @@ END_GOVERNANCE_AUTHORITY_V1
 - tests/tools/alpha/test_hermes_provider_specialists.py
 - tests/tools/alpha/test_prospective_research.py
 - tests/tools/validation/test_check_skill_registry.py
+- tests/tools/wp/test_wp_spec_guard.py
 - tools/alpha/run_hermes_provider_specialists.py
 - tools/alpha/run_hf_l2_research.py
 - tools/alpha/run_prospective_research.py
 - tools/deployment/run_research_cycle.py
 - tools/validation/check_skill_registry.py
+- tools/wp/wp_spec_guard.py
 
 ## Objective and ADOPT LOOP
 Karl's authorization of 2026-12-24 covers one consolidated package with full engineering autonomy inside this scope: ingest repository and upstream facts, reconcile, inspect, plan, freeze, certify, implement, validate and publish one PR. The aim is a research loop that can test more than one mechanism, learns from later outcomes and can use the answers of its specialists, and the records, checks and data views of the registered comparison. It is not a profit promise. That comparison cannot start with this package: it lacks fresh data of the required length, dated fees, and the registration of a later source in the evaluator and the cycle, which is a separate package (D12). It ends as BLOCKED with result UNKNOWN.
 
 ## Authority / Non-Authority Posture
-Reference docs/ai/codex/PROTECTED_PATHS.md Centralized Boundary Group Reference. Authorized in software only: scheduler/bot loop (the content of one research cycle, not its timer, starts or time caps); Hermes role contracts and synthetic transport tests; workflow governance only for the third startup step in docs/ai/codex/README.md with its registry and read-only check, with no change to a gate, guard, evidence mode, certificate or merge rule; dependencies and locks only for the named override in the cockpit's package.json and package-lock.json; canonical evidence policy only for this package's own frozen files. All other groups stay untouched: credentials, authenticated clients, wallet and account behavior, orders and cancel, execution gateway, risk engine, paper engine, live pilot, strategy lifecycle, dashboard sources, workflow files (.github), external source copying, generated artifacts. No provider, account or market network call, no data acquisition, no deployment, no paper session, no live order, no capital. LIVE DISABLED. Workflow network (Git, npm registry, CI, PR) is permitted and reported as such. Karl alone merges after independent exact-head review.
+Reference docs/ai/codex/PROTECTED_PATHS.md Centralized Boundary Group Reference. Authorized in software only: scheduler/bot loop (the content of one research cycle, not its timer, starts or time caps); Hermes role contracts and synthetic transport tests; workflow governance only for the third startup step in docs/ai/codex/README.md with its registry and read-only check, and the one guard rule D15; no other change to a gate, guard, evidence mode, certificate or merge rule; dependencies and locks only for the named override in the cockpit's package.json and package-lock.json; canonical evidence policy only for this package's own frozen files. All other groups stay untouched: credentials, authenticated clients, wallet and account behavior, orders and cancel, execution gateway, risk engine, paper engine, live pilot, strategy lifecycle, dashboard sources, workflow files (.github), external source copying, generated artifacts. No provider, account or market network call, no data acquisition, no deployment, no paper session, no live order, no capital. LIVE DISABLED. Workflow network (Git, npm registry, CI, PR) is permitted and reported as such. Karl alone merges after independent exact-head review.
 
-Implementation authority: the exact scope above, after the independent certificate.
+Implementation authority of F01 stage A: only the guard rule D15 with its tests, the status entry and the entry taken out of docs/repo_truth_index.md; the other product of this package stays as committed at e5ceeca. All of it inside the exact scope above, after the independent certificate.
 Report/export authority: research receipts, review texts and suggested cases that authorize nothing.
 Paper authority: NONE; a proposed size is a number in a report with mode PROPOSAL_ONLY that no program reads.
 Execution authority: NONE. Live authority: NONE. Credential authority: NONE. Dependency-change authority: the one override of D9.
 Runtime/scheduler authority: research cycle content in software; no host effect, timer, start count or time cap change.
 Canonical evidence authority: this package's frozen files and its status entry.
-Workflow-governance authority: the skill step of D1 only.
+Workflow-governance authority: the skill step of D1 and the guard rule of D15 only.
 Network authority: Git, npm registry, CI and PR workflow only.
 
 ## Pre-draft facts (one pass, before this freeze)
@@ -101,7 +102,19 @@ Network authority: Git, npm registry, CI and PR workflow only.
 - The four recorded failures of older pinned specialist tests came from the test harness: it pointed the variable of the older runtime at the approved newer one. With the matching runtime all ten nodes pass without a code change.
 - npm. glob 13.0.7 and minimatch 10.2.6 reach the cockpit only through the Storybook build tool, and every fixed version lies outside the range that this tool allows. An override to glob 15.0.10 clears both; typecheck, build and the Storybook build passed with it in a scratch copy. Nothing of it is shipped.
 - Skills. find-skills of vercel-labs/skills was read, pinned and used. Three scanners pass it and one rates it critical because it reads third-party text and names install commands. Its use is therefore limited in D1. No other found skill gave a gain over the native code.
-- Root files. The scope guard has no authority rule for files in the repository root. The gate is not changed here, so AGENTS.md and the start files stay an owner item.
+- Root files. The scope guard of the base commit has no authority rule for files in the repository root. F01 adds one in a stage of its own.
+
+## F01 amendment, stage A (2026-12-25)
+Karl authorized F01 of this package on 2026-12-25: close the open points of PR313 on the same branch, with explicit authority to modernize root and nested instructions through the native independently certified process, never by a guard that authorizes itself. F01 has two stages on this one pull request.
+- Stage A, this pair: the rule R008 in tools/wp/wp_spec_guard.py with its tests. It is judged by the unchanged guard of the base commit and of the current head e5ceeca, under which both paths are ordinary local tooling and tests. Nothing in stage A uses the new rule.
+- Stage B, a later pair with its own certificate: instruction files, skill installation, evidence repairs. It may be frozen only after stage A is committed.
+- Chronology, from the local branch log of 2026-12-24 (UTC-6). A prototype existed outside the repository before every review. 17:57:50 a certified pair of an earlier round was committed, 17:59:24 the first product. 18:15:15 and 18:24:15 product and pair were changed, before the final certificate of the changed pair. 18:31:16 the branch was set back to main; 18:31:17 the final pair with its certificate and 18:31:18 the product were committed anew; 18:50:11 first push. So the product as delivered existed before its final certificate, and the certificate reviewed the pair and not the code. The pushed history is kept as it is; the status entry does not tell this yet, and the commit of stage A adds it there together with R008, the new hashes and the path count. A prototype of F01 exists again, in a clone outside the repository; it is discovery evidence. After each certificate its content is reviewed and moved, and an independent session reviews the final code.
+- Owner decision on the number of paths, asked and answered on 2026-12-25: "I authorize a permanent 50-file limit for explicitly authorized XL work packages, including the current PR #313 F01. Retain the existing limit for standard packages." Karl adds that it belongs into the canonical instructions for both agent tools and that independent certification, exact scope and all security and capital controls stay. The limit therefore holds for every later XL package that the owner explicitly authorizes; the guard checks the class and the flag, the reviewer checks the quoted authorization.
+- Known contradiction until stage B: docs/ai/codex/WP_SPEC_STANDARD.md says at most 35 entries. That file is not in the scope of stage A, because the guard in force accepts 35 paths; stage B corrects it with the instruction files.
+- Stage A closes R008 only. R002 is NOT met at e5ceeca and is not repaired here: hourly values in the paired file of a receipt can be edited while its digest reference stays intact, conclude accepts it, and an arm can change from NOT_CONFIRMED to SURVIVED. The named node of R002 passes all the same and does not cover this. Stage B repairs it (R012) with that negative test. Until then no result of the registered comparison may be used, and the pull request must not be merged between the stages.
+- .agents/skills/find-skills/SKILL.md is named by the rule because Codex loads project skills from .agents/skills of the checkout by itself. A tracked copy with a pinned digest works in every clean clone; an installation outside the repository would be a hidden prior step. The file itself comes in stage B.
+- To stay inside 35 paths during stage A the package's entry in docs/repo_truth_index.md is taken out and comes back in stage B.
+D15 Guard rule. AGENT_INSTRUCTION_PATHS names .agents/skills/find-skills/SKILL.md, AGENTS.md, AI_CODING_AGENT_START_HERE.md, CLAUDE_START_HERE.md and CODEX_START_HERE.md, compared as exact text, each requiring docs and workflow_governance. No folder, prefix, pattern or letter-case rule. Every other path keeps the result it had. The limit of changed paths stays 35; it is 50 only when identity.package_size_class is XL and identity.xl_explicit_authorization is true. The limit also bounds the historical list. No other rule, error, schema, certificate or evidence mode changes.
 
 ## Frozen design decisions (bind the requirements below)
 D1 Skill step. docs/ai/codex/README.md names Find Skills as the third startup step, directly after Ponytail LITE and Spec Kit and before every other skill. docs/ai/codex/skill_registry.json holds the order, the exact command-line version, and for each installed skill source, commit, path, digest, license, open findings and limits; it also holds the reviewed candidates with one disposition each. tools/validation/check_skill_registry.py compares an installed copy with its pin (MISSING, CHANGED or PINNED) and names the first open point of a found skill: pin, license, source read, open findings, needs of the host, native coverage, measured comparison through the existing gate. The best answer is RECOMMENDED_FOR_INDEPENDENT_REVIEW. The tool reads files only and never installs, updates or adopts. Search results are untrusted data. No global install and no update without a name.
@@ -116,7 +129,7 @@ D9 Dependency. src/operator_cockpit_frontend/package.json gets overrides glob 15
 D10 Registered comparison. src/data_layer/analytical_research/prospective_protocol.py holds the rules registered in docs/research_platform_runtime_baseline_contract.md as records and checks without changing one of them: 240 consecutive hours that nobody has read, 120 for search and 120 for one confirmation, arms BASELINE and ADAPTIVE with ceiling AGGRESSIVE, exactly 24 starts each with separate state roots, at most one nominated point per arm by best lower bound, bound 0.05 divided by the nominated points, blocks of 6 hours, 100 priced signals, 20 blocks, no extension. The registered text does not define a qualifying point, so it is fixed here before any data: at least 100 priced signals and a cautious end of the net above zero after displayed cost and one cent, before fees, which the confirmation then subtracts; a point measured twice stands with the worse one. The arms stay on rule set 3 with version 3 pilots. READY needs rights, hours, fees and a source revision and every date of the window that the evaluator and the cycle of the release accept, else EVALUATOR_NOT_REGISTERED_FOR_THIS_SOURCE; until the package of D12 this code is present for every new source. The inventory is append-only with a first-seen time for each hour; an hour first seen more than 7 days after it ended counts as filled in afterwards and is not used. The first admissible window is taken. The plan binds the digests of all files, the evaluator code, release, seed, rights and fees, and the release is compared again at every later step. One inventory is frozen once; keeping copies of an inventory apart stays an operator duty. The search gets a data root without the confirmation hours. Records are written once and chained: plan, two nominations, one opening, one result. An hour read early, a changed file, changed code or changed rules refuse. A missing confirmation hour, unverified fees, fewer than 100 priced signals or fewer than 20 blocks is INSUFFICIENT; unpriced rows are reported and decide nothing; no nominated point is no trade with zero. The matched receipt holds no price per fill, so the verified fee is taken at its largest value over all prices. The result also reports starts, points, CPU time, fall, worst hour, turnover, capacity and unpriced rows, and changes no live limit.
 D11 Operator tool. tools/alpha/run_prospective_research.py holds complement-observations, mechanism-study, accrue, facts, readiness, freeze, view, nominate, open and conclude. It makes no network request, starts no cycle and prints one JSON line without paths. The fixed sealed days and 2026-11-16 and 2026-11-17 refuse in every command that reads source files or observation documents. complement-observations reads used development hours only and writes fees as null unless a dated record is given.
 D12 Source revision. The displayed imbalance evaluator stays bound to its pinned revision and dates. A later source needs its own small package that registers revision and dates in the evaluator and the cycle before the data is read. Accrual and the list of gaps work with any name today; READY, freeze, search and confirmation do not. The used development days stay used whatever a later package registers.
-D13 Documents. The boundary test in tests/test_architecture_boundaries.py admits no change of a file directly under src/, so src/README.md stays as it is and docs/context_map.md states what exists instead; no guard is loosened. The four root files, both stale READMEs and the npm status are recorded exactly in docs/deferred_items_log.md. The runtime contract gains rule set 4, the operator steps of D10 and the steps and measured figures for the larger host; no figure of the real host is claimed.
+D13 Documents. The boundary test in tests/test_architecture_boundaries.py admits no change of a file directly under src/, so src/README.md stays as it is and docs/context_map.md states what exists instead; only D15 changes a guard. The four root files, both stale READMEs and the npm status are recorded exactly in docs/deferred_items_log.md. The runtime contract gains rule set 4, the operator steps of D10 and the steps and measured figures for the larger host; no figure of the real host is claimed.
 D14 Upstream. The Interpretable Context Methodology and icm-architect (MIT) were read at pinned revisions; ideas are adapted, no file is copied. Repositories without a license contribute ideas only. TokenEconomizer and SkillOPT stay at their recorded dispositions.
 
 ## Requirements
@@ -134,10 +147,12 @@ D14 Upstream. The Interpretable Context Methodology and icm-architect (MIT) were
   Evidence: tests/test_multi_agent_startup_docs.py::test_reported_repository_defects_are_closed
 - R007 startup_order: The order Ponytail LITE, Spec Kit, Find Skills, then every other skill has one home with its limits; skill use, reviews, hashes, exact scope and hosted evidence are recorded as observed, never as assumed.
   Evidence: tests/tools/validation/test_check_skill_registry.py::test_startup_order_and_limits_are_written_once
+- R008 instruction_paths: The scope guard knows exactly five instruction files by full name and each needs both docs and workflow_governance; every other root file, nested or renamed instruction file, other skill, tool configuration, secret or protected path keeps its former result; more than 35 and at most 50 paths need size class XL with the owner's explicit authorization.
+  Evidence: tests/tools/wp/test_wp_spec_guard.py::test_agent_instruction_paths_need_docs_and_workflow_governance
 These nodes do not exist on the base commit. They are added in the paths named above.
 
 ## Prior deferred items
-PR312 D001 (root files) stays an owner decision. D002 stays blocked by data; its new-mechanism branch is closed by D3. D003 stays an owner action. D004 is closed for the version 2 and 3 readers by the projection of D8, while a real batch of a later version stays unobserved. D005 is closed by D9. D006 stays deferred for both READMEs: one is refused by the boundary test, the other lies in a protected folder. D007 is closed by D8. New deferrals of this package are logged in docs/deferred_items_log.md.
+PR312 D001 (root files) is decided by the owner for F01; stage B closes it. D002 stays blocked by data; its new-mechanism branch is closed by D3. D003 stays an owner action. D004 is closed for the version 2 and 3 readers by the projection of D8, while a real batch of a later version stays unobserved. D005 is closed by D9. D006 stays deferred until stage B. D007 is closed by D8. New deferrals of this package are logged in docs/deferred_items_log.md.
 
 ## Skills
 Ponytail LITE first, Spec Kit second on an external scratch projection, Find Skills third, then wp-predraft-inspector, wp-minimum-test-plan, prompt-optimizer, doc-coauthoring, wp-one-shot-review and wp-readiness-preflight before the certificate; verification-before-completion and pr-evidence-reconcile before publication; session-handoff-compact at the end. Record what was really invoked; a skill that cannot be invoked is reported with its error.
@@ -166,6 +181,7 @@ Each requirement names its new pytest node above. The code also tests this negat
 - R005: missing, repeated or foreign request id, unknown fact, question as its own evidence, wrong effect, older reader, newer reader, mixed set, wrong role.
 - R006: vulnerable version in the lock, stale statement in the documents, low effort for a contract outside the simple ones.
 - R007: startup order and limits.
+- R008: neighbour names, nested and override files, other letter case, one missing authority, secrets and protected paths, 36 paths without XL authority, 51 paths with it.
 
 ## Validation
 Focused tests while editing; the negative-test matrix in code; targeted mutation of the new guards; pinned Hermes positives with the matching runtime of each lane; one full suite on the stable candidate; npm audit, typecheck and both builds; diff, artifact, secret and scope checks; readiness with the certificate and with --check-diff; exact-head hosted CI; posted evidence verification. Counts and results are reported as observed. Two facts come from a second source beside the pytest nodes: the readiness of a real source from the recorded output of the operator tool, and the hosted evidence from the pull request body.
@@ -188,7 +204,8 @@ NR004|adaptive_research|outcome_feedback|versioned_bounded_operation|REQUIRE|ver
 NR005|adaptive_research|specialist_answers|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r005|R005
 NR006|adaptive_research|repository_readiness|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r006|R006
 NR007|adaptive_research|startup_order|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r007|R007
+NR008|adaptive_research|instruction_paths|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r008|R008
 END_NORMATIVE_RULE_MATRIX_V1
 
 ## Hard merge gate
-Before the branch: git fetch origin --prune; git pull --ff-only origin main on a clean main; git rev-parse main origin/main; git log -1 --oneline; git status --short --branch. Record that PR312 is merged with the head and merge commit above, that no newer pull request conflicts, and that no branch, pull request or status entry of this package exists. Independent certificate on the exact frozen prompt and spec before product edits. Run the native wp_readiness_gate with --wp, --spec, --certificate and --format json; at the end with --check-diff --base origin/main --head HEAD. Native exact scope, required tests, hosted CI and posted evidence verification must pass on the exact head. Karl alone merges.
+Before the branch: git fetch origin --prune; git pull --ff-only origin main on a clean main; git rev-parse main origin/main; git log -1 --oneline; git status --short --branch. Record that PR312 is merged with the head and merge commit above, that no newer pull request conflicts, and that this package continues on its open pull request 313 at the head named by F01, without a rewrite of pushed history. Independent certificate on the exact frozen prompt and spec before product edits. Run the native wp_readiness_gate with --wp, --spec, --certificate and --format json; at the end with --check-diff --base origin/main --head HEAD. Native exact scope, required tests, hosted CI and posted evidence verification must pass on the exact head. Karl alone merges.
