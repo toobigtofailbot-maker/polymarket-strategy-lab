@@ -41,7 +41,7 @@ LIVE DISABLED, `PRODUCTION_METHODS` empty.
 | Registered comparison | text | records and checks; blocked by data, fees and source registration | software |
 | Older pinned specialist tests | 4 recorded failures | 10 of 10 pass with the matching runtime, no code change | measured |
 | Reported npm advisories in the cockpit lock | 2 moderate | 0 | measured |
-| Startup read with the longer adapter, bytes: to orient / to execute | 19,964 / 58,910 | 18,495 / 61,362 | measured |
+| Startup read with the longer adapter, bytes: to orient / to execute | 19,964 / 58,910 | 18,495 / 61,587 | measured |
 | Task text of a role pair, bytes divided by four | p1 234, p2 318, p3 233 | 439, 523, 335, only for sets with a question | estimate |
 
 Linked contracts on used development data. Two hours of 18 November 2026 held 38 and 39 matches with 1766 and 1857 books. Fees are unknown there, so the
@@ -79,7 +79,7 @@ order in Phase 4 of the state machine now asks for this.
 | Rulebook that both tools load by themselves, bytes with line ends LF | 8,596 | 7,763 | measured |
 | Start file and both adapters, bytes | 8,523 | 6,660 | measured |
 | Homes of the order of authority | 3 | 1 | measured |
-| Startup steps that a skipped skill passes | all | none: BLOCKED_MANDATORY_SKILL | measured on real sessions |
+| Startup steps that a skipped skill passes | all | none in the sessions tried, BLOCKED_MANDATORY_SKILL; known gaps in D010 | measured on real sessions |
 | Edited report or nomination accepted by the registered comparison | yes, reproduced at e5ceeca | refused; no report is taken | measured |
 
 Two fresh reviews tested the prototype before the pair was frozen. The first found nine defects that the tests had missed, two of them serious: records

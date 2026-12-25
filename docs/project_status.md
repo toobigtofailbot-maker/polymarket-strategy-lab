@@ -2537,7 +2537,7 @@ Predecessor PR265 is merged at 7b8d2c895122682bcba915325dd3dd9dafdaa770 (head f7
 
 ## S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01 — two more mechanisms, outcome feedback, answering specialists and the records of the registered comparison
 
-- **Base and authority.** PR #312 merged at 14419654c5cdd5b10adae347d248f8a374919919. Karl authorized one consolidated XL package on 2026-12-24. Exact 34-path PROTECTED/Risk 4 package; pair and certificate hashes are in the status entry. Karl alone merges.
+- **Base and authority.** PR #312 merged at 14419654c5cdd5b10adae347d248f8a374919919. Karl authorized one consolidated XL package on 2026-12-24. Exact 49-path PROTECTED/Risk 4 package; pair and certificate hashes are in the status entry. Karl alone merges.
 - **Software.** Evaluators for linked complement contracts and public wallet flow; pilot version 4 with rule set 4, which picks the study with the most expected information; later outcomes scored against earlier decisions; all eight roles that can be asked can answer; the registered prospective comparison as write-once records with operator commands.
 - **Workflow.** Find Skills is the third startup step, with a pinned registry and a read-only check. The two reported npm advisories are gone through one build-time override.
 - **F01 (2026-12-25).** One shared policy, ADOPT LOOP, in a shorter `AGENTS.md`; adapters hold tool differences only; a tracked skill with installer and a receipt from the real session; exact instruction names in the scope guard, certified in a stage of its own; the registered comparison runs its evaluator itself and refuses edited plans, nominations and owner records.

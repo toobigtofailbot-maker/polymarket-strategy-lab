@@ -2685,7 +2685,7 @@ Frozen pair and certificate: `docs/wp_specs/S10-CAP-REPO-AUDIT-ICM-CALIBRATION-0
 
 ## S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01
 
-Exact 34-path PROTECTED/Risk 4 package on PR #312 merge `14419654c5cdd5b10adae347d248f8a374919919`. Evaluators in `src/data_layer/analytical_research/mechanism_evaluators.py`;
+Exact 49-path PROTECTED/Risk 4 package on PR #312 merge `14419654c5cdd5b10adae347d248f8a374919919`. Evaluators in `src/data_layer/analytical_research/mechanism_evaluators.py`;
 outcome feedback in `src/data_layer/analytical_research/research_feedback.py`; registered comparison in `src/data_layer/analytical_research/prospective_protocol.py`
 with operator `tools/alpha/run_prospective_research.py`; pilot version 4 and rule set 4 in `src/data_layer/analytical_research/research_cycle.py` and
 `tools/deployment/run_research_cycle.py`; answering contracts p1-v3, p2-v3, p3-v3 and p5-v4 in `src/research_runtime/hermes_controlled_runtime/delegated_specialists.py`;
