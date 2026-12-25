@@ -266,11 +266,15 @@ def at(i):
     return (START + timedelta(hours=i)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def name(i, feed="books"):
+    return f"{feed}/{hour(i)[:10]}/{hour(i)[11:]}.parquet"
+
+
 def source(hours=range(240), lag=2, **changes):
-    value = PP.new_inventory("fresh", "r1")
-    value["hours"] = [{"hour": hour(i), "files": [{"path": f"books/{hour(i)}", "sha256": f"{i:064x}"}], "first_seen": at(i + lag)} for i in hours]
-    return {**value, "rights": {"status": "RESOLVED", "evidence_sha256": D},
-            "fees": {"status": "VERIFIED", "evidence_sha256": D, "rate": "0.02", "exponent": 1, "from": hour(0), "to": hour(9999)}, **changes}
+    value = PP.new_inventory("fresh", "r1", ["books"])
+    value["hours"] = [{"hour": hour(i), "files": [{"path": name(i), "sha256": f"{i:064x}"}], "first_seen": at(i + lag)} for i in hours]
+    return {**value, "rights": {"status": "RESOLVED", "evidence_sha256": D, "decided_at": at(1)},
+            "fees": {"status": "VERIFIED", "evidence_sha256": D, "decided_at": at(1), "rate": "0.02", "exponent": 1, "from": hour(0), "to": hour(9999)}, **changes}
 
 
 SEALED = ("2026-11-20",)
@@ -296,8 +300,8 @@ def test_readiness_names_every_gap():
     for value, read, codes in (
             (source(range(239)), set(), ["CONSECUTIVE_UNREAD_HOURS_MISSING"]), (source([i for i in range(300) if i != 100]), set(), ["CONSECUTIVE_UNREAD_HOURS_MISSING"]),
             (source(range(260)), {hour(120)}, ["CONSECUTIVE_UNREAD_HOURS_MISSING"]), (source(lag=24 * 8), set(), ["CONSECUTIVE_UNREAD_HOURS_MISSING"]),
-            (source(rights={"status": "UNKNOWN", "evidence_sha256": None}), set(), ["RIGHTS_UNRESOLVED"]),
-            (source(fees=PP.new_inventory("x", "y")["fees"]), set(), ["FEES_UNKNOWN"]),
+            (source(rights={"status": "UNKNOWN", "evidence_sha256": None, "decided_at": None}), set(), ["RIGHTS_UNRESOLVED"]),
+            (source(fees=PP.new_inventory("x", "y", ["z"])["fees"]), set(), ["FEES_UNKNOWN"]),
             (source(fees={**source()["fees"], "to": hour(200)}), set(), ["FEES_NOT_VALID_FOR_THE_WINDOW"])):
         found = PP.readiness(value, read, SEALED, REGISTERED)
         assert found["codes"] == codes and found["status"] == "BLOCKED"
@@ -311,22 +315,57 @@ def test_readiness_names_every_gap():
             PP.freeze(source(), set(), SEALED, registered, evaluator_sha256=D, release_sha="c" * 40, seed=3, at=at(400))
     late = PP.readiness(source(lag=24 * 8), set(), SEALED, REGISTERED)
     assert late["unusable_hours"]["FILLED_IN_AFTERWARDS"] == 240 and late["hours_still_needed"] == 240
-    sealed = source()
-    sealed["hours"][5]["files"][0]["path"] = "books/2026-11-20/05"
-    assert PP.readiness(sealed, set(), SEALED, REGISTERED)["unusable_hours"]["SEALED"] == 1
+    assert PP.readiness(source(), set(), (hour(30)[:10],), REGISTERED)["unusable_hours"]["SEALED"] == 24
     refused(source(lag=0), "HOUR_SEEN_BEFORE_IT_ENDED", PP.check_source)
-    refused({**source(), "rights": {"status": "RESOLVED", "evidence_sha256": None}}, "PROSPECTIVE_SOURCE_INVALID", PP.check_source)
+    refused({**source(), "rights": {"status": "RESOLVED", "evidence_sha256": None, "decided_at": None}}, "PROSPECTIVE_SOURCE_INVALID", PP.check_source)
     refused(source([0, 0]), "PROSPECTIVE_SOURCE_INVALID", PP.check_source)
+    # Every held hour has one file of each declared feed, named for that hour. The first released form has no declared feeds.
+    refused({**source(), "schema_id": "s10-prospective-source-v1"}, "PROSPECTIVE_SOURCE_INVALID", PP.check_source)
+    for feeds, code in ((["books", "trades"], "HOUR_NOT_COMPLETE"), (["trades"], "HOUR_NOT_COMPLETE"), ([], "PROSPECTIVE_SOURCE_INVALID"), (["books", "books"], "PROSPECTIVE_SOURCE_INVALID")):
+        refused(source(feeds=feeds), code, PP.check_source)
+    wrong = source()
+    wrong["hours"][5]["files"][0]["path"] = name(500)
+    refused(wrong, "HOUR_NOT_COMPLETE", PP.check_source)
+
+
+def test_owner_record_names_source_and_document():
+    """Rights and fees come from a record about this source and one document at hand, never from an arbitrary text or digest."""
+    own = PP.new_inventory("fresh", "r1", ["books"])
+    base = {"schema_id": PP.OWNER_SCHEMA, "decision": "RESEARCH_USE_GRANTED", "record_id": "r-1", "approver": "owner", "source_id": "fresh", "revision": "r1", "statement": "research use allowed", "document_sha256": D, "decided_at": at(1)}
+    rights, fees = {**base, "kind": "RIGHTS"}, {**base, "kind": "FEES", "decision": "SCHEDULE_VERIFIED", "rate": "0.02", "exponent": 1, "from": hour(0), "to": hour(400)}
+    take = lambda record, kind="RIGHTS", document=D: PP.owner_facts(record, kind, own, document, at(2))  # noqa: E731
+    assert take(rights) == {"status": "RESOLVED", "evidence_sha256": PP.sha(PP.canonical(rights)), "decided_at": at(1)} and take(fees, "FEES")["rate"] == "0.02"
+    for bad, code in (("licence text", "OWNER_RECORD_INVALID"), ({**rights, "kind": "FEES"}, "OWNER_RECORD_INVALID"), ({**rights, "approver": " "}, "OWNER_RECORD_INVALID"), ({**rights, "extra": 1}, "OWNER_RECORD_INVALID"),
+                      ({**rights, "decision": ""}, "OWNER_RECORD_INVALID"), ({**rights, "source_id": "other"}, "OWNER_RECORD_OF_ANOTHER_SOURCE"), ({**rights, "revision": "r2"}, "OWNER_RECORD_OF_ANOTHER_SOURCE"),
+                      ({**rights, "document_sha256": "1" * 64}, "OWNER_RECORD_OF_ANOTHER_DOCUMENT"), ({**rights, "decided_at": at(3)}, "OWNER_RECORD_INVALID")):
+        refused(bad, code, take)
+    refused(fees, "OWNER_RECORD_INVALID", take)
+    # A later refusal withdraws what was granted, an earlier record changes nothing, and the same record may come again.
+    own.update(rights=take(rights), fees=take(fees, "FEES"))
+    assert take(rights) == own["rights"]
+    for older in ({**rights, "decided_at": at(0)}, {**rights, "statement": "another text of the same second"}, {**rights, "decision": "RESEARCH_USE_DENIED", "decided_at": at(0)}):
+        refused(older, "OWNER_RECORD_NOT_LATER", take)
+    denied = {**rights, "decision": "RESEARCH_USE_DENIED", "decided_at": at(2)}
+    own["rights"] = take(denied)
+    assert own["rights"] == {"status": "UNKNOWN", "evidence_sha256": PP.sha(PP.canonical(denied)), "decided_at": at(2)} and PP.check_source(own)
+    refused(rights, "OWNER_RECORD_NOT_LATER", take)
+    own["rights"] = {"status": "RESOLVED", "evidence_sha256": D, "decided_at": at(2)}
+    assert take(denied)["status"] == "UNKNOWN"  # of two records of one second the refusal counts, in both orders
+    own["rights"] = take(denied)
+    refused({**rights, "decided_at": at(2)}, "OWNER_RECORD_NOT_LATER", take)
+    own["fees"] = take({**fees, "decision": "WITHDRAWN", "decided_at": at(2)}, "FEES")
+    assert own["fees"]["status"] == "UNKNOWN" and own["fees"]["rate"] is None and PP.check_source(own)
+    refused({**own, "fees": {**own["fees"], "rate": "0.02"}}, "PROSPECTIVE_SOURCE_INVALID", PP.check_source)
 
 
 def test_accrual_is_append_only():
-    empty = PP.new_inventory("fresh", "r1")
-    rows = [{"hour": hour(i), "files": [{"path": f"b/{i}", "sha256": f"{i:064x}"}]} for i in range(3)]
+    empty = PP.new_inventory("fresh", "r1", ["b"])
+    rows = [{"hour": hour(i), "files": [{"path": name(i, "b"), "sha256": f"{i:064x}"}]} for i in range(3)]
     one, counts = PP.add_hours(empty, rows[:2], at(5))
     assert counts == {"added": 2, "repeated": 0}
     two, counts = PP.add_hours(one, rows, at(9))  # restarted from the beginning
     assert counts == {"added": 1, "repeated": 2} and [r["first_seen"] for r in two["hours"]] == [at(5), at(5), at(9)] and empty["hours"] == []
-    refused([{"hour": hour(0), "files": [{"path": "b/0", "sha256": D}]}], "CAPTURED_HOUR_CHANGED", lambda v: PP.add_hours(two, v, at(10)))
+    refused([{"hour": hour(0), "files": [{"path": name(0, "b"), "sha256": D}]}], "CAPTURED_HOUR_CHANGED", lambda v: PP.add_hours(two, v, at(10)))
 
 
 def test_registered_comparison_opens_once_and_late():
@@ -335,6 +374,12 @@ def test_registered_comparison_opens_once_and_late():
     names = [f["path"] for r in source()["hours"][121:239] for f in r["files"]]
     assert not any(n in json.dumps(plan) for n in names)  # the search cannot learn a confirmation file from its plan
     refused({**plan, "rules": {**plan["rules"], "confirmation_hours": 60}}, "REGISTERED_RULES_CHANGED", PP.check_plan)
+    for i, j in ((0, 121), (119, 121), (5, 6)):  # a sealed hour in the search, a gap, a repeated hour
+        wrong = json.loads(json.dumps(plan))
+        wrong["search"][i] = source()["hours"][j]
+        with pytest.raises(RO.CycleStop, match="PROSPECTIVE_(PLAN|SOURCE)_INVALID"):
+            PP.check_plan(wrong)
+    refused({**plan, "confirmation": {**plan["confirmation"], "hours": [hour(0), hour(119)]}}, "PROSPECTIVE_PLAN_INVALID", PP.check_plan)
     chosen = nominated(plan)
     refused([chosen[0]], "BOTH_NOMINATIONS_REQUIRED", lambda n: PP.open_confirmation(plan, n, source(), at(302)))
     refused(nominated(frozen(source(range(241)))), "BOTH_NOMINATIONS_REQUIRED", lambda n: PP.open_confirmation({**plan, "seed": 4}, n, source(), at(302)))
@@ -360,6 +405,8 @@ def test_registered_comparison_opens_once_and_late():
     thin = PP.conclude(plan, chosen, opening, {"1" * 64: measured(0.0), "2" * 64: measured(unpriced=500)}, at(303))
     assert thin["arms"]["ADAPTIVE"]["result"] == "SURVIVED" and thin["reported"]["ADAPTIVE"]["unpriced"] == 500
     refused({"1" * 64: measured()}, "OPENING_INVALID", lambda m: PP.conclude(plan, chosen, opening, m, at(303)))
+    for wild in (float("inf"), float("nan")):
+        refused({"1" * 64: measured(wild), "2" * 64: measured()}, "CONFIRMATION_INVALID", lambda m: PP.conclude(plan, chosen, opening, m, at(303)))
     refused({"1" * 64: measured(hours_read=[hour(0)]), "2" * 64: measured()}, "CONFIRMATION_INVALID", lambda m: PP.conclude(plan, chosen, opening, m, at(303)))
     # Without a qualifying point nothing is opened and the arm stands at zero.
     none = nominated(plan, lower=(0, -1))
@@ -374,9 +421,16 @@ def test_native_figures_become_registered_rows():
     # Lower end of the gross is 2 * 3 - 4 = 2 cents (first) and 1.5 cents (second): one cent less, the worse one stands.
     found = PP.imbalance_candidates(rows, {"a": D, "b": "b" * 64})
     assert [(c["lower_cents"], c["receipt_sha256"]) for c in found] == [(0.5, "b" * 64)] and found[0]["point_id"] == PP.imbalance_point_id(RO.point("0.3", 10))
-    paired = {"hours": [[int((START + timedelta(hours=120)).timestamp()) // 3600, 2, "0.1", "0.08"]], "population": {"unpriced_entry": 1, "unpriced_exit": 2}}
+    control = RO.point("0.3", 10, None, None, RO.NOT_SAME)
+    assert PP.imbalance_candidates([{"trial_id": "a", "point": control, "facts": facts}], {"a": D}) == []
+    paired = {"hours": [[int((START + timedelta(hours=120)).timestamp()) // 3600, 2, "0.1", "0.08"]], "population": {"scored": 5, "priced": 2, "unpriced_entry": 1, "unpriced_exit": 2}}
     out = PP.imbalance_confirmation(paired, {"rate": "0.02", "exponent": 1}, [hour(120)], D)
     assert out["hours"] == [[hour(120), 2, pytest.approx(0.08 - 2 * (0.01 + 0.04 * 0.25))]] and out["unpriced"] == 3
+    for changed in ({"priced": 3}, {"scored": 6}):
+        refused({**paired, "population": {**paired["population"], **changed}}, "CONFIRMATION_INVALID", lambda v: PP.imbalance_confirmation(v, {"rate": "0.02", "exponent": 1}, [hour(120)], D))
+    assert PP.imbalance_parameters(found[0]["point_id"]) == RO.point("0.3", 10)
+    for unknown in (D, PP.imbalance_point_id(RO.point(*RO.REJECTED)), PP.imbalance_point_id(control)):  # outside the domain, the closed rejected point, the negative control
+        refused(unknown, "POINT_NOT_IN_THE_DOMAIN", PP.imbalance_parameters)
     figures = PP.operating_figures(3.0, 1, trials=60)
     assert figures["evidence_label"] == "SIMULATED" and figures["simulated_false_confirmation_rate"] <= 0.15 and 0 < figures["detectable_net_cents"] < 2
 

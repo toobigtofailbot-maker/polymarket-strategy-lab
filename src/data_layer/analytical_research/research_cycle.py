@@ -109,7 +109,7 @@ JOINT_METRIC = "aligned_usdc_per_intended_100_usdc_decision_against_parent_and_n
 JOINT_KEYS = frozenset({"mode", "mechanism", "lever", "parent_trial_id", "dates", "arms"})
 TRIAL_V3_KEYS = frozenset({"schema_id", "kind", "card_id", "family", "lane", "trial_ordinal", "parameters", "metric", "family_size", "sources",
                            "holdout", "pilot_id", "budget_seconds", "created_at", "mission_sha256"})
-EXTRA_TRIAL_KEYS = {"JOINT": {"evidence_label", "falsifier", "allocation"}, "MECHANISM": {"evidence_label", "falsifier", "after_hour"}}
+EXTRA_TRIAL_KEYS = {"JOINT": {"evidence_label", "falsifier", "allocation"}, "MECHANISM": {"evidence_label", "falsifier", "after_hour", "observations_sha256"}}
 OUTCOME_V3_KEYS = frozenset({"kind", "trial_id", "outcome", "reasons", "receipt_sha256", "paired_sha256", "joint_sha256", "cost", "reconciled", "at",
                              "economics", "economics_code", "comparison", "allocation_sha256"})
 DIGESTS = ("receipt_sha256", "paired_sha256", "joint_sha256")
@@ -391,6 +391,7 @@ def _claim_v3(state: dict, entry: dict) -> None:
         if kind == "MECHANISM":
             m = p["mechanism"]
             _require(state["rules"] == RULES_V4 and p == mechanism_parameters(m, state) and trial["sources"] == {ME.SOURCES[m]: entry["admitted"][ME.SOURCES[m]]}
+                     and (trial["observations_sha256"] is None or type(trial["observations_sha256"]) is str and _HEX64.fullmatch(trial["observations_sha256"]) is not None)
                      and trial["after_hour"] == after_hour(state, m) and trial["evidence_label"] == EXPLORATORY and trial["falsifier"] == RO.BY_MECHANISM[m]["falsifier"], "LEDGER_INVALID")
             state["studies"] += 1
             return
@@ -577,7 +578,7 @@ def finish_source_verdict(entry: dict, listing: list[tuple[str, str, int, str]],
         receipts = sorted((rel, files[rel][1]) for rel in files if rel.startswith("receipts/"))
         return {"source_id": entry["source_id"], "status": "ADMITTED_FOR_RESEARCH", "payload_base": base,
                 "files": len(manifest), "bytes": sum(files[f"{base}/{n}"][0] for n in manifest),
-                "receipts": [{"path": rel, "sha256": d} for rel, d in receipts],
+                "receipts": [{"path": rel, "sha256": d} for rel, d in receipts], "observations_sha256": manifest.get("observations.json"),
                 "verdict_sha256": sha(canonical([entry, base, sorted(manifest.items()), receipts]))}
     except CycleStop as stop:
         out["code"] = str(stop)
@@ -1153,14 +1154,15 @@ def trial_record(card: dict, state: dict, source_verdicts: dict, pilot: dict, cr
         if kind == "JOINT":
             trial.update(evidence_label=EXPLORATORY, falsifier=joint_falsifier(card["mechanism"]), allocation=joint_allocation(state, card["parameters"]["arms"]))
         if kind == "MECHANISM":
-            trial.update(evidence_label=EXPLORATORY, falsifier=RO.BY_MECHANISM[card["mechanism"]]["falsifier"], after_hour=after_hour(state, card["mechanism"]))
+            trial.update(evidence_label=EXPLORATORY, falsifier=RO.BY_MECHANISM[card["mechanism"]]["falsifier"], after_hour=after_hour(state, card["mechanism"]),
+                         observations_sha256=source_verdicts[ME.SOURCES[card["mechanism"]]]["observations_sha256"])  # the admitted bytes themselves
     elif "max_spread" in card["parameters"]:
         trial.update(evidence_label=EXPLORATORY, falsifier=SUCCESSOR["falsifier"], allocation=allocation(state))
     return {"trial_id": sha(canonical(trial)), "trial": trial}
 
 
 def mechanism_protocol(trial_id: str, trial: dict) -> bytes:
-    return canonical({"schema_id": ME.PROTOCOL_SCHEMA, "card_id": trial["card_id"], "trial_id": trial_id, **trial["parameters"]})
+    return canonical({"schema_id": ME.PROTOCOL_SCHEMA, "card_id": trial["card_id"], "trial_id": trial_id, "observations_sha256": trial["observations_sha256"], **trial["parameters"]})
 
 
 def mechanism_result(trial_id: str, trial: dict, data: bytes) -> dict:
@@ -1168,7 +1170,8 @@ def mechanism_result(trial_id: str, trial: dict, data: bytes) -> dict:
     out = {"receipt_sha256": sha(data), "mechanism_result": None}
     try:
         report = json.loads(data)
-        _require(type(report) is dict and report.get("protocol_sha256") == sha(mechanism_protocol(trial_id, trial)), "RECEIPT_INVALID")
+        _require(type(report) is dict and report.get("protocol_sha256") == sha(mechanism_protocol(trial_id, trial))
+                 and report.get("observations_sha256") == trial["observations_sha256"], "RECEIPT_INVALID")
         found = ME.result(report, trial_id, trial["parameters"]["mechanism"], trial["after_hour"], out["receipt_sha256"])
     except (CycleStop, ValueError, RecursionError):
         return {**out, "outcome": "INCONCLUSIVE", "reasons": ["RECEIPT_INVALID"]}

@@ -425,14 +425,26 @@ subtracts the fees. Simulated with a spread of 3 cents between hours, a point th
 4.5 of 100 runs when one point is nominated, and a true net of about 0.65 cents is found in four of five runs.
 
 1. Obtain written rights for one accumulating source, and dated fee evidence for its markets. Both are owner steps.
-2. After each capture: `accrue --root R --inventory I --source-id ID --revision REV`, then `readiness --inventory I --read-hours H`. It names every gap
-   and the hours still needed. It reads no price.
-3. Record rights and fees with `facts`.
+2. After each capture: `accrue --root R --inventory I --source-id ID --revision REV --feed NAME`, then `readiness --inventory I --read-hours H`. Name every
+   feed at the first call; an hour is complete only with exactly one file of each declared feed. The inventory keeps an append-only log beside it, and a
+   changed, missing or shortened one is refused. Both commands read no price.
+3. Record rights and fees with `facts`. It takes an owner record of schema `s10-prospective-owner-record-v1` about this source and revision, and the bytes of the
+   document it names. Any decision other than `RESEARCH_USE_GRANTED` or `SCHEDULE_VERIFIED` withdraws the fact and
+   blocks the source; it also ends a frozen study at its next step. A record that is not later than the one held is refused.
 4. When only the registration is missing, merge a small package that registers revision and dates in the evaluator and the cycle. Nobody reads a price before.
 5. Readiness says `READY`. Run `freeze --inventory I --read-hours H --seed N --study D`. One inventory is frozen once; do not keep a second copy of it.
-6. `view --part search` makes the only data the two arms may read. Run both arms with rule set 3, separate state roots and all 24 starts.
-7. `nominate` for each arm, then `open`, `view --part confirmation`, one study for each nominated point, and `conclude`. Release and code must
-   stay the same from step 5 on.
+6. `view --inventory I --part search` makes the only data the two arms may read. Run both arms with rule set 3, separate state roots and all 24 starts.
+7. `nominate` for each arm. Then `open` with the current list of read hours, `view --part confirmation` and `conclude`. Each of the three compares the plan with the
+   frozen one and works out both nominations again from the search view and the two state roots, so a record written by hand is refused; a negative control
+   can never be nominated. `open` stops when a sealed hour was read meanwhile. `conclude` runs the native evaluator itself on the opened hours, stores its protocol, its
+   output and the paired rows for each point, and accepts no report from anyone. Release and every Python file below `src` and `tools` must stay the same from step 5 on.
+
+Every step may be repeated after an interruption: identical bytes are kept, different bytes are refused; `accrue` or `facts` must be the first step after its own
+interruption. The plan, the one opening and the one result also lie
+beside the inventory, so deleting a record of the study gives no second try; a result is measured again and must be the same. A result therefore binds source, plan, nomination, protocol,
+evaluator output and paired hours. Not provable by software on one machine, and left to the operator: the clock, a true list of read hours, one single inventory with the
+records beside it, the raw folder staying closed outside a view, the owner's signature on a record, and the ledgers of both arms, which the service account writes. An older
+copy of the inventory makes hours later or unusable, and the tool refuses one from before the last change of rights or fees. Older inventory and log together would hide such a change; restoring them is not allowed.
 
 On 2026-12-24 the public source held 152 consecutive hours at most, with used
 and sealed days inside. Status: BLOCKED. Result: UNKNOWN.
@@ -443,7 +455,8 @@ and sealed days inside. Status: BLOCKED. Result: UNKNOWN.
 2. The unchanged predecessor kit bb02524 and its first two real ticks come first.
 3. Back up the state root. Install the exact merged release. `authorize` refuses below 6 CPUs or 15000 MiB.
 4. Compare 3, 4 and 5 study workers on one used hour range and record wall time, CPU time and peak memory. The slice allows 400 percent CPU and 8 GB.
-5. Keep a mechanism study alone in its start: it runs in one process, and its observation document may be at most 256 MiB.
+5. Keep a mechanism study alone in its start: it runs in one process, and its observation document may be at most 256 MiB. Its protocol
+   names the admitted observation bytes since F01; no protocol without that field was ever used on admitted data.
 6. Rollback: stop the timer, restore the backup, install the previous release.
 
 Measured on the development PC, in a container without network: building the observations of one used hour with about 40 matches took about 105 s and 2.8 GB

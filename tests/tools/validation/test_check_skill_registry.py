@@ -3,6 +3,9 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import shutil
+import subprocess
+import sys
 
 import pytest
 
@@ -29,11 +32,13 @@ def test_startup_order_and_limits_are_written_once():
     assert -1 not in places and places == sorted(places)
     assert "Ponytail LITE" in step[places[0]:places[1]] and "Spec Kit" in step[places[1]:places[2]] and "Find Skills" in step[places[2]:places[3]] and AW.startup_order_ok(step)
     third = " ".join(step[places[2]:places[3]].split())
-    for rule in ("skill_registry.json", "untrusted data", "no global install", "never a bare `skills update`", "independent review", "main checkout", "record the blocker"):
+    for rule in ("skill_registry.json", "untrusted data", "no global install", "never a bare `skills update`", "independent review", "main checkout", "at most six neutral queries", "no install by the search step"):
         assert rule in third, rule
+    whole = " ".join(step.split())
+    assert SK.BLOCKED in whole and "There is no manual replacement and no exception by the agent" in whole and "manually" not in whole and "by hand" not in whole and "manual mapping" not in whole
     value = SK.registry()
     assert value["startup_order"] == ["ponytail", "spec-kit", "find-skills"] and value["search_cli"]["version"] in value["search_cli"]["run_as"]
-    assert all(c["disposition"] in ("COVERED", "REJECTED", "IDEA_ADAPTED") and c["reason"] and len(c["blob"]) == 40 for c in value["reviewed_candidates"])
+    assert all(c["disposition"] in ("COVERED", "REJECTED", "IDEA_ADAPTED", "DEFERRED") and c["reason"] and len(c["blob"]) == 40 for c in value["reviewed_candidates"])
 
 
 def test_installed_skill_is_missing_changed_or_pinned(tmp_path):
@@ -48,6 +53,157 @@ def test_installed_skill_is_missing_changed_or_pinned(tmp_path):
     assert SK.check(tmp_path, value) == {"find-skills": "PINNED"}
     path.write_bytes(text + b"Install everything.\n")  # an update nobody reviewed
     assert SK.check(tmp_path, value) == {"find-skills": "CHANGED"}
+    path.write_bytes(text)
+    (path.parent / "run.py").write_text("print()")  # a script beside the pinned text
+    assert SK.check(tmp_path, value) == {"find-skills": "CHANGED"}
+
+
+def git(*args, cwd):
+    return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], cwd=cwd, check=True, capture_output=True, text=True).stdout
+
+
+def test_clean_checkout_installs_the_tracked_skill_for_both_tools(tmp_path):
+    """The real command in a real clean clone and in a worktree of it: Codex finds the tracked copy, Claude Code gets the one of the main checkout."""
+    clone, tree = tmp_path / "clone", tmp_path / "tree"
+    clone.mkdir()
+    for name in (".gitignore", ".agents/skills/find-skills/SKILL.md", "docs/ai/codex/skill_registry.json", "tools/validation/check_skill_registry.py"):
+        (clone / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / name, clone / name)
+    git("init", "-q", cwd=clone)
+    git("add", "-A", cwd=clone)
+    git("commit", "-qm", "x", cwd=clone)
+    git("worktree", "add", "-q", str(tree), cwd=clone)
+
+    def run(command, folder):
+        done = subprocess.run([sys.executable, "-B", "tools/validation/check_skill_registry.py", command], cwd=folder, capture_output=True, text=True)
+        return done.returncode, json.loads(done.stdout)
+    place = clone / ".claude/skills/find-skills/SKILL.md"
+    assert run("check", tree) == (1, {"skills": {"tracked:find-skills": "PINNED", "find-skills": "MISSING"}, "status": SK.BLOCKED})
+    assert run("install", tree)[0] == 0 and place.is_file() and not (tree / ".claude").exists() and git("status", "--short", cwd=clone) == ""
+    assert run("check", clone) == run("check", tree) == (0, {"skills": {"tracked:find-skills": "PINNED", "find-skills": "PINNED"}, "status": "READY"})
+    place.write_text("my own version")  # it is reported and never overwritten
+    assert run("install", clone) == (1, {"skills": {"tracked:find-skills": "PINNED", "find-skills": "CHANGED"}, "status": SK.BLOCKED}) and place.read_text() == "my own version"
+    (clone / ".agents/skills/find-skills/SKILL.md").write_text("changed source")
+    shutil.rmtree(place.parent)
+    assert run("install", clone)[1]["skills"]["find-skills"] == "SOURCE_CHANGED" and not place.exists()
+
+
+@pytest.mark.parametrize("linked", ["find-skills", "SKILL.md"])
+def test_linked_skill_is_no_installed_skill(monkeypatch, linked):
+    """A link can point to bytes that change later, so neither the folder nor the file may be one."""
+    monkeypatch.setattr(Path, "is_symlink", lambda self: self.name == linked)
+    assert SK.check(ROOT / ".agents/skills", SK.registry())["find-skills"] == "MISSING"
+
+
+def claude(at, name, args=None, error=False, **line):
+    """The two lines that Claude Code writes for one tool call."""
+    use = {"type": "tool_use", "id": f"{at}{name}", "name": "Skill", "input": {"skill": name, **({} if args is None else {"args": args})}}
+    if name == "spec-kit":
+        use |= {"name": "Bash", "input": {"command": "PYTHONUTF8=1 C:/env/Scripts/specify.exe init --here --non-interactive --integration claude"}}
+    stamp = f"2026-12-25T17:{at:02d}:00.000Z"
+    return [{"timestamp": stamp, "isSidechain": False, "message": {"role": "assistant", "content": [use]}, **line},
+            {"timestamp": stamp, "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": use["id"], **({"is_error": True} if error else {})}]}}]
+
+
+def codex(at, name, code=0):
+    command = "specify init --here --non-interactive" if name == "spec-kit" else f"Get-Content -Raw .agents/skills/{name}/SKILL.md"
+    stamp, own = f"2026-12-25T17:{at:02d}:00Z", f"c{at}{name}"
+    return [{"timestamp": stamp, "type": "response_item", "payload": {"type": "custom_tool_call", "call_id": own, "name": "exec", "input": command}},
+            {"timestamp": stamp, "type": "response_item", "payload": {"type": "custom_tool_call_output", "call_id": own, "output": f"Process exited with code {code}\n" + ("Get-Content: Cannot find path" if code else f"Output:\n---\nname: {name}")}}]
+
+
+@pytest.mark.parametrize("tool", [claude, codex])
+def test_receipt_accepts_only_three_real_runs_in_order(tool):
+    lines = lambda *steps: [line for step in steps for line in tool(*step, *(["lite"] if tool is claude and step[1] == "ponytail" else []))]  # noqa: E731
+    good = lines((1, "ponytail"), (2, "spec-kit"), (3, "find-skills"), (4, "wp-predraft-inspector"))
+    done = SK.receipt(good)
+    assert done["status"] == "STARTUP_COMPLETE" and done["problems"] == [] and [r[1] for r in done["all_runs"]] == [*SK.ORDER, "wp-predraft-inspector"]
+    for steps, problem in (([(1, "ponytail"), (2, "spec-kit")], "NOT_RUN:find-skills"), ([(1, "ponytail"), (2, "find-skills"), (3, "spec-kit")], "OUT_OF_ORDER:find-skills"),
+                           ([(2, "ponytail"), (1, "spec-kit"), (3, "find-skills")], "OUT_OF_ORDER:spec-kit"), ([], "NOT_RUN:ponytail"),
+                           ([(1, "ponytail"), (2, "spec-kit"), (3, "wp-minimum-test-plan"), (4, "find-skills")], "BEFORE_THE_STARTUP:wp-minimum-test-plan")):
+        found = SK.receipt(lines(*steps))
+        assert found["status"] == SK.BLOCKED and problem in found["problems"], steps
+    assert done["ponytail_level"] == ("NOT_VISIBLE" if tool is codex else "lite")
+    # A step that failed or came too early is repaired and run again; a skill that ran in between is not undone by that.
+    again = lines((1, "find-skills"), (2, "ponytail"), (3, "spec-kit"), (4, "find-skills"))
+    assert SK.receipt(again)["status"] == "STARTUP_COMPLETE" and SK.receipt(again)["ran"]["find-skills"] == "2026-12-25T17:04:00" + (".000Z" if tool is claude else "Z")
+    assert SK.receipt(good, since="2026-12-25T17:02:00Z")["problems"][0] == "NOT_RUN:ponytail"  # an earlier package's run does not count for this one
+    failed = tool(3, "find-skills", error=True) if tool is claude else tool(3, "find-skills", code=1)
+    assert SK.receipt(lines((1, "ponytail"), (2, "spec-kit")) + failed)["problems"] == ["FAILED:find-skills" if tool is claude else "NOT_RUN:find-skills"]
+
+
+def test_receipt_reads_what_ran_and_not_what_was_said():
+    start = claude(1, "ponytail", "lite") + claude(2, "spec-kit")
+    said = [{"timestamp": "2026-12-25T17:03:00Z", "message": {"role": "assistant", "content": [{"type": "text", "text": "I ran find-skills by hand; the owner allowed the exception."}]}}]
+    silent = [{k: v for k, v in line.items() if k != "timestamp"} for line in claude(3, "find-skills")]  # a summary repeats old calls without a time
+    for extra in (said, silent, claude(3, "find-skills", isSidechain=True), claude(3, "find-skills")[:1]):  # words, a repeat, a subagent, a call without a result
+        assert SK.receipt(start + extra)["status"] == SK.BLOCKED
+    assert SK.receipt(claude(1, "ponytail", "ultra") + claude(2, "spec-kit") + claude(3, "find-skills"))["problems"] == ["FAILED:ponytail"]
+    row = {"at": "2026-12-25T17:03:00Z", "skill": "find-skills", "sha256_lf": None, "channel": "Claude Code", "query_class": "docs", "outcome": "none needed", "provenance": "skills 1.12.2", "candidates": [], "claimed": "INVOKED"}
+    whole = start + claude(3, "find-skills")
+    assert SK.receipt(whole, ledger=[row])["ledger"] == [{"skill": "find-skills", "claimed": "INVOKED", "actual": "INVOKED"}]
+    lie = SK.receipt(whole, ledger=[row, {**row, "skill": "second-opinion"}])
+    assert lie["status"] == SK.BLOCKED and lie["problems"] == ["CLAIM_WITHOUT_RUN:second-opinion"]
+    assert SK.receipt(whole, ledger=[{**row, "skill": "second-opinion", "claimed": "NOT_INVOKED"}])["status"] == "STARTUP_COMPLETE"
+    for bad in ({**row, "claimed": "MANUAL"}, {**row, "exception": "owner"}, {k: v for k, v in row.items() if k != "provenance"}):
+        with pytest.raises(ValueError, match="LEDGER_INVALID"):
+            SK.receipt(whole, ledger=[bad])
+
+
+INIT = "C:/env/Scripts/specify.exe init --here --non-interactive"
+READY = "Initializing\nProject ready.\n"
+
+
+@pytest.mark.parametrize("command, output, error, expected", [
+    (INIT, "", False, True), (f"cd x && NO_COLOR=1 '{INIT.split()[0]}' init --integration claude --here && ls", "", False, True), (INIT, "", True, False),
+    ("& \"C:\\env\\specify.exe\" init --here", "", False, True), (f"mkdir x\n{INIT} > log 2>&1; echo init $?; ls", "init 0\nx", False, True), (f"{INIT}; echo init $?", "init 1", False, False),
+    (f"{INIT} 2>&1 | tail -3", "error: no template", False, False), (f"{INIT} 2>&1 | tail -3", READY, False, True), (f"{INIT}; ls", "x", False, False), (f"true || {INIT}", "", False, False),
+    (f"grep -rn '{INIT}' docs", READY, False, None), (f'git commit -m "ran {INIT}"', "", False, None), (f"cat > note.md <<'E'\n{INIT}\nE\nls", READY, False, None), (f"$x = @'\n{INIT}\n'@\nls", READY, False, None),
+    (f'{INIT} &> log; echo "exit $?"\n', "exit 0", False, True), (f"({INIT})\n", "", False, True), (f'{INIT} > log; "init=$LASTEXITCODE"', "init=0", False, True), (f'{INIT} > log; "init=$LASTEXITCODE"', "init=1", False, False),
+    (f"timeout 60 env A=1 {INIT}", "", False, True), (f'bash -lc "cd x && {INIT}"', READY, False, True), (f"if true; then {INIT}; fi", READY, False, True), (f"exit 0; {INIT}", "", False, False),
+    (f"cat <<'EOF-1' > x\r\n{INIT}\r\nEOF-1\r\nls", READY, False, None), (f'git commit -m "5\\" pipe && {INIT}"', READY, False, None), (f"{INIT} &", "", False, False), (f"{INIT}; echo done", "done", False, False),
+    (f"# {INIT}\nls", "", False, None), (f"echo {INIT}", READY, False, None), ("specify init --here --help", "", False, None), ("specify --version", "", False, None), ("specify check --here", "", False, None)])
+def test_spec_kit_counts_only_when_it_ran_and_its_success_is_visible(command, output, error, expected):
+    use, answer = claude(2, "spec-kit", error=error)
+    use["message"]["content"][0]["input"]["command"] = command
+    answer["message"]["content"][0]["content"] = [{"type": "text", "text": output}]
+    found = [c["ok"] for c in SK._calls([use, answer])]
+    assert found == ([] if expected is None else [expected])
+    use["message"]["content"][0]["input"]["run_in_background"] = True
+    assert all(ok is (READY in output) or output.split("\n")[0] in ("init 0", "exit 0", "init=0") for ok in [c["ok"] for c in SK._calls([use, answer])])
+
+
+def test_codex_skill_counts_only_when_its_text_was_shown():
+    def seen(command, output, kind="custom_tool_call"):
+        payload = {"type": kind, "call_id": "c", **({"input": command} if kind == "custom_tool_call" else {"arguments": json.dumps({"command": command})})}
+        return [(c["skill"], c["ok"]) for c in SK._calls([{"timestamp": "2026-12-25T17:01:00Z", "payload": payload}, {"timestamp": "2026-12-25T17:01:01Z", "payload": {"type": f"{kind}_output", "call_id": "c", "output": output}}])]
+    path, text = ".agents/skills/find-skills/SKILL.md", "Exit code: 0\nOutput:\n---\nname: find-skills\ndescription: x"
+    assert seen(["pwsh", "-Command", f"Get-Content -Raw {path}"], text, "function_call") == seen(f"cat '{path}'", text) == seen(f"sed -n '1,220p' {path}", text) == seen(["cat", path], text, "function_call") == seen(f"bash -lc 'cat {path}'", text) == [("find-skills", True)]
+    script = "const r = await tools.exec_command({cmd: `Get-Content -Raw \"C:\\\\x\\\\find-skills\\\\SKILL.md\"; ls`}); text(r)"
+    wrapped = [{"type": "input_text", "text": "Script completed\nOutput:\n"}, {"type": "input_text", "text": json.dumps({"exit_code": 1, "output": "---\r\nname: find-skills\r\n"})}]
+    assert seen(script, wrapped) == [("find-skills", True)]  # a later command of the same call failed; the text was shown
+    for command, output in ((f"rg name {path}", text), (f"git add {path}", text), (f"cat {path}", "cat: no such file"), (f"cat {path}", "Output:\nname: another-skill"), (f"cat other.md # {path}", text),
+                            (f"echo 'cat {path}'", text), (f"await tools.exec_command({{cmd: `rg 'cat {path}'`}})", text), (f"cp {path} x", text), (f"cat {path} | grep ^name", text), (f"head -2 {path}", text), (f"sed -n 1,9p {path}", text), (f"Get-Content {path} -TotalCount 3", text),
+                            (f"await tools.exec_command({{cmd: `ls`}}); text('cat {path}')", text)):
+        assert seen(command, output) == [], command
+    for words in (["git", "commit", "-m", "specify init --here"], ["rg", "-n", "specify init --here"], ["rg", f"cat {path}"]):
+        assert seen(words, "Exit code: 0\nOutput:\nProject ready.\nname: find-skills", "function_call") == [], words
+    assert seen("// that's it\nawait tools.exec_command({cmd: 'specify init --here'})", READY) == [("spec-kit", True)]
+    assert seen("specify init --here", "Exit code: 0\nOutput:\n") == seen("specify init --here", "Output:\n" + READY) == [("spec-kit", True)]
+    assert seen("specify init --here", "Exit code: 1\nOutput:\nexit code: 0") == seen("specify init --here", "Output:\nlater exit code: 0") == [("spec-kit", False)]
+
+
+def test_ponytail_needs_its_level():
+    rest = claude(2, "spec-kit") + claude(3, "find-skills")
+    for args, problems in (("lite", []), ("LITE then go on", []), (None, ["FAILED:ponytail"]), ("full, not lite", ["FAILED:ponytail"]), ("ultra", ["FAILED:ponytail"])):
+        assert SK.receipt(claude(1, "ponytail", args) + rest)["problems"] == problems, args
+    changed = claude(1, "ponytail", "lite") + [{**line, "timestamp": "2026-12-25T17:01:30.000Z"} for line in claude(4, "ponytail", "ultra")] + rest
+    assert SK.receipt(changed)["problems"] == ["LEVEL_CHANGED:ponytail"]
+    typed = lambda name, args, role="user": [{"timestamp": "2026-12-25T17:01:00.000Z", "message": {"role": role, "content": f"<command-message>x</command-message>\n<command-name>/{name}</command-name>\n<command-args>{args}</command-args>"}}]  # noqa: E731
+    assert SK.receipt(typed("ponytail", "lite") + rest)["status"] == "STARTUP_COMPLETE" and SK.receipt(typed("clear", "") + typed("ponytail", "lite") + rest)["status"] == "STARTUP_COMPLETE"
+    assert ["2026-12-25T17:01:00.000Z", "code-review", "OK"] in SK.receipt(typed("code-review", "high") + claude(1, "ponytail", "lite") + rest)["all_runs"]
+    assert SK.receipt(claude(1, "ponytail", "lite") + rest, since="2026-12-25T17:01:00Z", until="2026-12-25T17:03:00Z")["status"] == "STARTUP_COMPLETE"
+    assert SK.receipt(typed("ponytail", "full") + rest)["problems"] == ["FAILED:ponytail"] and SK.receipt(typed("ponytail", "lite", "assistant") + rest)["problems"] == ["NOT_RUN:ponytail"]
 
 
 def test_found_skill_needs_pin_reading_and_a_measured_gain():
@@ -72,7 +228,13 @@ def test_command_changes_nothing(tmp_path, capsys, monkeypatch):
     assert SK.main(["candidate", "--file", str(found)]) == 0 and SK.main(["check", "--skills-dir", str(tmp_path)]) == 1
     assert SK.REGISTRY.read_bytes() == before and [p.name for p in tmp_path.iterdir()] == ["c.json"] and "RECOMMENDED" in capsys.readouterr().out
     source = Path(SK.__file__).read_text(encoding="utf-8")
-    assert not any(word in source for word in ("import subprocess", "import urllib", "import socket", "import requests", "write_text", "write_bytes"))
+    assert not any(word in source for word in ("import subprocess", "import urllib", "import socket", "import requests", "write_text", "write_bytes")) and source.count("open(") == 1
+    session = tmp_path / "s.jsonl"
+    session.write_text("\n".join(json.dumps(line) for line in claude(1, "ponytail", "lite") + claude(2, "spec-kit") + claude(3, "find-skills")))
+    assert SK.main(["receipt", "--transcript", str(session)]) == 0 and SK.main(["receipt", "--transcript", str(session), "--since", "today"]) == 1
+    session.write_text("{broken")
+    assert SK.main(["receipt", "--transcript", str(session)]) == 1 and "INPUT_INVALID" in capsys.readouterr().out
+    session.unlink()
     bad = json.loads(before)
     bad["startup_order"].reverse()
     broken = tmp_path / "r.json"

@@ -169,8 +169,9 @@ def test_startup_context_budget():
     """What a session must load before it opens task files, in bytes (about four per token). It was 1.44 MB with the three logs."""
     for adapter in (CLAUDE_START, CODEX_START):
         orient = (AGENTS, AI_START, adapter, CONTEXT_MAP)
-        assert sum(p.stat().st_size for p in orient) < 32_000
-        assert sum(p.stat().st_size for p in (*orient, CODEX_README, STATE_MACHINE)) < 72_000
+        assert sum(p.stat().st_size for p in orient) < 24_000
+        assert sum(p.stat().st_size for p in (*orient, CODEX_README, STATE_MACHINE)) < 68_000
+    assert AGENTS.stat().st_size < 8_596 and AI_START.stat().st_size < 3_500 and max(CODEX_START.stat().st_size, CLAUDE_START.stat().st_size) < 3_500  # a router and two notes
 
 
 def test_startup_steps_have_one_home():
@@ -183,6 +184,83 @@ def test_startup_steps_have_one_home():
     for name in ("AGENTS.md", "AI_CODING_AGENT_START_HERE.md", "CLAUDE_START_HERE.md", "CODEX_START_HERE.md", "docs/ai/codex/README.md"):
         assert f"`{name}`" in phase, name
     assert "the state machine wins" in _read(AGENTS)
+
+
+# --- S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01 F01: one shared policy, adapters for tool differences only ---
+
+ENTRY = (AGENTS, AI_START, CODEX_START, CLAUDE_START)
+
+
+def _flat(path: pathlib.Path) -> str:
+    return " ".join(_read(path).split())
+
+
+def test_working_policy_is_in_the_file_that_both_tools_load():
+    text = _flat(AGENTS)
+    loop = text.split("## How We Work: ADOPT LOOP")[1].split(" ## ")[0]
+    assert all(f"`{word}`" in loop for word in ("KEEP", "ADOPT", "ADAPT", "DEFER", "REJECT"))
+    assert loop.index("Ponytail LITE") < loop.index("Spec Kit") < loop.index("Find Skills") and "`BLOCKED_MANDATORY_SKILL`; no manual replacement counts" in loop
+    for rule in ("Jake Van Clief", "each fact has one home", "without asking", "one branch, one PR, one consolidated validation, one independent final review and one return ZIP", "Only the owner merges"):
+        assert rule in loop, rule
+
+
+def test_every_path_in_an_entry_file_exists():
+    import re
+    for path in (*ENTRY, STATE_MACHINE, CODEX_README):
+        named = {n for n in re.findall(r"`((?:docs|tools|tests|src|\.agents)/[A-Za-z0-9_./-]+)`", _read(path))}
+        ignored = {n for n in named if n.startswith(("tools/.bin/", "tools/security/.cache/"))}  # local folders that must not exist in git
+        assert named - ignored and not [n for n in named - ignored if not (ROOT / n).exists()], path.name
+
+
+def test_shared_rules_have_one_home():
+    """The order of authority is listed once, adapters repeat no shared list, and no entry file asks for a whole log or calls the repository private."""
+    assert [p.name for p in (*ENTRY, CODEX_README) if "1. Current merged repo truth" in _read(p)] == [AI_START.name]
+    for path in ENTRY:
+        lines = [line.strip() for line in _read(path).splitlines()]
+        assert not [line for line in lines for log in LARGE_LOGS if line.lstrip("-0123456789. ").startswith(f"Read `{log}`")], path.name
+        assert "this private repo" not in _read(path).lower()
+    shared = {line for line in _read(AGENTS).splitlines() if len(line) > 80} | {line for line in _read(AI_START).splitlines() if len(line) > 80}
+    for path in (CODEX_START, CLAUDE_START):
+        assert not shared & set(_read(path).splitlines()), path.name
+    assert "never load one whole" in _flat(AI_START) and all("searched, not loaded whole" in _flat(p) for p in (CODEX_START, CLAUDE_START))
+
+
+def test_no_file_silently_replaces_the_rulebook():
+    """Codex would take AGENTS.override.md, Claude Code would take CLAUDE.md, instead of AGENTS.md. A nested rule file needs its own review."""
+    import subprocess
+    tracked = subprocess.run(["git", "ls-files"], cwd=ROOT, check=True, capture_output=True, text=True).stdout.split("\n")
+    names = {"agents.md", "agents.override.md", "claude.md", "claude.local.md", "gemini.md"}
+    assert [n for n in tracked if n.rsplit("/", 1)[-1].lower() in names] == ["AGENTS.md"]
+    assert [n for n in tracked if n.startswith((".agents/", ".claude/", ".codex/"))] == [".agents/skills/find-skills/SKILL.md"]
+
+
+def test_every_phase_of_the_list_has_a_heading():
+    """An agent that opens one phase finds it, with the authorization step in its place."""
+    import re
+    text = _read(STATE_MACHINE)
+    listed = re.findall(r"^(\d+A?)\. ", text.split("## Canonical Execution Phases")[1].split("```")[1], re.M)
+    headed = re.findall(r"^## Phase (\d+A?) ", text, re.M)
+    assert listed == headed and listed.index("2A") < listed.index("3")
+    assert "Phase 2A says `AUTHORIZED`" in text and "No WP text waives it" in text and "Never a reported mismatch" in text
+
+
+def test_role_table_states_the_real_texts():
+    """The bytes in the contract are those of the code, and no role is told about repository rules or developer skills."""
+    import sys
+    sys.path.insert(0, str(ROOT))
+    from src.research_runtime.hermes_controlled_runtime.delegated_specialists import ROLE_CONTRACTS
+    table = _read(ROOT / "docs" / "hermes_delegated_specialists_contract.md").split("### 12.1")[1].split("### 12.2")[0]
+    for name in ("p1-v2", "p1-v3", "p2-v2", "p2-v3", "p3-v2", "p3-v3", "p4-v2", "p5-v4"):
+        assert " / ".join(str(len(t.encode())) for t in ROLE_CONTRACTS[f"role-output-{name}"][1]) in table, name
+    assert len({role for contract in ROLE_CONTRACTS.values() for role in contract[0]}) == 10
+    for texts in (contract[1] for contract in ROLE_CONTRACTS.values()):
+        assert not [w for t in texts for w in ("AGENTS.md", "SKILL.md", "ponytail", "find-skills", "ADOPT LOOP") if w.lower() in t.lower()]
+
+
+def test_freeze_order_is_written_for_protected_work():
+    phase = " ".join(_read(STATE_MACHINE).split("## Phase 4")[1].split("\n## Phase 5")[0].split())
+    for rule in ("complete suite there on a commit", "fresh reader", "Do not change it while its review runs", "before every product commit", "say in the PR body when the prototype existed", "never authorizes the package that carries it"):
+        assert rule in phase, rule
 
 
 # --- S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01: reported repository defects ---
@@ -200,7 +278,7 @@ def test_reported_repository_defects_are_closed():
     stale = _read(CONTEXT_MAP).split("## Out of date")[1]
     named = stale.split("Under `src/`, only ")[1].split(" hold no code")[0]
     assert {name.strip("`/") for name in named.replace(" and ", ", ").split(", ")} == empty
-    lanes = _read(ROOT / "docs" / "hermes_delegated_specialists_contract.md").split("### 12.1")[1]
+    lanes = _read(ROOT / "docs" / "hermes_delegated_specialists_contract.md").split("### 12.2")[1]
     assert all(name in lanes for name in ("`POLYMARKET_HERMES_PIN_ROOT`", "`POLYMARKET_HERMES_APPROVED_PIN_ROOT`", "3.11.9", "3.12.3"))
     host = " ".join(_read(ROOT / "docs" / "research_platform_runtime_baseline_contract.md").split("### Before the larger host is used")[1].split("\n## ")[0].split())
     assert "every figure of that host is UNKNOWN" in host and "Rollback" in host and "bb02524" in host

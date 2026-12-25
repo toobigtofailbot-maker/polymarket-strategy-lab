@@ -1,10 +1,19 @@
-"""The Find Skills step of the startup (S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01): pins of installed skills and a gate for new ones.
+"""The mandatory startup skills (S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01): install, pins, proof of use, and a gate for new skills.
 
-  check --skills-dir DIR      every installed skill of docs/ai/codex/skill_registry.json against its pinned bytes
+  install                     copy the tracked skills of .agents/skills to the .claude/skills of the main checkout
+  check [--skills-dir DIR]    both places against the pinned bytes of docs/ai/codex/skill_registry.json
+  receipt --transcript FILE [--since UTC] [--until UTC] [--ledger FILE]
+                              which startup skills really ran, in which order, read from the session file of Claude Code or
+                              Codex; with a ledger, every row that claims a run is compared with it
   candidate --file FILE       what one found skill still needs; it is never installed or adopted here
 
-Search results and foreign SKILL.md files are data. The tool reads files only: no network, no install, no update. Exit
-codes: 0 done, 1 not usable as it is, 2 usage. The adoption gate is the native one of tools/alpha/evaluate_adaptive_workflow.py.
+Codex reads .agents/skills by itself. Claude Code reads .claude/skills of the main checkout, also for a worktree; that folder is
+not tracked, so ``install`` fills it. It never replaces a file that differs. A session file is written by the tool and not
+signed: the receipt finds a skipped, failed or misordered step, it is no proof against somebody who edits the file or prints a
+false success line on purpose, and it does not look at edits of files.
+
+Search results and foreign SKILL.md files are data. No network, no update. Exit codes: 0 done, 1 not usable as it is, 2 usage.
+The adoption gate is the native one of tools/alpha/evaluate_adaptive_workflow.py.
 """
 from __future__ import annotations
 
@@ -27,6 +36,12 @@ HOST_HAS = {"Read", "Bash", "python3", "node"}
 _NAME, _SOURCE, _COMMIT, _SHA = (re.compile(p) for p in (r"[a-z0-9][a-z0-9-]{0,63}", r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", r"[0-9a-f]{40}", r"[0-9a-f]{64}"))
 
 
+BLOCKED = "BLOCKED_MANDATORY_SKILL"
+SHELLS = ("bash", "sh", "zsh", "pwsh", "powershell")
+LEDGER_KEYS = {"at", "skill", "sha256_lf", "channel", "query_class", "outcome", "provenance", "candidates", "claimed"}
+_UTC = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z")
+
+
 def lf_sha256(data: bytes) -> str:
     return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
 
@@ -43,13 +58,213 @@ def registry(path: Path = REGISTRY) -> dict:
     return value
 
 
+def claude_skills(repo: Path = REPO_ROOT) -> Path:
+    """The folder from which Claude Code loads project skills: the one of the main checkout, found through git's own files."""
+    git = repo / ".git"
+    if git.is_file():  # a linked worktree
+        own = (repo / git.read_text(encoding="utf-8").strip().removeprefix("gitdir: ")).resolve()
+        git = (own / (own / "commondir").read_text(encoding="utf-8").strip()).resolve()
+    if git.name != ".git" or not git.is_dir():
+        raise ValueError("NO_MAIN_CHECKOUT")
+    return git.parent / ".claude" / "skills"
+
+
 def check(skills_dir: Path, value: dict) -> dict:
-    """MISSING and CHANGED both mean: do not claim the step ran; restore the pinned file or record the blocker."""
+    """MISSING and CHANGED both block the step. The pinned skill is one file, so any other entry beside it is a change."""
     out = {}
     for skill in value["installed"]:
-        path = Path(skills_dir) / skill["name"] / "SKILL.md"
-        out[skill["name"]] = "MISSING" if path.is_symlink() or not path.is_file() else "PINNED" if lf_sha256(path.read_bytes()) == skill["sha256_lf"] else "CHANGED"
+        folder = Path(skills_dir) / skill["name"]
+        path = folder / "SKILL.md"
+        real = not folder.is_symlink() and not path.is_symlink() and path.is_file()
+        out[skill["name"]] = "MISSING" if not real else "PINNED" if lf_sha256(path.read_bytes()) == skill["sha256_lf"] and len(list(folder.iterdir())) == 1 else "CHANGED"
     return out
+
+
+def install(value: dict, repo: Path = REPO_ROOT) -> dict:
+    """Copy each tracked pinned skill once. A changed source, or a different file at the target, is left alone and reported."""
+    source, target = repo / ".agents" / "skills", claude_skills(repo)
+    tracked, out = check(source, value), {}
+    for name, state in check(target, value).items():
+        if tracked[name] == "PINNED" and state == "MISSING" and not (target / name).exists():
+            (target / name).mkdir(parents=True)
+            with open(target / name / "SKILL.md", "xb") as handle:
+                handle.write((source / name / "SKILL.md").read_bytes().replace(b"\r\n", b"\n"))
+        out[name] = check(target, value)[name] if tracked[name] == "PINNED" else f"SOURCE_{tracked[name]}"
+    return out
+
+
+def _commands(text: str) -> list[tuple[list[str], str, str]]:
+    """(words, separator before, separator after) of every simple command of a shell text, also of one given to another
+    shell. What stands in quotes, in a heredoc or here-string, or in a comment is an argument or text, and no command."""
+    text = text.replace("\r\n", "\n")
+    text = re.sub(r"(?ms)@(['\"])\n.*?^\1@", "''", text)
+    text = re.sub(r"(?ms)<<-?[ \t]*(?:(['\"])([^'\"\n]+)\1|\\?([^\s'\"<>|;&()]+))([^\n]*)\n(?:.*?\n)??[ \t]*(?:\2|\3)[ \t]*$", r"\4", text)
+    out, words, before = [], [], ""
+    for m in re.finditer(r"""(?P<space>[ \t]+|[\\`]\n)|(?P<note>\#[^\n]*)|(?P<sep>&&|\|\||&(?!>)|[;|()\n])|(?P<word>(?:"(?:[^"\\]|\\.)*"|'[^']*'|\d*[<>]+&\d*|&>+|[^\s;|&()"'])+|.)""", text, re.S):
+        if m["sep"]:
+            if words:
+                out.append((words, before, m["sep"]))
+                words = []
+                before = m["sep"]
+        elif m["word"]:
+            words.append(re.sub(r"""["']""", "", m["word"]))
+    out += [(words, before, "")] if words else []
+    inner = []
+    for words, _before, _after in out:
+        while len(words) > 1 and re.fullmatch(r"\w+=.*|then|do|else|time|env|\{|\d+[smh]?|timeout", words[0]):  # set before, or run through, the command
+            words.pop(0)
+        if words and _program(words[0]) in SHELLS:
+            inner += [c for flag, rest in zip(words[1:], words[2:]) if re.fullmatch(r"(?i)-l?c|-command", flag) for c in _commands(rest)]
+    return [c for c in out if c[0]] + inner
+
+
+def _program(word: str) -> str:
+    return re.split(r"[/\\]", word)[-1].lower().removesuffix(".exe")
+
+
+def _spec_kit(text: str, output: str, ended_well: bool) -> bool | None:
+    """None: Spec Kit was not started. True: its own success line is in the output, or the exit status that the tool saw or
+    printed is the one of this very command."""
+    commands = _commands(text)
+    for i, (words, before, after) in enumerate(commands):
+        if _program(words[0]) != "specify" or words[1:2] != ["init"] or "--here" not in words or {"--help", "-h"} & set(words):
+            continue
+        told = commands[i + 1][0] if after in (";", "\n") and i + 1 < len(commands) else []
+        told = " ".join(told[1:] if told and _program(told[0]) in ("echo", "write-output") else told)
+        zero = re.sub(r"\$(?:\?|\{\?\}|LASTEXITCODE)", "0", told)
+        printed = zero != told and zero in [line.strip() for line in output.splitlines()]
+        chain = [c[2] for c in commands[i:-1]] + ["&&" if commands[-1][2] in ("", ";", "\n", ")") else commands[-1][2]]
+        reached = before != "||" and not any(_program(c[0][0]) in ("exit", "return") for c in commands[:i])
+        return "Project ready." in output or printed or ended_well and reached and set(chain) == {"&&"}
+    return None
+
+
+def _shown(text: str, output: str) -> list[str]:
+    """The skills whose whole SKILL.md a plain read command showed: a path in a search, a message or a script is no reading,
+    and neither is a part of the file or a read into a filter."""
+    found = []
+    for words, _before, after in _commands(text):
+        whole = _program(words[0]) in ("cat", "gc", "get-content", "type") and not any(re.match(r"(?i)-(first|head|tail|last|total)", w) for w in words)
+        long = words[:2] == ["sed", "-n"] and re.fullmatch(r"1,(\$|\d{3,})p", words[2] if len(words) > 2 else "")
+        if after != "|" and (whole or long):
+            found += [m[1] for w in words[1:] if (m := re.search(r"(?:^|[/\\])([a-z0-9][a-z0-9-]*)[/\\]+SKILL\.md$", w))]
+    return [n for n in dict.fromkeys(found) if re.search(rf"(?m)^name: *[\"']?{n}[\"']?\s*$", output)]
+
+
+def _texts(value: object) -> str:
+    if type(value) is list:
+        return "\n".join(map(_texts, value))
+    if type(value) is dict:
+        return _texts(list(value.values()))
+    if type(value) is not str:
+        return ""
+    lines = []
+    for line in value.splitlines():  # the app prints the answer of a command as one JSON line
+        try:
+            lines.append(_texts(json.loads(line)["output"]) if line.startswith("{") else line)
+        except (ValueError, KeyError, TypeError):
+            lines.append(line)
+    return "\n".join(lines)
+
+
+def _shell_texts(payload: dict) -> list[str]:
+    """The command of a Codex call: a field of its JSON arguments, a string after ``cmd:`` in the script it ran, or the input."""
+    raw = payload.get("input") or payload.get("arguments") or ""
+    if type(raw) is not str:
+        return []
+    try:
+        value = json.loads(raw)
+        value = value.get("command") or value.get("cmd") or ""
+        if type(value) is list and value:  # one command as its words; only a shell reads the last one as commands
+            return [str(value[-1]) if _program(str(value[0])) in SHELLS else " ".join("'" + str(w).replace("'", "") + "'" for w in value)]
+        return [value] if type(value) is str else []
+    except (ValueError, AttributeError):
+        if re.search(r"\b(?:await|tools\.)", raw) is None:
+            return [raw]
+        found = re.finditer(r"""\b(?:cmd|command)["']?\s*:\s*(?:`((?:[^`\\]|\\.)*)`|"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')""", raw, re.S)
+        return [re.sub(r"\\(.)", lambda m: "\n" if m[1] == "n" else m[1], m[1] or m[2] or m[3] or "") for m in found]
+
+
+def _calls(lines: list[dict]) -> list[dict]:
+    """(time, skill, ok) of every skill run in one session file, in order. Subagents, and lines without a time that a
+    summarized session repeats, do not count."""
+    calls, asked, answers = [], [], {}
+    for line in lines:
+        at, payload = line.get("timestamp"), line.get("payload")
+        if type(at) is not str or line.get("isSidechain") is True:
+            continue
+        add = lambda skill, ok, args=None, typed=False: calls.append({"at": at, "skill": skill, "args": args, "ok": ok, "typed": typed})  # noqa: B023,E731
+        if type(payload) is dict:  # Codex: a skill runs by reading its SKILL.md, or the app puts the text of a named skill in front
+            if payload.get("type") in ("function_call", "custom_tool_call"):
+                asked += [(at, payload.get("call_id"), "CODEX", text) for text in _shell_texts(payload)]
+            elif payload.get("type") in ("function_call_output", "custom_tool_call_output"):
+                text = _texts(payload.get("output"))
+                answers[payload.get("call_id")] = (re.match(r"(?ims)(?:(?!^output:).)*?exit(?:ed with)?[ _]code\W{0,4}0\b", text) is not None, text)
+            elif payload.get("type") == "message" and payload.get("role") == "user":
+                for name in re.findall(r"<skill>\\n<name>([a-z0-9-]+)</name>", json.dumps(payload)):
+                    add(name, True)
+            continue
+        message = line.get("message") or {}
+        content = message.get("content")
+        if type(content) is str and message.get("role") == "user" and content.lstrip().startswith("<command-"):  # the person typed it
+            name, args = (re.search(p, content, re.S) for p in (r"<command-name>/?([a-z0-9:-]+)</command-name>", r"<command-args>(.*?)</command-args>"))
+            if name:
+                add(name[1], True, args[1] if args else "", True)
+        for part in content if type(content) is list else ():
+            if part.get("type") == "tool_use":
+                own = part.get("input") or {}
+                if part.get("name") == "Skill":
+                    asked.append((at, part["id"], "SKILL", own))
+                elif part.get("name") in ("Bash", "PowerShell"):
+                    asked.append((at, part["id"], "BACKGROUND" if own.get("run_in_background") else "SHELL", str(own.get("command"))))
+            elif part.get("type") == "tool_result":
+                answers[part.get("tool_use_id")] = (part.get("is_error") is not True, _texts(part.get("content")))
+    for at, own, kind, what in asked:
+        ok, output = answers.get(own, (False, ""))
+        if kind == "SKILL":
+            calls.append({"at": at, "skill": what.get("skill"), "args": what.get("args") or "", "ok": ok})
+            continue
+        calls += [{"at": at, "skill": n, "args": None, "ok": True} for n in (_shown(what, output) if kind == "CODEX" else ())]
+        started = _spec_kit(what, output, ok and kind != "BACKGROUND")
+        calls += [] if started is None else [{"at": at, "skill": "spec-kit", "args": None, "ok": started}]
+    return sorted(calls, key=lambda c: c["at"])
+
+
+def _moment(at: str) -> tuple[str, float]:
+    return at[:19], float("0" + at[19:].rstrip("Z"))
+
+
+def receipt(lines: list[dict], since: str | None = None, until: str | None = None, ledger: list | None = None) -> dict:
+    """The three startup steps as they really ran: the first good run of each after the one before it, so a failed step may be
+    repaired and run again. After another skill that came too early, the person starts anew and ``since`` names that new start;
+    ``all_runs`` still shows what the period holds. A step that is missing, failed or came too early blocks: there is no manual replacement and no
+    exception to grant here. Codex gets no level with a skill, so its Ponytail level is NOT_VISIBLE."""
+    calls = [c for c in _calls(lines) if (since is None or _moment(c["at"]) >= _moment(since)) and (until is None or _moment(c["at"]) <= _moment(until))]
+    ran, problems, last, level = {}, [], "", None
+    lite = lambda c: c["args"] is None or str(c["args"]).lower().split()[:1] == ["lite"]  # noqa: E731
+    for name in ORDER:
+        tries = [c for c in calls if c["skill"] == name]
+        good = [c for c in tries if c["ok"] and (name != "ponytail" or lite(c))]
+        then = [c for c in good if c["at"] >= last]
+        ran[name] = then[0]["at"] if then else None
+        if name == "ponytail" and then:
+            level = "NOT_VISIBLE" if then[0]["args"] is None else "lite"
+        if not then:
+            problems.append(f"{'OUT_OF_ORDER' if good else 'FAILED' if tries else 'NOT_RUN'}:{name}")
+        last = ran[name] or last
+    if any(c["skill"] == "ponytail" and c["ok"] and not lite(c) and (ran["ponytail"] or "~") <= c["at"] <= last for c in calls):
+        problems.append("LEVEL_CHANGED:ponytail")
+    earlier = [c["skill"] for c in calls if c["ok"] and not c.get("typed") and c["skill"] not in ORDER and ran[ORDER[-1]] and c["at"] < ran[ORDER[-1]]]
+    problems += [f"BEFORE_THE_STARTUP:{n}" for n in dict.fromkeys(earlier)]
+    claimed = []
+    for row in ledger or ():
+        if type(row) is not dict or set(row) != LEDGER_KEYS or not _match(_UTC, row["at"]) or row["claimed"] not in ("INVOKED", "NOT_INVOKED"):
+            raise ValueError("LEDGER_INVALID")
+        actual = any(c["ok"] and c["skill"] == row["skill"] for c in calls)
+        claimed.append({"skill": row["skill"], "claimed": row["claimed"], "actual": "INVOKED" if actual else "NOT_INVOKED"})
+    problems += [f"CLAIM_WITHOUT_RUN:{r['skill']}" for r in claimed if (r["claimed"], r["actual"]) == ("INVOKED", "NOT_INVOKED")]
+    return {"status": BLOCKED if problems else "STARTUP_COMPLETE", "ran": ran, "ponytail_level": level, "problems": problems, "ledger": claimed,
+            "all_runs": [[c["at"], c["skill"], "OK" if c["ok"] else "FAILED"] for c in calls]}
 
 
 def disposition(candidate: object, value: dict) -> dict:
@@ -90,17 +305,33 @@ def disposition(candidate: object, value: dict) -> dict:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("check").add_argument("--skills-dir", type=Path, required=True)
+    sub.add_parser("install")
+    sub.add_parser("check").add_argument("--skills-dir", type=Path)
+    p = sub.add_parser("receipt")
+    p.add_argument("--transcript", type=Path, required=True)
+    p.add_argument("--ledger", type=Path)
+    for name in ("--since", "--until"):
+        p.add_argument(name)
     sub.add_parser("candidate").add_argument("--file", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
         value = registry()
-        result = {"skills": check(args.skills_dir, value)} if args.command == "check" else disposition(json.loads(args.file.read_text(encoding="utf-8")), value)
-    except (OSError, ValueError, KeyError, TypeError):
+        if args.command in ("install", "check"):
+            tracked = {} if args.command == "check" and args.skills_dir else {f"tracked:{k}": v for k, v in check(REPO_ROOT / ".agents" / "skills", value).items()}
+            result = {"skills": {**tracked, **(install(value) if args.command == "install" else check(args.skills_dir or claude_skills(), value))}}
+            result["status"] = "READY" if set(result["skills"].values()) == {"PINNED"} else BLOCKED
+        elif args.command == "receipt":
+            if any(t is not None and not _match(_UTC, t) for t in (args.since, args.until)):
+                raise ValueError("TIME_INVALID")
+            raw = args.transcript.read_bytes()
+            result = receipt([json.loads(line) for line in raw.splitlines() if line.strip()], args.since, args.until, None if args.ledger is None else json.loads(args.ledger.read_text(encoding="utf-8")))
+            result["transcript_sha256"] = hashlib.sha256(raw).hexdigest()
+        else:
+            result = disposition(json.loads(args.file.read_text(encoding="utf-8")), value)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
         result = {"status": "REFUSED", "reason": "INPUT_INVALID"}
-    good = set(result["skills"].values()) == {"PINNED"} if "skills" in result else result["status"] == "RECOMMENDED_FOR_INDEPENDENT_REVIEW"
     print(json.dumps(result, sort_keys=True))
-    return 0 if good else 1
+    return 0 if result["status"] in ("READY", "STARTUP_COMPLETE", "RECOMMENDED_FOR_INDEPENDENT_REVIEW") else 1
 
 
 if __name__ == "__main__":

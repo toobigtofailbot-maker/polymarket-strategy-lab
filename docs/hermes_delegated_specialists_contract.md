@@ -404,7 +404,26 @@ under the same recorded quality approval.
 
 Whether real answers are good is not measured. The blind comparison of section 11.5 applies to these contracts as well. Result: UNKNOWN.
 
-### 12.1 Pinned runtimes in tests
+### 12.1 What each role receives
+
+Checked in F01 for all nine roles and the reviewer. The deterministic nine-role chain (`src/data_layer/analytical_research/nine_role_coordination.py`) uses no
+prompt; its roles read typed receipts. A model role receives one task text, one context of supplied facts, and no tool.
+
+| Role | Contract | Task text, bytes | Reads | Output | Its check |
+|---|---|---|---|---|---|
+| SCOUT / RESEARCHER | p1-v2; p1-v3 with a question | 486 / 450; 896 / 860 | markets; admitted sources | ranking; claims | every id once; exact quotes |
+| FORECASTER / FALSIFIER | p2-v2; p2-v3 | 647 / 628; 1057 / 1038 | the same admitted sources | claims, range | quotes; ordered range; neither sees the other |
+| RELATIONS / WALLET | p3-v2; p3-v3 | 459 / 473; 869 / 473 | rule texts; wallet facts | relations; reading | known ids; closed words |
+| EXECUTION / LEARNING | p4-v2 | 405 / 458 | execution facts; scored cases | notes; diagnoses | known ids; no number changed |
+| IMPROVEMENT / IMPROVEMENT_REVIEWER | p5-v4 | 1158 / 851 | supplied facts and tried points | finding, proposal; verdict | closed domain; reviewer works alone |
+
+- Kept: one owner of the shared rules (`_LIMITS`, `_ESTIMATE`, `_REQUESTS`, `_RESPONSES`), separate tasks for the blind pairs, versions 1 to 4 unchanged.
+  Each text names the input, the exact output and the limit, which is what the ICM review asks of a step. No text was changed.
+- Not given to a role: repository instructions, developer skills, memory, the answer of the other role, paths or credentials. The parent starts with
+  `skip_context_files=True`, `skip_memory=True` and no child tools.
+- The largest addition is the answer block of 410 bytes. It is used only for a set that carries a question.
+
+### 12.2 Pinned runtimes in tests
 
 | Variable | Runtime | Lanes |
 |---|---|---|

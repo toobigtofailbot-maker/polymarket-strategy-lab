@@ -94,6 +94,9 @@ def test_required_src_readmes_exist():
 # authority). The raw research modules keep their no-execution/no-live posture and no
 # other source family or wildcard is opened.
 APPROVED_SRC_SCOPES = (
+    # S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01 F01 approves exactly the overview text of this folder. No other file directly
+    # under src/ is approved by it, and a README holds no code.
+    "src/README.md",
     "src/data_layer/polymarket",
     "src/data_layer/agent_context",
     "src/data_layer/market_research_priority_scoring.py",
@@ -337,6 +340,15 @@ def test_no_executable_files_exist_under_src_except_approved_scope():
     assert findings == [], (
         f"Unexpected executable files outside approved scopes ({APPROVED_SRC_SCOPES}): {findings}"
     )
+
+
+def test_overview_text_is_the_only_new_file_directly_under_src():
+    """The allowance is one exact name: a neighbour, a folder of that name with code and any other README stay refused."""
+    def approved(path):
+        return any(path == scope or path.startswith(scope + "/") for scope in APPROVED_SRC_SCOPES)
+    assert approved("src/README.md")
+    for path in ("src/readme.md", "src/README.md.py", "src/main.py", "src/__init__.py", "src/risk_engine/README.md", "src/risk_engine/engine.py", "src/strategy_modules/x.py", "src/monitoring/x.py", "src/shared/x.py"):
+        assert not approved(path), path
 
 
 def test_architecture_docs_forbid_direct_strategy_order_placement():

@@ -2149,11 +2149,18 @@ def test_mechanism_studies_feed_the_next_decision(moving, monkeypatch):
     for change in (lambda e: e.pop("mechanism_result"), lambda e: e.update(outcome="PROMISING_RESEARCH_ONLY"), lambda e: e.update(mechanism_result=None),
                    lambda e: e["mechanism_result"]["points"][0].update(decision="REJECTED"), lambda e: e["mechanism_result"]["points"].pop(), lambda e: e.update(receipt_sha256=None)):
         forged(own, "OUTCOME", change)
-    for change in (lambda e: e["trial"].update(after_hour=5), lambda e: e["trial"]["parameters"].update(points_sha256="0" * 64), lambda e: e["trial"].update(evidence_label="CONFIRMED"),
+    for change in (lambda e: e["trial"].update(after_hour=5), lambda e: e["trial"]["parameters"].update(points_sha256="0" * 64), lambda e: e["trial"].update(evidence_label="CONFIRMED"), lambda e: e["trial"].update(observations_sha256="x"),
                    lambda e: e["trial"].update(lane=RC.LANE_HF), lambda e: e["trial"]["parameters"].update(mechanism="DISPLAYED_IMBALANCE")):
         forged(own, "TRIAL", change)
     receipt = world.state / "trials" / own / "out.json"
     kept = receipt.read_bytes()
+    # The trial names the admitted bytes, and a report over any other document gives no result, whatever its figures are.
+    trial = lead_trial = next(e["trial"] for e in entries if e["kind"] == "TRIAL" and e["trial_id"] == own)
+    admitted = hashlib.sha256((Path(first[-2]["directory"]) / "data/observations.json").read_bytes()).hexdigest()
+    assert lead_trial["observations_sha256"] == json.loads(kept)["observations_sha256"] == admitted
+    assert RC.mechanism_result(own, trial, kept)["mechanism_result"] is not None
+    swapped = json.dumps({**json.loads(kept), "observations_sha256": "0" * 64}).encode()
+    assert RC.mechanism_result(own, trial, swapped)["reasons"] == ["RECEIPT_INVALID"]
     os.chmod(receipt, 0o640)
     receipt.write_bytes(kept.replace(b'"0.44', b'"0.45', 1) + b" ")
     assert run(["verify"])[1]["code"] == "OUTCOME_NOT_REPRODUCED"

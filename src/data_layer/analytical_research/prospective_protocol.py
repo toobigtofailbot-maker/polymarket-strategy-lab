@@ -11,6 +11,7 @@ qualifies an edge or changes a limit.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import math
 import random
 import re
 
@@ -18,8 +19,9 @@ from src.data_layer.analytical_research import mechanism_evaluators as ME
 from src.data_layer.analytical_research import research_optimization as RO
 from src.data_layer.analytical_research.research_optimization import _require, canonical, sha
 
-SOURCE_SCHEMA = "s10-prospective-source-v1"
-PLAN_SCHEMA = "s10-prospective-plan-v1"
+SOURCE_SCHEMA = "s10-prospective-source-v2"  # version 1 had no declared feeds; it was never released and is refused
+PLAN_SCHEMA = "s10-prospective-plan-v2"
+OWNER_SCHEMA = "s10-prospective-owner-record-v1"
 NOMINATION_SCHEMA = "s10-prospective-nomination-v1"
 OPENING_SCHEMA = "s10-prospective-opening-v1"
 RESULT_SCHEMA = "s10-prospective-result-v1"
@@ -31,7 +33,11 @@ RULES = {"search_hours": 120, "confirmation_hours": 120, "starts_per_arm": 24, "
          "no_point": "NO_TRADE_NET_ZERO"}
 HOURS = RULES["search_hours"] + RULES["confirmation_hours"]
 MAX_LAG = timedelta(days=7)  # an hour first seen later than this after it ended was filled in afterwards
-SOURCE_KEYS = {"schema_id", "source_id", "revision", "rights", "fees", "hours"}
+SOURCE_KEYS = {"schema_id", "source_id", "revision", "feeds", "rights", "fees", "hours"}
+OWNER_KEYS = {"schema_id", "kind", "decision", "record_id", "approver", "source_id", "revision", "statement", "document_sha256", "decided_at"}
+DECISIONS = {"RIGHTS": "RESEARCH_USE_GRANTED", "FEES": "SCHEDULE_VERIFIED"}  # any other decision withdraws the fact
+FEE_KEYS = ("rate", "exponent", "from", "to")
+FILE = re.compile(r"(?P<feed>[A-Za-z0-9_][A-Za-z0-9_./-]*)/(?P<date>\d{4}-\d{2}-\d{2})/(?P<hour>\d{2})\.[a-z]+")
 _HEX, _HOUR, _UTC = re.compile(r"[0-9a-f]{64}"), re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}"), re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
 
 
@@ -65,33 +71,57 @@ def _fee(fee: dict) -> bool:
 
 # ------------------------------------------------------------------ inventory
 
-def new_inventory(source_id: str, revision: str) -> dict:
-    value = {"schema_id": SOURCE_SCHEMA, "source_id": source_id, "revision": revision, "rights": {"status": "UNKNOWN", "evidence_sha256": None},
-             "fees": {"status": "UNKNOWN", "evidence_sha256": None, "rate": None, "exponent": None, "from": None, "to": None}, "hours": []}
+def new_inventory(source_id: str, revision: str, feeds: list[str]) -> dict:
+    value = {"schema_id": SOURCE_SCHEMA, "source_id": source_id, "revision": revision, "feeds": sorted(feeds), "rights": {"status": "UNKNOWN", "evidence_sha256": None, "decided_at": None},
+             "fees": {"status": "UNKNOWN", "evidence_sha256": None, "decided_at": None, "rate": None, "exponent": None, "from": None, "to": None}, "hours": []}
     return check_source(value)
 
 
 def check_source(value: object) -> dict:
-    """The closed inventory of one accumulating source: which hour is held in which bytes, and when each was first seen."""
+    """The closed inventory of one accumulating source: which hour is held in which bytes, and when each was first seen. The
+    feeds are declared before the first capture, and every held hour has exactly one file of each, named for that hour."""
     code = "PROSPECTIVE_SOURCE_INVALID"
     _require(type(value) is dict and set(value) == SOURCE_KEYS and value["schema_id"] == SOURCE_SCHEMA and _name(value["source_id"]) and _name(value["revision"]), code)
-    rights, fees, rows = value["rights"], value["fees"], value["hours"]
-    _require(type(rights) is dict and set(rights) == {"status", "evidence_sha256"} and rights["status"] in ("RESOLVED", "UNKNOWN")
-             and (_digest(rights["evidence_sha256"]) if rights["status"] == "RESOLVED" else rights["evidence_sha256"] is None), code)
-    _require(type(fees) is dict and set(fees) == {"status", "evidence_sha256", "rate", "exponent", "from", "to"} and fees["status"] in ("VERIFIED", "UNKNOWN"), code)
-    _require(_digest(fees["evidence_sha256"]) and _fee(fees) and _hour(fees["from"]) < _hour(fees["to"]) if fees["status"] == "VERIFIED"
-             else all(v is None for k, v in fees.items() if k != "status"), code)
+    rights, fees, rows, feeds = value["rights"], value["fees"], value["hours"], value["feeds"]
+    _require(type(feeds) is list and len(feeds) > 0 and all(map(_name, feeds)) and feeds == sorted(set(feeds)), code)
+    _require(type(rights) is dict and set(rights) == {"status", "evidence_sha256", "decided_at"} and rights["status"] in ("RESOLVED", "UNKNOWN"), code)
+    _require(type(fees) is dict and set(fees) == {"status", "evidence_sha256", "decided_at", *FEE_KEYS} and fees["status"] in ("VERIFIED", "UNKNOWN"), code)
+    for fact in (rights, fees):  # a fact is undecided, or it names the owner record that granted or refused it
+        _require(fact["status"] == "UNKNOWN" and fact["evidence_sha256"] is None and fact["decided_at"] is None or _digest(fact["evidence_sha256"]) and _at(fact["decided_at"], code), code)
+    _require(_fee(fees) and _hour(fees["from"]) < _hour(fees["to"]) if fees["status"] == "VERIFIED" else all(fees[k] is None for k in FEE_KEYS), code)
     _require(type(rows) is list, code)
     for row in rows:
         _require(type(row) is dict and set(row) == {"hour", "files", "first_seen"} and type(row["files"]) is list and len(row["files"]) > 0
                  and all(type(f) is dict and set(f) == {"path", "sha256"} and _name(f["path"]) and ".." not in f["path"].split("/") and _digest(f["sha256"]) for f in row["files"])
                  and [f["path"] for f in row["files"]] == sorted({f["path"] for f in row["files"]}), code)
+        named = [FILE.fullmatch(f["path"]) for f in row["files"]]
+        _require(None not in named and all(f"{n['date']}T{n['hour']}" == row["hour"] for n in named) and sorted(n["feed"] for n in named) == feeds, "HOUR_NOT_COMPLETE")
         _require(_at(row["first_seen"], code) >= _hour(row["hour"]) + timedelta(hours=1), "HOUR_SEEN_BEFORE_IT_ENDED")
     hours = [row["hour"] for row in rows]
     _require(hours == sorted(set(hours)), code)
     paths = [f["path"] for row in rows for f in row["files"]]
     _require(len(set(paths)) == len(paths), code)
     return value
+
+
+def owner_facts(record: object, kind: str, inventory: dict, document_sha256: str, at: str) -> dict:
+    """The rights or the fees that one owner record states for exactly this source, about one document whose bytes were at
+    hand. This binds who decided what, when and on which text; whether the text says so stays the owner's judgement. Any other
+    decision than the granting one withdraws the fact, a record never replaces a later one, and of two records of
+    the same second the refusal counts."""
+    code = "OWNER_RECORD_INVALID"
+    keys = OWNER_KEYS | (set(FEE_KEYS) if kind == "FEES" else set())
+    _require(type(record) is dict and set(record) == keys and record["schema_id"] == OWNER_SCHEMA and record["kind"] == kind
+             and all(type(record[k]) is str and 0 < len(record[k].strip()) <= 2000 for k in ("record_id", "approver", "statement", "decision")), code)
+    _require((record["source_id"], record["revision"]) == (inventory["source_id"], inventory["revision"]), "OWNER_RECORD_OF_ANOTHER_SOURCE")
+    _require(record["document_sha256"] == document_sha256, "OWNER_RECORD_OF_ANOTHER_DOCUMENT")
+    _require(_at(record["decided_at"], code) <= _at(at, code), code)
+    held, own = inventory[kind.lower()], sha(canonical(record))
+    granted = record["decision"] == DECISIONS[kind]
+    _require(held["decided_at"] is None or held["evidence_sha256"] == own or held["decided_at"] < record["decided_at"]
+             or held["decided_at"] == record["decided_at"] and not granted, "OWNER_RECORD_NOT_LATER")
+    status = {"status": "UNKNOWN" if not granted else "RESOLVED" if kind == "RIGHTS" else "VERIFIED", "evidence_sha256": own, "decided_at": record["decided_at"]}
+    return status if kind == "RIGHTS" else {**status, **{k: record[k] if granted else None for k in FEE_KEYS}}
 
 
 def add_hours(inventory: dict, captured: list[dict], seen_at: str) -> tuple[dict, dict]:
@@ -154,7 +184,7 @@ def freeze(source: dict, read_hours: set, sealed: tuple[str, ...], registered: d
     hours = [(first + timedelta(hours=i)).strftime("%Y-%m-%dT%H") for i in range(HOURS)]
     cut = RULES["search_hours"]
     _require(_at(at, "PROSPECTIVE_PLAN_INVALID") >= max(_at(rows[h]["first_seen"], "PROSPECTIVE_PLAN_INVALID") for h in hours), "PLAN_OLDER_THAN_ITS_DATA")
-    return {"schema_id": PLAN_SCHEMA, "rules": RULES, "rules_sha256": sha(canonical(RULES)), "source_id": source["source_id"], "revision": source["revision"],
+    return {"schema_id": PLAN_SCHEMA, "rules": RULES, "rules_sha256": sha(canonical(RULES)), "source_id": source["source_id"], "revision": source["revision"], "feeds": source["feeds"],
             "source_sha256": found["source_sha256"], "rights": source["rights"], "fees": source["fees"], "evaluator_sha256": evaluator_sha256, "release_sha": release_sha,
             "seed": seed, "frozen_at": at, "search": [rows[h] for h in hours[:cut]],
             "confirmation": {"hours": [hours[cut], hours[-1]], "files_sha256": sha(canonical([rows[h] for h in hours[cut:]]))}}
@@ -162,11 +192,15 @@ def freeze(source: dict, read_hours: set, sealed: tuple[str, ...], registered: d
 
 def check_plan(plan: object) -> dict:
     code = "PROSPECTIVE_PLAN_INVALID"
-    _require(type(plan) is dict and set(plan) == {"schema_id", "rules", "rules_sha256", "source_id", "revision", "source_sha256", "rights", "fees", "evaluator_sha256", "release_sha", "seed",
+    _require(type(plan) is dict and set(plan) == {"schema_id", "rules", "rules_sha256", "source_id", "revision", "feeds", "source_sha256", "rights", "fees", "evaluator_sha256", "release_sha", "seed",
                                                   "frozen_at", "search", "confirmation"} and plan["schema_id"] == PLAN_SCHEMA, code)
     _require(plan["rules"] == RULES and plan["rules_sha256"] == sha(canonical(RULES)), "REGISTERED_RULES_CHANGED")
     _require(type(plan["search"]) is list and len(plan["search"]) == RULES["search_hours"] and type(plan["confirmation"]) is dict
              and set(plan["confirmation"]) == {"hours", "files_sha256"} and plan["fees"]["status"] == "VERIFIED" and plan["rights"]["status"] == "RESOLVED", code)
+    check_source({"schema_id": SOURCE_SCHEMA, **{k: plan[k] for k in ("source_id", "revision", "feeds", "rights", "fees")}, "hours": plan["search"]})
+    first = _hour(plan["search"][0]["hour"])  # the search is the unbroken run right before the sealed hours, so none of them can be put into it
+    hours = [(first + timedelta(hours=i)).strftime("%Y-%m-%dT%H") for i in range(HOURS)]
+    _require([row["hour"] for row in plan["search"]] == hours[:RULES["search_hours"]] and plan["confirmation"]["hours"] == [hours[RULES["search_hours"]], hours[-1]], code)
     return plan
 
 
@@ -226,7 +260,7 @@ def _confirm(rows: object, opening: dict, seed: int, wanted: list[str]) -> dict:
            "worst_hour_cents": None, "receipt_sha256": rows["receipt_sha256"]}
     place = {h: i for i, h in enumerate(wanted)}
     _require(set(rows["hours_read"]) <= set(wanted) and all(type(r) is list and len(r) == 3 and r[0] in place and type(r[1]) is int and r[1] > 0
-                                                            and type(r[2]) in (int, float) for r in rows["hours"]) and len({r[0] for r in rows["hours"]}) == len(rows["hours"]), code)
+                                                            and type(r[2]) in (int, float) and math.isfinite(r[2]) for r in rows["hours"]) and len({r[0] for r in rows["hours"]}) == len(rows["hours"]), code)
     if set(rows["hours_read"]) != set(wanted):
         return {**out, "code": "CONFIRMATION_HOUR_MISSING"}
     if not rows["fees_verified"]:
@@ -285,12 +319,19 @@ def imbalance_point_id(parameters: dict) -> str:
     return sha(canonical(["DISPLAYED_IMBALANCE_POINT", {k: parameters[k] for k in RO.PARAMETERS}]))
 
 
+def imbalance_parameters(own: str) -> dict:
+    """The parameters behind a nominated identity: the domain is closed, so the identity alone names the point."""
+    found = next((p for p in RO.domain() if imbalance_point_id(p) == own and RO.legal(p) and p["persistence"] != RO.NOT_SAME), None)
+    _require(found is not None, "POINT_NOT_IN_THE_DOMAIN")
+    return found
+
+
 def imbalance_candidates(studies: list[dict], receipts: dict[str, str]) -> list[dict]:
     """Every measured point of one arm's ledger with the cautious end of its net after cost and one cent. A point measured
-    twice stands with its worse measurement."""
+    twice stands with its worse measurement. The negative control is measured beside a hypothesis and is never one itself."""
     found: dict[str, dict] = {}
     for s in studies:
-        if s["facts"] is None:
+        if s["facts"] is None or s["point"]["persistence"] == RO.NOT_SAME:
             continue
         lower = round(s["facts"]["gap_low_cents"] - 2 * s["facts"]["gap_cents"] - 1, 6)
         own = {"point_id": imbalance_point_id(s["point"]), "lower_cents": lower, "priced": s["facts"]["priced_signals"], "receipt_sha256": receipts[s["trial_id"]]}
@@ -303,7 +344,8 @@ def imbalance_confirmation(paired: dict, fee: dict, hours_read: list[str], recei
     """The matched receipt of one study of the nominated point as confirmation rows. The receipt has no price per fill, so
     the verified fee is taken at its largest value over all prices, for the entry and the exit: never too low."""
     _require(type(fee) is dict and set(fee) == {"rate", "exponent"} and _fee(fee), "FEES_INVALID")
+    states = paired["population"]
+    _require(sum(n for _h, n, _m, _g in paired["hours"]) == states["priced"] and states["scored"] == states["priced"] + states["unpriced_entry"] + states["unpriced_exit"], "CONFIRMATION_INVALID")
     cost = 0.01 + 2 * float(fee["rate"]) * 0.25 ** fee["exponent"]
     rows = [[datetime.fromtimestamp(h * 3600, tz=timezone.utc).strftime("%Y-%m-%dT%H"), n, float(gross) - n * cost] for h, n, _markout, gross in paired["hours"]]
-    states = paired["population"]
     return {"hours_read": sorted(hours_read), "hours": rows, "unpriced": states["unpriced_entry"] + states["unpriced_exit"], "fees_verified": True, "receipt_sha256": receipt_sha256}
