@@ -1,0 +1,581 @@
+{
+  "schema_id": "polymarket-work-package-spec",
+  "schema_version": "1.0.0",
+  "identity": {
+    "wp_id": "S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01",
+    "title": "Mechanism evaluators, outcome feedback, answering specialists, registered comparison and Find Skills",
+    "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
+    "package_class": "OPERATIONAL_RESEARCH_SCHEDULER",
+    "package_size_class": "XL",
+    "risk_level": 4,
+    "base_branch": "main",
+    "suggested_branch": "claude/s10-cap-edge-icm-runtime-completion-01",
+    "required_predecessor": {
+      "pr_number": 312,
+      "head_sha": "81fd577fa0d38bb000e558ea2d07fd5fc19899f8",
+      "merge_sha": "14419654c5cdd5b10adae347d248f8a374919919"
+    },
+    "objective": "One package that gives two further mechanisms their evaluators, scores research decisions by later outcomes, lets every asked specialist answer, adds the records and checks of the registered prospective comparison, which stays blocked until data, fees and a later source package exist, and adds Find Skills as a pinned startup step; no new economic authority.",
+    "capital_at_risk_usd": 0,
+    "xl_explicit_authorization": true,
+    "xl_authorization_basis": "Karl on 2026-12-24 authorized the attached consolidated XL package S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01 with full engineering autonomy inside its authority; the exact scope is subject to independent protected review."
+  },
+  "scope": {
+    "required_changed_files": [
+      "docs/ai/codex/README.md",
+      "docs/ai/codex/skill_registry.json",
+      "docs/context_map.md",
+      "docs/deferred_items_log.md",
+      "docs/hermes_delegated_specialists_contract.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/research_platform_runtime_baseline_contract.md",
+      "docs/status_entries/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01.md",
+      "docs/wp_specs/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01/draftability_certificate.json",
+      "docs/wp_specs/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01/wp_spec.json",
+      "src/data_layer/analytical_research/mechanism_evaluators.py",
+      "src/data_layer/analytical_research/prospective_protocol.py",
+      "src/data_layer/analytical_research/research_cycle.py",
+      "src/data_layer/analytical_research/research_feedback.py",
+      "src/data_layer/analytical_research/research_optimization.py",
+      "src/data_layer/analytical_research/specialist_delegation.py",
+      "src/operator_cockpit_frontend/package-lock.json",
+      "src/operator_cockpit_frontend/package.json",
+      "src/research_runtime/hermes_controlled_runtime/delegated_specialists.py",
+      "src/research_runtime/hermes_controlled_runtime/reasoning_policy.py",
+      "tests/data_layer/analytical_research/test_mechanism_research.py",
+      "tests/data_layer/analytical_research/test_specialist_delegation.py",
+      "tests/deployment/test_research_cycle.py",
+      "tests/test_multi_agent_startup_docs.py",
+      "tests/tools/alpha/test_hermes_provider_specialists.py",
+      "tests/tools/alpha/test_prospective_research.py",
+      "tests/tools/validation/test_check_skill_registry.py",
+      "tools/alpha/run_hermes_provider_specialists.py",
+      "tools/alpha/run_hf_l2_research.py",
+      "tools/alpha/run_prospective_research.py",
+      "tools/deployment/run_research_cycle.py",
+      "tools/validation/check_skill_registry.py"
+    ],
+    "allowed_changed_files": [
+      "docs/ai/codex/README.md",
+      "docs/ai/codex/skill_registry.json",
+      "docs/context_map.md",
+      "docs/deferred_items_log.md",
+      "docs/hermes_delegated_specialists_contract.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/research_platform_runtime_baseline_contract.md",
+      "docs/status_entries/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01.md",
+      "docs/wp_specs/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01/draftability_certificate.json",
+      "docs/wp_specs/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01/wp_spec.json",
+      "src/data_layer/analytical_research/mechanism_evaluators.py",
+      "src/data_layer/analytical_research/prospective_protocol.py",
+      "src/data_layer/analytical_research/research_cycle.py",
+      "src/data_layer/analytical_research/research_feedback.py",
+      "src/data_layer/analytical_research/research_optimization.py",
+      "src/data_layer/analytical_research/specialist_delegation.py",
+      "src/operator_cockpit_frontend/package-lock.json",
+      "src/operator_cockpit_frontend/package.json",
+      "src/research_runtime/hermes_controlled_runtime/delegated_specialists.py",
+      "src/research_runtime/hermes_controlled_runtime/reasoning_policy.py",
+      "tests/data_layer/analytical_research/test_mechanism_research.py",
+      "tests/data_layer/analytical_research/test_specialist_delegation.py",
+      "tests/deployment/test_research_cycle.py",
+      "tests/test_multi_agent_startup_docs.py",
+      "tests/tools/alpha/test_hermes_provider_specialists.py",
+      "tests/tools/alpha/test_prospective_research.py",
+      "tests/tools/validation/test_check_skill_registry.py",
+      "tools/alpha/run_hermes_provider_specialists.py",
+      "tools/alpha/run_hf_l2_research.py",
+      "tools/alpha/run_prospective_research.py",
+      "tools/deployment/run_research_cycle.py",
+      "tools/validation/check_skill_registry.py"
+    ],
+    "forbidden_prefixes": [
+      ".github/",
+      "agent_memory/",
+      "agent_runtime/",
+      "config/",
+      "credentials/",
+      "local_data/",
+      "secrets/",
+      "src/execution_gateway/",
+      "src/live_pilot/",
+      "src/paper_trading/",
+      "src/risk_engine/",
+      "src/strategy_lifecycle/",
+      "tools/hermes/"
+    ],
+    "max_changed_files": 34,
+    "exact_scope_required": true,
+    "historical_compatibility_edits": [],
+    "rollback_surface": "Revert the exact certified list. A state root that used rule set 4 stays readable by this release only; going back means the verified older release with its own state backup. Older records are never rewritten.",
+    "mode_boundaries": [
+      {
+        "boundary": "workflow_governance",
+        "crossed": true
+      },
+      {
+        "boundary": "local_offline_tooling",
+        "crossed": true
+      },
+      {
+        "boundary": "canonical_evidence_policy",
+        "crossed": true
+      },
+      {
+        "boundary": "docs",
+        "crossed": true
+      },
+      {
+        "boundary": "tests",
+        "crossed": true
+      },
+      {
+        "boundary": "source_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "workflow_files",
+        "crossed": false
+      },
+      {
+        "boundary": "dependencies",
+        "crossed": true
+      },
+      {
+        "boundary": "network",
+        "crossed": false
+      },
+      {
+        "boundary": "credentials",
+        "crossed": false
+      },
+      {
+        "boundary": "scheduler",
+        "crossed": true
+      },
+      {
+        "boundary": "hermes_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "strategy",
+        "crossed": false
+      },
+      {
+        "boundary": "paper",
+        "crossed": false
+      },
+      {
+        "boundary": "execution",
+        "crossed": false
+      },
+      {
+        "boundary": "live",
+        "crossed": false
+      }
+    ]
+  },
+  "authority": {
+    "workflow_governance": true,
+    "local_offline_tooling": true,
+    "canonical_evidence_policy": true,
+    "docs": true,
+    "tests": true,
+    "source_runtime": true,
+    "workflow_files": false,
+    "dependencies": true,
+    "network": false,
+    "credentials": false,
+    "scheduler": true,
+    "hermes_runtime": true,
+    "strategy": false,
+    "paper": false,
+    "execution": false,
+    "live": false
+  },
+  "api_matrix": {
+    "applicable": true,
+    "reason": "Seven scoped surfaces; older schemas and evidence keep their meaning through explicit versions.",
+    "items": [
+      {
+        "surface": "find_skills",
+        "before": "No step to search for a missing capability; no pin of a project skill",
+        "after": "Pinned step, registry and a read-only check",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "registered_comparison",
+        "before": "Rules registered as text only",
+        "after": "Write-once records, checks and operator commands; rules unchanged; no real arm before the later source package",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "mechanism_evaluators",
+        "before": "NO_NATIVE_EVALUATOR for linked contracts and wallet flow",
+        "after": "Pilot version 4, rule set 4 and one lane of mechanism studies",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "outcome_feedback",
+        "before": "Decisions without later outcomes",
+        "after": "Recomputed waterfall, scores and order of studies",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "specialist_answers",
+        "before": "Three of eight asked roles can answer; other consumers read version 1 only",
+        "after": "Contracts p1-v3, p2-v3, p3-v3 and p5-v4 with projection",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "repository_readiness",
+        "before": "Two moderate advisories, stale READMEs, unexplained pinned failures",
+        "after": "One build-time override, corrected documents and exact deferrals",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "startup_order",
+        "before": "Two fixed startup skills",
+        "after": "Three fixed startup skills with limits",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      }
+    ]
+  },
+  "semantic_fields": {
+    "applicable": true,
+    "reason": "One invariant per required evidence node.",
+    "items": [
+      {
+        "path": "requirements.r001",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Find Skills is the third startup step with a pinned registry; an installed copy is PINNED, CHANGED or MISSING against its digest; a found skill needs exact bytes, an accepted license, a read source, no open findings, host compatibility, no native coverage and a predeclared measured gain, and even then is only recommended for an independent review; nothing installs, updates or adopts.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Find Skills is the third startup step with a pinned registry; an installed copy is PINNED, CHANGED or MISSING against its digest; a found skill needs exact bytes, an accepted license, a read source, no open findings, host compatibility, no native coverage and a predeclared measured gain, and even then is only recommended for an independent review; nothing installs, updates or adopts.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r002",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Records and checks of the registered comparison run offline from append-only accrual to one result with every rule as registered. In the evidence the source registration, both arm ledgers and the confirmation receipts are controlled fixtures. READY needs a source whose revision and dates the evaluator and the cycle accept; complete hours, rights and fees with another revision or date stay BLOCKED. Each gap, early look, second plan, changed byte or rule refuses or ends as insufficient. No real arm can run before the later source package; the result stays UNKNOWN.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Records and checks of the registered comparison run offline from append-only accrual to one result with every rule as registered. In the evidence the source registration, both arm ledgers and the confirmation receipts are controlled fixtures. READY needs a source whose revision and dates the evaluator and the cycle accept; complete hours, rights and fees with another revision or date stay BLOCKED. Each gap, early look, second plan, changed byte or rule refuses or ends as insufficient. No real arm can run before the later source package; the result stays UNKNOWN.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r003",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Two mechanisms other than displayed imbalance have closed evaluators and go from an owner-admitted source through card, real process, receipt, recomputed result and review into the next choice under rule set 4; without a source they are BLOCKED_PREREQUISITE; the same source is studied once; pilots and ledgers of rule sets 1 to 3 keep their bytes and meaning.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Two mechanisms other than displayed imbalance have closed evaluators and go from an owner-admitted source through card, real process, receipt, recomputed result and review into the next choice under rule set 4; without a source they are BLOCKED_PREREQUISITE; the same source is studied once; pilots and ledgers of rule sets 1 to 3 keep their bytes and meaning.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r004",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Every tried point has a stage and a reason; a later study on later hours is the outcome of an earlier decision; only REJECTED counts as a rejection and undecided points have their own counts; error counts, missed net, Brier score, log loss and reliability bins use known outcomes only; a challenger map needs 20 labels from 3 later studies, a better mean and no worse last study, and is rolled back otherwise; the chosen map changes the order of studies and nothing else; a proposed size has live_eligible false.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Every tried point has a stage and a reason; a later study on later hours is the outcome of an earlier decision; only REJECTED counts as a rejection and undecided points have their own counts; error counts, missed net, Brier score, log loss and reliability bins use known outcomes only; a challenger map needs 20 labels from 3 later studies, a better mean and no worse last study, and is rolled back otherwise; the chosen map changes the order of studies and nothing else; a proposed size has live_eligible false.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r005",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "All eight roles that can be asked have a contract that can answer; a response names one supplied question, its effect and the facts it rests on; an answer changes the place of the asking proposal in the next plan and no evidence rule; older readers read later batches only through the exact projection and later readers refuse older ones; versions 1 to 3 are unchanged.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "All eight roles that can be asked have a contract that can answer; a response names one supplied question, its effect and the facts it rests on; an answer changes the place of the asking proposal in the next plan and no evidence rule; older readers read later batches only through the exact projection and later readers refuse older ones; versions 1 to 3 are unchanged.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r006",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The cockpit lock holds no version of glob or minimatch from the two reported advisories; the context map routes to the new tools, names the statements that are still out of date and which source folders hold no code; documents name the runtime variable of each pinned specialist lane, the steps for the larger host and measured figures of this package only, with host facts UNKNOWN.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The cockpit lock holds no version of glob or minimatch from the two reported advisories; the context map routes to the new tools, names the statements that are still out of date and which source folders hold no code; documents name the runtime variable of each pinned specialist lane, the steps for the larger host and measured figures of this package only, with host facts UNKNOWN.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r007",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The order Ponytail LITE, Spec Kit, Find Skills, then every other skill has one home with its limits; skill use, reviews, hashes, exact scope and hosted evidence are recorded as observed, never as assumed.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The order Ponytail LITE, Spec Kit, Find Skills, then every other skill has one home with its limits; skill use, reviews, hashes, exact scope and hosted evidence are recorded as observed, never as assumed.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      }
+    ]
+  },
+  "identity_derivations": {
+    "applicable": true,
+    "reason": "The example digest uses exact canonical bytes; native identities keep their derivations.",
+    "items": [
+      {
+        "rule_id": "mechanism_point_id",
+        "target_path": "mechanism_point_id",
+        "algorithm": "SHA256_CANONICAL_JSON",
+        "source_paths": [
+          "mechanism_point"
+        ],
+        "excluded_paths": [],
+        "prefix": "",
+        "canonicalization": {
+          "sort_keys": true,
+          "separators": [
+            ",",
+            ":"
+          ],
+          "ensure_ascii": false,
+          "allow_nan": false,
+          "encoding": "utf-8",
+          "preserve_explicit_nulls": true,
+          "preserve_array_order": true
+        }
+      }
+    ]
+  },
+  "examples": {
+    "applicable": true,
+    "reason": "Synthetic worked example of one point identity; full cases are in the evidence nodes.",
+    "items": [
+      {
+        "example_id": "linked_point",
+        "input": {
+          "mechanism_point": {
+            "mechanism": "LINKED_COMPLEMENT_CONTRACTS",
+            "edge": "0.01",
+            "shares": 20,
+            "latency_ms": 1000
+          },
+          "mechanism_point_id": "950ae97da4549609398c5a5aa5fed3642a996d3c5062c9306c829597be556090"
+        },
+        "expected_valid": true,
+        "expected_error_codes": [],
+        "intended_fault_count": 0,
+        "derivation_rule_ids": [
+          "mechanism_point_id"
+        ]
+      }
+    ]
+  },
+  "state_transitions": {
+    "applicable": true,
+    "reason": "Protected native certification precedes product edits; real operation separately authorized.",
+    "items": [
+      {
+        "from_state": "LOCAL_DRAFT",
+        "to_state": "DRAFTABILITY_PASS",
+        "condition": "Merged predecessor, refreshed facts, exact frozen pair and independent certificate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "DRAFTABILITY_PASS",
+        "to_state": "AUTHORIZED",
+        "condition": "Karl's authorization of 2026-12-24 and the independent certificate; no host effect from this software.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "AUTHORIZED",
+        "to_state": "IMPLEMENTED_LOCAL",
+        "condition": "All seven requirements and the final validation on the exact candidate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      }
+    ]
+  },
+  "failure_precedence": {
+    "applicable": true,
+    "reason": "Unchanged native spec guard diagnostic order.",
+    "items": [
+      {
+        "condition_id": "file_unreadable",
+        "category": "FILE_READ_ERROR",
+        "priority": 10
+      },
+      {
+        "condition_id": "json_invalid",
+        "category": "JSON_PARSE_INVALID",
+        "priority": 20
+      },
+      {
+        "condition_id": "schema_unsupported",
+        "category": "SCHEMA_UNSUPPORTED",
+        "priority": 30
+      },
+      {
+        "condition_id": "unknown_field",
+        "category": "UNKNOWN_FIELD",
+        "priority": 40
+      },
+      {
+        "condition_id": "field_missing",
+        "category": "FIELD_MISSING",
+        "priority": 50
+      },
+      {
+        "condition_id": "field_type_invalid",
+        "category": "FIELD_TYPE_INVALID",
+        "priority": 60
+      },
+      {
+        "condition_id": "field_value_invalid",
+        "category": "FIELD_VALUE_INVALID",
+        "priority": 70
+      },
+      {
+        "condition_id": "certificate_hash_mismatch",
+        "category": "CERTIFICATE_HASH_MISMATCH",
+        "priority": 80
+      },
+      {
+        "condition_id": "draftability_incomplete",
+        "category": "DRAFTABILITY_INCOMPLETE",
+        "priority": 90
+      },
+      {
+        "condition_id": "scope_policy_invalid",
+        "category": "SCOPE_POLICY_INVALID",
+        "priority": 100
+      },
+      {
+        "condition_id": "authority_contradiction",
+        "category": "AUTHORITY_CONTRADICTION",
+        "priority": 110
+      },
+      {
+        "condition_id": "semantic_contradiction",
+        "category": "SEMANTIC_CONTRADICTION",
+        "priority": 120
+      },
+      {
+        "condition_id": "identity_derivation_invalid",
+        "category": "IDENTITY_DERIVATION_INVALID",
+        "priority": 130
+      },
+      {
+        "condition_id": "failure_precedence_invalid",
+        "category": "FAILURE_PRECEDENCE_INVALID",
+        "priority": 140
+      },
+      {
+        "condition_id": "example_truth_invalid",
+        "category": "EXAMPLE_TRUTH_INVALID",
+        "priority": 150
+      }
+    ]
+  },
+  "evidence_plan": {
+    "applicable": true,
+    "reason": "Seven named new pytest nodes with direct positive and negative evidence.",
+    "items": [
+      {
+        "requirement_id": "R001",
+        "source": "pytest",
+        "test": "test_found_skill_needs_pin_reading_and_a_measured_gain",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/validation/test_check_skill_registry.py::test_found_skill_needs_pin_reading_and_a_measured_gain",
+        "expected_result": "Find Skills is the third startup step with a pinned registry; an installed copy is PINNED, CHANGED or MISSING against its digest; a found skill needs exact bytes, an accepted license, a read source, no open findings, host compatibility, no native coverage and a predeclared measured gain, and even then is only recommended for an independent review; nothing installs, updates or adopts."
+      },
+      {
+        "requirement_id": "R002",
+        "source": "pytest",
+        "test": "test_registered_comparison_from_capture_to_result",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_prospective_research.py::test_registered_comparison_from_capture_to_result",
+        "expected_result": "Records and checks of the registered comparison run offline from append-only accrual to one result with every rule as registered. In the evidence the source registration, both arm ledgers and the confirmation receipts are controlled fixtures. READY needs a source whose revision and dates the evaluator and the cycle accept; complete hours, rights and fees with another revision or date stay BLOCKED. Each gap, early look, second plan, changed byte or rule refuses or ends as insufficient. No real arm can run before the later source package; the result stays UNKNOWN."
+      },
+      {
+        "requirement_id": "R003",
+        "source": "pytest",
+        "test": "test_mechanism_studies_feed_the_next_decision",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_mechanism_studies_feed_the_next_decision",
+        "expected_result": "Two mechanisms other than displayed imbalance have closed evaluators and go from an owner-admitted source through card, real process, receipt, recomputed result and review into the next choice under rule set 4; without a source they are BLOCKED_PREREQUISITE; the same source is studied once; pilots and ledgers of rule sets 1 to 3 keep their bytes and meaning."
+      },
+      {
+        "requirement_id": "R004",
+        "source": "pytest",
+        "test": "test_rejection_to_outcome_to_next_decision",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/data_layer/analytical_research/test_mechanism_research.py::test_rejection_to_outcome_to_next_decision",
+        "expected_result": "Every tried point has a stage and a reason; a later study on later hours is the outcome of an earlier decision; only REJECTED counts as a rejection and undecided points have their own counts; error counts, missed net, Brier score, log loss and reliability bins use known outcomes only; a challenger map needs 20 labels from 3 later studies, a better mean and no worse last study, and is rolled back otherwise; the chosen map changes the order of studies and nothing else; a proposed size has live_eligible false."
+      },
+      {
+        "requirement_id": "R005",
+        "source": "pytest",
+        "test": "test_later_contracts_answer_and_older_readers_still_read",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hermes_provider_specialists.py::test_later_contracts_answer_and_older_readers_still_read",
+        "expected_result": "All eight roles that can be asked have a contract that can answer; a response names one supplied question, its effect and the facts it rests on; an answer changes the place of the asking proposal in the next plan and no evidence rule; older readers read later batches only through the exact projection and later readers refuse older ones; versions 1 to 3 are unchanged."
+      },
+      {
+        "requirement_id": "R006",
+        "source": "pytest",
+        "test": "test_reported_repository_defects_are_closed",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_multi_agent_startup_docs.py::test_reported_repository_defects_are_closed",
+        "expected_result": "The cockpit lock holds no version of glob or minimatch from the two reported advisories; the context map routes to the new tools, names the statements that are still out of date and which source folders hold no code; documents name the runtime variable of each pinned specialist lane, the steps for the larger host and measured figures of this package only, with host facts UNKNOWN."
+      },
+      {
+        "requirement_id": "R007",
+        "source": "pytest",
+        "test": "test_startup_order_and_limits_are_written_once",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/validation/test_check_skill_registry.py::test_startup_order_and_limits_are_written_once",
+        "expected_result": "The order Ponytail LITE, Spec Kit, Find Skills, then every other skill has one home with its limits; skill use, reviews, hashes, exact scope and hosted evidence are recorded as observed, never as assumed."
+      }
+    ]
+  },
+  "successor_boundary": {
+    "next_wp": "S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01-HOST",
+    "next_title": "Predecessor pilot first, then the exact merged release, accrual of a rights-resolved source with dated fees, the package that registers it, and the registered comparison",
+    "separately_gated": true,
+    "feature_validator_moved_to": "S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01",
+    "forbidden_in_this_wp": [
+      "No host deployment, provider or account network, credential operation, billing, data acquisition, paper session, live order or capital.",
+      "No sealed data, no retrospective promotion, no change to the registered comparison, the timer, starts, time caps or the earlier deployment kit."
+    ]
+  }
+}
