@@ -34,7 +34,8 @@ that new start. Show the output of Spec Kit or `echo $?` right after it, and rea
 --transcript <session file> --since <UTC>` reads the session file of the tool itself. That file is not signed: the receipt finds a skipped or
 failed step, not somebody who edits the file. It shows that Spec Kit was initialised and that Find Skills was loaded; it checks neither the plan or its
 version, nor the search, nor the bytes of Ponytail. Those stay statements of the ledger. **Ledger:** one row per skill with `at`, `skill`, `sha256_lf`, `channel` (Claude Code or Codex),
-`query_class`, `outcome`, `provenance`, `candidates` (each with its disposition) and `claimed`; `--ledger` compares every claim with the run.
+`query_class`, `outcome`, `provenance`, `candidates` (each with its disposition) and `claimed`; `--ledger` finds a claim without a run;
+the other fields of a row are statements. A skill that a person types before the startup is listed in `all_runs` and does not block.
 
 The native frozen `wp_prompt.txt` / `wp_spec.json`, native readiness and posted evidence remain the only authority; a
 Spec Kit projection that differs from them is refused (`tools/alpha/evaluate_adaptive_workflow.py projection`).
@@ -85,7 +86,7 @@ Use Review Mode for PR review. Inspect PR metadata, changed files, comments, che
 
 ## Writing Instructions For Models (one home, all tools and roles)
 
-An instruction file is a map or a rule, not a log. Entry files stay below about 60 lines of routing; a step loads what it names. When a rule
+An instruction file is a map or a rule, not a log. `tests/test_multi_agent_startup_docs.py` limits the bytes of the entry files; a step loads what it names. When a rule
 changes, change its owner and run `tests/test_multi_agent_startup_docs.py`; it checks the links, the budgets and that shared rules have one home.
 Skills for developers are never given to the Hermes roles; their prompts and contexts are in `docs/hermes_delegated_specialists_contract.md`.
 

@@ -561,6 +561,7 @@ def finish_source_verdict(entry: dict, listing: list[tuple[str, str, int, str]],
                  and descriptor.get("status") == "ADMITTED_FOR_RESEARCH" and descriptor.get("canonical_pit") is False,
                  "SOURCE_DESCRIPTOR_INVALID")
         manifest = parse_manifest(manifest_raw)
+        _require(entry["source_id"] not in ME.SOURCES.values() or "observations.json" in manifest, "OBSERVATIONS_MISSING")  # before a start is used
         files = {rel: (size, digest) for rel, kind, size, digest in listing if kind == "file"}
         top_dirs: dict[str, list[str]] = {}
         for rel, kind, _size, _digest in listing:

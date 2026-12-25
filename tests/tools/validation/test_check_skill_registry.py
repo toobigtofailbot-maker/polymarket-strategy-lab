@@ -160,7 +160,8 @@ READY = "Initializing\nProject ready.\n"
     (f"{INIT} 2>&1 | tail -3", "error: no template", False, False), (f"{INIT} 2>&1 | tail -3", READY, False, True), (f"{INIT}; ls", "x", False, False), (f"true || {INIT}", "", False, False),
     (f"grep -rn '{INIT}' docs", READY, False, None), (f'git commit -m "ran {INIT}"', "", False, None), (f"cat > note.md <<'E'\n{INIT}\nE\nls", READY, False, None), (f"$x = @'\n{INIT}\n'@\nls", READY, False, None),
     (f'{INIT} &> log; echo "exit $?"\n', "exit 0", False, True), (f"({INIT})\n", "", False, True), (f'{INIT} > log; "init=$LASTEXITCODE"', "init=0", False, True), (f'{INIT} > log; "init=$LASTEXITCODE"', "init=1", False, False),
-    (f"timeout 60 env A=1 {INIT}", "", False, True), (f'bash -lc "cd x && {INIT}"', READY, False, True), (f"if true; then {INIT}; fi", READY, False, True), (f"exit 0; {INIT}", "", False, False),
+    (f"timeout 60 env A=1 {INIT}", "", False, True), (f'bash -lc "cd x && {INIT}"', READY, False, True), (f"if true; then {INIT}; fi", READY, False, True), (f"exit 0; {INIT}", "", False, False), (f"exec true\n{INIT}", "", False, False), (f"true || (cd x && {INIT})", "", False, False),
+    (f"{INIT}; echo $?; echo 0", "1\n0", False, False), (f"{INIT}; echo $?", "0", False, True),
     (f"cat <<'EOF-1' > x\r\n{INIT}\r\nEOF-1\r\nls", READY, False, None), (f'git commit -m "5\\" pipe && {INIT}"', READY, False, None), (f"{INIT} &", "", False, False), (f"{INIT}; echo done", "done", False, False),
     (f"# {INIT}\nls", "", False, None), (f"echo {INIT}", READY, False, None), ("specify init --here --help", "", False, None), ("specify --version", "", False, None), ("specify check --here", "", False, None)])
 def test_spec_kit_counts_only_when_it_ran_and_its_success_is_visible(command, output, error, expected):
@@ -170,7 +171,7 @@ def test_spec_kit_counts_only_when_it_ran_and_its_success_is_visible(command, ou
     found = [c["ok"] for c in SK._calls([use, answer])]
     assert found == ([] if expected is None else [expected])
     use["message"]["content"][0]["input"]["run_in_background"] = True
-    assert all(ok is (READY in output) or output.split("\n")[0] in ("init 0", "exit 0", "init=0") for ok in [c["ok"] for c in SK._calls([use, answer])])
+    assert all(ok is (READY in output) or output.split("\n")[0] in ("init 0", "exit 0", "init=0", "0") for ok in [c["ok"] for c in SK._calls([use, answer])])
 
 
 def test_codex_skill_counts_only_when_its_text_was_shown():

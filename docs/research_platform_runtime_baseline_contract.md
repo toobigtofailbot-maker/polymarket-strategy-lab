@@ -435,14 +435,14 @@ subtracts the fees. Simulated with a spread of 3 cents between hours, a point th
 5. Readiness says `READY`. Run `freeze --inventory I --read-hours H --seed N --study D`. One inventory is frozen once; do not keep a second copy of it.
 6. `view --inventory I --part search` makes the only data the two arms may read. Run both arms with rule set 3, separate state roots and all 24 starts.
 7. `nominate` for each arm. Then `open` with the current list of read hours, `view --part confirmation` and `conclude`. Each of the three compares the plan with the
-   frozen one and works out both nominations again from the search view and the two state roots, so a record written by hand is refused; a negative control
+   frozen one and works out both nominations again from the search view and the two state roots, so a record that differs from them is refused; its time and `cpu_seconds` are statements of the operator; a negative control
    can never be nominated. `open` stops when a sealed hour was read meanwhile. `conclude` runs the native evaluator itself on the opened hours, stores its protocol, its
    output and the paired rows for each point, and accepts no report from anyone. Release and every Python file below `src` and `tools` must stay the same from step 5 on.
 
 Every step may be repeated after an interruption: identical bytes are kept, different bytes are refused; `accrue` or `facts` must be the first step after its own
 interruption. The plan, the one opening and the one result also lie
 beside the inventory, so deleting a record of the study gives no second try; a result is measured again and must be the same. A result therefore binds source, plan, nomination, protocol,
-evaluator output and paired hours. Not provable by software on one machine, and left to the operator: the clock, a true list of read hours, one single inventory with the
+evaluator output and paired hours. Not provable by software on one machine, and left to the operator: the clock, a true list of read hours, the opening record beside the inventory, one single inventory with the
 records beside it, the raw folder staying closed outside a view, the owner's signature on a record, and the ledgers of both arms, which the service account writes. An older
 copy of the inventory makes hours later or unusable, and the tool refuses one from before the last change of rights or fees. Older inventory and log together would hide such a change; restoring them is not allowed.
 

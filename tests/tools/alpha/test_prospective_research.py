@@ -119,7 +119,7 @@ def test_inventory_edited_by_hand_refuses(world, capsys):
     world.inventory.write_text(json.dumps(late))
     assert ready() == _accrue(world, capsys) == "INVENTORY_ALTERED"
     world.inventory.write_bytes(kept)
-    for broken in ([], chain[1:], [chain[0], {**chain[1], "previous_sha256": "0" * 64}], chain[::-1], [{**chain[0], "at": M.at(999)}, chain[1]]):
+    for broken in ([], chain[1:], [chain[0], {**chain[1], "previous_sha256": "0" * 64}], chain[::-1], [{**chain[0], "at": M.at(999)}, chain[1]], [{**chain[0], "facts": 1}, *chain[1:]]):
         log.write_text(json.dumps(broken))
         assert ready() == "INVENTORY_LOG_INVALID"
     log.unlink()

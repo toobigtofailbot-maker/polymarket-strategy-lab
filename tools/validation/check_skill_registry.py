@@ -126,15 +126,16 @@ def _spec_kit(text: str, output: str, ended_well: bool) -> bool | None:
     """None: Spec Kit was not started. True: its own success line is in the output, or the exit status that the tool saw or
     printed is the one of this very command."""
     commands = _commands(text)
-    for i, (words, before, after) in enumerate(commands):
+    for i, (words, _before, after) in enumerate(commands):
         if _program(words[0]) != "specify" or words[1:2] != ["init"] or "--here" not in words or {"--help", "-h"} & set(words):
             continue
         told = commands[i + 1][0] if after in (";", "\n") and i + 1 < len(commands) else []
         told = " ".join(told[1:] if told and _program(told[0]) in ("echo", "write-output") else told)
-        zero = re.sub(r"\$(?:\?|\{\?\}|LASTEXITCODE)", "0", told)
-        printed = zero != told and zero in [line.strip() for line in output.splitlines()]
+        status = [re.escape(part) for part in re.split(r"\$(?:\?|\{\?\}|LASTEXITCODE)", told)]
+        seen = [m for line in output.splitlines() if len(status) == 2 and (m := re.fullmatch(r"(\d+)".join(status), line.strip()))]
+        printed = bool(seen) and all(m[1] == "0" for m in seen)  # another number of the same form leaves it open which one is meant
         chain = [c[2] for c in commands[i:-1]] + ["&&" if commands[-1][2] in ("", ";", "\n", ")") else commands[-1][2]]
-        reached = before != "||" and not any(_program(c[0][0]) in ("exit", "return") for c in commands[:i])
+        reached = not any(c[1] == "||" for c in commands[:i + 1]) and not any(_program(c[0][0]) in ("exit", "return", "exec") for c in commands[:i])
         return "Project ready." in output or printed or ended_well and reached and set(chain) == {"&&"}
     return None
 

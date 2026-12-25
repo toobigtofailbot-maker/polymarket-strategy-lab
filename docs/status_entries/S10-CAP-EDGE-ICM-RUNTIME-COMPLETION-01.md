@@ -96,6 +96,10 @@ authorization of the owner had to take effect only after readiness. Both are mad
 back; the log now marks a change of the owner's facts, and only that same change can be repeated from the older state. Mutation runs then left two of 90 changed
 lines undetected at first, a linked skill folder and an opening with another time; both have tests now.
 
+The same independent session then reviewed the committed code of `f4117cc`: PASS_WITH_NOTES, five low and three informational findings, none of them economic.
+All eight are closed in the next commit: a mechanism source without its observations is blocked before it uses a start, two ways to read a failed Spec Kit run
+as a success are gone, and four sentences now say no more than the code does.
+
 ## Negative test matrix
 
 | Guard | Boundary or negative case | Result |
@@ -119,7 +123,7 @@ lines undetected at first, a linked skill folder and an opening with another tim
 | Skill receipt | missing, failed, late, out of order, only claimed, subagent, other package's run, manual exception; name only searched, quoted, in a heredoc or a message; other Ponytail level; success not visible | BLOCKED_MANDATORY_SKILL or refused |
 | Entry files | dead path, second home, whole-log read, a file that would replace the rulebook, phase without heading | test fails |
 | Registered evidence | edited plan, forged or control nomination or opening at each later step, deleted opening or result, sealed hour read after the freeze, foreign receipt, denied, withdrawn, older or foreign owner record, inventory from before a withdrawal, changed or shortened log, missing feed, crash between two files | refused, or resumed with identical bytes |
-| Mechanism report | other observation bytes than admitted | refused |
+| Mechanism report | other observation bytes than admitted; source without observations | refused; blocked before a start |
 | Lock and documents | advisory version, stale statement, missing runtime variable | test fails |
 
 ## Skills

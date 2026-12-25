@@ -10,6 +10,7 @@ import pytest
 
 from src.data_layer.analytical_research import mechanism_evaluators as ME
 from src.data_layer.analytical_research import prospective_protocol as PP
+from src.data_layer.analytical_research import research_cycle as RC
 from src.data_layer.analytical_research import research_feedback as FB
 from src.data_layer.analytical_research import research_optimization as RO
 
@@ -169,6 +170,17 @@ def study(n, nets, probability=0.8, code=None, mechanism=ME.LINKED):
              "NOT_ABOVE_NO_TRADE", "priced": 0 if x is None else 120, "net_cents": x, "reference_cents": x, "lower_cents": x if x is None else x / 2, "drawdown_cents": x if x is None else 1.0,
              "probability": None if x is None else probability} for i, x in zip(ids, nets)]
     return {"trial_id": f"{n:064x}", "profile": "AGGRESSIVE", "mechanism": mechanism, "period_hours": [H0 + 200 * n, H0 + 200 * n + 130], "points": rows}
+
+
+@pytest.mark.parametrize("name, code", [("observations.json", None), ("other.json", "OBSERVATIONS_MISSING")])
+def test_mechanism_source_needs_its_observations_before_a_start(name, code):
+    """A source that could only end in a refused study is blocked at its admission and uses no start."""
+    raw, control = b"{}", json.dumps({"source_id": "linked_leg_books", "status": "ADMITTED_FOR_RESEARCH", "canonical_pit": False}).encode()
+    manifest = f"{RC.sha(raw)}  {name}\n".encode()
+    entry = {"source_id": "linked_leg_books", "manifest_sha256": RC.sha(manifest), "source_json_sha256": RC.sha(control)}
+    listing = [("data", "dir", 0, ""), (f"data/{name}", "file", 2, RC.sha(raw)), ("SOURCE.json", "file", len(control), RC.sha(control)), ("MANIFEST.sha256", "file", len(manifest), RC.sha(manifest))]
+    verdict = RC.finish_source_verdict(entry, listing, manifest, control, ())
+    assert (verdict["status"], verdict.get("code")) == (("ADMITTED_FOR_RESEARCH", None) if code is None else ("BLOCKED", code))
 
 
 def test_rejection_to_outcome_to_next_decision():
