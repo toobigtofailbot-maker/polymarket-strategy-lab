@@ -394,7 +394,7 @@ def validate_projection(raw: bytes) -> dict:
 STATUS_KEYS = {"schema_id", "as_of", "pilot_id", "rules", "tick", "ledger_head", "starts_used", "max_starts", "valid_until", "next_tick_utc", "versions",
                "sources", "gaps", "tool_candidates", "paper", "ideas", "roles", "open_gates", "authorizes"}
 STATUS_LABEL = "RECORDED_BY_THE_LOCAL_RESEARCH_CYCLE_NOT_VERIFIED_HERE_AND_SIMULATED_WHERE_IT_SAYS_PAPER"
-STATUS_STALE_SECONDS = 6000  # a tick may take 95 minutes before it writes; after that a due tick was missed
+STATUS_STALE_SECONDS = 6000  # a tick may take 95 minutes until it reports; after that a due tick was missed
 _WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 _MONEY = re.compile(r"-?[0-9]{1,15}(\.[0-9]{1,20})?")
 
