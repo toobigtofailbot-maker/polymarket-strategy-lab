@@ -1,0 +1,763 @@
+{
+  "schema_id": "polymarket-work-package-spec",
+  "schema_version": "1.0.0",
+  "identity": {
+    "wp_id": "S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01",
+    "title": "One bounded learning loop in the native research cycle for research choices, specialist lessons, resources and package lessons",
+    "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
+    "package_class": "OPERATIONAL_RESEARCH_SCHEDULER",
+    "package_size_class": "XL",
+    "risk_level": 4,
+    "base_branch": "main",
+    "suggested_branch": "claude/s10-cap-recursive-self-improvement-01",
+    "required_predecessor": {
+      "pr_number": 313,
+      "head_sha": "cd1153ef61a3cb5d9c7dfc4ce3311dd2ab738615",
+      "merge_sha": "c130869f5f24b6fce55a84a7c1644c57b2bced88"
+    },
+    "objective": "The native research cycle learns from its own matured results without a new service: one bounded job per tick compares a candidate with the version in use by a fixed rule, records adoption, refusal or return in the existing ledger, and the next decision uses it; specialists get tested lessons, blocked sources and missing capabilities become proposals, and failed development packages become reviewed lessons; no new economic, account, network or live authority.",
+    "capital_at_risk_usd": 0,
+    "xl_explicit_authorization": true,
+    "xl_authorization_basis": "Karl on 2026-12-25 authorized the consolidated package S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01 as one XL package in place of three separate ones and wrote: 'Bundle all remaining WPs into one instead of three separate ones.' On 2026-12-25 Karl wrote on the number of paths: 'I authorize a permanent 50-file limit for explicitly authorized XL work packages, including the current PR #313 F01. Retain the existing limit for standard packages.' This package names 27 paths, below the ordinary limit of 35; it needs class XL only because class L ends at 20."
+  },
+  "scope": {
+    "required_changed_files": [
+      "docs/ai/codex/REUSABLE_WP_PROMPT_BLOCKS.md",
+      "docs/ai/codex/VALIDATION_MATRIX.md",
+      "docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md",
+      "docs/ai/codex/skill_registry.json",
+      "docs/ai/codex/wp_outcomes.json",
+      "docs/context_map.md",
+      "docs/deferred_items_log.md",
+      "docs/hermes_delegated_specialists_contract.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/research_platform_runtime_baseline_contract.md",
+      "docs/status_entries/S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01.md",
+      "docs/wp_specs/S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01/draftability_certificate.json",
+      "docs/wp_specs/S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01/wp_spec.json",
+      "src/data_layer/analytical_research/research_adaptation.py",
+      "src/data_layer/analytical_research/research_cycle.py",
+      "src/data_layer/analytical_research/research_feedback.py",
+      "src/research_runtime/hermes_controlled_runtime/delegated_specialists.py",
+      "tests/data_layer/analytical_research/test_research_adaptation.py",
+      "tests/deployment/test_research_cycle.py",
+      "tests/test_multi_agent_startup_docs.py",
+      "tests/tools/alpha/test_hermes_provider_specialists.py",
+      "tests/tools/validation/test_check_skill_registry.py",
+      "tools/alpha/run_hermes_provider_specialists.py",
+      "tools/deployment/run_research_cycle.py",
+      "tools/validation/check_skill_registry.py"
+    ],
+    "allowed_changed_files": [
+      "docs/ai/codex/REUSABLE_WP_PROMPT_BLOCKS.md",
+      "docs/ai/codex/VALIDATION_MATRIX.md",
+      "docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md",
+      "docs/ai/codex/skill_registry.json",
+      "docs/ai/codex/wp_outcomes.json",
+      "docs/context_map.md",
+      "docs/deferred_items_log.md",
+      "docs/hermes_delegated_specialists_contract.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/research_platform_runtime_baseline_contract.md",
+      "docs/status_entries/S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01.md",
+      "docs/wp_specs/S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01/draftability_certificate.json",
+      "docs/wp_specs/S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01/wp_spec.json",
+      "src/data_layer/analytical_research/research_adaptation.py",
+      "src/data_layer/analytical_research/research_cycle.py",
+      "src/data_layer/analytical_research/research_feedback.py",
+      "src/research_runtime/hermes_controlled_runtime/delegated_specialists.py",
+      "tests/data_layer/analytical_research/test_research_adaptation.py",
+      "tests/deployment/test_research_cycle.py",
+      "tests/test_multi_agent_startup_docs.py",
+      "tests/tools/alpha/test_hermes_provider_specialists.py",
+      "tests/tools/validation/test_check_skill_registry.py",
+      "tools/alpha/run_hermes_provider_specialists.py",
+      "tools/deployment/run_research_cycle.py",
+      "tools/validation/check_skill_registry.py"
+    ],
+    "forbidden_prefixes": [
+      ".github/",
+      "agent_memory/",
+      "agent_runtime/",
+      "config/",
+      "credentials/",
+      "local_data/",
+      "secrets/",
+      "src/live_pilot/",
+      "src/paper_trading/",
+      "src/risk_engine/",
+      "src/strategy_lifecycle/",
+      "tools/hermes/"
+    ],
+    "max_changed_files": 27,
+    "exact_scope_required": true,
+    "historical_compatibility_edits": [],
+    "rollback_surface": "Revert the exact certified list. A state root that used rule set 5 stays readable by this release only; going back means the verified older release with its own state backup. Without a version 5 owner record nothing of this package runs in the cycle. Older records are never rewritten.",
+    "mode_boundaries": [
+      {
+        "boundary": "workflow_governance",
+        "crossed": true
+      },
+      {
+        "boundary": "local_offline_tooling",
+        "crossed": true
+      },
+      {
+        "boundary": "canonical_evidence_policy",
+        "crossed": true
+      },
+      {
+        "boundary": "docs",
+        "crossed": true
+      },
+      {
+        "boundary": "tests",
+        "crossed": true
+      },
+      {
+        "boundary": "source_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "workflow_files",
+        "crossed": false
+      },
+      {
+        "boundary": "dependencies",
+        "crossed": false
+      },
+      {
+        "boundary": "network",
+        "crossed": false
+      },
+      {
+        "boundary": "credentials",
+        "crossed": false
+      },
+      {
+        "boundary": "scheduler",
+        "crossed": true
+      },
+      {
+        "boundary": "hermes_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "strategy",
+        "crossed": false
+      },
+      {
+        "boundary": "paper",
+        "crossed": false
+      },
+      {
+        "boundary": "execution",
+        "crossed": false
+      },
+      {
+        "boundary": "live",
+        "crossed": false
+      }
+    ]
+  },
+  "authority": {
+    "workflow_governance": true,
+    "local_offline_tooling": true,
+    "canonical_evidence_policy": true,
+    "docs": true,
+    "tests": true,
+    "source_runtime": true,
+    "workflow_files": false,
+    "dependencies": false,
+    "network": false,
+    "credentials": false,
+    "scheduler": true,
+    "hermes_runtime": true,
+    "strategy": false,
+    "paper": false,
+    "execution": false,
+    "live": false
+  },
+  "api_matrix": {
+    "applicable": true,
+    "reason": "Scoped surfaces; older schemas and evidence keep their meaning through explicit versions.",
+    "items": [
+      {
+        "surface": "rule_set_5",
+        "before": "Rule set 4 is the newest; no owner record can admit a learning loop",
+        "after": "A fifth owner record version with a closed adaptation profile, off by default",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "adaptation_ledger",
+        "before": "No version of a research choice is recorded",
+        "after": "One recomputed entry kind in the existing chained ledger",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "comparison_rule",
+        "before": "Each comparison has its own rule and no noise floor or return",
+        "after": "One frozen rule for adoption, refusal and return",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "own_budget",
+        "before": "Used up study starts end all learning",
+        "after": "A bounded job budget of its own that can never start a study",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "research_choice",
+        "before": "Only the forecast map adapts, without a record",
+        "after": "Two recorded research targets with adoption, refusal and return",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "resource_step",
+        "before": "The same number of workers after every exhausted study",
+        "after": "A recorded step down and back within the owner's number",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "role_notes",
+        "before": "A specialist never learns from refused answers",
+        "after": "One bound working note for each role and a receipt of its effect",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "lesson_proposal",
+        "before": "The improvement role can propose only a market hypothesis",
+        "after": "It can also propose one lesson that must pass a test before use",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "lesson_test",
+        "before": "Refusal codes of specialists are lost after intake",
+        "after": "A lesson library in the ledger that ages and can be contradicted",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "proposals_only",
+        "before": "Blocks are recorded but never summed up",
+        "after": "Evidence linked proposals for repair and missing capabilities",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "visible_state",
+        "before": "No view of what the bot learned",
+        "after": "The existing status and report show it; no new dashboard",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "package_lessons",
+        "before": "Lessons of failed packages live outside the repository",
+        "after": "A small tracked list with a check and a review before any rule changes",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "activation_steps",
+        "before": "Open steps are spread over several documents",
+        "after": "One table of open steps, each with owner and trigger",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "skill_usage",
+        "before": "Nothing shows which skills are used",
+        "after": "A local count by the parser that already proves the startup",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      }
+    ]
+  },
+  "semantic_fields": {
+    "applicable": true,
+    "reason": "One invariant per required evidence node.",
+    "items": [
+      {
+        "path": "requirements.r001",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Owner pilot schema s10-research-pilot-v5 has the fields of version 4 and adaptation_profile {schema_id, targets, max_jobs, policy_sha256} and is the only way to rule set s10-optimization-rules-v5. Its START records the profile. Another policy digest, an unknown or repeated target, an empty list or a number of jobs outside 1 to 24 refuses. Rule set 5 keeps every rule of rule set 4; a target that the profile leaves out behaves as in rule set 4. Pilots, plans, ledgers, reviews and receipts of rule sets 1 to 4 keep their bytes and meaning, and an older pilot on a newer state root is refused as before.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Owner pilot schema s10-research-pilot-v5 has the fields of version 4 and adaptation_profile {schema_id, targets, max_jobs, policy_sha256} and is the only way to rule set s10-optimization-rules-v5. Its START records the profile. Another policy digest, an unknown or repeated target, an empty list or a number of jobs outside 1 to 24 refuses. Rule set 5 keeps every rule of rule set 4; a target that the profile leaves out behaves as in rule set 4. Pilots, plans, ledgers, reviews and receipts of rule sets 1 to 4 keep their bytes and meaning, and an older pilot on a newer state root is refused as before.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r002",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "One ledger entry of kind ADAPTATION holds job id, pilot, target, role (null except for ROLE_NOTES), former and new version, decision, reason, evidence digest, the figures and the time. The job id is the digest of all other fields, also of the time. Folding the ledger works out the job that is due from the entries before it, and an entry that differs in any of these fields is LEDGER_INVALID, also when job id and chain digests are correct. The time equals the time of START inside a start, and is not earlier than the entry before it in a tick without a start. The version in use is the last entry of its subject; there is no second store. A tick that dies before or after the entry adopts once, and a repeated tick changes nothing.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "One ledger entry of kind ADAPTATION holds job id, pilot, target, role (null except for ROLE_NOTES), former and new version, decision, reason, evidence digest, the figures and the time. The job id is the digest of all other fields, also of the time. Folding the ledger works out the job that is due from the entries before it, and an entry that differs in any of these fields is LEDGER_INVALID, also when job id and chain digests are correct. The time equals the time of START inside a start, and is not earlier than the entry before it in a tick without a start. The version in use is the last entry of its subject; there is no second store. A tick that dies before or after the entry adopts once, and a repeated tick changes nothing.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r003",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "One pure rule decides every paired target. Doubt keeps the version in use: too few independent groups, a gain not above the fixed least gain, a gain inside the noise floor, a later half that is not better, more critical failures, more than 1.25 times the cost, or an unknown cost where cost is asked. The noise floor grows with the number of candidates and of looks. A version in use that has a negative mean gain over at least two later groups, or more critical failures, goes back, and only groups after that count for another try.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "One pure rule decides every paired target. Doubt keeps the version in use: too few independent groups, a gain not above the fixed least gain, a gain inside the noise floor, a later half that is not better, more critical failures, more than 1.25 times the cost, or an unknown cost where cost is asked. The noise floor grows with the number of candidates and of looks. A version in use that has a negative mean gain over at least two later groups, or more critical failures, goes back, and only groups after that count for another try.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r004",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "A tick does at most one job, before it chooses the study. Jobs are counted for each pilot against max_jobs and never use a study start. When the starts are used up, and nothing else blocks, the tick checks the disk and memory floors, does a due job and records PAUSED with STARTS_EXHAUSTED; no study can start. A floor that fails there is recorded as STOPPED with its own code and no job is done. A stop file, an expired, foreign, changed or older pilot, an unverified host and a floor stop everything as before. An empty job budget has its own visible reason ADAPTATION_BUDGET_EXHAUSTED. Under rule sets 1 to 4 the order and bytes of a blocked tick are unchanged.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "A tick does at most one job, before it chooses the study. Jobs are counted for each pilot against max_jobs and never use a study start. When the starts are used up, and nothing else blocks, the tick checks the disk and memory floors, does a due job and records PAUSED with STARTS_EXHAUSTED; no study can start. A floor that fails there is recorded as STOPPED with its own code and no job is done. A stop file, an expired, foreign, changed or older pilot, an unverified host and a floor stop everything as before. An empty job budget has its own visible reason ADAPTATION_BUDGET_EXHAUSTED. Under rule sets 1 to 4 the order and bytes of a blocked tick are unchanged.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r005",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Through the native tick entry point, matured results adopt a forecast map or a study yield, a worse candidate is refused, the next study choice changes because of the adopted version, later worse results take it back, and a restart gives the same state. The choice changes the order of eligible studies and nothing else: no hurdle, claim, budget, verdict or NO_TRADE rule.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Through the native tick entry point, matured results adopt a forecast map or a study yield, a worse candidate is refused, the next study choice changes because of the adopted version, later worse results take it back, and a restart gives the same state. The choice changes the order of eligible studies and nothing else: no hurdle, claim, budget, verdict or NO_TRADE rule.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r006",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "After a study that ran out of resources the next study uses one worker less, never fewer than 3; the step down comes before every other job. After enough clean studies one worker comes back, never above the owner's number. When the job budget is empty the number stays as it is and the reason is visible. The number of workers changes no result.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "After a study that ran out of resources the next study uses one worker less, never fewer than 3; the step down comes before every other job. After enough clean studies one worker comes back, never above the owner's number. When the job budget is empty the number stays as it is and the reason is visible. The number of workers changes no result.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r007",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Case schema s10-hermes-role-batch-case-v3 may give a role one lesson; it may also give none, so a case of version 2 or 3 can be the control. Its id is the digest of role, trigger and text, it is bound into the one attempt of the plan, passes the native text filter, holds no digit and no supplied id, and stands in the context as a working note that is no fact and cannot be cited. Another field, id, role or text refuses. The batch receipt of version 4 records for each role the note, the native result code and the used tokens, recomputed by verify-real-batch from the sealed plan folders. Earlier cases, contexts, plans and receipts keep their bytes.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Case schema s10-hermes-role-batch-case-v3 may give a role one lesson; it may also give none, so a case of version 2 or 3 can be the control. Its id is the digest of role, trigger and text, it is bound into the one attempt of the plan, passes the native text filter, holds no digit and no supplied id, and stands in the context as a working note that is no fact and cannot be cited. Another field, id, role or text refuses. The batch receipt of version 4 records for each role the note, the native result code and the used tokens, recomputed by verify-real-batch from the sealed plan folders. Earlier cases, contexts, plans and receipts keep their bytes.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r008",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Contract role-output-p5-v5 is p5-v4 with one more field: the improvement role may name one lesson {role, trigger, text, evidence_ids} for one of the eight roles that can be asked, resting on a supplied failure of that role and code. Such a failure is a supplied fact of one closed form: id failure:ROLE:CODE and the text 'ROLE was refused with CODE in N cases', N from 2 to 999; a fact whose id starts with failure: and has another form refuses the case, and evidence_ids must contain the one of the named role and trigger. It cannot name itself or its reviewer. The blind reviewer sees no answer of the other; a BLOCKER holds the lesson back. The task pattern admits p5-v5 and no other new contract; the contracts before it are unchanged.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Contract role-output-p5-v5 is p5-v4 with one more field: the improvement role may name one lesson {role, trigger, text, evidence_ids} for one of the eight roles that can be asked, resting on a supplied failure of that role and code. Such a failure is a supplied fact of one closed form: id failure:ROLE:CODE and the text 'ROLE was refused with CODE in N cases', N from 2 to 999; a fact whose id starts with failure: and has another form refuses the case, and evidence_ids must contain the one of the named role and trigger. It cannot name itself or its reviewer. The blind reviewer sees no answer of the other; a BLOCKER holds the lesson back. The task pattern admits p5-v5 and no other new contract; the contracts before it are unchanged.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r009",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "A lesson becomes a candidate only after two different cases of its role were refused with its code. It is adopted only on matched pairs from real batch receipts: the same case, contract, reasoning profile and grounding receipt in one set, different in the note of this one role, with the version in use as control. Each case counts once. The score is the native acceptance check and says nothing about truth. Synthetic, unpaired, foreign or repeated rows never count. A lesson without a supporting pair for 90 days expires. The next suggested cases carry the lessons in use and one pair for each role: for a waiting candidate against the version in use, otherwise for a lesson in use against the version before it, so that a lesson can also go back. They authorize nothing.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "A lesson becomes a candidate only after two different cases of its role were refused with its code. It is adopted only on matched pairs from real batch receipts: the same case, contract, reasoning profile and grounding receipt in one set, different in the note of this one role, with the version in use as control. Each case counts once. The score is the native acceptance check and says nothing about truth. Synthetic, unpaired, foreign or repeated rows never count. A lesson without a supporting pair for 90 days expires. The next suggested cases carry the lessons in use and one pair for each role: for a waiting candidate against the version in use, otherwise for a lesson in use against the version before it, so that a lesson can also go back. They authorize nothing.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r010",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "A source that was blocked with the same code in two finished starts in a row becomes one repair proposal with source, code and evidence. A repeated refusal without a lesson, a mechanism without an evaluator or an admitted source, and an unanswerable question become capability gaps with their exact blocker. Each has one stable id, disappears when its cause does, and changes no source, code, skill, permission or rule.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "A source that was blocked with the same code in two finished starts in a row becomes one repair proposal with source, code and evidence. A repeated refusal without a lesson, a mechanism without an evaluator or an admitted source, and an unanswerable question become capability gaps with their exact blocker. Each has one stable id, disappears when its cause does, and changes no source, code, skill, permission or rule.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r011",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "status and report name for each target the version in use, the evidence so far, the last decision and the reason why it waits, the jobs used, the lessons in use and the proposals. The specialist contract maps all ten roles to the measured outcome and to the part of the next cycle that uses it, and says where that is missing. Documents separate DESIGN_ONLY, CONTROLLED_FIXTURE, AUTHORIZED_REAL_RUN and ECONOMIC_EVIDENCE; a second test, test_learning_loop_is_documented_as_it_runs, compares them with the code.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "status and report name for each target the version in use, the evidence so far, the last decision and the reason why it waits, the jobs used, the lessons in use and the proposals. The specialist contract maps all ten roles to the measured outcome and to the part of the next cycle that uses it, and says where that is missing. Documents separate DESIGN_ONLY, CONTROLLED_FIXTURE, AUTHORIZED_REAL_RUN and ECONOMIC_EVIDENCE; a second test, test_learning_loop_is_documented_as_it_runs, compares them with the code.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r012",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "docs/ai/codex/wp_outcomes.json lists earlier packages with their follow-ups and failure codes, each with its place in the repository. The command lessons of tools/validation/check_skill_registry.py calls a code a candidate lesson after two packages with a cause inside the repository, a code with an external cause never, an adopted lesson contradicted when the code comes back later, and changes no file. The state machine asks for it at the start; the row of a merged package is added by the next package. The two reviewed corrections of this package are the scope probe before the first certificate and the local full suite in every track.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "docs/ai/codex/wp_outcomes.json lists earlier packages with their follow-ups and failure codes, each with its place in the repository. The command lessons of tools/validation/check_skill_registry.py calls a code a candidate lesson after two packages with a cause inside the repository, a code with an external cause never, an adopted lesson contradicted when the code comes back later, and changes no file. The state machine asks for it at the start; the row of a merged package is added by the next package. The two reviewed corrections of this package are the scope probe before the first certificate and the local full suite in every track.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r013",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The runtime contract lists every open activation step with owner, command or trigger, state and evidence class, keeps the unchanged predecessor pilot first and says that a merge activates nothing. The registration of a later source stays a package of its own, because the evaluator is bound to one revision and its dates.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The runtime contract lists every open activation step with owner, command or trigger, state and evidence class, keeps the unchanged predecessor pilot first and says that a merge activates nothing. The registration of a later source stays a package of its own, because the evaluator is bound to one revision and its dates.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r014",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The command usage of tools/validation/check_skill_registry.py reads local session files that the person names and gives for each skill in a named folder the number of runs, sessions and failed runs, the last day of use and the length of its description, which every session loads. A skill without a run in at least 20 sessions is a candidate for retirement, never one of the three startup skills. Only the named files count; a run inside the file of a subagent counts when the person names that file. It prints no text, path or name of a session, sends nothing, and changes or removes nothing.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The command usage of tools/validation/check_skill_registry.py reads local session files that the person names and gives for each skill in a named folder the number of runs, sessions and failed runs, the last day of use and the length of its description, which every session loads. A skill without a run in at least 20 sessions is a candidate for retirement, never one of the three startup skills. Only the named files count; a run inside the file of a subagent counts when the person names that file. It prints no text, path or name of a session, sends nothing, and changes or removes nothing.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      }
+    ]
+  },
+  "identity_derivations": {
+    "applicable": true,
+    "reason": "The example digest uses exact canonical bytes; native identities keep their derivations.",
+    "items": [
+      {
+        "rule_id": "adaptation_job_id",
+        "target_path": "adaptation_job_id",
+        "algorithm": "SHA256_CANONICAL_JSON",
+        "source_paths": [
+          "adaptation_job"
+        ],
+        "excluded_paths": [],
+        "prefix": "",
+        "canonicalization": {
+          "sort_keys": true,
+          "separators": [
+            ",",
+            ":"
+          ],
+          "ensure_ascii": false,
+          "allow_nan": false,
+          "encoding": "utf-8",
+          "preserve_explicit_nulls": true,
+          "preserve_array_order": true
+        }
+      }
+    ]
+  },
+  "examples": {
+    "applicable": true,
+    "reason": "Synthetic worked example of one point identity; full cases are in the evidence nodes.",
+    "items": [
+      {
+        "example_id": "adopted_yield",
+        "input": {
+          "adaptation_job": {
+            "target": "STUDY_YIELD",
+            "from": "EVERY_STUDY_COUNTS",
+            "to": "OBSERVED_YIELD",
+            "decision": "ADOPTED",
+            "evidence_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "adaptation_job_id": "c8d3cce4cc24f48265518907a51f9001244f36cbe94345830905c265e23c4af1"
+        },
+        "expected_valid": true,
+        "expected_error_codes": [],
+        "intended_fault_count": 0,
+        "derivation_rule_ids": [
+          "adaptation_job_id"
+        ]
+      }
+    ]
+  },
+  "state_transitions": {
+    "applicable": true,
+    "reason": "Protected native certification precedes product edits; real operation separately authorized.",
+    "items": [
+      {
+        "from_state": "LOCAL_DRAFT",
+        "to_state": "DRAFTABILITY_PASS",
+        "condition": "Merged predecessor, refreshed facts, exact frozen pair and independent certificate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "DRAFTABILITY_PASS",
+        "to_state": "AUTHORIZED",
+        "condition": "Karl's authorization of 2026-12-25 for one single package and the independent certificate; no host effect from this software.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "AUTHORIZED",
+        "to_state": "IMPLEMENTED_LOCAL",
+        "condition": "All requirements of this pair and the final validation on the exact candidate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      }
+    ]
+  },
+  "failure_precedence": {
+    "applicable": true,
+    "reason": "Unchanged native spec guard diagnostic order.",
+    "items": [
+      {
+        "condition_id": "file_unreadable",
+        "category": "FILE_READ_ERROR",
+        "priority": 10
+      },
+      {
+        "condition_id": "json_invalid",
+        "category": "JSON_PARSE_INVALID",
+        "priority": 20
+      },
+      {
+        "condition_id": "schema_unsupported",
+        "category": "SCHEMA_UNSUPPORTED",
+        "priority": 30
+      },
+      {
+        "condition_id": "unknown_field",
+        "category": "UNKNOWN_FIELD",
+        "priority": 40
+      },
+      {
+        "condition_id": "field_missing",
+        "category": "FIELD_MISSING",
+        "priority": 50
+      },
+      {
+        "condition_id": "field_type_invalid",
+        "category": "FIELD_TYPE_INVALID",
+        "priority": 60
+      },
+      {
+        "condition_id": "field_value_invalid",
+        "category": "FIELD_VALUE_INVALID",
+        "priority": 70
+      },
+      {
+        "condition_id": "certificate_hash_mismatch",
+        "category": "CERTIFICATE_HASH_MISMATCH",
+        "priority": 80
+      },
+      {
+        "condition_id": "draftability_incomplete",
+        "category": "DRAFTABILITY_INCOMPLETE",
+        "priority": 90
+      },
+      {
+        "condition_id": "scope_policy_invalid",
+        "category": "SCOPE_POLICY_INVALID",
+        "priority": 100
+      },
+      {
+        "condition_id": "authority_contradiction",
+        "category": "AUTHORITY_CONTRADICTION",
+        "priority": 110
+      },
+      {
+        "condition_id": "semantic_contradiction",
+        "category": "SEMANTIC_CONTRADICTION",
+        "priority": 120
+      },
+      {
+        "condition_id": "identity_derivation_invalid",
+        "category": "IDENTITY_DERIVATION_INVALID",
+        "priority": 130
+      },
+      {
+        "condition_id": "failure_precedence_invalid",
+        "category": "FAILURE_PRECEDENCE_INVALID",
+        "priority": 140
+      },
+      {
+        "condition_id": "example_truth_invalid",
+        "category": "EXAMPLE_TRUTH_INVALID",
+        "priority": 150
+      }
+    ]
+  },
+  "evidence_plan": {
+    "applicable": true,
+    "reason": "Named new pytest nodes with direct positive and negative evidence.",
+    "items": [
+      {
+        "requirement_id": "R001",
+        "source": "pytest",
+        "test": "test_rule_set_5_is_a_new_owner_choice",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_rule_set_5_is_a_new_owner_choice",
+        "expected_result": "Owner pilot schema s10-research-pilot-v5 has the fields of version 4 and adaptation_profile {schema_id, targets, max_jobs, policy_sha256} and is the only way to rule set s10-optimization-rules-v5. Its START records the profile. Another policy digest, an unknown or repeated target, an empty list or a number of jobs outside 1 to 24 refuses. Rule set 5 keeps every rule of rule set 4; a target that the profile leaves out behaves as in rule set 4. Pilots, plans, ledgers, reviews and receipts of rule sets 1 to 4 keep their bytes and meaning, and an older pilot on a newer state root is refused as before."
+      },
+      {
+        "requirement_id": "R002",
+        "source": "pytest",
+        "test": "test_adaptation_survives_a_crash_and_refuses_a_forged_entry",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_adaptation_survives_a_crash_and_refuses_a_forged_entry",
+        "expected_result": "One ledger entry of kind ADAPTATION holds job id, pilot, target, role (null except for ROLE_NOTES), former and new version, decision, reason, evidence digest, the figures and the time. The job id is the digest of all other fields, also of the time. Folding the ledger works out the job that is due from the entries before it, and an entry that differs in any of these fields is LEDGER_INVALID, also when job id and chain digests are correct. The time equals the time of START inside a start, and is not earlier than the entry before it in a tick without a start. The version in use is the last entry of its subject; there is no second store. A tick that dies before or after the entry adopts once, and a repeated tick changes nothing."
+      },
+      {
+        "requirement_id": "R003",
+        "source": "pytest",
+        "test": "test_comparison_rule_keeps_the_incumbent_in_doubt",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/data_layer/analytical_research/test_research_adaptation.py::test_comparison_rule_keeps_the_incumbent_in_doubt",
+        "expected_result": "One pure rule decides every paired target. Doubt keeps the version in use: too few independent groups, a gain not above the fixed least gain, a gain inside the noise floor, a later half that is not better, more critical failures, more than 1.25 times the cost, or an unknown cost where cost is asked. The noise floor grows with the number of candidates and of looks. A version in use that has a negative mean gain over at least two later groups, or more critical failures, goes back, and only groups after that count for another try."
+      },
+      {
+        "requirement_id": "R004",
+        "source": "pytest",
+        "test": "test_adaptation_runs_on_its_own_budget",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_adaptation_runs_on_its_own_budget",
+        "expected_result": "A tick does at most one job, before it chooses the study. Jobs are counted for each pilot against max_jobs and never use a study start. When the starts are used up, and nothing else blocks, the tick checks the disk and memory floors, does a due job and records PAUSED with STARTS_EXHAUSTED; no study can start. A floor that fails there is recorded as STOPPED with its own code and no job is done. A stop file, an expired, foreign, changed or older pilot, an unverified host and a floor stop everything as before. An empty job budget has its own visible reason ADAPTATION_BUDGET_EXHAUSTED. Under rule sets 1 to 4 the order and bytes of a blocked tick are unchanged."
+      },
+      {
+        "requirement_id": "R005",
+        "source": "pytest",
+        "test": "test_a_tick_adopts_uses_and_takes_back_a_research_choice",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_a_tick_adopts_uses_and_takes_back_a_research_choice",
+        "expected_result": "Through the native tick entry point, matured results adopt a forecast map or a study yield, a worse candidate is refused, the next study choice changes because of the adopted version, later worse results take it back, and a restart gives the same state. The choice changes the order of eligible studies and nothing else: no hurdle, claim, budget, verdict or NO_TRADE rule."
+      },
+      {
+        "requirement_id": "R006",
+        "source": "pytest",
+        "test": "test_workers_step_down_and_return",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_workers_step_down_and_return",
+        "expected_result": "After a study that ran out of resources the next study uses one worker less, never fewer than 3; the step down comes before every other job. After enough clean studies one worker comes back, never above the owner's number. When the job budget is empty the number stays as it is and the reason is visible. The number of workers changes no result."
+      },
+      {
+        "requirement_id": "R007",
+        "source": "pytest",
+        "test": "test_role_notes_are_bound_and_carry_no_fact",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hermes_provider_specialists.py::test_role_notes_are_bound_and_carry_no_fact",
+        "expected_result": "Case schema s10-hermes-role-batch-case-v3 may give a role one lesson; it may also give none, so a case of version 2 or 3 can be the control. Its id is the digest of role, trigger and text, it is bound into the one attempt of the plan, passes the native text filter, holds no digit and no supplied id, and stands in the context as a working note that is no fact and cannot be cited. Another field, id, role or text refuses. The batch receipt of version 4 records for each role the note, the native result code and the used tokens, recomputed by verify-real-batch from the sealed plan folders. Earlier cases, contexts, plans and receipts keep their bytes."
+      },
+      {
+        "requirement_id": "R008",
+        "source": "pytest",
+        "test": "test_improvement_role_proposes_one_lesson",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hermes_provider_specialists.py::test_improvement_role_proposes_one_lesson",
+        "expected_result": "Contract role-output-p5-v5 is p5-v4 with one more field: the improvement role may name one lesson {role, trigger, text, evidence_ids} for one of the eight roles that can be asked, resting on a supplied failure of that role and code. Such a failure is a supplied fact of one closed form: id failure:ROLE:CODE and the text 'ROLE was refused with CODE in N cases', N from 2 to 999; a fact whose id starts with failure: and has another form refuses the case, and evidence_ids must contain the one of the named role and trigger. It cannot name itself or its reviewer. The blind reviewer sees no answer of the other; a BLOCKER holds the lesson back. The task pattern admits p5-v5 and no other new contract; the contracts before it are unchanged."
+      },
+      {
+        "requirement_id": "R009",
+        "source": "pytest",
+        "test": "test_a_role_note_is_adopted_only_on_matched_real_pairs",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_a_role_note_is_adopted_only_on_matched_real_pairs",
+        "expected_result": "A lesson becomes a candidate only after two different cases of its role were refused with its code. It is adopted only on matched pairs from real batch receipts: the same case, contract, reasoning profile and grounding receipt in one set, different in the note of this one role, with the version in use as control. Each case counts once. The score is the native acceptance check and says nothing about truth. Synthetic, unpaired, foreign or repeated rows never count. A lesson without a supporting pair for 90 days expires. The next suggested cases carry the lessons in use and one pair for each role: for a waiting candidate against the version in use, otherwise for a lesson in use against the version before it, so that a lesson can also go back. They authorize nothing."
+      },
+      {
+        "requirement_id": "R010",
+        "source": "pytest",
+        "test": "test_repeated_blocks_become_proposals_only",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_repeated_blocks_become_proposals_only",
+        "expected_result": "A source that was blocked with the same code in two finished starts in a row becomes one repair proposal with source, code and evidence. A repeated refusal without a lesson, a mechanism without an evaluator or an admitted source, and an unanswerable question become capability gaps with their exact blocker. Each has one stable id, disappears when its cause does, and changes no source, code, skill, permission or rule."
+      },
+      {
+        "requirement_id": "R011",
+        "source": "pytest",
+        "test": "test_status_and_report_show_each_subject_and_why_it_waits",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_status_and_report_show_each_subject_and_why_it_waits",
+        "expected_result": "status and report name for each target the version in use, the evidence so far, the last decision and the reason why it waits, the jobs used, the lessons in use and the proposals. The specialist contract maps all ten roles to the measured outcome and to the part of the next cycle that uses it, and says where that is missing. Documents separate DESIGN_ONLY, CONTROLLED_FIXTURE, AUTHORIZED_REAL_RUN and ECONOMIC_EVIDENCE; a second test, test_learning_loop_is_documented_as_it_runs, compares them with the code."
+      },
+      {
+        "requirement_id": "R012",
+        "source": "pytest",
+        "test": "test_package_lessons_need_two_failures_and_a_review",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/validation/test_check_skill_registry.py::test_package_lessons_need_two_failures_and_a_review",
+        "expected_result": "docs/ai/codex/wp_outcomes.json lists earlier packages with their follow-ups and failure codes, each with its place in the repository. The command lessons of tools/validation/check_skill_registry.py calls a code a candidate lesson after two packages with a cause inside the repository, a code with an external cause never, an adopted lesson contradicted when the code comes back later, and changes no file. The state machine asks for it at the start; the row of a merged package is added by the next package. The two reviewed corrections of this package are the scope probe before the first certificate and the local full suite in every track."
+      },
+      {
+        "requirement_id": "R013",
+        "source": "pytest",
+        "test": "test_activation_steps_name_owner_and_trigger",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_multi_agent_startup_docs.py::test_activation_steps_name_owner_and_trigger",
+        "expected_result": "The runtime contract lists every open activation step with owner, command or trigger, state and evidence class, keeps the unchanged predecessor pilot first and says that a merge activates nothing. The registration of a later source stays a package of its own, because the evaluator is bound to one revision and its dates."
+      },
+      {
+        "requirement_id": "R014",
+        "source": "pytest",
+        "test": "test_usage_counts_real_runs_and_changes_nothing",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/validation/test_check_skill_registry.py::test_usage_counts_real_runs_and_changes_nothing",
+        "expected_result": "The command usage of tools/validation/check_skill_registry.py reads local session files that the person names and gives for each skill in a named folder the number of runs, sessions and failed runs, the last day of use and the length of its description, which every session loads. A skill without a run in at least 20 sessions is a candidate for retirement, never one of the three startup skills. Only the named files count; a run inside the file of a subagent counts when the person names that file. It prints no text, path or name of a session, sends nothing, and changes or removes nothing."
+      }
+    ]
+  },
+  "successor_boundary": {
+    "next_wp": "S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01-HOST",
+    "next_title": "Unchanged predecessor pilot first, then the exact merged release, then an owner record of pilot version 5; owner-attended specialist calibration; source and fee evidence",
+    "separately_gated": true,
+    "feature_validator_moved_to": "S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01",
+    "forbidden_in_this_wp": [
+      "No host deployment, provider or account network, credential operation, billing, data acquisition, paper session, live order or capital.",
+      "No sealed data, no retrospective promotion, no change to the registered comparison, the timer, starts, time caps or the earlier deployment kit."
+    ]
+  }
+}
