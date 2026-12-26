@@ -404,7 +404,7 @@ def _return(view: dict, policy: dict, subject: tuple) -> dict | None:
         return None
     groups = _groups(view, policy, subject, now, before[0], _last(past, CHANGES))
     found = worse(groups, policy)
-    return None if found is None else _job(subject, now, before[0], "ROLLED_BACK", found[0], groups, {"candidate": before[0], **found[1]})
+    return None if found is None else _job(subject, now, before[0], "ROLLED_BACK", found[0], groups, {"candidate": now, **found[1]})  # the figures are those of the version that is left
 
 
 def lesson_age(view: dict, role: str, at: str) -> tuple[int, str] | None:
@@ -473,20 +473,23 @@ def _waits(view: dict, policy: dict, subject: tuple, ready: dict | None) -> str:
         return "NO_REAL_SET_WAS_READ"
     groups, needed = _evidence(view, policy, subject)
     if target == NOTES and needed == 0:
-        return "NO_REPEATED_REFUSAL"
+        codes = {r["code"] for r in repeated_refusals(view) if r["role"] == role}
+        return "NO_REPEATED_REFUSAL" if not codes else "EVERY_KNOWN_LESSON_IS_CLOSED" if codes & set(CODES) else "NO_LESSON_CAN_ANSWER_THIS_REFUSAL"
     return "TOO_FEW_LATER_RESULTS" if groups < needed else "TOO_FEW_LABELS" if target == MAP and sum(
         r["labels"] for r in _map_losses(view) if r["ordinal"] > _last(history(view, target, role), CHANGES)) < policy["paired"][target]["min_labels"] else "WAITS_FOR_NEW_RESULTS"
 
 
 def _evidence(view: dict, policy: dict, subject: tuple) -> tuple[int, int]:
-    """(independent groups so far, groups needed) for the candidate that is nearest to a look."""
+    """(independent groups so far, groups needed) for the candidate that is nearest to a look, else for the return of the lesson in use."""
     target, role = subject
     if target == WORKERS:
         past = history(view, target, role)
         return sum(s["ordinal"] > _last(past, CHANGES) for s in worker_studies(view)), policy["workers"]["clean_studies_per_step_down"] * sum(j["decision"] == "STEPPED_DOWN" for j in past)
     found, changed = _candidates(view, policy, subject), _last(history(view, target, role), CHANGES)
     if not found:
-        return 0, 0
+        now = in_use(view, target, role)
+        before = version_before(history(view, target, role), target, now)
+        return (0, 0) if before is None else (len(_groups(view, policy, subject, now, before[0], changed)), policy["return"]["min_groups"])
     return max(len(_groups(view, policy, subject, v, in_use(view, target, role), max(changed, after))) for v, after in found), policy["paired"][target]["min_groups"]
 
 
@@ -533,14 +536,18 @@ def suggested_pairs(view: dict) -> list[dict]:
 
 
 def repeated_refusals(view: dict) -> list[dict]:
-    """Codes with which a role was refused in at least two different cases among the latest cases of real sets."""
+    """Codes with which a role was refused in at least two different cases among the latest cases of real sets. Only the last set
+    that held a case speaks for it."""
     window = POLICIES[view["profile"]["policy_sha256"]]["window_groups"]
     latest: dict[str, dict[str, set]] = {}
     for s in _real(view):
+        here: dict[tuple, set] = {}
         for row in s["rows"]:
             for role, r in row["roles"].items():
-                cases = latest.setdefault(role, {})
-                cases.setdefault(row["case_core_sha256"], set()).add(r["code"])
+                here.setdefault((role, row["case_core_sha256"]), set()).add(r["code"])
+        for (role, case), codes in here.items():
+            latest.setdefault(role, {}).pop(case, None)
+            latest[role][case] = codes
     out = []
     for role, cases in sorted(latest.items()):
         last = list(cases.values())[-window:]

@@ -319,14 +319,15 @@ def test_package_lessons_need_two_failures_and_a_review(tmp_path, capsys):
     assert state(outcomes(["MISSED"], [], ["MISSED"], ["MISSED"], [], adopted=adopted))["state"] == "ADOPTED"
     back = state(outcomes(["MISSED"], [], ["MISSED"], [], ["MISSED"], adopted=adopted))
     assert (back["state"], back["came_back_in"], back["rule"]) == ("CONTRADICTED", ["WP-4"], "rule.md")
-    unproven, outside, no_rule, stranger, more = (json.loads(json.dumps(outcomes(["MISSED"], ["MISSED"], adopted=[("MISSED", "WP-2", "WP-1")]))) for _ in range(5))
+    unproven, empty, outside, no_rule, stranger, more = (json.loads(json.dumps(outcomes(["MISSED"], ["MISSED"], adopted=[("MISSED", "WP-2", "WP-1")]))) for _ in range(6))
     unproven["packages"][0]["failures"][0]["says"] = "words that stand nowhere"
+    empty["packages"][0]["failures"][0]["says"] = " "
     outside["packages"][0]["failures"][0]["file"] = "../proof.md"
     (tmp_path.parent / "proof.md").write_text("the words of MISSED")
     no_rule["adopted"][0]["file"] = "missing.md"
     stranger["packages"][1]["failures"][0]["code"] = "NEVER_NAMED"
     more["packages"][0]["skill"] = "install"
-    for bad, reason in ((unproven, "EVIDENCE_MISSING"), (outside, "EVIDENCE_MISSING"), (no_rule, "EVIDENCE_MISSING"), (stranger, "CODE_UNKNOWN"), (more, "OUTCOMES_INVALID"),
+    for bad, reason in ((unproven, "EVIDENCE_MISSING"), (empty, "EVIDENCE_MISSING"), (outside, "EVIDENCE_MISSING"), (no_rule, "EVIDENCE_MISSING"), (stranger, "CODE_UNKNOWN"), (more, "OUTCOMES_INVALID"),
                         (outcomes(["MISSED"], [], adopted=[("MISSED", "WP-2", "WP-1")]), "ADOPTED_WITHOUT_TWO_PACKAGES"), (outcomes(["MISSED"], ["MISSED"], adopted=[("MISSED", "WP-2", "WP-0")]), "ADOPTED_WITHOUT_TWO_PACKAGES"),
                         (outcomes(["ADVISORY"], ["ADVISORY"], adopted=[("ADVISORY", "WP-2", "WP-1")]), "OUTCOMES_INVALID"), (outcomes(["MISSED"], ["MISSED"], adopted=[("MISSED", "WP-2", "WP-9")]), "OUTCOMES_INVALID"), (outcomes(), "OUTCOMES_INVALID")):
         with pytest.raises(SK.OutcomesStop, match=reason):
@@ -358,7 +359,7 @@ def test_usage_counts_real_runs_and_changes_nothing(tmp_path, capsys):
     said = {"timestamp": "2026-12-25T18:00:00.000Z", "message": {"role": "assistant", "content": [{"type": "text", "text": "I will use the skill idle on SECRET-TEXT"}]}}
     aside = [{**line, "isSidechain": True} for line in claude(5, "idle")]
     write = lambda name, lines, tail="": (tmp_path / name).write_text("\n".join(json.dumps(line) for line in lines) + tail)  # noqa: E731
-    write("main.jsonl", claude(1, "used") + claude(2, "used", error=True) + [said] + aside, "\n{broken\n[]\n")
+    write("main.jsonl", claude(1, "used") + claude(2, "used", error=True) + [said] + aside, "\n{broken\n[]\n" + json.dumps({"timestamp": "2026-12-25T18:00:01.000Z", "message": "a text"}) + "\n")
     write("codex.jsonl", codex(3, "used"))
     before = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
 
@@ -368,7 +369,7 @@ def test_usage_counts_real_runs_and_changes_nothing(tmp_path, capsys):
         assert "SECRET" not in out and "jsonl" not in out and str(tmp_path.name) not in out
         return json.loads(out), {s["skill"]: s for s in json.loads(out)["skills"]}
     whole, skills = told("main.jsonl", "codex.jsonl", "main.jsonl")  # a file that is named twice is one session
-    assert (whole["sessions"], whole["unreadable_lines"], whole["changes"]) == (2, 2, "NOTHING")
+    assert (whole["sessions"], whole["unreadable_lines"], whole["changes"]) == (2, 3, "NOTHING")
     assert [skills["used"][k] for k in ("runs", "sessions", "failed", "last_day")] == [3, 2, 1, "2026-12-25"] and [skills["idle"][k] for k in ("runs", "last_day")] == [0, None]
     assert [skills[n]["description_characters"] for n in ("used", "idle", "bare")] == [5, 40, 0] and skills["ponytail"]["description_characters"] > 9
     # A subagent counts through its own file, and only there.

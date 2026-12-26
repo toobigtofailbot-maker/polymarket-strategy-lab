@@ -498,10 +498,11 @@ because the economic `improvement_records` are something else: they judge profit
 
 ### See the learning loop work
 
-On Linux with the development requirements, from the root of a checkout. No network, account or private data. A few seconds of real study processes for each tick.
+On Linux with the development requirements, from the root of a checkout. No network, account or private data. It takes one to two minutes.
 
 1. `python -B -m pytest -q --basetemp=/tmp/learning tests/deployment/test_research_cycle.py -k "takes_back or survives_a_crash or workers_step"` prints `3 passed`.
-   The tests call the entry point of the timer, `run_research_cycle.py tick`, and nothing else.
+   The tests drive the entry point of the timer, `run_research_cycle.py tick`, on a made state root. The first runs the real evaluator; the other two put a fixed answer in
+   place of the study process.
 2. The three ledgers stay on the disk. This command prints every recorded decision:
 
    ```

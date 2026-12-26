@@ -389,7 +389,7 @@ def _adapted(state: dict, e: dict, before: str | None) -> None:
         inside = state["open_start"] is not None
         _require(state["rules"] == RULES_V5 and e["pilot_id"] in state["adapting"]
                  and (e["pilot_id"] == state["pilot_id"] and e["ordinal"] == state["open_start"] + 1 and e["at"] == before if inside else e["at"] >= before), "LEDGER_INVALID")
-        _require({k: v for k, v in e.items() if k != "ordinal"} == json.loads(canonical(RA.due(adaptation_view(state, e["pilot_id"]), e["at"]))), "LEDGER_INVALID")
+        _require(canonical({k: v for k, v in e.items() if k != "ordinal"}) == canonical(RA.due(adaptation_view(state, e["pilot_id"]), e["at"])), "LEDGER_INVALID")  # as bytes, because 4 equals 4.0 in Python
     except (CycleStop, KeyError, TypeError, ValueError):
         raise CycleStop("LEDGER_INVALID") from None
     state["jobs"].append(e)
@@ -415,8 +415,6 @@ def adapts(state: dict, target: str) -> bool:
 
 def workers_in_use(state: dict, pilot: dict) -> int:
     """How many processes the next study uses: the owner's number, or fewer after a study ran out of resources."""
-    if RA.WORKERS not in pilot.get("adaptation_profile", {"targets": ()})["targets"]:
-        return study_workers(pilot)
     return RA.in_use(adaptation_view(state, pilot["pilot_id"], pilot), RA.WORKERS)
 
 

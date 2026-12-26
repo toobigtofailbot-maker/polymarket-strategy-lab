@@ -2330,11 +2330,18 @@ def test_adaptation_survives_a_crash_and_refuses_a_forged_entry(adapting, monkey
     assert forged(lambda e: None) is None  # rewriting alone changes nothing
     for change in (lambda e: e.update(decision="KEPT"), lambda e: e.update(new_version="EVERY_STUDY_COUNTS"), lambda e: e.update(former_version="OBSERVED_YIELD"), lambda e: e.update(role="SCOUT"),
                    lambda e: e.update(evidence_sha256="0" * 64), lambda e: e["figures"].update(mean_gain=0.9), lambda e: e.update(target="FORECAST_MAP"), lambda e: e.update(reason="OWNER_SAID_SO"),
-                   lambda e: e.update(at=RC.ns_utc(RC.utc_ns(e["at"]) + 10 ** 9)), lambda e: e.update(pilot_id="pilot-9"), lambda e: e.update(extra=1), lambda e: e.pop("figures")):
+                   lambda e: e.update(at=RC.ns_utc(RC.utc_ns(e["at"]) + 10 ** 9)), lambda e: e.update(pilot_id="pilot-9"), lambda e: e.update(extra=1), lambda e: e.pop("figures"),
+                   lambda e: e["figures"].update(candidates=True), lambda e: e["figures"].update(groups=6.0)):  # equal in Python, other bytes
         assert forged(change) == "LEDGER_INVALID"
     assert forged(lambda e: e.update(job_id="0" * 64), renamed=False) == "LEDGER_INVALID"
     assert forged(lambda es: es.insert(at + 1, dict(es[at])), None) == "LEDGER_INVALID"  # a second identical job
     assert forged(lambda es: es.insert(at - 6, es.pop(at)), None) == "LEDGER_INVALID"  # one that was not due yet
+    assert forged(lambda es: es.insert(at + 1, es.pop(at)), None) == "LEDGER_INVALID"  # after the choice of the study instead of before it
+    # Without history a mechanism counts half, and a choice that the owner leaves out behaves as in rule set 4 although a version was adopted.
+    state = RC.fold(entries)
+    assert RC.information(state)[RC.ME.LINKED] == 0.5
+    state["adapting"][state["pilot_id"]] = (dict(ADAPTATION, targets=["FORECAST_MAP"]), 5)
+    assert RC.information(state)["DISPLAYED_IMBALANCE"] == RC.information(state)[RC.ME.LINKED] == 1.0
     # A newer release with another policy object still reads this ledger by the object that its START names; without that object nobody can.
     newer = dict(RA.POLICIES[RA.POLICY_SHA256], window_groups=30, paired={t: dict(p, min_groups=50) for t, p in RA.POLICIES[RA.POLICY_SHA256]["paired"].items()})
     digest = RC.sha(RC.canonical(newer))
@@ -2371,7 +2378,16 @@ def test_adaptation_runs_on_its_own_budget(adapting, monkeypatch):
         assert world.tick()[1]["code"] == "HOST_PROFILE_NOT_VERIFIED"
     assert "ADAPTATION" not in [e["kind"] for e in world.ledger()[before:]]
     paused = {"command": "tick", "status": "PAUSED", "code": "STARTS_EXHAUSTED"}
+    # A clock that went back decides nothing, because the entry would make the ledger unreadable. The job is done when the time is right again.
+    world.now -= 5 * 3600 * 10 ** 9
+    assert world.tick()[1] == paused and kinds(world)[-2:] != ["ADAPTATION", "PAUSED"] and run(["verify"])[1]["status"] == "VERIFIED"
+    world.now += 5 * 3600 * 10 ** 9
     assert world.tick()[1] == paused and kinds(world)[-2:] == ["ADAPTATION", "PAUSED"]
+    early = json.loads(json.dumps(world.ledger()))
+    early[-2]["at"] = RC.ns_utc(RC.utc_ns(early[-2]["at"]) - 6 * 3600 * 10 ** 9)
+    early[-2]["job_id"] = RC.sha(RC.canonical({k: v for k, v in early[-2].items() if k not in ("kind", "ordinal", "job_id")}))
+    with pytest.raises(RC.CycleStop, match="LEDGER_INVALID"):
+        RC.fold(early)
     review = json.loads((world.state / "economic_review.json").read_bytes())["discovery"]["adaptation"]
     assert review["jobs_used"] == 2 and run(["verify"])[1]["status"] == "VERIFIED"
     _three_hours(world)
@@ -2455,6 +2471,15 @@ def test_an_adopted_yield_changes_the_next_study(adapting):
     seen = trial["routing"]["information"]
     assert _jobs(world) == [("STUDY_YIELD", "ADOPTED", "OBSERVED_YIELD")] and trial["trial"]["parameters"]["mechanism"] == ME.LINKED and trial["routing"]["reason"] == "EXPECTED_INFORMATION"
     assert seen["DISPLAYED_IMBALANCE"] == round(1 / 6, 6) and seen[ME.LINKED] == round(1 / 3, 6)
+    seen_studies = RC.adaptation_view(RC.fold(world.ledger()))["finished"]
+    assert [(s["imbalance"], s["readable"]) for s in seen_studies if s["mechanism"] == ME.LINKED][-1] == (False, True) and {s["imbalance"] for s in seen_studies if s["mechanism"] in RC.RO.MECHANISMS} == {True}
+    assert ME.LINKED not in {p["about"] for p in _adaptation(world)["proposals"]} and ME.WALLET in {p["about"] for p in _adaptation(world)["proposals"]}  # only a missing source is a gap
+    other = json.loads(json.dumps(world.ledger()))
+    job = next(e for e in other if e["kind"] == "ADAPTATION")
+    job["pilot_id"] = "pilot-a"
+    job["job_id"] = RC.sha(RC.canonical({k: v for k, v in job.items() if k not in ("kind", "ordinal", "job_id")}))
+    with pytest.raises(RC.CycleStop, match="LEDGER_INVALID"):  # a job inside a start belongs to the pilot of that start
+        RC.fold(other)
     # Before the adoption every untested mechanism promised one bit, and then the study of the displayed imbalance came first.
     entries = world.ledger()
     state = RC.fold(entries[:trial["ordinal"]])
@@ -2551,6 +2576,11 @@ def test_a_role_note_is_adopted_only_on_matched_real_pairs(adapting, monkeypatch
     state["exchange"].append({"set_id": "x", "at_ns": RC.utc_ns(state["as_of"]), "rows": [dict(plan_sha256="1" * 64, receipt_id="r", subject_sha256="5" * 64, review=None, requests=[question], carried=[], answers=[])]})
     asked, = RC.adaptation_report(state, RC.adaptation_view(state), state["as_of"])["suggested"]["questions"]
     assert asked["notes"] == {"EXECUTION": first} and asked["authorizes"] == "NOTHING"
+    question.update(role="SCOUT", question="Which one?", why="It is open.")
+    gaps = lambda at: [p for p in RC.adaptation_report(state, RC.adaptation_view(state), at)["proposals"] if p["about"].startswith("request-")]  # noqa: E731
+    waiting = RC.SD.route(state["exchange"], RC.utc_ns(state["as_of"]), True)[0]
+    assert len(gaps(state["as_of"])) == sum(r["status"] == "UNANSWERABLE" for r in waiting) and gaps(RC.ns_utc(RC.utc_ns(state["as_of"]) + 73 * 3600 * 10 ** 9)) == []
+    assert RC.adaptation_view(state)["finished"] == []  # a set that was read is no study
     # Worse later pairs take the note back.
     _taught(world, monkeypatch, "worse", A.pairs([30, 31], won=False))
     _taught(world, monkeypatch, "last", [A.row(91)])

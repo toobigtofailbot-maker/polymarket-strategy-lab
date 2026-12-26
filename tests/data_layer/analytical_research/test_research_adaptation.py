@@ -72,6 +72,7 @@ def test_comparison_rule_keeps_the_incumbent_in_doubt():
             said(groups(*steady, bad))
     # After an adoption two worse groups or one more critical failure are enough to go back; one bad group is not.
     assert RA.worse(groups(-0.5), POLICY) is None and RA.worse([], POLICY) is None and RA.worse(groups(-0.5, 0.6), POLICY) is None
+    assert RA.worse(groups(0.0, 0.0), POLICY) is None  # a tie takes nothing back
     assert RA.worse(groups(-0.5, 0.1), POLICY)[0] == "WORSE_ON_LATER_EVIDENCE" and RA.worse(groups(0.5, critical=(1, 0)), POLICY)[0] == "MORE_CRITICAL_FAILURES"
 
 
@@ -137,6 +138,11 @@ def test_best_passing_map_wins_and_equal_ones_keep_the_list_order(monkeypatch):
     assert (job["decision"], job["new_version"], job["figures"]["candidate"]) == ("REJECTED", "AS_ESTIMATED", "HALF_WAY_TO_EVEN")
 
 
+def test_the_version_before_is_the_one_of_the_latest_adoption():
+    past = [{"decision": "ADOPTED", "former_version": a, "new_version": b} for a, b in ((None, "x"), ("x", "y"), ("y", "x"))]
+    assert RA.version_before(past, RA.NOTES, "x") == ("y",) and RA.version_before(past[:1], RA.NOTES, "x") == (None,)
+
+
 def test_study_yield_learns_from_unreadable_studies():
     assert RA.yields([]) == {} and RA.yields([finished(1, False)] * 3) == {RO.PLAIN: 0.2} and RA.yields([finished(1)] * 2) == {RO.PLAIN: 0.75}
     view = only(RA.YIELD, finished=[finished(n, False) for n in range(1, 6)])
@@ -144,15 +150,23 @@ def test_study_yield_learns_from_unreadable_studies():
     view["finished"].append(finished(6, False))
     job = step(view, 10)
     assert (job["decision"], job["former_version"], job["new_version"]) == ("ADOPTED", RA.EVERY_STUDY, RA.OBSERVED)
+    # Each study is guessed from the studies before it: 1/2, 1/3, 1/4 ... and never from itself.
+    assert job["figures"]["mean_gain"] == round(1 - sum(1 / n ** 2 for n in range(2, 8)) / 6, 6)
+    assert RA.due(only(RA.YIELD, finished=[finished(n, False) for n in range(30)]), AT)["figures"]["groups"] == 24  # the window
     view["finished"] += [finished(11), finished(12)]
     back = step(view, 13)
-    assert (back["decision"], back["new_version"]) == ("ROLLED_BACK", RA.EVERY_STUDY) and RA.version_before(view["jobs"], RA.YIELD, RA.EVERY_STUDY) is None
+    assert (back["decision"], back["new_version"], back["figures"]["candidate"]) == ("ROLLED_BACK", RA.EVERY_STUDY, RA.OBSERVED) and back["figures"]["mean_gain"] < 0 and RA.version_before(view["jobs"], RA.YIELD, RA.EVERY_STUDY) is None
     # A second try rests on groups after the return only; the window never reaches behind it.
     view["finished"] += [finished(n, False) for n in range(14, 19)]
     assert RA.due(view, AT) is None
     view["finished"].append(finished(19, False))
     again = step(view, 20)
     assert again["decision"] == "ADOPTED" and again["figures"]["groups"] == 6 and again["figures"]["looks"] == 1
+    # Looks are counted since the last change of version, so an old look makes no later proof harder.
+    looked = only(RA.YIELD, finished=[finished(n, False) for n in range(20, 26)], jobs=[
+        {"pilot_id": "p1", "target": RA.YIELD, "role": None, "former_version": a, "new_version": b, "decision": d, "ordinal": o, "figures": {"candidate": RA.OBSERVED}}
+        for o, d, a, b in ((1, "KEPT", RA.EVERY_STUDY, RA.EVERY_STUDY), (2, "ADOPTED", RA.EVERY_STUDY, RA.OBSERVED), (3, "ROLLED_BACK", RA.OBSERVED, RA.EVERY_STUDY))])
+    assert RA.due(looked, AT)["figures"]["looks"] == 1
     # Readable studies keep the simple rule.
     assert RA.due(only(RA.YIELD, finished=[finished(n) for n in range(6)]), AT)["decision"] == "REJECTED"
 
@@ -171,15 +185,14 @@ def test_workers_follow_only_their_own_studies():
     assert RA.due(view, AT) is None and RA.overview(view, AT)["subjects"][2]["waits_because"] == "AT_THE_NUMBER_OF_THE_OWNER"
     # The second time it takes twice as long.
     view["finished"].append(out(20))
-    assert step(view, 21)["new_version"] == 4
+    assert step(view, 21)["new_version"] == 4 and RA.in_use(dict(view, pilot_id="p2"), RA.WORKERS) == 5  # a new pilot starts at the owner's number
     view["finished"] += [finished(n) for n in range(22, 27)]
     assert RA.due(view, AT) is None
     view["finished"].append(finished(27))
     assert step(view, 28)["new_version"] == 5
-    # Never below three, no step for a timeout, none for another pilot or lane, and a new pilot starts at the owner's number.
+    # Never below three, no step for a timeout, none for another pilot or lane.
     assert RA.due(only(RA.WORKERS, workers=3, finished=[out(1)]), AT) is None
     assert RA.due(only(RA.WORKERS, finished=[finished(1, False, reason="TIMEOUT"), out(2, pilot="p0"), out(3, imbalance=False)]), AT) is None
-    assert RA.in_use(dict(view, pilot_id="p2"), RA.WORKERS) == 5
 
 
 def test_one_job_at_a_time_in_the_fixed_order():
@@ -189,6 +202,14 @@ def test_one_job_at_a_time_in_the_fixed_order():
     view["finished"] += [finished(11), finished(12), out]
     assert step(view, 31)["decision"] == "STEPPED_DOWN"  # before the return that is due as well
     assert step(view, 32)["decision"] == "ROLLED_BACK" and RA.due(view, AT) is None
+    # Of two comparisons that are due the one looked at longest ago comes first, whatever the order of the subjects is.
+    both = only(RA.MAP, RA.YIELD, mechanisms=[study(n, [1] * 8) for n in range(7)], finished=[finished(n, mechanism=ME.LINKED, imbalance=False) for n in range(7)])
+    assert [step(both, 50)["target"], step(both, 51)["target"], RA.due(both, AT)] == [RA.MAP, RA.YIELD, None]
+    both["jobs"] = [dict(both["jobs"][1], ordinal=50), dict(both["jobs"][0], ordinal=51)]
+    for n in (61, 62, 63):
+        both["mechanisms"].append(study(n, [1] * 8))
+        both["finished"].append(finished(n, mechanism=ME.LINKED, imbalance=False))
+    assert [step(both, 70)["target"], step(both, 71)["target"]] == [RA.YIELD, RA.MAP]
     # The budget counts all jobs of one pilot, and a used-up budget is visible.
     spent = dict(view, profile=dict(PROFILE, max_jobs=3), finished=[*view["finished"], dict(out, ordinal=33, trial_id="e" * 64)])
     assert RA.due(spent, AT) is None and {s["waits_because"] for s in RA.overview(spent, AT)["subjects"]} == {"ADAPTATION_BUDGET_EXHAUSTED"}
@@ -286,6 +307,13 @@ def test_unproven_lesson_closes_and_the_next_one_is_tried():
     view = only(RA.NOTES, sets=[held(1, *refused(1, 2), row(3, "NOTES_INVALID"), row(4, "NOTES_INVALID")), held(2, *pairs(range(10, 18), won=False))])
     assert step(view, 3)["decision"] == "REJECTED"
     assert [w["lesson_id"] for w in RA.waiting_lessons(view, POLICY, "EXECUTION")] == [SECOND["lesson_id"]]
+    # Open again, it is judged on pairs after the entry that closed it.
+    again = only(RA.NOTES, sets=[*view["sets"], held(4, *refused(50, 51)), held(5, *pairs(range(60, 67)))], jobs=list(view["jobs"]))
+    assert FIRST["lesson_id"] in [w["lesson_id"] for w in RA.waiting_lessons(again, POLICY, "EXECUTION")]
+    again["sets"] = [s for s in again["sets"] if s["ordinal"] != 1]  # without the other candidate, which became one first
+    assert RA.due(again, AT) is None and RA.overview(again, AT)["subjects"][3 + RA.ROLES.index("EXECUTION")]["groups"] == 7
+    again["sets"].append(held(6, *pairs([67])))
+    assert (RA.due(again, AT)["decision"], RA.due(again, AT)["figures"]["groups"]) == ("ADOPTED", 8)
     # A small gain is kept as a candidate and looked at again after three more cases; a full window without proof closes it.
     ordinal, decisions = 4, []
     for first in range(100, 124, 3):
@@ -303,9 +331,16 @@ def test_lesson_expires_without_support():
     step(view, 3, day(0))
     assert RA.due(view, day(89)) is None
     view["sets"].append(held(4, *pairs([20]), at=day(60)))  # a later pair in which the answer with the lesson was accepted
-    assert RA.lesson_age(view, "EXECUTION", day(89)) == (29, day(60)) and RA.due(view, day(140)) is None
+    view["sets"].append(held(5, *pairs([21], won=False), at=day(70)))  # an answer that was refused with the lesson holds nothing
+    assert RA.lesson_age(view, "EXECUTION", day(89)) == (29, day(60)) and RA.due(view, day(149)) is None and RA.due(view, day(150))["figures"]["days"] == 90
     gone = RA.due(view, day(160))
     assert (gone["decision"], gone["new_version"], gone["figures"]["days"]) == ("EXPIRED", None, 100)
+    assert step(view, 10, day(160)) == gone and RA.waiting_lessons(view, POLICY, "EXECUTION") == []  # expired is closed: the old refusals do not open it
+    # Neither a synthetic pair nor one from before the adoption holds a lesson.
+    late = only(RA.NOTES, sets=[held(1, *refused(1, 2)), held(2, *pairs(range(10, 18)), at=day(30))])
+    step(late, 3, day(0))
+    late["sets"].append(held(4, *pairs([20]), real=False, at=day(60)))
+    assert RA.lesson_age(late, "EXECUTION", day(89)) == (89, day(0))
 
 
 def test_proposed_lessons_and_forms():
@@ -316,6 +351,10 @@ def test_proposed_lessons_and_forms():
     told = lambda review: held(2, row(5, lesson=given, review=review))  # noqa: E731
     own = RA.lesson("EXECUTION", "NOTES_INVALID", text)
     ids = lambda *sets: [w["lesson_id"] for w in RA.waiting_lessons(only(RA.NOTES, sets=list(sets)), POLICY, "EXECUTION")]  # noqa: E731
+    assert text not in [one["text"] for one in RA.lessons(only(RA.NOTES, sets=[told(None)]), POLICY, "LEARNING")]  # only for the role it names
+    late = held(1, row(3, "NOTES_INVALID"), row(4, "OUTPUT_KEYS_INVALID")), held(2, row(5, "OUTPUT_KEYS_INVALID")), held(3, row(6, "NOTES_INVALID"))
+    assert ids(*late) == [FIRST["lesson_id"], SECOND["lesson_id"]] and ids(held(1, row(3, "NOTES_INVALID"), row(4, "OUTPUT_KEYS_INVALID")), held(2, row(6, "NOTES_INVALID")), held(3, row(5, "OUTPUT_KEYS_INVALID"))) == [
+        SECOND["lesson_id"], FIRST["lesson_id"]]  # the one that waits longer comes first
     assert ids(base, told("NO_OBJECTION")) == [SECOND["lesson_id"], own["lesson_id"]] and ids(base, told("BLOCKER")) == [SECOND["lesson_id"]] == ids(base, dict(told(None), real=False))
     for bad in (dict(own, text=text + "!"), dict(own, trigger="OUTPUT_OVERSIZE"), RA.lesson("EXECUTION", "NOTES_INVALID", "Give 3 notes."), RA.lesson("EXECUTION", "NOTES_INVALID", " "),
                 RA.lesson("EXECUTION", "OTHER", text), RA.lesson("EXECUTION", "NOTES_INVALID", "x" * 301), dict(own, extra=1), None, {}, RA.lesson("EXECUTION", "NOTES_INVALID", "a\nb")):
@@ -331,13 +370,24 @@ def test_proposed_lessons_and_forms():
         assert not RA.check_failure_fact(bad)
     good = {"real": True, "rows": [row(1)]}
     assert RA.check_learning(None) is None and RA.check_learning(good) == good
-    for change in ({"notes": {"WALLET": FIRST}}, {"notes": {"LEARNING": FIRST}}, {"review": "FINE"}, {"case_core_sha256": "x"}, {"roles": {}}, {"lesson": dict(given, role="IMPROVEMENT")}, {"extra": 1}, {"reasoning_profile": 5},
+    for change in ({"notes": {"WALLET": FIRST}}, {"notes": {"WALLET": RA.lesson("WALLET", FIRST["trigger"], FIRST["text"])}}, {"notes": {"LEARNING": FIRST}}, {"review": "FINE"}, {"case_core_sha256": "x"}, {"roles": {}}, {"lesson": dict(given, role="IMPROVEMENT")}, {"extra": 1}, {"reasoning_profile": 5},
                    {"roles": dict(row(1)["roles"], EXECUTION={"status": "ACCEPTED", "code": "X", "tokens": 1})}, {"roles": dict(row(1)["roles"], EXECUTION={"status": "ACCEPTED", "code": None, "tokens": -1})}):
         with pytest.raises(RO.CycleStop):
             RA.check_learning({"real": True, "rows": [{**row(1), **change}]})
     for bad in ({"real": 1, "rows": []}, {"rows": []}, {"real": True, "rows": None}, []):
         with pytest.raises(RO.CycleStop, match="ROLE_LEARNING_INVALID"):
             RA.check_learning(bad)
+
+
+def test_only_a_repeated_and_recent_refusal_of_an_asked_role_becomes_a_fact():
+    facts = lambda *rows: RA.failure_facts(only(RA.NOTES, sets=[held(1, *rows)]))  # noqa: E731
+    twice = refused(1, 2)
+    assert facts(*twice) == [RA.failure_fact("EXECUTION", "OUTPUT_KEYS_INVALID", 2)] and facts(twice[0]) == []
+    assert len(facts(*twice, *(row(c) for c in range(10, 32)))) == 1 and facts(*twice, *(row(c) for c in range(10, 33))) == []  # the latest 24 cases
+    # The last set that held a case speaks for it: accepted there, it is no refusal any more, and status says the same as the proposals.
+    healed = only(RA.NOTES, sets=[held(1, *twice), held(2, row(1), row(2))])
+    assert RA.repeated_refusals(healed) == []
+    assert facts(*(dict(r, roles={"IMPROVEMENT": r["roles"]["EXECUTION"], "IMPROVEMENT_REVIEWER": r["roles"]["LEARNING"]}) for r in twice)) == [] == facts(*refused(1, 2, code="OTHER"))
 
 
 def test_proposals_name_a_cause_and_disappear_with_it():
@@ -357,3 +407,12 @@ def test_proposals_name_a_cause_and_disappear_with_it():
     view["sets"].append(held(2, *pairs(range(10, 18), won=False)))
     assert step(view, 3)["decision"] == "REJECTED"
     assert ("CAPABILITY_GAP", "EXECUTION:OUTPUT_KEYS_INVALID", "EVERY_KNOWN_LESSON_IS_CLOSED") in told(view, [], {}, [])
+    why = lambda view: next(s for s in RA.overview(view, AT)["subjects"] if s["role"] == "EXECUTION")  # noqa: E731
+    assert why(view)["waits_because"] == "EVERY_KNOWN_LESSON_IS_CLOSED" and why(only(RA.NOTES, sets=[held(1, row(1))]))["waits_because"] == "NO_REPEATED_REFUSAL"
+    assert why(only(RA.NOTES, sets=[held(1, *refused(1, 2, code="OTHER"))]))["waits_because"] == "NO_LESSON_CAN_ANSWER_THIS_REFUSAL"
+    # A lesson in use shows the later pairs that could take it back.
+    used = only(RA.NOTES, sets=[held(1, *refused(1, 2)), held(2, *pairs(range(10, 18)))])
+    step(used, 3)
+    assert [why(used)[k] for k in ("groups", "groups_needed", "waits_because")] == [0, 2, "TOO_FEW_LATER_RESULTS"]
+    used["sets"].append(held(4, *pairs([30, 31])))
+    assert [why(used)[k] for k in ("groups", "groups_needed", "waits_because")] == [2, 2, "WAITS_FOR_NEW_RESULTS"]

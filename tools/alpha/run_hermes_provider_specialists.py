@@ -509,7 +509,8 @@ def _learning_input_ok(case: dict) -> None:
 
 
 def _lesson_text(text: object, ids: set) -> bool:
-    """A lesson is a way of working: no link, instruction, secret, number or supplied id can stand in it."""
+    """The form of a lesson: no link, secret, digit, supplied id or known phrase of an instruction. It does not judge what the
+    text says, so the owner reads each lesson before a set with it is approved."""
     return _note(text, RA.MAX_LESSON_TEXT) and not any(c.isdigit() for c in text) \
         and not any(re.search(rf"(?<![\w:-]){re.escape(i)}(?![\w:-])", text) for i in ids)
 

@@ -401,9 +401,9 @@ def usage(sessions: list[bytes], skills_dir: Path) -> dict:
         for text in raw.splitlines():
             try:
                 line = json.loads(text) if text.strip() else {}
-                lines += [line] if type(line) is dict else []
-                unreadable += type(line) is not dict
-            except ValueError:
+                _calls([line])  # one odd line never hides the rest of a session
+                lines.append(line)
+            except (ValueError, KeyError, TypeError, AttributeError):
                 unreadable += 1
         own = all(line.get("isSidechain") is True for line in lines if "isSidechain" in line)
         runs += [(str(c["skill"]), number, c["ok"], c["at"][:10]) for c in _calls([{**line, "isSidechain": False} for line in lines] if own else lines)]

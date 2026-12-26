@@ -307,7 +307,7 @@ def test_learning_loop_is_documented_as_it_runs():
     """The documents name the targets, numbers, roles and texts of the code, and keep the four kinds of evidence apart."""
     import sys
     sys.path.insert(0, str(ROOT))
-    from src.data_layer.analytical_research import research_adaptation as RA
+    from src.data_layer.analytical_research import research_adaptation as RA, specialist_delegation as SD
     from src.research_runtime.hermes_controlled_runtime.delegated_specialists import ROLE_CONTRACTS
     loop = _read(RUNTIME).split("## Recorded Learning Of Research Choices")[1].split("\n## ")[0]
     policy = RA.POLICIES[RA.POLICY_SHA256]
@@ -322,7 +322,9 @@ def test_learning_loop_is_documented_as_it_runs():
     notes = _read(SPECIALISTS).split("## 13. ")[1]
     roles = {r[0]: r for r in _table(notes, "Role")}
     assert set(roles) == {role for contract in ROLE_CONTRACTS.values() for role in contract[0]} and all(len(r) == 4 and all(r) and "; " in r[3] for r in roles.values())
-    assert all(("its working note" in roles[role][2]) == (role in RA.ROLES) for role in roles)
+    assert all(("its working note" in roles[role][2]) == (role in RA.ROLES) == ("answers to questions" in roles[role][1]) for role in roles)
+    moves = {role for answering in SD.RESPONDS.values() for role in answering}  # only their answers can contradict or support
+    assert all(("order of proposals" in roles[role][2]) == (role in moves) and ("closes the question" in roles[role][2]) == (role not in moves) for role in RA.ROLES)
     assert f"each of {len(policy['lessons'])} refusal codes" in notes and " / ".join(str(len(t.encode())) for t in ROLE_CONTRACTS["role-output-p5-v5"][1]) in notes
     flat = " ".join(notes.split())
     assert "nothing about truth" in flat and "All of it is `CONTROLLED_FIXTURE` until a real set is read" in flat and "NO_REAL_SET_WAS_READ" in flat
