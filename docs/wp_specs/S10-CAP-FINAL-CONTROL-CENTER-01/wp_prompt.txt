@@ -1,0 +1,320 @@
+Package Identity:
+  WP ID: S10-CAP-FINAL-CONTROL-CENTER-01
+  Title: One Control Center for paper, research and operations, with a private native Hermes conversation
+  Repository: toobigtofailbot-maker/polymarket-strategy-lab
+  Base branch: main
+  Required predecessor: PR316 accepted head 1e69bb8356f1fd08700ebc9e02d3ced0fc15370c; merge d5abdbbe279e3769fcdd7737c2aa5654009120ab
+  Suggested branch: claude/s10-cap-final-control-center-01
+  Package class: CONTROL_CENTER_RUNTIME
+  Package size class: XL (48 exact paths, at most 50 by the owner's written order)
+  Evidence mode expected: PUBLIC_VERIFIER_PASS
+  Governance track expected: PROTECTED
+  Product impact: the existing Control Center page and its read service; one default-off private conversation
+  Runtime impact: none on a host; new flags are off by default
+  Network impact: NONE outward in the software; the service still binds only 127.0.0.1; Git, CI and PR workflow only
+  Credential impact: one owner sign-in secret, kept only as a digest; no provider, account or wallet credential
+  Dependency impact: NONE
+  Trading impact: zero; read only
+Recommended Claude/Codex Mode:
+  Model/reasoning: Opus 5.6, medium
+  Reason: known code, moved by domain, with one new protected surface; Ponytail LITE first
+  Escalate to higher reasoning or STOP if: a hard stop below applies
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 4
+workflow_governance: true
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: true
+workflow_files: false
+dependencies: false
+network: false
+credentials: true
+scheduler: true
+hermes_runtime: true
+strategy: false
+paper: false
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+## Exact changed-file scope
+- docs/ai/codex/wp_outcomes.json
+- docs/control_center_chat_contract.md
+- docs/control_center_production_contract.md
+- docs/control_center_streaming_contract.md
+- docs/deferred_items_log.md
+- docs/interactive_operator_cockpit_contract.md
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/status_entries/S10-CAP-FINAL-CONTROL-CENTER-01.md
+- docs/wp_specs/S10-CAP-FINAL-CONTROL-CENTER-01/draftability_certificate.json
+- docs/wp_specs/S10-CAP-FINAL-CONTROL-CENTER-01/wp_prompt.txt
+- docs/wp_specs/S10-CAP-FINAL-CONTROL-CENTER-01/wp_spec.json
+- src/operator_cockpit.py
+- src/operator_cockpit_access.py
+- src/operator_cockpit_chat.py
+- src/operator_cockpit_frontend/index.html
+- src/operator_cockpit_frontend/src/api.ts
+- src/operator_cockpit_frontend/src/app.tsx
+- src/operator_cockpit_frontend/src/charts.tsx
+- src/operator_cockpit_frontend/src/chat_api.ts
+- src/operator_cockpit_frontend/src/commands.tsx
+- src/operator_cockpit_frontend/src/foundation.stories.tsx
+- src/operator_cockpit_frontend/src/stream.tsx
+- src/operator_cockpit_frontend/src/styles.css
+- src/operator_cockpit_frontend/src/ui.tsx
+- src/operator_cockpit_frontend/src/views/chat.tsx
+- src/operator_cockpit_frontend/src/views/markets.tsx
+- src/operator_cockpit_frontend/src/views/ops.tsx
+- src/operator_cockpit_frontend/src/views/overview.tsx
+- src/operator_cockpit_frontend/src/views/paper.tsx
+- src/operator_cockpit_frontend/src/views/research.tsx
+- src/operator_cockpit_paper.py
+- src/research_runtime/hermes_controlled_runtime/conversation.py
+- tests/research_runtime/hermes_controlled_runtime/test_autonomous_feedback.py
+- tests/research_runtime/hermes_controlled_runtime/test_conversation.py
+- tests/research_runtime/test_autonomous_opportunity_cycle.py
+- tests/test_architecture_boundaries.py
+- tests/test_hermes_advisory_foundation_architecture_docs.py
+- tests/test_hermes_input_output_contracts_and_validator_requirements_docs.py
+- tests/test_operator_cockpit.py
+- tests/test_operator_cockpit_access.py
+- tests/test_operator_cockpit_chat.py
+- tests/test_operator_cockpit_commands.py
+- tests/test_operator_cockpit_ops.py
+- tests/test_operator_cockpit_paper.py
+- tests/test_operator_cockpit_research.py
+- tests/test_operator_cockpit_stream.py
+- tests/tools/validation/test_check_skill_registry.py
+
+## Objective and ADOPT LOOP
+Karl ordered on 2026-12-26 with the package SIDE27_FINAL_CONTROL_CENTER_XL_HERMES_CHAT_WP the final integrated Control Center, transformed from the existing cockpit, and a native Hermes conversation, as one cohesive XL package of at most 50 paths and one pull request.
+Need: the page shows single states without history, a paper read takes about four seconds and stops all others, gaps and programmes are not visible, and there is no way to ask Hermes.
+KEEP: all nine routes, the read projections, the command surface, the stream, the pinned Hermes runner, the theme. ADAPT: the native accounting for a series, the pin check, the one-time witness pattern and the offline client of the delegated specialists. REJECT: a second app, a chart library, a UI library, a database for history, a general model call, a queue, an approval route for proposals. DEFER: the provider route, host activation, the service unit flags. Find Skills found nothing that fits better; nothing was installed.
+
+## Authority / Non-Authority Posture
+Reference docs/ai/codex/PROTECTED_PATHS.md Centralized Boundary Group Reference. Authorized and only so far: dashboard, as the existing cockpit; credentials, only the owner sign-in digest and the session of section Owner access; background worker, only one thread and one process per accepted question as in section Conversation; Hermes surface, only the new conversation module beside unchanged ones; source runtime, only the cockpit modules of the scope; canonical evidence policy, only this package's own frozen files; workflow governance, only the outcome row of the merged predecessor and its test. All other groups stay untouched: authenticated clients, wallet and account behavior, orders and cancel, execution gateway, risk engine, src/paper_trading, market truth recorder and store, source broker, research tick, live pilot, strategy lifecycle, deployment units, workflow files, dependencies and locks.
+
+Implementation authority: the exact scope above, after the independent certificate.
+Report/export authority: pages, status and review texts that authorize nothing.
+Canonical evidence authority: read only; no canonical store is written.
+Paper authority: NONE; recorded simulated results are read and shown.
+Execution authority: NONE. Live authority: NONE. Dependency-change authority: NONE.
+Credential authority: the owner sign-in of section Owner access; no provider, account or wallet credential is read or stored.
+Runtime/scheduler authority: one bounded worker per accepted question; no timer, no host effect.
+Network authority: Git, CI and PR workflow only.
+
+## Pre-draft facts (one pass, before this freeze)
+- PR316 is merged; its merge tree equals the accepted head tree. PR268 is open, older and untouched.
+- Base measurement on this Windows PC with synthetic stores (653 journal events): production page 114 kB gzip script; other reads 3 to 46 ms; paper summary 3.9 s, health 3.4 s, overview 2.7 s; first data on /ops after 10.8 s, /paper 16.3 s, /overview 29.0 s.
+- Cause: each paper route checks and replays the whole journal, and the async routes hold the event loop.
+- An unconfigured operations source answers 404 without a code, which the page shows as an internal error.
+- The pinned Hermes builds one AIAgent with enabled_toolsets empty, sends one system and one user message to its client and returns a final text; proven once in a scratch folder with sockets and subprocesses denied. Start of the process takes about 20 seconds here.
+- The only provider route in the repository is a two-child specialist route with its own custody, plan and owner grant. It is no conversation route, and no entitled account is in evidence.
+- A scope probe with empty files at these paths failed only in the architecture test and the stream file list, both in scope, and in two tests that need the real git history and pass here. The first independent review found one more: two tests compare the architecture test with an old commit after removing a closed list of approved blocks; the list stands in tests/research_runtime/test_autonomous_opportunity_cycle.py, which is therefore in scope. The new blocks go between its first and last entry. The second independent review found three more with a real commit: tests/test_hermes_advisory_foundation_architecture_docs.py and tests/test_hermes_input_output_contracts_and_validator_requirements_docs.py hold closed lists of tracked Hermes files and get exact entries for the new module and, in the second, its test; tests/research_runtime/hermes_controlled_runtime/test_autonomous_feedback.py compares both with an old commit and gets the same entries as registered additions. No guard is made wider than these exact names. A run of all test files on such a commit found no further path.
+
+## Screen
+Nine routes stay: /overview, /markets, /experiments, /strategies, /hermes, /alpha, /ops, /paper, /audit. The navigation groups them: Overview (overview), Trading (paper, strategies), Markets (markets), Intelligence (hermes, alpha, experiments), Operations (ops, audit). Tabs inside a route are part of the address as ?tab=NAME; an unknown name shows the first tab. Back, forward, reload and a copied link give the same tab. The context bar stays on every route: mode SIMULATED PAPER, LIVE READ ONLY, the refresh transport, and the time of the shown read. Transport and age of the data are separate words.
+
+| Route | Tabs | Shows, only from the named projection |
+|---|---|---|
+| /overview | none | authority strip; four or five key facts of the paper account; equity chart; risk and gaps; research loop; latest recorded events |
+| /paper | performance, orders, positions, live | equity, realized, unrealized, drawdown and gaps over time; programmes and exploration share of the run report; orders, fills with costs; positions, limits, latest risk decision; recorded gateway state without any control |
+| /markets | none | recorded observations, status and gaps, and what has no source here |
+| /hermes | conversation, assessments, roles | the conversation; recorded assessments; specialist roles from typed records as a list with their recorded relations |
+| /alpha, /experiments, /strategies, /audit | as before | as before, in the new layout |
+| /ops | authority, operations, improvement | policy and capacity; the recorded `operations` section and research loop; agent improvement and economic review |
+
+Rules for every value:
+1. A value that is null, missing or UNKNOWN is shown as an em dash with a short reason next to it or in its row. Zero is shown only when the source gives zero. A source that is not configured says so and says which flag supplies it; it is not an error. A source that fails says that it failed.
+2. Each section names its source and the time or sequence of the last record. A percentage names its denominator, and without a denominator there is no percentage.
+3. Money keeps the sign, the unit pUSD for paper and the digits of the source; rounding for the screen is to at most four decimals and the full text stays available. Colour is never the only sign.
+4. A line breaks at each point without a value. No point is drawn, joined or filled there. Each chart has its unit, its time range in UTC, a text summary and a table with the same numbers.
+5. Results of different kinds (native account, programmes of the run report, research cycle) are never added.
+6. Fixtures are called SYNTHETIC where the source says so. A picture made with fixtures is never evidence of a result.
+7. A relation between roles is drawn only when a typed record names both ends; otherwise there is a list.
+
+## Paper projection
+verified_paper(path) gives one snapshot of the paper store after the full native check that exists today: identity of the file, integrity, columns, each hash, replay and checkpoint. The snapshot is kept in memory for one path and is given again without a new full check only when all of these hold: the identity (device, file number, size, modification and change time) of the store, its -wal and its -journal file is the same as before and after the check; the last sequence and hash and the checkpoint row, read again in the same request, are the same; and the check is not older than 300 seconds. Otherwise the full check runs again. A failed check is never kept and never answered from an older snapshot. Two requests at the same time share one check. All reads of a store run outside the event loop.
+
+GET /api/paper/performance takes no parameter and gives:
+- head: sequence, event hash, event time; session id; verified_at.
+- points: for journal events in order: sequence, time (the time that the journal gives the event), cash, realized, unrealized, equity, reason. realized is the realized result as the native accounting gives it. equity and unrealized come only from the native mark_account over the native valid_marks and are null with reason HELD_POSITION_WITHOUT_PRICE when a held position has no price. A point is written when any of its values differs from the one before, and for the first and last event. At most 2000 points: a longer series is cut into 2000 consecutive runs whose lengths differ by at most one and the last point of each run is kept; when any point of a run has no equity, the kept point has none either; thinned says so.
+- drawdown: largest fall of equity from an earlier highest equity, as amount and, when that highest equity is above zero, as share of it, else share null, over all known points before thinning, with known_points and unknown_points. With an unknown point it is called LOWER_BOUND, else COMPLETE; without a known point it is null.
+- gaps: assets that are gapped now, held positions without a price, number of source gaps, number of added gaps by reason, orders_blocked true when a held position has no price. All counts equal the native gap_report for a run directory with the gap rule. rule is the rule id when the journal holds an added event and else null, because the store itself does not carry the rule; this one field can differ from the report.
+- run_report: null with reason NOT_CONFIGURED, or the closed part of a report file given with --paper-report: its state is MATCHES_STORE when its paper_head is the head of the store, OLDER_THAN_STORE when the store has that sequence with that hash and goes on, and FOREIGN otherwise. A FOREIGN or unreadable report gives only its state. Else: schema, snapshot id, ledger head, labels, claims, funnel, market gaps, and of the programmes: entries, explore_entries, target_percent, upper_percent, explore_share, window_share, shortfall, net, closed, worst_result, left_out. Configured and realized share are two fields; nothing is forced or filled in.
+
+## Owner access
+Owner access is a new session, apart from the local command session. It is off unless --owner-access-file names a file with exactly schema s10-control-center-owner-v1, owner_id, secret_sha256 and not_after. The secret has 32 random bytes and is written nowhere: the module's own command --new makes the file once, refuses an existing path, needs a terminal and shows the secret one time. The file must be a plain file, no link, not readable by others on POSIX, and not_after lies at most 90 days ahead. It is read again at each sign-in and each use of a session; a missing, changed, expired or wrong file ends every session.
+
+| Request | Condition | Answer |
+|---|---|---|
+| any /api request while owner access is on | Host is not 127.0.0.1 or localhost with a port, and not the host of --owner-public-origin | 421 HOST_REFUSED |
+| any /api request | Host is a loopback name and a forwarding header is present (Forwarded, X-Forwarded-*, X-Real-IP, Via, Tailscale-User-*) while owner access is on | 403 PROXY_REFUSED |
+| any /api request with the public host | no valid owner session, except GET /api/chat/status and POST /api/chat/session | 401 OWNER_SESSION_REQUIRED |
+| any request below /api/commands | the public host, or any forwarding header also while owner access is off | 403 COMMANDS_LOCAL_ONLY |
+| POST below /api/chat | Origin is missing or is not exactly the origin of this Host; or Sec-Fetch-Site is present and not same-origin | 403 ORIGIN_REFUSED |
+| POST below /api/chat other than sign-in, and GET below /api/chat other than status | no valid owner session | 401 OWNER_SESSION_REQUIRED |
+| POST below /api/chat other than sign-in | header X-Control-Center-CSRF is not the one of this session | 403 CSRF_REFUSED |
+
+The rows are checked from top to bottom; the first that applies answers. No header ever gives an identity. The server is started without proxy header handling, so it trusts no forwarded address, and it still binds only 127.0.0.1. --owner-public-origin takes one https origin without path and needs the access file. Without the access file nothing changes for a local reader. Limit, told in the runbook: a proxy that sends a loopback Host and no forwarding header looks like a local reader; such a proxy must not be used, and commands still need their own local secret.
+
+Sign-in takes at most 1024 bytes of JSON with exactly secret and compares digests in constant time. Its answers: 200 with session id, end time and CSRF value; 403 OWNER_ACCESS_OFF, also when the access file is wrong, missing or expired; 400 INVALID_INPUT; 401 SECRET_WRONG; 429 SIGN_IN_LOCKED. After five wrong secrets in a row there is no sign-in for 300 seconds. A session has 32 random bytes in the cookie cc_owner (HttpOnly, SameSite=Strict, Path=/api, Secure with the public origin), ends 30 minutes after the last request that carried it and at the latest after 8 hours, and lives only in memory; at most four at a time, the oldest ends. Revoke ends the own session at once and clears the cookie. A stream that began under a session ends when it ends. The CSRF value is given at sign-in and by GET /api/chat/status to a valid session only. Secret, cookie and CSRF value stand in no log, error, address, history or browser storage.
+
+## Conversation
+States of GET /api/chat/status: OFF (no access file or no --chat-directory), DIRECTORY_IN_USE, RUNTIME_MISSING (no or a wrong pinned Hermes under --chat-hermes-root), PROVIDER_NOT_AUTHORIZED (all of that is there, no approved provider route) and OFFLINE_TEST (additionally --chat-offline-test). Only OFFLINE_TEST accepts a question. There is no provider route in this software: PROVIDER_NOT_AUTHORIZED is the end state until a later package with its own grant adds one. A signed-in owner, or a loopback reader while owner access is off, also gets the list of prerequisites with met or not met.
+
+POST /api/chat/requests takes at most 8192 bytes of JSON with exactly client_request_id (UUID text), conversation_id (null for a new one), mode (ASK, RESEARCH, DIRECT), question (1 to 2000 characters; line feed is allowed, every other control character and each direction character refuses) and context (null or view and id from the closed list overview, paper, strategy, assessment, role, market, experiment, operations). Order: size and form 400; a question with text that looks like a key, token, private key or mnemonic 400 SECRET_REFUSED and it is not stored; a known client_request_id with the same content gives the stored record and with other content 409 REPLAY_CONFLICT; state not OFFLINE_TEST 409 CHAT_UNAVAILABLE; a running request 409 BUSY; more than ten accepted in ten minutes 429 RATE_LIMITED; else 202 with the record.
+
+A record has: session owner id, conversation, request and run id, mode, question, context, states with times, fact list digest, as_of, profile, answer, proposal, reason. States: QUEUED, RUNNING, then exactly one of ANSWERED, REFUSED, FAILED, CANCELLED, TIMED_OUT, INTERRUPTED. The first end state stays. A record is one file, written whole or not at all, with the digest of its content; a changed file is left out and counted. A stored QUEUED or RUNNING record of an earlier process becomes INTERRUPTED at start and is never run again. The directory holds at most 200 records of at most 30 days; the oldest go first. One process owns the directory. A session sees only records of the owner id in the access file. History is not read by research, learning or any role.
+
+One accepted request starts one thread, which starts one worker process and ends with it; there is no queue, repeat, timer or loop that starts work. The worker itself looks for a cancel mark in its private directory and ends within two seconds, because the unchanged launcher cannot be stopped from outside; else the launcher ends the process at the limit; 120 seconds is the limit of a run.
+
+Facts: the server, not the browser, collects at most 60 facts and 24576 bytes from the same read projections that the page shows, for the named context and always the overview. A fact has id, label, value or null, reason when null, source, as_of and kind RECORDED or VERIFIED. Free text of agents, sources and markets is not a fact; ids, codes, counts, amounts and times are. No path, secret, raw payload, account data or sealed data goes in. Of the last six answered turns of the same conversation the question and summary go along, together at most 8192 bytes, oldest left out first, marked as earlier talk.
+
+Worker: conversation.py runs as a file under the python of the pinned Hermes 345cd2b0 with python -I -B, an empty private home, a closed environment and a working directory that is removed afterwards. It denies every subprocess and every network call by an audit hook, checks the pinned files including run_agent.py, agent/turn_facade.py and agent/conversation_loop.py, builds one native AIAgent with enabled_toolsets empty and one iteration, checks that it has no tool, and calls its run_conversation once. The offline transport stands only at the provider client of Hermes. It works out its reply from the messages that Hermes really sent: it looks for facts whose label or id shares words with the question, and names those without a value as unknown. It is a test transport and no model, and the page says so at every answer.
+
+The host accepts a run only if worker, pin, files, nonce, request id, digest of system text, question and facts as sent by Hermes, digest of the reply, one call, no tool and no other network attempt than the denied fixed test address are as expected. Then it seals a witness in this process and claims it once. Otherwise REFUSED or FAILED with a code and no answer text.
+
+Reply form: exactly summary, evidence (fact ids), unknowns (texts), assumptions (texts), challenge (text or null) and proposal (null or kind and purpose). REFUSED when the form is wrong, an id was not supplied, evidence is empty while summary holds a number, a number in any text is neither in a cited fact nor in the question, a text says of the conversation itself that it carried something out (a closed list of forms such as I started, I have cancelled, order placed, now running, approved for you), or a text looks like a secret. Recorded states such as a fill count or the word CANCELLED in a fact stay allowed. ASK allows no proposal. RESEARCH needs a proposal of kind RESEARCH_TASK, DIRECT one of kind PAUSE_STRATEGY, RESUME_STRATEGY, QUARANTINE_STRATEGY, CHANGE_POLICY, START_RESEARCH_TICK, START_PAPER_RUN or OTHER. The host, not the reply, adds state PENDING_AUTHORIZATION, started false, the permission that is needed and the existing native way to do it. There is no route that approves or carries out a proposal.
+
+## Frozen design decisions
+D1 One application. React, Vite, router, TanStack Query, the one stream and all nine routes stay. No new dependency. Charts stay own SVG: measured on 2000 points it added 0.3 kB gzip and drew in 20 ms (median), Lightweight Charts 5.4 at least 53 kB and 30 ms, Recharts 3.11 112 kB and 142 ms.
+D2 Modules by domain, moved and not rewritten: ui (primitives and the pure number and series functions), charts, commands (the protected surface unchanged), stream (the one EventSource), chat_api (the only other transport), one file per workspace under views, app (shell and routes). api.ts keeps the reads and the command transport. The frozen source tests of earlier packages read all modules together and keep every ban; where a file list or an anchor changes, the new list is as exact as the old one. Only chat_api.ts may name the CSRF header and send credentials same-origin, and only its poll while a request runs may use a timer, bounded by the run limit.
+D3 An answer 404 means not configured. The page shows it as a state, not as an internal error.
+D4 Reads that open a store are plain functions, which the server runs in its thread pool. The stream, the command bodies and the chat bodies stay asynchronous.
+D5 The new modules are exact names in the architecture test, no pattern. operator_cockpit_paper imports the native paper models read-only; operator_cockpit_access and operator_cockpit_chat import no store writer, gateway, broker or tool module.
+D6 Static answers get a content policy: own origin only, no inline script, no frame, no other connection. The page has no external font, picture or script.
+D7 Local command semantics do not change. Their page part stays off by default, and the server refuses it through a proxy.
+D8 The conversation is a tab of the Hermes workspace. Strategy, paper, role, market and assessment views link to it with their context; the link carries only view and id. Opening it sends nothing.
+D9 The page asks again for a running request every two seconds, stops at an end state, on leaving and after 150 seconds, and never sends a question twice by itself. A repeat by the owner uses the same client_request_id until an answer came.
+D10 Two layouts of the overview are built in a scratch copy after the certificate, looked at in all four sizes, and one is kept; the choice and both pictures go into the return ZIP.
+D11 The existing service unit is not changed. The runbook names the flags, the private ways in (SSH tunnel first, Tailscale Serve as a candidate) and what is still to be proven on the host.
+
+## Requirements
+- R001 baseline_and_disposition: The contract holds one table that gives every requirement CC-01 to CC-11 and CHAT-01 to CHAT-07 and every page of the owner's page list a disposition with its place in the software or its named blocker, and one table that names for every shown key fact its projection, field, unit and unknown case. Items that need a host, a provider or real records are called PENDING and never PASS.
+  Evidence: tests/test_operator_cockpit.py::test_contract_status_and_repo_truth_are_consistent
+- R002 shell_and_routes: Section Screen: nine routes, five groups, the tabs and their address rule, the context bar. The page works at 1440x900, 1280x800, 1920x1080 and 390x844 without sideways scrolling, with the keyboard alone and with reduced motion; on 1280x800 key facts and the equity chart are visible without scrolling.
+  Evidence: tests/test_operator_cockpit.py::test_frontend_modules_routes_groups_and_tabs_are_exact
+- R003 paper_snapshot: Section Paper projection, first part: an unchanged store is checked in full once, a changed, exchanged, damaged or old one again, a failure is never hidden by an earlier result, and requests at the same time share one check. The six existing paper answers keep their exact content.
+  Evidence: tests/test_operator_cockpit_paper.py::test_an_unchanged_store_is_checked_once_and_every_other_one_again
+- R004 paper_performance: Section Paper projection, points and drawdown: every point equals an independent replay with the native accounting; an equity without a price for a held position is null with its reason; thinning never hides a point without a value; drawdown says whether it is complete.
+  Evidence: tests/test_operator_cockpit_paper.py::test_performance_equals_an_independent_replay_and_keeps_its_gaps
+- R005 gaps_and_run_report: Section Paper projection, gaps and run_report: gap counts equal the native gap_report; a report is shown only as far as it belongs to the store; configured and realized exploration share stay apart.
+  Evidence: tests/test_operator_cockpit_paper.py::test_gaps_and_report_agree_with_the_native_runner
+- R006 reads_do_not_block: A slow store check does not delay another read: while one is held, the stream status and a market read answer. No read opens a store for writing and store bytes stay the same.
+  Evidence: tests/test_operator_cockpit_paper.py::test_a_slow_check_does_not_hold_other_reads
+- R007 truth_of_display: Section Screen, rules 1 to 7, in the pure functions and in the pages: null, missing, UNKNOWN, zero, negative zero, very small, very large and not numeric inputs; one broken line for each gap; the reason next to each dash.
+  Evidence: tests/test_operator_cockpit.py::test_display_functions_never_turn_unknown_into_a_number
+- R008 recorded_operations: The page shows the recorded operations section of the agent projection with time, mode, cost, blockers and kill state, and roles only as recorded. This closes S10-CAP-INTEGRATED-LIVE-OPS-01-D010. A source that is not configured is a state with its flag.
+  Evidence: tests/test_operator_cockpit_ops.py::test_the_page_shows_the_recorded_operations_section
+- R009 owner_access: Section Owner access: off by default, file and secret rules, constant-time comparison, lock after five wrong secrets, both time limits, four sessions, revoke, changed or expired file, end of a stream. No secret in answers, errors, log or repr.
+  Evidence: tests/test_operator_cockpit_access.py::test_owner_access_is_off_by_default_and_fails_closed
+- R010 remote_boundary: Section Owner access, table: each row, its order and its negative cases, with direct, proxied, forged and duplicate headers; a command with the public host or a forwarding header is refused in every configuration; without the access file a direct local reader sees no difference.
+  Evidence: tests/test_operator_cockpit_access.py::test_hosts_proxies_origins_and_commands_follow_the_table
+- R011 chat_admission: Section Conversation, states and admission order: each code, one running request, the same id once, other content with the same id, limits, cancel before, during and after the end, time limit, and no start of work without a new accepted request.
+  Evidence: tests/test_operator_cockpit_chat.py::test_a_question_is_admitted_once_and_ends_once
+- R012 chat_facts: Section Conversation, facts: collected by the server from the read projections, with source and time, unknown stays unknown, bounded; instructions inside ids, codes or earlier talk change nothing; text of agents or markets is not passed.
+  Evidence: tests/test_operator_cockpit_chat.py::test_facts_come_from_the_read_projections_and_stay_data
+- R013 chat_reply: Section Conversation, reply form: each refusal; every proposal is PENDING_AUTHORIZATION, not started, with permission and native way from the host; no store, file of the bot or command changes in any mode.
+  Evidence: tests/test_operator_cockpit_chat.py::test_a_reply_is_grounded_and_a_proposal_starts_nothing
+- R014 chat_history: Section Conversation, record: whole files, digest, changed file left out, INTERRUPTED after a restart and no second run, retention, one process, no other session's secret or CSRF value inside.
+  Evidence: tests/test_operator_cockpit_chat.py::test_history_survives_a_restart_and_never_runs_again
+- R015 native_turn: Section Conversation, worker: on the approved pin the real native AIAgent answers two different questions from different facts through the offline transport, with other answers when the facts change; system text, question and facts arrive at the client as sent by Hermes; cancel and time limit end the process; nothing of it stays on the disk.
+  Evidence: tests/research_runtime/hermes_controlled_runtime/test_conversation.py::test_the_pinned_parent_answers_from_the_facts_it_got
+- R016 native_provenance: Section Conversation, host check: another pin, changed file, other nonce, request, question, facts or reply, a tool, a second call, a foreign network attempt, a missing or damaged witness and a second claim refuse, each with its code.
+  Evidence: tests/research_runtime/hermes_controlled_runtime/test_conversation.py::test_wrong_provenance_refuses
+- R017 chat_page: D8 and D9 and the states of the page: off, runtime missing, provider not authorized, offline test, signed out, running, each end state; no secret in browser storage or address; no second send; the test transport is named at each answer; every command and read transport keeps its bans.
+  Evidence: tests/test_operator_cockpit_chat.py::test_the_chat_transport_keeps_no_secret_and_never_sends_twice
+- R018 closed_surface: The routes are exactly the 31 of before and GET /api/paper/performance, GET /api/chat/status, POST /api/chat/session, POST /api/chat/session/revoke, GET and POST /api/chat/requests, GET /api/chat/requests/{request_id} and POST /api/chat/requests/{request_id}/cancel. Static answers carry the policy of D6. Existing answers, errors and limits stay.
+  Evidence: tests/test_operator_cockpit.py::test_exact_routes_limits_errors_and_no_mutation_routes
+- R019 module_boundaries: D5: exact module names, exact imports, no write call outside the private chat directory and the one new access file, no socket, no subprocess outside the existing pinned runner, no provider name or key lookup.
+  Evidence: tests/test_architecture_boundaries.py::test_control_center_modules_are_exact_and_bounded
+- R020 repo_truth: Contracts, runbook, deferred items, status files and the outcome row of the merged predecessor say what is now true. Open and named: provider route, host proof, real records, service unit flags.
+  Evidence: tests/tools/validation/test_check_skill_registry.py::test_package_lessons_need_two_failures_and_a_review
+
+## Prior deferred items
+S10-CAP-INTEGRATED-LIVE-OPS-01-D010 is closed by this package. Other items keep their trigger. New deferred items: the approved provider route of the conversation, the proof on the host with its unit flags, the CI risk list, which does not yet name the new access and conversation modules for later pull requests, and what an unproven measurement leaves open.
+
+## Skills
+Ponytail LITE first, Spec Kit second on an external scratch projection, Find Skills third, proven by the receipt; then wp-predraft-inspector, hermes-alpha-reuse-check, wp-minimum-test-plan, prompt-optimizer, doc-coauthoring, wp-one-shot-review and wp-readiness-preflight before the certificate; one design skill, dataviz, ui-data-truth-check, vercel-react-best-practices, web-design-guidelines, an accessibility review, runtime-authority-boundary-review, financial-invariant-check, canonical-evidence-audit, spec-to-code-compliance, mutation-testing and ponytail-review with the code; verification-before-completion, pr-evidence-reconcile and session-handoff-compact at the end. Record what was really invoked; a startup skill that cannot be invoked blocks the package.
+
+## Context Budget
+Read first: the startup files, then this package's sections. Read for this package: the scoped files, src/paper_trading models and store, the pinned runner and delegated specialists, the gap report. Read only if blocked: frozen files of earlier cockpit packages. Do not read or touch: execution, live, workflow and lock files, sealed data, secrets, home profiles, live accounts and unrelated history.
+
+## Compatibility / Impossibility Check
+Earlier flags, routes, answers and the command surface keep their meaning. Fixtures prove the page, the checks and the refusals. They prove no real result, no host behavior and no model quality. The offline transport proves the native path and the facts, not intelligence. A report file proves its relation to the store by the head only; its contents are checked by the native verify command, which the page names.
+
+## Hard stops
+- STOP if main drifted, the tree is dirty or the predecessor is missing, because the certificate binds the base commit.
+- STOP before any product edit without an independent certificate over these exact bytes, because this package is PROTECTED. No prototype before it.
+- STOP if a real provider, account, host or credential would be needed to go on, because only the owner can grant it.
+- STOP if a command, order or change of the bot could be reached from the conversation or through a proxy, because the page is read only.
+- STOP if a canonical store would have to be written or an engine file changed, because this package only reads them.
+- STOP if a changed file, dependency or lock file lies outside the exact scope, because scope changes need a new certificate.
+- STOP as blocked if a required final test, security check or hosted check cannot run, because an unverified head is not reviewable.
+
+## Evidence plan
+Red first for the slow and blocking paper read, the 404 state and the missing operations section. Negative-test matrix, in code:
+- R001: requirement without disposition, key fact without projection, PENDING called PASS
+- R002: unknown tab, unknown route, copied link, back and forward, missing group, tenth route
+- R003: changed byte, appended event, exchanged file of the same size, old snapshot, failed check after a good one, link, missing file, two threads
+- R004: held position without price at start, middle and end, no fill at all, one event, 2000 and 2001 points, equity that never rises, loss below zero
+- R005: report of another store, older report, broken JSON, wrong schema, wrong type, duplicate key, link, missing file, store without the gap rule
+- R006: held check, two reads, write attempt
+- R007: null, UNKNOWN, empty text, NaN text, zero, negative zero, small and large amounts, only gaps, one point
+- R008: missing section, null section, wrong type, not configured, failed source
+- R009: missing, linked, readable by others, extra key, wrong type, past and too late not_after, short secret, wrong secret five and six times, expired by use and by age, fifth session, revoked twice, file changed in a session
+- R010: each row alone and two together, Host with other port, upper case, trailing dot, userinfo, IPv6, two Host or Origin values, Origin null, forged identity headers, command read and write
+- R011: missing, null, wrong type, empty, unknown and duplicate key, too long, control and direction characters, key-like text, same id twice, other content, busy, eleventh request, cancel at each state, sleep past the limit
+- R012: instruction in an id and in earlier talk, unavailable source, more than 60 facts, unknown context id, sealed or path-like value
+- R013: wrong form, unknown id, number from nowhere, claim of an own action in several spellings, secret, proposal in ASK, missing proposal in RESEARCH, foreign kind; allowed text stays allowed
+- R014: truncated, changed, foreign and extra file, 201 records, 31 days, second process, record of a running request
+- R015: two questions, changed facts, no matching fact, null fact, raise, sleep, broken reply, cancel
+- R016: each named difference alone
+- R017: each state, answer that comes after leaving, lost connection, repeat
+- R018: each extra method, unknown query, unknown id, unknown path
+- R019: pattern instead of a name, extra import, write call, socket, subprocess
+- R020: outcome without a proof, this package in its own list
+
+## Validation
+Focused tests while editing; targeted mutation of the access table, the snapshot rule, the reply check and the series; type check, build and the page in a real browser at four sizes with keyboard, reduced motion and an accessibility scan; targets on this PC, frozen now: 95 of 100 reads within 500 ms on an unchanged store, interaction within 200 ms, server at most 0.5 processor on average and 512 MiB with two open pages, script growth told; a missed target is reported as missed. One full local suite on the stable candidate; the pinned Hermes lanes; diff, artifact, secret, dependency and scope checks; readiness with the certificate and with --check-diff; independent final reviews of code and of the pictures; exact-head hosted CI; posted evidence verification. Counts and results are reported as observed.
+
+## Successor boundary
+After the owner merge the Control Center can be built from the exact commit. Still separate, each with its own authorization: installation on the host with a private way in, the owner access file made by Karl, a provider route for the conversation with an entitled account, real records behind the pages.
+
+## Report-back
+One ZIP with the decision, PR URL, exact base, head and tree, first certificate commit, frozen pair and certificate hashes, independent reviews, requirement and lineage tables, negative matrix, pictures before and after with their data mode, browser logs, measurements, native conversation proof, skill and adoption ledger, local and hosted results, rollback, activation steps, open items and a manifest. No credentials, sealed data or large logs.
+
+## Identity example
+In wp_spec.json the example digest is SHA-256 over canonical JSON of the projected object {"chat_example": value}, UTF-8, sorted keys, compact separators, no NaN, explicit nulls preserved. It is synthetic. Native ids are separate.
+
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|control_center|baseline_and_disposition|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r001|R001
+NR002|control_center|shell_and_routes|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r002|R002
+NR003|control_center|paper_snapshot|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r003|R003
+NR004|control_center|paper_performance|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r004|R004
+NR005|control_center|gaps_and_run_report|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r005|R005
+NR006|control_center|reads_do_not_block|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r006|R006
+NR007|control_center|truth_of_display|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r007|R007
+NR008|control_center|recorded_operations|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r008|R008
+NR009|control_center|owner_access|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r009|R009
+NR010|control_center|remote_boundary|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r010|R010
+NR011|control_center|chat_admission|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r011|R011
+NR012|control_center|chat_facts|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r012|R012
+NR013|control_center|chat_reply|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r013|R013
+NR014|control_center|chat_history|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r014|R014
+NR015|control_center|native_turn|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r015|R015
+NR016|control_center|native_provenance|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r016|R016
+NR017|control_center|chat_page|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r017|R017
+NR018|control_center|closed_surface|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r018|R018
+NR019|control_center|module_boundaries|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r019|R019
+NR020|control_center|repo_truth|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r020|R020
+END_NORMATIVE_RULE_MATRIX_V1
+
+## Hard merge gate
+Before the branch: git fetch origin --prune; git pull --ff-only origin main on a clean main; git rev-parse main origin/main; git log -1 --oneline; git status --short --branch. Record that PR316 is merged with the head and merge commit above and that no newer pull request conflicts. Independent certificate on the exact frozen prompt and spec before product edits. Run the native wp_readiness_gate with --wp, --spec, --certificate and --format json; at the end with --check-diff --base origin/main --head HEAD. Native exact scope, required tests, hosted CI and posted evidence verification must pass on the exact head. Karl alone merges.
