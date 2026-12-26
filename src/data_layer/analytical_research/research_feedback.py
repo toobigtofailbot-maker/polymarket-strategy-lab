@@ -90,22 +90,32 @@ def _mapped(name: str, p: float, earlier: list[bool]) -> float:
     return p if name == "AS_ESTIMATED" else EVEN + (p - EVEN) / 2 if name == "HALF_WAY_TO_EVEN" else (sum(earlier) + 1) / (len(earlier) + 2)
 
 
+def scored_groups(rows: list[dict]) -> list[list[dict]]:
+    """The labelled forecasts of each later study; one study is one group whatever its number of points."""
+    groups: dict[str, list[dict]] = {}
+    for r in rows:
+        if type(r["label"]) is bool and r["probability"] is not None:
+            groups.setdefault(r["matured_by"], []).append(r)
+    return list(groups.values())
+
+
+def map_losses(groups: list[list[dict]]) -> tuple[dict[str, list[float]], list[bool]]:
+    """(mean loss of every map for each group, all labels): a group is scored only with what the groups before it taught."""
+    earlier: list[bool] = []
+    losses: dict[str, list[float]] = {name: [] for name in MAPS}
+    for group in groups:
+        for name in MAPS:
+            losses[name].append(sum(_score(_mapped(name, r["probability"], earlier), r["label"]) for r in group) / len(group))
+        earlier += [r["label"] for r in group]
+    return losses, earlier
+
+
 def choose_map(rows: list[dict]) -> dict:
     """Which mapping of the raw forecasts the next decision uses. Each is scored only on outcomes that came after what it
     learned from, and one study counts once whatever its number of points. The raw forecast is the champion; another one needs
     enough labels, a better mean and no worse last study, so one bad study takes it back again."""
-    order, groups = [], {}
-    for r in rows:
-        if type(r["label"]) is bool and r["probability"] is not None:
-            if r["matured_by"] not in groups:
-                order.append(r["matured_by"])
-            groups.setdefault(r["matured_by"], []).append(r)
-    earlier: list[bool] = []
-    losses: dict[str, list[float]] = {name: [] for name in MAPS}
-    for study in order:
-        for name in MAPS:
-            losses[name].append(sum(_score(_mapped(name, r["probability"], earlier), r["label"]) for r in groups[study]) / len(groups[study]))
-        earlier += [r["label"] for r in groups[study]]
+    order = scored_groups(rows)
+    losses, earlier = map_losses(order)
     mean = {name: sum(v) / len(v) if v else None for name, v in losses.items()}
     champion, reason, chosen = MAPS[0], "TOO_FEW_MATURED_OUTCOMES", MAPS[0]
     if len(order) >= MIN_STUDIES and len(earlier) >= MIN_LABELS:

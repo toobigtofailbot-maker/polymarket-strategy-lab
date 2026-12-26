@@ -215,6 +215,9 @@ _REQUESTS = (' "requests" is [] or at most 2 objects with exactly "role" (SCOUT,
 _RESPONSES = (' "responses" has one object for each supplied id that starts with "request-", else it is []: exactly "request_id", "effect" '
               '(whether the facts say SUPPORTS or CONTRADICTS for the idea behind the question, or CANNOT_ANSWER), "fact_ids" (your other '
               'supplied ids that decide it; [] only with CANNOT_ANSWER) and "text" (at most 300 characters). A question is no fact and no market.')
+_LESSON = (' "lesson" is null or, only when a supplied fact "failure:ROLE:CODE" shows a repeated refusal, one short working rule that could '
+           'prevent it: exactly "role" (that ROLE), "trigger" (that CODE), "text" (at most 300 characters, no digit, no id, no fact about a '
+           'market) and "evidence_ids" (with that failure id).')
 
 
 def _answering(contract: tuple, roles: tuple) -> tuple:
@@ -321,12 +324,16 @@ _CONTRACTS = {
         (("check", "evidence_ids", "finding", "proposal", "requests"), ("evidence_ids", "reason", "requests", "verdict")))}
 # S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01: every role that can be asked can now answer; the tasks and all other keys stay the same.
 _ASKING = _CONTRACTS["role-output-p5-v3"]
+_ASKING_ALL = tuple(t.replace("; only the last three can answer now", "") for t in _ASKING[1])
 ROLE_CONTRACTS = types.MappingProxyType({
     **_CONTRACTS,
     "role-output-p1-v3": _answering(_CONTRACTS["role-output-p1-v2"], ("SCOUT", "RESEARCHER")),
     "role-output-p2-v3": _answering(_CONTRACTS["role-output-p2-v2"], ("FORECASTER", "FALSIFIER")),
     "role-output-p3-v3": _answering(_CONTRACTS["role-output-p3-v2"], ("RELATIONS",)),  # the wallet answer already names its facts
-    "role-output-p5-v4": (_ASKING[0], tuple(t.replace("; only the last three can answer now", "") for t in _ASKING[1]), _ASKING[2])})
+    "role-output-p5-v4": (_ASKING[0], _ASKING_ALL, _ASKING[2]),
+    # S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01: version 4, and the improvement role may also propose one lesson for another role.
+    "role-output-p5-v5": (_ASKING[0], (_ASKING_ALL[0].replace('"requests" and "proposal"', '"requests", "lesson" and "proposal"') + _LESSON, _ASKING_ALL[1]),
+                          (tuple(sorted((*_ASKING[2][0], "lesson"))), _ASKING[2][1]))})
 
 
 def profiled_contract(contract: str | None) -> bool:
@@ -336,7 +343,7 @@ def profiled_contract(contract: str | None) -> bool:
 
 def task_contract(tasks: list) -> tuple[str | None, tuple[str, str]]:
     """(contract id or None for the historical claims lane, both roles) from the exact hash-bound goals, or refuse."""
-    found = [re.fullmatch(r"\[W01-TASK-[01]-[0-9a-f]+\] ([A-Z_]+): (?:\[(role-output-p[1-5]-v[1-4])\] )?.*", t["goal"], re.S)
+    found = [re.fullmatch(r"\[W01-TASK-[01]-[0-9a-f]+\] ([A-Z_]+): (?:\[(role-output-p(?:[1-5]-v[1-4]|5-v5))\] )?.*", t["goal"], re.S)
              for t in tasks]
     if len(found) != 2 or None in found or found[0][2] != found[1][2] or found[0][2] is not None and found[0][2] not in ROLE_CONTRACTS:
         raise DelegationRefusal("ROLE_CONTRACT_INVALID")

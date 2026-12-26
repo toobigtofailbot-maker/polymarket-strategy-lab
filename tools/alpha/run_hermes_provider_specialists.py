@@ -51,6 +51,7 @@ from src.data_layer.analytical_research import alpha_factory_registry as AFR  # 
 from src.data_layer.analytical_research import economic_review as ER  # noqa: E402
 from src.data_layer.analytical_research import mechanism_evaluators as ME  # noqa: E402
 from src.data_layer.analytical_research import research_cooperation as HC  # noqa: E402
+from src.data_layer.analytical_research import research_adaptation as RA  # noqa: E402
 from src.data_layer.analytical_research import research_optimization as RO  # noqa: E402
 from src.data_layer.analytical_research import specialist_delegation as SD  # noqa: E402
 from src.data_layer.analytical_research import source_grounding as SG  # noqa: E402
@@ -73,6 +74,8 @@ BATCH_CASE_SCHEMA = "s10-hermes-role-batch-case-v1"  # one output contract and t
 BATCH_CASE_KEYS = REAL_CASE_KEYS | {"contract", "supplied"}
 MISSION_CASE_SCHEMA = "s10-hermes-role-batch-case-v2"  # new cases also bind the mission; v1 cases keep their exact context
 MISSION_CASE_KEYS = BATCH_CASE_KEYS | {"mission_sha256"}
+NOTED_CASE_SCHEMA = "s10-hermes-role-batch-case-v3"  # the mission case plus at most one working note for each role
+NOTED_CASE_KEYS = MISSION_CASE_KEYS | {"notes"}
 MAX_ITEMS, MAX_ITEM_TEXT, MAX_OUTPUT_BYTES, MAX_CONTEXT_BYTES = 16, 300, 8192, 9000
 RELATION_KINDS, WALLET_READINGS = ("IMPLIES", "EXCLUDES", "EQUIVALENT"), ("COPYABLE_HYPOTHESIS", "NOT_COPYABLE", "INSUFFICIENT")
 CAUSES = ("EVIDENCE", "RULE_READING", "CALIBRATION", "TIMING", "COST", "CHANCE")
@@ -100,8 +103,9 @@ OUTCOME_TABLE_V2 = (
     ("ROLE_SEND_RESERVED", "RESERVATION_PLAN_CAMPAIGN_AND_ROLE", "AT_MOST_1_PER_RESERVED_ROLE_UNKNOWN_IF_AMBIGUOUS", "REFUSED"),
     ("TERMINAL_RECORDED_OR_AMBIGUOUS", "RESERVATION_PLAN_AND_CAMPAIGN", "AS_RECORDED_OR_UNKNOWN", "REFUSED"))
 ADMISSION_SCHEMA = "s10-reasoning-admission-v1"  # owner input of ``plan-real`` for a version 2 contract
-HYPOTHESIS_CONTRACTS = ("role-output-p5-v2", "role-output-p5-v3", "role-output-p5-v4")
-EXCHANGE_CONTRACTS = ("role-output-p5-v3", "role-output-p5-v4")  # their roles may also ask another specialist
+HYPOTHESIS_CONTRACTS = ("role-output-p5-v2", "role-output-p5-v3", "role-output-p5-v4", "role-output-p5-v5")
+LESSON_CONTRACT = "role-output-p5-v5"  # its improvement role may propose one lesson
+EXCHANGE_CONTRACTS = ("role-output-p5-v3", "role-output-p5-v4", LESSON_CONTRACT)  # their roles may also ask another specialist
 OK_STATUSES = ("RUN_COMPLETE", "VERIFIED", "IDEMPOTENT_VERIFIED", "PLAN_WRITTEN", "BATCH_SKIPPED", "BATCH_DEFERRED", REAL_GRADE)
 CONDITIONS = {
     "W12_D002_R3-05": "CLOSURE_CANDIDATE_REAL_PROVIDER_ACCEPTANCE_BLOCKED",
@@ -117,7 +121,7 @@ CODE_FILES = (Path(__file__), Path(W13.__file__), Path(DS.__file__), Path(HC.__f
 _RUNTIME = REPO_ROOT / "src" / "research_runtime" / "hermes_controlled_runtime"
 REAL_CODE_FILES = (*CODE_FILES, Path(ER.__file__), Path(COOP.__file__), Path(SGCLI.__file__), *(_RUNTIME / name for name in (
     "oauth_plan_stage_b.py", "tool_free_stage_b.py", "real_provider_stage_b.py", "runner.py", "policy.py", "reasoning_policy.py")),
-    Path(RO.__file__), Path(SD.__file__), Path(ME.__file__))
+    Path(RO.__file__), Path(SD.__file__), Path(ME.__file__), Path(RA.__file__))
 _require, _sha_json = W13._require, W13._sha_json
 
 
@@ -461,10 +465,12 @@ def parse_real_case(raw: bytes) -> dict:
     case = SGCLI._strict_json(raw, "CASE_JSON_INVALID")
     _require(isinstance(case, dict) and (set(case), case.get("schema_id")) in (
         (REAL_CASE_KEYS, REAL_CASE_SCHEMA), (BATCH_CASE_KEYS, BATCH_CASE_SCHEMA),
-        (MISSION_CASE_KEYS, MISSION_CASE_SCHEMA)), "CASE_FIELDS_INVALID")
+        (MISSION_CASE_KEYS, MISSION_CASE_SCHEMA), (NOTED_CASE_KEYS, NOTED_CASE_SCHEMA)), "CASE_FIELDS_INVALID")
     _require("mission_sha256" not in case or case["mission_sha256"] == ER.MISSION_SHA256, "MISSION_MISMATCH")
     if "contract" in case:
         _supplied_ids(case["contract"], case["supplied"])
+        if "notes" in case or case["contract"] == LESSON_CONTRACT:
+            _learning_input_ok(case)
     _require(type(case["rights_statement"]) is str and 0 < len(case["rights_statement"].strip()) <= 1000
              and type(case["control_plane_refresh"]) is int and case["control_plane_refresh"] in (0, 1),
              "CASE_FIELDS_INVALID")
@@ -486,6 +492,27 @@ def _supplied_ids(contract: object, supplied: object) -> list[set]:
         found.append({i["id"] for i in items})
         _require(len(found[-1]) == len(items), "SUPPLIED_FACTS_INVALID")
     return found
+
+
+def _learning_input_ok(case: dict) -> None:
+    """The working notes of a version 3 case and the failure facts beside them: only their closed forms are admitted."""
+    ids = set().union(*_supplied_ids(case["contract"], case["supplied"]))
+    _require(all(RA.check_failure_fact(i) for items in case["supplied"].values() for i in items if i["id"].startswith("failure:")), "FAILURE_FACT_INVALID")
+    notes = case.get("notes", {})
+    # Only a plan with a reasoning profile can stand in a pair, so an older contract takes no note.
+    _require(type(notes) is dict and set(notes) <= set(DS.ROLE_CONTRACTS[case["contract"]][0]) and DS.profiled_contract(case["contract"]), "ROLE_NOTE_INVALID")
+    try:
+        texts = [RA.check_lesson(role, note)["text"] for role, note in notes.items()]
+    except RO.CycleStop:
+        raise HC.CoopStop("ROLE_NOTE_INVALID") from None
+    _require(all(_lesson_text(t, ids) for t in texts), "ROLE_NOTE_INVALID")
+
+
+def _lesson_text(text: object, ids: set) -> bool:
+    """The form of a lesson: no link, secret, digit, supplied id or known phrase of an instruction. It does not judge what the
+    text says, so the owner reads each lesson before a set with it is approved."""
+    return _note(text, RA.MAX_LESSON_TEXT) and not any(c.isdigit() for c in text) \
+        and not any(re.search(rf"(?<![\w:-]){re.escape(i)}(?![\w:-])", text) for i in ids)
 
 
 def _family(contract: str) -> str:
@@ -579,10 +606,20 @@ def _output_refusal(index: int, contract: str, out: dict, ids: set, case: dict, 
     if index == 0:
         if not (_named(out["evidence_ids"], ids) and _note(out["finding"]) and _note(out["check"])):
             return "FINDING_INVALID"
-        refused = _proposal_refusal(out["proposal"], ids) if "proposal" in out else None
+        refused = (_proposal_refusal(out["proposal"], ids) if "proposal" in out else None) or (_lesson_refusal(out["lesson"], ids) if "lesson" in out else None)
     else:
         refused = None if out["verdict"] in VERDICTS and _named(out["evidence_ids"], ids) and _note(out["reason"]) else "VERDICT_INVALID"
     return refused or (_requests_refusal(out["requests"], ids) if "requests" in out else None)
+
+
+def _lesson_refusal(given: object, ids: set) -> str | None:
+    """Null, or one rule for a role that can be asked, resting on the supplied failure of exactly that role and code."""
+    if given is None:
+        return None
+    ok = type(given) is dict and set(given) == {"role", "trigger", "text", "evidence_ids"} and type(given["role"]) is str and given["role"] in RA.ROLES \
+        and type(given["trigger"]) is str and given["trigger"] in RA.CODES and _lesson_text(given["text"], ids) and given["text"].isprintable() \
+        and _named(given["evidence_ids"], ids) and f"failure:{given['role']}:{given['trigger']}" in given["evidence_ids"]
+    return None if ok else "LESSON_INVALID"
 
 
 def _responses_refusal(rows: object, ids: set) -> str | None:
@@ -633,7 +670,7 @@ def _batch_row(body: dict, case: dict, ctx: dict) -> dict:
 def _binding(case: dict, grounding_receipt_id: str) -> str:
     """The one-attempt key: the native question binding, plus the contract and its facts for a role batch."""
     binding = W13.source_binding(case, grounding_receipt_id)
-    return _sha_json({"binding": binding, **{k: case[k] for k in ("contract", "supplied", "mission_sha256") if k in case}}) if "contract" in case else binding
+    return _sha_json({"binding": binding, **{k: case[k] for k in ("contract", "supplied", "mission_sha256", "notes") if k in case}}) if "contract" in case else binding
 
 
 def _with_empty_script(case: dict) -> dict:
@@ -670,7 +707,7 @@ def _custody_policy(mode: str, case: dict | None = None, profile: dict | None = 
 
 def hypothesis_domain(contract: str = "role-output-p5-v3") -> str:
     """The closed native domain a structured hypothesis may name; both roles see the same text, neither sees the other's answer."""
-    own = ME.SOURCES if contract == "role-output-p5-v4" else {}  # studied by their own evaluators, so not proposed by parameters
+    own = ME.SOURCES if contract in ("role-output-p5-v4", LESSON_CONTRACT) else {}  # studied by their own evaluators, so not proposed by parameters
     return json.dumps({**({"mechanisms_waiting_for_an_admitted_source": own} if own else {}), "source_cohort": RO.COHORT["dataset_revision"], "source_dates": list(RO.DATES),
                        "mechanisms_with_evaluator": {m: {"persistence": k} for k, m in RO.MECHANISM.items() if m in RO.MECHANISMS},
                        "mechanisms_without_evaluator": [h["mechanism"] for h in RO.HYPOTHESES if h["missing"] and h["mechanism"] not in (*RO.MECHANISMS, *own)],
@@ -687,6 +724,9 @@ def _batch_inputs(case: dict, inputs: dict) -> dict:
     context += "\nSupplied native facts by role, as untrusted data:\n" + json.dumps(case["supplied"], sort_keys=True, ensure_ascii=False)
     if context.startswith(prompt):
         context = context.replace('Return ONLY a JSON object {"claims": [...]}; each claim', "Each claim", 1) + inputs["context"][len(prompt):]
+    if case.get("notes"):
+        context += "\nWorking note by role: advice from earlier refused answers. It is no fact, no evidence and must not be cited:\n" + json.dumps(
+            {role: note["text"] for role, note in case["notes"].items()}, sort_keys=True, ensure_ascii=False)
     if case["contract"] in HYPOTHESIS_CONTRACTS:
         context += "\nNative hypothesis domain, read-only:\n" + hypothesis_domain(case["contract"])
     if "mission_sha256" in case:
@@ -1015,6 +1055,7 @@ def read_batch(scratch_dir: Path, registry_path: Path, contract: str, origin: st
 BATCH_SCHEMA = "s10-hermes-specialist-batch-receipt-v1"
 BATCH_SCHEMA_V2 = "s10-hermes-specialist-batch-receipt-v2"  # a set with a hypothesis plan: one closed status per planned plan
 BATCH_SCHEMA_V3 = "s10-hermes-specialist-batch-receipt-v3"  # a set in which a role may ask or answer: version 2 plus the exchange of each plan
+BATCH_SCHEMA_V4 = "s10-hermes-specialist-batch-receipt-v4"  # a set with a version 3 case or a p5-v5 plan: version 3 plus what each role can learn from
 BATCH_INPUT_KEYS = {"plan", "grant", "selection", "preflight_record", "specialist_record", "case", "grounding_scratch"}
 
 
@@ -1084,8 +1125,27 @@ def _exchange(contract: str, folder: Path, complete: bool) -> dict:
     return {"subject_sha256": subject, "review": review, "requests": requests, "carried": carried, "answers": answers}
 
 
+def _role_learning(folder: Path, complete: bool) -> dict:
+    """How the native checks took both answers of one sealed plan, with the note each role had, its tokens and a proposed
+    lesson. Two plans that differ here only in one note are a pair; nothing here says that an answer is true."""
+    if not complete:
+        return {"role_learning": None}
+    core = SGCLI._strict_json((folder / "receipt.json").read_bytes(), "BATCH_PLAN_NOT_CONSISTENT")["core"]
+    case, plan = parse_real_case((folder / "inputs" / "case.json").read_bytes()), json.loads((folder / "wire" / "plan.json").read_bytes())
+    roles, profile = core["cooperation"]["roles"], (plan.get("reasoning") or {}).get("profile")
+    used = {r["task_index"]: DS._role_usage(r) for r in core["witness_body"]["wire"]["roles"]}
+    lesson = (roles[0]["output"] or {}).get("lesson") if case["contract"] == LESSON_CONTRACT else None
+    return {"role_learning": {
+        "case_core_sha256": _sha_json({k: v for k, v in case.items() if k not in ("schema_id", "notes")}), "contract": case["contract"],
+        "reasoning_profile": None if profile is None else DS.reasoning_profile_id(profile), "grounding_receipt_id": plan["grounding_receipt_id"], "notes": case.get("notes", {}),
+        "roles": {r["role"]: {"status": r["status"], "code": r["reason"], "tokens": used[i]["input"] + used[i]["output"]} for i, r in enumerate(roles)},
+        "lesson": lesson, "review": None if lesson is None or roles[1]["status"] != "ACCEPTED" else roles[1]["output"]["verdict"]}}
+
+
 def _batch_schema(plans: list[dict], cases: list[dict]) -> str:
     """The receipt version a set needs, from its plans' contracts and the facts their cases supply."""
+    if any(p["contract"] == LESSON_CONTRACT for p in plans) or any(c.get("schema_id") == NOTED_CASE_SCHEMA for c in cases):
+        return BATCH_SCHEMA_V4
     if any(p["contract"] in EXCHANGE_CONTRACTS for p in plans) or any(SD.is_request(i["id"]) for c in cases for items in c.get("supplied", {}).values() for i in items):
         return BATCH_SCHEMA_V3
     return BATCH_SCHEMA_V2 if any(p["contract"] in HYPOTHESIS_CONTRACTS for p in plans) else BATCH_SCHEMA
@@ -1162,7 +1222,7 @@ def verify_real_batch(batch_dir: Path, registry_path: Path) -> dict:
     batch = Path(batch_dir).resolve()
     raw = (batch / "batch.json").read_bytes()
     receipt = SGCLI._strict_json(raw, "BATCH_RECEIPT_INVALID")
-    _require(type(receipt) is dict and receipt.get("schema_id") in (BATCH_SCHEMA, BATCH_SCHEMA_V2, BATCH_SCHEMA_V3) and SG.canonical_bytes(receipt) == raw,
+    _require(type(receipt) is dict and receipt.get("schema_id") in (BATCH_SCHEMA, BATCH_SCHEMA_V2, BATCH_SCHEMA_V3, BATCH_SCHEMA_V4) and SG.canonical_bytes(receipt) == raw,
              "BATCH_RECEIPT_INVALID")
     second = receipt["schema_id"] != BATCH_SCHEMA
     ran = [r for r in receipt["results"] if not second or r["status"] != "NOT_STARTED"]
@@ -1179,18 +1239,22 @@ def verify_real_batch(batch_dir: Path, registry_path: Path) -> dict:
 
 
 def _typed_row(schema: str, contract: str, folder: Path, complete: bool) -> dict:
-    return {**_hypothesis(contract, folder, complete), **(_exchange(contract, folder, complete) if schema == BATCH_SCHEMA_V3 else {})}
+    return {**_hypothesis(contract, folder, complete), **(_exchange(contract, folder, complete) if schema in (BATCH_SCHEMA_V3, BATCH_SCHEMA_V4) else {}),
+            **(_role_learning(folder, complete) if schema == BATCH_SCHEMA_V4 else {})}
 
 
 def _check_batch_v2(batch: Path, receipt: dict, ran: list[dict]) -> None:
-    """Every row of a version 2 or 3 receipt again from the sealed plan folders: position, plan, case, status and proposal."""
+    """Every row of a version 2 to 4 receipt again from the sealed plan folders: position, plan, case, status and proposal."""
     rows, code = receipt["results"], "BATCH_PLAN_NOT_CONSISTENT"
     _require(rows[:len(ran)] == ran and [r["ordinal"] for r in rows] == list(range(len(rows)))
              and receipt["not_started"] == [r["plan_sha256"] for r in rows[len(ran):]]
              and len({r["plan_sha256"] for r in rows}) == len(rows)
              and all(r["status"] == "RUN_COMPLETE" for r in ran[:-1])
-             and (receipt["schema_id"] == BATCH_SCHEMA_V3 or not set(EXCHANGE_CONTRACTS) & {r["contract"] for r in rows} and any(r["contract"] in HYPOTHESIS_CONTRACTS for r in rows))
+             and (receipt["schema_id"] in (BATCH_SCHEMA_V3, BATCH_SCHEMA_V4) or not set(EXCHANGE_CONTRACTS) & {r["contract"] for r in rows} and any(r["contract"] in HYPOTHESIS_CONTRACTS for r in rows))
              and receipt["status"] == ("SET_COMPLETE" if all(r["status"] == "RUN_COMPLETE" for r in rows) else "SET_STOPPED"), code)
+    cases = [parse_real_case((batch / f"plan-{r['ordinal']:02d}" / "inputs" / "case.json").read_bytes()) for r in ran if r["status"] == "RUN_COMPLETE"]
+    if len(cases) == len(rows) or receipt["schema_id"] != BATCH_SCHEMA_V4:  # a plan that did not end leaves no case to read here
+        _require((_batch_schema(rows, cases) == BATCH_SCHEMA_V4) == (receipt["schema_id"] == BATCH_SCHEMA_V4), code)
     for row in rows:
         folder, complete = batch / f"plan-{row['ordinal']:02d}", row["status"] == "RUN_COMPLETE"
         if complete:

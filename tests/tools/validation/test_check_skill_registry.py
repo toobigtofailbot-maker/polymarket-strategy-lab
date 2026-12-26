@@ -293,3 +293,100 @@ def test_command_changes_nothing(tmp_path, capsys, monkeypatch):
     broken.write_text(json.dumps(bad))
     with pytest.raises(ValueError, match="REGISTRY_INVALID"):
         SK.registry(broken)
+
+
+# ------------------------------------------------------------------ S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01 R012 / R014
+
+def outcomes(*packages, adopted=(), codes=("MISSED", "ADVISORY")):
+    """Packages in the order of their merge: each a list of failure codes, proven by one line of proof.md."""
+    say = lambda code: {"code": code, "file": "proof.md", "says": f"the words of {code}"}  # noqa: E731
+    return {"schema_id": "wp-outcomes-v1", "codes": {c: {"cause": "EXTERNAL" if c == "ADVISORY" else "INTERNAL", "means": "what went wrong"} for c in codes},
+            "packages": [{"wp": f"WP-{i}", "pr": i, "failures": [say(c) for c in failed]} for i, failed in enumerate(packages)],
+            "adopted": [{"code": c, "adopted_by": by, "known_until": until, "file": "rule.md", "says": "look first"} for c, by, until in adopted]}
+
+
+def test_package_lessons_need_two_failures_and_a_review(tmp_path, capsys):
+    (tmp_path / "proof.md").write_text("Here stand the words of\nMISSED and the words of ADVISORY.")
+    (tmp_path / "rule.md").write_text("Always look first.")
+    state = lambda value, code="MISSED": next(e for e in SK.lessons(value, tmp_path)["lessons"] if e["code"] == code)  # noqa: E731
+    assert state(outcomes(["MISSED", "MISSED"], []))["state"] == "WAITS_FOR_A_SECOND_PACKAGE"  # twice in one package is one package
+    two = outcomes(["MISSED"], [], ["MISSED"])
+    assert (state(two)["state"], state(two)["packages"], state(two)["rule"]) == ("CANDIDATE_LESSON", ["WP-0", "WP-2"], None)
+    assert state(outcomes(["ADVISORY"], ["ADVISORY"], ["ADVISORY"]), "ADVISORY")["state"] == "EXTERNAL_CAUSE_IS_NO_LESSON"
+    # Adopted by package 3 on what was known until package 2. Its own row proves nothing against it, a later one does.
+    adopted = [("MISSED", "WP-3", "WP-2")]
+    assert state(outcomes(["MISSED"], [], ["MISSED"], adopted=adopted))["state"] == "ADOPTED"
+    assert state(outcomes(["MISSED"], [], ["MISSED"], ["MISSED"], [], adopted=adopted))["state"] == "ADOPTED"
+    back = state(outcomes(["MISSED"], [], ["MISSED"], [], ["MISSED"], adopted=adopted))
+    assert (back["state"], back["came_back_in"], back["rule"]) == ("CONTRADICTED", ["WP-4"], "rule.md")
+    unproven, empty, outside, no_rule, stranger, more = (json.loads(json.dumps(outcomes(["MISSED"], ["MISSED"], adopted=[("MISSED", "WP-2", "WP-1")]))) for _ in range(6))
+    unproven["packages"][0]["failures"][0]["says"] = "words that stand nowhere"
+    empty["packages"][0]["failures"][0]["says"] = " "
+    outside["packages"][0]["failures"][0]["file"] = "../proof.md"
+    (tmp_path.parent / "proof.md").write_text("the words of MISSED")
+    no_rule["adopted"][0]["file"] = "missing.md"
+    stranger["packages"][1]["failures"][0]["code"] = "NEVER_NAMED"
+    more["packages"][0]["skill"] = "install"
+    for bad, reason in ((unproven, "EVIDENCE_MISSING"), (empty, "EVIDENCE_MISSING"), (outside, "EVIDENCE_MISSING"), (no_rule, "EVIDENCE_MISSING"), (stranger, "CODE_UNKNOWN"), (more, "OUTCOMES_INVALID"),
+                        (outcomes(["MISSED"], [], adopted=[("MISSED", "WP-2", "WP-1")]), "ADOPTED_WITHOUT_TWO_PACKAGES"), (outcomes(["MISSED"], ["MISSED"], adopted=[("MISSED", "WP-2", "WP-0")]), "ADOPTED_WITHOUT_TWO_PACKAGES"),
+                        (outcomes(["ADVISORY"], ["ADVISORY"], adopted=[("ADVISORY", "WP-2", "WP-1")]), "OUTCOMES_INVALID"), (outcomes(["MISSED"], ["MISSED"], adopted=[("MISSED", "WP-2", "WP-9")]), "OUTCOMES_INVALID"), (outcomes(), "OUTCOMES_INVALID")):
+        with pytest.raises(SK.OutcomesStop, match=reason):
+            SK.lessons(bad, tmp_path)
+    # The list of this repository: every proof stands where it says, two rules are adopted, and reading changes nothing.
+    before = SK.OUTCOMES.read_bytes()
+    assert SK.main(["lessons"]) == 0 and SK.OUTCOMES.read_bytes() == before
+    told = json.loads(capsys.readouterr().out)
+    states = {e["code"]: e["state"] for e in told["lessons"]}
+    assert (states["SCOPE_PATH_MISSED"], states["FOCUSED_TESTS_MISSED_IT"], states["HOSTED_ADVISORY"]) == ("ADOPTED", "ADOPTED", "EXTERNAL_CAUSE_IS_NO_LESSON") and told["changes"] == "NOTHING"
+    pulls = [p["pr"] for p in json.loads(before)["packages"]]
+    assert pulls == sorted(pulls) and "S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01" not in [p["wp"] for p in json.loads(before)["packages"]]  # no package judges itself
+    machine = (ROOT / "docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md").read_text(encoding="utf-8")
+    first, freeze = machine.split("## Phase 1 — Startup Read")[1].split("\n## ")[0], machine.split("## Phase 4 — Scoped Implementation")[1].split("\n## ")[0]
+    assert "check_skill_registry.py lessons" in first and "wp_outcomes.json" in first and freeze.index("Scope probe, before the first certificate") < freeze.index("Freeze the pair")
+    for name in ("VALIDATION_MATRIX.md", "REUSABLE_WP_PROMPT_BLOCKS.md"):
+        text = " ".join((ROOT / "docs/ai/codex" / name).read_text(encoding="utf-8").split())
+        assert "equivalent exact-head hosted" not in text and "local full suite" in text
+    broken = tmp_path / "o.json"
+    broken.write_text(json.dumps(unproven))
+    assert SK.main(["lessons", "--file", str(broken)]) == 1 and json.loads(capsys.readouterr().out) == {"status": "REFUSED", "reason": "EVIDENCE_MISSING"}
+
+
+def test_usage_counts_real_runs_and_changes_nothing(tmp_path, capsys):
+    folder = tmp_path / "skills"
+    for name, about in (("used", "short"), ("idle", "x" * 40), ("ponytail", ">\n  two\n  lines"), ("bare", None)):
+        (folder / name).mkdir(parents=True)
+        (folder / name / "SKILL.md").write_text(f"---\nname: {name}\n" + (f"description: {about}\nlicense: MIT\n" if about else "") + "---\ndescription: not this one\n")
+    said = {"timestamp": "2026-12-25T18:00:00.000Z", "message": {"role": "assistant", "content": [{"type": "text", "text": "I will use the skill idle on SECRET-TEXT"}]}}
+    aside = [{**line, "isSidechain": True} for line in claude(5, "idle")]
+    write = lambda name, lines, tail="": (tmp_path / name).write_text("\n".join(json.dumps(line) for line in lines) + tail)  # noqa: E731
+    write("main.jsonl", claude(1, "used") + claude(2, "used", error=True) + [said] + aside, "\n{broken\n[]\n" + json.dumps({"timestamp": "2026-12-25T18:00:01.000Z", "message": "a text"}) + "\n")
+    write("codex.jsonl", codex(3, "used"))
+    before = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+
+    def told(*names):
+        assert SK.main(["usage", "--skills-dir", str(folder), "--transcript", *(str(tmp_path / n) for n in names)]) == 0
+        out = capsys.readouterr().out
+        assert "SECRET" not in out and "jsonl" not in out and str(tmp_path.name) not in out
+        return json.loads(out), {s["skill"]: s for s in json.loads(out)["skills"]}
+    whole, skills = told("main.jsonl", "codex.jsonl", "main.jsonl")  # a file that is named twice is one session
+    assert (whole["sessions"], whole["unreadable_lines"], whole["changes"]) == (2, 3, "NOTHING")
+    assert [skills["used"][k] for k in ("runs", "sessions", "failed", "last_day")] == [3, 2, 1, "2026-12-25"] and [skills["idle"][k] for k in ("runs", "last_day")] == [0, None]
+    assert [skills[n]["description_characters"] for n in ("used", "idle", "bare")] == [5, 40, 0] and skills["ponytail"]["description_characters"] > 9
+    # A subagent counts through its own file, and only there.
+    write("agent.jsonl", aside)
+    assert told("agent.jsonl")[1]["idle"]["runs"] == 1
+    write("agent.jsonl", [*aside, {"timestamp": "2026-12-25T18:00:01.000Z", "message": "a text", "isSidechain": True}])
+    odd, skills = told("agent.jsonl")
+    assert (odd["unreadable_lines"], skills["idle"]["runs"]) == (1, 1)
+    (tmp_path / "agent.jsonl").unlink()
+    # Twenty sessions without a run make a candidate, nineteen do not, and a startup skill never becomes one.
+    many = [claude(1, "used")] * 20
+    assert not any(s["retire_candidate"] for s in SK.usage([b"\n".join(json.dumps(x).encode() for x in m) for m in many[:19]], folder)["skills"])
+    late = SK.usage([b"\n".join(json.dumps(x).encode() for x in m) for m in many], folder)
+    assert [s["skill"] for s in late["skills"] if s["retire_candidate"]] == ["bare", "idle"] and late["of_candidates"] == 40
+    listed = tmp_path / "list.txt"
+    listed.write_text(f"{tmp_path / 'main.jsonl'}\n{tmp_path / 'codex.jsonl'}")
+    assert SK.main(["usage", "--skills-dir", str(folder), "--transcript", f"@{listed}"]) == 0 and json.loads(capsys.readouterr().out) == whole
+    listed.unlink()
+    assert SK.main(["usage", "--skills-dir", str(tmp_path / "none"), "--transcript", str(tmp_path / "main.jsonl")]) == 1 and SK.main(["usage", "--skills-dir", str(folder), "--transcript", str(tmp_path / "none")]) == 1
+    assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before

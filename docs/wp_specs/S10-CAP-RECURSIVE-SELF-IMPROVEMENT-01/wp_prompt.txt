@@ -1,0 +1,228 @@
+Package Identity:
+  WP ID: S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01
+  Title: One bounded learning loop in the native research cycle for research choices, specialist lessons, resources and package lessons
+  Repository: toobigtofailbot-maker/polymarket-strategy-lab
+  Base branch: main
+  Required predecessor: PR313 accepted head cd1153ef61a3cb5d9c7dfc4ce3311dd2ab738615; merge c130869f5f24b6fce55a84a7c1644c57b2bced88
+  Suggested branch: claude/s10-cap-recursive-self-improvement-01
+  Package class: OPERATIONAL_RESEARCH_SCHEDULER
+  Package size class: XL (27 exact paths; explicit consolidated request)
+  Evidence mode expected: PUBLIC_VERIFIER_PASS
+  Governance track expected: PROTECTED
+  Product impact: research software, developer workflow and documents only
+  Runtime impact: offline research software and one specialist output contract
+  Network impact: workflow only, no real product or account calls
+  Credential impact: NONE
+  Dependency impact: NONE
+  Trading impact: zero
+Recommended Claude/Codex Mode:
+  Model/reasoning: Opus 5.6, medium
+  Reason: bounded scope on known code; Ponytail LITE first
+  Escalate to higher reasoning or STOP if: a hard stop below applies or an old record would change its meaning
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 4
+workflow_governance: true
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: true
+workflow_files: false
+dependencies: false
+network: false
+credentials: false
+scheduler: true
+hermes_runtime: true
+strategy: false
+paper: false
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+## Exact changed-file scope
+- docs/ai/codex/REUSABLE_WP_PROMPT_BLOCKS.md
+- docs/ai/codex/VALIDATION_MATRIX.md
+- docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md
+- docs/ai/codex/skill_registry.json
+- docs/ai/codex/wp_outcomes.json
+- docs/context_map.md
+- docs/deferred_items_log.md
+- docs/hermes_delegated_specialists_contract.md
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/research_platform_runtime_baseline_contract.md
+- docs/status_entries/S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01.md
+- docs/wp_specs/S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01/draftability_certificate.json
+- docs/wp_specs/S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01/wp_prompt.txt
+- docs/wp_specs/S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01/wp_spec.json
+- src/data_layer/analytical_research/research_adaptation.py
+- src/data_layer/analytical_research/research_cycle.py
+- src/data_layer/analytical_research/research_feedback.py
+- src/research_runtime/hermes_controlled_runtime/delegated_specialists.py
+- tests/data_layer/analytical_research/test_research_adaptation.py
+- tests/deployment/test_research_cycle.py
+- tests/test_multi_agent_startup_docs.py
+- tests/tools/alpha/test_hermes_provider_specialists.py
+- tests/tools/validation/test_check_skill_registry.py
+- tools/alpha/run_hermes_provider_specialists.py
+- tools/deployment/run_research_cycle.py
+- tools/validation/check_skill_registry.py
+
+## Objective and ADOPT LOOP
+Karl authorized one package in place of three: "Bundle all remaining WPs into one instead of three separate ones." Stages A (learning loop), B (research, sources, lessons, development) and C (activation readiness) are parts of this one package with one branch, one pull request, one validation and one ZIP. The aim is that the bot itself learns: a result matures, a candidate is compared, a decision is recorded, the next cycle uses it, and a worse result takes it back. A report alone does not count. It is no profit promise, and nothing here is economic evidence.
+
+## Authority / Non-Authority Posture
+Reference docs/ai/codex/PROTECTED_PATHS.md Centralized Boundary Group Reference. Authorized in software only: scheduler/bot loop (the content of one research cycle; not its timer, starts or time caps); one Hermes output contract, one case and one receipt version with synthetic transport tests; workflow governance for the lessons step, the scope probe and the full-suite wording of D12 and the optional second reading of D15, with no weaker gate, guard, evidence mode, certificate or merge rule; canonical evidence policy only for this package's own frozen files. All other groups stay untouched: credentials, authenticated clients, wallet and account behavior, orders and cancel, execution gateway, risk engine, paper engine, live pilot, strategy lifecycle, dashboard sources, workflow files, dependencies and locks, venue network. The bot never changes a trusted rule, code, dependency, credential, permission, risk limit or financial action.
+
+Implementation authority: the exact scope above, after the independent certificate.
+Report/export authority: research records, review texts and suggested cases that authorize nothing.
+Paper authority: NONE.
+Execution authority: NONE. Live authority: NONE. Credential authority: NONE. Dependency-change authority: NONE.
+Runtime/scheduler authority: research cycle content in software; no host effect, timer, start count or time cap change.
+Canonical evidence authority: this package's frozen files and its status entry.
+Workflow-governance authority: D12 and the optional second reading of D15 only.
+Network authority: Git, CI and PR workflow only.
+
+## Pre-draft facts (one pass, before this freeze)
+- Main and origin/main were equal and clean at c130869f5f24b6fce55a84a7c1644c57b2bced88, with PR313 merged.
+- No prototype exists. A throwaway clone holds only a scope probe: one comment, blank or text line in every file of the scope. It holds no product code. Five tests of the first run compared the changed files with a wrong specification copied into the probe; with a specification that names these paths they pass, and so does the exact-scope helper. No other test failed (14 parts, 15371 passed). The first step of Phase 4 of the state machine, a prototype before the freeze, is left out on Karl's instruction for this package: no code prototype before the freeze.
+- Baseline. When the 24 starts of a pilot are used up, a tick records PAUSED and nothing else happens. Zero versions of a research choice were ever recorded or taken back. After an exhausted study the next one uses the same number of workers. The refusal code of a specialist stays in the sealed plan folder and reaches no later case.
+- Skills on this computer: 53 installed for the person, 6 of them never run in 182 local sessions of this repository, and 18795 characters of descriptions that every session loads.
+- What exists and is reused: the hash-chained ledger that is folded again on every read; rule sets chosen by the owner's record; three fixed forecast maps scored on later outcomes; expected information per study; questions between specialists with suggested cases that authorize nothing; the closed output checks with one code per refusal; the economic improvement records with NO_TRADE, which stay as they are.
+- Upstream, read and never run: google-research/harness2 at 6868817518876de8fd170c6a8354daca273b6191 (propose, probe, compose; a store of lessons) and google-research/rrsi at 59cfe486ba9048bc3016544b2f6213fef18bdd49 (keep the incumbent inside a noise floor, count cost, small edits), both Apache-2.0. Ideas are adapted; no code is copied. Their model evolvers, executors and benchmarks are rejected here, because they need a model, a shell or an account inside the loop.
+- The Find Skills step found eight candidates. None is installed; their dispositions go into docs/ai/codex/skill_registry.json.
+
+## Frozen design decisions (bind the requirements below)
+D1 One module. src/data_layer/analytical_research/research_adaptation.py is pure: closed targets, policy table, comparison, due job, lesson catalog, role rows. It imports no cycle, tool, clock, file or network. The cycle module passes it plain rows from the folded ledger. The name differs from the economic improvement records on purpose.
+D2 Versions. RULES_V5 follows RULES_V4 in the rule order. Every place that asks for rule set 4 also admits rule set 5. targets is a non-empty list without repeats of FORECAST_MAP, STUDY_YIELD, STUDY_WORKERS and ROLE_NOTES. policy_sha256 is the digest of one object that holds the policy table and the lesson catalog, so the owner approves exact thresholds and exact lessons. The code keeps every released object by its digest and never removes one. The fold uses the object that the START of the pilot names, never the newest one. A later release with another threshold or lesson adds an object and needs a new record; older ledgers stay valid.
+D3 Policy table, fixed before any result. A subject is a target, and for ROLE_NOTES one role of the eight; version in use, window, looks, candidate and expiry are kept for each subject, so a lesson of one role never displaces that of another. Paired targets: FORECAST_MAP at least 6 later studies and 20 labels, least gain 0.005 Brier; STUDY_YIELD at least 6 studies, least gain 0.02 Brier; ROLE_NOTES at least 8 cases, least gain 0.1 in the acceptance share, cost limit 1.25. Window: the last 24 groups since the last change of version. New look only after 3 more groups. Noise floor: the normal quantile for 0.05 divided by candidates times looks of this subject since its last change of version, times the standard error of the mean gain; for few groups this is approximate, therefore the later half must also be better and a return exists. Return: at least 2 later groups with a mean gain below zero, or more critical failures. Critical codes: CLAIM_NOT_GROUNDED, PROPOSAL_EVIDENCE_UNKNOWN, SOURCE_COHORT_MISMATCH. Lesson age 90 days, counted from the later of its adoption and its last supporting pair; a supporting pair is a real matched pair after the adoption in which the answer with the lesson was accepted. The twelve closed cases of section 11.5 of the specialist contract were not used to choose a number and are not in the ledger of the cycle, so they are no evidence here.
+D4 Decisions. ADOPTED; KEPT (a positive gain that is not proven); REJECTED (no gain, or a guard failed); ROLLED_BACK; EXPIRED; STEPPED_DOWN and STEPPED_UP for the workers. At most one job per tick: first steps down, then returns, then expiry and steps up, then the comparison whose target was looked at longest ago, then the order of D2. What each decision leaves behind, for one subject:
+- A look compares every candidate that has enough groups. It takes the best by mean gain among those that pass every check; if none passes, the best by mean gain. Equal gain: the order of the existing list of maps. The entry names this one candidate.
+- ADOPTED: the candidate is in use, and the version named as former in this entry is its version before.
+- KEPT and REJECTED: the version in use stays. A map or yield candidate stays a candidate and may be looked at again after 3 more groups. A lesson that is KEPT stays the candidate of its role; when its window holds 24 groups and it is still not proven, the decision is REJECTED. A lesson that is REJECTED is closed.
+- ROLLED_BACK: the version before is in use again; its own version before is the one that its own ADOPTED entry names. The first version has none and cannot be taken back. The version that was left is a candidate again on groups after this entry only; a lesson is closed.
+- EXPIRED (lessons only): the role has no lesson, and the lesson is closed. The state without a lesson has no version before.
+- A closed lesson opens again when two different cases of its role are refused with its code after the entry that closed it, and then only cases and pairs after that entry count for it. The candidate of a role is the open lesson that became a candidate first, so a closed one goes behind the others.
+D5 Research targets. FORECAST_MAP: AS_ESTIMATED is the first version, the other two existing maps are its candidates, a group is one later study. STUDY_YIELD: EVERY_STUDY_COUNTS is the first version; it forecasts 1 for every mechanism. OBSERVED_YIELD forecasts for each mechanism (r + 1) / (n + 2), where n is the number of its finished studies (a trial with an OUTCOME entry) before this one and r the number of those with a readable result, so 0.5 without history and never zero: no mechanism is shut out. A result is readable when the first reason of its OUTCOME entry is in neither of the existing lists UNREPORTED and UNREADABLE. The score is the squared distance to 1 or 0; a group is one finished study of the displayed imbalance or mechanism lane. In use it multiplies the expected information of a mechanism in the choice of the next study. Under rule set 5 a map changes only through its recorded job.
+D6 Workers. Each pilot starts at the owner's number of its own record; only jobs of the same pilot change it, down to 3. Only finished studies of the displayed imbalance lane of this pilot count here, because the mechanism lane uses no workers. Such a study with the reason RESOURCE_EXHAUSTED steps down by one. While the number is below the owner's, one worker comes back after 3 times D clean studies in a row since the last job of this subject, where D is the number of all steps down of this pilot so far, so at least 1. A study is clean when it has a readable result. A timeout is no exhaustion.
+D7 Tick. After the START entry, and before cards and routing, the tick asks for the due job and appends it. When STARTS_EXHAUSTED is the only block of a version 5 pilot, the floors are read, the due job is appended without a START, the review is written again and the tick ends PAUSED as before. No job reads a source, starts a process or calls a model.
+D8 Role notes. The case of version 3 has the fields of the mission case and notes, an object with an entry {lesson_id, trigger, text} for none, one or both roles, where the id is the digest of role, trigger and text. The context names them after the supplied facts as a working note that gives no fact and must not be cited. A set with such a case or with contract p5-v5 has a receipt of version 4, which adds to each row role_learning: the digest of the case without schema_id and notes, contract, reasoning profile, grounding receipt id of the plan, notes, and for each role status, code and tokens, and the lesson of a p5-v5 plan with the reviewer's verdict. The intake outcome of rule set 5 records these rows and whether the set was real. Refusal codes of a role therefore reach the loop only from a set with a version 3 case or a p5-v5 plan; the first set that the owner approves for learning uses one of them, and the suggested cases do.
+D9 Lessons. The first source is a closed catalog in code, one entry for a refusal code, each with origin NATIVE or SKILL; a SKILL entry names repository, commit, path, digest and license of the reviewed text whose idea it adapts. The second source is contract p5-v5. This is the runtime path for skills: a gap gives a declarative candidate, the matched pair is its test in the closed role runtime, and its use is a note; no code, tool or package is ever installed. It is separate from the startup skills of developers. One candidate for each role at a time, the oldest first.
+D10 What a set can do. The bot suggests cases, and the owner approves a set as before. A role cannot be called by the loop. Until a real set is read, ROLE_NOTES stays dormant with its reason.
+D11 Quality of roles. Acceptance by the native checks is measured for all ten roles. Truth is measured only where an outcome exists: hypotheses through the later study. Forecasts of the FORECASTER have no recorded resolution in the cycle, and relations, wallet readings, execution and learning notes have none either; the map says so and names the trigger that would open each one.
+D12 Workflow. docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md asks in Phase 1 for the command lessons and for the row of the merged predecessor, and in the freeze order of Phase 4 for a scope probe before the first certificate: every file of the scope changed by one harmless line, complete suite and exact-scope helper on it. It counts as the first step where a package forbids a prototype. docs/ai/codex/VALIDATION_MATRIX.md and docs/ai/codex/REUSABLE_WP_PROMPT_BLOCKS.md no longer say that hosted CI can replace the local full suite, which the state machine already forbids. The next package adds the row, because a package cannot know its own review.
+D13 Activation. docs/research_platform_runtime_baseline_contract.md gets the section on rule set 5 and one table of open steps. Order: the unchanged kit of bb02524 with its first two real ticks, then an exact merged release, then a version 4 or 5 record by the owner. This package writes no such record. A generic registration of any later source is rejected, because it would let a source be chosen after it was seen.
+D14 Not built: a second store, timer, daemon or dashboard; a model call in the loop; automatic change of code, prompts of contracts, thresholds or sources; learning on sealed or confirmation data; a judge model. Parts of the request that wait or are refused, each with its trigger in docs/deferred_items_log.md:
+- Lessons for the proposer and its reviewer (request A2): DEFER. Their only honest measure is how their lessons do later, and no lesson has an outcome yet. Trigger: 20 lessons from p5-v5 plans with a decision in the ledger.
+- Choice of model and effort for each task (request B2): DEFER. No account was measured. Trigger: the calibration of section 11.5 of the specialist contract; the receipt of version 4 already records profile, code and tokens for it.
+- TokenEconomizer: KEEP disabled, SkillOPT: REJECT as a dependency. Neither has a reproducible gain here; the matched pair of R009 is the native test that such an optimizer would have to win. Trigger: a measured gain at equal quality.
+D15 Practices named by Karl on 2026-12-25, never run. Read were the named repositories at exact commits, each in the files that concern this package, and the public post of 2026-12-23 (its first text and points 4, 5, 6, 8 and 10 whole, the other points only as far as the page shows them without an account). Three places are kept apart.
+- Development workflow, adapted: (1) end-to-end check: docs/research_platform_runtime_baseline_contract.md gets one short procedure to see the learning loop work through the native entry point, with commands and expected answers, and docs/context_map.md points to it, so the native verify and run skills and Codex use the same text; a fresh reader must reach the expected answers from the text alone. (3) use of skills: R014. (4) lessons of packages: R012. (7) second model: docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md allows for a PROTECTED or XL package one read-only challenge by the other tool, for Claude Code the native command codex review --base origin/main, when the existing account is free. Its findings are input for the author; it is no certificate, no approval and no gate, and its absence blocks nothing. The plugin openai/codex-plugin-cc is REJECTED: it runs the same tool with the same allowance and adds hooks at session start, session end and stop.
+- Bot runtime, adapted: matched pairs with a control as in the Skill Creator (R009), bounded repetition with state on disk as in the self-evolving loop (R002, R004), working notes that load only for their role (R007).
+- Already there and kept: roles with separate contexts, blind review, short routing files, one home for each rule, threat and boundary documents, prompts that name the goal instead of each step.
+- Waiting: the trigger measurement of the Skill Creator needs model calls and waits on a pipe with select, which Windows does not support; it is used on demand for a skill that this repository writes itself, and there is none. skill-doctor needs a newer command line than the installed 2.1.193; R014 gives the local answer. A scheduled maintenance session is an owner action with a proposed goal in the table of D13: the slowest hosted test job took 2418 seconds on the predecessor head. json-schema-to-typescript: the dashboard has 52 hand-written object types (without one generic list type) and 29 read routes, and no read route declares a typed response, so the default interface description of the backend has no field for the generator to read; trigger: the next dashboard package, which first needs one schema source.
+- REJECTED: the endless loop of the self-evolving example, which has no license file and whose own text warns that copies of one model cannot check each other; whole skill collections.
+
+## Requirements
+- R001 rule_set_5: Owner pilot schema s10-research-pilot-v5 has the fields of version 4 and adaptation_profile {schema_id, targets, max_jobs, policy_sha256} and is the only way to rule set s10-optimization-rules-v5. Its START records the profile. Another policy digest, an unknown or repeated target, an empty list or a number of jobs outside 1 to 24 refuses. Rule set 5 keeps every rule of rule set 4; a target that the profile leaves out behaves as in rule set 4. Pilots, plans, ledgers, reviews and receipts of rule sets 1 to 4 keep their bytes and meaning, and an older pilot on a newer state root is refused as before.
+  Evidence: tests/deployment/test_research_cycle.py::test_rule_set_5_is_a_new_owner_choice
+- R002 adaptation_ledger: One ledger entry of kind ADAPTATION holds job id, pilot, target, role (null except for ROLE_NOTES), former and new version, decision, reason, evidence digest, the figures and the time. The job id is the digest of all other fields, also of the time. Folding the ledger works out the job that is due from the entries before it, and an entry that differs in any of these fields is LEDGER_INVALID, also when job id and chain digests are correct. The time equals the time of START inside a start, and is not earlier than the entry before it in a tick without a start. The version in use is the last entry of its subject; there is no second store. A tick that dies before or after the entry adopts once, and a repeated tick changes nothing.
+  Evidence: tests/deployment/test_research_cycle.py::test_adaptation_survives_a_crash_and_refuses_a_forged_entry
+- R003 comparison_rule: One pure rule decides every paired target. Doubt keeps the version in use: too few independent groups, a gain not above the fixed least gain, a gain inside the noise floor, a later half that is not better, more critical failures, more than 1.25 times the cost, or an unknown cost where cost is asked. The noise floor grows with the number of candidates and of looks. A version in use that has a negative mean gain over at least two later groups, or more critical failures, goes back, and only groups after that count for another try.
+  Evidence: tests/data_layer/analytical_research/test_research_adaptation.py::test_comparison_rule_keeps_the_incumbent_in_doubt
+- R004 own_budget: A tick does at most one job, before it chooses the study. Jobs are counted for each pilot against max_jobs and never use a study start. When the starts are used up, and nothing else blocks, the tick checks the disk and memory floors, does a due job and records PAUSED with STARTS_EXHAUSTED; no study can start. A floor that fails there is recorded as STOPPED with its own code and no job is done. A stop file, an expired, foreign, changed or older pilot, an unverified host and a floor stop everything as before. An empty job budget has its own visible reason ADAPTATION_BUDGET_EXHAUSTED. Under rule sets 1 to 4 the order and bytes of a blocked tick are unchanged.
+  Evidence: tests/deployment/test_research_cycle.py::test_adaptation_runs_on_its_own_budget
+- R005 research_choice: Through the native tick entry point, matured results adopt a forecast map or a study yield, a worse candidate is refused, the next study choice changes because of the adopted version, later worse results take it back, and a restart gives the same state. The choice changes the order of eligible studies and nothing else: no hurdle, claim, budget, verdict or NO_TRADE rule.
+  Evidence: tests/deployment/test_research_cycle.py::test_a_tick_adopts_uses_and_takes_back_a_research_choice
+- R006 resource_step: After a study that ran out of resources the next study uses one worker less, never fewer than 3; the step down comes before every other job. After enough clean studies one worker comes back, never above the owner's number. When the job budget is empty the number stays as it is and the reason is visible. The number of workers changes no result.
+  Evidence: tests/deployment/test_research_cycle.py::test_workers_step_down_and_return
+- R007 role_notes: Case schema s10-hermes-role-batch-case-v3 may give a role one lesson; it may also give none, so a case of version 2 or 3 can be the control. Its id is the digest of role, trigger and text, it is bound into the one attempt of the plan, passes the native text filter, holds no digit and no supplied id, and stands in the context as a working note that is no fact and cannot be cited. Another field, id, role or text refuses. The batch receipt of version 4 records for each role the note, the native result code and the used tokens, recomputed by verify-real-batch from the sealed plan folders. Earlier cases, contexts, plans and receipts keep their bytes.
+  Evidence: tests/tools/alpha/test_hermes_provider_specialists.py::test_role_notes_are_bound_and_carry_no_fact
+- R008 lesson_proposal: Contract role-output-p5-v5 is p5-v4 with one more field: the improvement role may name one lesson {role, trigger, text, evidence_ids} for one of the eight roles that can be asked, resting on a supplied failure of that role and code. Such a failure is a supplied fact of one closed form: id failure:ROLE:CODE and the text 'ROLE was refused with CODE in N cases', N from 2 to 999; a fact whose id starts with failure: and has another form refuses the case, and evidence_ids must contain the one of the named role and trigger. It cannot name itself or its reviewer. The blind reviewer sees no answer of the other; a BLOCKER holds the lesson back. The task pattern admits p5-v5 and no other new contract; the contracts before it are unchanged.
+  Evidence: tests/tools/alpha/test_hermes_provider_specialists.py::test_improvement_role_proposes_one_lesson
+- R009 lesson_test: A lesson becomes a candidate only after two different cases of its role were refused with its code. It is adopted only on matched pairs from real batch receipts: the same case, contract, reasoning profile and grounding receipt in one set, different in the note of this one role, with the version in use as control. Each case counts once. The score is the native acceptance check and says nothing about truth. Synthetic, unpaired, foreign or repeated rows never count. A lesson without a supporting pair for 90 days expires. The next suggested cases carry the lessons in use and one pair for each role: for a waiting candidate against the version in use, otherwise for a lesson in use against the version before it, so that a lesson can also go back. They authorize nothing.
+  Evidence: tests/deployment/test_research_cycle.py::test_a_role_note_is_adopted_only_on_matched_real_pairs
+- R010 proposals_only: A source that was blocked with the same code in two finished starts in a row becomes one repair proposal with source, code and evidence. A repeated refusal without a lesson, a mechanism without an evaluator or an admitted source, and an unanswerable question become capability gaps with their exact blocker. Each has one stable id, disappears when its cause does, and changes no source, code, skill, permission or rule.
+  Evidence: tests/deployment/test_research_cycle.py::test_repeated_blocks_become_proposals_only
+- R011 visible_state: status and report name for each target the version in use, the evidence so far, the last decision and the reason why it waits, the jobs used, the lessons in use and the proposals. The specialist contract maps all ten roles to the measured outcome and to the part of the next cycle that uses it, and says where that is missing. Documents separate DESIGN_ONLY, CONTROLLED_FIXTURE, AUTHORIZED_REAL_RUN and ECONOMIC_EVIDENCE; a second test, test_learning_loop_is_documented_as_it_runs, compares them with the code.
+  Evidence: tests/deployment/test_research_cycle.py::test_status_and_report_show_each_subject_and_why_it_waits
+- R012 package_lessons: docs/ai/codex/wp_outcomes.json lists earlier packages with their follow-ups and failure codes, each with its place in the repository. The command lessons of tools/validation/check_skill_registry.py calls a code a candidate lesson after two packages with a cause inside the repository, a code with an external cause never, an adopted lesson contradicted when the code comes back later, and changes no file. The state machine asks for it at the start; the row of a merged package is added by the next package. The two reviewed corrections of this package are the scope probe before the first certificate and the local full suite in every track.
+  Evidence: tests/tools/validation/test_check_skill_registry.py::test_package_lessons_need_two_failures_and_a_review
+- R013 activation_steps: The runtime contract lists every open activation step with owner, command or trigger, state and evidence class, keeps the unchanged predecessor pilot first and says that a merge activates nothing. The registration of a later source stays a package of its own, because the evaluator is bound to one revision and its dates.
+  Evidence: tests/test_multi_agent_startup_docs.py::test_activation_steps_name_owner_and_trigger
+- R014 skill_usage: The command usage of tools/validation/check_skill_registry.py reads local session files that the person names and gives for each skill in a named folder the number of runs, sessions and failed runs, the last day of use and the length of its description, which every session loads. A skill without a run in at least 20 sessions is a candidate for retirement, never one of the three startup skills. Only the named files count; a run inside the file of a subagent counts when the person names that file. It prints no text, path or name of a session, sends nothing, and changes or removes nothing.
+  Evidence: tests/tools/validation/test_check_skill_registry.py::test_usage_counts_real_runs_and_changes_nothing
+A forged entry whose time was moved later, with job id and chain made new, inside a tick without a start is not found; the ledger is no signature, and D010 and D011 of the predecessor keep that limit.
+These nodes do not exist on the base commit. They are added in the paths named above.
+
+## Prior deferred items
+Of PR313: D001 and D002 (data, fees, source registration) stay and get their trigger in the table of D13. D003, D004, D009 and D012 stay owner actions. D010 and D011 (unsigned session file, trust in one service) stay as named limits; the ledger check of R002 does not remove them. D007, D008 and D013 (one build-time override, scanner ratings of the search skill, rejected gateways) stay as recorded. D014 is closed by D12. D015 stays with its reason. New deferrals of this package are logged in docs/deferred_items_log.md.
+
+## Skills
+Ponytail LITE first, Spec Kit second on an external scratch projection, Find Skills third, proven by the receipt; then wp-predraft-inspector, hermes-alpha-reuse-check, wp-minimum-test-plan, prompt-optimizer, doc-coauthoring, wp-one-shot-review and wp-readiness-preflight before the certificate; verification-before-completion and pr-evidence-reconcile before publication. Record what was really invoked; a startup skill that cannot be invoked blocks the package.
+
+## Context Budget
+Read first: the startup files, then this package's sections. Read for this package: the scoped files, their direct consumers and tests. Read only if blocked: the predecessor's frozen files. Do not read or touch: execution, live, credential and workflow files, sealed data (2026-11-16, 2026-11-17, 2026-11-20 to 2026-11-22 of the L2 source and DATA-03), secrets, home profiles, live accounts and unrelated history. No new service or framework.
+
+## Compatibility / Impossibility Check
+Whether any target ever reaches its evidence in operation is UNKNOWN: the admitted source is used up for one mechanism, no source is admitted for the others, and no real set of the new case version exists. The loop is proven on controlled fixtures through the native entry point. No fixture, simulated or used-data result may be reported as an edge or as a gain in quality.
+
+## Hard stops
+- STOP if main drifted, the tree is dirty or the predecessor is missing, because the certificate binds the base commit.
+- STOP before any product edit without an independent certificate over these exact bytes, because this package is PROTECTED.
+- STOP if a sealed source, a real network, an account or a credential is needed, because this package has no such authority.
+- STOP if a live, order, capital, risk or paper file must change, because deterministic risk and execution stay untouched.
+- STOP if the registered comparison, the evidence hurdle, NO_TRADE, a rejected exact scope or the meaning of an older record would change, because recorded results must stay readable and comparable.
+- STOP if a changed file, dependency or lock file lies outside the exact scope, because scope changes need a new certificate.
+- STOP as blocked if a required final test, security check or hosted check cannot run, because an unverified head is not reviewable.
+
+## Evidence plan
+Each requirement names its new pytest node above. The code also tests this negative matrix; every row has a refused or bounded case next to a positive one.
+- R001: version 4 pilot with the new field; version 5 without it; unknown, repeated or empty targets; 0 and 25 jobs; other policy digest; older pilot on a newer root; replay of older ledgers.
+- R002: edited decision, version, role, evidence digest, figure, time and pilot with a correct job id and chain; a ledger of an older policy object read by a release that has a newer one; a job that is not due; a second identical job; kill before and after the entry.
+- R003: tie, noise, least gain, worse later half, critical failure, cost above the limit, unknown cost, too few groups, negative values after adoption, evidence from before a return, no number and infinite values.
+- R004: stop file, expired pilot, changed record, disk floor, memory floor, both also after the last start, empty job budget, no profile, two jobs due, a study after the last start.
+- R005: mechanism without history and with no readable result still chosen when it leads, refused candidate, return after worse results, two passing maps in one look, a second try after a return, a finished study without a readable result, target left out, restart between adoption and use, NO_TRADE and hurdle unchanged.
+- R006: exhausted study at 3 workers, exhausted study with a return due, exhausted study with an empty job budget, timeout that is no exhaustion, clean studies too few, owner's number not passed, new pilot after a step down, mechanism study among clean ones.
+- R007: changed text or trigger under an old id, empty notes, foreign role, instruction, link, secret, digit, supplied id in the text, note cited as a fact, older case with notes, edited receipt row.
+- R008: failure fact of another form, one case only, lesson for the proposer or reviewer, unknown code, evidence of another role, missing evidence, reviewer BLOCKER, p5-v4 answer with a lesson, p5-v6 in the task pattern.
+- R009: one case only, lesson of one role beside that of another, control of case version 2, return of a lesson after worse pairs, synthetic rows, pair over two sets, two notes changed, control that is not in use, same case twice, other profile, other grounding, lesson refused and next one tried, closed lesson that opens again, full window without proof, return to the version before the version before, unknown tokens, expiry, contradiction.
+- R010: one block, two different codes, block and recovery, blocked source of an unfinished start, gap closed later.
+- R011: role without outcome shown as active, target waiting without a reason.
+- R012: one package only, external cause, unknown code, missing evidence place, code that returns after adoption, changed file.
+- R013: step without owner or trigger, a merge described as activation.
+- R014: failed run, run of a subagent, name only mentioned in a text, unreadable line, fewer than 20 sessions, startup skill never proposed, session text or path in the output, changed file.
+
+## Validation
+Focused tests while editing; the negative-test matrix in code; targeted mutation of the new guards; pinned Hermes positives with the matching runtime of each lane; one full suite on the stable candidate; diff, artifact, secret and scope checks; readiness with the certificate and with --check-diff; an independent final review of the code; exact-head hosted CI; posted evidence verification. Counts and results are reported as observed.
+
+## Successor boundary
+After the owner merge: the unchanged predecessor kit bb02524 and its first two real ticks come first, once Karl confirms the host. A version 5 record, a real set with notes, accrual of a rights-resolved source, dated fees and the package that registers that source each have their own authorization. The fresh Codex startup check runs on the accepted head when the account is free.
+
+## Report-back
+One ZIP with the decision, PR URL, exact base, head and tree, frozen pair and certificate hashes, adoption register, before and after figures, requirement-to-evidence table, consumer trace, negative matrix, rollback, skill ledger, test, security and CI results, UNKNOWN facts, open activation steps, deferrals and a manifest. No credentials, sealed data or large logs.
+
+## Identity example
+In wp_spec.json the example digest is SHA-256 over canonical JSON of the projected object {"adaptation_job": job}, UTF-8, sorted keys, compact separators, no NaN, explicit nulls preserved. It is synthetic. The native job id is separate.
+
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|adaptive_research|rule_set_5|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r001|R001
+NR002|adaptive_research|adaptation_ledger|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r002|R002
+NR003|adaptive_research|comparison_rule|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r003|R003
+NR004|adaptive_research|own_budget|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r004|R004
+NR005|adaptive_research|research_choice|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r005|R005
+NR006|adaptive_research|resource_step|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r006|R006
+NR007|adaptive_research|role_notes|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r007|R007
+NR008|adaptive_research|lesson_proposal|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r008|R008
+NR009|adaptive_research|lesson_test|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r009|R009
+NR010|adaptive_research|proposals_only|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r010|R010
+NR011|adaptive_research|visible_state|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r011|R011
+NR012|adaptive_research|package_lessons|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r012|R012
+NR013|adaptive_research|activation_steps|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r013|R013
+NR014|adaptive_research|skill_usage|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r014|R014
+END_NORMATIVE_RULE_MATRIX_V1
+
+## Hard merge gate
+Before the branch: git fetch origin --prune; git pull --ff-only origin main on a clean main; git rev-parse main origin/main; git log -1 --oneline; git status --short --branch. Record that PR313 is merged with the head and merge commit above and that no newer pull request conflicts. Independent certificate on the exact frozen prompt and spec before product edits. Run the native wp_readiness_gate with --wp, --spec, --certificate and --format json; at the end with --check-diff --base origin/main --head HEAD. Native exact scope, required tests, hosted CI and posted evidence verification must pass on the exact head. Karl alone merges.

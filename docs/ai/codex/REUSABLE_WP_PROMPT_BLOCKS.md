@@ -61,9 +61,8 @@ See `docs/security_and_secrets.md` and `docs/ai/codex/TOKEN_EFFICIENCY_OPERATING
 After all changes are committed:
 
 1. Run `python -m pytest tests/<wp-specific-test>.py` — report counts.
-2. Run the track-required stable-candidate broad/full suite — report the exact
-   local command/counts or the equivalent exact-head hosted-CI run. PROTECTED
-   retains the local full-suite requirement.
+2. Run the local full suite on the stable candidate — report the exact command and
+   counts. Every track needs it; hosted CI does not replace it.
 3. Run `git diff --check` — confirm no whitespace errors.
 4. Run `python tools/git/preflight_generated_artifact_guard.py` — confirm clean.
 

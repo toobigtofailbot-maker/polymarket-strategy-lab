@@ -63,8 +63,8 @@ governed exact scope rather than rejected merely for being new.
 
 | Track | While editing | Stable candidate | Independent review |
 |---|---|---|---|
-| FAST | Focused tests, affected adjacent tests, cheap static/import/type checks | Readiness `--check-diff`, actual-surface security, exact-head hosted CI, one authoritative broad/full suite locally or by equivalent exact-head hosted CI | Final Side PR review mandatory; no internal final LLM reviewer unless the WP requests one |
-| RUNTIME | Focused and directly affected integration tests, runtime/network boundary tests, relevant security/dependency checks | Readiness `--check-diff`, one authoritative full suite locally or by equivalent exact-head hosted CI, exact-head hosted CI | One combined independent implementation reviewer plus final Side PR review |
+| FAST | Focused tests, affected adjacent tests, cheap static/import/type checks | Readiness `--check-diff`, actual-surface security, exact-head hosted CI, one authoritative local full suite | Final Side PR review mandatory; no internal final LLM reviewer unless the WP requests one |
+| RUNTIME | Focused and directly affected integration tests, runtime/network boundary tests, relevant security/dependency checks | Readiness `--check-diff`, one authoritative local full suite, exact-head hosted CI | One combined independent implementation reviewer plus final Side PR review |
 | PROTECTED | Protected-boundary tests and full applicable security/credential checks | Readiness `--check-diff`, full suite, exact-head hosted CI | Independent pre-implementation certificate, required final independent review, and final Side PR review |
 
 PROTECTED is the minimum for Risk 4 or credential/execution/live authority. RUNTIME is
@@ -148,13 +148,10 @@ All Risk Level 1 WPs must also confirm:
 - Changed-file scope check.
 - Forbidden-path preservation.
 - Generated-artifact guard after final commit.
-- One authoritative broad/full suite on the stable candidate as required by the
-  governance-track table. Under S10-CI-OPT-01 the normal path for every track is a
-  local authoritative full suite on the stable candidate followed by exactly one
+- On the stable candidate one authoritative local full suite in every track, followed by exactly one
   final exact-head hosted CI matrix (see "Local-First Validation And Final Hosted CI").
-  FAST/RUNTIME may rely on equivalent exact-head hosted CI only when the local
-  environment genuinely cannot run the suite and that limitation is reported;
-  PROTECTED retains local full-suite plus exact-head hosted CI requirements.
+  Hosted CI adds to the local suite and never replaces it. A suite that cannot run
+  locally is a blocker to report, not a reason to skip it.
 - `docs/project_status.md` current-WP wording check.
 - Dependency and lock-file preservation unless explicitly scoped.
 - Exact PR evidence reporting discipline: exact full validation commands in PR body (no ellipses, no abbreviated commands, no placeholder text), accurate network usage wording, consistent counts in PR body (and between PR body and optional final comment if posted), and stale counts corrected before Ready for review: YES. After WP91, final comment is optional; PR body is the required evidence surface. See `docs/ai/codex/PR_EVIDENCE_REPORTING_DISCIPLINE.md`.

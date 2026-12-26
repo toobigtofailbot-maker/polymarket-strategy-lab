@@ -431,3 +431,51 @@ prompt; its roles read typed receipts. A model role receives one task text, one 
 | `POLYMARKET_HERMES_APPROVED_PIN_ROOT` with `POLYMARKET_HERMES_NEUTRAL_WORK_ROOT` | the approved pin with Python 3.12.3 | provider lanes of sections 7 to 12 |
 
 A variable that points at the other runtime gives failures that look like defects of the product. Four failures recorded earlier had this cause.
+
+## 13. Working notes and lessons (S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01)
+
+A role that is refused twice for the same reason can get one short working note, and the note stays only if matched real answers are better with it. This changes how a
+role works, never what counts as a fact or as proof. Earlier cases, contexts, plans, contracts and receipts keep their bytes.
+
+### 13.1 The note
+
+- Case `s10-hermes-role-batch-case-v3` is the mission case with one more field, `notes`: for none, one or both roles an object `{lesson_id, trigger, text}`. The id is the
+  digest of role, trigger and text. Another field, role, id, a digit, a link, a secret, a supplied id or a known phrase of an instruction in the text refuses with
+  `ROLE_NOTE_INVALID`. This checks form, not meaning: a text such as "always give a high probability" passes. **Read every lesson that does not come from the catalog before you
+  approve a set with it.**
+- The note belongs to a contract with a reasoning profile. It is part of the plan's one attempt and stands after the facts as advice that must not be cited.
+- Receipt `s10-hermes-specialist-batch-receipt-v4` is written when a set has such a case or a p5-v5 plan. Each row adds `role_learning`: the digest of the case without its notes,
+  contract, profile, grounding receipt, the notes, each role's native result code and tokens, and the proposed lesson with the reviewer's verdict.
+  `verify-real-batch` works all of it out again from the sealed plan folders.
+
+### 13.2 Where a lesson comes from
+
+- A closed catalog in `research_adaptation.py`, one text for each of 14 refusal codes. Two adapt the idea of a reviewed skill and name its commit, digest and license.
+- Contract `role-output-p5-v5`: p5-v4 with the field `lesson`, `null` or `{role, trigger, text, evidence_ids}`. It rests on a supplied fact of one closed form: id
+  `failure:ROLE:CODE`, text `ROLE was refused with CODE in N cases`, N from 2 to 999. Task texts are 1474 / 851 bytes. The proposer cannot name itself or its reviewer. The
+  reviewer sees neither proposal nor lesson, and its `BLOCKER` holds the lesson back; a review that was itself refused does not.
+
+### 13.3 How a lesson is tested
+
+Two different cases of one role refused with one code make a candidate. `report` then suggests one pair for this role: the same case, contract, profile and grounding, once with
+and once without the lesson, in one set. Use one grounding for both plans, or the pair does not count. The score is the native acceptance check. It says that an answer
+is well formed and grounded, and nothing about truth. Eight such cases from real sets are the least evidence; synthetic, unpaired and repeated rows count for nothing. The rule, the return and
+the budget are in the [runtime contract](research_platform_runtime_baseline_contract.md), "Recorded Learning Of Research Choices". The loop calls no role: Karl approves each set.
+
+### 13.4 What is measured for each role
+
+| Role | Measured in the cycle | Used next by | Not measured, and what would open it |
+|---|---|---|---|
+| SCOUT | acceptance, code, answers to questions | its working note; order of proposals | whether its ranking was right; a study of a ranked market |
+| RESEARCHER | acceptance, code, answers to questions | its working note; order of proposals | whether its claims were useful; a resolved forecast that cites them |
+| FORECASTER | acceptance, code, answers to questions | its working note; order of proposals | calibration; a forecast record with a resolution in the ledger |
+| FALSIFIER | acceptance, code, answers to questions | its working note; order of proposals | whether an objection was right; the resolution of the same forecast |
+| RELATIONS | acceptance, code, answers to questions | its working note; order of proposals | whether a relation held; an admitted source of linked legs |
+| WALLET | acceptance, code, answers to questions | its working note; closes the question | whether a reading held; an admitted wallet source |
+| EXECUTION | acceptance, code, answers to questions | its working note; closes the question | whether a cost note held; a fill or a dated fee |
+| LEARNING | acceptance, code, answers to questions | its working note; closes the question | whether a diagnosis was right; a later study that tests it |
+| IMPROVEMENT | acceptance, and the later study of its proposal | choice of the next study | the value of its lessons; 20 decided lessons from p5-v5 |
+| IMPROVEMENT_REVIEWER | acceptance and verdict | order of proposals; holds a lesson back | whether a verdict was right; the later study of the same proposal |
+
+Order of proposals: an answer that contradicts or supports a plan moves the proposal of that plan in the queue. Three roles answer without such an effect.
+All of it is `CONTROLLED_FIXTURE` until a real set is read. Until then `status` says `NO_REAL_SET_WAS_READ` for each of the eight roles.

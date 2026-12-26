@@ -282,3 +282,71 @@ def test_reported_repository_defects_are_closed():
     assert all(name in lanes for name in ("`POLYMARKET_HERMES_PIN_ROOT`", "`POLYMARKET_HERMES_APPROVED_PIN_ROOT`", "3.11.9", "3.12.3"))
     host = " ".join(_read(ROOT / "docs" / "research_platform_runtime_baseline_contract.md").split("### Before the larger host is used")[1].split("\n## ")[0].split())
     assert "every figure of that host is UNKNOWN" in host and "Rollback" in host and "bb02524" in host
+
+
+# --- S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01: the learning loop as documented, and who starts what ---
+
+RUNTIME = ROOT / "docs" / "research_platform_runtime_baseline_contract.md"
+SPECIALISTS = ROOT / "docs" / "hermes_delegated_specialists_contract.md"
+CLASSES = {"DESIGN_ONLY", "CONTROLLED_FIXTURE", "AUTHORIZED_REAL_RUN", "ECONOMIC_EVIDENCE"}
+
+
+def _table(text: str, first: str) -> list[list[str]]:
+    """The rows of the table whose first column has this heading."""
+    lines = text.split("\n")
+    start = next(i for i, line in enumerate(lines) if line.startswith(f"| {first} |"))
+    rows = []
+    for line in lines[start + 2:]:
+        if not line.startswith("|"):
+            return rows
+        rows.append([cell.strip() for cell in line.strip().strip("|").split(" | ")])
+    return rows
+
+
+def test_learning_loop_is_documented_as_it_runs():
+    """The documents name the targets, numbers, roles and texts of the code, and keep the four kinds of evidence apart."""
+    import sys
+    sys.path.insert(0, str(ROOT))
+    from src.data_layer.analytical_research import research_adaptation as RA, specialist_delegation as SD
+    from src.research_runtime.hermes_controlled_runtime.delegated_specialists import ROLE_CONTRACTS
+    loop = _read(RUNTIME).split("## Recorded Learning Of Research Choices")[1].split("\n## ")[0]
+    policy = RA.POLICIES[RA.POLICY_SHA256]
+    rows = {r[0].strip("`"): r for r in _table(loop, "Target")}
+    assert tuple(rows) == RA.TARGETS and RA.POLICY_SHA256 in loop and f"1 to {RA.MAX_JOBS} jobs" in loop and all(f"`{RA.FIRST[t]}`" in rows[t][1] for t in (RA.MAP, RA.YIELD))
+    for target, rule in policy["paired"].items():
+        assert str(rule["min_groups"]) in rows[target][4] and str(rule["least_gain"]) in rows[target][4] and (rule["cost_limit"] is None or str(rule["cost_limit"]) in rows[target][4]), target
+    assert f"{policy['paired'][RA.MAP]['min_labels']} labels" in rows[RA.MAP][4] and f"never below {RA.MIN_WORKERS}" in rows[RA.WORKERS][5]
+    assert f"needs {policy['new_groups_before_another_look']} more groups" in loop and f"when {policy['return']['min_groups']} or more later groups" in loop
+    classes = {r[0].strip("`"): r[2] for r in _table(loop, "Evidence class")}
+    assert set(classes) == CLASSES and classes["AUTHORIZED_REAL_RUN"].startswith("nothing") and classes["ECONOMIC_EVIDENCE"].startswith("nothing")
+    notes = _read(SPECIALISTS).split("## 13. ")[1]
+    roles = {r[0]: r for r in _table(notes, "Role")}
+    assert set(roles) == {role for contract in ROLE_CONTRACTS.values() for role in contract[0]} and all(len(r) == 4 and all(r) and "; " in r[3] for r in roles.values())
+    assert all(("its working note" in roles[role][2]) == (role in RA.ROLES) == ("answers to questions" in roles[role][1]) for role in roles)
+    moves = {role for answering in SD.RESPONDS.values() for role in answering}  # only their answers can contradict or support
+    assert all(("order of proposals" in roles[role][2]) == (role in moves) and ("closes the question" in roles[role][2]) == (role not in moves) for role in RA.ROLES)
+    assert f"each of {len(policy['lessons'])} refusal codes" in notes and " / ".join(str(len(t.encode())) for t in ROLE_CONTRACTS["role-output-p5-v5"][1]) in notes
+    flat = " ".join(notes.split())
+    assert "nothing about truth" in flat and "All of it is `CONTROLLED_FIXTURE` until a real set is read" in flat and "NO_REAL_SET_WAS_READ" in flat
+    # The end-to-end check runs the native entry point, ends in one visible answer, and the map leads to it.
+    check = loop.split("### See the learning loop work")[1].split("\n### ")[0]
+    assert "run_research_cycle.py tick" in check and "3 passed" in check and "Another answer is a defect" in check
+    cycle = _read(ROOT / "tests" / "deployment" / "test_research_cycle.py")
+    chosen = check.split('-k "')[1].split('"')[0].split(" or ")
+    assert len(chosen) == 3 and all(sum(word in line for line in cycle.split("\n") if line.startswith("def test_")) == 1 for word in chosen)
+    assert all(line.split()[0] in RA.TARGETS and line.split()[1] in RA.DECISIONS for line in check.split("```")[3].strip().split("\n"))
+    assert "See the learning loop work" in _read(CONTEXT_MAP) and "Open activation steps" in _read(CONTEXT_MAP) and len((ROOT / "docs" / "context_map.md").read_bytes()) < 8000
+
+
+def test_activation_steps_name_owner_and_trigger():
+    """Each open step has an owner, a command or trigger, a state and the kind of evidence it gives; a merge starts nothing."""
+    part = _read(RUNTIME).split("### Open activation steps")[1].split("\n## ")[0]
+    rows = _table(part, "Step")
+    assert len(rows) >= 10 and all(len(r) == 5 and all(r) for r in rows)
+    assert {r[1] for r in rows} == {"Karl", "a separate package"} and {r[3] for r in rows} <= {"OPEN", "WAITS_FOR_THE_STEP_BEFORE", "DONE"} and {r[4].strip("`") for r in rows} <= CLASSES
+    assert "Merging a package activates nothing" in part and not [r for r in rows if "merge" in (r[0] + r[2]).lower() and "exact merged release" not in r[0]]
+    names = [r[0] for r in rows]
+    where = lambda words: next(i for i, n in enumerate(names) if words in n)  # noqa: E731
+    assert where("unchanged kit bb02524") < where("exact merged release") < where("Owner record of version 4 or 5") < where("First specialist set")
+    assert where("Written rights") < where("Register that source") < where("Registered comparison") and rows[where("Register that source")][1] == "a separate package"
+    assert "Codex" in " ".join(names) and "never registered in general or ahead of time" in " ".join(part.split())
