@@ -1205,9 +1205,9 @@ class Recorded(Case):
     def change(self, seconds, *changes) -> None:
         self.frame(seconds, dict(event_type="price_change", market=CONDITION, price_changes=[dict(asset_id="7", side=s, price=p, size=q) for s, p, q in changes]))
 
-    def native_gap(self, seconds, state) -> None:
+    def native_gap(self, seconds, state, asset="7") -> None:
         with MarketTruthStore(self.market) as store:
-            store.mark_gap("7", state, "DISCONNECT", self.clock(seconds))
+            store.mark_gap(asset, state, "DISCONNECT", self.clock(seconds))
 
     def rows(self, *times, fair="0.90") -> list[dict]:
         ns = lambda t: self.START + int(Decimal(str(t)) * S)  # noqa: E731
@@ -1273,7 +1273,8 @@ def test_a_book_nobody_can_trade_on_is_a_named_gap_and_corrupt_data_refuses(tmp_
     other = dict(quote(2, tag="x"), market_id=B)
     corrupt = [quote(2, [["1.2", "5"]], []), quote(2, [], [["0.42", "0"]]), quote(2, [["0.30", "5"], ["0.40", "5"]], []), quote(2, [["0.40", "5"]], [["0.50", "1"], ["0.45", "1"]]), dict(quote(2), asset_id=None),
                dict(quote(2), winner_asset_id=yes(A)), dict(quote(2), side="BUY"), dict(quote(2), price="0.4"), dict(quote(2), size="1"), other, dict(gap(A, 2), market_id=B), dict(heal(A, 2), market_id=B), dict(quote(2), kind="QUOTE"),
-               dict(quote(2), lineage="book-gap-v1:EMPTY_ASK:SNAPSHOT:x"), dict(quote(2), lineage=""), dict(trade(A, 2, "SELL", "1.5", "5")), dict(quote(2), market_id="")]
+               dict(quote(2), kind=["BOOK"]), dict(quote(2), kind={}), dict(quote(2), lineage="\ud800"), dict(trade("\ud800", 2, "SELL", "0.4", "5")), dict(resolution(A, 2, "\ud800")), dict(gap(A, 2), side="\ud800"),
+               dict(quote(2), receive_time_ns=2 ** 63), dict(quote(2), event_time_ns=2 ** 63, receive_time_ns=2 ** 63), dict(quote(2), lineage="book-gap-v1:EMPTY_ASK:SNAPSHOT:x"), dict(quote(2), lineage=""), dict(trade(A, 2, "SELL", "1.5", "5")), dict(quote(2), market_id="")]
     for n, item in enumerate(corrupt):
         for whole in (True, False):
             with pytest.raises(forward.ForwardStop, match="^MARKET_EVENT_INVALID$"):
@@ -1286,7 +1287,7 @@ def test_a_book_nobody_can_trade_on_is_a_named_gap_and_corrupt_data_refuses(tmp_
     assert mapped(quote(1, market=B), dict(gap(A, 2), market_id="market:unknown"), quote(3))[1].market_id == "market:unknown"  # the reader names no market before the first row of an asset
 
 
-def test_a_gap_ends_only_with_a_new_trusted_book() -> None:
+def test_a_gap_ends_only_with_a_new_trusted_book(tmp_path, capsys) -> None:
     from itertools import product
     empty, crossed, fine = lambda t: quote(t, BID, []), lambda t: quote(t, *CASES["CROSSED"]), quote
     change = lambda row: (row, False)  # noqa: E731
@@ -1307,10 +1308,18 @@ def test_a_gap_ends_only_with_a_new_trusted_book() -> None:
         ([fine(1), empty(2), heal(A, 3), fine(4)], ["BOOK", "GAP_OPEN:EMPTY_ASK:SNAPSHOT", "GAP_OPEN:HEAL_HELD:SNAPSHOT", "BOOK", healed + "SNAPSHOT", mark + "SNAPSHOT"]),
         ([fine(1), heal(A, 2), gap(A, 3), gap(A, 4), heal(A, 5), heal(A, 6)], ["BOOK", "GAP_HEALED", opened, opened, "GAP_OPEN:HEAL_HELD:SNAPSHOT", "GAP_OPEN:HEAL_HELD:SNAPSHOT"]),
         ([empty(2), trade(A, 3, "SELL", "0.40", "5"), quote(4, market=B), resolution(A, 5, A), fine(6)], ["GAP_OPEN:EMPTY_ASK:SNAPSHOT", "TRADE", "BOOK", "RESOLUTION", "BOOK", healed + "SNAPSHOT", mark + "SNAPSHOT"]),
+        ([dict(gap(A, 1), asset_id=None), dict(heal(A, 2), asset_id=None)], [opened, "GAP_HEALED"]),  # a gap of no asset is given on
         ([dict(quote(1), asset_id=A + "-no"), empty(2), dict(quote(3), asset_id=A + "-no")], ["BOOK", "GAP_OPEN:EMPTY_ASK:SNAPSHOT", "BOOK"]),  # the other side of one market goes on
     ]
     for rows, wanted in table:
         assert told(mapped(*rows)) == wanted
+        case = Case(tmp_path, f"table{len(list(tmp_path.iterdir()))}", plan())  # and the real engine is gapped exactly after an unfinished gap
+        events, folded = mapped(*rows), {}
+        for event in events:
+            if event.kind in ("GAP_OPEN", "GAP_HEALED") and event.asset_id:
+                folded[event.asset_id] = event.kind == "GAP_OPEN"
+        if all(type(r) is dict for r in rows):
+            assert case.run(capsys, [], [dict(r) for r in rows])[0] == 0 and paper_state(case)[0].gapped_assets == tuple(sorted(k for k, v in folded.items() if v)), rows
     # The price after a gap is the one of the new book, never the one of the last book before it.
     new = quote(3, [["0.50", "1"]], [["0.55", "1"]])
     for rows in ([fine(1), empty(2), new], [fine(1), gap(A, 2), new, heal(A, 3)]):
@@ -1405,6 +1414,15 @@ def test_nothing_uses_a_book_from_before_a_gap(tmp_path, capsys) -> None:
         assert [f.quantity for f in state.fills] == ["4"] and why(log) == ["MARKET_STATE_UNAVAILABLE"] and state.account.reserved_cash == "0"
     _case, state, _log, _report = go("passiveopen", buy, [*start, trade(A, 4, "SELL", "0.40", "50")], binding=resting)  # without the gap that trade fills the rest
     assert sum(Decimal(f.quantity) for f in state.fills) == 10
+    # A passive sale in a gap: the position stays.
+    held = [quote(1), trade(A, "3.1", "SELL", "0.40", "60"), quote("3.2"), quote("4.9")]
+    for bad, sold in (([quote("6.1", [], ASK)], 1), ([], 2)):
+        _case, state, _log, _report = go(f"passivesell{sold}", [*buy, cand("exit", A, 5, "0.10")], [*held, *bad, trade(A, 7, "BUY", "0.42", "60")], binding=resting)
+        assert len(state.fills) == sold and [p.quantity for p in state.account.positions if Decimal(p.quantity)] == ["10"] * (2 - sold)
+        assert _report["market_gaps"]["positions_without_price"] == [yes(A)] * (2 - sold)
+    # An asset that was sold out misses no price.
+    _case, state, _log, report = go("soldout", [*buy, cand("exit", A, 5, "0.10")], [*fast, quote("6.1"), quote("6.5", [], ASK)])
+    assert len(state.fills) == 2 and report["market_gaps"]["gapped_assets"] == [yes(A)] and report["market_gaps"]["positions_without_price"] == []
     short = binding_args(execution_mode="PASSIVE_MAKER", latency_ns=S, order_ttl_ns=2 * S)
     _case, state, _log, _report = go("expired", buy, [quote(1), quote("3.5", BID, []), quote(6, BID, [], tag="again")], binding=short)
     assert [o.status for o in state.orders] == ["EXPIRED"] and state.account.reserved_cash == "0"
@@ -1441,10 +1459,42 @@ def test_a_recorded_store_with_untradeable_books_runs_to_a_report(tmp_path, caps
     two.book(5)
     assert two.go(capsys, two.rows("1.5", "2.5", "3.5", "4.5", "5.5"))[0] == 0 and set(ends(two).values()) == {"GAPPED_BOOK"}
     assert told(journal(two)) == ["BOOK", "GAP_OPEN", "GAP_OPEN:HEAL_HELD:SNAPSHOT", "GAP_OPEN:AWAITING_SNAPSHOT:CHANGE", "GAP_OPEN:EMPTY_ASK:SNAPSHOT", "GAP_OPEN", "BOOK"]
-    # The whole market is asked for after the rows, and a gap row before an observation of its time means a store in the middle of a write.
-    read = forward.Wp169ReadOnlyTail.read_new
+    # A heal later than its new book waits for the next whole book. Two assets lose their source in one moment.
+    three = Recorded(tmp_path, "three")
+    three.book(0)
+    three.native_gap(1, "OPEN")
+    three.native_gap(1, "OPEN", "8")
+    three.book(2)
+    three.native_gap(3, "HEALED")
+    assert three.go(capsys, three.rows("3.5"))[0] == 0 and ends(three) == {"r3.5": "GAPPED_BOOK"}
+    three.book(4)
+    assert three.go(capsys, three.rows("3.5", "4.5"))[0] == 0 and ends(three)["r4.5"] == "ATTEMPTED_INTENT"
+    assert told(journal(three)) == ["BOOK", "GAP_OPEN", "GAP_OPEN", "BOOK", "GAP_OPEN:HEAL_HELD:SNAPSHOT", *healed("SNAPSHOT")]
+    # A whole book that comes while the store is read is still a whole book: its flag is asked for after the rows.
+    racing, first_read = Recorded(tmp_path, "racing"), forward.Wp169ReadOnlyTail.read_new
+    racing.book(0)
+    racing.book(1, *CASES["CROSSED"])
+
+    def slow(self, *, limit):
+        if racing.frames == 2:
+            racing.book(2)
+        return first_read(self, limit=limit)
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(forward.Wp169ReadOnlyTail, "read_new", lambda self, *, limit: tuple(sorted(read(self, limit=limit), key=lambda e: (e.receive_time_ns, not e.lineage.startswith("wp169-gap:")))))
+        patch.setattr(forward.Wp169ReadOnlyTail, "read_new", slow)
+        code, out = racing.go(capsys, [])
+        assert code == 0, out
+    assert told(journal(racing))[-4:] == ["GAP_OPEN:CROSSED:SNAPSHOT", *healed("SNAPSHOT")] and racing.verify_source(capsys)[0] == 0
+    # A gap row that is read before an earlier observation refuses too, and the next run reads both.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(forward.Wp169ReadOnlyTail, "read_new", lambda self, *, limit: tuple(sorted(first_read(self, limit=limit), key=lambda e: not e.lineage.startswith("wp169-gap:"))))
+        late = Recorded(tmp_path, "late")
+        late.book(0)
+        late.native_gap(1, "OPEN")
+        assert refused(late.go(capsys, late.rows(2))) == "MARKET_EVENT_ORDER_INVALID" and kinds(late.ledger()) == ["PLAN_FROZEN"]
+    assert late.go(capsys, late.rows(2))[0] == 0
+    # A gap row before an observation of its time means a store in the middle of a write.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(forward.Wp169ReadOnlyTail, "read_new", lambda self, *, limit: tuple(sorted(first_read(self, limit=limit), key=lambda e: (e.receive_time_ns, not e.lineage.startswith("wp169-gap:")))))
         early = Recorded(tmp_path, "early")
         early.book(0)
         early.native_gap(1, "OPEN")
@@ -1456,7 +1506,8 @@ def test_a_recorded_store_with_untradeable_books_runs_to_a_report(tmp_path, caps
     with closing(sqlite3.connect(broken.market)) as db:
         db.execute("DROP TABLE normalized_occurrences")
         db.commit()
-    assert refused(broken.go(capsys, broken.rows(2))).startswith("WP169_") and kinds(broken.ledger()) == ["PLAN_FROZEN"]
+    for _attempt in range(3):
+        assert refused(broken.go(capsys, broken.rows(2))).startswith("WP169_") and kinds(broken.ledger()) == ["PLAN_FROZEN"]
 
 
 def test_a_run_in_parts_or_after_a_stop_gives_the_same_events(tmp_path, capsys, monkeypatch) -> None:
@@ -1500,7 +1551,8 @@ def test_a_run_in_parts_or_after_a_stop_gives_the_same_events(tmp_path, capsys, 
         assert ends(case) == {"r8.5": "NO_COMMITTED_NATIVE_INTENT", "r8.6": "ATTEMPTED_INTENT"}
     # A history that changed, lost its end or has other times refuses, and nothing is written.
     files = lambda c: {n: sha_file(c.run_dir / n) for n in (forward.LEDGER, forward.PAPER, forward.REPORT)}  # noqa: E731
-    for name, own in (("shorter", steps[:6]), ("changed", [steps[0], lambda c: c.book(1, [], ASK), *steps[2:]]), ("later", [steps[0], lambda c: c.change("1.5", ("SELL", "0.42", "0")), *steps[2:]])):
+    for name, own in (("shorter", steps[:6]), ("changed", [steps[0], lambda c: c.book(1, [], ASK), *steps[2:]]), ("later", [steps[0], lambda c: c.change("1.5", ("SELL", "0.42", "0")), *steps[2:]]),
+                      ("reordered", [steps[0], lambda c: c.change(1, ("SELL", "0.44", "5")), lambda c: c.change(2, ("SELL", "0.42", "0")), *steps[3:]])):
         other = Recorded(tmp_path, name)
         for step in own:
             step(other)
@@ -1508,6 +1560,13 @@ def test_a_run_in_parts_or_after_a_stop_gives_the_same_events(tmp_path, capsys, 
         parts.market = other.market
         assert refused(parts.go(capsys, [])) == refused(parts.verify_source(capsys)) == "WP169_HISTORY_CHANGED" and files(parts) == before
         parts.market = kept
+    with PaperStore(parts.run_dir / forward.PAPER) as store:  # after a crash, an event that the store never held
+        PaperEngine.open(store).process_market_event(forward.replace(wanted[0], lineage="foreign:row", event_time_ns=parts.START + 9 * S, receive_time_ns=parts.START + 9 * S))
+    for reason in ("PAPER_STORE_FOREIGN", "WP169_HISTORY_CHANGED"):  # a finished run knows its own end; without that end the store decides
+        before = files(parts)
+        assert refused(parts.go(capsys, [])) == reason and files(parts) == before
+        ledger = parts.run_dir / forward.LEDGER
+        ledger.write_bytes(b"".join(ledger.read_bytes().splitlines(keepends=True)[:-1]))
     # Replay files: with every row again or only with new ones; a row that somebody else wrote after a crash refuses.
     rows = [quote(1), quote(2, BID, []), quote(3), gap(A, 4), quote(5), heal(A, 5), quote(6, *CASES["CROSSED"]), quote(7)]
     full = Case(tmp_path, "full", plan())
@@ -1568,6 +1627,10 @@ def test_a_changed_gap_is_refused_by_cold_verification(tmp_path, capsys, monkeyp
             m.setattr(forward, "gap_report", lambda *_a: {})
             assert case.run(capsys, [], rows)[0] == 0, name
         assert journal(case) != journal(honest) and refused(case.verify(capsys)) == "GAP_RULE_INVALID", name
+    healed = next(e for e in journal(honest) if named(e, "HEALED"))
+    for events in ([healed], [native(quote(1)), healed], *([forward.replace(healed, lineage=x)] for x in ("book-gap-v1:MARK:SNAPSHOT:", "book-gap-v1:MARK:HALF:x", "book-gap-v1:x", "book-gap-v1:"))):
+        with pytest.raises(forward.ForwardStop, match="^GAP_RULE_INVALID$"):
+            forward.source_rows(events)
     rewritten(honest, lambda body: body.update(gap_rule="s10-paper-book-gap-v2"))
     assert refused(honest.verify(capsys)) == refused(honest.run(capsys, [], rows)) == "GAP_RULE_INVALID"
     # With the store also an exchange that the rule alone cannot see: a tradeable book instead of a gap, and a row that is not there.

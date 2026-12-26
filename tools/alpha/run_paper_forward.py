@@ -44,8 +44,8 @@ if str(REPO_ROOT) not in sys.path:
 from src.paper_trading import PaperEngine, PaperMarketEvent, PaperRiskLimits, PaperStore  # noqa: E402
 from src.paper_trading.engine import valid_marks  # noqa: E402
 from src.paper_trading.models import (  # noqa: E402
-    PaperTradingError, build_paper_intent, build_research_strategy_binding, dataclass_from_mapping, decimal_value,
-    validate_market_event,
+    PaperTradingError, build_paper_intent, build_research_strategy_binding, canonical_json_bytes, dataclass_from_mapping,
+    decimal_value, validate_market_event,
 )
 from src.paper_trading.runtime import Wp169ReadOnlyTail  # noqa: E402
 from src.research_runtime.paper_performance_bridge import (  # noqa: E402
@@ -301,10 +301,13 @@ class _Asset:
 
 
 def _native(event: PaperMarketEvent) -> None:
+    """What the engine takes and the paper store can write; anything else would stop the run after a decision was started."""
     try:
         validate_market_event(event)
-    except PaperTradingError:
+        canonical_json_bytes(vars(event))
+    except (PaperTradingError, TypeError):
         raise ForwardStop("MARKET_EVENT_INVALID") from None
+    _require(max(event.event_time_ns, event.receive_time_ns) < 2 ** 63, "MARKET_EVENT_INVALID")
 
 
 def untradeable(book: PaperMarketEvent) -> str | None:
@@ -357,7 +360,7 @@ def with_gaps(rows: Iterable[tuple[PaperMarketEvent, bool]]) -> Iterator[PaperMa
             yield event
         elif not one.native and not one.local:
             yield event
-        elif not one.local and not one.waits and one.good is not None and one.good.receive_time_ns == event.receive_time_ns:
+        elif not one.waits and one.good is not None and one.good.receive_time_ns == event.receive_time_ns:
             one.native = False
             yield event
             yield added("MARK", "BOOK", bids=one.good.bids, asks=one.good.asks)
