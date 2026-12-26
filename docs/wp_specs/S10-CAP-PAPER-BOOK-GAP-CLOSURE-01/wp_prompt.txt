@@ -1,0 +1,220 @@
+Package Identity:
+  WP ID: S10-CAP-PAPER-BOOK-GAP-CLOSURE-01
+  Title: Books that nobody can trade on become a native gap in the research paper run
+  Repository: toobigtofailbot-maker/polymarket-strategy-lab
+  Base branch: main
+  Required predecessor: PR315 accepted head 270d9f1d96711ef13eddab37a689ad0bc6ce7d4a; merge 1b649c21da3725061a728925d16150211ea9f4e8
+  Suggested branch: claude/s10-cap-paper-book-gap-closure-01
+  Package class: RESEARCH_PAPER_EVIDENCE
+  Package size class: L (14 exact paths; one product file, three test files, ten documents and package files)
+  Evidence mode expected: PUBLIC_VERIFIER_PASS
+  Governance track expected: PROTECTED
+  Product impact: offline simulated paper run, tests and documents
+  Runtime impact: none on a host; new run directories carry a gap rule
+  Network impact: NONE in the software; Git, CI and PR workflow only
+  Credential impact: NONE
+  Dependency impact: NONE
+  Trading impact: zero; simulated paper only
+Recommended Claude/Codex Mode:
+  Model/reasoning: Opus 5.6, medium
+  Reason: one small adapter in known code; Ponytail LITE first
+  Escalate to higher reasoning or STOP if: a hard stop below applies or an earlier record would change its meaning
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 4
+workflow_governance: true
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: false
+workflow_files: false
+dependencies: false
+network: false
+credentials: false
+scheduler: false
+hermes_runtime: false
+strategy: false
+paper: true
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+## Exact changed-file scope
+- docs/ai/codex/wp_outcomes.json
+- docs/deferred_items_log.md
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/research_paper_forward_contract.md
+- docs/research_platform_runtime_baseline_contract.md
+- docs/status_entries/S10-CAP-PAPER-BOOK-GAP-CLOSURE-01.md
+- docs/wp_specs/S10-CAP-PAPER-BOOK-GAP-CLOSURE-01/draftability_certificate.json
+- docs/wp_specs/S10-CAP-PAPER-BOOK-GAP-CLOSURE-01/wp_prompt.txt
+- docs/wp_specs/S10-CAP-PAPER-BOOK-GAP-CLOSURE-01/wp_spec.json
+- tests/deployment/test_research_cycle.py
+- tests/tools/alpha/test_paper_forward.py
+- tests/tools/validation/test_check_skill_registry.py
+- tools/alpha/run_paper_forward.py
+
+## Objective and ADOPT LOOP
+Karl ordered on 2026-12-26 the narrow repair that closes S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01-D009. A recorded book with an empty side, a crossed or a locked one ends every paper run over its store, and each repeat uses up one more decision. The need is one rule in front of the engine that names such a book as a gap.
+KEEP: the engine, its validation, its risk check, the recorder, the reader Wp169ReadOnlyTail, the journal, the ledger, the research tick. ADAPT: the native gap events of the engine, as the only output of the rule; the one runner file. REJECT: a wider engine rule, leaving rows out, a price made up from the last book, a second ledger, a catch of every MARKET_EVENT_INVALID, a new dependency. DEFER: the same rule for LiveStoreRuntime. Find Skills found nothing that fits better; nothing was installed.
+
+## Authority / Non-Authority Posture
+Reference docs/ai/codex/PROTECTED_PATHS.md Centralized Boundary Group Reference. Authorized: paper, as the offline runner in front of the unchanged native engine; canonical evidence policy, only for this package's own frozen files; workflow governance, only for the outcome row of the merged predecessor and its test. All other groups stay untouched: credentials, authenticated clients, wallet and account behavior, orders and cancel, execution gateway, risk engine, src/paper_trading, market truth recorder and store, source runtime, scheduler, Hermes surface, dashboard, live pilot, strategy lifecycle, workflow files, dependencies and locks.
+
+Implementation authority: the exact scope above, after the independent certificate.
+Report/export authority: simulated reports, status and review texts that authorize nothing.
+Paper authority: simulated research paper on fixtures only; a real run needs the owner's frozen plan and admitted fresh books.
+Execution authority: NONE. Live authority: NONE. Credential authority: NONE. Dependency-change authority: NONE.
+Runtime/scheduler authority: NONE; no host effect.
+Network authority: Git, CI and PR workflow only.
+
+## Pre-draft facts (one pass, before this freeze)
+- PR315 is merged; its merge tree equals the accepted head tree. PR268 is open, older and untouched.
+- src/paper_trading/models.py validate_market_event refuses a BOOK without bids or asks and one with best bid not below best ask. For GAP_OPEN it does not read levels.
+- The engine removes the mark of a gapped asset and keeps its old book. After GAP_HEALED an order that waited could use that old book. A BOOK received in a gap is stored without a mark.
+- The recorder marks a book with an empty side as ready and accepted. It marks a crossed or locked one as a gap and reconnects; its heal row has the receive time of the whole book that ended it. Its list of open gaps is in memory, so a restart can leave a gap open for good.
+- observation_id is the lineage of a stored row and repeats when the source sends the same book again. Gap rows sort after observations of the same receive time.
+- run writes RUN_INVOKED and STARTED before it feeds events, so a refused row leaves a started decision behind.
+- The research tick names each paper refusal by its code and needs no change.
+- No real store with such books was read. How often they occur is UNKNOWN.
+
+## Gap rule
+The rule has the id s10-paper-book-gap-v1. It is one pure function over the whole ordered history of source rows. A source row is a native event as WP169 reader or replay file gives it, plus one flag for a BOOK row: SNAPSHOT when the row is a whole book, CHANGE when it is a price change applied to an earlier book. Rows of a replay file are always SNAPSHOT. For a WP169 store the flag is SNAPSHOT exactly when the observation has event_kind book.
+
+Condition of a BOOK row, in this order:
+1. CORRUPT: no asset, a side, price, size or winner on the row, a level that is not two decimal texts, a price above 1 or below 0, a size of 0 or less, a side that is not in the native order (best price first, levels of one price by size in the same direction), or a market other than the one of an earlier book of the same asset. A gap row of an asset that names another market than its earlier book is corrupt too. The run refuses with MARKET_EVENT_INVALID.
+2. EMPTY_BOOK, EMPTY_BID or EMPTY_ASK: both sides, the bid side or the ask side holds no level.
+3. CROSSED: best bid above best ask. LOCKED: best bid equal to best ask.
+4. USABLE: everything else. This is exactly the set of books that native validation accepts, less a BOOK that names a winner, which native validation does not look at.
+The function decides the condition itself from the levels. It never catches a refusal of the engine to call it a gap. Any other row that native validation refuses, and any unknown kind, refuses with MARKET_EVENT_INVALID. A second row with the lineage and the receive time of an earlier one refuses in the same way, because the paper store would leave it out without a word.
+
+State of each asset, empty at the start: NATIVE (a source gap is open), LOCAL (a gap of this rule is open), WAITS (only a whole book is trusted), SEEN (receive time of the last usable trusted book). The asset is gapped while NATIVE or LOCAL is set. An asset is GAPPED in the engine exactly then.
+
+| Source row | State before | Native events written, in this order | State after |
+|---|---|---|---|
+| BOOK, EMPTY_* | any | GAP_OPEN with that reason | LOCAL set, SEEN cleared; a SNAPSHOT also clears WAITS |
+| BOOK, CROSSED or LOCKED | any | GAP_OPEN with that reason | LOCAL and WAITS set, SEEN cleared |
+| BOOK, USABLE, CHANGE | WAITS | GAP_OPEN with reason AWAITING_SNAPSHOT | LOCAL set, SEEN cleared |
+| BOOK, USABLE, trusted | NATIVE | the row itself | LOCAL and WAITS cleared, SEEN is its time |
+| BOOK, USABLE, trusted | LOCAL, not NATIVE | the row itself, GAP_HEALED, MARK | LOCAL and WAITS cleared, SEEN is its time |
+| BOOK, USABLE, trusted | not gapped | the row itself | SEEN is its time |
+| GAP_OPEN with an asset | any | the row itself | NATIVE and WAITS set |
+| GAP_HEALED with an asset | NATIVE, not LOCAL, not WAITS, SEEN is its receive time | the row itself, MARK | NATIVE cleared |
+| GAP_HEALED with an asset | gapped otherwise | GAP_OPEN with reason HEAL_HELD | NATIVE cleared, LOCAL set; WAITS stays as it is, SEEN cleared |
+| GAP_HEALED with an asset | not gapped | the row itself | unchanged |
+| TRADE, RESOLUTION, a gap without an asset | any | the row itself | unchanged |
+
+A usable BOOK is trusted when it is a SNAPSHOT or WAITS is not set. A trusted SNAPSHOT clears WAITS.
+
+Events that the rule adds: all keep market, asset, event time and receive time of their source row. Their lineage is book-gap-v1:<NAME>:<SNAPSHOT or CHANGE>:<lineage of the source row>, where NAME is one of EMPTY_BOOK, EMPTY_BID, EMPTY_ASK, CROSSED, LOCKED, AWAITING_SNAPSHOT, HEAL_HELD, HEALED and MARK; a row that is no book writes SNAPSHOT. A GAP_OPEN that replaces a book carries the levels of that book as its witness; the engine does not read them. MARK is a BOOK with the levels of the last usable trusted book, which was received at the same moment. It gives the engine a price only after the gap has ended, so an order that waited since before the gap finds a new book and ends as MARKET_STATE_UNAVAILABLE instead of a fill at an old price.
+
+The function can be reversed. HEALED and MARK are left out, HEAL_HELD becomes the source GAP_HEALED, another added GAP_OPEN becomes its source BOOK with its levels, flag and lineage. A source BOOK that is followed by its HEALED takes the flag of that HEALED. Every other event is a source row with flag SNAPSHOT; where the flag of such a row was CHANGE, it changed nothing. A source row whose own lineage begins with book-gap-v1: refuses with MARKET_EVENT_INVALID.
+
+## Frozen design decisions
+D1 Adapter, not engine. The rule lives in tools/alpha/run_paper_forward.py between the source reader and the engine. src/paper_trading stays unchanged, because its replay, its journal identity and the live runtime share it. The rejected alternative, a wider engine rule, changes the meaning of every stored journal.
+D2 Version. PLAN_FROZEN of a new run directory holds gap_rule with the id. A directory without that key is an earlier run: verify and feedback read it as before and give the same report, and run refuses with NEW_RUN_DIRECTORY_REQUIRED before its ledger, paper store or report is opened for writing. An earlier directory that holds an added event refuses, and another value of the key refuses, both with GAP_RULE_INVALID. The key exists for version 1 and version 2 plans alike.
+D3 Resume. The journal must be the exact start of the mapped source. For a WP169 store the whole store is mapped and compared with the journal; a difference refuses with WP169_HISTORY_CHANGED and nothing is written. For a replay file the journal is reversed to its source rows and the rows of the file with a new lineage follow. The limit --max-market-events counts source rows that are not applied yet. A row that the source sends again unchanged at a later time is a new row of a WP169 store. The reader puts observations before gap rows of the same receive time; a read that gives them the other way round met a store in the middle of a write and refuses with WP169_READ_INCOMPLETE, and the next run reads it again.
+D4 Order of checks. Source kind, then history, then candidate collision and own writes, then native validation and time order of every new event as the engine will get it, added ones too; only then RUN_INVOKED. Times that go back refuse with MARKET_EVENT_ORDER_INVALID, inside one replay file with REPLAY_NOT_TIME_ORDERED and inside a WP169 store with WP169_TIMES_GO_BACK, as before. A corrupt row anywhere in the new rows refuses the run before a decision starts, also when it lies after the last decision.
+D5 Own writes. After a crash an added event belongs to the run when its source row belongs to it; for that, its source lineage is compared.
+D6 Decisions. An asset with an open gap gives SOURCE_GAP with reason GAPPED_BOOK, also when no usable book ever came. The recorded quote of an uncertain idea is empty while its asset is gapped. A decision still sees only rows received strictly before it.
+D7 Verification. For a directory with the rule, verify reverses the journal, applies the rule again and requires the same events, else GAP_RULE_INVALID. Without the source it cannot see that a whole source row was exchanged for another possible one or removed, when someone also computed every chain again. For a WP169 run verify therefore takes the optional --market-truth-store and requires that the journal is the exact start of the mapped store, else WP169_HISTORY_CHANGED; for a run of another source kind that option refuses with MARKET_SOURCE_CHANGED. The next run makes the same comparison.
+D8 Conservative results that are accepted: an order that waited when a gap opened ends without a fill; a markout whose target is first observed in a gap is unavailable; a held position without a price has no unrealized result and native risk then denies every new order, sells of other assets too, until all held positions have a price again; a source gap that is never healed, such as after a restart of the recorder, keeps its asset without trades for the life of that store; the way out is a new plan over a new store.
+D9 Report. A directory with the rule adds market_gaps to the report: rule, number of added GAP_OPEN events by reason, number of source gaps, assets that are gapped now, held positions without a price. These are counts, never a result.
+
+## Requirements
+- R001 untradeable_or_corrupt: Section Gap rule decides the condition of each BOOK row. Empty, crossed and locked books, as a whole book or after a price change and inside one frame, become GAP_OPEN with their reason, source lineage, market, asset and times, and keep the refused levels as witness. Corrupt rows refuse with MARKET_EVENT_INVALID. The set of USABLE books equals the set that native validation accepts, less a BOOK that names a winner. No row is left out, no price is made up and a stream without such rows is given on unchanged.
+  Evidence: tests/tools/alpha/test_paper_forward.py::test_a_book_nobody_can_trade_on_is_a_named_gap_and_corrupt_data_refuses
+- R002 gap_state: Section Gap rule fixes how a gap opens, repeats and ends for each asset by itself. A source gap is never ended by a book that looks good, a local gap never by a source heal alone, and after a crossed or locked book or a source gap only a whole book is trusted. Trades and resolutions pass in a gap. Every sequence of at most four rows out of the row kinds, for one asset, keeps the engine gapped exactly while NATIVE or LOCAL is set.
+  Evidence: tests/tools/alpha/test_paper_forward.py::test_a_gap_ends_only_with_a_new_trusted_book
+- R003 no_use_of_an_old_book: While an asset is gapped it has no mark, no intent, no fill and no arrival reference, and after the gap no order fills and no markout is given from a book received before the gap ended. This holds for taker and passive orders, buys and sells, an order that waits when the gap opens, one that arrives in the gap, a partly filled one and a markout target in or after the gap. A held position stays held, a resolution in the gap settles it, an expiry ends the order.
+  Evidence: tests/tools/alpha/test_paper_forward.py::test_nothing_uses_a_book_from_before_a_gap
+- R004 recorded_store: Over a WP169 store written by the native recorder types, a whole book with one or both sides empty, a price change that removes the last level, a source gap alone, a source gap with its heal and overlaps of both give the events of section Gap rule. The flag comes from a read-only query of the store. The store is never written and its rows are not changed.
+  Evidence: tests/tools/alpha/test_paper_forward.py::test_a_recorded_store_with_untradeable_books_runs_to_a_report
+- R005 resume_and_replay: D3 and D5 hold: a run in parts, a source that grew, a row sent again and a stop at any journal event of a gap give the same market events in the journal as one run over the whole source, also when a price change ended the gap. A changed or shorter history refuses with WP169_HISTORY_CHANGED, and a foreign event after a crash with PAPER_STORE_FOREIGN; over a WP169 store a foreign market event is a changed history. Neither writes anything.
+  Evidence: tests/tools/alpha/test_paper_forward.py::test_a_run_in_parts_or_after_a_stop_gives_the_same_events
+- R006 cold_verification: D7 holds. With every hash chain computed again, verify alone still refuses another reason than the levels show, a missing or doubled added event, another market, a heal too early, a made-up lineage and another rule id; with the store it also refuses a gap that was exchanged for a tradeable book and a source row that was removed.
+  Evidence: tests/tools/alpha/test_paper_forward.py::test_a_changed_gap_is_refused_by_cold_verification
+- R007 earlier_runs: D2 holds: an earlier run directory of a version 1 and of a version 2 plan verifies with the same report bytes and gets no market_gaps; run refuses it with NEW_RUN_DIRECTORY_REQUIRED and changes no byte of its ledger, paper store and report. A source without untradeable books and without source gaps gives the same native journal events as before.
+  Evidence: tests/tools/alpha/test_paper_forward.py::test_an_earlier_run_directory_keeps_its_meaning_and_is_not_continued
+- R008 no_decision_used_up: D4 holds: a corrupt row, times that go back or a store that cannot be read refuse before RUN_INVOKED, any number of times, with the same ledger bytes. The four cases of D009 each give one SOURCE_GAP terminal for the waiting decision and a finished run, also when the run is repeated. A real crash after STARTED still ends as INTERRUPTED_OR_UNKNOWN or RECOVERED exactly once.
+  Evidence: tests/tools/alpha/test_paper_forward.py::test_a_refused_source_uses_up_no_decision
+- R009 report_of_gaps: D9 holds, and a gap never appears as a result: unrealized is UNKNOWN while a held position has no price, a refused idea has no net, and all claims stay false. An idea in a gap records an empty quote.
+  Evidence: tests/tools/alpha/test_paper_forward.py::test_the_report_names_gaps_and_never_as_a_result
+- R010 daily_loss_at_equality: The programme of uncertain ideas stops for the day when the loss is exactly the limit and goes on when it is smaller by the least step. The rule itself is unchanged; the test closes a gap that a mutation check of the predecessor had left open.
+  Evidence: tests/tools/alpha/test_paper_forward.py::test_the_daily_loss_limit_stops_at_exact_equality
+- R011 research_tick: The unchanged research tick with a version 6 record runs the paper child over a store with an untradeable book, records PAPER_RECORDED once, stays unchanged on the next tick, and names a corrupt source as PAPER_REFUSED with its code. No file of the tick changes.
+  Evidence: tests/deployment/test_research_cycle.py::test_the_tick_gets_a_verified_report_from_a_store_with_a_gap
+- R012 bounded_work: One pass over the rows does the mapping. At most three events are written for one source row. The limits of rows for one run and one pass stay. The mapping alone of 20000 synthetic rows with gaps gives exact counts by reason. The return ZIP holds measured times of whole runs through the engine over 1000 synthetic rows, before and after. They say nothing about real stores.
+  Evidence: tests/tools/alpha/test_paper_forward.py::test_the_mapping_is_one_pass_and_bounded
+- R013 repo_truth: The contract, the activation row, D009, the status files and the outcome row of the merged predecessor say what is now true: the software gap is closed by fixtures, real books, rights, dated fees, the host and an owner record stay open. The live runtime LiveStoreRuntime does not use the rule; that is logged as a new deferred item.
+  Evidence: tests/tools/validation/test_check_skill_registry.py::test_package_lessons_need_two_failures_and_a_review
+
+## Prior deferred items
+S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01-D009 is closed in software by this package. Its other deferred items keep their trigger. The new deferred items are the missing rule in LiveStoreRuntime and the source gap that stays open after a restart of the recorder; both go to docs/deferred_items_log.md.
+
+## Skills
+Ponytail LITE first, Spec Kit second on an external scratch projection, Find Skills third, proven by the receipt; then wp-predraft-inspector, hermes-alpha-reuse-check, wp-minimum-test-plan, prompt-optimizer, doc-coauthoring, wp-one-shot-review and wp-readiness-preflight before the certificate; systematic-debugging, variant-analysis, property-based-testing, mutation-testing, financial-invariant-check, runtime-authority-boundary-review, canonical-evidence-audit, spec-to-code-compliance and ponytail-review with the code; verification-before-completion, pr-evidence-reconcile and session-handoff-compact at the end. Record what was really invoked; a startup skill that cannot be invoked blocks the package.
+
+## Context Budget
+Read first: the startup files, then this package's sections. Read for this package: the scoped files, src/paper_trading, the WP169 recorder and store, and their tests. Read only if blocked: the predecessor's frozen files. Do not read or touch: execution, live, credential and workflow files, sealed data, secrets, home profiles, live accounts and unrelated history.
+
+## Compatibility / Impossibility Check
+Earlier directories keep their bytes and their meaning; the version sits in a new key, not in an old one. Fixtures prove the rule, its order and its refusals. They do not prove how often real books are untradeable, that a source may be used, or an edge. Verify proves equality with the source only when it gets the store; D7 says so.
+
+## Hard stops
+- STOP if main drifted, the tree is dirty or the predecessor is missing, because the certificate binds the base commit.
+- STOP before any product edit without an independent certificate over these exact bytes, because this package is PROTECTED. No prototype before it.
+- STOP if a file of the engine, risk, gateway, recorder, live path or research tick must change, because the rule belongs in front of them.
+- STOP if an earlier run directory would give another report, because recorded results must stay readable.
+- STOP if a changed file, dependency or lock file lies outside the exact scope, because scope changes need a new certificate.
+- STOP as blocked if a required final test, security check or hosted check cannot run, because an unverified head is not reviewable.
+
+## Evidence plan
+Red first: the four cases of D009 fail on the base code before the change and the output is kept. Negative-test matrix, in code:
+- R001: both sides, bid side and ask side empty; crossed and locked; whole book and change; one frame with a crossed middle; price above 1, negative, not a decimal, NaN, size 0, unsorted side, missing asset, changed market, winner on a book, unknown kind, reserved lineage, repeated lineage at one time
+- R002: repeated opens and heals, heal without a gap, heal without a new book, heal in the same moment as its book, crossed book followed by a usable change, source gap inside a local one and the reverse, two assets of one market, all sequences up to four rows
+- R003: order before the gap that arrives before, in and after it; partly filled passive order with trades in the gap; markout target in the gap and after it; expiry and resolution in the gap; quote that is still young enough by age; decision at the exact receive time of the gap and one step later
+- R004: empty whole book, last level removed and added again by a change, gap row alone, gap row before an observation of the same time, heal at the time of the book and later, observation sent again, store opened for reading only
+- R005: stop before, inside and after the group of one gap, growth between two runs, limit smaller than the backlog, changed, shortened and reordered store, foreign event after a crash, replay file with only new rows and with all rows
+- R006: gap ended by a change as an honest run, tradeable book instead of a gap and removed source row with the store, removed and doubled added event, other reason, other market, early heal, made-up lineage, other and missing rule id, each with recomputed chains
+- R007: version 1 and version 2 directory, added event in an earlier directory, second run in an earlier directory, stream without gaps
+- R008: corrupt row before, between and after the decisions, times that go back, unreadable store, three repeated runs, crash after STARTED
+- R009: held position in a gap, no held position, idea in a gap, healed gap
+- R010: loss equal to the limit and smaller by the least step
+- R011: first tick, repeated tick, corrupt source
+- R012: 20000 rows through the mapping, a group of three events, limit of rows reached
+- R013: the list of outcomes with a missing proof, this package itself not in the list
+
+## Validation
+Focused tests while editing; targeted mutation of every changed line; an earlier run directory that the base code really wrote, verified by the new code; one full local suite on the stable candidate; the pinned Hermes lanes; diff, artifact, secret, dependency and scope checks; readiness with the certificate and with --check-diff; an independent final review of the code; exact-head hosted CI; posted evidence verification. Counts and results are reported as observed.
+
+## Successor boundary
+After the owner merge the software blocker D009 is gone. Before a real paper run there are still: the exact release on a confirmed host, a source that may be used, fresh recorded books, dated fee bounds, a frozen version 2 plan in a new run directory and an owner record of version 6. Each has its own authorization. The Control Center package waits for a new assessment by Side27.
+
+## Report-back
+One ZIP with the decision, PR URL, exact base, head and tree, first certificate commit, frozen pair and certificate hashes, independent reviews, root reproduction, requirement-to-test table, negative matrix, times before and after, mutation and skill ledger, local and hosted results, the closing of D009 in software, open steps outside the software and a manifest. No credentials, sealed data or large logs.
+
+## Identity example
+In wp_spec.json the example digest is SHA-256 over canonical JSON of the projected object {"gap_example": gap}, UTF-8, sorted keys, compact separators, no NaN, explicit nulls preserved. It is synthetic. Native event ids are separate.
+
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|research_paper|untradeable_or_corrupt|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r001|R001
+NR002|research_paper|gap_state|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r002|R002
+NR003|research_paper|no_use_of_an_old_book|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r003|R003
+NR004|research_paper|recorded_store|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r004|R004
+NR005|research_paper|resume_and_replay|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r005|R005
+NR006|research_paper|cold_verification|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r006|R006
+NR007|research_paper|earlier_runs|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r007|R007
+NR008|research_paper|no_decision_used_up|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r008|R008
+NR009|research_paper|report_of_gaps|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r009|R009
+NR010|research_paper|daily_loss_at_equality|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r010|R010
+NR011|research_paper|research_tick|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r011|R011
+NR012|research_paper|bounded_work|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r012|R012
+NR013|research_paper|repo_truth|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r013|R013
+END_NORMATIVE_RULE_MATRIX_V1
+
+## Hard merge gate
+Before the branch: git fetch origin --prune; git pull --ff-only origin main on a clean main; git rev-parse main origin/main; git log -1 --oneline; git status --short --branch. Record that PR315 is merged with the head and merge commit above and that no newer pull request conflicts. Independent certificate on the exact frozen prompt and spec before product edits. Run the native wp_readiness_gate with --wp, --spec, --certificate and --format json; at the end with --check-diff --base origin/main --head HEAD. Native exact scope, required tests, hosted CI and posted evidence verification must pass on the exact head. Karl alone merges.
