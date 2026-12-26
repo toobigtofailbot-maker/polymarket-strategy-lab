@@ -93,6 +93,7 @@ class _Kept:
 
 _LOCK = threading.Lock()
 _kept: _Kept | None = None
+_failed: tuple[Path, tuple, float] | None = None  # path, identity and end of the last failed check
 _monotonic = time.monotonic
 
 
@@ -175,12 +176,15 @@ def _full_check(connection: sqlite3.Connection) -> PaperSnapshot:
 
 def verified_paper(path: Path) -> PaperSnapshot:
     """The checked state of the store at ``path``. Requests at the same time wait for one check."""
-    global _kept
+    global _kept, _failed
+    came, before = _monotonic(), None
     with _LOCK:
         kept, _kept = _kept, None  # whatever fails below leaves nothing behind
         connection: sqlite3.Connection | None = None
         try:
             before = _identity(path)
+            # Who waited for a check that failed takes its answer; a request that came after it checks again.
+            _need(_failed is None or _failed[:2] != (path, before) or came >= _failed[2])
             connection = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, isolation_level=None)
             connection.row_factory = sqlite3.Row
             connection.execute("PRAGMA query_only=ON")
@@ -194,9 +198,12 @@ def verified_paper(path: Path) -> PaperSnapshot:
                 _kept = kept
             return kept.snapshot
         except PaperUnavailable:
+            if _failed is None or came >= _failed[2]:
+                _failed = (path, before, _monotonic())
             raise
         except (OSError, sqlite3.Error, ValueError, KeyError, TypeError, IndexError, AttributeError, ArithmeticError,
                 RecursionError, PaperTradingError):
+            _failed = (path, before, _monotonic())
             raise PaperUnavailable() from None
         finally:
             if connection is not None:
@@ -226,7 +233,7 @@ def drawdown(points: tuple[dict[str, Any], ...]) -> dict[str, Any] | None:
             amount, base = top - value, top
     unknown = len(points) - len(known)
     return {"state": "LOWER_BOUND" if unknown else "COMPLETE", "amount": format(amount, "f"),
-            "share": format(amount / base, ".6f") if base > 0 else None, "known_points": len(known), "unknown_points": unknown}
+            "share": format(amount / base, ".8f") if base > 0 else None, "known_points": len(known), "unknown_points": unknown}
 
 
 def gaps(snapshot: PaperSnapshot) -> dict[str, Any]:
@@ -312,7 +319,7 @@ def performance(path: Path, report: Path | None = None) -> dict[str, Any]:
     return {
         "simulated_paper_only": True, "unit": "pUSD",
         "head": {"sequence": last.sequence, "event_hash": last.event_hash, "event_time_ns": last.event_time_ns,
-                 "session_id": snapshot.state.session_id, "verified_at_ns": snapshot.verified_at_ns},
+                 "session_id": snapshot.state.session_id, "verified_at_ns": snapshot.verified_at_ns, "read_at_ns": time.time_ns()},
         "points": points, "point_count": len(snapshot.points), "thinned": len(points) < len(snapshot.points),
         "drawdown": drawdown(snapshot.points), "gaps": gaps(snapshot),
         "run_report": None if report is None else run_report(report, snapshot),

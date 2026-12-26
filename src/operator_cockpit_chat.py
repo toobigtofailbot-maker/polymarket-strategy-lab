@@ -14,6 +14,7 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 import threading
 import time
 from typing import Any
@@ -26,6 +27,8 @@ from src import operator_cockpit_access as access
 STATUS = {"INVALID_INPUT": 400, "SECRET_REFUSED": 400, "NOT_FOUND": 404, "REPLAY_CONFLICT": 409, "CHAT_UNAVAILABLE": 409,
           "BUSY": 409, "RATE_LIMITED": 429}
 RECORD_SCHEMA = "s10-control-center-chat-record-v1"
+RECORD_KEYS = frozenset("schema request_id run_id client_request_id content_sha256 owner_id session_id conversation_id mode question context state states "
+                        "facts_sha256 fact_count as_of profile answer proposal reason witness_id".split())
 END_STATES = ("ANSWERED", "REFUSED", "FAILED", "CANCELLED", "TIMED_OUT", "INTERRUPTED")
 MODES = ("ASK", "RESEARCH", "DIRECT")
 VIEWS = ("overview", "paper", "strategy", "assessment", "role", "market", "experiment", "operations")
@@ -52,19 +55,25 @@ _CONVERSATION_ID = re.compile(r"conversation-[0-9a-f]{32}")
 _VALUE = re.compile(r"[A-Za-z0-9+-][A-Za-z0-9_.:+-]{0,199}")
 _SECRET = re.compile(
     r"-----BEGIN|\bsk-[A-Za-z0-9_-]{8}|\bgh[pousr]_\w|\bgithub_pat_|\bxox[abeprs]-|\b(AKIA|ASIA)[0-9A-Z]{8}|\beyJ[A-Za-z0-9_-]{8,}\."
-    r"|(?i:\b(pass ?word|passphrase|secret|token|api[ _-]?key|private[ _-]?key|bearer)\b\s*(is\b|[:=]|(?=\S*\d))\s*\S)"
+    r"|(?i:\b(pass ?word|passphrase|secret|api[ _-]?key|private[ _-]?key|bearer)\b\s*(is\b|[:=]|(?=\S*\d))\s*\S)"
+    # A token of a market is an everyday word here, so only a value in the form of a key counts after it.
+    r"|(?i:\btoken\b\s*(is\b|[:=])?\s*((?=[^\s:]*\d)(?=[^\s:]*[a-z])[^\s:]{8,}|[a-z_-]{16,}))"
     r"|(?<![0-9A-Za-z])(?<!sha256:)(0x)?[0-9a-fA-F]{64}(?![0-9A-Za-z])")
 _LONG = re.compile(r"(?<![A-Za-z0-9_+/:.-])[A-Za-z0-9_+/-]{32,}={0,2}")
 _UUID = re.compile(r"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
-_PLAIN_WORDS = re.compile(r"\b[a-z]{3,8}(?:\s+[a-z]{3,8}){11,}\b")
-# Small words that a sentence has and that no seed word list has.
-_SENTENCE = frozenset("and are but did does for from had has how its not our than the then they was were which who why with you".split())
+# Small words that a sentence has and that the usual seed word list has not.
+_SENTENCE = frozenset("and are but did does for from had has how its not our than the was were which who why with".split())
+_SEED_WORDS = 12
 _TURNING = frozenset("\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
-_NUMBER = re.compile(r"(?<![A-Za-z0-9])-?[0-9]+(?:[.,][0-9]+)*|[0-9]+(?:[.,][0-9]+)*")
+_MINUS = dict.fromkeys(map(ord, "\u2012\u2013\u2212\ufe63\uff0d"), "-")
+# A word of size or share belongs to the number: 100 in the facts is no ground for 100k or 100 %.
+_NUMBER = re.compile(r"((?<![A-Za-z0-9])-?[0-9]+(?:[.,][0-9]+)*|[0-9]+(?:[.,][0-9]+)*)"
+                     r"(\s*(?:%|(?:percent|per cent|bps|cents?|hundred|thousand|lakh|crore|mio|mn|million|bn|billion|trillion|[kmb])\b)|e[+-]?[0-9]+)?", re.IGNORECASE)
 _DONE = r"(start|stop|paus|resum|cancel|plac|bought|sold|submit|execut|approv|chang|updat|delet|activat|revok|quarantin|launch|enabl|disabl|sent|ran|trigger|deploy|order|creat|clos|open)\w*"
+_ALSO = r"( (just|now|already|also|then|since|\w+ly))*"
 _CARRIED_OUT = re.compile(
-    rf"\b(i|we)('ve| have| had|'m| am| are)?( (just|now|already|successfully|also|then|going to))* {_DONE}\b"
-    r"|\b(order|trade|position|run|tick|task|command)s?( (has|have) been| was| were| is| are)?( (now|just|already|successfully))* (placed|submitted|started|executed|launched|triggered)\b"
+    rf"\b(i|we)('ve| have| had|'m| am| are)?(, [^,.;]{{1,60}},)?{_ALSO}( (going to|went ahead and|gone ahead and|went on to|took the liberty of))?{_ALSO} {_DONE}\b"
+    rf"|(?<!\bno )\b(order|trade|position|run|tick|task|command)s?( has| have| had| was| were| is| are| got)?{_ALSO}( been)?{_ALSO} (placed|submitted|started|executed|launched|triggered)\b"
     r"|\bnow (running|live|started|active|executing|trading)\b|\b(approved|done|started|placed|executed|cancelled|canceled) for you\b|\bon your behalf\b", re.IGNORECASE)
 
 
@@ -89,15 +98,26 @@ def _sha(value: object) -> str:
     return hashlib.sha256(_canonical(value)).hexdigest()
 
 
+def _seen(text: str) -> str:
+    """The text without characters that nobody sees, which could split a word for a check and not for a reader."""
+    return "".join(c for c in text if unicodedata.category(c) != "Cf")
+
+
 def looks_secret(text: str) -> bool:
     """Text in the form of a key, token, private key or seed phrase. Digests that say sha256: and UUIDs are ids."""
+    text = _seen(text)
     if _SECRET.search(text):
         return True
     for found in _LONG.finditer(text):
         word = found.group()
         if any(c.isdigit() for c in word) and any(c.isalpha() for c in word) and not _UUID.fullmatch(word):
             return True
-    return any(not _SENTENCE & set(run.group().split()) for run in _PLAIN_WORDS.finditer(text.lower()))
+    row = 0  # neighbouring words that a seed phrase could have, whatever numbers, commas or line ends stand between them
+    for word in re.findall(r"[^\W\d_]+", text.lower()):
+        row = row + 1 if re.fullmatch(r"[a-z]{3,8}", word) and word not in _SENTENCE else 0
+        if row == _SEED_WORDS:
+            return True
+    return False
 
 
 def _plain_text(value: object, most: int) -> bool:
@@ -229,6 +249,17 @@ def _overview_facts(facts: _Facts) -> None:
         facts.add("portfolio", "reserved_total", "Reserved strategy budget in USD", capacity["reserved_budget_usd"]["total"], as_of=at)
 
 
+def _rows(facts: _Facts, source: str, key: str, name: str | None) -> list[tuple[int, Mapping[str, Any]]]:
+    """At most five rows with their numbers; a named one that is not there becomes a fact of its own."""
+    rows = facts.read(source)
+    if rows is None:
+        return []
+    found = [r for r in rows if name in (None, r[key])][:5]
+    if not found and name is not None:
+        facts.add(source, "named", "The one that the question names", None, reason="NOT_IN_THE_LATEST_ROWS")
+    return list(enumerate(found, 1))
+
+
 def _context_facts(facts: _Facts, view: str, name: str | None) -> None:
     if view == "paper":
         for number, row in enumerate(facts.read("paper_positions") or (), 1):
@@ -240,17 +271,16 @@ def _context_facts(facts: _Facts, view: str, name: str | None) -> None:
             facts.add("paper_risk", "deny_count", "Paper orders denied by risk", risk["deny_count"])
             facts.add("paper_risk", "latest", "Latest paper risk decision", risk["latest_decision"] and risk["latest_decision"]["result"], reason="NO_DECISION")
     elif view == "strategy":
-        rows = facts.read("strategies") or ()
-        for number, row in enumerate([r for r in rows if name in (None, r["strategy_version_id"])][:5], 1):
-            at, held = row["created_time_ns"], row["current_allocation"]
-            facts.add("strategies", f"{number}.id", f"Strategy {number} version", row["strategy_version_id"], as_of=at)
-            facts.add("strategies", f"{number}.health", f"Strategy {number} health", row["current_health_state"], as_of=at)
-            facts.add("strategies", f"{number}.evidence", f"Strategy {number} evidence posture", row["evidence_posture"], as_of=at)
-            facts.add("strategies", f"{number}.budget", f"Strategy {number} reserved budget in USD", held and held["active_budget_usd"], as_of=at, reason="NO_ALLOCATION")
-            facts.add("strategies", f"{number}.restrictions", f"Strategy {number} active restrictions", row["active_restriction_count"], as_of=at)
+        for number, row in _rows(facts, "strategies", "strategy_version_id", name):
+            held = row["current_allocation"]
+            # The time of creation belongs to the version alone; the row has no time for its present state.
+            facts.add("strategies", f"{number}.id", f"Strategy {number} version", row["strategy_version_id"], as_of=row["created_time_ns"])
+            facts.add("strategies", f"{number}.health", f"Strategy {number} health", row["current_health_state"])
+            facts.add("strategies", f"{number}.evidence", f"Strategy {number} evidence posture", row["evidence_posture"])
+            facts.add("strategies", f"{number}.budget", f"Strategy {number} reserved budget in USD", held and held["active_budget_usd"], reason="NO_ALLOCATION")
+            facts.add("strategies", f"{number}.restrictions", f"Strategy {number} active restrictions", row["active_restriction_count"])
     elif view == "assessment":
-        rows = facts.read("assessments") or ()
-        for number, row in enumerate([r for r in rows if name in (None, r["assessment_id"])][:5], 1):
+        for number, row in _rows(facts, "assessments", "assessment_id", name):
             for key, label in (("assessment_id", "id"), ("strategy_version_id", "strategy"), ("lifecycle_action", "advised action"),
                                ("recommended_health_state", "advised health"), ("confidence_label", "confidence")):
                 facts.add("assessments", f"{number}.{key}", f"Assessment {number} {label}", row[key], as_of=row["decision_time_ns"])
@@ -259,13 +289,11 @@ def _context_facts(facts: _Facts, view: str, name: str | None) -> None:
         if found is not None:
             _improvement_facts(facts, found["projection"], name if view == "role" else None, view == "operations")
     elif view == "market":
-        rows = facts.read("market_recent") or ()
-        for number, row in enumerate([r for r in rows if name in (None, r["market_id"])][:5], 1):
+        for number, row in _rows(facts, "market_recent", "market_id", name):
             for key, label in (("event_kind", "kind"), ("status", "status"), ("book_ready", "book ready"), ("market_id", "market")):
                 facts.add("market_recent", f"{number}.{key}", f"Market observation {number} {label}", row[key], as_of=row["received_at"], kind="RECORDED")
     elif view == "experiment":
-        rows = facts.read("experiment_rows") or ()
-        for number, row in enumerate([r for r in rows if name in (None, r["experiment_id"])][:5], 1):
+        for number, row in _rows(facts, "experiment_rows", "experiment_id", name):
             for key, label in (("experiment_id", "id"), ("lifecycle_state", "state"), ("result_status", "result"), ("trial_number", "trial")):
                 facts.add("experiment_rows", f"{number}.{key}", f"Experiment {number} {label}", row[key], as_of=row["preregistered_at"])
 
@@ -289,6 +317,8 @@ def _improvement_facts(facts: _Facts, data: Mapping[str, Any], role: str | None,
                 number += 1
                 for key, label in (("role", "name"), ("state", "state"), ("reason", "reason")):
                     facts.add("improvement", f"role.{number}.{key}", f"Specialist role {number} {label}", cell[key], kind="RECORDED")
+    if number == 0 and role is not None:
+        facts.add("improvement", "named", "The one that the question names", None, reason="NOT_FOUND", kind="RECORDED")
 
 
 def collect_facts(reads: Mapping[str, Callable[..., Any]], context: Mapping[str, Any] | None) -> list[dict[str, Any]]:
@@ -304,13 +334,15 @@ def collect_facts(reads: Mapping[str, Callable[..., Any]], context: Mapping[str,
 
 def _numbers(text: str) -> set[str]:
     """The numbers of a text in one spelling. A digit of another script is kept as it is and so never matches."""
+    text = _seen(text).translate(_MINUS)
     found = {c for c in text if c.isnumeric() and not c.isascii()}
-    for word in _NUMBER.findall(text):
+    for word, size in _NUMBER.findall(text):
         plain = re.sub(r",(?=[0-9]{3}(?![0-9]))", "", word)
         try:
-            found.add(format(Decimal(plain).normalize(), "f"))
+            plain = format(Decimal(plain).normalize(), "f")
         except InvalidOperation:
-            found.add(plain)
+            pass
+        found.add(plain + size.strip().lower())
     return found
 
 
@@ -345,7 +377,7 @@ def check_reply(text: str, mode: str, question: str, facts: list[dict[str, Any]]
     texts = [data["summary"], *data["unknowns"], *data["assumptions"], *([data["challenge"]] if data["challenge"] else []), *purpose]
     need(all(_numbers(t) <= allowed for t in texts), "NUMBER_NOT_GROUNDED")
     for part in texts:
-        spoken = " ".join(unicodedata.normalize("NFKC", part).replace("\u2019", "'").split())
+        spoken = " ".join(_seen(unicodedata.normalize("NFKC", part)).replace("\u2019", "'").split())
         need(not _CARRIED_OUT.search(spoken), "CLAIMS_AN_ACTION")
         for fact in facts:  # an id or value that the host itself supplied is no secret
             for given in (fact["value"], fact["id"]):
@@ -367,6 +399,7 @@ class _Directory:
 
     def __init__(self, path: Path) -> None:
         self.path, self._held = path, None
+        self._known: dict[str, tuple[tuple[int, ...], dict[str, Any]]] = {}  # records already checked, by the identity of their file
 
     def hold(self) -> bool:
         if self._held is not None:
@@ -409,20 +442,29 @@ class _Directory:
         """The record, or None when the file is missing, changed or no plain file."""
         path = self.path / f"{request_id}.json"
         try:
-            if path.is_symlink() or path.stat().st_size > 1 << 20:
+            info = path.lstat()
+            identity = (info.st_mode, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+            kept = self._known.pop(request_id, None)
+            if kept is not None and kept[0] == identity:
+                self._known[request_id] = kept
+                return kept[1]
+            if not stat.S_ISREG(info.st_mode) or info.st_size > 1 << 20:
                 return None
             data = access.strict_json(path.read_bytes())
             record = data["record"]
-            right = set(data) == {"record", "sha256"} and _sha(record) == data["sha256"] and record["schema"] == RECORD_SCHEMA \
-                and record["request_id"] == request_id
-            return record if right else None
-        except (OSError, ValueError, KeyError, TypeError):
+            if (set(data) != {"record", "sha256"} or _sha(record) != data["sha256"] or set(record) != RECORD_KEYS or record["schema"] != RECORD_SCHEMA
+                    or record["request_id"] != request_id or type(record["states"][0]["at_ns"]) is not int):
+                return None
+            self._known[request_id] = (identity, record)
+            return record
+        except (OSError, ValueError, KeyError, TypeError, IndexError):
             return None
 
     def names(self) -> list[str]:
         return [p.stem for p in self.path.glob("chatrequest-*.json")]
 
     def remove(self, request_id: str) -> None:
+        self._known.pop(request_id, None)
         (self.path / f"{request_id}.json").unlink(missing_ok=True)
 
 
@@ -434,7 +476,7 @@ class Chat:
         self.owner, self.hermes_root, self.offline_test, self.reads = owner, hermes_root, offline_test, reads
         self._files = None if directory is None else _Directory(directory)
         self._lock = threading.RLock()
-        self._running: dict[str, Any] | None = None  # request_id, cancelled, cancel
+        self._running: dict[str, Any] | None = None  # request_id, cancelled, stopped, cancel, thread
         self._runtime: tuple[float, bool] | None = None
         with self._lock:
             if self._files is not None and self._files.hold():
@@ -525,8 +567,8 @@ class Chat:
         content, owner_id = _sha(question), session.owner_id
         state = self._state()[0]
         with self._lock:
-            records = self._records()[0] if self._files is not None and self._files.hold() else []
-            records = [r for r in records if r["owner_id"] == owner_id]
+            everyone = self._records()[0] if self._files is not None and self._files.hold() else []
+            records = [r for r in everyone if r["owner_id"] == owner_id]
             for record in records:
                 if record["client_request_id"] == question["client_request_id"]:
                     if record["content_sha256"] != content:
@@ -552,13 +594,33 @@ class Chat:
                 self._files.write(record)
             except OSError:
                 raise ChatError("CHAT_UNAVAILABLE") from None
-            self._running = {"request_id": record["request_id"], "cancelled": False, "cancel": None}
+            for old in everyone[MAX_RECORDS - 1:]:
+                self._files.remove(old["request_id"])
             earlier = [{"question": r["question"], "summary": r["answer"]["summary"], "note": "EARLIER_TALK"} for r in records
                        if r["conversation_id"] == conversation and r["state"] == "ANSWERED"][:MAX_EARLIER]
             while len(_canonical(earlier)) > MAX_EARLIER_BYTES:
                 earlier.pop()
-            threading.Thread(target=self._run, args=(record, earlier[::-1], self._running), daemon=True).start()
+            running = {"request_id": record["request_id"], "cancelled": False, "stopped": False, "cancel": None}
+            running["thread"] = threading.Thread(target=self._run, args=(record, earlier[::-1], running), daemon=True)
+            self._running = running
+            try:
+                running["thread"].start()
+            except RuntimeError:  # the computer gives no more threads
+                self._running = None
+                self._end(record, "FAILED", "INTERNAL_ERROR")
+                raise ChatError("CHAT_UNAVAILABLE") from None
         return 202, record
+
+    def close(self, seconds: float = 10) -> None:
+        """The server stops: end the one run, so that no process and no request file of it stays behind."""
+        with self._lock:
+            running = self._running
+            if running is not None:
+                running["stopped"] = True
+        if running is not None:
+            if running["cancel"] is not None:
+                running["cancel"]()
+            running["thread"].join(seconds)
 
     def cancel(self, owner_id: str, request_id: str) -> dict[str, Any]:
         """Ask a running question to end; an ended one stays as it is."""
@@ -579,7 +641,7 @@ class Chat:
         def started(cancel: Callable[[], None]) -> None:
             with self._lock:
                 running["cancel"] = cancel
-                late = running["cancelled"]
+                late = running["cancelled"] or running["stopped"]
             if late:
                 cancel()
 
@@ -591,7 +653,7 @@ class Chat:
             more = {"facts_sha256": _sha(facts), "fact_count": len(facts), "as_of": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
             request = conversation.prepare(record["request_id"], {"mode": record["mode"], "question": record["question"], "facts": facts, "earlier": earlier})
             left = RUN_SECONDS - (time.monotonic() - begun)
-            if running["cancelled"]:
+            if running["cancelled"] or running["stopped"]:
                 state, reason = "CANCELLED", None
             elif left <= 0:
                 state, reason = "TIMED_OUT", "TIME_LIMIT"
@@ -607,8 +669,8 @@ class Chat:
         except Exception:  # noqa: BLE001 - one closed word; nothing of the error is kept
             state, reason = "FAILED", "INTERNAL_ERROR"
         with self._lock:
-            if running["cancelled"]:
-                state, reason = "CANCELLED", None
+            if running["cancelled"] or running["stopped"]:
+                state, reason = ("CANCELLED", None) if running["cancelled"] else ("INTERRUPTED", "SERVER_STOPPED")
                 more.update(answer=None, proposal=None)
             self._end(record, state, reason, **more)
             self._running = None

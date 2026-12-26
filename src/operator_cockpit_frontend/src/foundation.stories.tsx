@@ -193,7 +193,7 @@ const paperRisk: PaperRisk = {
   utilization: { open_orders: 1, max_open_orders: 5, reserved_cash: "60.00" },
   deny_count: 0,
   resolution_pending: [],
-  latest_decision: { result: "ALLOW", reason_codes: [] },
+  latest_decision: { result: "ALLOW", reason_codes: [], decided_time_ns: 1720000020000000000 },
 };
 
 // S10-CAP-FINAL-CONTROL-CENTER-01: a made account with one stretch without a price; no real run.
@@ -201,7 +201,7 @@ const minute = 60_000_000_000;
 const paperPerformance: PaperPerformance = {
   simulated_paper_only: true,
   unit: "pUSD",
-  head: { sequence: 9, event_hash: "e".repeat(64), event_time_ns: 1720000024000000000, session_id: "paper-session-fixture", verified_at_ns: 1720000025000000000 },
+  head: { sequence: 9, event_hash: "e".repeat(64), event_time_ns: 1720000024000000000, session_id: "paper-session-fixture", read_at_ns: 1720000060000000000, verified_at_ns: 1720000025000000000 },
   points: [null, "1001.2", "998.4", null, null, "1002.75", "1003.5"].map((equity, index) => ({
     sequence: index + 1,
     time_ns: 1720000024000000000 - (6 - index) * minute,

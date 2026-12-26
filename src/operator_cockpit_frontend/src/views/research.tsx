@@ -92,7 +92,7 @@ export function ExperimentsView() {
       <QueryState query={experiments} label="experiments" isEmpty={isEmptyList}>
         {(data) => (
           <Panel title="Preregistered experiments">
-            <DataTable label="Preregistered experiments" headers={["Experiment", "Trial", "Lifecycle", "Evidence result", "OOS use"]}>
+            <DataTable label="Preregistered experiments" headers={["Experiment", "Trial", "Lifecycle", "Evidence result", "Use of held-out data"]}>
               {data.items.map((item) => (
                 <tr key={item.experiment_id} className={item.experiment_id === selected ? "selected" : undefined}>
                   <td>
@@ -143,7 +143,7 @@ function AllocationText({ allocation }: { allocation: LifecycleAllocation | null
   if (!allocation) return <>No lifecycle allocation</>;
   return (
     <>
-      {allocation.risk_band} · {allocation.active_budget_usd} USD reserved
+      Budget class {allocation.risk_band}: {allocation.active_budget_usd} USD reserved. A reservation only, live trading is off.
     </>
   );
 }

@@ -94,6 +94,12 @@ installation/enablement. Verify cgroup IP filtering is supported and enforced;
 unsupported filtering stops activation rather than weakening the unit. The original
 research/critical slice limits, critical probe, backups and SSH-only UFW are unchanged.
 
+## Added by S10-CAP-FINAL-CONTROL-CENTER-01
+
+The unit above is unchanged and has none of the new flags. Static answers carry a content policy: own files only, no inline script, no frame, no other connection. Commands are refused for every forwarded request, so they
+work only on the computer itself. The way in from another device is the SSH tunnel first. The flags, the owner file, what a drop-in would need and what is still to be proven stand in the runbook of
+`docs/control_center_chat_contract.md`.
+
 ## Karl-only post-merge private operator gate
 
 These are future operator checks, not authorization from this WP:

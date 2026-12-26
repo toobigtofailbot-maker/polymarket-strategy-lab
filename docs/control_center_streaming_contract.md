@@ -176,7 +176,7 @@ market-data gap, and no attempt is made to replay canonical domain events.
   `streamEventUrl(family)` helper, the strict `parseStreamEvent` validator and the
   `advanceStreamBaseline` gap/resync rule. Malformed input never becomes query data and is never
   rendered.
-- `app.tsx` adds one centralized `StreamRefreshController` in the shell. It is the only browser
+- `stream.tsx` (moved out of `app.tsx` without a change by S10-CAP-FINAL-CONTROL-CENTER-01) holds one centralized `StreamRefreshController` for the shell. It is the only browser
   stream construction site in the frontend. If the status is not enabled (including while it is
   loading or unavailable), no stream is opened and the shell shows `Auto-refresh: Disabled`. When
   enabled it opens one stream for the active family. Its effect cleanup closes the stream on family
@@ -194,11 +194,14 @@ market-data gap, and no attempt is made to replay canonical domain events.
   says auto-refresh/transport, never system or domain health. The shell shows this notice:
   "Auto-refresh updates this workspace from the existing authoritative HTTP snapshots. Stream
   connection state is transport status, not domain freshness or trading readiness."
-- The last signal is labelled "Server refresh-signal time". It is converted from the decimal
+- The last signal is the title of the state, with the words "Server refresh-signal time". It is converted from the decimal
   nanosecond string with `BigInt`, never through an unsafe JavaScript number. No browser clock drives
   domain freshness.
 - Storybook answers `/api/stream/status` with the exact `enabled=false` DTO through the shared
   `mock(...)` helper for every story, so no story opens a stream. The preview catch-all stays closed.
+
+The conversation of `docs/control_center_chat_contract.md` does not use this stream. While one question runs, `chat_api.ts` asks for its record every two seconds and stops at its end, on leaving the page and after
+150 seconds. That is the only timer of the page. The shell shows the time of the oldest answer on the page apart from the state of the transport.
 
 ## Domain freshness stays domain-owned
 

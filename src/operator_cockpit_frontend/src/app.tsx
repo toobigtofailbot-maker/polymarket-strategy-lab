@@ -4,7 +4,7 @@ import { Navigate, Route, Routes, useLocation } from "react-router";
 import { familyKey, type QueryFamily } from "./api";
 import { CommandPosture, CommandSessionProvider } from "./commands";
 import { STREAM_NOTICE, StreamRefreshController } from "./stream";
-import { Button, NavItem } from "./ui";
+import { Button, NavItem, oldestRead } from "./ui";
 import { HermesWorkspace } from "./views/chat";
 import { MarketView } from "./views/markets";
 import { AuditView, OpsView } from "./views/ops";
@@ -64,14 +64,14 @@ function RefreshControl({ family }: { family: QueryFamily }) {
   );
 }
 
-/** When this page last got an answer for what it shows. It is the age of the read, not the age of the data. */
+/** Since when everything on this page is at least read: the oldest answer that it shows now. It is not the age of the data. */
 function ReadTime({ family }: { family: QueryFamily }) {
   const cache = useQueryClient().getQueryCache();
   const last = useSyncExternalStore(
     (changed) => cache.subscribe(changed),
-    () => cache.findAll({ queryKey: familyKey(family) }).reduce((newest, query) => Math.max(newest, query.state.dataUpdatedAt), 0),
+    () => oldestRead(cache.findAll({ queryKey: familyKey(family), type: "active" }).map((query) => query.state.dataUpdatedAt)),
   );
-  return <span>{last === 0 ? "Nothing read yet" : `Page read ${new Date(last).toISOString().slice(11, 19)} UTC`}</span>;
+  return <span>{last === null ? "Nothing read yet" : `Page read ${new Date(last).toISOString().slice(11, 19)} UTC`}</span>;
 }
 
 export function ControlCenter() {

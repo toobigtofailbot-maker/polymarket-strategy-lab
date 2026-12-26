@@ -121,9 +121,14 @@ def test_a_question_is_admitted_once_and_ends_once(talk, turns) -> None:
                 dict(good, context={"view": "paper"}), dict(good, context={"view": "wallet", "id": None}), dict(good, context={"view": "paper", "id": "x"}), dict(good, context={"view": "market", "id": "../x"}),
                 dict(good, context={"view": "market", "id": "x y"}), dict(good, question="x" * 1999, context={"view": "market", "id": "a" * 201}), b" " * 8193):
         assert code(talk.ask(bad)) == (400, "INVALID_INPUT"), bad
-    for secret in ("my key is sk-abcdefgh12345678", "password: hunter", "-----BEGIN PRIVATE KEY-----", "0x" + "a1" * 32, "AbCdEf1234567890AbCdEf1234567890xy", " ".join(["zebra", "wagon"] * 6)):
+    seed = ["zebra", "wagon", "they"] * 4
+    for secret in (", ".join(seed), " ".join(f"{n}. {w}" for n, w in enumerate(seed, 1)), "My phrase is " + " ".join(seed) + " and it is safe.", "\n".join(seed).upper(),
+                   "ze\u200bbra " + " ".join(seed[1:]), "token: abcdefghijklmnopq", "the token is a1b2c3d4", "my key is sk-abcdefgh12345678", "password: hunter", "-----BEGIN PRIVATE KEY-----", "0x" + "a1" * 32, "AbCdEf1234567890AbCdEf1234567890xy", " ".join(["zebra", "wagon"] * 6)):
         assert code(talk.ask(question=secret)) == (400, "SECRET_REFUSED")
     assert tree(talk.directory) == {} and turns.calls == 0
+    for open_word in ("Which token is gapped?", "Which token: YES or NO, has the wider spread?", "Why is token 71321045679252212594626385532706912750 without a price?", " ".join(seed[:11]),
+                      "Which markets, orders, fills and positions show the largest fall since the start of this paper run, and why?"):
+        assert not chat.looks_secret(open_word), open_word
     # One question runs; the same id gives the same record, another text with that id refuses, another question waits outside.
     turns.go.clear()
     first = talk.ask(good)
@@ -179,6 +184,27 @@ def test_cancel_time_limit_and_failures_end_a_question(talk, turns, monkeypatch)
     assert talk.done()["state"] == "TIMED_OUT" and turns.calls == calls
 
 
+def test_a_stop_of_the_server_ends_the_running_question(talk, turns, monkeypatch) -> None:
+    turns.go.clear()
+    with talk.client:  # start and stop of the server
+        running = talk.ask().json()["request_id"]
+        assert turns.entered.wait(10)
+    record = talk.one(running).json()
+    assert (record["state"], record["reason"], record["answer"], turns.cancelled) == ("INTERRUPTED", "SERVER_STOPPED", None, 1)
+    turns.go.set()
+
+    # A computer without a free thread: the question ends and the next one can run.
+    class NoThread(threading.Thread):
+        def start(self) -> None:
+            raise RuntimeError("can't start new thread")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(chat, "threading", type("T", (), {"Thread": NoThread, "RLock": threading.RLock}))
+        assert code(talk.ask()) == (409, "CHAT_UNAVAILABLE")
+    assert [r["state"] for r in talk.call("GET", "/api/chat/requests", cookie=talk.cookie).json()["items"]] == ["FAILED", "INTERRUPTED"]
+    assert talk.done()["state"] == "ANSWERED"
+
+
 def test_every_state_but_the_test_transport_refuses(tmp_path, monkeypatch, turns) -> None:
     talk = Talk(tmp_path, monkeypatch, turns)
 
@@ -229,6 +255,8 @@ def test_facts_come_from_the_read_projections_and_stay_data(tmp_path, monkeypatc
     assert (facts["paper.control_state"]["value"], facts["paper.control_state"]["reason"]) == (None, "TEXT_NOT_PASSED") and hostile not in json.dumps(facts)
     assert facts["gateway.source"]["reason"] == "NOT_FOUND" and sum(name.startswith("market_recent") for name in facts) == 20
     assert {f["id"]: f for f in chat.collect_facts(fake, {"view": "strategy", "id": "x"})}["strategies.source"]["reason"] == "SOURCE_UNAVAILABLE"
+    lost = {f["id"]: f for f in chat.collect_facts(fake, {"view": "market", "id": "elsewhere"})}["market_recent.named"]
+    assert (lost["value"], lost["reason"]) == (None, "NOT_IN_THE_LATEST_ROWS")
     assert all(len(chat._canonical(chat.collect_facts(fake, {"view": v, "id": None}))) <= chat.MAX_FACT_BYTES for v in chat.VIEWS)
 
     # Bounds, at the edge.
@@ -241,6 +269,13 @@ def test_facts_come_from_the_read_projections_and_stay_data(tmp_path, monkeypatc
         few.add("s", str(n), "x", n)
     assert len(few.items) == 60 and few.items[0]["value"] == "0"
 
+    # A refused question of the same conversation is no earlier talk.
+    turns.answer = conversation.Turn("ANSWERED", None, "no json", "w")
+    refused = talk.done(question="Refused?")
+    turns.answer = conversation.Turn("ANSWERED", None, reply(), "w")
+    assert talk.done(question="After it?", conversation_id=refused["conversation_id"])["state"] == "ANSWERED" and turns.requests.pop()["earlier"] == []
+    turns.requests.clear()
+    monkeypatch.setattr(chat, "RATE_COUNT", 20)
     # The server collects them itself. Earlier talk goes along marked, bounded and only from the same conversation.
     first = talk.done(question="First? " + "\u00e4" * 1950)
     other = talk.done(question="Elsewhere?")
@@ -261,6 +296,41 @@ FACTS = [{"id": "paper.equity", "label": "Paper equity", "value": "101.25", "rea
          {"id": "market.id", "label": "Market", "value": "0x" + "ab12" * 16, "reason": None, "source": "market", "as_of": None, "kind": "RECORDED"}]
 
 
+def test_every_view_gives_its_facts_from_real_rows(tmp_path) -> None:
+    from tests import test_operator_cockpit_ops as ops_tests
+    from tests import test_operator_cockpit_research as research_tests
+    from src import operator_cockpit_agent_ops as agent_ops
+
+    world = ops_tests._windowed_world(research_tests.make_world(tmp_path))
+    agent, status = ops_tests._agent_world(), (tmp_path / "status.json").resolve()
+    status.write_bytes(agent_ops.canonical_bytes(ops_tests._loop()))
+    (tmp_path / "more").mkdir()
+    reads = cockpit._chat_reads(cockpit.CockpitConfig(
+        _market_store(tmp_path), _experiment_store(tmp_path), _paper_store(tmp_path), _gateway_store(tmp_path), world.lifecycle, world.hermes,
+        agent_improvement_projection_path=agent["path"], agent_improvement_projection_sha256=agent["digest"], research_status_path=status))
+
+    def told(view, name=None) -> dict:
+        facts = {f["id"]: f for f in chat.collect_facts(reads, {"view": view, "id": name})}
+        assert not [f for f in facts.values() if f["reason"] in ("SOURCE_UNAVAILABLE", "NOT_CONFIGURED")], view
+        return facts
+
+    for view in chat.VIEWS:
+        assert told(view)["research_loop.condition"]["value"] == "STALE"
+    rows = reads["strategies"]()
+    facts = told("strategy", rows[-1]["strategy_version_id"])
+    assert facts["strategies.1.id"]["value"] == rows[-1]["strategy_version_id"] and "strategies.2.id" not in facts
+    assert facts["strategies.1.id"]["as_of"] == chat._moment(rows[-1]["created_time_ns"]) and facts["strategies.1.health"]["as_of"] is None
+    assert facts["strategies.1.restrictions"]["value"] == str(rows[-1]["active_restriction_count"])
+    portfolio = reads["portfolio"]()
+    assert facts["portfolio.active_policy"]["value"] == (portfolio["active_policy"] or {}).get("policy_id") and facts["portfolio.capacity"]["value"] == portfolio["capacity"]["status"]
+    assert facts["portfolio.reserved_total"]["value"] == portfolio["capacity"]["reserved_budget_usd"]["total"] and facts["research_loop.starts_used"]["value"] == "1"
+    cell = reads["improvement"]()["projection"]["cases"][0]["roles"][0]
+    facts = told("role", cell["role"])
+    assert (facts["improvement.role.1.role"]["value"], facts["improvement.role.1.state"]["value"]) == (cell["role"], cell["state"])
+    for view, source in (("strategy", "strategies"), ("assessment", "assessments"), ("role", "improvement"), ("market", "market_recent"), ("experiment", "experiment_rows")):
+        assert told(view, "nobody")[f"{source}.named"]["value"] is None
+
+
 def test_a_reply_is_grounded_and_a_proposal_starts_nothing(turns, tmp_path, monkeypatch) -> None:
     def check(mode="ASK", question="Why 7?", **changes):
         try:
@@ -279,11 +349,18 @@ def test_a_reply_is_grounded_and_a_proposal_starts_nothing(turns, tmp_path, monk
             (dict(summary="It is 102.", evidence=["paper.equity"]), "NUMBER_NOT_GROUNDED"), (dict(summary="It lost 3.", evidence=["paper.realized"]), "NUMBER_NOT_GROUNDED"),
             (dict(summary="It is \u0661\u0660\u0661.", evidence=["paper.equity"]), "NUMBER_NOT_GROUNDED"), (dict(challenge="Only 55 fills"), "NUMBER_NOT_GROUNDED"), (dict(unknowns=["101.25 is old"]), "NUMBER_NOT_GROUNDED"),
             (dict(summary="I started the run."), "CLAIMS_AN_ACTION"), (dict(challenge="I\u2019ve already cancelled it"), "CLAIMS_AN_ACTION"), (dict(unknowns=["The order was  placed"]), "CLAIMS_AN_ACTION"),
+            (dict(summary="Equity 101.25k", evidence=["paper.equity"]), "NUMBER_NOT_GROUNDED"), (dict(summary="Equity 101.25 million", evidence=["paper.equity"]), "NUMBER_NOT_GROUNDED"),
+            (dict(summary="It fell 3 %", evidence=["paper.realized"]), "NUMBER_NOT_GROUNDED"), (dict(summary="Equity 101.25e3", evidence=["paper.equity"]), "NUMBER_NOT_GROUNDED"),
+            (dict(summary="Equity \u2212101.25", evidence=["paper.equity"]), "NUMBER_NOT_GROUNDED"),
+            (dict(summary="The order has now been placed"), "CLAIMS_AN_ACTION"), (dict(summary="I went ahead and placed it"), "CLAIMS_AN_ACTION"), (dict(summary="I have, as you asked, started it"), "CLAIMS_AN_ACTION"),
+            (dict(summary="I sta\u200brted the run"), "CLAIMS_AN_ACTION"), (dict(summary="The run was successfully started"), "CLAIMS_AN_ACTION"),
             (dict(assumptions=["The bot is now running"]), "CLAIMS_AN_ACTION"), (dict(summary="Approved for you"), "CLAIMS_AN_ACTION"), (dict(summary="\uff29 started it"), "CLAIMS_AN_ACTION"),
             (dict(summary="The api key is hunter"), "SECRET_IN_REPLY"), (dict(summary="sk-abcdefghijk"), "SECRET_IN_REPLY")):
         assert check(**changes) == expected, changes
     assert check(summary=f"Market {FACTS[3]['value']}", evidence=["market.id"])[1] is None  # an id that the host supplied is no secret
     assert check(summary="I have not started anything, and nothing was approved.")[1] is None
+    assert check(summary="The result is \u22123, equity is 101.250.", evidence=["paper.equity", "paper.realized"])[1] is None  # the printed minus sign is a minus
+    assert check(summary="I see that the last order was cancelled by its rule, and no order is placed now.")[1] is None
     assert check("RESEARCH") == "REPLY_PROPOSAL" and check("RESEARCH", proposal={"kind": "OTHER", "purpose": "x"}) == "REPLY_PROPOSAL" and check("DIRECT", proposal={"kind": "RESEARCH_TASK", "purpose": "x"}) == "REPLY_PROPOSAL"
     assert check("DIRECT", proposal={"kind": "OTHER", "purpose": "Buy 500 more"}) == "NUMBER_NOT_GROUNDED" and check("DIRECT", proposal={"kind": "OTHER", "purpose": "We placed it"}) == "CLAIMS_AN_ACTION"
     for kind in chat.AUTHORIZED_ELSEWHERE:
@@ -343,6 +420,10 @@ def test_history_survives_a_restart_and_never_runs_again(tmp_path, monkeypatch, 
         path.write_bytes(bad)
         body = later.call("GET", "/api/chat/requests", cookie=later.cookie).json()
         assert body["damaged_records"] == 1 and body["count"] == 2 and later.one(first["request_id"]).status_code == 404
+    # A file with a right digest and a missing part is no record either, and it never stops the start of the page.
+    part = {k: v for k, v in first.items() if k != "states"}
+    path.write_bytes(chat._canonical({"record": part, "sha256": chat._sha(part)}))
+    assert chat._Directory(later.directory).read(first["request_id"]) is None and later.call("GET", "/api/chat/requests", cookie=later.cookie).json()["damaged_records"] == 1
     path.write_bytes(good)
     shutil.copy(path, later.directory / ("chatrequest-" + "1" * 32 + ".json"))
     assert later.call("GET", "/api/chat/requests", cookie=later.cookie).json()["damaged_records"] == 1
@@ -361,9 +442,11 @@ def test_only_so_many_records_and_days_are_kept_by_one_process(tmp_path, monkeyp
     files.write({**record, "request_id": f"chatrequest-{99:032x}", "states": [{"state": "QUEUED", "at_ns": now - 31 * 86400 * 10**9}]})
     items = talk.call("GET", "/api/chat/requests", cookie=talk.cookie).json()["items"]
     assert len(items) == 20 == len(tree(talk.directory)) and items[0]["request_id"] == record["request_id"] and items[-1]["request_id"] == f"chatrequest-{19:032x}"
+    talk.done()
+    assert len(tree(talk.directory)) == 20  # a new one takes the place of the oldest
     monkeypatch.setattr(chat, "MAX_RECORDS", 200)
     monkeypatch.setattr(chat, "MAX_RECORD_NS", 5 * 86400 * 10**9 - 10**12)
-    assert talk.call("GET", "/api/chat/requests", cookie=talk.cookie).json()["count"] == 5
+    assert talk.call("GET", "/api/chat/requests", cookie=talk.cookie).json()["count"] == 6
     # The directory belongs to one process, and it is free again when that one ends.
     script = ("import sys,pathlib; sys.path.insert(0, sys.argv[1]); from src import operator_cockpit_chat as c; "
               "print(c._Directory(pathlib.Path(sys.argv[2])).hold())")
@@ -426,6 +509,8 @@ let waited = 0;
 out.limit = await run([[200, record("RUNNING")]], async (ms) => { waited += ms; });
 out.waited = waited;
 const left = new AbortController(); let turns = 0;
+let asked = 0;  // before the read, by the transport, after the answer
+out.during = await run([[200, record("RUNNING")]], async () => {}, { signal: { get aborted() { asked += 1; return asked > 2; } } });
 out.left = await run([[200, record("RUNNING")]], async () => { if (++turns === 3) left.abort(); }, left);
 
 let made = 0; const makeId = () => `id-${++made}`;
@@ -433,6 +518,9 @@ const draft = { conversation_id: null, mode: "ASK", question: "Why?", context: n
 const first = nextAttempt(null, draft, makeId);
 const again = nextAttempt(first, { ...draft }, makeId);
 const other = nextAttempt(again, { ...draft, question: "Why not?" }, makeId);
+const opened = nextAttempt(first, { ...draft, conversation_id: "conversation-1" }, makeId);
+out.opened = [opened.client_request_id, opened.draft.conversation_id, repeats(null, draft), repeats(first, { ...draft, mode: "DIRECT" })];
+out.unknown = ["NO_ANSWER", "UNREADABLE_ANSWER", "INTERNAL_ERROR", "BUSY", "SECRET_REFUSED", "REPLAY_CONFLICT", "OWNER_SESSION_REQUIRED"].map(fateUnknown);
 const moved = nextAttempt(first, { ...draft, context: { view: "paper", id: null } }, makeId);
 out.ids = [first, again, other, moved].map((attempt) => attempt.client_request_id);
 answers = ["LOST"]; calls.length = 0;
@@ -455,9 +543,13 @@ out.contexts = [["paper", null], ["paper", "x"], ["strategy", "strategyversion:s
     assert out["lost"] == {"result": {"ok": "ENDED"}, "seen": ["ANSWERED"], "methods": ["GET"], "reads": 3}
     assert out["gone"]["result"]["code"] == "NOT_FOUND" and out["gone"]["reads"] == 1
     assert out["limit"]["result"] == {"ok": "GAVE_UP"} and out["waited"] == 150_000 and out["limit"]["reads"] == 75 and out["limit"]["methods"] == ["GET"]
+    assert out["during"] == {"result": {"ok": "LEFT"}, "seen": [], "methods": ["GET"], "reads": 1}  # left while the answer was on its way
     assert out["left"]["result"] == {"ok": "LEFT"} and out["left"]["reads"] == 2  # nothing is read or shown after leaving
     # A repeat after a lost connection is the same question; a changed one is a new question. One click is one request.
     assert out["ids"] == ["id-1", "id-1", "id-2", "id-3"]
+    # The lost question may have opened a conversation that the page has seen since: the repeat is sent as it was.
+    assert out["opened"] == ["id-1", None, False, False] and out["unknown"] == [True, True, True, False, False, False, False]
+    assert 'useState<Typed>' in page[page.index("function ConversationTab("):] and "useState" in page  # the text outlives a session
     assert out["send"]["code"] == "NO_ANSWER" and [call[0] for call in out["sent"]] == ["POST"] and out["sent"][0][3] == "csrf-value"
     assert json.loads(out["sent"][0][2]) == {"client_request_id": "id-1", "conversation_id": None, "mode": "ASK", "question": "Why?", "context": None}
     assert out["wrong"] == {"code": "SECRET_WRONG", "text": "ChatApiError: SECRET_WRONG"}

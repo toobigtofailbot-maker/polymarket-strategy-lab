@@ -10,6 +10,8 @@ default-off conversation with the pinned native Hermes; none of them starts, app
 from __future__ import annotations
 
 import argparse
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass
 from decimal import Decimal
 import json
@@ -55,6 +57,7 @@ ERROR_STATUS = {
     "INTERNAL_ERROR": 500,
     "STREAM_DISABLED": 503,
 }
+NEEDS_HEADER = "X-Control-Center-Needs"  # beside the unchanged 503 answer of a source that no start option gave
 EXPERIMENT_ID_RE = re.compile(r"^experiment:sha256:[0-9a-f]{64}$")
 _ASCII_INTEGER_RE = re.compile(r"^[0-9]+$")
 
@@ -160,10 +163,30 @@ class CockpitError(Exception):
         self.code = code
 
 
-def _error_response(code: str) -> JSONResponse:
+def _error_response(code: str, needs: str | None = None) -> JSONResponse:
     return JSONResponse(
-        status_code=ERROR_STATUS[code], content={"error": {"code": code}}
+        status_code=ERROR_STATUS[code], content={"error": {"code": code}}, headers=None if needs is None else {NEEDS_HEADER: needs}
     )
+
+
+def _needs(config: CockpitConfig, path: str) -> str | None:
+    """The start option without which this path has no source. A source that was given and fails has none."""
+    for start, given, flag in (
+            ("/api/market-truth/", config.market_truth_path, "--market-truth-store"),
+            ("/api/experiments", config.experiment_registry_path, "--experiment-registry"),
+            ("/api/paper/", config.paper_store_path, "--paper-store"),
+            ("/api/gateway/", config.gateway_store_path, "--gateway-store"),
+            ("/api/strategies", config.strategy_lifecycle_path, "--strategy-lifecycle-store"),
+            ("/api/ops/portfolio", config.strategy_lifecycle_path, "--strategy-lifecycle-store"),
+            ("/api/hermes/", config.hermes_strategy_manager_path, "--hermes-strategy-manager-store"),
+            ("/api/hermes/", config.strategy_lifecycle_path, "--strategy-lifecycle-store"),
+            ("/api/alpha/discovery/", config.alpha_discovery_registry_path, "--alpha-discovery-registry"),
+            ("/api/alpha/memory", config.alpha_factory_registry_path, "--alpha-factory-registry"),
+            ("/api/alpha/candidates", config.alpha_factory_registry_path, "--alpha-factory-registry"),
+            ("/api/alpha/episodes/", config.alpha_factory_registry_path, "--alpha-factory-registry")):
+        if path.startswith(start) and given is None:
+            return flag
+    return None
 
 
 def _parse_limit(value: str | None) -> int:
@@ -865,7 +888,13 @@ def create_app(config: CockpitConfig) -> FastAPI:
     frontend = _frontend_root(config.frontend_dist) if config.frontend_dist is not None else None
     owner = access.OwnerAccess(config.owner_access_path, config.owner_public_origin)
     talk = chat.Chat(owner, config.chat_directory, config.chat_hermes_root, config.chat_offline_test, _chat_reads(config))
-    app = FastAPI(title="WP171 Operator Cockpit", version="1.0.0")
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        yield
+        await run_in_threadpool(talk.close)
+
+    app = FastAPI(title="WP171 Operator Cockpit", version="1.0.0", lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
@@ -876,21 +905,21 @@ def create_app(config: CockpitConfig) -> FastAPI:
 
     @app.exception_handler(CockpitError)
     async def cockpit_error_handler(
-        _request: Request, exc: CockpitError
+        request: Request, exc: CockpitError
     ) -> JSONResponse:
-        return _error_response(exc.code)
+        return _error_response(exc.code, _needs(config, request.url.path) if exc.code == "SOURCE_UNAVAILABLE" else None)
 
     @app.exception_handler(research.ResearchProjectionError)
     async def research_error_handler(
-        _request: Request, exc: research.ResearchProjectionError
+        request: Request, exc: research.ResearchProjectionError
     ) -> JSONResponse:
-        return _error_response(exc.code)
+        return _error_response(exc.code, _needs(config, request.url.path) if exc.code == "SOURCE_UNAVAILABLE" else None)
 
     @app.exception_handler(ops.OpsProjectionError)
     async def ops_error_handler(
-        _request: Request, exc: ops.OpsProjectionError
+        request: Request, exc: ops.OpsProjectionError
     ) -> JSONResponse:
-        return _error_response(exc.code)
+        return _error_response(exc.code, _needs(config, request.url.path) if exc.code == "SOURCE_UNAVAILABLE" else None)
 
     @app.exception_handler(commands.CommandError)
     async def command_error_handler(

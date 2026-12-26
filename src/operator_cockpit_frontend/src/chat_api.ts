@@ -123,10 +123,22 @@ export const stopRequest = (requestId: string, csrf: string) =>
 export type ChatDraft = { conversation_id: string | null; mode: ChatMode; question: string; context: ChatContext | null };
 export type ChatAttempt = { client_request_id: string; draft: ChatDraft };
 
-/** The same draft keeps its id until an answer came, so that a repeat after a lost connection is the same question. */
-export function nextAttempt(last: ChatAttempt | null, draft: ChatDraft, makeId: () => string): ChatAttempt {
-  return last !== null && JSON.stringify(last.draft) === JSON.stringify(draft) ? last : { client_request_id: makeId(), draft };
+/**
+ * Whether this draft repeats a question whose fate nobody knows. The conversation does not count: the lost question may have
+ * opened one that the page has seen since, and the repeat must still be the same request.
+ */
+export function repeats(last: ChatAttempt | null, draft: ChatDraft): last is ChatAttempt {
+  const same = (one: ChatDraft) => JSON.stringify([one.mode, one.question, one.context]);
+  return last !== null && same(last.draft) === same(draft);
 }
+
+/** The repeat of a question without an answer is sent as it was, with its id; everything else is a new question. */
+export function nextAttempt(last: ChatAttempt | null, draft: ChatDraft, makeId: () => string): ChatAttempt {
+  return repeats(last, draft) ? last : { client_request_id: makeId(), draft };
+}
+
+/** Only without a readable answer is it unknown whether the server has the question. */
+export const fateUnknown = (code: ChatErrorCode) => code === "NO_ANSWER" || code === "UNREADABLE_ANSWER" || code === "INTERNAL_ERROR";
 
 export const sendQuestion = (attempt: ChatAttempt, csrf: string) =>
   call<ChatRecord>("/requests", { body: { client_request_id: attempt.client_request_id, ...attempt.draft }, csrf });

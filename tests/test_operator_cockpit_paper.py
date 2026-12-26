@@ -30,6 +30,7 @@ def checks(monkeypatch):
     """The number of full checks since the start of the test, with an empty memory at the start."""
     counted, real = [], paper._full_check
     monkeypatch.setattr(paper, "_kept", None)
+    monkeypatch.setattr(paper, "_failed", None)
     monkeypatch.setattr(paper, "_full_check", lambda connection: counted.append(1) or real(connection))
     return counted
 
@@ -125,6 +126,32 @@ def test_a_damaged_store_never_answers_from_an_earlier_check(tmp_path, checks, d
     assert _get(app, "/api/paper/summary")[0] == 200
 
 
+@pytest.mark.parametrize("forge", ("previous", "state"))
+def test_a_store_with_right_hashes_and_a_wrong_course_is_refused(tmp_path, checks, forge) -> None:
+    """The last event is written anew with hashes that fit it, once after another event and once with cash that no event gave."""
+    import hashlib
+    store = _paper_store(tmp_path)
+    connection = sqlite3.connect(store)
+    connection.row_factory = sqlite3.Row
+    for (name,) in connection.execute("SELECT name FROM sqlite_master WHERE type='trigger'").fetchall():
+        connection.execute(f"DROP TRIGGER {name}")
+    last = connection.execute("SELECT * FROM paper_journal ORDER BY sequence DESC LIMIT 1").fetchone()
+    payload, previous = json.loads(last["payload_json"]), last["previous_event_hash"]
+    if forge == "previous":
+        previous = "f" * 64
+    else:
+        payload["state_after"]["account"]["cash"] = "123456"
+    text = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+    state = json.dumps(payload["state_after"], sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+    new = PaperStore._event_hash(last["sequence"], last["event_id"], last["event_type"], last["event_time_ns"], text, previous)
+    connection.execute("UPDATE paper_journal SET payload_json=?, previous_event_hash=?, event_hash=? WHERE sequence=?", (text, previous, new, last["sequence"]))
+    connection.execute("UPDATE paper_checkpoint SET state_json=?, state_hash=?, last_event_hash=?", (state, hashlib.sha256(state.encode()).hexdigest(), new))
+    connection.commit()
+    connection.close()
+    with pytest.raises(paper.PaperUnavailable):
+        paper.verified_paper(store)
+
+
 def test_a_store_that_changes_during_its_check_is_not_kept(tmp_path, checks, monkeypatch) -> None:
     store = _paper_store(tmp_path)
     real = paper._full_check
@@ -154,6 +181,43 @@ def test_requests_at_the_same_time_share_one_check(tmp_path, checks) -> None:
     for thread in threads:
         thread.join()
     assert len(checks) == 1 and len(got) == 8 and all(found is got[0] for found in got)
+
+
+def test_requests_that_wait_for_a_failing_check_take_its_failure(tmp_path, monkeypatch) -> None:
+    store, begun, go_on, said = _paper_store(tmp_path), threading.Event(), threading.Event(), []
+    monkeypatch.setattr(paper, "_kept", None)
+    monkeypatch.setattr(paper, "_failed", None)
+    checks = []
+
+    def broken(connection):
+        checks.append(1)
+        begun.set()
+        assert go_on.wait(20)
+        raise ValueError("damaged")
+
+    def ask() -> None:
+        try:
+            paper.verified_paper(store)
+        except paper.PaperUnavailable:
+            said.append("UNAVAILABLE")
+
+    monkeypatch.setattr(paper, "_full_check", broken)
+    came, clock = [], paper._monotonic
+    monkeypatch.setattr(paper, "_monotonic", lambda: came.append(1) or clock())
+    threads = [threading.Thread(target=ask) for _ in range(6)]
+    threads[0].start()
+    assert begun.wait(20)
+    for thread in threads[1:]:
+        thread.start()
+    until = clock() + 20
+    while len(came) < 7 and clock() < until:  # the first request reads the clock twice before its check, each other one once
+        pass
+    go_on.set()
+    for thread in threads:
+        thread.join()
+    assert said == ["UNAVAILABLE"] * 6 and len(checks) == 1
+    ask()  # a later request checks again
+    assert len(checks) == 2 and len(said) == 7
 
 
 # ------------------------------------------------------------------ R004
@@ -225,8 +289,10 @@ def test_thinning_and_drawdown_hide_no_unknown_point() -> None:
             assert max(sizes) - min(sizes) <= 1
         assert all(p["equity"] == v for p, v in zip(points, values))  # the points themselves stay
     assert paper.drawdown(_line([None, None])) is None and paper.drawdown(()) is None
-    assert paper.drawdown(_line(["100", "80", "120", "90"])) == {"state": "COMPLETE", "amount": "30", "share": "0.250000", "known_points": 4, "unknown_points": 0}
-    assert paper.drawdown(_line(["100", None, "110"])) == {"state": "LOWER_BOUND", "amount": "0", "share": "0.000000", "known_points": 2, "unknown_points": 1}
+    assert paper.drawdown(_line(["100", "80", "120", "90"])) == {"state": "COMPLETE", "amount": "30", "share": "0.25000000", "known_points": 4, "unknown_points": 0}
+    assert paper.drawdown(_line(["100", "80", "200", "190"]))["share"] == "0.20000000"  # of the high that it fell from, not of a later one
+    assert paper.drawdown(_line(["1000000", "999999.9"]))["share"] == "0.00000010"
+    assert paper.drawdown(_line(["100", None, "110"])) == {"state": "LOWER_BOUND", "amount": "0", "share": "0.00000000", "known_points": 2, "unknown_points": 1}
     assert paper.drawdown(_line(["0", "-5"]))["share"] is None and paper.drawdown(_line(["0", "-5"]))["amount"] == "5"
 
 

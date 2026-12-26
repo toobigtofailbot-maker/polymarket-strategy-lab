@@ -252,6 +252,7 @@ export function QueueAllocationChart({
 // steps. It is broken where the source has no value: nothing is joined, drawn or filled there but the mark of the gap itself.
 // ---------------------------------------------------------------------------
 
+const day = (ns: number) => utc(ns)?.slice(0, 10);
 const WIDE = 1000;
 const HIGH = 100;
 
@@ -262,6 +263,7 @@ export function TimeChart({
   reasonAt,
   tone = "value",
   note,
+  thinned = false,
 }: {
   title: string;
   unit: string;
@@ -269,6 +271,7 @@ export function TimeChart({
   reasonAt: (index: number) => string;
   tone?: "value" | "fall";
   note?: ReactNode;
+  thinned?: boolean;
 }) {
   const [asTable, setAsTable] = useState(false);
   const [chosen, setChosen] = useState<number | null>(null);
@@ -312,6 +315,11 @@ export function TimeChart({
     }
     setChosen(low);
   };
+  const ticks = useMemo(() => {
+    if (points.length === 0) return [];
+    const [start, end] = [points[0].time_ns, points[points.length - 1].time_ns];
+    return end > start ? [0, 1, 2, 3].map((third) => Math.round(start + ((end - start) * third) / 3)) : [start];
+  }, [points]);
   const left = at === null || plot === null ? 0 : plot.x(points[at]) / 10;
 
   return (
@@ -358,8 +366,8 @@ export function TimeChart({
                 </span>
               ))}
               <svg viewBox={`0 0 ${WIDE} ${HIGH}`} preserveAspectRatio="none" aria-hidden="true" focusable="false">
-                {plot.lines.map((line) => (
-                  <path key={line.slice(0, 24)} className={`plot-line plot-${tone}`} d={line} />
+                {plot.lines.map((line, i) => (
+                  <path key={i} className={`plot-line plot-${tone}`} d={line} />
                 ))}
               </svg>
               {at !== null && (
@@ -376,8 +384,14 @@ export function TimeChart({
               )}
             </div>
           </div>
+          <div className="plot-times" aria-hidden="true">
+            {ticks.map((ns, i) => (
+              <span key={i}>{i === 0 || day(ns) !== day(ticks[i - 1]) ? utc(ns) : utc(ns)?.slice(11)}</span>
+            ))}
+          </div>
           <div className="plot-range">
-            <span>{utc(points[0].time_ns)}</span>
+            {plot.gaps.length > 0 && <span className="plot-key">Shaded: no value</span>}
+            <span aria-hidden="true">Step through the records</span>
             <input
               type="range"
               min={0}
@@ -389,12 +403,11 @@ export function TimeChart({
               onChange={(event) => setChosen(Number(event.target.value))}
               onBlur={() => setChosen(null)}
             />
-            <span>{utc(points[points.length - 1].time_ns)}</span>
           </div>
         </>
       )}
       <p className="chart-caption" id={summaryId}>
-        {describe(points, unit)} {note}
+        {describe(points, unit, thinned ? "drawn points" : "points")} {note}
       </p>
     </figure>
   );

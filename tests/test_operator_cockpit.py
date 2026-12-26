@@ -1117,6 +1117,40 @@ def test_contract_status_and_repo_truth_are_consistent() -> None:
     assert frontend.count('"Overview"') >= 1
     assert 'node-version: "24.18.0"' in workflow
     assert "npm ci" in workflow and "npm run build" in workflow
+    # R001 of S10-CAP-FINAL-CONTROL-CENTER-01: every requirement and page has one disposition, and every key fact its source.
+    chat = (ROOT / "docs/control_center_chat_contract.md").read_text(encoding="utf-8")
+
+    def table(title: str) -> list[list[str]]:
+        part = chat.split(f"\n## {title}\n")[1].split("\n## ")[0]
+        return [[cell.strip() for cell in line.strip("|").split("|")] for line in part.splitlines() if line.startswith("|")][2:]
+
+    needs, pages, facts = table("4. Requirements of the owner"), table("5. Pages that the owner asked for"), table("3. Where each key fact comes from")
+    assert [row[0].split()[0] for row in needs] == [f"CC-{n:02d}" for n in range(1, 12)] + [f"CHAT-{n:02d}" for n in range(1, 8)]
+    assert len(pages) == len({row[0] for row in pages}) == 22
+    for row in needs + pages:
+        assert len(row) == 4 and row[1] in ("KEEP", "ADOPT", "ADAPT", "DEFER", "REJECT") and row[2] in ("DONE", "PENDING") and row[3], row
+        assert row[1] != "DEFER" or row[2] == "PENDING", row
+    # What needs a host, a model or real records is never called done.
+    assert {row[0].split()[0] for row in needs if row[2] == "PENDING"} == {"CC-04", "CC-05", "CC-08", "CHAT-07"}
+    assert {row[0] for row in pages if row[2] == "PENDING"} == {"Calibration", "Market relationships", "Wallet intelligence", "Operations and system"}
+    assert "PASS" not in chat
+    api, source = (FRONTEND / "api.ts").read_text(encoding="utf-8"), (ROOT / "src/operator_cockpit.py").read_text(encoding="utf-8")
+    served = set(re.findall(r'@app\.get\("(/api/[a-z/-]+)"', source))
+    for name, where, projection, fields, unit, unknown in facts:
+        assert all(path in cockpit._SPA_PATHS for path in where.split(", ")) and unit and unknown, name
+        assert set(re.findall(r"/api/[a-z/-]+", projection)) <= served, name
+        found = re.findall(r"`([a-z_]+)`", fields)
+        assert found and all(re.search(rf"^\s+{field}\??:|[{{;] {field}\??:", api, re.M) and re.search(rf"\b{field}\b", frontend) for field in found), (name, found)
+    tabs = {(path, tab) for path, names in (("/paper", ("performance", "orders", "positions", "live")), ("/hermes", ("conversation", "assessments", "roles")),
+                                            ("/ops", ("authority", "operations", "improvement"))) for tab in names}
+    assert set(re.findall(r"`(/[a-z]+)\?tab=([a-z]+)`", chat)) <= tabs
+    for item in ("D001", "D002", "D003", "D004", "D005", "D006"):
+        assert deferred.count(f"| S10-CAP-FINAL-CONTROL-CENTER-01-{item} |") == 1
+    assert "D010 | The cockpit page does not show the new `operations` section | RESOLVED" in deferred
+    for text in (status, index):
+        assert text.count("## S10-CAP-FINAL-CONTROL-CENTER-01") == 1
+    for flag in ("--paper-report", "--owner-access-file", "--owner-public-origin", "--chat-directory", "--chat-hermes-root", "--chat-offline-test", "--research-status"):
+        assert flag in chat and f'"{flag}"' in source, flag
 
 
 def test_frontend_modules_routes_groups_and_tabs_are_exact(tmp_path) -> None:
@@ -1147,6 +1181,39 @@ const out = ["orders", "live", "nothing", "", null, undefined, "ORDERS", "constr
 """) == ["orders", "live"] + ["performance"] * 6
 
 
+def test_a_source_that_nobody_gave_names_its_start_option(tmp_path) -> None:
+    """The answer keeps its code; a header beside it names the option. A source that was given and fails has no such header."""
+    from fastapi.testclient import TestClient
+
+    routes = {"/api/market-truth/recent": "--market-truth-store", "/api/experiments": "--experiment-registry", "/api/paper/summary": "--paper-store", "/api/paper/performance": "--paper-store",
+              "/api/gateway/status": "--gateway-store", "/api/strategies": "--strategy-lifecycle-store", "/api/ops/portfolio": "--strategy-lifecycle-store",
+              "/api/hermes/assessments": "--hermes-strategy-manager-store", "/api/alpha/memory": "--alpha-factory-registry", "/api/alpha/candidates": "--alpha-factory-registry",
+              "/api/alpha/discovery/queue": "--alpha-discovery-registry"}
+    none, gone = cockpit.CockpitConfig(None, None), tmp_path / "gone.sqlite3"
+    broken = cockpit.CockpitConfig(gone, gone, gone, gone, gone, gone, gone, gone)
+    for config, named in ((none, True), (broken, False)):
+        client = TestClient(cockpit.create_app(config))
+        for route, flag in routes.items():
+            answer = client.get(route)
+            assert (answer.status_code, answer.json()) == (503, {"error": {"code": "SOURCE_UNAVAILABLE"}}), route
+            assert answer.headers.get(cockpit.NEEDS_HEADER) == (flag if named else None), route
+    source = Path(cockpit.__file__).read_text(encoding="utf-8")
+    assert all(f'parser.add_argument("{flag}"' in source for flag in routes.values())
+    api = (FRONTEND / "api.ts").read_text(encoding="utf-8")
+    code = 'const API_BASE = "/api";\n' + api[api.index("const BACKEND_ERROR_CODES"):api.index("// Query keys are grouped")]
+    out = run_page_code(tmp_path, code, """
+const out = [];
+for (const [status, body, needs] of ANSWERS) {
+  globalThis.fetch = async () => ({ ok: status < 400, status, headers: new Headers(needs === null ? {} : { "x-control-center-needs": needs }), json: async () => body });
+  try { out.push(await getJson("/x")); } catch (error) { out.push([error.code, error.needs]); }
+}
+""".replace("ANSWERS", json.dumps([[503, {"error": {"code": "SOURCE_UNAVAILABLE"}}, "--paper-store"], [503, {"error": {"code": "SOURCE_UNAVAILABLE"}}, None],
+                                   [404, TestClient(cockpit.create_app(none)).get("/api/ops/research-loop").json(), None], [404, {"error": {"code": "NOT_FOUND"}}, None],
+                                   [500, {"detail": "x"}, "--not <b>one"], [200, {"a": 1}, None]])))
+    assert out == [["SOURCE_UNAVAILABLE", "--paper-store"], ["SOURCE_UNAVAILABLE", None], ["NOT_FOUND", None], ["NOT_FOUND", None], ["INTERNAL_ERROR", None], {"a": 1}]
+    assert "error.needs !== null) return <NotConfigured" in page_source()
+
+
 def test_display_functions_never_turn_unknown_into_a_number(tmp_path) -> None:
     """R007: what is not known stays a dash with its reason, and no rounding invents a zero, a sign or a line."""
     from decimal import ROUND_HALF_UP, Decimal
@@ -1173,6 +1240,10 @@ const out = {
   runs: [gap, row([null, null]), row([]), row(["1"]), row(["UNKNOWN", "1", ""])].map((points) => segments(points).map((run) => run.map((p) => p.sequence))),
   falls: falls(gap).map((p) => p.value),
   scale: [row([null]), row([]), row(["0", "0"]), row(["5"]), row(["-1", "3"])].map((points) => { const s = scale(points); return s && [s.low, s.high, s.marks]; }),
+  few: [percent("1", "100000000", "why").text, percent("-0.00001", 1, "why").text, percent("0.004", 100, "why").text],
+  total: [["1.10", "2.205", "-0.3"], [], ["1", null], ["UNKNOWN"], ["9007199254740993", "0.1"]].map(total),
+  oldest: [[], [0, 0], [0, 7, 5, 9]].map(oldestRead),
+  drawn: describe(gap, "pUSD", "drawn points"),
   words_of: [gap, row([null, null]), row([]), row(["1"])].map((points) => describe(points, "pUSD")),
 };
 """.replace("NUMBERS", json.dumps(numbers))
@@ -1192,6 +1263,10 @@ const out = {
             assert "<0.0001" in text, value
     assert out["numbers"][-1][0] == "999,999,999,999,999,999,999.1235"
     assert out["percent"] == ["20 %", "33.33 %", "−25 %", "—", "—", "0 %"]
+    assert out["few"] == ["<0.01 %", "−<0.01 %", "<0.01 %"]  # a share that is there is never shown as none
+    assert out["total"] == ["3.005", "0", None, None, "9007199254740993.1"]
+    assert out["oldest"] == [None, None, 5] and "3 of 7 drawn points have no value" in out["drawn"]
+    assert 'type: "active"' in (FRONTEND / "app.tsx").read_text(encoding="utf-8")  # a page that is not open does not make this one newer
     assert out["utc"] == ["2026-09-01 00:06:55 UTC", "2026-04-10 00:00:00 UTC", "2024-07-03 09:47:00 UTC"] + [None] * 7
     assert out["age"] == ["119 seconds", "3 days", "2 hours", None, None, None, None]
     assert out["runs"] == [[[0], [2, 3], [6]], [], [], [[0]], [[1]]]
@@ -1207,5 +1282,5 @@ const out = {
         assert not re.search(r"(\?\?|\|\|) *0\b(?! *\) *>)", text) and "parseFloat" not in text, name
     chart = (FRONTEND / "charts.tsx").read_text(encoding="utf-8")
     chart = chart[chart.index("export function TimeChart("):]
-    for part in ("segments(points)", "describe(points, unit)", "<DataTable", 'aria-pressed={asTable}', "aria-valuetext", 'className="plot-gap"'):
+    for part in ("segments(points)", "describe(points, unit, ", "<DataTable", 'aria-pressed={asTable}', "aria-valuetext", 'className="plot-gap"'):
         assert part in chart, part

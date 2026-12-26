@@ -1,6 +1,7 @@
 import { type ReactNode, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import {
+  type ListResponse,
   paperFillsQuery,
   paperGatewayAuditQuery,
   paperGatewayStatusQuery,
@@ -8,6 +9,7 @@ import {
   type PaperPerformance,
   paperPerformanceQuery,
   type PaperPoint,
+  type PaperPosition,
   paperPositionsQuery,
   type PaperRisk,
   paperRiskQuery,
@@ -17,6 +19,7 @@ import {
 } from "../api";
 import { TimeChart } from "../charts";
 import {
+  age,
   AskHermes,
   DataTable,
   decimal,
@@ -30,10 +33,10 @@ import {
   type PlotPoint,
   QueryState,
   Source,
-  StateSurface,
   StatusPill,
   Tabs,
   Token,
+  total,
   unknownValue,
   useTab,
   utc,
@@ -44,6 +47,94 @@ import { RecordedGatewayEventsPanel, RecordedGatewayPanel } from "./ops";
 
 export const NO_PRICE = "a held position has no price";
 const reasonOf = (point: PaperPoint) => (point.reason === "HELD_POSITION_WITHOUT_PRICE" ? NO_PRICE : (point.reason ?? "not recorded"));
+
+/** What this account may do and how old its records are, the most limiting fact first. None of them is a permission. */
+export function AuthorityStrip({
+  paper,
+  performance,
+  risk,
+  receipt,
+}: {
+  paper: PaperSummary;
+  performance: UseQueryResult<PaperPerformance>;
+  risk: UseQueryResult<PaperRisk>;
+  receipt?: string;
+}) {
+  // After a failed refresh an old answer must not stand here as the present state.
+  const now = performance.isError ? undefined : performance.data;
+  const limit = risk.isError ? undefined : risk.data?.limits.max_market_data_age_ns;
+  const [last, read] = [paper.last_market_receive_ns, now?.head.read_at_ns];
+  const old = age(last, read);
+  const late = last !== null && read !== undefined && limit !== undefined && read - last > limit;
+  const good = now !== undefined && !now.gaps.orders_blocked && !late ? "success" : "neutral";
+  const kind = now?.run_report?.labels?.market_source;
+  return (
+    <dl className="strip" aria-label="Authority and age of the records">
+      <div>
+        <dt>New orders</dt>
+        <dd>
+          {now === undefined ? (
+            performance.isError ? "Source failed" : "Loading…"
+          ) : now.gaps.orders_blocked ? (
+            <StatusPill tone="warning">{`Blocked: ${now.gaps.positions_without_price.length} ${now.gaps.positions_without_price.length === 1 ? "position has" : "positions have"} no price`}</StatusPill>
+          ) : (
+            "Not blocked by a gap"
+          )}
+        </dd>
+      </div>
+      {kind !== undefined && (
+        <div>
+          <dt>Market data of the run</dt>
+          <dd>{kind.includes("SYNTHETIC") ? <StatusPill tone="warning">SYNTHETIC, invented for tests</StatusPill> : <Token>{kind}</Token>}</dd>
+        </div>
+      )}
+      <div>
+        <dt>Last paper market record</dt>
+        <dd>
+          {utc(last) ?? "None recorded"}{" "}
+          {old !== null && !risk.isPending && <StatusPill tone={late ? "warning" : "neutral"}>{late ? `Old: ${old}` : `${old} old`}</StatusPill>}
+        </dd>
+      </div>
+      <div>
+        <dt>Paper control</dt>
+        <dd>
+          <StatusPill tone={paper.control_state === "RUNNING" ? good : "warning"}>{paper.control_state}</StatusPill>
+        </dd>
+      </div>
+      <div>
+        <dt>Reconciliation</dt>
+        <dd>
+          <StatusPill tone={paper.reconciliation_state === "OK" ? good : "danger"}>{paper.reconciliation_state}</StatusPill>
+        </dd>
+      </div>
+      {receipt !== undefined && (
+        <div>
+          <dt>Last market-truth receipt</dt>
+          <dd>{receipt}</dd>
+        </div>
+      )}
+    </dl>
+  );
+}
+
+/** What one order check said and when. It is no permission for the next order. */
+export function OrderCheck({ risk }: { risk: PaperRisk }) {
+  const check = risk.latest_decision;
+  return check === null ? <Value shown={unknownValue("none recorded")} /> : <>{`${check.result}, at ${utc(check.decided_time_ns) ?? "an unknown time"}`}</>;
+}
+
+/** The exact sum of the recorded costs. A list that is cut has no sum. */
+export function PaidForPositions({ positions }: { positions: UseQueryResult<ListResponse<PaperPosition>> }) {
+  if (positions.data === undefined || positions.isError) return <>{positions.isError ? "Source failed" : "Loading…"}</>;
+  const { items, count, limit } = positions.data;
+  const open = items.filter((item) => Number(item.quantity) !== 0);
+  const sum = count < limit ? total(open.map((item) => item.cost_basis)) : null;
+  return (
+    <>
+      <Value shown={decimal(sum, "the list is not complete")} unit="pUSD" /> {sum !== null && `in ${open.length} positions`}
+    </>
+  );
+}
 
 type Measure = "equity" | "realized" | "unrealized" | "cash";
 const MEASURES: readonly (readonly [Measure, string])[] = [
@@ -67,6 +158,7 @@ export function EquityChart({ performance }: { performance: PaperPerformance }) 
       points={points}
       reasonAt={(index) => reasonOf(performance.points[index])}
       note={thinnedNote(performance)}
+      thinned={performance.thinned}
     />
   );
 }
@@ -92,11 +184,13 @@ function MeasureCharts({ performance }: { performance: PaperPerformance }) {
         points={points}
         reasonAt={reasonAt}
         note={thinnedNote(performance)}
+        thinned={performance.thinned}
       />
       <TimeChart
         title="Equity under its highest value so far"
         unit={performance.unit}
         points={under}
+        thinned={performance.thinned}
         reasonAt={reasonAt}
         tone="fall"
         note={
@@ -216,7 +310,7 @@ function ProgrammesPanel({ report }: { report: PaperRunReport | null }) {
               <dd>{programmes.upper_percent} % of the entries</dd>
             </div>
             <div>
-              <dt>Entries missing to the wish</dt>
+              <dt>Entries short of the share asked for</dt>
               <dd>{programmes.shortfall}</dd>
             </div>
           </dl>
@@ -261,15 +355,7 @@ function PerformanceTab() {
   return (
     <>
       <QueryState query={summary} label="paper summary">
-        {(data) => (
-          <>
-            <AccountFigures data={data} />
-            <p className="source-line">
-              Paper control {data.control_state}, reconciliation {data.reconciliation_state}. Last market record:{" "}
-              {utc(data.last_market_receive_ns) ?? "none recorded"}. SIMULATED PAPER ONLY.
-            </p>
-          </>
-        )}
+        {(data) => <AccountFigures data={data} />}
       </QueryState>
       <QueryState query={performance} label="paper performance">
         {(data) => (
@@ -328,7 +414,7 @@ function OrdersTab() {
       <QueryState query={fills} label="simulated fills" isEmpty={isEmptyList}>
         {(data) => (
           <Panel title="Recent simulated fills">
-            <p className="muted">Each cost is its own estimate in pUSD. They are shown side by side and not added.</p>
+            <p className="muted">Each cost is its own estimate in pUSD. They are shown side by side and not added. A minus means that the price moved in favour of the order.</p>
             <DataTable
               label="Recent simulated fills"
               headers={["Fill", "Side", "Quantity", "Price", "Fee", "Half spread", "Depth", "Delay", "Move against the fill"]}
@@ -365,12 +451,12 @@ function RiskPanel({ data }: { data: PaperRisk }) {
     ["Limit for a loss in one UTC day", <Value shown={decimal(data.limits.max_utc_day_loss, "not in this answer")} unit="pUSD" />],
     ["Limit for all positions together", <Value shown={decimal(data.limits.max_total_gross_exposure, "not in this answer")} unit="pUSD" />],
     ["Denied orders", data.deny_count],
-    ["Latest decision", <Value shown={word(data.latest_decision?.result, "none recorded")} />],
-    ["Reasons of the latest decision", data.latest_decision?.reason_codes.join(", ") || "None"],
+    ["Last recorded order check", <OrderCheck risk={data} />],
+    ["Reasons of that check", data.latest_decision?.reason_codes.join(", ") || "None"],
     ["Waiting for a resolution", data.resolution_pending.join(", ") || "None"],
   ];
   return (
-    <Panel title="Hard paper risk">
+    <Panel title="Paper risk limits">
       <dl className="facts facts-wide">
         {rows.map(([label, value]) => (
           <div key={label}>
@@ -415,6 +501,9 @@ function PositionsTab() {
                 </tr>
               ))}
             </DataTable>
+            <p>
+              Paid for open positions: <PaidForPositions positions={positions} />.
+            </p>
           </Panel>
         )}
       </QueryState>
@@ -430,16 +519,22 @@ function LiveTab() {
   const audit = useQuery(paperGatewayAuditQuery);
   return (
     <>
-      <StateSurface kind="empty">
-        <span>
-          Live trading is not authorized. This tab shows what the gateway recorded and has no control: nothing here can place, change or
-          end an order.
-        </span>
-      </StateSurface>
+      <Notice>
+        <strong>Live trading is not authorized.</strong> This tab shows what the gateway recorded and has no control: nothing here can place,
+        change or end an order.
+      </Notice>
       <RecordedGatewayPanel status={status} />
       <RecordedGatewayEventsPanel audit={audit} />
     </>
   );
+}
+
+function PaperStrip() {
+  const summary = useQuery(paperSummaryQuery);
+  const performance = useQuery(paperPerformanceQuery);
+  const risk = useQuery(paperRiskQuery);
+  if (summary.data === undefined) return null; // the part below says that it loads or failed
+  return <AuthorityStrip paper={summary.data} performance={performance} risk={risk} />;
 }
 
 const PAPER_TABS = [
@@ -454,6 +549,7 @@ export function PaperView() {
   return (
     <>
       <Tabs label="Parts of paper operations" tabs={PAPER_TABS} active={tab} />
+      {tab !== "live" && <PaperStrip />}
       {tab === "performance" && <PerformanceTab />}
       {tab === "orders" && <OrdersTab />}
       {tab === "positions" && <PositionsTab />}

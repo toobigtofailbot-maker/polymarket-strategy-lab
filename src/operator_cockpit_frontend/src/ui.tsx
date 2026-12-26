@@ -1,7 +1,7 @@
 import { type ReactNode } from "react";
 import { type UseQueryResult } from "@tanstack/react-query";
 import { Link, NavLink, useSearchParams } from "react-router";
-import { type JsonValue, type ListResponse, toSafeErrorCode } from "./api";
+import { type JsonValue, type ListResponse, SafeApiError, toSafeErrorCode } from "./api";
 
 // ---------------------------------------------------------------------------
 // Source-owned primitives
@@ -94,7 +94,8 @@ export function StateSurface({ kind, children }: { kind: "loading" | "empty" | "
   );
 }
 
-export function SafeError({ error }: { error: unknown }) {
+export function SafeError({ error, label = "this source" }: { error: unknown; label?: string }) {
+  if (error instanceof SafeApiError && error.needs !== null) return <NotConfigured what={`“${label}”`} flag={error.needs} />;
   return (
     <StateSurface kind="error">
       Source unavailable. Safe code: <code>{toSafeErrorCode(error)}</code>
@@ -115,7 +116,7 @@ export function QueryState<T>({
   children: (data: T) => ReactNode;
 }) {
   if (query.data === undefined) {
-    if (query.isError) return <SafeError error={query.error} />;
+    if (query.isError) return <SafeError error={query.error} label={label} />;
     return <StateSurface kind="loading">Loading {label}…</StateSurface>;
   }
   return (
@@ -261,7 +262,7 @@ export function percent(part: unknown, whole: unknown, reason: string): Shown {
   const [a, b] = [decimalParts(part), decimalParts(whole)];
   const [x, y] = [Number(part), Number(whole)];
   if (a === null || b === null || !Number.isFinite(x) || !Number.isFinite(y) || y <= 0) return unknownValue(reason);
-  const shown = decimal(((100 * x) / y).toFixed(6), reason, { places: 2 });
+  const shown = decimal(((100 * x) / y).toFixed(20), reason, { places: 2 });
   return { ...shown, text: `${shown.text} %`, full: `${part} of ${whole}` };
 }
 
@@ -286,6 +287,21 @@ export function age(from: unknown, to: unknown): string | null {
   const seconds = Math.floor((to - from) / 1e9);
   const [size, name] = seconds >= 172_800 ? [86_400, "days"] : seconds >= 7200 ? [3600, "hours"] : seconds >= 120 ? [60, "minutes"] : [1, "seconds"];
   return `${Math.floor(seconds / size)} ${name}`;
+}
+
+/** The exact sum of the source's decimals; null when one of them is not known. */
+export function total(values: readonly unknown[]): string | null {
+  const parts = values.map(decimalParts);
+  const places = parts.reduce((most, part) => Math.max(most, part?.fraction.length ?? 0), 0);
+  let sum = 0n;
+  for (const part of parts) {
+    if (part === null) return null;
+    const digits = BigInt(part.whole + part.fraction.padEnd(places, "0"));
+    sum += part.minus ? -digits : digits;
+  }
+  const text = (sum < 0n ? -sum : sum).toString().padStart(places + 1, "0");
+  const point = text.length - places;
+  return `${sum < 0n ? "-" : ""}${text.slice(0, point)}${places === 0 ? "" : `.${text.slice(point)}`}`;
 }
 
 export type PlotPoint = { sequence: number; time_ns: number; value: string | null };
@@ -334,16 +350,22 @@ export function scale(points: readonly PlotPoint[]): { low: number; high: number
 }
 
 /** A plot in words: its range in time, its first, last, lowest and highest known value and how many points have none. */
-export function describe(points: readonly PlotPoint[], unit: string): string {
+export function describe(points: readonly PlotPoint[], unit: string, kind = "points"): string {
   if (points.length === 0) return "No point is recorded.";
   const known = points.filter((point) => decimalParts(point.value) !== null);
   const say = (point: PlotPoint) => `${decimal(point.value, "").text} ${unit}`;
   const missing = points.length - known.length;
-  const gap = missing === 0 ? "" : ` ${missing} of ${points.length} points have no value; the line is broken there.`;
+  const gap = missing === 0 ? "" : ` ${missing} of ${points.length} ${kind} have no value; the line is broken there.`;
   const range = `${utc(points[0].time_ns) ?? "unknown time"} to ${utc(points[points.length - 1].time_ns) ?? "unknown time"}.`;
   if (known.length === 0) return `${range} No point has a value.`;
   const order = [...known].sort((a, b) => Number(a.value) - Number(b.value));
   return `${range} First ${say(known[0])}, last known ${say(known[known.length - 1])}, lowest ${say(order[0])}, highest ${say(order[order.length - 1])}.${gap}`;
+}
+
+/** The time of the oldest answer; null when nothing was read. A page is only as new as its oldest part. */
+export function oldestRead(times: readonly number[]): number | null {
+  const read = times.filter((time) => time > 0);
+  return read.length === 0 ? null : Math.min(...read);
 }
 
 /** The first name of the list for everything that is not in it. */
@@ -380,6 +402,12 @@ export function KeyFigure({ label, shown, unit, children }: { label: string; sho
       </dd>
     </div>
   );
+}
+
+/** A recorded time in nanoseconds as UTC; the exact number of the source is the title. */
+export function Moment({ ns, none = "not recorded" }: { ns: number | string | null; none?: string }) {
+  if (ns === null) return <>{none}</>;
+  return <span title={`${ns} ns`}>{utc(ns) ?? `${ns} ns`}</span>;
 }
 
 /** Where a section comes from and what its last record is. */

@@ -21,7 +21,7 @@ type TransportState = "Disabled" | "Connecting" | "Connected" | "Resyncing" | "D
 const TRANSPORT_TONE: Record<TransportState, Tone> = {
   Disabled: "neutral",
   Connecting: "neutral",
-  Connected: "success",
+  Connected: "neutral",
   Resyncing: "warning",
   Disconnected: "warning",
 };
@@ -88,14 +88,12 @@ export function StreamRefreshController({ family }: { family: QueryFamily }) {
   return (
     <div className="stream-indicator">
       {/* Only the state is a live region; the signal time changes every tick and is not announced. */}
-      <span role="status">
+      <span
+        role="status"
+        title={enabled && transport.signalNs !== null ? `Server refresh-signal time ${signalTimeUtc(transport.signalNs)}` : undefined}
+      >
         <StatusPill tone={TRANSPORT_TONE[state]}>Auto-refresh: {state}</StatusPill>
       </span>
-      {enabled && transport.signalNs !== null && (
-        <span className="stream-signal">
-          Server refresh-signal time <code>{signalTimeUtc(transport.signalNs)}</code>
-        </span>
-      )}
     </div>
   );
 }

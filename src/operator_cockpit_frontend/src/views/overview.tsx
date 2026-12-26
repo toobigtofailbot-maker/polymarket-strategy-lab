@@ -9,13 +9,14 @@ import {
   overviewPerformanceQuery,
   overviewQuery,
   overviewRiskQuery,
+  overviewPositionsQuery,
   type PaperPerformance,
+  type PaperPosition,
   type PaperRisk,
   type PaperSummary,
   type ResearchLoopResponse,
 } from "../api";
 import {
-  age,
   AskHermes,
   decimal,
   isEmptyList,
@@ -27,70 +28,18 @@ import {
   QueryState,
   SafeError,
   Source,
+  age,
   StatusPill,
   Token,
   unknownValue,
   utc,
   Value,
-  word,
 } from "../ui";
-import { EquityChart, NO_PRICE } from "./paper";
+import { AuthorityStrip, EquityChart, NO_PRICE, OrderCheck, PaidForPositions } from "./paper";
 
 // ---------------------------------------------------------------------------
 // Views (semantics carried over unchanged from the WP171/WP173 cockpit)
 // ---------------------------------------------------------------------------
-
-/** What this account may do and how old its records are. Three separate facts, none of them a permission. */
-function AuthorityStrip({
-  paper,
-  receipt,
-  performance,
-  limit,
-}: {
-  paper: PaperSummary;
-  receipt: string | null;
-  performance: PaperPerformance | undefined;
-  limit: number | undefined;
-}) {
-  const [last, read] = [paper.last_market_receive_ns, performance?.head.verified_at_ns];
-  const old = age(last, read);
-  const late = last !== null && read !== undefined && limit !== undefined && read - last > limit;
-  const kind = performance?.run_report?.labels?.market_source;
-  return (
-    <dl className="strip" aria-label="Authority and age of the records">
-      <div>
-        <dt>Paper control</dt>
-        <dd>
-          <StatusPill tone={paper.control_state === "RUNNING" ? "success" : "warning"}>{paper.control_state}</StatusPill>
-        </dd>
-      </div>
-      <div>
-        <dt>Reconciliation</dt>
-        <dd>
-          <StatusPill tone={paper.reconciliation_state === "OK" ? "success" : "danger"}>{paper.reconciliation_state}</StatusPill>
-        </dd>
-      </div>
-      <div>
-        <dt>Last paper market record</dt>
-        <dd>
-          {utc(last) ?? "None recorded"} {old !== null && <StatusPill tone={late ? "warning" : "neutral"}>{late ? `Old: ${old}` : `${old} old`}</StatusPill>}
-        </dd>
-      </div>
-      <div>
-        <dt>Last market-truth receipt</dt>
-        <dd>{utc(receipt) ?? receipt ?? "None recorded"}</dd>
-      </div>
-      {kind !== undefined && (
-        <div>
-          <dt>Market data of the run</dt>
-          <dd>
-            <StatusPill tone={kind.includes("SYNTHETIC") ? "warning" : "neutral"}>{kind}</StatusPill>
-          </dd>
-        </div>
-      )}
-    </dl>
-  );
-}
 
 function KeyFacts({ paper, performance, failed }: { paper: PaperSummary; performance: PaperPerformance | undefined; failed: boolean }) {
   const known = performance?.points.filter((point) => point.equity !== null) ?? [];
@@ -127,33 +76,25 @@ function KeyFacts({ paper, performance, failed }: { paper: PaperSummary; perform
   );
 }
 
-function RiskAndGaps({ risk, performance }: { risk: UseQueryResult<PaperRisk>; performance: PaperPerformance }) {
+function RiskAndGaps({
+  risk,
+  positions,
+  performance,
+}: {
+  risk: UseQueryResult<PaperRisk>;
+  positions: UseQueryResult<ListResponse<PaperPosition>>;
+  performance: PaperPerformance;
+}) {
   const { gaps } = performance;
   return (
     <Panel title="Risk and gaps">
-      <QueryState query={risk} label="paper risk">
-        {(data) => (
-          <dl className="facts">
-            <div>
-              <dt>Open orders</dt>
-              <dd>
-                {data.utilization.open_orders} of {data.utilization.max_open_orders} allowed
-              </dd>
-            </div>
-            <div>
-              <dt>Latest risk decision</dt>
-              <dd>
-                <Value shown={word(data.latest_decision?.result, "none recorded")} />
-              </dd>
-            </div>
-            <div>
-              <dt>Denied orders</dt>
-              <dd>{data.deny_count}</dd>
-            </div>
-          </dl>
-        )}
-      </QueryState>
       <dl className="facts">
+        <div>
+          <dt>Paid for open positions</dt>
+          <dd>
+            <PaidForPositions positions={positions} />
+          </dd>
+        </div>
         <div>
           <dt>Held positions without a price</dt>
           <dd>
@@ -168,17 +109,36 @@ function RiskAndGaps({ risk, performance }: { risk: UseQueryResult<PaperRisk>; p
           <dt>Assets in a gap now</dt>
           <dd>{gaps.gapped_assets.length}</dd>
         </div>
-        <div>
-          <dt>New orders</dt>
-          <dd>{gaps.orders_blocked ? <StatusPill tone="warning">Blocked until each position has a price</StatusPill> : "Not blocked by a gap"}</dd>
-        </div>
       </dl>
+      <QueryState query={risk} label="paper risk">
+        {(data) => (
+          <dl className="facts">
+            <div>
+              <dt>Open orders</dt>
+              <dd>
+                {data.utilization.open_orders} of {data.utilization.max_open_orders} allowed
+              </dd>
+            </div>
+            <div>
+              <dt>Last recorded order check</dt>
+              <dd>
+                <OrderCheck risk={data} />
+              </dd>
+            </div>
+            <div>
+              <dt>Denied orders</dt>
+              <dd>{data.deny_count}</dd>
+            </div>
+          </dl>
+        )}
+      </QueryState>
       <Source name="verified paper journal" last={`${performance.head.sequence}, ${utc(performance.head.event_time_ns) ?? "time unknown"}`} />
     </Panel>
   );
 }
 
 function LoopSummary({ loop }: { loop: UseQueryResult<ResearchLoopResponse> }) {
+  const late = age(Date.parse(loop.data?.status.next_tick_utc ?? "") * 1e6, loop.dataUpdatedAt * 1e6);
   return (
     <Panel title="Research loop">
       {notConfigured(loop) ? (
@@ -189,7 +149,7 @@ function LoopSummary({ loop }: { loop: UseQueryResult<ResearchLoopResponse> }) {
             <>
               <dl className="facts">
                 <div>
-                  <dt>Condition</dt>
+                  <dt>Recorded condition</dt>
                   <dd>
                     <StatusPill tone={condition === "RUNNING" ? "success" : "warning"}>{condition}</StatusPill>
                   </dd>
@@ -200,6 +160,15 @@ function LoopSummary({ loop }: { loop: UseQueryResult<ResearchLoopResponse> }) {
                     <Token>{status.tick.code === null ? status.tick.status : `${status.tick.status}, ${status.tick.code}`}</Token>
                   </dd>
                 </div>
+                {condition === "RUNNING" && (
+                  <div>
+                    <dt>Next tick due</dt>
+                    <dd>
+                      {utc(status.next_tick_utc) ?? "not recorded"}
+                      {late !== null && `, ${late} before this read; one tick may take 95 minutes`}
+                    </dd>
+                  </div>
+                )}
                 <div>
                   <dt>Ideas with a known end</dt>
                   <dd>
@@ -253,6 +222,7 @@ export function OverviewView() {
   const paper = useQuery(overviewPaperQuery);
   const performance = useQuery(overviewPerformanceQuery);
   const risk = useQuery(overviewRiskQuery);
+  const positions = useQuery(overviewPositionsQuery);
   const loop = useQuery(overviewLoopQuery);
   const events = useQuery(overviewEventsQuery);
   // After a failed refresh an old answer must not stand here as the age of the records or as a fall.
@@ -264,9 +234,15 @@ export function OverviewView() {
           <>
             <AuthorityStrip
               paper={data}
-              receipt={overview.isError ? "Source failed" : (overview.data?.market_truth.latest_received_at ?? null)}
-              performance={now}
-              limit={risk.isError ? undefined : risk.data?.limits.max_market_data_age_ns}
+              performance={performance}
+              risk={risk}
+              receipt={
+                overview.isError
+                  ? "Source failed"
+                  : overview.data === undefined
+                    ? "Loading…"
+                    : (utc(overview.data.market_truth.latest_received_at) ?? overview.data.market_truth.latest_received_at ?? "None recorded")
+              }
             />
             <KeyFacts paper={data} performance={now} failed={performance.isError} />
           </>
@@ -283,7 +259,7 @@ export function OverviewView() {
           {(data) => <EquityChart performance={data} />}
         </QueryState>
         <QueryState query={performance} label="gaps of the paper account">
-          {(data) => <RiskAndGaps risk={risk} performance={data} />}
+          {(data) => <RiskAndGaps risk={risk} positions={positions} performance={data} />}
         </QueryState>
         <LatestEvents events={events} />
         <LoopSummary loop={loop} />

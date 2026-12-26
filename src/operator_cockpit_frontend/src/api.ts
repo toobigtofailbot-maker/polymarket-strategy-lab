@@ -130,7 +130,7 @@ export type PaperRisk = {
   utilization: { open_orders: number; max_open_orders: number; reserved_cash: string };
   deny_count: number;
   resolution_pending: string[];
-  latest_decision: { result: string; reason_codes: string[] } | null;
+  latest_decision: { result: string; reason_codes: string[]; decided_time_ns: number } | null;
 };
 
 // S10-CAP-FINAL-CONTROL-CENTER-01: the paper account over time, its gaps and the closed part of one run report.
@@ -168,7 +168,7 @@ export type PaperRunReport = {
 export type PaperPerformance = {
   simulated_paper_only: true;
   unit: "pUSD";
-  head: { sequence: number; event_hash: string; event_time_ns: number; session_id: string; verified_at_ns: number };
+  head: { sequence: number; event_hash: string; event_time_ns: number; session_id: string; verified_at_ns: number; read_at_ns: number };
   points: PaperPoint[];
   point_count: number;
   thinned: boolean;
@@ -902,10 +902,13 @@ export type SafeErrorCode =
 
 export class SafeApiError extends Error {
   readonly code: SafeErrorCode;
-  constructor(code: SafeErrorCode) {
+  /** The start option of the server that supplies this source, when the server says that nobody gave it. */
+  readonly needs: string | null;
+  constructor(code: SafeErrorCode, needs: string | null = null) {
     super(code);
     this.name = "SafeApiError";
     this.code = code;
+    this.needs = needs !== null && /^--[a-z-]{1,60}$/.test(needs) ? needs : null;
   }
 }
 
@@ -913,13 +916,14 @@ export function toSafeErrorCode(error: unknown): SafeErrorCode {
   return error instanceof SafeApiError ? error.code : "INTERNAL_ERROR";
 }
 
-function backendErrorCode(body: unknown): SafeErrorCode {
+function backendErrorCode(body: unknown, status: number): SafeErrorCode {
   if (typeof body === "object" && body !== null && "error" in body) {
     const code = (body as { error?: { code?: unknown } }).error?.code;
     const known = BACKEND_ERROR_CODES.find((candidate) => candidate === code);
     if (known) return known;
   }
-  return "INTERNAL_ERROR";
+  // A route that the server has only with its start option answers 404 without a code.
+  return status === 404 ? "NOT_FOUND" : "INTERNAL_ERROR";
 }
 
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
@@ -941,7 +945,7 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   } catch {
     throw new SafeApiError(response.ok ? "MALFORMED_RESPONSE" : "INTERNAL_ERROR");
   }
-  if (!response.ok) throw new SafeApiError(backendErrorCode(body));
+  if (!response.ok) throw new SafeApiError(backendErrorCode(body, response.status), response.headers.get("X-Control-Center-Needs"));
   if (typeof body !== "object" || body === null) throw new SafeApiError("MALFORMED_RESPONSE");
   return body as T;
 }
@@ -967,6 +971,10 @@ export const overviewPerformanceQuery = queryOptions({
 export const overviewRiskQuery = queryOptions({
   queryKey: [...familyKey("overview"), "paper", "risk"],
   queryFn: ({ signal }) => getJson<PaperRisk>("/paper/risk", signal),
+});
+export const overviewPositionsQuery = queryOptions({
+  queryKey: [...familyKey("overview"), "paper", "positions"],
+  queryFn: ({ signal }) => getJson<ListResponse<PaperPosition>>("/paper/positions", signal),
 });
 export const overviewLoopQuery = queryOptions({
   queryKey: [...familyKey("overview"), "research-loop"],

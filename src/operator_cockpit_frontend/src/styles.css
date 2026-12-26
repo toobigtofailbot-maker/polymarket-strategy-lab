@@ -376,6 +376,11 @@ h1 {
 }
 
 /* Inside a panel, metrics are plain figures rather than cards within a card. */
+.metric .value-none {
+  display: inline-block;
+  line-height: 1.4;
+}
+
 .panel .metric-grid {
   grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
   gap: var(--cc-space-4) var(--cc-space-5);
@@ -394,7 +399,13 @@ h1 {
   overflow-x: auto;
   border: 1px solid var(--cc-border);
   border-radius: var(--cc-radius-md);
-  background: var(--cc-surface-muted);
+  /* A shade at the edge as long as the table goes on there. */
+  background:
+    linear-gradient(to right, var(--table-ground, var(--cc-surface-muted)) 30%, transparent) 0 0 / 40px 100% no-repeat local,
+    linear-gradient(to left, var(--table-ground, var(--cc-surface-muted)) 30%, transparent) 100% 0 / 40px 100% no-repeat local,
+    linear-gradient(to right, rgb(133 171 255 / 0.28), transparent) 0 0 / 14px 100% no-repeat scroll,
+    linear-gradient(to left, rgb(133 171 255 / 0.28), transparent) 100% 0 / 14px 100% no-repeat scroll,
+    var(--table-ground, var(--cc-surface-muted));
 }
 
 table {
@@ -448,7 +459,11 @@ td.num {
   border: 0;
   border-top: 1px solid var(--cc-border);
   border-radius: 0;
-  background: transparent;
+  --table-ground: var(--cc-surface-raised);
+}
+
+.panel .table-wrap + :is(p, .source) {
+  margin-top: var(--cc-space-3);
 }
 
 .panel .table-wrap th,
@@ -840,12 +855,6 @@ dd .pill {
   min-width: 0;
 }
 
-.stream-signal {
-  color: var(--cc-text-muted);
-  font-size: var(--cc-text-xs);
-  overflow-wrap: anywhere;
-}
-
 .stream-notice {
   margin: var(--cc-space-5) 0 0;
   padding-top: var(--cc-space-3);
@@ -1064,6 +1073,27 @@ dd .pill {
 .provenance strong {
   color: var(--cc-text-primary);
   font-weight: 600;
+}
+
+.provenance .token {
+  vertical-align: top;
+}
+
+.panel + .chart,
+.chart + .panel,
+.tabs + .strip,
+.strip + .figures {
+  margin-top: var(--cc-space-4);
+}
+
+.state code {
+  white-space: nowrap;
+}
+
+details > summary {
+  cursor: pointer;
+  color: var(--cc-blue);
+  font-size: var(--cc-text-sm);
 }
 
 .provenance + .chart {
@@ -1371,7 +1401,7 @@ dd .pill {
   margin-top: var(--cc-space-3);
 }
 
-/* The gaps are the point of this chart: where no price was known, the plot shows hatching and no line. */
+/* The gaps are the point of this chart: where no price was known, the plot is shaded and has no line. */
 .plot {
   position: relative;
   height: clamp(170px, 27vh, 320px);
@@ -1412,7 +1442,7 @@ dd .pill {
   display: grid;
   place-items: center;
   overflow: hidden;
-  background: repeating-linear-gradient(135deg, rgb(233 183 104 / 0.2) 0 1px, transparent 1px 7px);
+  background: rgb(233 183 104 / 0.11);
 }
 
 .plot-gap span {
@@ -1475,6 +1505,26 @@ dd .pill {
 .plot-tip-left {
   margin-left: calc(-1 * var(--cc-space-2));
   transform: translateX(-100%);
+}
+
+.plot-times {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--cc-space-2);
+  margin-left: 64px;
+  color: var(--cc-text-subtle);
+  font-size: var(--cc-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.plot-key::before {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  background: rgb(233 183 104 / 0.3);
+  content: "";
+  vertical-align: -1px;
 }
 
 .plot-range {
@@ -1787,12 +1837,7 @@ dd .pill {
 
   .page-header {
     align-items: flex-start;
-    flex-direction: column;
     gap: var(--cc-space-3);
-  }
-
-  .page-actions {
-    justify-content: flex-start;
   }
 
   .chat {
@@ -1819,6 +1864,15 @@ dd .pill {
   .plot-range {
     flex-wrap: wrap;
     justify-content: space-between;
+  }
+
+  .plot-times {
+    margin-left: 52px;
+  }
+
+  .plot-times span:nth-child(2),
+  .plot-times span:nth-child(3) {
+    display: none;
   }
 
   .plot-range input {

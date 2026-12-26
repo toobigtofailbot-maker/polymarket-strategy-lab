@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { queryOptions, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
 import { type AgentImprovementResponse, hermesRolesQuery } from "../api";
@@ -15,8 +15,10 @@ import {
   chatStatus,
   type ChatStatus,
   contextOf,
+  fateUnknown,
   followRequest,
   nextAttempt,
+  repeats,
   sendQuestion,
   signIn,
   signOut,
@@ -288,17 +290,30 @@ function Turn({ record, onStop }: { record: ChatRecord; onStop: (() => void) | n
   );
 }
 
-function Conversation({ session, canAsk, context }: { session: ChatSession; canAsk: boolean; context: ChatContext | null }) {
+type Typed = { question: string; mode: ChatMode; attempt: ChatAttempt | null };
+
+function Conversation({
+  session,
+  canAsk,
+  context,
+  typed,
+  setTyped,
+}: {
+  session: ChatSession;
+  canAsk: boolean;
+  context: ChatContext | null;
+  typed: Typed;
+  setTyped: (change: (now: Typed) => Typed) => void;
+}) {
   const queryClient = useQueryClient();
   const history = useQuery(historyQuery);
   const [chosen, setChosen] = useState<string | "NEW" | null>(null);
-  const [question, setQuestion] = useState("");
-  const [mode, setMode] = useState<ChatMode>("ASK");
+  const { question, mode, attempt } = typed;
   const [live, setLive] = useState<ChatRecord | null>(null);
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState<ChatErrorCode | null>(null);
+  const [stopLost, setStopLost] = useState(false);
   const [gaveUp, setGaveUp] = useState(false);
-  const attempt = useRef<ChatAttempt | null>(null);
   const reread = () => queryClient.invalidateQueries({ queryKey: ["cc", "hermes", "conversation"] });
 
   const stored = history.data?.items ?? [];
@@ -330,27 +345,32 @@ function Conversation({ session, canAsk, context }: { session: ChatSession; canA
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openId]);
 
+  const draft = { conversation_id: talk, mode, question, context };
+  const again = repeats(attempt, draft);
+
   const send = async (event: FormEvent) => {
     event.preventDefault();
-    attempt.current = nextAttempt(attempt.current, { conversation_id: talk, mode, question, context }, () => crypto.randomUUID());
+    const sent = nextAttempt(attempt, draft, () => crypto.randomUUID());
+    setTyped((now) => ({ ...now, attempt: sent }));
     setSending(true);
     setFailed(null);
     try {
-      const record = await sendQuestion(attempt.current, session.csrf);
-      attempt.current = null;
+      const record = await sendQuestion(sent, session.csrf);
       setLive(record);
       setChosen(record.conversation_id);
-      setQuestion("");
+      setTyped((now) => ({ ...now, question: "", attempt: null }));
       void reread();
     } catch (error) {
       setFailed(codeOf(error));
+      if (!fateUnknown(codeOf(error))) setTyped((now) => ({ ...now, attempt: null }));
       if (codeOf(error) === "OWNER_SESSION_REQUIRED") void reread();
     } finally {
       setSending(false);
     }
   };
   const stop = (requestId: string) => {
-    stopRequest(requestId, session.csrf).then(setLive, (error) => setFailed(codeOf(error)));
+    setStopLost(false);
+    stopRequest(requestId, session.csrf).then(setLive, (error) => (fateUnknown(codeOf(error)) ? setStopLost(true) : setFailed(codeOf(error))));
   };
 
   return (
@@ -391,6 +411,11 @@ function Conversation({ session, canAsk, context }: { session: ChatSession; canA
             ))}
           </ol>
         )}
+        {stopLost && openId !== null && (
+          <p className="inline-alert" role="alert">
+            No answer came to the stop. The question above still shows its last known state; press Stop once more.
+          </p>
+        )}
         {gaveUp && (
           <p className="inline-alert" role="alert">
             The page stopped asking after 150 seconds. Use Refresh to look again; the question is not sent a second time.
@@ -406,7 +431,7 @@ function Conversation({ session, canAsk, context }: { session: ChatSession; canA
             <legend>What do you want?</legend>
             {MODE_WORDS.map(([name, label, words]) => (
               <label key={name} title={words}>
-                <input type="radio" name="mode" checked={mode === name} onChange={() => setMode(name)} /> {label}
+                <input type="radio" name="mode" checked={mode === name} onChange={() => setTyped((now) => ({ ...now, mode: name }))} /> {label}
               </label>
             ))}
           </fieldset>
@@ -420,12 +445,12 @@ function Conversation({ session, canAsk, context }: { session: ChatSession; canA
             maxLength={2000}
             value={question}
             placeholder="For example: why is there no equity now?"
-            onChange={(event) => setQuestion(event.target.value)}
+            onChange={(event) => setTyped((now) => ({ ...now, question: event.target.value }))}
           />
           <div className="ask-row">
             <span className="muted">{MODE_WORDS.find(([name]) => name === mode)?.[2]}. Do not type keys or passwords.</span>
             <button type="submit" className="btn btn-primary" disabled={!canAsk || sending || openId !== null || question.trim() === ""}>
-              {failed === "NO_ANSWER" ? "Send the same question again" : "Send"}
+              {again ? "Send the same question again" : "Send"}
             </button>
           </div>
           {!canAsk && <p className="muted">No question is accepted in the state above.</p>}
@@ -442,6 +467,8 @@ function ConversationTab() {
   const [query] = useSearchParams();
   const context = contextOf(query.get("view"), query.get("id"));
   const [failed, setFailed] = useState<ChatErrorCode | null>(null);
+  // Held here, so that a session that ends takes no text with it.
+  const [typed, setTyped] = useState<Typed>({ question: "", mode: "ASK", attempt: null });
   const reread = () => void queryClient.invalidateQueries({ queryKey: ["cc", "hermes", "conversation"] });
   const leave = (session: ChatSession) => {
     setFailed(null);
@@ -468,7 +495,14 @@ function ConversationTab() {
             </Button>
           </p>
           {(data.state === "OFFLINE_TEST" || data.state === "PROVIDER_NOT_AUTHORIZED" || data.state === "RUNTIME_MISSING") && (
-            <Conversation key={data.session.session_id} session={data.session} canAsk={data.state === "OFFLINE_TEST"} context={context} />
+            <Conversation
+              key={data.session.session_id}
+              session={data.session}
+              canAsk={data.state === "OFFLINE_TEST"}
+              context={context}
+              typed={typed}
+              setTyped={setTyped}
+            />
           )}
         </>
       )}
@@ -480,7 +514,7 @@ function Roles({ data }: { data: AgentImprovementResponse }) {
   const { roles, evidence_as_of } = data.projection;
   return (
     <>
-      <DataTable label="Recorded specialist roles" headers={["Role", "Asked", "Used", "Refused", "Failed", "Not known", "Question"]}>
+      <DataTable label="Recorded specialist roles" headers={["Role", "Asked", "Used", "Skipped", "Refused", "Failed", "Not known", "Question"]}>
         {Object.entries(roles).map(([role, row]) => (
           <tr key={role}>
             <td>
@@ -488,6 +522,7 @@ function Roles({ data }: { data: AgentImprovementResponse }) {
             </td>
             <td className="num">{row.requested}</td>
             <td className="num">{row.consumed}</td>
+            <td className="num">{row.skipped}</td>
             <td className="num">{row.refused}</td>
             <td className="num">{row.failed}</td>
             <td className="num">{row.unknown}</td>

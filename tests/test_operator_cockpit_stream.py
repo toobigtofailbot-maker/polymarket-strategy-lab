@@ -542,7 +542,17 @@ def test_s07_disconnect_and_cancellation_terminate_without_retry_or_orphan_loop(
     for forbidden in ("create_task", "ensure_future", "run_in_executor", "get_event_loop", "call_later",
                       "threading", "Thread(", "retry", "try:", "except", "finally", "background"):
         assert forbidden not in code, forbidden
+    # S10-CAP-FINAL-CONTROL-CENTER-01: one hook at the stop of the server. It starts nothing; it ends the one running question.
+    hook = """    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        yield
+        await run_in_threadpool(talk.close)
+
+    app = FastAPI(title="WP171 Operator Cockpit", version="1.0.0", lifespan=lifespan)
+"""
     cockpit_code = _source(COCKPIT)
+    assert cockpit_code.count(hook) == 1
+    cockpit_code = cockpit_code.replace(hook, "")
     for forbidden in ("on_event", "lifespan", "add_event_handler", "BackgroundTask", "create_task",
                       "ensure_future", "threading"):
         assert forbidden not in cockpit_code, forbidden

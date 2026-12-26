@@ -41,6 +41,7 @@ import {
   Panel,
   percent,
   QueryState,
+  Moment,
   ReasonCodes,
   Source,
   StateSurface,
@@ -55,6 +56,7 @@ import {
   word,
   yesNo,
 } from "../ui";
+import { OrderCheck } from "./paper";
 
 export function AuditView() {
   const health = useQuery(healthQuery);
@@ -68,8 +70,8 @@ export function AuditView() {
               label="Overall health"
               value={<StatusPill tone={data.status === "OK" ? "success" : "warning"}>{data.status}</StatusPill>}
             />
-            <Metric label="WP169 readable" value={yesNo(data.wp169.readable)} />
-            <Metric label="WP170 readable" value={yesNo(data.wp170.readable)} />
+            <Metric label="Market-truth store readable" value={yesNo(data.wp169.readable)} />
+            <Metric label="Experiment registry readable" value={yesNo(data.wp170.readable)} />
             <Metric label="Paper store readable" value={yesNo(data.paper.readable)} />
           </MetricGrid>
         )}
@@ -153,21 +155,23 @@ function ActivePolicy({ policy }: { policy: OpsActivePolicy | null }) {
           ["Predecessor policy", <Token>{policy.predecessor_policy_id ?? "None"}</Token>],
           ["Venue scope", policy.venue_scope.join(", ")],
           ["Account scope ref", <Token>{policy.account_scope_ref}</Token>],
-          ["Effective from (ns)", <span className="mono">{policy.effective_from_ns}</span>],
-          ["Expires at (ns)", <span className="mono">{policy.expires_at_ns ?? "No expiry"}</span>],
+          ["Effective from", <Moment ns={policy.effective_from_ns} />],
+          ["Expires at", <Moment ns={policy.expires_at_ns} none="No expiry" />],
           ["Allowed order styles", policy.allowed_order_styles.join(", ")],
-          ["Created (ns)", <span className="mono">{policy.created_time_ns}</span>],
+          ["Created", <Moment ns={policy.created_time_ns} />],
         ]}
       />
-      <h3 className="subsection-title">Policy ceilings (limits, not utilization)</h3>
-      <dl className="coverage-grid">
-        {POLICY_LIMIT_LABELS.map(([key, label]) => (
-          <div key={key}>
-            <dt>{label}</dt>
-            <dd>{policy.limits[key]}</dd>
-          </div>
-        ))}
-      </dl>
+      <details>
+        <summary>Policy ceilings (limits, not utilization)</summary>
+        <dl className="coverage-grid">
+          {POLICY_LIMIT_LABELS.map(([key, label]) => (
+            <div key={key}>
+              <dt>{label}</dt>
+              <dd>{policy.limits[key]}</dd>
+            </div>
+          ))}
+        </dl>
+      </details>
     </>
   );
 }
@@ -186,7 +190,7 @@ function PortfolioAuthorityPanel({ portfolio }: { portfolio: UseQueryResult<OpsP
               items={[
                 ["Canonical capacity", <CapacityPill status={data.capacity.status} />],
                 ["Capacity reasons", <ReasonCodes codes={data.capacity.reason_codes} />],
-                ["Backend evaluation time (ns)", <span className="mono">{data.evaluated_at_ns}</span>],
+                ["Backend evaluation time", <Moment ns={data.evaluated_at_ns} />],
                 ["Lifecycle store head", <Token>{data.lifecycle_store_head_entry_hash ?? "Empty store"}</Token>],
               ]}
             />
@@ -283,7 +287,7 @@ function SimulatedPaperPanel({
               ["Paper open orders", `${data.utilization.open_orders} / ${data.utilization.max_open_orders}`],
               ["Paper reserved cash", data.utilization.reserved_cash],
               ["Paper risk denials", data.deny_count],
-              ["Latest paper risk decision", data.latest_decision?.result ?? "None"],
+              ["Last recorded order check", <OrderCheck risk={data} />],
               ["Paper resolution pending", data.resolution_pending.join(", ") || "None"],
             ]}
           />
@@ -296,9 +300,7 @@ function SimulatedPaperPanel({
 function ReservationWindow({ item }: { item: OpsStrategyReservation }) {
   return (
     <>
-      <span className="mono">
-        {item.valid_from_ns} → {item.valid_until_ns ?? "open"}
-      </span>
+      <Moment ns={item.valid_from_ns} /> → <Moment ns={item.valid_until_ns} none="open" />
       <br />
       <StatusPill tone={item.active_at_evaluation ? "neutral" : "warning"}>
         {item.active_at_evaluation ? "Inside window at evaluation" : "Outside window at evaluation"}
@@ -387,13 +389,15 @@ export function RecordedGatewayEventsPanel({ audit }: { audit: UseQueryResult<Li
         {(data) => (
           <DataTable
             label="Recent recorded gateway events"
-            headers={["Sequence", "Event type", "Event time (ns)", "Event ID", "Event hash"]}
+            headers={["Sequence", "Event type", "Event time", "Event ID", "Event hash"]}
           >
             {data.items.map((item) => (
               <tr key={item.event_id}>
                 <td className="num">{item.sequence}</td>
                 <td>{item.event_type}</td>
-                <td className="mono">{item.event_time_ns}</td>
+                <td className="num">
+                  <Moment ns={item.event_time_ns} />
+                </td>
                 <td>
                   <Token>{item.event_id}</Token>
                 </td>
@@ -701,7 +705,7 @@ function ResearchLoopBody({ response }: { response: ResearchLoopResponse }) {
       <p>
         <strong>Last tick:</strong> {status.tick.status}
         {status.tick.code ? ` · ${status.tick.code}` : ""}, recorded at {status.as_of}. <strong>Next tick due:</strong>{" "}
-        {condition === "RUNNING" ? status.next_tick_utc : "UNKNOWN"}
+        {condition === "RUNNING" ? `${utc(status.next_tick_utc) ?? status.next_tick_utc}; one tick may take 95 minutes` : "UNKNOWN"}
       </p>
       <p>
         <strong>Open gates:</strong> {status.open_gates.length ? status.open_gates.join(", ") : "none recorded"}
@@ -769,9 +773,9 @@ function ResearchLoopPanel({ loop }: { loop: UseQueryResult<ResearchLoopResponse
   );
 }
 
-export // S10-CAP-FINAL-CONTROL-CENTER-01: the operations section that the projection file has carried since the package
+// S10-CAP-FINAL-CONTROL-CENTER-01: the operations section that the projection file has carried since the package
 // S10-CAP-INTEGRATED-LIVE-OPS-01. Every word of it is what the file says; none is a state of this moment.
-function RecordedOperationsPanel({ projection }: { projection: UseQueryResult<AgentImprovementResponse> }) {
+export function RecordedOperationsPanel({ projection }: { projection: UseQueryResult<AgentImprovementResponse> }) {
   return (
     <Panel title="Recorded operations">
       {notConfigured(projection) ? (
