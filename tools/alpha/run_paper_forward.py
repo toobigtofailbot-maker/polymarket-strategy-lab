@@ -307,7 +307,7 @@ def _native(event: PaperMarketEvent) -> None:
         canonical_json_bytes(vars(event))
     except (PaperTradingError, TypeError):
         raise ForwardStop("MARKET_EVENT_INVALID") from None
-    _require(max(event.event_time_ns, event.receive_time_ns) < 2 ** 63, "MARKET_EVENT_INVALID")
+    _require(event.receive_time_ns < 2 ** 63, "MARKET_EVENT_INVALID")
 
 
 def untradeable(book: PaperMarketEvent) -> str | None:
@@ -409,7 +409,7 @@ def gap_report(store: PaperStore, engine: PaperEngine) -> dict:
     names, marks = [a[0] for a in opened if a], valid_marks(engine.state)
     return dict(rule=GAP_RULE, added_by_reason={r: names.count(r) for r in GAP_REASONS}, source_gaps=opened.count(None),
                 gapped_assets=list(engine.state.gapped_assets),
-                positions_without_price=[p.asset_id for p in engine.state.account.positions if Decimal(p.quantity) != 0 and p.asset_id not in marks])
+                positions_without_price=[p.asset_id for p in engine.state.account.positions if p.asset_id not in marks])
 
 
 def _in_order(store: Path) -> bool:

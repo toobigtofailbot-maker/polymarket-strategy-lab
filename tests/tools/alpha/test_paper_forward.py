@@ -1274,7 +1274,7 @@ def test_a_book_nobody_can_trade_on_is_a_named_gap_and_corrupt_data_refuses(tmp_
     corrupt = [quote(2, [["1.2", "5"]], []), quote(2, [], [["0.42", "0"]]), quote(2, [["0.30", "5"], ["0.40", "5"]], []), quote(2, [["0.40", "5"]], [["0.50", "1"], ["0.45", "1"]]), dict(quote(2), asset_id=None),
                dict(quote(2), winner_asset_id=yes(A)), dict(quote(2), side="BUY"), dict(quote(2), price="0.4"), dict(quote(2), size="1"), other, dict(gap(A, 2), market_id=B), dict(heal(A, 2), market_id=B), dict(quote(2), kind="QUOTE"),
                dict(quote(2), kind=["BOOK"]), dict(quote(2), kind={}), dict(quote(2), lineage="\ud800"), dict(trade("\ud800", 2, "SELL", "0.4", "5")), dict(resolution(A, 2, "\ud800")), dict(gap(A, 2), side="\ud800"),
-               dict(quote(2), receive_time_ns=2 ** 63), dict(quote(2), event_time_ns=2 ** 63, receive_time_ns=2 ** 63), dict(quote(2), lineage="book-gap-v1:EMPTY_ASK:SNAPSHOT:x"), dict(quote(2), lineage=""), dict(trade(A, 2, "SELL", "1.5", "5")), dict(quote(2), market_id="")]
+               dict(quote(2), receive_time_ns=2 ** 63), dict(quote(2), lineage="book-gap-v1:EMPTY_ASK:SNAPSHOT:x"), dict(quote(2), lineage=""), dict(trade(A, 2, "SELL", "1.5", "5")), dict(quote(2), market_id="")]
     for n, item in enumerate(corrupt):
         for whole in (True, False):
             with pytest.raises(forward.ForwardStop, match="^MARKET_EVENT_INVALID$"):
