@@ -1,0 +1,739 @@
+{
+  "schema_id": "polymarket-work-package-spec",
+  "schema_version": "1.0.0",
+  "identity": {
+    "wp_id": "S10-CAP-PAPER-BOOK-GAP-CLOSURE-01",
+    "title": "Books that nobody can trade on become a native gap in the research paper run",
+    "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
+    "package_class": "RESEARCH_PAPER_EVIDENCE",
+    "package_size_class": "L",
+    "risk_level": 4,
+    "base_branch": "main",
+    "suggested_branch": "claude/s10-cap-paper-book-gap-closure-01",
+    "required_predecessor": {
+      "pr_number": 315,
+      "head_sha": "270d9f1d96711ef13eddab37a689ad0bc6ce7d4a",
+      "merge_sha": "1b649c21da3725061a728925d16150211ea9f4e8"
+    },
+    "objective": "The offline paper run turns a recorded book that nobody can trade on (a side without offers, crossed or locked) into a named native gap in front of the unchanged paper engine. The run then ends honestly without a trade for that asset instead of stopping each time, no order, fill, mark or later valuation uses a book from before the gap, corrupt data still refuses before a decision is used up, and earlier run directories keep their exact meaning. No engine, risk, source, live path or capital change.",
+    "capital_at_risk_usd": 0,
+    "xl_explicit_authorization": false,
+    "xl_authorization_basis": null
+  },
+  "scope": {
+    "required_changed_files": [
+      "docs/ai/codex/wp_outcomes.json",
+      "docs/deferred_items_log.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/research_paper_forward_contract.md",
+      "docs/research_platform_runtime_baseline_contract.md",
+      "docs/status_entries/S10-CAP-PAPER-BOOK-GAP-CLOSURE-01.md",
+      "docs/wp_specs/S10-CAP-PAPER-BOOK-GAP-CLOSURE-01/draftability_certificate.json",
+      "docs/wp_specs/S10-CAP-PAPER-BOOK-GAP-CLOSURE-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-PAPER-BOOK-GAP-CLOSURE-01/wp_spec.json",
+      "tests/deployment/test_research_cycle.py",
+      "tests/tools/alpha/test_paper_forward.py",
+      "tests/tools/validation/test_check_skill_registry.py",
+      "tools/alpha/run_paper_forward.py"
+    ],
+    "allowed_changed_files": [
+      "docs/ai/codex/wp_outcomes.json",
+      "docs/deferred_items_log.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/research_paper_forward_contract.md",
+      "docs/research_platform_runtime_baseline_contract.md",
+      "docs/status_entries/S10-CAP-PAPER-BOOK-GAP-CLOSURE-01.md",
+      "docs/wp_specs/S10-CAP-PAPER-BOOK-GAP-CLOSURE-01/draftability_certificate.json",
+      "docs/wp_specs/S10-CAP-PAPER-BOOK-GAP-CLOSURE-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-PAPER-BOOK-GAP-CLOSURE-01/wp_spec.json",
+      "tests/deployment/test_research_cycle.py",
+      "tests/tools/alpha/test_paper_forward.py",
+      "tests/tools/validation/test_check_skill_registry.py",
+      "tools/alpha/run_paper_forward.py"
+    ],
+    "forbidden_prefixes": [
+      ".agents/",
+      ".claude/",
+      ".github/",
+      "agent_memory/",
+      "agent_runtime/",
+      "config/",
+      "credentials/",
+      "local_data/",
+      "secrets/",
+      "src/",
+      "src/live_pilot/",
+      "src/paper_trading/",
+      "src/risk_engine/",
+      "src/strategy_lifecycle/",
+      "tools/deployment/",
+      "tools/hermes/",
+      "tools/validation/"
+    ],
+    "max_changed_files": 14,
+    "exact_scope_required": true,
+    "historical_compatibility_edits": [],
+    "rollback_surface": "Revert the pull request before any run under the new gap rule. A run directory that was started under the new rule is not continued by the earlier code; it is kept as a record and a new plan starts a new directory. Earlier run directories are never changed by this package.",
+    "mode_boundaries": [
+      {
+        "boundary": "workflow_governance",
+        "crossed": true
+      },
+      {
+        "boundary": "local_offline_tooling",
+        "crossed": true
+      },
+      {
+        "boundary": "canonical_evidence_policy",
+        "crossed": true
+      },
+      {
+        "boundary": "docs",
+        "crossed": true
+      },
+      {
+        "boundary": "tests",
+        "crossed": true
+      },
+      {
+        "boundary": "source_runtime",
+        "crossed": false
+      },
+      {
+        "boundary": "workflow_files",
+        "crossed": false
+      },
+      {
+        "boundary": "dependencies",
+        "crossed": false
+      },
+      {
+        "boundary": "network",
+        "crossed": false
+      },
+      {
+        "boundary": "credentials",
+        "crossed": false
+      },
+      {
+        "boundary": "scheduler",
+        "crossed": false
+      },
+      {
+        "boundary": "hermes_runtime",
+        "crossed": false
+      },
+      {
+        "boundary": "strategy",
+        "crossed": false
+      },
+      {
+        "boundary": "paper",
+        "crossed": true
+      },
+      {
+        "boundary": "execution",
+        "crossed": false
+      },
+      {
+        "boundary": "live",
+        "crossed": false
+      }
+    ]
+  },
+  "authority": {
+    "workflow_governance": true,
+    "local_offline_tooling": true,
+    "canonical_evidence_policy": true,
+    "docs": true,
+    "tests": true,
+    "source_runtime": false,
+    "workflow_files": false,
+    "dependencies": false,
+    "network": false,
+    "credentials": false,
+    "scheduler": false,
+    "hermes_runtime": false,
+    "strategy": false,
+    "paper": true,
+    "execution": false,
+    "live": false
+  },
+  "api_matrix": {
+    "applicable": true,
+    "reason": "Scoped surfaces; older schemas and evidence keep their meaning through explicit versions.",
+    "items": [
+      {
+        "surface": "untradeable_or_corrupt",
+        "before": "Such a book ends the run with MARKET_EVENT_INVALID",
+        "after": "A named gap for untradeable books; the same refusal for corrupt rows",
+        "change_authorized": true,
+        "compatibility_requirement": "Older run directories verify byte for byte as before; new meaning only under the new gap rule in a new run directory.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "gap_state",
+        "before": "No composition of causes exists",
+        "after": "One closed table of states for native and added causes",
+        "change_authorized": true,
+        "compatibility_requirement": "Older run directories verify byte for byte as before; new meaning only under the new gap rule in a new run directory.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "no_use_of_an_old_book",
+        "before": "After a native heal an order could fill from the book before the gap",
+        "after": "Waiting orders end without a fill; the first price is the one of the new book",
+        "change_authorized": true,
+        "compatibility_requirement": "Older run directories verify byte for byte as before; new meaning only under the new gap rule in a new run directory.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "recorded_store",
+        "before": "Each run over such a store stops",
+        "after": "The run reaches a verified report with a named gap",
+        "change_authorized": true,
+        "compatibility_requirement": "Older run directories verify byte for byte as before; new meaning only under the new gap rule in a new run directory.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "resume_and_replay",
+        "before": "Rows are matched by lineage alone; a book sent again is left out",
+        "after": "The journal is the exact start of the mapped source",
+        "change_authorized": true,
+        "compatibility_requirement": "Older run directories verify byte for byte as before; new meaning only under the new gap rule in a new run directory.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "cold_verification",
+        "before": "Verify knows no added events",
+        "after": "Verify applies the rule again and, with the store, compares with the source",
+        "change_authorized": true,
+        "compatibility_requirement": "Older run directories verify byte for byte as before; new meaning only under the new gap rule in a new run directory.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "earlier_runs",
+        "before": "A directory has no rule id",
+        "after": "New meaning only in a new directory with the id",
+        "change_authorized": true,
+        "compatibility_requirement": "Older run directories verify byte for byte as before; new meaning only under the new gap rule in a new run directory.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "no_decision_used_up",
+        "before": "Each repeated run uses up one more decision",
+        "after": "One honest end for each decision",
+        "change_authorized": true,
+        "compatibility_requirement": "Older run directories verify byte for byte as before; new meaning only under the new gap rule in a new run directory.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "report_of_gaps",
+        "before": "Reports do not name gaps",
+        "after": "Counts by reason, gapped assets and positions without a price",
+        "change_authorized": true,
+        "compatibility_requirement": "Older run directories verify byte for byte as before; new meaning only under the new gap rule in a new run directory.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "daily_loss_at_equality",
+        "before": "The equality is not tested",
+        "after": "Both sides of the limit are tested",
+        "change_authorized": true,
+        "compatibility_requirement": "Older run directories verify byte for byte as before; new meaning only under the new gap rule in a new run directory.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "research_tick",
+        "before": "The tick gets a refusal for each such store",
+        "after": "The tick gets a verified report that names the gap",
+        "change_authorized": true,
+        "compatibility_requirement": "Older run directories verify byte for byte as before; new meaning only under the new gap rule in a new run directory.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "bounded_work",
+        "before": "Not measured",
+        "after": "Exact counts and a measured synthetic time",
+        "change_authorized": true,
+        "compatibility_requirement": "Older run directories verify byte for byte as before; new meaning only under the new gap rule in a new run directory.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "repo_truth",
+        "before": "D009 blocks the first real paper run",
+        "after": "D009 closed in software; the other steps named",
+        "change_authorized": true,
+        "compatibility_requirement": "Older run directories verify byte for byte as before; new meaning only under the new gap rule in a new run directory.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      }
+    ]
+  },
+  "semantic_fields": {
+    "applicable": true,
+    "reason": "One invariant per required evidence node.",
+    "items": [
+      {
+        "path": "requirements.r001",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Gap rule decides the condition of each BOOK row. Empty, crossed and locked books, as a whole book or after a price change and inside one frame, become GAP_OPEN with their reason, source lineage, market, asset and times, and keep the refused levels as witness. Corrupt rows refuse with MARKET_EVENT_INVALID. The set of USABLE books equals the set that native validation accepts, less a BOOK that names a winner. No row is left out, no price is made up and a stream without such rows is given on unchanged.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Gap rule decides the condition of each BOOK row. Empty, crossed and locked books, as a whole book or after a price change and inside one frame, become GAP_OPEN with their reason, source lineage, market, asset and times, and keep the refused levels as witness. Corrupt rows refuse with MARKET_EVENT_INVALID. The set of USABLE books equals the set that native validation accepts, less a BOOK that names a winner. No row is left out, no price is made up and a stream without such rows is given on unchanged.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r002",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Gap rule fixes how a gap opens, repeats and ends for each asset by itself. A source gap is never ended by a book that looks good, a local gap never by a source heal alone, and after a crossed or locked book or a source gap only a whole book is trusted. Trades and resolutions pass in a gap. Every sequence of at most four rows out of the row kinds, for one asset, keeps the engine gapped exactly while NATIVE or LOCAL is set.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Gap rule fixes how a gap opens, repeats and ends for each asset by itself. A source gap is never ended by a book that looks good, a local gap never by a source heal alone, and after a crossed or locked book or a source gap only a whole book is trusted. Trades and resolutions pass in a gap. Every sequence of at most four rows out of the row kinds, for one asset, keeps the engine gapped exactly while NATIVE or LOCAL is set.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r003",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "While an asset is gapped it has no mark, no intent, no fill and no arrival reference, and after the gap no order fills and no markout is given from a book received before the gap ended. This holds for taker and passive orders, buys and sells, an order that waits when the gap opens, one that arrives in the gap, a partly filled one and a markout target in or after the gap. A held position stays held, a resolution in the gap settles it, an expiry ends the order.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "While an asset is gapped it has no mark, no intent, no fill and no arrival reference, and after the gap no order fills and no markout is given from a book received before the gap ended. This holds for taker and passive orders, buys and sells, an order that waits when the gap opens, one that arrives in the gap, a partly filled one and a markout target in or after the gap. A held position stays held, a resolution in the gap settles it, an expiry ends the order.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r004",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Over a WP169 store written by the native recorder types, a whole book with one or both sides empty, a price change that removes the last level, a source gap alone, a source gap with its heal and overlaps of both give the events of section Gap rule. The flag comes from a read-only query of the store. The store is never written and its rows are not changed.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Over a WP169 store written by the native recorder types, a whole book with one or both sides empty, a price change that removes the last level, a source gap alone, a source gap with its heal and overlaps of both give the events of section Gap rule. The flag comes from a read-only query of the store. The store is never written and its rows are not changed.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r005",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "D3 and D5 hold: a run in parts, a source that grew, a row sent again and a stop at any journal event of a gap give the same market events in the journal as one run over the whole source, also when a price change ended the gap. A changed or shorter history refuses with WP169_HISTORY_CHANGED, and a foreign event after a crash with PAPER_STORE_FOREIGN; over a WP169 store a foreign market event is a changed history. Neither writes anything.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "D3 and D5 hold: a run in parts, a source that grew, a row sent again and a stop at any journal event of a gap give the same market events in the journal as one run over the whole source, also when a price change ended the gap. A changed or shorter history refuses with WP169_HISTORY_CHANGED, and a foreign event after a crash with PAPER_STORE_FOREIGN; over a WP169 store a foreign market event is a changed history. Neither writes anything.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r006",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "D7 holds. With every hash chain computed again, verify alone still refuses another reason than the levels show, a missing or doubled added event, another market, a heal too early, a made-up lineage and another rule id; with the store it also refuses a gap that was exchanged for a tradeable book and a source row that was removed.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "D7 holds. With every hash chain computed again, verify alone still refuses another reason than the levels show, a missing or doubled added event, another market, a heal too early, a made-up lineage and another rule id; with the store it also refuses a gap that was exchanged for a tradeable book and a source row that was removed.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r007",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "D2 holds: an earlier run directory of a version 1 and of a version 2 plan verifies with the same report bytes and gets no market_gaps; run refuses it with NEW_RUN_DIRECTORY_REQUIRED and changes no byte of its ledger, paper store and report. A source without untradeable books and without source gaps gives the same native journal events as before.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "D2 holds: an earlier run directory of a version 1 and of a version 2 plan verifies with the same report bytes and gets no market_gaps; run refuses it with NEW_RUN_DIRECTORY_REQUIRED and changes no byte of its ledger, paper store and report. A source without untradeable books and without source gaps gives the same native journal events as before.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r008",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "D4 holds: a corrupt row, times that go back or a store that cannot be read refuse before RUN_INVOKED, any number of times, with the same ledger bytes. The four cases of D009 each give one SOURCE_GAP terminal for the waiting decision and a finished run, also when the run is repeated. A real crash after STARTED still ends as INTERRUPTED_OR_UNKNOWN or RECOVERED exactly once.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "D4 holds: a corrupt row, times that go back or a store that cannot be read refuse before RUN_INVOKED, any number of times, with the same ledger bytes. The four cases of D009 each give one SOURCE_GAP terminal for the waiting decision and a finished run, also when the run is repeated. A real crash after STARTED still ends as INTERRUPTED_OR_UNKNOWN or RECOVERED exactly once.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r009",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "D9 holds, and a gap never appears as a result: unrealized is UNKNOWN while a held position has no price, a refused idea has no net, and all claims stay false. An idea in a gap records an empty quote.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "D9 holds, and a gap never appears as a result: unrealized is UNKNOWN while a held position has no price, a refused idea has no net, and all claims stay false. An idea in a gap records an empty quote.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r010",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The programme of uncertain ideas stops for the day when the loss is exactly the limit and goes on when it is smaller by the least step. The rule itself is unchanged; the test closes a gap that a mutation check of the predecessor had left open.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The programme of uncertain ideas stops for the day when the loss is exactly the limit and goes on when it is smaller by the least step. The rule itself is unchanged; the test closes a gap that a mutation check of the predecessor had left open.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r011",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The unchanged research tick with a version 6 record runs the paper child over a store with an untradeable book, records PAPER_RECORDED once, stays unchanged on the next tick, and names a corrupt source as PAPER_REFUSED with its code. No file of the tick changes.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The unchanged research tick with a version 6 record runs the paper child over a store with an untradeable book, records PAPER_RECORDED once, stays unchanged on the next tick, and names a corrupt source as PAPER_REFUSED with its code. No file of the tick changes.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r012",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "One pass over the rows does the mapping. At most three events are written for one source row. The limits of rows for one run and one pass stay. The mapping alone of 20000 synthetic rows with gaps gives exact counts by reason. The return ZIP holds measured times of whole runs through the engine over 1000 synthetic rows, before and after. They say nothing about real stores.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "One pass over the rows does the mapping. At most three events are written for one source row. The limits of rows for one run and one pass stay. The mapping alone of 20000 synthetic rows with gaps gives exact counts by reason. The return ZIP holds measured times of whole runs through the engine over 1000 synthetic rows, before and after. They say nothing about real stores.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r013",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The contract, the activation row, D009, the status files and the outcome row of the merged predecessor say what is now true: the software gap is closed by fixtures, real books, rights, dated fees, the host and an owner record stay open. The live runtime LiveStoreRuntime does not use the rule; that is logged as a new deferred item.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The contract, the activation row, D009, the status files and the outcome row of the merged predecessor say what is now true: the software gap is closed by fixtures, real books, rights, dated fees, the host and an owner record stay open. The live runtime LiveStoreRuntime does not use the rule; that is logged as a new deferred item.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.gap_rule",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'Gap rule' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 9e27696a33c42e50ed905feba946522bfdee2e593f5930146fc87cacb0ffc898",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'Gap rule' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 9e27696a33c42e50ed905feba946522bfdee2e593f5930146fc87cacb0ffc898",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.frozen_design_decisions",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'Frozen design decisions' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: c7bb0c21207bf668b83ad02c077e18f2d38e88f3ce364462d426a71fc62e7625",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'Frozen design decisions' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: c7bb0c21207bf668b83ad02c077e18f2d38e88f3ce364462d426a71fc62e7625",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      }
+    ]
+  },
+  "identity_derivations": {
+    "applicable": true,
+    "reason": "The example digest uses exact canonical bytes; native identities keep their derivations.",
+    "items": [
+      {
+        "rule_id": "gap_example_id",
+        "target_path": "gap_example_id",
+        "algorithm": "SHA256_CANONICAL_JSON",
+        "source_paths": [
+          "gap_example"
+        ],
+        "excluded_paths": [],
+        "prefix": "",
+        "canonicalization": {
+          "sort_keys": true,
+          "separators": [
+            ",",
+            ":"
+          ],
+          "ensure_ascii": false,
+          "allow_nan": false,
+          "encoding": "utf-8",
+          "preserve_explicit_nulls": true,
+          "preserve_array_order": true
+        }
+      }
+    ]
+  },
+  "examples": {
+    "applicable": true,
+    "reason": "Synthetic worked example of one point identity; full cases are in the evidence nodes.",
+    "items": [
+      {
+        "example_id": "one_sided_book",
+        "input": {
+          "gap_example": {
+            "rule": "s10-paper-book-gap-v1",
+            "reason": "EMPTY_ASK",
+            "row": "SNAPSHOT",
+            "source_lineage": "synthetic:book:1"
+          },
+          "gap_example_id": "ea1761fe85cc55c63ec3429a085bfabe6dc56d755f7098408d97da03fcd27c45"
+        },
+        "expected_valid": true,
+        "expected_error_codes": [],
+        "intended_fault_count": 0,
+        "derivation_rule_ids": [
+          "gap_example_id"
+        ]
+      }
+    ]
+  },
+  "state_transitions": {
+    "applicable": true,
+    "reason": "Protected native certification precedes product edits; real operation separately authorized.",
+    "items": [
+      {
+        "from_state": "LOCAL_DRAFT",
+        "to_state": "DRAFTABILITY_PASS",
+        "condition": "Merged predecessor, refreshed facts, exact frozen pair and independent certificate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "DRAFTABILITY_PASS",
+        "to_state": "AUTHORIZED",
+        "condition": "Karl's order of 2026-12-26 to run this package and the independent certificate; no host effect from this software.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "AUTHORIZED",
+        "to_state": "IMPLEMENTED_LOCAL",
+        "condition": "All requirements of this pair and the final validation on the exact candidate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      }
+    ]
+  },
+  "failure_precedence": {
+    "applicable": true,
+    "reason": "Unchanged native spec guard diagnostic order.",
+    "items": [
+      {
+        "condition_id": "file_unreadable",
+        "category": "FILE_READ_ERROR",
+        "priority": 10
+      },
+      {
+        "condition_id": "json_invalid",
+        "category": "JSON_PARSE_INVALID",
+        "priority": 20
+      },
+      {
+        "condition_id": "schema_unsupported",
+        "category": "SCHEMA_UNSUPPORTED",
+        "priority": 30
+      },
+      {
+        "condition_id": "unknown_field",
+        "category": "UNKNOWN_FIELD",
+        "priority": 40
+      },
+      {
+        "condition_id": "field_missing",
+        "category": "FIELD_MISSING",
+        "priority": 50
+      },
+      {
+        "condition_id": "field_type_invalid",
+        "category": "FIELD_TYPE_INVALID",
+        "priority": 60
+      },
+      {
+        "condition_id": "field_value_invalid",
+        "category": "FIELD_VALUE_INVALID",
+        "priority": 70
+      },
+      {
+        "condition_id": "certificate_hash_mismatch",
+        "category": "CERTIFICATE_HASH_MISMATCH",
+        "priority": 80
+      },
+      {
+        "condition_id": "draftability_incomplete",
+        "category": "DRAFTABILITY_INCOMPLETE",
+        "priority": 90
+      },
+      {
+        "condition_id": "scope_policy_invalid",
+        "category": "SCOPE_POLICY_INVALID",
+        "priority": 100
+      },
+      {
+        "condition_id": "authority_contradiction",
+        "category": "AUTHORITY_CONTRADICTION",
+        "priority": 110
+      },
+      {
+        "condition_id": "semantic_contradiction",
+        "category": "SEMANTIC_CONTRADICTION",
+        "priority": 120
+      },
+      {
+        "condition_id": "identity_derivation_invalid",
+        "category": "IDENTITY_DERIVATION_INVALID",
+        "priority": 130
+      },
+      {
+        "condition_id": "failure_precedence_invalid",
+        "category": "FAILURE_PRECEDENCE_INVALID",
+        "priority": 140
+      },
+      {
+        "condition_id": "example_truth_invalid",
+        "category": "EXAMPLE_TRUTH_INVALID",
+        "priority": 150
+      }
+    ]
+  },
+  "evidence_plan": {
+    "applicable": true,
+    "reason": "Named new pytest nodes with direct positive and negative evidence.",
+    "items": [
+      {
+        "requirement_id": "R001",
+        "source": "pytest",
+        "test": "test_a_book_nobody_can_trade_on_is_a_named_gap_and_corrupt_data_refuses",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_paper_forward.py::test_a_book_nobody_can_trade_on_is_a_named_gap_and_corrupt_data_refuses",
+        "expected_result": "Section Gap rule decides the condition of each BOOK row. Empty, crossed and locked books, as a whole book or after a price change and inside one frame, become GAP_OPEN with their reason, source lineage, market, asset and times, and keep the refused levels as witness. Corrupt rows refuse with MARKET_EVENT_INVALID. The set of USABLE books equals the set that native validation accepts, less a BOOK that names a winner. No row is left out, no price is made up and a stream without such rows is given on unchanged."
+      },
+      {
+        "requirement_id": "R002",
+        "source": "pytest",
+        "test": "test_a_gap_ends_only_with_a_new_trusted_book",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_paper_forward.py::test_a_gap_ends_only_with_a_new_trusted_book",
+        "expected_result": "Section Gap rule fixes how a gap opens, repeats and ends for each asset by itself. A source gap is never ended by a book that looks good, a local gap never by a source heal alone, and after a crossed or locked book or a source gap only a whole book is trusted. Trades and resolutions pass in a gap. Every sequence of at most four rows out of the row kinds, for one asset, keeps the engine gapped exactly while NATIVE or LOCAL is set."
+      },
+      {
+        "requirement_id": "R003",
+        "source": "pytest",
+        "test": "test_nothing_uses_a_book_from_before_a_gap",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_paper_forward.py::test_nothing_uses_a_book_from_before_a_gap",
+        "expected_result": "While an asset is gapped it has no mark, no intent, no fill and no arrival reference, and after the gap no order fills and no markout is given from a book received before the gap ended. This holds for taker and passive orders, buys and sells, an order that waits when the gap opens, one that arrives in the gap, a partly filled one and a markout target in or after the gap. A held position stays held, a resolution in the gap settles it, an expiry ends the order."
+      },
+      {
+        "requirement_id": "R004",
+        "source": "pytest",
+        "test": "test_a_recorded_store_with_untradeable_books_runs_to_a_report",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_paper_forward.py::test_a_recorded_store_with_untradeable_books_runs_to_a_report",
+        "expected_result": "Over a WP169 store written by the native recorder types, a whole book with one or both sides empty, a price change that removes the last level, a source gap alone, a source gap with its heal and overlaps of both give the events of section Gap rule. The flag comes from a read-only query of the store. The store is never written and its rows are not changed."
+      },
+      {
+        "requirement_id": "R005",
+        "source": "pytest",
+        "test": "test_a_run_in_parts_or_after_a_stop_gives_the_same_events",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_paper_forward.py::test_a_run_in_parts_or_after_a_stop_gives_the_same_events",
+        "expected_result": "D3 and D5 hold: a run in parts, a source that grew, a row sent again and a stop at any journal event of a gap give the same market events in the journal as one run over the whole source, also when a price change ended the gap. A changed or shorter history refuses with WP169_HISTORY_CHANGED, and a foreign event after a crash with PAPER_STORE_FOREIGN; over a WP169 store a foreign market event is a changed history. Neither writes anything."
+      },
+      {
+        "requirement_id": "R006",
+        "source": "pytest",
+        "test": "test_a_changed_gap_is_refused_by_cold_verification",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_paper_forward.py::test_a_changed_gap_is_refused_by_cold_verification",
+        "expected_result": "D7 holds. With every hash chain computed again, verify alone still refuses another reason than the levels show, a missing or doubled added event, another market, a heal too early, a made-up lineage and another rule id; with the store it also refuses a gap that was exchanged for a tradeable book and a source row that was removed."
+      },
+      {
+        "requirement_id": "R007",
+        "source": "pytest",
+        "test": "test_an_earlier_run_directory_keeps_its_meaning_and_is_not_continued",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_paper_forward.py::test_an_earlier_run_directory_keeps_its_meaning_and_is_not_continued",
+        "expected_result": "D2 holds: an earlier run directory of a version 1 and of a version 2 plan verifies with the same report bytes and gets no market_gaps; run refuses it with NEW_RUN_DIRECTORY_REQUIRED and changes no byte of its ledger, paper store and report. A source without untradeable books and without source gaps gives the same native journal events as before."
+      },
+      {
+        "requirement_id": "R008",
+        "source": "pytest",
+        "test": "test_a_refused_source_uses_up_no_decision",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_paper_forward.py::test_a_refused_source_uses_up_no_decision",
+        "expected_result": "D4 holds: a corrupt row, times that go back or a store that cannot be read refuse before RUN_INVOKED, any number of times, with the same ledger bytes. The four cases of D009 each give one SOURCE_GAP terminal for the waiting decision and a finished run, also when the run is repeated. A real crash after STARTED still ends as INTERRUPTED_OR_UNKNOWN or RECOVERED exactly once."
+      },
+      {
+        "requirement_id": "R009",
+        "source": "pytest",
+        "test": "test_the_report_names_gaps_and_never_as_a_result",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_paper_forward.py::test_the_report_names_gaps_and_never_as_a_result",
+        "expected_result": "D9 holds, and a gap never appears as a result: unrealized is UNKNOWN while a held position has no price, a refused idea has no net, and all claims stay false. An idea in a gap records an empty quote."
+      },
+      {
+        "requirement_id": "R010",
+        "source": "pytest",
+        "test": "test_the_daily_loss_limit_stops_at_exact_equality",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_paper_forward.py::test_the_daily_loss_limit_stops_at_exact_equality",
+        "expected_result": "The programme of uncertain ideas stops for the day when the loss is exactly the limit and goes on when it is smaller by the least step. The rule itself is unchanged; the test closes a gap that a mutation check of the predecessor had left open."
+      },
+      {
+        "requirement_id": "R011",
+        "source": "pytest",
+        "test": "test_the_tick_gets_a_verified_report_from_a_store_with_a_gap",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_the_tick_gets_a_verified_report_from_a_store_with_a_gap",
+        "expected_result": "The unchanged research tick with a version 6 record runs the paper child over a store with an untradeable book, records PAPER_RECORDED once, stays unchanged on the next tick, and names a corrupt source as PAPER_REFUSED with its code. No file of the tick changes."
+      },
+      {
+        "requirement_id": "R012",
+        "source": "pytest",
+        "test": "test_the_mapping_is_one_pass_and_bounded",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_paper_forward.py::test_the_mapping_is_one_pass_and_bounded",
+        "expected_result": "One pass over the rows does the mapping. At most three events are written for one source row. The limits of rows for one run and one pass stay. The mapping alone of 20000 synthetic rows with gaps gives exact counts by reason. The return ZIP holds measured times of whole runs through the engine over 1000 synthetic rows, before and after. They say nothing about real stores."
+      },
+      {
+        "requirement_id": "R013",
+        "source": "pytest",
+        "test": "test_package_lessons_need_two_failures_and_a_review",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/validation/test_check_skill_registry.py::test_package_lessons_need_two_failures_and_a_review",
+        "expected_result": "The contract, the activation row, D009, the status files and the outcome row of the merged predecessor say what is now true: the software gap is closed by fixtures, real books, rights, dated fees, the host and an owner record stay open. The live runtime LiveStoreRuntime does not use the rule; that is logged as a new deferred item."
+      }
+    ]
+  },
+  "successor_boundary": {
+    "next_wp": "S10-CONTROL-CENTER-XL",
+    "next_title": "Control Center with a direct Hermes conversation, after a new assessment by Side27; the operational sequence stays separate",
+    "separately_gated": true,
+    "feature_validator_moved_to": "S10-CAP-PAPER-BOOK-GAP-CLOSURE-01",
+    "forbidden_in_this_wp": [
+      "No host deployment, enabled timer, provider or account network, credential operation, billing, admission of a market series, real paper session, live order or capital. No Codex run or review until Karl confirms it.",
+      "No dashboard development. No change to the paper engine, risk, gateway, market truth recorder, source broker, research tick, strategy lifecycle, dependencies, workflow files or PR268."
+    ]
+  }
+}

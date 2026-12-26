@@ -16,28 +16,36 @@ A version 2 plan (S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01) adds one bounded 
 standard one. Each row is tagged STANDARD or EXPLORE. Of a menu of ideas one is chosen by a recorded rule with its
 propensity, and it may enter only while the share of first-filled entries, the virtual loss limits and the unchanged native
 risk check all allow it. The share is a limit and never a duty. Version 1 plans run and verify exactly as before.
+
+A new run directory carries a gap rule (S10-CAP-PAPER-BOOK-GAP-CLOSURE-01): a recorded book that nobody can trade on reaches
+the unchanged engine as a named native gap. See section "Books that nobody can trade on" of the contract.
 """
 from __future__ import annotations
 
 import argparse
 from contextlib import closing, contextmanager
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from decimal import ROUND_FLOOR, Decimal, InvalidOperation
 from fractions import Fraction
 import hashlib
+from itertools import islice
 import json
 import os
 from pathlib import Path
 import sqlite3
 import sys
+from typing import Iterable, Iterator
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from src.paper_trading import PaperEngine, PaperMarketEvent, PaperRiskLimits, PaperStore  # noqa: E402
+from src.paper_trading.engine import valid_marks  # noqa: E402
 from src.paper_trading.models import (  # noqa: E402
-    PaperTradingError, build_paper_intent, build_research_strategy_binding,
+    PaperTradingError, build_paper_intent, build_research_strategy_binding, canonical_json_bytes, dataclass_from_mapping,
+    decimal_value, validate_market_event,
 )
 from src.paper_trading.runtime import Wp169ReadOnlyTail  # noqa: E402
 from src.research_runtime.paper_performance_bridge import (  # noqa: E402
@@ -78,6 +86,8 @@ _PLAN_KEYS = {"schema", "frozen_at_ns", "session_label", "binding", "risk_limits
 _CANDIDATE_KEYS = {"occurrence_id", "market_id", "asset_id", "fair_value", "source_time_ns", "decision_time_ns"}
 _EVENT_KEYS = {"kind", "market_id", "asset_id", "event_time_ns", "receive_time_ns", "lineage", "bids", "asks",
                "side", "price", "size", "winner_asset_id"}
+GAP_RULE, ADDED = "s10-paper-book-gap-v1", "book-gap-v1:"
+GAP_REASONS = ("EMPTY_BOOK", "EMPTY_BID", "EMPTY_ASK", "CROSSED", "LOCKED", "AWAITING_SNAPSHOT", "HEAL_HELD")
 
 
 _EXPLORATION_KEYS = {"schema_id", "target_percent", "upper_percent", "window", "standard_first", "thesis_percent", "aggregate_percent",
@@ -263,7 +273,7 @@ def load_replay(path: Path) -> tuple[list[PaperMarketEvent], str, str]:
     events, lineages, last = [], set(), None
     for item in value["events"]:
         _require(type(item) is dict and set(item) <= _EVENT_KEYS and _int_ns(item.get("receive_time_ns"))
-                 and _int_ns(item.get("event_time_ns")) and item.get("lineage") not in lineages, "REPLAY_INVALID")
+                 and _int_ns(item.get("event_time_ns")) and type(item.get("lineage")) is str and item["lineage"] not in lineages, "REPLAY_INVALID")
         _require(last is None or item["receive_time_ns"] >= last, "REPLAY_NOT_TIME_ORDERED")
         last = item["receive_time_ns"]
         lineages.add(item["lineage"])
@@ -278,8 +288,129 @@ def load_replay(path: Path) -> tuple[list[PaperMarketEvent], str, str]:
     return events, _sha_bytes(raw), value["label"]
 
 
-def _processed_lineages(store: PaperStore) -> list[str]:
-    return [event.data["lineage"] for event in store.events() if event.event_type == "MARKET_EVENT"]
+# ---------------------------------------------------------------- books that nobody can trade on
+
+@dataclass
+class _Asset:
+    """What the gap rule remembers of one asset."""
+    market: str | None = None
+    native: bool = False  # a gap of the source is open
+    local: bool = False  # a gap of this rule is open
+    waits: bool = False  # only a whole book is trusted
+    good: PaperMarketEvent | None = None  # the last usable trusted book
+
+
+def _native(event: PaperMarketEvent) -> None:
+    """What the engine takes and the paper store can write; anything else would stop the run after a decision was started."""
+    try:
+        validate_market_event(event)
+        _require(all(type(x) in (str, type(None)) for x in (event.side, event.price, event.size, event.winner_asset_id)), "MARKET_EVENT_INVALID")
+        canonical_json_bytes(vars(event))
+    except (PaperTradingError, TypeError):
+        raise ForwardStop("MARKET_EVENT_INVALID") from None
+    _require(event.receive_time_ns < 2 ** 63, "MARKET_EVENT_INVALID")
+
+
+def untradeable(book: PaperMarketEvent) -> str | None:
+    """Why nobody can trade on this book, or None for a usable one. Corrupt data is never called a gap: it refuses."""
+    _require(book.asset_id is not None and (book.side, book.price, book.size, book.winner_asset_id) == (None,) * 4, "MARKET_EVENT_INVALID")
+    try:
+        bids, asks = ([(decimal_value(p, nonnegative=True), decimal_value(q, nonnegative=True)) for p, q in side] for side in (book.bids, book.asks))
+    except (TypeError, ValueError):
+        raise ForwardStop("MARKET_EVENT_INVALID") from None
+    _require(all(p <= 1 and q > 0 for p, q in bids + asks) and bids == sorted(bids, reverse=True) and asks == sorted(asks), "MARKET_EVENT_INVALID")
+    if not bids or not asks:
+        return "EMPTY_ASK" if bids else "EMPTY_BID" if asks else "EMPTY_BOOK"
+    return None if bids[0][0] < asks[0][0] else "LOCKED" if bids[0][0] == asks[0][0] else "CROSSED"
+
+
+def with_gaps(rows: Iterable[tuple[PaperMarketEvent, bool]]) -> Iterator[PaperMarketEvent]:
+    """The rule s10-paper-book-gap-v1: source rows, each with the flag of a whole book, to the events of the native engine."""
+    assets, seen = {}, set()
+    for event, whole in rows:
+        book = event.kind == "BOOK"
+        _native(replace(event, kind="GAP_OPEN") if book else event)
+        # The paper store would leave out an exact repeat without a word.
+        _require(not event.lineage.startswith(ADDED) and (event.lineage, event.receive_time_ns) not in seen, "MARKET_EVENT_INVALID")
+        seen.add((event.lineage, event.receive_time_ns))
+        if not book and (event.asset_id is None or event.kind not in ("GAP_OPEN", "GAP_HEALED")):
+            yield event
+            continue
+        one = assets.setdefault(event.asset_id, _Asset())
+        _require(one.market in (None, event.market_id), "MARKET_EVENT_INVALID")
+
+        def added(name: str, kind: str, **levels) -> PaperMarketEvent:
+            return replace(event, kind=kind, lineage=f"{ADDED}{name}:{'SNAPSHOT' if whole or not book else 'CHANGE'}:{event.lineage}", **levels)
+        if book:
+            one.market, reason = event.market_id, untradeable(event)
+            if reason is None and one.waits and not whole:
+                reason = "AWAITING_SNAPSHOT"
+            if reason is not None:
+                one.local, one.good = True, None
+                one.waits = reason in ("CROSSED", "LOCKED") or one.waits and not whole
+                yield added(reason, "GAP_OPEN")
+                continue
+            yield event
+            if one.local and not one.native:
+                # The new book comes first, so an order that waited since before the gap cannot fill from the old one.
+                yield added("HEALED", "GAP_HEALED", bids=(), asks=())
+                yield added("MARK", "BOOK")
+            one.local, one.waits, one.good = False, False, event
+        elif event.kind == "GAP_OPEN":
+            one.native = one.waits = True
+            yield event
+        elif not one.native and not one.local:
+            yield event
+        elif not one.waits and one.good is not None and one.good.receive_time_ns == event.receive_time_ns:
+            one.native = False
+            yield event
+            yield added("MARK", "BOOK", bids=one.good.bids, asks=one.good.asks)
+        else:
+            one.native, one.local, one.good = False, True, None
+            yield added("HEAL_HELD", "GAP_OPEN")
+
+
+def _added(lineage: str) -> tuple[str, bool, str] | None:
+    """Name, flag of a whole book and source lineage of an event that the rule added."""
+    if not lineage.startswith(ADDED):
+        return None
+    name, _, rest = lineage[len(ADDED):].partition(":")
+    flag, _, source = rest.partition(":")
+    _require(name in (*GAP_REASONS, "HEALED", "MARK") and flag in ("SNAPSHOT", "CHANGE") and bool(source), "GAP_RULE_INVALID")
+    return name, flag == "SNAPSHOT", source
+
+
+def source_rows(events: list[PaperMarketEvent]) -> list[tuple[PaperMarketEvent, bool]]:
+    """The source rows that a journal was made from."""
+    rows = []
+    for event in events:
+        name, whole, lineage = _added(event.lineage) or (None, True, event.lineage)
+        if name == "HEALED":  # the book before it is the one that ended the gap; only here its flag was written
+            _require(bool(rows) and rows[-1][0].lineage == lineage, "GAP_RULE_INVALID")
+            rows[-1] = (rows[-1][0], whole)
+        elif name != "MARK":
+            kind = event.kind if name is None else "GAP_HEALED" if name == "HEAL_HELD" else "BOOK"
+            rows.append((replace(event, kind=kind, lineage=lineage), whole))
+    return rows
+
+
+def _journal(store: PaperStore) -> list[PaperMarketEvent]:
+    return [dataclass_from_mapping(PaperMarketEvent, event.data) for event in store.events() if event.event_type == "MARKET_EVENT"]
+
+
+def _gap_rule(frozen: dict) -> bool:
+    """Whether a run directory carries the rule. A directory from before it keeps its own meaning and is only read."""
+    _require(frozen.get("gap_rule", GAP_RULE) == GAP_RULE, "GAP_RULE_INVALID")
+    return "gap_rule" in frozen
+
+
+def gap_report(store: PaperStore, engine: PaperEngine) -> dict:
+    """Counts of gaps. None of them is a result."""
+    opened = [_added(e.lineage) for e in _journal(store) if e.kind == "GAP_OPEN"]
+    names, marks = [a[0] for a in opened if a], valid_marks(engine.state)
+    return dict(rule=GAP_RULE, added_by_reason={r: names.count(r) for r in GAP_REASONS}, source_gaps=opened.count(None),
+                gapped_assets=list(engine.state.gapped_assets),
+                positions_without_price=[p.asset_id for p in engine.state.account.positions if p.asset_id not in marks])
 
 
 def _in_order(store: Path) -> bool:
@@ -290,28 +421,54 @@ def _in_order(store: Path) -> bool:
                        for table, number in (("normalized_occurrences WHERE status='ACCEPTED'", "archive_sequence"), ("gap_events", "sequence")))
 
 
-def market_events(args, store: PaperStore) -> tuple[list[PaperMarketEvent], dict, set]:
-    """Return unapplied source events, the source identity and every lineage the source holds."""
-    done = set(_processed_lineages(store))
+def recorded_rows(path: Path, most: int) -> list[tuple[PaperMarketEvent, bool]]:
+    """Every row of a WP169 store, read in bounded passes, each with the flag of a whole book."""
+    try:
+        tail, events = Wp169ReadOnlyTail(path), []
+        _require(_in_order(path), "WP169_TIMES_GO_BACK")
+        while not tail.bootstrap_complete and len(events) < most:
+            events += tail.read_new(limit=min(10_000, most - len(events)))
+        # Asked after the rows, so that a book which came in between is not taken for a price change.
+        with closing(sqlite3.connect(f"{Path(path).resolve().as_uri()}?mode=ro", uri=True)) as db:
+            whole = {row[0] for row in db.execute("SELECT observation_id FROM normalized_occurrences WHERE event_kind='book' AND status='ACCEPTED'")}
+    except (PaperTradingError, sqlite3.Error) as exc:
+        raise ForwardStop(f"WP169_{exc}" if isinstance(exc, PaperTradingError) else "WP169_SOURCE_UNAVAILABLE") from None
+    # A truncated read would let later decisions use a book that unread earlier events replaced. A gap row before an observation
+    # of the same time was read while the recorder wrote; the next run reads both in their order.
+    _require(tail.bootstrap_complete and not any(a.receive_time_ns == b.receive_time_ns and a.lineage.startswith("wp169-gap:") and not b.lineage.startswith("wp169-gap:")
+                                                 for a, b in zip(events, events[1:])), "WP169_READ_INCOMPLETE")
+    return [(e, e.lineage in whole) for e in events]
+
+
+def market_events(args, journal: list[PaperMarketEvent], kind: str | None) -> tuple[Iterator[PaperMarketEvent], dict, set]:
+    """Return the events that follow the journal, the source identity and every lineage the source holds."""
+    applied = source_rows(journal)
     if args.replay_events is not None:
         events, digest, label = load_replay(args.replay_events)
-        source = dict(kind=label, sha256=digest)
+        source, done = dict(kind=label, sha256=digest), {e.lineage for e, _whole in applied}
+        rows, lineages = applied + [(e, True) for e in events if e.lineage not in done], {e.lineage for e in events}
     else:
-        try:
-            # Bounded passes over the whole store: it only grows, so the limit counts events that this run did not apply yet.
-            limit, tail, events, lineages = args.max_market_events, Wp169ReadOnlyTail(args.market_truth_store), [], set()
-            _require(1 <= limit <= MAX_NEW_EVENTS, "WP169_INPUT_INVALID")
-            _require(_in_order(args.market_truth_store), "WP169_TIMES_GO_BACK")
-            while not tail.bootstrap_complete and len(events) < limit:
-                part = tail.read_new(limit=min(10_000, limit - len(events)))
-                lineages.update(e.lineage for e in part)
-                events += [e for e in part if e.lineage not in done]
-        except (PaperTradingError, sqlite3.Error) as exc:
-            raise ForwardStop(f"WP169_{exc}" if isinstance(exc, PaperTradingError) else "WP169_SOURCE_UNAVAILABLE") from None
-        # A truncated read would let later decisions use a book that unread earlier events replaced.
-        _require(tail.bootstrap_complete, "WP169_READ_INCOMPLETE")
-        return events, dict(kind="WP169", sha256=None), lineages
-    return [e for e in events if e.lineage not in done], source, {e.lineage for e in events}
+        source = dict(kind="WP169", sha256=None)
+    _require(kind in (None, source["kind"]), "MARKET_SOURCE_CHANGED")
+    if args.replay_events is None:
+        # The store only grows, so the limit counts rows that this run did not apply yet.
+        _require(1 <= args.max_market_events <= MAX_NEW_EVENTS, "WP169_INPUT_INVALID")
+        rows = recorded_rows(args.market_truth_store, len(applied) + args.max_market_events)
+        lineages = {e.lineage for e, _whole in rows}
+    stream = with_gaps(rows)
+    _require(list(islice(stream, len(journal))) == journal, "WP169_HISTORY_CHANGED" if source["kind"] == "WP169" else "PAPER_STORE_FOREIGN")
+    return stream, source, lineages
+
+
+def _checked(events: Iterable[PaperMarketEvent], last: int) -> list[PaperMarketEvent]:
+    """Every new event as the engine will take it, before a decision is started."""
+    out = []
+    for event in events:
+        _native(event)
+        _require(event.receive_time_ns >= last, "MARKET_EVENT_ORDER_INVALID")
+        last = event.receive_time_ns
+        out.append(event)
+    return out
 
 
 _FOREIGN_TYPES = {"SESSION_INITIALIZED", "CONTROL_CHANGED"}
@@ -326,7 +483,7 @@ def _require_own_writes(entries: list[dict], store: PaperStore, lineages: set, o
             continue
         data = event.data
         _require(event.event_type not in _FOREIGN_TYPES
-                 and (event.event_type != "MARKET_EVENT" or data["lineage"] in lineages)
+                 and (event.event_type != "MARKET_EVENT" or (_added(data["lineage"]) or (0, 0, data["lineage"]))[2] in lineages)
                  and (event.event_type != "ORDER_PENDING_RISK"
                       or (data["order"]["market_id"], data["order"]["asset_id"],
                           data["order"]["created_time_ns"]) in keys)
@@ -376,6 +533,10 @@ class Ledger:
         return entry
 
 
+def _source_kind(entries: list[dict]) -> str | None:
+    return next((e["body"]["market_source"]["kind"] for e in entries if e["kind"] == "RUN_INVOKED"), None)
+
+
 def _head(store: PaperStore) -> dict:
     head = store.current_head()
     return dict(sequence=head.last_sequence, event_hash=head.last_event_hash)
@@ -415,7 +576,7 @@ def decide(engine: PaperEngine, plan: dict, fee_label: str, row: dict) -> tuple[
         return "SOURCE_FUTURE", dict(reason="MARKET_STATE_AFTER_DECISION")
     book = next((b for b in state.books if b.asset_id == row["asset_id"]), None)
     if book is None or row["asset_id"] in state.gapped_assets:
-        return "SOURCE_GAP", dict(reason="NO_BOOK" if book is None else "GAPPED_BOOK")
+        return "SOURCE_GAP", dict(reason="GAPPED_BOOK" if row["asset_id"] in state.gapped_assets else "NO_BOOK")
     if book.market_id != row["market_id"]:
         return "WRONG_SCOPE", dict(reason="ASSET_NOT_IN_MARKET")
     age = decision - book.receive_time_ns
@@ -551,7 +712,7 @@ def decide_programme(engine: PaperEngine, plan: dict, fee_label: str, row: dict,
         klass, detail = decide(engine, plan, fee_label, row)
         return klass, dict(tag, **detail)
     limits = plan["exploration"]
-    bps, ask = Decimal(engine.state.binding.fee_rate_bps) / 10_000, next((Decimal(b.asks[0][0]) for b in engine.state.books if b.asset_id == row["asset_id"] and b.asks), None)
+    bps, ask = Decimal(engine.state.binding.fee_rate_bps) / 10_000, next((Decimal(b.asks[0][0]) for b in engine.state.books if b.asset_id == row["asset_id"] and b.asset_id not in engine.state.gapped_assets), None)
     tag.update(quoted_ask=None if ask is None else format(ask, "f"))
     if fee_label != "COST_UNKNOWN":
         if context["menu_repeated"]:
@@ -680,6 +841,7 @@ def _open_and_run(args, run_dir, plan, plan_sha, binding, limits, fee_label, row
         ledger = Ledger(ledger_path, read_ledger(ledger_path))
         frozen = ledger.entries[0]["body"]
         _require(frozen["plan_sha256"] == plan_sha, "PLAN_CHANGED")
+        _require(_gap_rule(frozen), "NEW_RUN_DIRECTORY_REQUIRED")
         store = PaperStore(paper_path)
         engine = PaperEngine.open(store)
         _require(engine.state.control_state != "RECONCILIATION_BLOCKED"
@@ -695,7 +857,7 @@ def _open_and_run(args, run_dir, plan, plan_sha, binding, limits, fee_label, row
                                              created_time_ns=plan["frozen_at_ns"])
         ledger.append("PLAN_FROZEN", dict(
             plan_sha256=plan_sha, plan=plan, binding_id=binding.binding_id, session_id=engine.state.session_id,
-            plan_evidence_class="LOCAL_RUN_ORDER", fee_label=fee_label, paper_head=_head(store)))
+            plan_evidence_class="LOCAL_RUN_ORDER", fee_label=fee_label, gap_rule=GAP_RULE, paper_head=_head(store)))
     try:
         return _resume_and_run(args, plan, fee_label, rows, cand_sha, ledger, store, engine, learned_choice)
     finally:
@@ -703,10 +865,8 @@ def _open_and_run(args, run_dir, plan, plan_sha, binding, limits, fee_label, row
 
 
 def _resume_and_run(args, plan, fee_label, rows, cand_sha, ledger, store, engine, learned_choice=None) -> dict:
-    events, source, lineages = market_events(args, store)
-    first_source = next((e["body"]["market_source"]["kind"] for e in ledger.entries if e["kind"] == "RUN_INVOKED"),
-                        source["kind"])
-    _require(first_source == source["kind"], "MARKET_SOURCE_CHANGED")
+    journal = _journal(store)
+    stream, source, lineages = market_events(args, journal, _source_kind(ledger.entries))
     claimed = {(b["candidate"]["asset_id"], b["candidate"]["decision_time_ns"]): oid
                for oid, b in _claimed(ledger.entries)[0].items()}
     _require(all(claimed.get((r["asset_id"], r["decision_time_ns"]), r["occurrence_id"]) == r["occurrence_id"]
@@ -715,6 +875,7 @@ def _resume_and_run(args, plan, fee_label, rows, cand_sha, ledger, store, engine
     if ledger.entries[-1]["kind"] != "RUN_FINISHED":
         _require_own_writes(ledger.entries, store, lineages,
                             [b["candidate"] for oid, b in started.items() if oid not in terminal])
+    events = _checked(stream, journal[-1].receive_time_ns if journal else 0)
     ledger.append("RUN_INVOKED", dict(candidates_sha256=cand_sha, signal_label="IMPORTED_UNVERIFIED_SIGNAL",
                                       market_source=source, max_decisions=args.max_decisions,
                                       **({} if learned_choice is None else {"choices": learned_choice})))
@@ -807,7 +968,7 @@ def build_report(entries: list[dict], store: PaperStore, engine: PaperEngine) ->
              and sum(by_status.values()) == snapshot.order_count
              and all(by_status[s] == native_closed[s] for s in CLOSED_STATUSES), "FUNNEL_RECONCILIATION_BLOCKED")
     frozen = entries[0]["body"]
-    source = next((e["body"]["market_source"]["kind"] for e in entries if e["kind"] == "RUN_INVOKED"), None)
+    source = _source_kind(entries)
     resolutions = [e.data for e in store.events()
                    if e.event_type == "MARKET_EVENT" and e.data["kind"] == "RESOLUTION"]
     pending = set(engine.state.resolution_pending)
@@ -815,8 +976,9 @@ def build_report(entries: list[dict], store: PaperStore, engine: PaperEngine) ->
                       status="UNSETTLED_RESOLUTION_PENDING" if p.market_id in pending else "UNSETTLED_OPEN")
                  for p in engine.state.account.positions if Decimal(p.quantity) != 0]
     second = {} if "exploration" not in frozen["plan"] else dict(programmes=programme_report(entries, store, engine, snapshot))
+    gaps = dict(market_gaps=gap_report(store, engine)) if _gap_rule(frozen) else {}
     return dict(
-        schema=REPORT_SCHEMA_V2 if second else REPORT_SCHEMA, **second, snapshot_id=snapshot.snapshot_id, paper_head=_head(store),
+        schema=REPORT_SCHEMA_V2 if second else REPORT_SCHEMA, **second, **gaps, snapshot_id=snapshot.snapshot_id, paper_head=_head(store),
         plan_sha256=frozen["plan_sha256"],
         labels=dict(signal="IMPORTED_UNVERIFIED_SIGNAL", market_source=SOURCE_LABELS.get(source),
                     fills="SIMULATED_PAPER_FILL", fee=frozen["fee_label"],
@@ -842,8 +1004,26 @@ def build_report(entries: list[dict], store: PaperStore, engine: PaperEngine) ->
     )
 
 
+def _verify_gaps(frozen: dict, journal: list[PaperMarketEvent], kind: str | None, store: Path | None) -> None:
+    """Apply the rule again to the rows that the journal was made from and, where it is given, compare with the source store."""
+    if not _gap_rule(frozen):
+        _require(not any(e.lineage.startswith(ADDED) for e in journal), "GAP_RULE_INVALID")
+        _require(store is None, "NEW_RUN_DIRECTORY_REQUIRED")
+        return
+    try:
+        rows = source_rows(journal)
+        same = list(with_gaps(rows)) == journal
+    except ForwardStop:
+        same = False
+    _require(same, "GAP_RULE_INVALID")
+    if store is not None:
+        _require(kind == "WP169", "MARKET_SOURCE_CHANGED")
+        source = with_gaps(recorded_rows(store, len(rows) + MAX_NEW_EVENTS))
+        _require(list(islice(source, len(journal))) == journal, "WP169_HISTORY_CHANGED")
+
+
 def verify(args) -> dict:
-    """Cold, read-only: recompute chain, plan hash, native snapshot and funnel; write nothing."""
+    """Cold, read-only: recompute chain, plan hash, gap rule, native snapshot and funnel; write nothing."""
     run_dir = Path(args.run_dir)
     plan_raw = Path(args.plan).read_bytes()
     entries = read_ledger(run_dir / LEDGER)
@@ -861,6 +1041,7 @@ def verify(args) -> dict:
             for entry in entries:
                 head = entry["body"].get("paper_head")
                 _require(head is None or journal.get(head["sequence"]) == head["event_hash"], "PAPER_STORE_FOREIGN")
+            _verify_gaps(frozen, _journal(store), _source_kind(entries), getattr(args, "market_truth_store", None))
             report = build_report(entries, store, engine)
     except PaperTradingError as exc:
         raise ForwardStop("PAPER_STORE_FOREIGN" if "RECONCILIATION" in str(exc) else f"PAPER_{exc}") from None
@@ -933,6 +1114,7 @@ def _parser() -> argparse.ArgumentParser:
         p = sub.add_parser(name)
         p.add_argument("--plan", type=Path, required=True)
         p.add_argument("--run-dir", type=Path, required=True)
+    sub.choices["verify"].add_argument("--market-truth-store", type=Path, default=None)  # compare the journal with its source too
     fb_p = sub.choices["feedback"]
     fb_p.add_argument("--lifecycle-store", type=Path, default=None)
     fb_p.add_argument("--feedback-input", type=Path, required=True)

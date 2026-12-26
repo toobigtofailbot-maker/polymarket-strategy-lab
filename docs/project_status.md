@@ -2559,3 +2559,10 @@ Predecessor PR265 is merged at 7b8d2c895122682bcba915325dd3dd9dafdaa770 (head f7
 - **Workflow.** The startup receipt names the next step and keeps an optional leaderboard error apart from a failed step. One register holds a disposition for every reviewed candidate.
 - **Evidence and limits.** The recorded public reads are real; everything else is CONTROLLED_FIXTURE. No version 6 record, host run, real paper run, account or known role outcome exists. No edge and no profit is claimed. See `docs/status_entries/S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01.md`.
 - **Authority.** Off by default: new units are installed and not enabled. No order, live path, capital, provider call, account or dependency. The bb02524 kit and its pilot stay first and unchanged. LIVE DISABLED, `PRODUCTION_METHODS` empty.
+
+## S10-CAP-PAPER-BOOK-GAP-CLOSURE-01 — books that nobody can trade on in the paper run
+
+- **Base and authority.** PR #315 merged at 1b649c21da3725061a728925d16150211ea9f4e8, head 270d9f1d96711ef13eddab37a689ad0bc6ce7d4a. Karl ordered this narrow repair on 2026-12-26. Exact 14-path PROTECTED/Risk 4 package; pair and certificate hashes are in the status entry. Karl alone merges.
+- **Software.** The paper runner turns a recorded book with an empty side, crossed or locked, into a native gap of its asset. Corrupt data still refuses, now before any decision starts. A gap ends only with a new trusted book. The rule is versioned: earlier run directories verify as before and are not continued. D009 is closed in software.
+- **Evidence and limits.** CONTROLLED_FIXTURE only. How often real stores hold such books is UNKNOWN. No real paper run took place; no edge and no profit is claimed. See `docs/status_entries/S10-CAP-PAPER-BOOK-GAP-CLOSURE-01.md`.
+- **Authority.** The paper engine, risk, gateway, recorder, live path and research tick are unchanged. No order, capital, provider, account, dependency or dashboard. A real paper run still waits for the steps in the runtime contract. LIVE DISABLED, `PRODUCTION_METHODS` empty.

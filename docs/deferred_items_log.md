@@ -1,5 +1,13 @@
 # Deferred Items Log
 
+## S10-CAP-PAPER-BOOK-GAP-CLOSURE-01 deferred items
+
+| ID | Issue | Status | Priority | Required closure | Evidence/containment |
+|---|---|---|---|---|---|
+| S10-CAP-PAPER-BOOK-GAP-CLOSURE-01-D001 | `LiveStoreRuntime` and the native `run_replay` in `src/paper_trading/runtime.py` do not use the gap rule, so a book that nobody can trade on ends them as before | DEFERRED_ON_DEMAND | P2 | A separate protected package before that runtime is used on real books | It fails closed with `MARKET_EVENT_INVALID`. LIVE DISABLED; the paper runner uses neither of them |
+| S10-CAP-PAPER-BOOK-GAP-CLOSURE-01-D002 | A source gap that the recorder never heals, such as after its restart, keeps the asset without trades, until a later gap of that asset heals together with its book, else for the life of the store | RECORDED_LIMITATION | P2 | A separate recorder package, if real stores show it often | Fails closed as `SOURCE_GAP`. The way out is a new plan over a new store. The report names `gapped_assets` |
+| S10-CAP-PAPER-BOOK-GAP-CLOSURE-01-D003 | When one frame sets, removes and sets the same price again with the same size, the recorder keeps only two of the three changes, so the last book of that frame lacks the level | RECORDED_LIMITATION | P3 | A separate recorder package | Older than this package, found by its independent certifier by reading and a synthetic frame. The next whole book corrects it. How often it happens is UNKNOWN |
+
 ## S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01 deferred items
 
 | ID | Issue | Status | Priority | Required closure | Evidence/containment |
@@ -11,7 +19,7 @@
 | S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01-D005 | Terms of the admitted cards were read by an engineer and not by counsel; a daily run on the host was not approved | OWNER_ACTION_REQUIRED | P2 | Karl reads the `rights` line and the terms of each card before the timer is enabled | The timer is off. Requests are few, paced and without an account |
 | S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01-D006 | No browser, PDF reader or search service with a key | DEFERRED_ON_DEMAND | P3 | The triggers in `docs/research_technology_register.md` | A need that no card can settle stays a named gap |
 | S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01-D007 | Word checks cannot understand a lesson that steers an answer | RECORDED_LIMITATION | P2 | None in software | Under the second policy each proposed lesson also needs the reviewer's NO_OBJECTION and the owner's own reading |
-| S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01-D009 | A recorded book that the paper engine does not accept ends the paper run with `MARKET_EVENT_INVALID`, and each later run over that store too: a book with an empty side, crossed or locked, also for a moment inside one frame or after a price change | ACTIVATION_BLOCKER | P1 | A separate package with an accepted treatment of such books, in the engine or as a native gap in front of it, before the first paper run on real books; then a new run directory | The rule is in `src/paper_trading/models.py` and older than this package, which may not change the engine. The run gives no report and no evidence. Each later run also uses up one decision for good (`INTERRUPTED_OR_UNKNOWN`). Leaving such books out was not done, because a decision could then use an older book. How often real stores hold them is UNKNOWN |
+| S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01-D009 | A recorded book that the paper engine does not accept, with an empty side, crossed or locked, ended the paper run with `MARKET_EVENT_INVALID`, and each later run over that store too | CLOSED_IN_SOFTWARE | P1 | None in software. The first paper run on real books keeps its own steps in the runtime contract | Closed by S10-CAP-PAPER-BOOK-GAP-CLOSURE-01: such a book is a native gap in front of the unchanged engine, in a new run directory. Proven on fixtures; how often real stores hold such books is UNKNOWN |
 | S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01-D008 | Hosted test time | OWNER_DECISION_REQUIRED | P3 | Karl approves a separate package: first measure where the slowest hosted job spends its time, then below 1800 s with the same tests | 2418 s in run 51868915226; no test is removed, skipped or moved to hosted CI only |
 
 ## S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01 deferred items
