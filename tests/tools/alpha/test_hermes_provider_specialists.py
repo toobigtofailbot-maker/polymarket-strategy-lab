@@ -1579,6 +1579,8 @@ def test_role_notes_are_bound_and_carry_no_fact(seeded, tmp_path, monkeypatch):
         rows = [r["role_learning"] for r in receipt["results"]]
         assert receipt["schema_id"] == OP.BATCH_SCHEMA_V4 and [r["notes"] for r in rows] == [{"EXECUTION": note}, {}] and rows[0]["case_core_sha256"] == rows[1]["case_core_sha256"]
         assert [r["roles"]["EXECUTION"]["code"] for r in rows] == [None, "NOTES_INVALID"] and all(type(r["roles"][k]["tokens"]) is int and r["roles"][k]["tokens"] > 0 for r in rows for k in r["roles"])
+        used = [DS._role_usage(r) for r in json.loads((folder / "plan-00/receipt.json").read_bytes())["core"]["witness_body"]["wire"]["roles"]]
+        assert [rows[0]["roles"][k]["tokens"] for k in ("EXECUTION", "LEARNING")] == [u["input"] + u["output"] for u in used] and all(u["input"] and u["output"] for u in used)
         assert note["text"] in (folder / "plan-00/wire/request-0.json").read_text(encoding="utf-8") and note["text"] not in (folder / "plan-01/wire/request-0.json").read_text(encoding="utf-8")
         # The cycle reads the pair from the sealed receipt; made in synthetic custody it is no evidence.
         learning = RC.intake_learning(receipt)
@@ -1642,6 +1644,14 @@ def test_improvement_role_proposes_one_lesson(seeded, tmp_path, monkeypatch):
             assert good["text"] not in sent  # the reviewer never sees the other answer
             _refuses_changes(folder, campaign.registry, (lambda c: c["results"][0]["role_learning"].update(review="NO_CHANGE"), lambda c: c["results"][0]["role_learning"]["lesson"].update(text="Buy."),
                                                          lambda c: c["results"][0]["role_learning"].update(lesson=None)))
+        # A review that was itself refused is none: the lesson stays, without a verdict.
+        plan = tmp_path / "refused-review"
+        shutil.copytree(folder / "plan-00", plan)
+        sealed = json.loads((plan / "receipt.json").read_bytes())
+        sealed["core"]["cooperation"]["roles"][1].update(status="REFUSED", reason="OUTPUT_KEYS_INVALID", output=None)
+        (plan / "receipt.json").write_bytes(SG.canonical_bytes(sealed))
+        learned = OP._role_learning(plan, True)["role_learning"]
+        assert (learned["lesson"], learned["review"], learned["roles"]["IMPROVEMENT_REVIEWER"]["code"]) == (good, None, "OUTPUT_KEYS_INVALID")
 
 
 def run_batch(world, base, contract, items, answers=None):
