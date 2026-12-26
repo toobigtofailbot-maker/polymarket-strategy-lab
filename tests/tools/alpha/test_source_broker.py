@@ -461,6 +461,16 @@ def test_store_pace_cache_and_crash(tmp_path, monkeypatch):
             net.now += timedelta(hours=1)
             got = net.read(hurt, late)
             assert [r["cache"] for r in got["reads"]] == ["MISS" if folder == "cache" else "HIT"] * 2 and got["fields"]["release_version"]["state"] == "CORROBORATED"
+    for change in (dict(raw_bytes=1), dict(first_seen_at="x"), dict(first_seen_at="2099-01-01T00:00:00Z")):
+        for path in (hurt / "cache").glob("*.json"):
+            held = json.loads(path.read_bytes())
+            path.write_bytes(json.dumps(dict(held, row={**held["row"], **change})).encode())
+        net.now += timedelta(hours=1)
+        assert [r["cache"] for r in net.read(hurt, late)["reads"]] == ["MISS", "MISS"], change
+    for path in (hurt / "raw").glob("*.bin"):  # a cut document is written again with the next answer
+        path.write_bytes(path.read_bytes()[:10])
+    net.now += timedelta(hours=1)
+    assert net.read(hurt, late)["fields"]["release_version"]["state"] == "CORROBORATED" and all(R.sha(p.read_bytes()) == p.stem for p in (hurt / "raw").glob("*.bin"))
     for raw in (b"", b"{}", b'{"not_before": "x", "last": "OK"}', b'{"not_before": "2027-01-01T00:00:00Z", "last": 5}'):
         (hurt / "pace" / "host-api.github.com.json").write_bytes(raw)
         net.now += timedelta(hours=1)
@@ -488,7 +498,7 @@ def test_hostile_documents(source, raw, content):
     assert SB.extract(SB.card(source), raw) == (content, [])
 
 
-@pytest.mark.parametrize("number", ["1e999", "-1e999", "1" * 400 + ".0", "NaN"])
+@pytest.mark.parametrize("number", ["1e999", "-1e999", "1" * 400 + ".0", "1" * 400, "NaN"])
 def test_a_number_without_an_end_is_no_value(number):
     raw = json.dumps({"properties": {"timestamp": "2027-01-10T11:30:00+00:00", "temperature": {"value": 5}}}).replace("5}", number + "}").encode()
     _content, rows = SB.extract(SB.card("nws-observation"), raw)
@@ -762,7 +772,14 @@ def test_command_line(tmp_path, monkeypatch, capsys):
     with monkeypatch.context() as m:
         m.setattr(R, "CYCLE_PATIENCE", -1)
         assert R.main(["cycle", "--needs", str(path), "--store", str(store)]) == 0
-        assert {k: v for k, v in json.loads(capsys.readouterr().out).items() if k != "status"} == {"left_for_later": 2, "receipts": []}
+        assert {k: v for k, v in json.loads(capsys.readouterr().out).items() if k != "status"} == {"left_for_later": 2, "refused": 0, "receipts": []}
+    # One need that cannot be read takes no other with it, and the answer counts it.
+    real, asked = R.read, []
+    with monkeypatch.context() as m:
+        m.setattr(R, "read", lambda n, *a, **k: real(n, *a, **k) if asked.append(n["need_id"]) or len(asked) == 2 else (_ for _ in ()).throw(ValueError("x")))
+        assert R.main(["cycle", "--needs", str(path), "--store", str(store)]) == 0
+        said = json.loads(capsys.readouterr().out)
+        assert (said["status"], said["refused"], len(said["receipts"]), len(asked)) == ("GAPS_LEFT", 1, 1, 2)
     path.write_text(json.dumps(need(params={"repository": "acme/none"})))
     net.answers["api.github.com"] = R.ReadStop("HTTP_REFUSED", 10)
     assert R.main(["read", "--need", str(path), "--store", str(store)]) == 0 and json.loads(capsys.readouterr().out)["status"] == "GAPS_LEFT"

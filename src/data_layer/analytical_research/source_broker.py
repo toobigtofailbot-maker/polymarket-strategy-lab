@@ -222,9 +222,9 @@ def address_form(c: dict) -> str:
 def _text(value: object) -> str | None:
     """One plain line. Markup, control characters and long texts do not get through; a longer text is cut."""
     if type(value) in (int, float):
-        if not math.isfinite(value):
-            return None
-        value = json.dumps(value)
+        value = json.dumps(value) if type(value) is int or math.isfinite(value) else ""
+        if len(value) > MAX_VALUE:
+            return None  # a number that was cut would be another number
     if type(value) is not str:
         return None
     plain = " ".join(html.unescape(re.sub(r"<[^>]*>", " ", value)).split())

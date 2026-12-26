@@ -6,6 +6,7 @@ Every market, price, resolution, candidate and lifecycle record here is invented
 from __future__ import annotations
 
 import ast
+from contextlib import closing
 from datetime import datetime, timezone
 from decimal import Decimal
 from fractions import Fraction
@@ -13,6 +14,7 @@ import hashlib
 import json
 from pathlib import Path
 import socket
+import sqlite3
 import subprocess
 import sys
 
@@ -673,6 +675,19 @@ def test_finite_offline_cli_no_network_no_daemon(tmp_path, capsys, monkeypatch) 
     args.max_market_events = 1
     left, _source, seen = forward.market_events(args, None)
     assert [e.lineage for e in left] == [events[1].lineage] and seen == lineages
+    assert forward._times_go_on(many)
+    back = tmp_path / "back.sqlite3"
+    back.write_bytes(many.read_bytes())
+    with closing(sqlite3.connect(back)) as db:  # the second row was received before the first one
+        for name, in db.execute("SELECT name FROM sqlite_master WHERE type='trigger'").fetchall():
+            db.execute(f"DROP TRIGGER {name}")
+        db.execute("UPDATE normalized_occurrences SET received_at='2024-07-03T09:46:39.000000Z' WHERE archive_sequence=(SELECT MAX(archive_sequence) FROM normalized_occurrences)")
+        db.commit()
+    assert not forward._times_go_on(back)
+    monkeypatch.setattr(forward, "_times_go_on", lambda store: False)
+    args.max_market_events = 20000
+    with pytest.raises(forward.ForwardStop, match="WP169_TIMES_GO_BACK"):
+        forward.market_events(args, None)
     for wrong in (0, forward.MAX_NEW_EVENTS + 1):
         args.max_market_events = wrong
         with pytest.raises(forward.ForwardStop, match="WP169_INPUT_INVALID"):

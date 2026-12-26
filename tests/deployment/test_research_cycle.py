@@ -2990,7 +2990,7 @@ def test_the_paper_programme_runs_as_one_offline_child(adapting, monkeypatch):
         if argv[2] != str(R.TOOL_PAPER):
             return UNREAD
         calls.append(argv[3])
-        assert most == (R.MAX_PAPER_OUTPUT,) and (argv[3] == "verify" or argv[argv.index("--max-market-events") + 1] == str(P.forward.MAX_NEW_EVENTS))
+        assert most == (R.MAX_PAPER_OUTPUT,) and (argv[3] == "verify" or argv[argv.index("--max-market-events") + 1] == str(R.MAX_NEW_EVENTS) and R.MAX_NEW_EVENTS < P.forward.MAX_NEW_EVENTS)
         return real(argv, deadline, *most)
     monkeypatch.setattr(R, "run_child", child)
     said = world.tick()[1]

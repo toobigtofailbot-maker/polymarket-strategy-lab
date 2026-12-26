@@ -308,8 +308,10 @@ def _held(spot: Path, store: Path) -> dict | None:
     try:
         held = _load(spot, "CACHE_INVALID")
         SB.moment(held["received_at"])
-        whole = sha((store / "raw" / f"{held['row']['raw_sha256']}.bin").read_bytes()) == held["row"]["raw_sha256"]
-        return held if whole and set(held["row"]) == {"status", "media_type", "raw_sha256", "raw_bytes", "first_seen_at"} else None
+        row = held["row"]
+        raw = (store / "raw" / f"{row['raw_sha256']}.bin").read_bytes()
+        whole = sha(raw) == row["raw_sha256"] and len(raw) == row["raw_bytes"] and SB.moment(row["first_seen_at"]) <= SB.moment(held["received_at"])
+        return held if whole and set(row) == {"status", "media_type", "raw_sha256", "raw_bytes", "first_seen_at"} else None
     except (CycleStop, OSError, KeyError, TypeError, ValueError):
         return None
 
@@ -377,7 +379,7 @@ def _one(c: dict, need: dict, store: Path, clock, pause=None) -> dict:
         raw = store / "raw" / f"{digest}.bin"
         seen = store / "seen" / f"{digest}.json"
         done = ended("NOT_MODIFIED" if status == 304 else "OK", status=status, media_type=media, raw_sha256=digest, raw_bytes=len(data))
-        if not raw.exists():
+        if not raw.exists() or sha(raw.read_bytes()) != digest:
             _write(raw, data)
         done["first_seen_at"] = _first_seen(seen, done["received_at"])
         kept = {k: done[k] for k in ("status", "media_type", "raw_sha256", "raw_bytes", "first_seen_at")}
@@ -466,14 +468,20 @@ def main(argv: list[str] | None = None) -> int:
             needs, left = ([_load(args.need, "NEED_INVALID")], 0) if args.command == "read" else due(_load(args.needs, "NEED_INVALID"), _now(), args.choices)
             order, shares = choices(args.choices)
             pause, end, done = patience(CYCLE_PATIENCE) if args.command == "cycle" else None, time.monotonic() + CYCLE_PATIENCE, []
+            refused = 0
             with _locked(args.store):
                 for n in needs:
                     if time.monotonic() > end:
                         left += 1
                         continue
-                    done.append(read(SB.check_need(n), args.store, order, shares, pause=pause))
+                    try:
+                        done.append(read(SB.check_need(n), args.store, order, shares, pause=pause))
+                    except Exception:  # noqa: BLE001 - one need that cannot be read never takes the others with it
+                        if args.command == "read":
+                            raise
+                        refused += 1
             every = all(v["state"] in (*SB.DELIVERED, "LISTED") for r in done for v in r["fields"].values())
-            result = {"status": "SETTLED" if every else "GAPS_LEFT", "left_for_later": left, "receipts": [summary(r) for r in done]}
+            result = {"status": "SETTLED" if every and not refused else "GAPS_LEFT", "left_for_later": left, "refused": refused, "receipts": [summary(r) for r in done]}
         elif args.command == "verify":
             found = [verify_receipt(p, args.store) for p in sorted((args.store / "receipts").glob("*.json"))]
             result = {"status": "VERIFIED", "receipts": len(found)}

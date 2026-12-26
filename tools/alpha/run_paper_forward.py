@@ -20,6 +20,7 @@ risk check all allow it. The share is a limit and never a duty. Version 1 plans 
 from __future__ import annotations
 
 import argparse
+from contextlib import closing
 from datetime import datetime, timezone
 from decimal import ROUND_FLOOR, Decimal, InvalidOperation
 from fractions import Fraction
@@ -27,6 +28,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import sqlite3
 import sys
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -59,7 +61,7 @@ PLAN_SCHEMA_V2, CANDIDATES_SCHEMA_V2, REPORT_SCHEMA_V2 = (
 EXPLORATION_SCHEMA, CHOICES_SCHEMA = "s10-paper-exploration-v1", "s10-research-choices-v1"
 STANDARD, EXPLORE = PROGRAMMES = ("STANDARD", "EXPLORE")
 MAX_MENU, MAX_REFERENCES = 16, 8
-MAX_NEW_EVENTS, ROUNDING = 200_000, Decimal("1e-12")
+MAX_NEW_EVENTS, ROUNDING = 5_000_000, Decimal("1e-12")  # the tick asks for less; a longer backlog is applied by hand
 RULE = "FAIR_VALUE_EDGE_V1"
 RESEARCH_POLICY = "NON_CONFIRMATORY_RESEARCH_PAPER"
 LEDGER, PAPER, REPORT = "ledger.jsonl", "paper_store.sqlite3", "report.json"
@@ -280,6 +282,14 @@ def _processed_lineages(store: PaperStore) -> list[str]:
     return [event.data["lineage"] for event in store.events() if event.event_type == "MARKET_EVENT"]
 
 
+def _times_go_on(store: Path) -> bool:
+    """Whether no row was received before an earlier one. The native reader orders each pass by time and goes on after the last
+    number, so with times that go back a second pass could leave a row out or give it twice."""
+    with closing(sqlite3.connect(f"{Path(store).resolve().as_uri()}?mode=ro", uri=True)) as db:
+        return not any(db.execute(f"SELECT 1 FROM (SELECT received_at AS t, LAG(received_at) OVER (ORDER BY {number}) AS b FROM {table}) WHERE t < b LIMIT 1").fetchone()
+                       for table, number in (("normalized_occurrences WHERE status='ACCEPTED'", "archive_sequence"), ("gap_events", "sequence")))
+
+
 def market_events(args, store: PaperStore) -> tuple[list[PaperMarketEvent], dict, set]:
     """Return unapplied source events, the source identity and every lineage the source holds."""
     done = set(_processed_lineages(store))
@@ -292,6 +302,7 @@ def market_events(args, store: PaperStore) -> tuple[list[PaperMarketEvent], dict
             limit, tail, events, lineages = args.max_market_events, Wp169ReadOnlyTail(args.market_truth_store), [], set()
             _require(1 <= limit <= MAX_NEW_EVENTS, "WP169_INPUT_INVALID")
             while not tail.bootstrap_complete and len(events) < limit:
+                _require(not lineages or _times_go_on(args.market_truth_store), "WP169_TIMES_GO_BACK")
                 part = tail.read_new(limit=min(10_000, limit - len(events)))
                 lineages.update(e.lineage for e in part)
                 events += [e for e in part if e.lineage not in done]
