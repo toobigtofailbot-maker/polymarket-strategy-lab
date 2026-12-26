@@ -79,16 +79,19 @@ against it, sources with the time since when they were known, exit rule, holding
 - **The share is a limit and no duty.** Before each entry every open uncertain order counts as the next fill and no open standard order does. Without a fitting idea there is no trade, and the
   report names the shortfall. Partial fills belong to one entry; an order that never filled is none.
 - **One idea of a menu.** `WIDEST_RANGE` or `SEEDED_COMPARATOR`, with the propensity of every idea in the ledger. Both stand in the `STARTED` entry, before anything is sent, so a crash
-  loses neither. A menu is decided once.
+  loses neither. A menu is what stands at one moment and is decided once; an idea that comes later takes nothing from it.
 - **One asset, one entry.** While an entry of an asset is open or held, neither programme enters it again (`ENTRY_ALREADY_OPEN`, `ASSET_ALREADY_HELD`). An uncertain row only enters; a standard
   row or the settlement ends a position.
-- **The day's loss** counts realized results only. The price of open ideas is already limited as if all of it were lost.
+- **The day's loss** counts realized results only. The price of open ideas is already limited as if all of it were lost. The theme limit counts open ideas, so after a loss only the day's limit
+  holds back a new idea of the same theme.
 - **An end without a winner** is no end: the native engine waits for a winner, and so does the idea.
 - **Nothing is bypassed.** After these limits the unchanged decision, native risk, fill, fee and settlement follow. An unknown fee, a stale book or a source that was not known before the
   decision gives no trade.
-- **Learning.** `--choices` reads the probability map that the research ledger has in use. It changes the estimate, never a limit. The report lists every idea with its later end, also those that
+- **Learning.** `--choices` reads the probability map that the research ledger has in use. It changes the estimate, never a limit. It is the map of today, also for an idea with an earlier decision time, so a late run may use a map that such an idea could not know; the
+  ledger names map and probability. The report lists every idea with its later end, also those that
   were not traded, and the simulated net of each programme. Its label is `SIMULATED_NOT_EVIDENCE_OF_PROFIT`; none of it qualifies a strategy.
-- `verify` works shares, results and ideas out again from the native journal and refuses `EXPLORATION_SHARE_BROKEN` and `PROGRAMME_RECONCILIATION_BLOCKED`.
+- `verify` works shares, results and ideas out again from the native journal and refuses `EXPLORATION_SHARE_BROKEN` and `PROGRAMME_RECONCILIATION_BLOCKED`. Both sides round to 28 digits in another
+  order, so a difference up to 1e-12 is no break.
 
 ## Ledger, funnel and restart
 
@@ -166,6 +169,7 @@ The report also carries the funnel counts and as-of order counts; the realized, 
 - No authentic settlement witness beyond the WP169 path.
 - No recurring operation.
 - Market source kind is fixed per run directory.
-- One WP169 read per invocation is capped by `--max-market-events`, with a native maximum of 10000.
+- The WP169 store is read whole, in passes of at most 10000 rows. `--max-market-events` (1000, at most 200000) limits the events that this run did not apply before; more than that refuses with `WP169_READ_INCOMPLETE`
+  before any decision.
 
 See `docs/deferred_items_log.md`, section S10-PAPER-FORWARD-01. The successor S10-PAPER-FORWARD-RUN-01 needs separate owner authority.
