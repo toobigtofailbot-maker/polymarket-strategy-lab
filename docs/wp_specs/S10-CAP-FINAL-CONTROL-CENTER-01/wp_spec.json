@@ -69,6 +69,7 @@
       "tests/test_operator_cockpit_paper.py",
       "tests/test_operator_cockpit_research.py",
       "tests/test_operator_cockpit_stream.py",
+      "tests/tools/alpha/test_full_system_integration_acceptance.py",
       "tests/tools/validation/test_check_skill_registry.py"
     ],
     "allowed_changed_files": [
@@ -119,6 +120,7 @@
       "tests/test_operator_cockpit_paper.py",
       "tests/test_operator_cockpit_research.py",
       "tests/test_operator_cockpit_stream.py",
+      "tests/tools/alpha/test_full_system_integration_acceptance.py",
       "tests/tools/validation/test_check_skill_registry.py"
     ],
     "forbidden_prefixes": [
@@ -140,7 +142,7 @@
       "tools/",
       "tools/hermes/"
     ],
-    "max_changed_files": 48,
+    "max_changed_files": 49,
     "exact_scope_required": true,
     "historical_compatibility_edits": [],
     "rollback_surface": "Revert the pull request. No canonical store is written or changed by this package, so nothing has to be migrated back. The new conversation is off without its flags; its private directory can be kept or removed by the owner. An installed cockpit goes back by selecting the earlier release and its earlier built assets.",

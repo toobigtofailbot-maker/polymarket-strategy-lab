@@ -6,7 +6,7 @@ Package Identity:
   Required predecessor: PR316 accepted head 1e69bb8356f1fd08700ebc9e02d3ced0fc15370c; merge d5abdbbe279e3769fcdd7737c2aa5654009120ab
   Suggested branch: claude/s10-cap-final-control-center-01
   Package class: CONTROL_CENTER_RUNTIME
-  Package size class: XL (48 exact paths, at most 50 by the owner's written order)
+  Package size class: XL (49 exact paths, at most 50 by the owner's written order)
   Evidence mode expected: PUBLIC_VERIFIER_PASS
   Governance track expected: PROTECTED
   Product impact: the existing Control Center page and its read service; one default-off private conversation
@@ -88,7 +88,10 @@ END_GOVERNANCE_AUTHORITY_V1
 - tests/test_operator_cockpit_paper.py
 - tests/test_operator_cockpit_research.py
 - tests/test_operator_cockpit_stream.py
+- tests/tools/alpha/test_full_system_integration_acceptance.py
 - tests/tools/validation/test_check_skill_registry.py
+
+Amendment 01 of 2026-12-26, one path more. The first pair of 48 paths was certified (certificate SHA-256 447687814700566c18ec4a71f480942f97649bccaecdc65dfb7d826aba4705fd) and its product was committed on this branch before this amendment, unpublished. The complete suite then showed that test_w12_readside_and_protected_interfaces in tests/tools/alpha/test_full_system_integration_acceptance.py counts the routes of the page without configuration and expects 31. R018 orders 31 and seven more. The count becomes 38; nothing else changes in that file, and no other rule, requirement or design decision of this package changes. That file is not committed before the new certificate.
 
 ## Objective and ADOPT LOOP
 Karl ordered on 2026-12-26 with the package SIDE27_FINAL_CONTROL_CENTER_XL_HERMES_CHAT_WP the final integrated Control Center, transformed from the existing cockpit, and a native Hermes conversation, as one cohesive XL package of at most 50 paths and one pull request.
