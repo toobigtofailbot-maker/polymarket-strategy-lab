@@ -325,4 +325,3 @@ def performance(path: Path, report: Path | None = None) -> dict[str, Any]:
         "run_report": None if report is None else run_report(report, snapshot),
         "run_report_reason": "NOT_CONFIGURED" if report is None else None,
     }
-
