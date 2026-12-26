@@ -27,7 +27,6 @@ import {
   QueryState,
   SafeError,
   Source,
-  StateSurface,
   StatusPill,
   Token,
   unknownValue,
@@ -93,10 +92,10 @@ function AuthorityStrip({
   );
 }
 
-function KeyFacts({ paper, performance }: { paper: PaperSummary; performance: UseQueryResult<PaperPerformance> }) {
-  const known = performance.data?.points.filter((point) => point.equity !== null) ?? [];
+function KeyFacts({ paper, performance, failed }: { paper: PaperSummary; performance: PaperPerformance | undefined; failed: boolean }) {
+  const known = performance?.points.filter((point) => point.equity !== null) ?? [];
   const last = known[known.length - 1];
-  const fall = performance.data?.drawdown ?? null;
+  const fall = performance?.drawdown ?? null;
   return (
     <dl className="figures" aria-label="Key facts of the simulated paper account">
       <KeyFigure label="Equity" shown={decimal(paper.equity, NO_PRICE)} unit="pUSD">
@@ -112,7 +111,7 @@ function KeyFacts({ paper, performance }: { paper: PaperSummary; performance: Us
       </KeyFigure>
       <KeyFigure
         label="Largest fall from a high"
-        shown={fall === null ? unknownValue(performance.isError ? "source failed" : "no known equity yet") : decimal(fall.amount, "not recorded")}
+        shown={fall === null ? unknownValue(failed ? "source failed" : "no known equity yet") : decimal(fall.amount, "not recorded")}
         unit="pUSD"
       >
         {fall === null
@@ -256,6 +255,8 @@ export function OverviewView() {
   const risk = useQuery(overviewRiskQuery);
   const loop = useQuery(overviewLoopQuery);
   const events = useQuery(overviewEventsQuery);
+  // After a failed refresh an old answer must not stand here as the age of the records or as a fall.
+  const now = performance.isError ? undefined : performance.data;
   return (
     <div className="overview">
       <QueryState query={paper} label="paper account">
@@ -263,11 +264,11 @@ export function OverviewView() {
           <>
             <AuthorityStrip
               paper={data}
-              receipt={overview.data?.market_truth.latest_received_at ?? null}
-              performance={performance.data}
-              limit={risk.data?.limits.max_market_data_age_ns}
+              receipt={overview.isError ? "Source failed" : (overview.data?.market_truth.latest_received_at ?? null)}
+              performance={now}
+              limit={risk.isError ? undefined : risk.data?.limits.max_market_data_age_ns}
             />
-            <KeyFacts paper={data} performance={performance} />
+            <KeyFacts paper={data} performance={now} failed={performance.isError} />
           </>
         )}
       </QueryState>
@@ -281,11 +282,9 @@ export function OverviewView() {
         <QueryState query={performance} label="paper performance">
           {(data) => <EquityChart performance={data} />}
         </QueryState>
-        {performance.data === undefined ? (
-          <StateSurface kind="empty">Risk and gaps need the paper performance.</StateSurface>
-        ) : (
-          <RiskAndGaps risk={risk} performance={performance.data} />
-        )}
+        <QueryState query={performance} label="gaps of the paper account">
+          {(data) => <RiskAndGaps risk={risk} performance={data} />}
+        </QueryState>
         <LatestEvents events={events} />
         <LoopSummary loop={loop} />
       </div>

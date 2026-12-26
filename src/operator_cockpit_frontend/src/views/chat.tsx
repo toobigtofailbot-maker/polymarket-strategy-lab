@@ -184,8 +184,8 @@ function List({ title, items }: { title: string; items: string[] }) {
     <section>
       <h3>{title}</h3>
       <ul>
-        {items.map((item) => (
-          <li key={item}>{item}</li>
+        {items.map((item, index) => (
+          <li key={index}>{item}</li>
         ))}
       </ul>
     </section>
@@ -415,6 +415,7 @@ function Conversation({ session, canAsk, context }: { session: ChatSession; canA
           </label>
           <textarea
             id="question"
+            name="question"
             rows={3}
             maxLength={2000}
             value={question}

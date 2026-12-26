@@ -1,4 +1,4 @@
-import { type ReactNode, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { Navigate, Route, Routes, useLocation } from "react-router";
 import { familyKey, type QueryFamily } from "./api";
@@ -78,6 +78,9 @@ export function ControlCenter() {
   const { pathname } = useLocation();
   const [menu, setMenu] = useState(false);
   const active = VIEWS.find((view) => view.path === pathname) ?? VIEWS[0];
+  useEffect(() => {
+    document.title = `${active.label} | Control Center`;
+  }, [active.label]);
   return (
     <CommandSessionProvider>
       <a className="skip-link" href="#content">
