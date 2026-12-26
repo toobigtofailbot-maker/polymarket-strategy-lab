@@ -43,6 +43,7 @@ from src.data_layer.analytical_research.research_optimization import CycleStop, 
 
 USER_AGENT = "Mozilla/5.0 (compatible; public-research-reader/1.0)"
 CONNECT_SECONDS, TOTAL_SECONDS, MAX_REDIRECTS, MAX_NEEDS = 10, 25, 3, 8
+CYCLE_PATIENCE = 600  # seconds that one daily run may spend on its own pauses; the unit ends after 900
 DENIED_WAIT = 3600
 END_OF_TIME = datetime(9999, 12, 31, tzinfo=timezone.utc)  # the last day that a waiting mark can name
 CHOICES_SCHEMA, STANDING_SCHEMA, MAX_STANDING = "s10-research-choices-v1", "s10-standing-needs-v1", 24
@@ -282,7 +283,20 @@ def due(value: object, now: datetime, path: Path | None) -> tuple[list[dict], in
     return ready[:MAX_NEEDS], len(ready[MAX_NEEDS:])
 
 
-def _one(c: dict, need: dict, store: Path, clock) -> dict:
+def patience(seconds: float):
+    """A pause that the daily run may take before it asks the same source again, until its budget is used."""
+    left = [seconds]
+
+    def pause(wanted: float) -> bool:
+        if wanted > left[0]:
+            return False
+        left[0] -= wanted
+        time.sleep(wanted)
+        return True
+    return pause
+
+
+def _one(c: dict, need: dict, store: Path, clock, pause=None) -> dict:
     """One read of one card: from the store while it is fresh, else from the network when the source may be asked again."""
     url = SB.address(c, need)
     spot = store / "cache" / f"{hashlib.sha256((c['source_id'] + url + str(need['params'].get('words'))).encode()).hexdigest()}.json"
@@ -295,8 +309,13 @@ def _one(c: dict, need: dict, store: Path, clock) -> dict:
         return {**row, "received_at": max(clock(), start).strftime(_UTC), "elapsed_ms": int((time.monotonic() - began) * 1000), "outcome": outcome, **more}
     if held is not None and (start - SB.moment(held["received_at"])).total_seconds() <= min(need["max_age_seconds"], c["wait"] if c["perishable"] else need["max_age_seconds"]):
         return ended("OK", **{**held["row"], "requested_at": held["received_at"], "received_at": held["received_at"], "cache": "HIT"})
-    if any(p.exists() and start < SB.moment(_load(p, "CACHE_INVALID")["not_before"]) for p in (pace, refused)):
-        return ended("QUOTA_WAIT")
+    marks = [_load(p, "CACHE_INVALID") if p.exists() else None for p in (pace, refused)]
+    left = [0.0 if m is None else (SB.moment(m["not_before"]) - start).total_seconds() for m in marks]
+    if max(left) > 0:  # only the own pause after a good answer may be waited out, never the mark of a refusal
+        if left[1] > 0 or marks[0]["last"] not in ("OK", "NOT_MODIFIED") or pause is None or not pause(left[0]):
+            return ended("QUOTA_WAIT")
+        start = clock()
+        row["requested_at"] = start.strftime(_UTC)
     wait, media, status = c["wait"], None, 200
     try:
         if c["method"] == "MCP":
@@ -325,12 +344,12 @@ def _one(c: dict, need: dict, store: Path, clock) -> dict:
     return done
 
 
-def read(need: dict, store: Path, order: str = SB.CATALOG_ORDER, shares: dict | None = None, clock=None) -> dict:
+def read(need: dict, store: Path, order: str = SB.CATALOG_ORDER, shares: dict | None = None, clock=None, pause=None) -> dict:
     """Ask the chosen cards one after another until every field is settled or the budget of the need is used."""
     SB.check_need(need)
     shares, reads, raws, judged = shares or {}, [], {}, []
     for chosen in SB.select(need, shares, order)[:need["max_requests"]]:
-        row = _one(SB.card(chosen["source_id"]), need, store, clock or _now)
+        row = _one(SB.card(chosen["source_id"]), need, store, clock or _now, pause)
         if row["raw_sha256"] is not None:
             raws[row["raw_sha256"]] = (store / "raw" / f"{row['raw_sha256']}.bin").read_bytes()
         reads.append(row)
@@ -398,8 +417,9 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command in ("read", "cycle"):
             needs, left = ([_load(args.need, "NEED_INVALID")], 0) if args.command == "read" else due(_load(args.needs, "NEED_INVALID"), _now(), args.choices)
             order, shares = choices(args.choices)
+            pause = patience(CYCLE_PATIENCE) if args.command == "cycle" else None
             with _locked(args.store):
-                done = [read(SB.check_need(n), args.store, order, shares) for n in needs]
+                done = [read(SB.check_need(n), args.store, order, shares, pause=pause) for n in needs]
             every = all(v["state"] in (*SB.DELIVERED, "LISTED") for r in done for v in r["fields"].values())
             result = {"status": "SETTLED" if every else "GAPS_LEFT", "left_for_later": left, "receipts": [summary(r) for r in done]}
         elif args.command == "verify":

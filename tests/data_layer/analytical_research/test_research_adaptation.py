@@ -470,9 +470,10 @@ def test_the_first_policy_is_the_object_it_was():
     """Old ledgers name the policy by its digest, so not one byte of it may move; each profile takes only its own policy."""
     assert RA.POLICY_SHA256 == "cf0c325faa1d94f621fd3dd4217785769d3457f36b757fc02de70ec8ee483c04" and "review" not in POLICY["lesson"]
     assert RA.check_profile(PROFILE) == PROFILE and RA.check_profile(PROFILE_2) == PROFILE_2
+    assert RA.check_profile(dict(PROFILE_2, admitted_lessons=[f"{i:064x}" for i in range(32)]))
     for bad in (dict(PROFILE, policy_sha256=RA.POLICY_2_SHA256), dict(PROFILE_2, policy_sha256=RA.POLICY_SHA256), dict(PROFILE, targets=[RA.SOURCES]), dict(PROFILE, admitted_lessons=[]),
                 {k: v for k, v in PROFILE_2.items() if k != "admitted_lessons"}, dict(PROFILE_2, admitted_lessons=["x"]), dict(PROFILE_2, admitted_lessons=["a" * 64] * 2),
-                dict(PROFILE_2, admitted_lessons=[f"{i:064x}" for i in range(33)]), dict(PROFILE_2, targets=["RISK_LIMIT"])):
+                dict(PROFILE_2, admitted_lessons=[f"{i:064x}" for i in range(33)]), dict(PROFILE_2, targets=["RISK_LIMIT"]), None, dict(PROFILE, targets={"FORECAST_MAP": 1}), dict(PROFILE, policy_sha256=[]), dict(PROFILE_2, admitted_lessons={"a" * 64: 1})):
         with pytest.raises(RO.CycleStop, match="ADAPTATION_PROFILE_INVALID"):
             RA.check_profile(bad)
 
@@ -558,6 +559,8 @@ def test_role_scores_keep_truth_apart_from_acceptance():
     ranks = [x for t in range(6) for x in (said("SCOUT", 1, True, 2 * t, f"t{t}"), said("SCOUT", 2, False, 2 * t + 1, f"t{t}"))]
     assert FB.role_scores(ranks)["SCOUT"]["better_place_won"] == 1.0 and FB.role_scores([dict(r, label=not r["label"]) for r in ranks])["SCOUT"]["better_place_won"] == 0.0
     assert FB.role_scores([said("SCOUT", 1, True, n) for n in range(9)])["SCOUT"]["themes"] == 0  # without a loser there is nothing to compare
+    tied = [dict(r, prediction=3) for r in ranks]
+    assert FB.role_scores(tied)["SCOUT"]["better_place_won"] == 0.5  # equal places are worth what chance is
     cost = FB.role_scores([said("EXECUTION", 0.02, 0.05, 1), said("EXECUTION", 0.02, True, 2)])["EXECUTION"]
     assert (cost["known"], cost["absolute_error"], cost["error"]) == (1, 0.03, -0.03)
     for role, prediction in (("SCOUT", 0), ("SCOUT", True), ("SCOUT", 17), ("FORECASTER", 1.1), ("FORECASTER", 1), ("FORECASTER", float("nan")), ("WALLET", "yes"), ("WALLET", 1), ("OWNER", True), (None, True), (["SCOUT"], 1)):

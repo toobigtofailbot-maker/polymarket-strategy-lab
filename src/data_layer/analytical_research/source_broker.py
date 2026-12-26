@@ -218,7 +218,7 @@ def address_form(c: dict) -> str:
 
 def _text(value: object) -> str | None:
     """One plain line. Markup, control characters and long texts do not get through; a longer text is cut."""
-    if type(value) in (int, float) and type(value) is not bool:
+    if type(value) in (int, float):
         value = json.dumps(value)
     if type(value) is not str:
         return None
@@ -382,7 +382,7 @@ def judge(need: dict, reads: list[dict]) -> dict[str, dict]:
         elif said[0]["origin"] == need["authority"]:
             state = "AUTHORITY"
         else:
-            state = "CONFLICT" if len(different) > 1 else "CORROBORATED" if len(said) >= need["min_origins"] and len(said) > 1 else "ONE_ORIGIN_ONLY"
+            state = "CONFLICT" if len(different) > 1 else "CORROBORATED" if len(said) >= max(2, need["min_origins"]) else "ONE_ORIGIN_ONLY"
         out[field] = {"state": state, "voices": said or heard, "disagreement": len(different) > 1 and field not in LEADS, "later_rows_left_out": later}
     return out
 
@@ -400,7 +400,8 @@ def role_facts(core: dict) -> list[dict]:
         if any(_INSTRUCTION_RE.search(v["value"]) for v in f["voices"]):
             text = f"{field} is withheld: a source text reads like an instruction. Abstain where it decides the answer."
         elif f["state"] == "LISTED":
-            text = f"{field}: leads were listed by {' and '.join(x['origin'] for x in f['voices'])[:80]}, the newest is \"{f['voices'][0]['value'][:120]}\". A lead is no evidence."
+            newest = max(f["voices"], key=lambda v: v["published_at"] or "")
+            text = f"{field}: leads were listed by {' and '.join(x['origin'] for x in f['voices'])[:80]}, the newest is \"{newest['value'][:120]}\". A lead is no evidence."
         elif f["state"] in DELIVERED:
             v = f["voices"][0]
             other = " Another origin disagrees." if f["disagreement"] else ""
@@ -451,7 +452,7 @@ def verify(receipt: object, raws: dict[str, bytes]) -> dict:
 def ledger_row(receipt: dict) -> dict:
     """What the research ledger keeps of one verified receipt: no text of a source, only how each source and field came out."""
     return {"receipt_id": receipt["receipt_id"], "topic": receipt["need"]["topic"], "role": receipt["need"]["role"], "known_since": receipt["known_since"],
-            "reads": [{"source_id": r["source_id"], "ok": r["content"] == "READ" and bool(r["rows"])} for r in receipt["reads"] if r["outcome"] != "QUOTA_WAIT"],
+            "reads": [{"source_id": r["source_id"], "ok": bool(r["rows"])} for r in receipt["reads"] if r["outcome"] != "QUOTA_WAIT"],
             "fields": {f: v["state"] for f, v in receipt["fields"].items()}, "candidates": candidates(receipt)}
 
 
