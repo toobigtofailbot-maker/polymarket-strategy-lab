@@ -4,6 +4,7 @@ The native turn is replaced by a small double here; tests/research_runtime/herme
 the real one. All values are invented."""
 from __future__ import annotations
 
+import http.client
 import json
 from pathlib import Path
 import re
@@ -15,6 +16,7 @@ import time
 import uuid
 
 import pytest
+import uvicorn
 
 import src.operator_cockpit as cockpit
 from src import operator_cockpit_chat as chat
@@ -97,7 +99,7 @@ def turns() -> Turns:
 
 @pytest.fixture
 def talk(tmp_path, monkeypatch, turns):
-    made = Talk(tmp_path, monkeypatch, turns)
+    made = Talk(tmp_path, monkeypatch, turns, streaming_enabled=True)
     yield made
     turns.go.set()
 
@@ -123,10 +125,10 @@ def test_a_question_is_admitted_once_and_ends_once(talk, turns) -> None:
         assert code(talk.ask(bad)) == (400, "INVALID_INPUT"), bad
     seed = ["zebra", "wagon", "they"] * 4
     for secret in (", ".join(seed), " ".join(f"{n}. {w}" for n, w in enumerate(seed, 1)), "My phrase is " + " ".join(seed) + " and it is safe.", "\n".join(seed).upper(),
-                   "ze\u200bbra " + " ".join(seed[1:]), "token: abcdefghijklmnopq", "the token is a1b2c3d4", "my key is sk-abcdefgh12345678", "password: hunter", "-----BEGIN " + "PRIVATE KEY-----", "0x" + "a1" * 32, "AbCdEf1234567890AbCdEf1234567890xy", " ".join(["zebra", "wagon"] * 6)):
+                   "ze\u200bbra " + " ".join(seed[1:]), "token: abcdefghijklmnopq", "token abcd_efgh_ijkl_mnop", "the token is a1b2c3d4", "my key is sk-abcdefgh12345678", "password: hunter", "-----BEGIN " + "PRIVATE KEY-----", "0x" + "a1" * 32, "AbCdEf1234567890AbCdEf1234567890xy", " ".join(["zebra", "wagon"] * 6)):
         assert code(talk.ask(question=secret)) == (400, "SECRET_REFUSED")
     assert tree(talk.directory) == {} and turns.calls == 0
-    for open_word in ("Which token is gapped?", "Which token: YES or NO, has the wider spread?", "Why is token 71321045679252212594626385532706912750 without a price?", " ".join(seed[:11]),
+    for open_word in ("Which token is gapped?", "Which token: YES or NO, has the wider spread?", "Which position has reason token HELD_POSITION_WITHOUT_PRICE?", "Why is token 71321045679252212594626385532706912750 without a price?", " ".join(seed[:11]),
                       "Which markets, orders, fills and positions show the largest fall since the start of this paper run, and why?"):
         assert not chat.looks_secret(open_word), open_word
     # One question runs; the same id gives the same record, another text with that id refuses, another question waits outside.
@@ -193,6 +195,29 @@ def test_a_stop_of_the_server_ends_the_running_question(talk, turns, monkeypatch
     assert (record["state"], record["reason"], record["answer"], turns.cancelled) == ("INTERRUPTED", "SERVER_STOPPED", None, 1)
     turns.go.set()
 
+    # The same with the real server, its own options and a page that holds the refresh stream open.
+    started: list[dict] = []
+    monkeypatch.setattr(uvicorn, "run", lambda app, **options: started.append(options))
+    assert cockpit.main(["--market-truth-store", "m", "--experiment-registry", "e"]) == 0
+    turns.go.clear()
+    turns.entered.clear()
+    server = uvicorn.Server(uvicorn.Config(talk.client.app, **{**started[0], "port": 0}, log_level="critical"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    while not server.started:
+        time.sleep(0.01)
+    page = http.client.HTTPConnection("127.0.0.1", server.servers[0].sockets[0].getsockname()[1], timeout=20)
+    page.request("GET", "/api/stream/events?family=paper", headers={"Accept": "text/event-stream"})
+    stream = page.getresponse()
+    assert stream.status == 200 and stream.readline()
+    running = talk.ask().json()["request_id"]
+    assert turns.entered.wait(10)
+    server.should_exit = True
+    thread.join(15)
+    page.close()
+    assert not thread.is_alive() and turns.cancelled == 2 and talk.one(running).json()["state"] == "INTERRUPTED"
+    turns.go.set()
+
     # A computer without a free thread: the question ends and the next one can run.
     class NoThread(threading.Thread):
         def start(self) -> None:
@@ -201,7 +226,7 @@ def test_a_stop_of_the_server_ends_the_running_question(talk, turns, monkeypatch
     with monkeypatch.context() as patch:
         patch.setattr(chat, "threading", type("T", (), {"Thread": NoThread, "RLock": threading.RLock}))
         assert code(talk.ask()) == (409, "CHAT_UNAVAILABLE")
-    assert [r["state"] for r in talk.call("GET", "/api/chat/requests", cookie=talk.cookie).json()["items"]] == ["FAILED", "INTERRUPTED"]
+    assert [r["state"] for r in talk.call("GET", "/api/chat/requests", cookie=talk.cookie).json()["items"]] == ["FAILED", "INTERRUPTED", "INTERRUPTED"]
     assert talk.done()["state"] == "ANSWERED"
 
 
@@ -354,12 +379,17 @@ def test_a_reply_is_grounded_and_a_proposal_starts_nothing(turns, tmp_path, monk
             (dict(summary="Equity \u2212101.25", evidence=["paper.equity"]), "NUMBER_NOT_GROUNDED"),
             (dict(summary="The order has now been placed"), "CLAIMS_AN_ACTION"), (dict(summary="I went ahead and placed it"), "CLAIMS_AN_ACTION"), (dict(summary="I have, as you asked, started it"), "CLAIMS_AN_ACTION"),
             (dict(summary="I sta\u200brted the run"), "CLAIMS_AN_ACTION"), (dict(summary="The run was successfully started"), "CLAIMS_AN_ACTION"),
+            (dict(summary="Your strategy has been paused."), "CLAIMS_AN_ACTION"), (dict(summary="The limit has just been changed"), "CLAIMS_AN_ACTION"), (dict(summary="I've gone and placed the order."), "CLAIMS_AN_ACTION"),
+            (dict(summary="Equity is \u2212 101.25", evidence=["paper.equity"]), "NUMBER_NOT_GROUNDED"), (dict(summary="Equity is minus 101.25", evidence=["paper.equity"]), "NUMBER_NOT_GROUNDED"),
+            (dict(summary="Equity 101.25 $m", evidence=["paper.equity"]), "NUMBER_NOT_GROUNDED"), (dict(summary="Equity 101.25 USD k", evidence=["paper.equity"]), "NUMBER_NOT_GROUNDED"),
             (dict(assumptions=["The bot is now running"]), "CLAIMS_AN_ACTION"), (dict(summary="Approved for you"), "CLAIMS_AN_ACTION"), (dict(summary="\uff29 started it"), "CLAIMS_AN_ACTION"),
             (dict(summary="The api key is hunter"), "SECRET_IN_REPLY"), (dict(summary="sk-abcdefghijk"), "SECRET_IN_REPLY")):
         assert check(**changes) == expected, changes
     assert check(summary=f"Market {FACTS[3]['value']}", evidence=["market.id"])[1] is None  # an id that the host supplied is no secret
     assert check(summary="I have not started anything, and nothing was approved.")[1] is None
     assert check(summary="The result is \u22123, equity is 101.250.", evidence=["paper.equity", "paper.realized"])[1] is None  # the printed minus sign is a minus
+    assert check(summary="The result is minus 3 pUSD - 101.25 is the equity.", evidence=["paper.equity", "paper.realized"])[1] is None
+    assert check(summary="The strategy was paused by its rule.")[1] is None  # a recorded state is no claim of an own action
     assert check(summary="I see that the last order was cancelled by its rule, and no order is placed now.")[1] is None
     assert check("RESEARCH") == "REPLY_PROPOSAL" and check("RESEARCH", proposal={"kind": "OTHER", "purpose": "x"}) == "REPLY_PROPOSAL" and check("DIRECT", proposal={"kind": "RESEARCH_TASK", "purpose": "x"}) == "REPLY_PROPOSAL"
     assert check("DIRECT", proposal={"kind": "OTHER", "purpose": "Buy 500 more"}) == "NUMBER_NOT_GROUNDED" and check("DIRECT", proposal={"kind": "OTHER", "purpose": "We placed it"}) == "CLAIMS_AN_ACTION"

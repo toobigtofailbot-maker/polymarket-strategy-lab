@@ -218,10 +218,10 @@ changed, canonical event stream, or any incident/alert state.
 
 ## Operational note
 
-uvicorn's default graceful shutdown waits for open responses. While a browser stream is open, the
-first interrupt of a locally launched cockpit may wait for that stream, and a second interrupt
-forces the exit. Closing the browser tab ends the stream at the next base tick. This is standard
-uvicorn behavior and is not a background task.
+The server waits at most five seconds for open responses when it stops, then ends them; uvicorn may log an
+error for a stream that it ended this way. So an open page cannot hold back the stop. A second interrupt
+forces the exit at once and skips the orderly end of an open question; the next start marks that question
+as interrupted.
 
 The local Vite dev proxy (`vite.config.ts`, unchanged by this WP) does not end the browser side of an
 already-started stream when the loopback backend process is killed. A direct loopback connection does

@@ -161,12 +161,13 @@ pin, files, nonce, question, facts, reply and the count of calls are as expected
 A proposal is stored as `PENDING_AUTHORIZATION` with the permission and the place that it needs. Nothing starts.
 
 **Records.** One file for each question in `--chat-directory`, at most 200 and 30 days, with a digest. A changed file is left out and counted. A question that is open when the server stops, or was open
-when it broke off, ends as `INTERRUPTED`. A new question removes the oldest record above the limit.
+when it broke off, ends as `INTERRUPTED`. A stop waits at most five seconds for an open page first; after a forced exit the next start sets that state. A new question removes the oldest record above the limit.
 Research, learning and roles never read these files.
 
 **Limits.** The offline transport proves the way of question, facts and answer. It is no model, and the page says so at each answer. Numbers written as words and claims of an action in another language than English are not
 recognized. A size word belongs to its number: "5 k" is not covered by a fact of 5. Twelve words of three to eight letters in a row without a common small word are taken for a seed phrase and refused, also with numbers,
-commas or line ends between them. Invisible characters are removed before every such check.
+commas or line ends between them. So a plain list of twelve such words needs one common word between them. A phrase with such a word between all its words is not found. A general sentence such as "the order was placed"
+is refused in a reply even when it only tells what is recorded: the check prefers to lose a good answer. Invisible characters are removed before every such check.
 
 ## 8. Runbook
 

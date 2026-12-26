@@ -55,6 +55,10 @@ Two independent reviews of the built package, one of code and security and one o
 named 21 points in the code, the second 15 on the pages; each is repaired or kept with a reason in the return ZIP. Tests for the repairs: `tests/test_operator_cockpit.py::test_a_source_that_nobody_gave_names_its_start_option`,
 `tests/test_operator_cockpit_chat.py::test_every_view_gives_its_facts_from_real_rows` and new cases in the tests of R003, R004, R007, R011, R013, R014 and R017.
 
+The final review of the code at 5106f62 gave PASS_WITH_NOTES. Its one real defect is repaired: with an open refresh stream a stop of the server hung and an open question was not ended. The server now waits at most five seconds;
+`tests/test_operator_cockpit_chat.py::test_a_stop_of_the_server_ends_the_running_question` shows it with a real server and fails without the limit. More wordings and number forms are refused in a reply, a recorded reason
+code after the word token is allowed, and the due time of the research tick no longer uses the clock of the browser.
+
 ## Negative test matrix
 
 | Guard | Boundary or negative case | Result |

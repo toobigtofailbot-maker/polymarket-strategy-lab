@@ -1458,6 +1458,7 @@ def main(argv: list[str] | None = None) -> int:
         host="127.0.0.1",
         port=args.port,
         proxy_headers=False,  # no forwarded address or scheme is ever believed
+        timeout_graceful_shutdown=5,  # an open refresh stream never ends by itself and would hold back the end of a question
     )
     return 0
 

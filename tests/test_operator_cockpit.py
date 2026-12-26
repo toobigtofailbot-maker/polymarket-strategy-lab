@@ -233,7 +233,7 @@ def test_prod01_default_off_api_and_command_compatibility(tmp_path: Path, monkey
     monkeypatch.setattr(uvicorn, "run", lambda app, **kwargs: calls.append((app, kwargs)))
     assert cockpit.main(["--market-truth-store", "missing-market", "--experiment-registry", "missing-experiments",
                          "--frontend-dist", str(dist)]) == 0
-    assert calls[0][1] == {"host": "127.0.0.1", "port": 8000, "proxy_headers": False}
+    assert calls[0][1] == {"host": "127.0.0.1", "port": 8000, "proxy_headers": False, "timeout_graceful_shutdown": 5}
     assert TestClient(calls[0][0]).get("/").status_code == 200
 
 

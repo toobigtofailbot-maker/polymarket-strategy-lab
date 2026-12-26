@@ -578,7 +578,7 @@ def test_c01_commands_default_off_and_tty_secret_bootstrap_is_closed(
         assert SENTINEL not in capsys.readouterr().err, echoed
     assert cockpit.main(base + ["--enable-commands", "--operator-id", OPERATOR]) == 0
     assert prompts == ["Control Center command secret: "]
-    assert [kw for _app, kw in launched] == [{"host": "127.0.0.1", "port": 8000, "proxy_headers": False}] * 2
+    assert [kw for _app, kw in launched] == [{"host": "127.0.0.1", "port": 8000, "proxy_headers": False, "timeout_graceful_shutdown": 5}] * 2
     disabled_app, enabled_app = launched[0][0], launched[1][0]
     disabled = TestClient(disabled_app)
     assert disabled.get("/api/commands/status").json()["commands_enabled"] is False

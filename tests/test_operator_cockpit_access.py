@@ -290,7 +290,7 @@ def test_start_options_are_checked_and_name_no_value(tmp_path, monkeypatch, caps
         cockpit.main([*base, "--owner-public-origin", ORIGIN])
     assert started == []
     assert cockpit.main([*base, "--owner-access-file", str(file), "--owner-public-origin", ORIGIN + ":8443"]) == 0
-    assert started == [{"host": "127.0.0.1", "port": 8000, "proxy_headers": False}]
+    assert started == [{"host": "127.0.0.1", "port": 8000, "proxy_headers": False, "timeout_graceful_shutdown": 5}]
 
 
 def test_the_boundary_looks_before_the_routes(owner) -> None:

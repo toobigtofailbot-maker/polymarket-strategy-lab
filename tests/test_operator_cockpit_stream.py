@@ -316,7 +316,7 @@ def test_s01_streaming_defaults_off_and_requires_explicit_enable(monkeypatch, tm
                  "--experiment-registry", str(tmp_path / "r.sqlite3")]
     assert cockpit.main(base_args) == 0
     assert cockpit.main(base_args + ["--enable-streaming"]) == 0
-    assert [kw for _app_obj, kw in launched] == [{"host": "127.0.0.1", "port": 8000, "proxy_headers": False}] * 2
+    assert [kw for _app_obj, kw in launched] == [{"host": "127.0.0.1", "port": 8000, "proxy_headers": False, "timeout_graceful_shutdown": 5}] * 2
     assert _get(launched[0][0], "/api/stream/status") == (200, _status(False))
     assert _get(launched[1][0], "/api/stream/status") == (200, _status(True))
     with pytest.raises(SystemExit):

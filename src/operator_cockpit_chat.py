@@ -56,7 +56,7 @@ _SECRET = re.compile(
     r"-----BEGIN|\bsk-[A-Za-z0-9_-]{8}|\bgh[pousr]_\w|\bgithub_pat_|\bxox[abeprs]-|\b(AKIA|ASIA)[0-9A-Z]{8}|\beyJ[A-Za-z0-9_-]{8,}\."
     r"|(?i:\b(pass ?word|passphrase|secret|api[ _-]?key|private[ _-]?key|bearer)\b\s*(is\b|[:=]|(?=\S*\d))\s*\S)"
     # A token of a market is an everyday word here, so only a value in the form of a key counts after it.
-    r"|(?i:\btoken\b\s*(is\b|[:=])?\s*((?=[^\s:]*\d)(?=[^\s:]*[a-z])[^\s:]{8,}|[a-z_-]{16,}))"
+    r"|(?i:\btoken\b\s*(is\b|[:=])?\s*((?=[^\s:]*\d)(?=[^\s:]*[a-z])[^\s:]{8,}|(?!(?-i:[A-Z]+(_[A-Z]+)+)\b)[a-z_-]{16,}))"
     r"|(?<![0-9A-Za-z])(?<!sha256:)(0x)?[0-9a-fA-F]{64}(?![0-9A-Za-z])")
 _LONG = re.compile(r"(?<![A-Za-z0-9_+/:.-])[A-Za-z0-9_+/-]{32,}={0,2}")
 _UUID = re.compile(r"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
@@ -65,14 +65,18 @@ _SENTENCE = frozenset("and are but did does for from had has how its not our tha
 _SEED_WORDS = 12
 _TURNING = frozenset("\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
 _MINUS = dict.fromkeys(map(ord, "\u2012\u2013\u2212\ufe63\uff0d"), "-")
+# A minus apart from its number, not between two numbers. A dash between words stays a dash.
+_SIGN = re.compile(r"(?<![0-9)%])(?<![0-9)%] )(\u2212|\bminus\b)\s+(?=[0-9])", re.IGNORECASE)
 # A word of size or share belongs to the number: 100 in the facts is no ground for 100k or 100 %.
 _NUMBER = re.compile(r"((?<![A-Za-z0-9])-?[0-9]+(?:[.,][0-9]+)*|[0-9]+(?:[.,][0-9]+)*)"
-                     r"(\s*(?:%|(?:percent|per cent|bps|cents?|hundred|thousand|lakh|crore|mio|mn|million|bn|billion|trillion|[kmb])\b)|e[+-]?[0-9]+)?", re.IGNORECASE)
+                     r"(\s*(?:(?:[$\u20ac\u00a3]|p?usd)\s*)?(?:%|(?:percent|per cent|bps|cents?|hundred|thousand|lakh|crore|mio|mn|million|bn|billion|trillion|[kmb])\b)|e[+-]?[0-9]+)?", re.IGNORECASE)
 _DONE = r"(start|stop|paus|resum|cancel|plac|bought|sold|submit|execut|approv|chang|updat|delet|activat|revok|quarantin|launch|enabl|disabl|sent|ran|trigger|deploy|order|creat|clos|open)\w*"
 _ALSO = r"( (just|now|already|also|then|since|\w+ly))*"
 _CARRIED_OUT = re.compile(
-    rf"\b(i|we)('ve| have| had|'m| am| are)?(, [^,.;]{{1,60}},)?{_ALSO}( (going to|went ahead and|gone ahead and|went on to|took the liberty of))?{_ALSO} {_DONE}\b"
+    rf"\b(i|we)('ve| have| had|'m| am| are)?(, [^,.;]{{1,60}},)?{_ALSO}( (going to|went ahead and|gone ahead and|gone and|went on to|took the liberty of))?{_ALSO} {_DONE}\b"
     rf"|(?<!\bno )\b(order|trade|position|run|tick|task|command)s?( has| have| had| was| were| is| are| got)?{_ALSO}( been)?{_ALSO} (placed|submitted|started|executed|launched|triggered)\b"
+    rf"|\byour (strategy|sleeve|account|settings?|limits?|order|position|run|task|study)( has| have| was| were| is| are)( been)?{_ALSO}( been)? {_DONE}\b"
+    rf"|\b(has|have) (just|now) been {_DONE}\b"
     r"|\bnow (running|live|started|active|executing|trading)\b|\b(approved|done|started|placed|executed|cancelled|canceled) for you\b|\bon your behalf\b", re.IGNORECASE)
 
 
@@ -333,7 +337,7 @@ def collect_facts(reads: Mapping[str, Callable[..., Any]], context: Mapping[str,
 
 def _numbers(text: str) -> set[str]:
     """The numbers of a text in one spelling. A digit of another script is kept as it is and so never matches."""
-    text = _seen(text).translate(_MINUS)
+    text = _SIGN.sub("-", _seen(text)).translate(_MINUS)
     found = {c for c in text if c.isnumeric() and not c.isascii()}
     for word, size in _NUMBER.findall(text):
         plain = re.sub(r",(?=[0-9]{3}(?![0-9]))", "", word)

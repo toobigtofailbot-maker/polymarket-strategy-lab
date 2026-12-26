@@ -28,7 +28,6 @@ import {
   QueryState,
   SafeError,
   Source,
-  age,
   StatusPill,
   Token,
   unknownValue,
@@ -138,7 +137,6 @@ function RiskAndGaps({
 }
 
 function LoopSummary({ loop }: { loop: UseQueryResult<ResearchLoopResponse> }) {
-  const late = age(Date.parse(loop.data?.status.next_tick_utc ?? "") * 1e6, loop.dataUpdatedAt * 1e6);
   return (
     <Panel title="Research loop">
       {notConfigured(loop) ? (
@@ -164,8 +162,7 @@ function LoopSummary({ loop }: { loop: UseQueryResult<ResearchLoopResponse> }) {
                   <div>
                     <dt>Next tick due</dt>
                     <dd>
-                      {utc(status.next_tick_utc) ?? "not recorded"}
-                      {late !== null && `, ${late} before this read; one tick may take 95 minutes`}
+                      {utc(status.next_tick_utc) ?? "not recorded"}; one tick may take 95 minutes
                     </dd>
                   </div>
                 )}
