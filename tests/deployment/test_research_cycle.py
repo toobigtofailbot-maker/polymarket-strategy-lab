@@ -3021,6 +3021,37 @@ def test_the_paper_programme_runs_as_one_offline_child(adapting, monkeypatch):
     assert world.tick()[1]["evidence"]["paper"] == "PAPER_PLAN_CHANGED"
 
 
+def test_the_tick_gets_a_verified_report_from_a_store_with_a_gap(adapting, monkeypatch):
+    """A recorded book that nobody can trade on is one named gap for the unchanged tick; a corrupt store is refused by name each time."""
+    from tests.tools.alpha import test_paper_forward as P
+    world, real = adapting, R.run_child
+    case = P.Recorded(world.base, "paper")
+    case.plan = case._write("plan.json", P.plan_2(json.loads(case.plan.read_bytes())["binding"], frozen_at_ns=case.START - 61 * P.S))
+    case.book(0)
+    case.change(1, ("SELL", "0.42", "0"))
+    tag = P.idea(known=case.START - P.S)
+    tag["hypothesis"]["holding_until_ns"] = case.START + 7200 * P.S
+    candidates = case.root / "ideas.json"
+    candidates.write_text(json.dumps(dict(schema=P.forward.CANDIDATES_SCHEMA_V2, candidates=[dict(row, **tag) for row in case.rows(2, fair="0.60")])))
+    paper = {"plan": str(case.plan), "plan_sha256": P.sha_file(case.plan), "candidates": str(candidates), "market_truth_store": str(case.market), "max_decisions": 50}
+    _v6(world, paper=paper)
+    monkeypatch.setattr(R, "run_child", lambda argv, deadline, *most: real(argv, deadline, *most) if argv[2] == str(R.TOOL_PAPER) else UNREAD)
+    said = world.tick()[1]
+    assert said["evidence"]["paper"] == "PAPER_RECORDED", said
+    state = RC.fold(world.ledger())
+    (one,) = state["ideas"].values()
+    assert one["selected"] is False and one["label"] is None and state["paper"]["decisions"] == 1 and state["paper"]["explore_entries"] == 0
+    report = json.loads((world.state / R.PAPER_DIR / paper["plan_sha256"][:16] / "report.json").read_bytes())
+    assert report["market_gaps"]["added_by_reason"]["EMPTY_ASK"] == 1 and report["market_gaps"]["gapped_assets"] == ["7"] and report["programmes"]["left_out"] == {"EXPLORATION_SHARE_USED": 1}
+    assert run(["verify"])[1]["evidence"] == "REPRODUCED"
+    _three_hours(world)
+    assert world.tick()[1]["evidence"]["paper"] == "PAPER_UNCHANGED" and kinds(world).count("EVIDENCE") == 1
+    case.book(3, market="0x" + "b" * 64)  # one asset in two markets is corrupt and no gap
+    for _tick in range(2):
+        _three_hours(world)
+        assert world.tick()[1]["evidence"]["paper"] == "PAPER_REFUSED:MARKET_EVENT_INVALID" and kinds(world).count("EVIDENCE") == 1
+
+
 def test_a_choice_that_the_owner_leaves_out_is_not_used(adapting):
     """The next record of the owner names other targets: the readers get the first version again, as the status says."""
     world, first = adapting, {"source_order": "CATALOG_ORDER", "idea_map": "AS_ESTIMATED"}
