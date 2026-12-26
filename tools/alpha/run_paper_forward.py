@@ -119,7 +119,7 @@ def _load_json(path: Path, code: str, *, floats: bool = False) -> tuple[dict, by
     try:
         raw = Path(path).read_bytes()
         value = json.loads(raw, parse_float=None if floats else _reject_float)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         raise ForwardStop(code) from None
     _require(type(value) is dict, code)
     return value, raw
@@ -529,7 +529,7 @@ def decide_programme(engine: PaperEngine, plan: dict, fee_label: str, row: dict,
     def left_out(reason: str) -> tuple[str, dict]:
         return "ABSTAINED_NO_TRADE", dict(tag, reason=reason)
     if row["programme"] == STANDARD:
-        if entering and not held and fee_label != "COST_UNKNOWN":
+        if entering:  # a taker entry fills at once or ends, so it is never both open and held
             return left_out("ENTRY_ALREADY_OPEN")
         klass, detail = decide(engine, plan, fee_label, row)
         return klass, dict(tag, **detail)

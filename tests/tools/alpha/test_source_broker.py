@@ -99,6 +99,14 @@ def test_two_origins_settle_a_fact_and_the_answer_reproduces(tmp_path, monkeypat
     assert (none["reads"], none["fields"]["release_version"]["state"], len(net.asked)) == ([], "MISSING", asked)
     minutes = Net(monkeypatch, {"www.federalreserve.gov": feed(("Minutes", "https://www.federalreserve.gov/x", "Tue, 05 Jan 2027 19:00:00 GMT"))}).read(tmp_path / "fed", fed(max_requests=1))
     assert SB.ledger_row(minutes)["reads"] == [{"source_id": "fed-press-feed", "ok": False}]
+    # A source that had to wait was not asked, and a damaged receipt has its own code.
+    waited = Net(monkeypatch, {}).read(tmp_path, need(need_id="waits", params={"repository": "acme/late", "package": "late"}))
+    assert {r["outcome"] for r in waited["reads"]} == {"QUOTA_WAIT"} and SB.ledger_row(waited)["reads"] == []
+    (tmp_path / "damaged.json").write_bytes(b'{"reads": 5}')
+    with pytest.raises(CycleStop, match="RECEIPT_INVALID"):
+        R.verify_receipt(tmp_path / "damaged.json", tmp_path)
+    with pytest.raises(CycleStop, match="NEED_INVALID"):
+        SB.check_need(need(topic="GOSSIP"))
     # Only what was really downloaded is evidence about a source; the same bytes from the store are none.
     assert SB.ledger_row(got)["rivals"] == ["github-releases", "pypi-release-feed"] == [r["source_id"] for r in SB.ledger_row(got)["reads"]]
     assert SB.ledger_row(Net(monkeypatch, {}).read(tmp_path, need(need_id="same")))["reads"] == []
@@ -397,7 +405,7 @@ def test_store_pace_cache_and_crash(tmp_path, monkeypatch):
     # An unchanged document is confirmed later, and was known since the first time.
     net.now, net.answers["api.github.com"] = net.now + timedelta(days=1, hours=1), (304, b"")
     third = net.read(tmp_path, need(cutoff="2027-02-01T00:00:00Z"))
-    assert net.asked[-2][1] == {"If-None-Match": '"tag1"'} and third["reads"][0]["outcome"] == "NOT_MODIFIED" and third["reads"][0]["first_seen_at"] == first["reads"][0]["received_at"] < third["reads"][0]["received_at"]
+    assert net.asked[-2][1] == {"If-None-Match": '"tag1"'} and net.asked[-1] == ("pypi.org", {}) and third["reads"][0]["outcome"] == "NOT_MODIFIED" and third["reads"][0]["first_seen_at"] == first["reads"][0]["received_at"] < third["reads"][0]["received_at"]
     assert third["fields"]["release_version"]["voices"][0]["known_since"] == first["reads"][0]["received_at"]
     # A refusal is kept for the whole host and is not asked again before its time; another origin alone settles nothing.
     other = tmp_path / "other"
@@ -641,7 +649,7 @@ def test_facts_reach_a_native_role_case(tmp_path, monkeypatch, seeded, capsys):
     assert R.supply(dict(got, known_since=cutoff), raw) and R.supply(dict(got, known_since=(SB.moment(cutoff) - timedelta(days=1)).strftime(R._UTC)), raw)
     # A temperature is as old as its observation, however late it was read.
     for minutes, code in ((61, "RECEIPT_TOO_OLD"), (60, None)):
-        seen = [{"value": "1.7", "source_id": "nws-observation", "published_at": (SB.moment(cutoff) - timedelta(minutes=minutes)).strftime(R._UTC)}]
+        seen = [{"value": "1.6", "source_id": "nws-observation", "published_at": None}, {"value": "1.7", "source_id": "nws-observation", "published_at": (SB.moment(cutoff) - timedelta(minutes=minutes)).strftime(R._UTC)}]
         warm = dict(got, known_since=cutoff, need=dict(got["need"], max_age_seconds=3600), fields={"temperature_c": {"voices": seen}})
         if code is None:
             assert R.supply(warm, raw)

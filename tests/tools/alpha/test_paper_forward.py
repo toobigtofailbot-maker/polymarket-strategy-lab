@@ -927,6 +927,14 @@ def test_every_part_of_a_plan_and_of_a_file_of_ideas_is_checked(tmp_path) -> Non
         assert loads(load, bad) == "CANDIDATES_INVALID", bad
 
 
+def test_a_file_that_is_too_deep_is_refused_with_a_code(tmp_path) -> None:
+    assert forward._exploration_ok(LIMITS) and not forward._exploration_ok(dict(LIMITS, window="20"))  # nor does a number as text end in a crash
+    path = tmp_path / "deep.json"
+    path.write_bytes(b"[" * 100000)
+    with pytest.raises(forward.ForwardStop, match="CANDIDATES_INVALID"):
+        forward._load_json(path, "CANDIDATES_INVALID")
+
+
 def test_a_position_is_left_by_the_standard_rule_and_entered_again_only_within_the_limits(tmp_path, capsys) -> None:
     """An uncertain row only enters. A standard row ends an uncertain position, and then the same asset is a new entry with every limit."""
     rows, events = tape("SSSSE")
