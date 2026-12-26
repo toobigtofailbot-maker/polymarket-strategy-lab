@@ -2999,7 +2999,7 @@ def test_the_paper_programme_runs_as_one_offline_child(adapting, monkeypatch):
     assert one["selected"] is False and one["label"] is None and state["paper"]["decisions"] == 1 and state["paper"]["explore_entries"] == 0
     assert run(["verify"])[1]["evidence"] == "REPRODUCED"
     for change in (lambda f: f.update(decisions=2), lambda f: f["ideas"][0].update(cost=0.5)):  # totals or an open idea that differ are not called reproduced
-        facts = R._paper_verified(paper, world.state / R.PAPER_DIR / paper["plan_sha256"][:16], 2 ** 62)
+        facts = R._paper_verified(paper, world.state / R.PAPER_DIR / paper["plan_sha256"][:16], R._now_ns() + R.PAPER_SECONDS * 10 ** 9)
         change(facts)
         with monkeypatch.context() as inner:
             inner.setattr(R, "_paper_verified", lambda *a, facts=facts: facts)
