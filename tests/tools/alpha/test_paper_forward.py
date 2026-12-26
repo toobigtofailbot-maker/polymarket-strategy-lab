@@ -969,6 +969,19 @@ def test_an_order_that_waits_and_the_quote_of_its_own_asset(tmp_path, capsys) ->
     joined = Case2(tmp_path, "joined", wide())
     code, out = joined.run(capsys, rows, events)
     assert code == 0 and terminals(joined.ledger())["occurrence:w1"]["reason"] == "ENTRY_ALREADY_OPEN" and out["report"]["programmes"]["explore_entries"] == 1 and out["report"]["programmes"]["left_out"] == {}, out
+    # The same reason of a standard row is not counted among the ideas left out.
+    rows += [second(cand("w2", m, "100.07", "0.60"), idea("menu:w2", "w2"))]
+    both = Case2(tmp_path, "both", wide())
+    code, out = both.run(capsys, rows, events)
+    assert code == 0 and terminals(both.ledger())["occurrence:w2"]["reason"] == "ENTRY_ALREADY_OPEN" and out["report"]["programmes"]["left_out"] == {"ENTRY_ALREADY_OPEN": 1}, out
+    # An exit that waits is no entry: the next exit has nothing left to sell.
+    rows, events = tape("SSSS")
+    rows += [second(cand(n, MARKETS[3], t, "0.10")) for n, t in (("sell", "60.2"), ("sold", "60.3"))]
+    events += [*(book(x, 59, "0.40", "0.42") for x in MARKETS[:4]), book(MARKETS[3], 61, "0.40", "0.42")]
+    exits = Case2(tmp_path, "exits", wide())
+    code, out = exits.run(capsys, rows, events)
+    ends = terminals(exits.ledger())
+    assert code == 0 and ends["occurrence:sell"]["terminal_class"] == "ATTEMPTED_INTENT" and ends["occurrence:sold"]["reason"] == "NO_FREE_POSITION", (ends, out)
     # The size of a menu limits ideas and never the standard rows.
     many = Case2(tmp_path, "many", wide())
     assert many.run(capsys, [second(cand(f"s{i:02d}", MARKETS[i], 60, "0.60")) for i in range(17)], [])[0] == 0
