@@ -1,54 +1,21 @@
 # Codex Start Here
 
-## Purpose
+The Codex adapter. The shared rules are in `AGENTS.md`, the shared start is in `AI_CODING_AGENT_START_HERE.md`; this file adds only what differs for Codex.
 
-This file is the Codex-specific startup adapter for this repository.
+## What Codex Loads By Itself
 
-It does not replace `AGENTS.md`. It does not replace `AI_CODING_AGENT_START_HERE.md`. Read all three.
+- `AGENTS.md` of each folder from the repository root down to the working folder, up to 32 KiB together. There is one here, at the root. A file named `AGENTS.override.md` would replace it: do not add one.
+- Skills from `.agents/skills/` between the working folder and the repository root, and personal skills from the Codex home. Find Skills is tracked there; Codex needs no installation, but `check_skill_registry.py check` is `READY` only after one `install` per main checkout. Ponytail is a personal skill of the user, Spec Kit a program outside the repository; if one is missing, say so and stop. Name a skill with `$name`, or read its `SKILL.md` completely and follow it.
+- It does not load this file, the shared start or the state machine. Read them.
 
-Shared startup rules are in `AI_CODING_AGENT_START_HERE.md`. This file adds only Codex-specific notes.
+## Before A Work Package
 
-## Mandatory Startup Sequence (Codex)
+1. Follow the startup order of `AI_CODING_AGENT_START_HERE.md` and Phase 1 of `docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md`. `docs/project_status.md`, `docs/repo_truth_index.md` and `docs/deferred_items_log.md` are searched, not loaded whole.
+2. Run the three startup skills as `docs/ai/codex/README.md` says. The session file under the Codex home is the proof that `check_skill_registry.py receipt` reads.
+3. The sandbox may refuse the network. Then Find Skills, `git fetch` or the posted verifier cannot run: ask for that one approval, and report a refusal as blocked. On Windows the sandbox is another user: git may refuse a folder outside the repository as
+   `dubious ownership`, for example the Spec Kit source. That is blocked too; the person allows that one folder, not Codex. PowerShell scripts are refused there: write `npx.cmd`
+   instead of `npx`.
 
-1. Read `AGENTS.md`.
-2. Read `AI_CODING_AGENT_START_HERE.md`.
-3. Read `CODEX_START_HERE.md` (this file).
-4. Continue with repo-truth files per `AI_CODING_AGENT_START_HERE.md`:
-   - Read `docs/project_status.md`.
-   - Read `docs/repo_truth_index.md`.
-   - Read `docs/deferred_items_log.md`.
-   - Read `docs/ai/codex/README.md`.
-   - Follow `docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md`.
-   - Read task-relevant files only after that.
+Read only files relevant to the active WP; see `docs/ai/codex/TOKEN_EFFICIENCY_OPERATING_MODEL.md`. This never skips a required check.
 
-## Precedence
-
-1. Current merged repo truth wins over memory, chat summaries, and old handoffs.
-2. The active work package wins over generic workflow docs on package-specific scope.
-3. Actual changed files and live GitHub PR state beat summaries.
-4. Chat memory and handoffs are supplementary only.
-
-## Context Hygiene And Token Efficiency
-
-After completing the mandatory startup sequence, read only files relevant to the active WP. Avoid re-reading large docs unless the WP directly modifies or depends on them. Prefer targeted file reads and exact line references over full-file reproduction. See `docs/ai/codex/TOKEN_EFFICIENCY_OPERATING_MODEL.md` for the full operating model.
-
-Token efficiency rules must never be used to skip required checks, shorten validation, or omit failure evidence.
-
-## Stop And Report Rules
-
-Stop and report before branch creation or implementation if:
-
-- `main` is stale, diverged, or dirty.
-- Required previous merge evidence is missing.
-- Generated artifacts are visible in a way that violates repo rules.
-- The validation environment cannot run required checks.
-- Safe implementation would require forbidden scope or protected runtime boundaries.
-
-## Canonical WP Execution State Machine (WP59+)
-
-After completing the startup sequence, follow `docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md` for all WP execution, evidence packaging, and review-readiness decisions.
-
-Do not infer evidence mode. Select exactly one:
-- `PUBLIC_VERIFIER_PASS`
-- `PRIVATE_REPO_MANUAL_VERIFIED`
-- `BLOCKED_NOT_READY`
+Repo truth wins over chat memory. Stop and report under the stop rules of the shared start. Select exactly one evidence mode (`PUBLIC_VERIFIER_PASS`, `PRIVATE_REPO_MANUAL_VERIFIED` or `BLOCKED_NOT_READY`).

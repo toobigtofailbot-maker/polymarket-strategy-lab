@@ -74,11 +74,11 @@ DEFAULT_PARAMS = {"threshold": THRESHOLD, "horizon_ns": HORIZON_NS, "grid_ns": G
 STUDY_SCHEMA = "s10-cap-hf-l2-study-protocol"
 STUDY_KEYS = {"schema_id", "version", "card_id", "trial_id", "plan_sha256", "dates", "threshold", "horizon_seconds",
               "grid_seconds", "fresh_seconds", "family_size"}
-STUDY_DATES = ("2026-11-18", "2026-11-19")
+STUDY_DATES = RO.DATES
 STUDY_THRESHOLDS = ("0.3", "0.5", "0.7", "0.9")
 STUDY_HORIZONS = (10, 30, 60, 120)
 # Version 2 (S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01): one closed spread filter on the internal forward split only.
-STUDY_FORWARD_DATES = ("2026-11-19",)
+STUDY_FORWARD_DATES = (RO.DATES[1],)
 STUDY_MAX_SPREADS = ("0.01",)
 STUDY_V2_FAMILY = 15
 EXPLORATORY = "EXPLORATORY_DEVELOPMENT_ONLY"

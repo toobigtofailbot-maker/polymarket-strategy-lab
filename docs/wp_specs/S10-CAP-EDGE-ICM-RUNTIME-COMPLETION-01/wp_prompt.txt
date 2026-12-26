@@ -1,0 +1,245 @@
+Package Identity:
+  WP ID: S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01
+  Title: Mechanism evaluators, answering specialists, authentic registered comparison, one shared agent policy and proven startup skills
+  Repository: toobigtofailbot-maker/polymarket-strategy-lab
+  Base branch: main
+  Required predecessor: PR312 accepted head 81fd577fa0d38bb000e558ea2d07fd5fc19899f8; merge 14419654c5cdd5b10adae347d248f8a374919919
+  Suggested branch: claude/s10-cap-edge-icm-runtime-completion-01
+  Package class: OPERATIONAL_RESEARCH_SCHEDULER
+  Package size class: XL (50 exact paths; explicit consolidated request; F01 stage B)
+  Evidence mode expected: PUBLIC_VERIFIER_PASS
+  Governance track expected: PROTECTED
+  Product impact: research software, developer workflow and documents only
+  Runtime impact: offline research software and specialist role contracts
+  Network impact: workflow only, no real product or account calls
+  Credential impact: NONE
+  Dependency impact: one npm override of a build-time package of the cockpit; no runtime dependency
+  Trading impact: zero
+Recommended Claude/Codex Mode:
+  Model/reasoning: Opus 5.6, medium
+  Reason: bounded scope with a tested prototype; Ponytail LITE first
+  Escalate to higher reasoning or STOP if: a hard stop below applies or an old record would change its meaning
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 4
+workflow_governance: true
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: true
+workflow_files: false
+dependencies: true
+network: false
+credentials: false
+scheduler: true
+hermes_runtime: true
+strategy: false
+paper: false
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+## Exact changed-file scope
+- .agents/skills/find-skills/SKILL.md
+- AGENTS.md
+- AI_CODING_AGENT_START_HERE.md
+- CLAUDE_START_HERE.md
+- CODEX_START_HERE.md
+- docs/ai/codex/README.md
+- docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md
+- docs/ai/codex/WP_SPEC_STANDARD.md
+- docs/ai/codex/skill_registry.json
+- docs/context_map.md
+- docs/deferred_items_log.md
+- docs/hermes_delegated_specialists_contract.md
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/research_platform_runtime_baseline_contract.md
+- docs/status_entries/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01.md
+- docs/wp_specs/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01/draftability_certificate.json
+- docs/wp_specs/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01/wp_prompt.txt
+- docs/wp_specs/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01/wp_spec.json
+- src/README.md
+- src/data_layer/analytical_research/mechanism_evaluators.py
+- src/data_layer/analytical_research/prospective_protocol.py
+- src/data_layer/analytical_research/research_cycle.py
+- src/data_layer/analytical_research/research_feedback.py
+- src/data_layer/analytical_research/research_optimization.py
+- src/data_layer/analytical_research/specialist_delegation.py
+- src/execution_gateway/README.md
+- src/operator_cockpit_frontend/package-lock.json
+- src/operator_cockpit_frontend/package.json
+- src/research_runtime/hermes_controlled_runtime/delegated_specialists.py
+- src/research_runtime/hermes_controlled_runtime/reasoning_policy.py
+- tests/data_layer/analytical_research/test_mechanism_research.py
+- tests/data_layer/analytical_research/test_specialist_delegation.py
+- tests/deployment/test_research_cycle.py
+- tests/research_runtime/test_autonomous_opportunity_cycle.py
+- tests/test_architecture_boundaries.py
+- tests/test_multi_agent_startup_docs.py
+- tests/tools/alpha/test_hermes_provider_specialists.py
+- tests/tools/alpha/test_prospective_research.py
+- tests/tools/alpha/test_run_bot_improvement.py
+- tests/tools/git/test_diff_scope_summary.py
+- tests/tools/validation/test_check_skill_registry.py
+- tests/tools/wp/test_wp_spec_guard.py
+- tools/alpha/run_hermes_provider_specialists.py
+- tools/alpha/run_hf_l2_research.py
+- tools/alpha/run_prospective_research.py
+- tools/deployment/run_research_cycle.py
+- tools/git/diff_scope_summary.py
+- tools/validation/check_skill_registry.py
+- tools/wp/wp_spec_guard.py
+
+## Objective and ADOPT LOOP
+Karl's authorization of 2026-12-24 covers one consolidated package with full engineering autonomy inside this scope: ingest repository and upstream facts, reconcile, inspect, plan, freeze, certify, implement, validate and publish one PR. The aim is a research loop that can test more than one mechanism, learns from later outcomes and can use the answers of its specialists, and the records, checks and data views of the registered comparison. It is not a profit promise. That comparison cannot start with this package: it lacks fresh data of the required length, dated fees, and the registration of a later source in the evaluator and the cycle, which is a separate package (D12). It ends as BLOCKED with result UNKNOWN.
+
+## Authority / Non-Authority Posture
+Reference docs/ai/codex/PROTECTED_PATHS.md Centralized Boundary Group Reference. Authorized in software only: scheduler/bot loop (the content of one research cycle, not its timer, starts or time caps); Hermes role contracts and synthetic transport tests; workflow governance for the startup skills, the instruction files, the state machine and the size sentence of the spec standard as D15 to D18 say, with no weaker gate, guard, evidence mode, certificate or merge rule; dependencies and locks only for the named override in the cockpit's package.json and package-lock.json; canonical evidence policy only for this package's own frozen files. All other groups stay untouched: credentials, authenticated clients, wallet and account behavior, orders and cancel, execution gateway except its README text, risk engine, paper engine, live pilot, strategy lifecycle, dashboard sources, workflow files (.github), external source copying, generated artifacts. No provider, account or market network call, no data acquisition, no deployment, no paper session, no live order, no capital. LIVE DISABLED. Workflow network (Git, npm registry, CI, PR) is permitted and reported as such. Karl alone merges after independent exact-head review.
+
+Implementation authority: the exact scope above, after the independent certificate.
+Report/export authority: research receipts, review texts and suggested cases that authorize nothing.
+Paper authority: NONE; a proposed size is a number in a report with mode PROPOSAL_ONLY that no program reads.
+Execution authority: NONE. Live authority: NONE. Credential authority: NONE. Dependency-change authority: the one override of D9.
+Runtime/scheduler authority: research cycle content in software; no host effect, timer, start count or time cap change.
+Canonical evidence authority: this package's frozen files and its status entry.
+Workflow-governance authority: D1 and D15 to D18 only.
+Network authority: Git, npm registry, CI and PR workflow only.
+
+## Pre-draft facts (one pass, before this freeze)
+- Main and origin/main were equal and clean at 14419654c5cdd5b10adae347d248f8a374919919, with PR312 merged.
+- A throwaway clone outside the repository holds a working prototype of this scope. It is discovery evidence, not product code: after the certificate its content is reviewed and moved to the package branch, and all checks run again there.
+- Mechanisms. The hypothesis table names linked contracts and public wallet flow, but no evaluator exists for them, so every such idea ends as NO_NATIVE_EVALUATOR. The displayed imbalance domain is exhausted on the 48 used hours without a proven point.
+- Specialists. Five of the eight roles that can be asked have no field for an answer, so questions to them wait for ever.
+- Learning. Decisions of studies were recorded, but no later outcome was matched to them, so no forecast could be scored and nothing changed the next choice.
+- Fresh data. The admitted public source still stands at the pinned revision. Its longest consecutive run is 152 hours and includes used and sealed days, against 240 unread hours required. Dated, verified fees for a window do not exist. The evaluator and the cycle accept only the pinned revision and its two used dates. The comparison is therefore blocked by data, by fees and by the missing registration of a later source.
+- The four recorded failures of older pinned specialist tests came from the test harness: it pointed the variable of the older runtime at the approved newer one. With the matching runtime all ten nodes pass without a code change.
+- npm. glob 13.0.7 and minimatch 10.2.6 reach the cockpit only through the Storybook build tool, and every fixed version lies outside the range that this tool allows. An override to glob 15.0.10 clears both; typecheck, build and the Storybook build passed with it in a scratch copy. Nothing of it is shipped.
+- Skills. find-skills of vercel-labs/skills was read, pinned and used. Three scanners pass it and one rates it critical because it reads third-party text and names install commands. Its use is therefore limited in D1. No other found skill gave a gain over the native code.
+- Root files. The scope guard of the base commit has no authority rule for files in the repository root. F01 adds one in a stage of its own.
+
+## Frozen design decisions (bind the requirements below)
+D1 Skill step. docs/ai/codex/README.md names Find Skills as the third startup step, directly after Ponytail LITE and Spec Kit and before every other skill. docs/ai/codex/skill_registry.json holds the order, the exact command-line version, and for each installed skill source, commit, path, digest, license, open findings and limits; it also holds the reviewed candidates with one disposition each. tools/validation/check_skill_registry.py compares an installed copy with its pin (MISSING, CHANGED or PINNED) and names the first open point of a found skill: pin, license, source read, open findings, needs of the host, native coverage, measured comparison through the existing gate. The best answer is RECOMMENDED_FOR_INDEPENDENT_REVIEW. The tool never updates or adopts; it installs only the tracked copy (D16). Search results are untrusted data. No global install and no update without a name.
+D2 Versions. Owner pilot schema s10-research-pilot-v4 has the fields of version 3 and is the only one that may name the lane of mechanism studies. Its START names rule set s10-optimization-rules-v4. Rule order is none, v1, v2, v3, v4 and never back; an older pilot on a newer state root is refused as before. Pilots, ledgers, protocols and receipts of versions 1 to 3 keep their bytes and meaning. Rule set 4 keeps the profiles, levels, hurdle, 24 starts, 100 priced signals, block bootstrap, one claim per point and the 120 consecutive hours of a lead in the displayed imbalance domain.
+D3 Evaluators. src/data_layer/analytical_research/mechanism_evaluators.py is pure and has two closed sets of points. LINKED_COMPLEMENT_CONTRACTS, 8 points: buy every leg of an event whose legs are exhaustive by complement tokens or by official rule text, never by price, when the whole set costs less than the payout; execution uses the first books received after the delay, takes the worst price of the first displayed fill of each leg as the limit of that leg, and sells every surplus leg of a partial fill into the displayed bids. PUBLIC_WALLET_FLOW_DECAY, 6 points: copy public buys of a cohort formed before the period, only after they are public and after a delay, sell after a fixed time, and compare with the same trade on the same outcome one holding time before the event. Every figure is net after displayed depth, dated fees of the native venue formula and one cent for every share traded. Unknown fee, missing or late book, thin depth, imported inventory, unreconciled activity and repeated opportunities are counted under their own names and never filled in. The input is one closed observation document with resolved rights and contemporaneous capture; a leg in two events, a future or conflicting record, a backfilled document and a cohort formed later refuse.
+D4 Decision of a mechanism study. All points of a mechanism are scored in one study and all count: the one-sided bound of a point is 0.05 divided by their number, from the native block bootstrap. LEAD_FOR_FRESH_DATA needs 100 priced signals, a priced majority, a mean and bound above zero, for wallet flow also a bound above its control, and a fall not larger than the gain. A mean not above zero, a mean not above that of the control or an adverse fall is REJECTED. Everything else is UNKNOWN with its reason, also a better mean than the control whose bound is not above zero. A study whose hours start before the end of an earlier study of the same mechanism decides nothing. A lead is no qualification.
+D5 Lane. A mechanism study is one card per mechanism and exact source digest. Without an admitted source it is BLOCKED_PREREQUISITE and names the source. The owner's record admits the source; the cycle runs the fixed command mechanism-study of tools/alpha/run_prospective_research.py, computes the result from the stored receipt and verify recomputes it. The same source is never studied twice.
+D6 Choice. Under rule set 4 a measured point above its cost is compared first and an owner-approved specialist set is read next. Then the study with the most expected information in bits per point is taken, one bit for a mechanism nobody has measured; between equal ones the order of rule set 3 holds, and after two studies in a row of one mechanism another eligible one gets the turn. The recorded selection shows the figures and the first card in the order of rule set 3 without the new lane.
+D7 Feedback. src/data_layer/analytical_research/research_feedback.py is pure and recomputed from the ledger. A waterfall counts every tried point by lane, mechanism, profile and period with the stage it reached and what stopped it. A later study of the same points on hours wholly after the earlier ones is the outcome of the earlier decision; it gives false rejections, false acceptances, missed net, Brier score, log loss and ten reliability bins, while unknown and censored outcomes stay outside the rates and visible. Only REJECTED counts as a rejection; decisions left UNKNOWN have their own counts by later outcome. Three fixed maps of the raw forecast compete, each scored only on outcomes later than what it learned from, one study counting once. The raw forecast is the champion; another needs 20 labels from 3 later studies, a better mean and no worse last study, and one worse study takes it back. The chosen map changes only the expected information of D6. A proposed size rests on the cautious bound, is zero without a lead, at most 0.01 or 0.05 of a simulated account and halved for a deep fall; it has live_eligible false and no consumer.
+D8 Specialist answers. Contracts role-output-p1-v3, p2-v3 and p3-v3 keep the tasks of version 2 and add responses for SCOUT, RESEARCHER, FORECASTER, FALSIFIER and RELATIONS: for each supplied question one object with request_id, effect (SUPPORTS, CONTRADICTS or CANNOT_ANSWER), the deciding fact ids and a text of at most 300 characters. WALLET keeps its version 2 task inside p3-v3 and answers as before; EXECUTION and LEARNING keep p4-v2. role-output-p5-v4 is p5-v3 without the sentence that only three roles can answer, and its hypothesis domain names the two mechanisms of D3 as waiting for a source. Only rule set 4 admits questions to the five roles. CANNOT_ANSWER closes a question as UNANSWERABLE. An answer that contradicts the plan which asked puts its proposal behind the others, and one that supports it moves it forward inside its verdict group; neither changes an evidence rule. Improvement and its blind reviewer cannot be asked. A reader of an older version may read a later batch only as the exact projection of the older fields; a later reader never accepts an older batch. Low effort may also serve p1-v3; every quota rule stays.
+D9 Dependency. src/operator_cockpit_frontend/package.json gets overrides glob 15.0.10 and the lock follows. No blanket fix and no other upgrade.
+D10 Registered comparison. src/data_layer/analytical_research/prospective_protocol.py holds the rules registered in docs/research_platform_runtime_baseline_contract.md as records and checks without changing one of them: 240 consecutive hours that nobody has read, 120 for search and 120 for one confirmation, arms BASELINE and ADAPTIVE with ceiling AGGRESSIVE, exactly 24 starts each with separate state roots, at most one nominated point per arm by best lower bound, bound 0.05 divided by the nominated points, blocks of 6 hours, 100 priced signals, 20 blocks, no extension. The registered text does not define a qualifying point, so it is fixed here before any data: at least 100 priced signals and a cautious end of the net above zero after displayed cost and one cent, before fees, which the confirmation then subtracts; a point measured twice stands with the worse one. The arms stay on rule set 3 with version 3 pilots. READY needs rights, hours, fees and a source revision and every date of the window that the evaluator and the cycle of the release accept, else EVALUATOR_NOT_REGISTERED_FOR_THIS_SOURCE; until the package of D12 this code is present for every new source. The inventory is append-only with a first-seen time for each hour; an hour first seen more than 7 days after it ended counts as filled in afterwards and is not used. The first admissible window is taken. The plan binds the digests of all files, the evaluator code, release, seed, rights and fees, and the release is compared again at every later step. One inventory is frozen once; keeping copies of an inventory apart stays an operator duty. The search gets a data root without the confirmation hours. Records are written once and chained: plan, two nominations, one opening, one result. An hour read early, a changed file, changed code or changed rules refuse. A missing confirmation hour, unverified fees, fewer than 100 priced signals or fewer than 20 blocks is INSUFFICIENT; unpriced rows are reported and decide nothing; no nominated point is no trade with zero. The matched receipt holds no price per fill, so the verified fee is taken at its largest value over all prices. The result also reports starts, points, CPU time, fall, worst hour, turnover, capacity and unpriced rows, and changes no live limit.
+D11 Operator tool. tools/alpha/run_prospective_research.py holds complement-observations, mechanism-study, accrue, facts, readiness, freeze, view, nominate, open and conclude. It makes no network request, starts no cycle and prints one JSON line without paths. The fixed sealed days and 2026-11-16 and 2026-11-17 refuse in every command that reads source files or observation documents. complement-observations reads used development hours only and writes fees as null unless a dated record is given.
+D12 Source revision. The displayed imbalance evaluator stays bound to its pinned revision and dates. A later source needs its own small package that registers revision and dates in the evaluator and the cycle before the data is read. Accrual and the list of gaps work with any name today; READY, freeze, search and confirmation do not. The used development days stay used whatever a later package registers.
+D13 Documents. The boundary test in tests/test_architecture_boundaries.py admits no change of a file directly under src/, so src/README.md stays as it is and docs/context_map.md states what exists instead; D20 replaces this. The npm status is recorded exactly in docs/deferred_items_log.md. The runtime contract gains rule set 4, the operator steps of D10 and the steps and measured figures for the larger host; no figure of the real host is claimed.
+D14 Upstream. The Interpretable Context Methodology and icm-architect (MIT) were read at pinned revisions; ideas are adapted, no file is copied. Repositories without a license contribute ideas only. TokenEconomizer and SkillOPT stay at their recorded dispositions.
+
+## F01 amendment, stage B (2026-12-25)
+Karl authorized F01 of this package on 2026-12-25: close the open points of PR313 on the same branch, embed ADOPT LOOP, structured context and the mandatory skills in the instructions of both agent tools, evaluate the named tools and repair the evidence of the registered comparison. Stage A, the rule R008 in the scope guard, was refused once, corrected, certified (certificate 27b8e11fe455f6b6) and committed on its own first; its commits are the parents of this stage. This pair replaces the pair of stage A in place, because the hosted plan accepts one package folder.
+- Chronology, from the local branch log of 2026-12-24 (UTC-6). A prototype existed outside the repository before every review. 17:57:50 a certified pair of an earlier round was committed, 17:59:24 the first product. 18:15:15 and 18:24:15 product and pair were changed, before the final certificate of the changed pair. 18:31:16 the branch was set back to main; 18:31:17 the final pair with its certificate and 18:31:18 the product were committed anew; 18:50:11 first push. So the product as delivered existed before its final certificate, and the certificate reviewed the pair and not the code. The history is kept as it is and this is stated in the status entry and the pull request. A prototype of F01 exists in a clone outside the repository; it is discovery evidence. After this certificate its content is reviewed and moved, and an independent session reviews the final code.
+- Reproduced at e5ceeca: the last step accepted a report whose paired hourly values were edited while its digest reference stayed intact. It is the reason for D19.
+- Where an older design decision above differs from D15 to D22, the newer one holds.
+- Third pair of stage B. The first one, 47 paths, was certified. Its product was committed on this branch in f4117cc and reviewed independently after that commit; 665a904 and 8720732 are the corrections from that review, and each was reviewed after its commit. The exact-scope helper then failed on 8720732, a point that neither the drafts nor the reviews had checked. The repair needed two more paths. The second pair, 49 paths, was certified and the repair committed in 44bb3bd; ff93ac6 and 4decf8d correct sentences in documents, and each was reviewed after its commit. The complete suite then showed that tests/tools/alpha/test_run_bot_improvement.py keeps the helper byte-equal to an earlier release. This third pair adds that one test file, which makes 50 paths, the limit that the owner set. It changes nothing else but the last sentence of D15. That file is not committed before the new certificate; the other 49 paths were certified before.
+D15 Guard rule. As committed in stage A and unchanged here: five exact instruction names, each with docs and workflow_governance; 50 paths only for an XL package with the owner's explicit authorization. Owner decision of 2026-12-25: "I authorize a permanent 50-file limit for explicitly authorized XL work packages, including the current PR #313 F01. Retain the existing limit for standard packages." The guard sees only the class and a flag that the drafter sets, so the spec standard asks each such package to quote its own authorization and its reviewer to check the quotation at its source. tools/git/diff_scope_summary.py holds a second copy of the path rules and answered exit 1 for the five instruction files although the guard admits them. It now reads the five names and their two authorities from that guard, as it already does for the two secret-scan files, and stays closed when the guard cannot be loaded. No other path changes its answer. tests/tools/alpha/test_run_bot_improvement.py, which keeps the bytes of that helper, recognizes exactly the two added blocks, each once; every other byte stays pinned to the earlier release.
+D16 Skill. .agents/skills/find-skills/SKILL.md holds the exact upstream bytes with line ends LF; upstream has no other file in that folder. tools/validation/check_skill_registry.py gets install, which copies it into .claude/skills of the main checkout and never replaces a differing file, and receipt, which reads a session file of Claude Code or Codex, splits its shell commands and compares an optional ledger; the Ponytail level is not visible for Codex. The scanner findings E004, W011 and W013 were read line by line: they concern updates without a name, third-party text and commands that change installed skills. The step searches only and installs nothing. A missing, changed, failed or skipped startup skill is BLOCKED_MANDATORY_SKILL, without a manual replacement.
+D17 Instructions. AGENTS.md becomes a short rulebook with a route table, ADOPT LOOP (find the source and baseline, look for what exists, judge, smallest complete change, check for real, correct the one owner of the fact; dispositions KEEP, ADOPT, ADAPT, DEFER, REJECT), the skill order, structured context after the Interpretable Context Methodology, autonomy inside the certified scope and one branch, pull request, validation, final review and ZIP. Every former binding rule stays. AI_CODING_AGENT_START_HERE.md is the one home of startup order, precedence and stop rules; a package may narrow AGENTS.md and never relax it. The adapters hold only what one tool loads by itself, where its skills are and its limits. No CLAUDE.md, AGENTS.override.md or nested rule file is added, and a test refuses one.
+D18 State machine and policy. docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md gets the missing Phase 2A heading, the skill step in Phase 1, a freeze order for PROTECTED work in Phase 4 and repaired contradictions, each to the stricter reading: a local full suite in every track, no waiver of a required check, no manual evidence mode after a reported mismatch, the owner alone merges. A protected boundary touched inside the certified scope is no blocker by itself; outside it is. docs/ai/codex/WP_SPEC_STANDARD.md, AGENTS.md and AI_CODING_AGENT_START_HERE.md name the limit of D15 and its owner decision.
+D19 Registered comparison. As R012. conclude takes no report. Receipts of version 1 of the source and plan schemas were never produced for a real source; version 2 replaces them and no migration is offered. What software on one machine cannot prove is listed as an operator control: clock, true list of read hours, one inventory with the records beside it, closed raw folder, authenticity of an owner record, the ledgers of both arms. The registered rules stay as they are.
+D20 Folder texts. src/README.md and src/execution_gateway/README.md state what exists. tests/test_architecture_boundaries.py admits exactly the name src/README.md, with a negative test for every neighbour; the two older byte comparisons of that file recognize exactly these added blocks through their shared list in tests/research_runtime/test_autonomous_opportunity_cycle.py. No code of the execution gateway changes. The specification can forbid whole folders only, so src/execution_gateway/ leaves that list; the exact scope names nothing but its README, and the exact-scope check refuses every other file there.
+D21 Named tools. icm-architect, claude-automation-recommender of Claude Code Setup, one stage of the Elephant-Goldfish review and requesting-code-review of Superpowers were run in isolated folders at reviewed pins; findings were used, nothing is installed. agent-skills of Vercel and Anthropic are covered by reviewed local copies. FreeLLMAPI is rejected as a bot route: its own text limits it to personal experiments and it switches providers by itself. The Plus-account route is unchanged.
+D22 Specialists. The texts of the nine roles and the reviewer are measured and unchanged; their table is in docs/hermes_delegated_specialists_contract.md and is compared with the code. No repository rule or developer skill is given to a role.
+
+## Requirements
+- R001 find_skills: Find Skills is the third startup step with a pinned registry; an installed copy is PINNED, CHANGED or MISSING against its digest; a found skill needs exact bytes, an accepted license, a read source, no open findings, host compatibility, no native coverage and a predeclared measured gain, and even then is only recommended for an independent review; nothing installs, updates or adopts.
+  Evidence: tests/tools/validation/test_check_skill_registry.py::test_found_skill_needs_pin_reading_and_a_measured_gain
+- R002 registered_comparison: Records and checks of the registered comparison run offline from append-only accrual to one result with every rule as registered. In the evidence the source registration, both arm ledgers and the confirmation receipts are controlled fixtures. READY needs a source whose revision and dates the evaluator and the cycle accept; complete hours, rights and fees with another revision or date stay BLOCKED. Each gap, early look, second plan, changed byte or rule refuses or ends as insufficient. No real arm can run before the later source package; the result stays UNKNOWN.
+  Evidence: tests/tools/alpha/test_prospective_research.py::test_registered_comparison_from_capture_to_result
+- R003 mechanism_evaluators: Two mechanisms other than displayed imbalance have closed evaluators and go from an owner-admitted source through card, real process, receipt, recomputed result and review into the next choice under rule set 4; without a source they are BLOCKED_PREREQUISITE; the same source is studied once; pilots and ledgers of rule sets 1 to 3 keep their bytes and meaning.
+  Evidence: tests/deployment/test_research_cycle.py::test_mechanism_studies_feed_the_next_decision
+- R004 outcome_feedback: Every tried point has a stage and a reason; a later study on later hours is the outcome of an earlier decision; only REJECTED counts as a rejection and undecided points have their own counts; error counts, missed net, Brier score, log loss and reliability bins use known outcomes only; a challenger map needs 20 labels from 3 later studies, a better mean and no worse last study, and is rolled back otherwise; the chosen map changes the order of studies and nothing else; a proposed size has live_eligible false.
+  Evidence: tests/data_layer/analytical_research/test_mechanism_research.py::test_rejection_to_outcome_to_next_decision
+- R005 specialist_answers: All eight roles that can be asked have a contract that can answer; a response names one supplied question, its effect and the facts it rests on; an answer changes the place of the asking proposal in the next plan and no evidence rule; older readers read later batches only through the exact projection and later readers refuse older ones; versions 1 to 3 are unchanged.
+  Evidence: tests/tools/alpha/test_hermes_provider_specialists.py::test_later_contracts_answer_and_older_readers_still_read
+- R006 repository_readiness: The cockpit lock holds no version of glob or minimatch from the two reported advisories; the context map routes to the new tools, names the statements that are still out of date and which source folders hold no code; documents name the runtime variable of each pinned specialist lane, the steps for the larger host and measured figures of this package only, with host facts UNKNOWN.
+  Evidence: tests/test_multi_agent_startup_docs.py::test_reported_repository_defects_are_closed
+- R007 startup_order: The order Ponytail LITE, Spec Kit, Find Skills, then every other skill has one home with its limits; skill use, reviews, hashes, exact scope and hosted evidence are recorded as observed, never as assumed.
+  Evidence: tests/tools/validation/test_check_skill_registry.py::test_startup_order_and_limits_are_written_once
+- R008 instruction_paths: The scope guard knows exactly five instruction files by full name and each needs both docs and workflow_governance; every other root file, nested or renamed instruction file, other skill, tool configuration, secret or protected path keeps its former result; more than 35 and at most 50 paths need size class XL with the owner's explicit authorization.
+  Evidence: tests/tools/wp/test_wp_spec_guard.py
+- R009 skill_execution_proof: A clean clone of the tracked files gives both agent tools the pinned Find Skills: Codex reads the tracked copy, Claude Code one installed in the main checkout; a missing, changed or extended copy blocks and is never overwritten. A receipt read from the session file of the tool is complete only when Ponytail LITE, Spec Kit and Find Skills really ran with visible success, in this order and before every other skill; a name in a search, quote, heredoc or message is no run, and a failed step may be repaired and run again. A missing, failed, late or only claimed run and a manual exception are BLOCKED_MANDATORY_SKILL. The receipt says that the session file is unsigned.
+  Evidence: tests/tools/validation/test_check_skill_registry.py::test_receipt_accepts_only_three_real_runs_in_order
+- R010 shared_policy: AGENTS.md holds ADOPT LOOP, the three startup skills, autonomy, structured context, one delivery and all former binding rules, and is not longer than before; shared rules have one home; adapters hold only differences of their tool; no entry file asks for a whole log; every named path exists; every listed phase has a heading; no file may replace the rulebook; the freeze order for protected work is written down.
+  Evidence: tests/test_multi_agent_startup_docs.py::test_working_policy_is_in_the_file_that_both_tools_load
+- R011 named_tools: Each tool named by the owner and each further candidate has a pin, a license, one disposition and a reason in the registry; what was run in isolation is stated apart from what was only read; no developer skill, hook or gateway enters the repository or a Hermes role beyond the tracked Find Skills text; benefit for later packages is UNKNOWN until measured.
+  Evidence: tests/tools/validation/test_check_skill_registry.py::test_startup_order_and_limits_are_written_once
+- R012 authentic_evidence: The registered comparison accepts no report: the final step runs the native evaluator on the opened hours and binds source, plan, nominated point, protocol, evaluator output and paired hours. Opening, confirmation view and final step each compare the frozen plan and work out both nominations again; a negative control never counts. One inventory has one plan, opening and result. A sealed hour read after the freeze stops the opening. An hour needs one file of every feed declared before. Rights and fees need an owner record about this source and its document; a later refusal, or one of the same second, withdraws them. The inventory has an append-only log. Changed code or owner facts stop a frozen study. A recorded result is measured again and must be equal. A study without a point ends as NO_TRADE. A repeated step keeps identical bytes or refuses. A mechanism report must name the admitted observation bytes. Hours, thresholds, starts, blocks and the split of 0.05 are unchanged.
+  Evidence: tests/tools/alpha/test_prospective_research.py::test_registered_comparison_from_capture_to_result
+These nodes do not exist on the base commit. They are added in the paths named above.
+
+## Prior deferred items
+PR312 D001 (root files) is closed by D17. D002 stays blocked by data; its new-mechanism branch is closed by D3. D003 stays an owner action. D004 is closed for the version 2 and 3 readers by the projection of D8, while a real batch of a later version stays unobserved. D005 is closed by D9. D006 is closed by D20. D007 is closed by D8. New deferrals of this package are logged in docs/deferred_items_log.md.
+
+## Skills
+Ponytail LITE first, Spec Kit second on an external scratch projection, Find Skills third, proven by the receipt of D16, then wp-predraft-inspector, wp-minimum-test-plan, prompt-optimizer, doc-coauthoring, wp-one-shot-review and wp-readiness-preflight before the certificate; verification-before-completion and pr-evidence-reconcile before publication; session-handoff-compact at the end. Record what was really invoked; a startup skill that cannot be invoked blocks the package.
+
+## Context Budget
+Read first: the startup files, then this package's sections. Read for this package: the scoped files, their direct consumers and tests. Read only if blocked: the predecessor's frozen files. Do not read or touch: execution, live, credential and workflow files, sealed data (2026-11-16, 2026-11-17, 2026-11-20 to 2026-11-22 of the L2 source and DATA-03), secrets, home profiles, live accounts and unrelated history. No new service or framework.
+
+## Compatibility / Impossibility Check
+Source rights, fees, model entitlement, allowance, host capacity and profit are UNKNOWN and stay so. No fixture, simulated or used-data result may be reported as an edge. The admitted source cannot confirm a lead. No admitted source exists for either new mechanism, so real cards stay BLOCKED_PREREQUISITE.
+
+## Hard stops
+- STOP if main drifted, the tree is dirty or the predecessor is missing, because the certificate binds the base commit.
+- STOP before any product edit without an independent certificate over these exact bytes, because this package is PROTECTED.
+- STOP if a sealed source, a real network, an account or a credential is needed, because this package has no such authority.
+- STOP if a live, order, capital, risk or paper file must change, because deterministic risk and execution stay untouched.
+- STOP if the registered comparison, the evidence hurdle, a rejected exact scope or the meaning of an older receipt would change, because recorded results must stay readable and comparable.
+- STOP if a changed file, dependency or lock file lies outside the exact scope, because scope changes need a new certificate.
+- STOP as blocked if a required final test, security check or hosted check cannot run, because an unverified head is not reviewable.
+
+## Evidence plan
+Each requirement names its new pytest node above. The code also tests this negative matrix; every row has a refused or bounded case next to a positive one.
+- R001: skill missing, changed, Windows line ends; candidate without pin, license, reading, host needs or gain; open findings; wrong bytes evaluated; reversed order.
+- R002: gap, read hour, sealed hour, late hour, unresolved rights, unknown or expired fees; complete hours, rights and fees with an unregistered revision or date; incomplete starts; second plan of one inventory; changed release; changed or repeated capture; early look; one nomination; second opening; changed file, code or rules; missing hour; thin sample; no point.
+- R003: not exhaustive, stale or missing leg, partial fill, price beyond the limit, fee unknown, future record, conflict, backfill, late cohort, imported inventory, transfer, unknown latency, control not beaten, mechanism lane in an older pilot, same source twice, forged result, receipt mismatch, interrupted study, sealed period.
+- R004: censored and unknown outcomes, undecided points that later earn, overlapping hours, too few labels, worse challenger, rollback, size without a lead.
+- R005: missing, repeated or foreign request id, unknown fact, question as its own evidence, wrong effect, older reader, newer reader, mixed set, wrong role.
+- R006: vulnerable version in the lock, stale statement in the documents, low effort for a contract outside the simple ones.
+- R007: startup order and limits.
+- R008: neighbour names, nested and override files, other letter case, one missing authority, secrets and protected paths, 36 paths without XL authority, 51 paths with it.
+- R009: skill missing, changed, extended or replaced by hand; run missing, failed, out of order, after another skill, in a subagent, of an earlier package, only claimed; ledger with an exception.
+- R010: dead path, second home, whole-log read, rulebook replaced, phase without heading, relaxed rule.
+- R011: candidate without license, pin or reason; a role text that names repository rules.
+- R012: edited plan, forged or control nomination, foreign or edited receipt, edited paired hours, denied, foreign or undated owner record, changed or shortened log, missing or extra feed file, crash between two writes, swapped observations, opening written by hand, deleted opening or result, sealed hour read after the freeze, withdrawn or older owner record.
+
+## Validation
+Focused tests while editing; the negative-test matrix in code; targeted mutation of the new guards; pinned Hermes positives with the matching runtime of each lane; one full suite on the stable candidate; npm audit, typecheck and both builds; diff, artifact, secret and scope checks; readiness with the certificate and with --check-diff; exact-head hosted CI; posted evidence verification. Counts and results are reported as observed. Two facts come from a second source beside the pytest nodes: the readiness of a real source from the recorded output of the operator tool, and the hosted evidence from the pull request body.
+
+## Successor boundary
+After the owner merge: the unchanged predecessor kit bb02524 and its first two real ticks come first, once Karl confirms the host upgrade. Accrual of a rights-resolved source and dated fee evidence can be prepared at the same time under its own approval. The order of the registered comparison is: rights, 240 hours and fees; then the package that registers that source in the evaluator and the cycle; then READY; then freeze. Nothing is frozen before that package is merged, because it changes the evaluator. Owner-attended specialist calibration stays at or below half of both allowance windows. Each step has its own authorization.
+
+## Report-back
+One ZIP with the decision, PR URL, exact base, head and tree, frozen pair and certificate hashes, coverage and adoption register, before and after figures, requirement-to-evidence table, negative matrix, skill ledger, test, security and CI results, UNKNOWN facts, deferrals and a manifest. No credentials, sealed data or large logs.
+
+## Identity example
+In wp_spec.json the example digest is SHA-256 over canonical JSON of the projected object {"mechanism_point": point}, UTF-8, sorted keys, compact separators, no NaN, explicit nulls preserved. It is synthetic. The native point id is separate.
+
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|adaptive_research|find_skills|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r001|R001
+NR002|adaptive_research|registered_comparison|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r002|R002
+NR003|adaptive_research|mechanism_evaluators|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r003|R003
+NR004|adaptive_research|outcome_feedback|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r004|R004
+NR005|adaptive_research|specialist_answers|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r005|R005
+NR006|adaptive_research|repository_readiness|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r006|R006
+NR007|adaptive_research|startup_order|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r007|R007
+NR008|adaptive_research|instruction_paths|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r008|R008
+NR009|adaptive_research|skill_execution_proof|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r009|R009
+NR010|adaptive_research|shared_policy|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r010|R010
+NR011|adaptive_research|named_tools|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r011|R011
+NR012|adaptive_research|authentic_evidence|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r012|R012
+END_NORMATIVE_RULE_MATRIX_V1
+
+## Hard merge gate
+Before the branch: git fetch origin --prune; git pull --ff-only origin main on a clean main; git rev-parse main origin/main; git log -1 --oneline; git status --short --branch. Record that PR312 is merged with the head and merge commit above, that no newer pull request conflicts, and that this package continues on its open pull request 313 at the head named by F01, without a rewrite of pushed history. Independent certificate on the exact frozen prompt and spec before product edits. Run the native wp_readiness_gate with --wp, --spec, --certificate and --format json; at the end with --check-diff --base origin/main --head HEAD. Native exact scope, required tests, hosted CI and posted evidence verification must pass on the exact head. Karl alone merges.

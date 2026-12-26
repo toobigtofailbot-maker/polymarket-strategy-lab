@@ -148,7 +148,11 @@ The constants are `polymarket-work-package-spec` and `1.0.0`.
 Paths are case-sensitive, repository-relative, forward-slash paths. Absolute
 paths, drive letters, leading `./`, empty or `.`/`..` segments, backslashes,
 NUL/control characters, duplicates, and trailing slashes reject. Directory
-prefixes must end `/`. Required/allowed lists contain at most 35 entries;
+prefixes must end `/`. Required/allowed lists contain at most 35 entries
+(50 only for an `XL` package with `xl_explicit_authorization: true`, a
+permanent decision of the owner of 2026-12-25; the authorization of each such
+package is quoted in `xl_authorization_basis`, and the independent reviewer
+checks the quotation at its source, because the guard sees only the flag);
 forbidden prefixes at most 64. Historical compatibility paths are a subset of
 allowed paths. Mode boundaries have exactly unique lowercase-token `boundary`
 and boolean `crossed`.

@@ -691,6 +691,8 @@ def _authority_for_path(path: str) -> list[str] | None:
     p = _norm(path)
     basename = p.rsplit("/", 1)[-1]
     requirements = []
+    if p in _agent_instruction_paths():
+        return list(_spec_guard_module().AGENT_INSTRUCTION_AUTHORITY)
     if p.startswith("docs/"):
         requirements.append("docs")
     elif p.startswith("tests/"):
@@ -1066,6 +1068,12 @@ def _security_scan_config_paths() -> tuple[str, ...]:
     """Exact root secret-scan config paths from the canonical guard (none if unavailable: fail closed)."""
     module = _spec_guard_module()
     return tuple(getattr(module, "SECURITY_SCAN_CONFIG_PATHS", ())) if module else ()
+
+
+def _agent_instruction_paths() -> tuple[str, ...]:
+    """Exact instruction file names from the canonical guard (none if unavailable: fail closed)."""
+    module = _spec_guard_module()
+    return tuple(getattr(module, "AGENT_INSTRUCTION_PATHS", ())) if module else ()
 
 
 def _read_wp_spec_scope(path: str):

@@ -358,6 +358,110 @@ unknown. No cycle, paper session or live path reads these profiles or their resu
 - Result: UNKNOWN. This test comes on top of the lead hurdle above and does not replace it. Neither outcome changes
   live limits; a survivor goes to the separate qualification.
 
+## Mechanism Studies, Outcome Feedback And The Registered Comparison
+
+S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01 adds rule set 4, `s10-optimization-rules-v4`, selected only by a pilot of schema
+`s10-research-pilot-v4`. The fields are those of version 3. Earlier pilots, ledgers, protocols and receipts keep their meaning, and
+profiles, hurdle, starts, timer and time caps are unchanged. A state root that used rule set 4 needs this release or a later one.
+
+### Two further mechanisms
+
+| | Linked complement contracts | Public wallet flow |
+|---|---|---|
+| Source id in the owner's record | `linked_leg_books` | `wallet_flow_books` |
+| Idea | the whole set of legs costs less than it pays | a cohort's public buys still move the price after they are public |
+| Allowed basis | complement tokens or official rule text, never a price | cohort formed before the period |
+| Closed points | 8: margin 0.01 or 0.03, 20 or 100 shares, 1 or 5 s delay | 6: 5 or 30 s delay, 60, 300 or 3600 s holding, 100 shares |
+| Baseline | no trade | no trade, and the same trade on the same outcome one holding time before the event |
+| Execution | first books after the delay, worst price of the first displayed fill of each leg as its limit, surplus legs sold into the bids | first book after the delay, sale at the first book after the holding time |
+
+The rows differ from the short idea in the hypothesis table in two places. The control of wallet flow is the same outcome at an earlier time,
+not another market. The reference of linked contracts is the margin the prices promised, so the cost of the delay stays visible.
+
+Every figure is net after displayed depth, dated fees and one cent for each share traded. An unknown fee, missing or late book, thin depth,
+imported inventory or unreconciled activity is counted under its own name and never priced. One study scores all points of its
+mechanism, so the bound of each is 0.05 divided by their number.
+
+| Decision | Meaning |
+|---|---|
+| `LEAD_FOR_FRESH_DATA` | at least 100 priced signals, a priced majority, mean and bound above zero, for wallet flow also above the control, and no fall larger than the gain. It is no qualification |
+| `REJECTED` | mean not above zero, mean not above the control, or a larger fall |
+| `UNKNOWN` | everything else, with one reason |
+
+The card of a mechanism is `BLOCKED_PREREQUISITE` until the owner's record admits its source. The cycle runs
+`run_prospective_research.py mechanism-study`; `verify` recomputes the result from the stored receipt. One source is studied once.
+
+### From decision to outcome to the next study
+
+`report` and the review show under `feedback`:
+
+- a waterfall of every tried point by lane, mechanism, profile and period, with what stopped it;
+- outcomes: a later study of the same points on hours wholly after the earlier ones. It gives wrong rejections, wrong acceptances, missed
+  net, Brier score, log loss and ten reliability bins. Unknown and censored outcomes are listed apart, and so are points that were never
+  decided: they were not rejected;
+- the map of raw forecasts in use. The raw one is the champion. Another needs 20 labels from 3 later studies, a better mean and no worse
+  last study. One worse study takes it back;
+- the expected information of each mechanism in bits. A measured point above its cost is compared first and an owner-approved set is read next.
+  Then the study with the most information runs, and no mechanism gets three studies in a row while another is eligible;
+- a proposed size for a simulated account. It has `live_eligible` false and nothing reads it.
+
+### Which limits matter for a live result
+
+| Limit | Kind | Effect on the search |
+|---|---|---|
+| Live disabled, geoblock, credentials, owner approval, risk engine, gateway | essential for safety | none; never part of a search |
+| Costs from displayed depth, dated fees, one cent, fresh books | essential for a true net figure | removes gains that cannot be had |
+| 100 priced signals, 20 blocks, bound per tried point, sealed confirmation | essential against chance | a real small edge needs more hours |
+| 24 starts, study budgets, profile ceiling, rotation | tuning, by the owner's record | decides how fast the domain is covered |
+| Size and threshold proposals | simulation only | none until a separate qualification |
+
+### Running the registered comparison
+
+The rules in "Prospective comparison, registered before any fresh data" are unchanged; the software holds them as records and checks. This
+release cannot run the comparison: its evaluator and its cycle accept only the two used days, so readiness always reports
+`EVALUATOR_NOT_REGISTERED_FOR_THIS_SOURCE` for a new source. An hour first seen more than 7 days after it ended counts as filled in afterwards. A
+qualifying point has at least 100 priced signals and a cautious net above zero after displayed cost and one cent, before fees; the confirmation
+subtracts the fees. Simulated with a spread of 3 cents between hours, a point that earns nothing passes in
+4.5 of 100 runs when one point is nominated, and a true net of about 0.65 cents is found in four of five runs.
+
+1. Obtain written rights for one accumulating source, and dated fee evidence for its markets. Both are owner steps.
+2. After each capture: `accrue --root R --inventory I --source-id ID --revision REV --feed NAME`, then `readiness --inventory I --read-hours H`. Name every
+   feed at the first call; an hour is complete only with exactly one file of each declared feed. The inventory keeps an append-only log beside it, and a
+   changed, missing or shortened one is refused. Both commands read no price.
+3. Record rights and fees with `facts`. It takes an owner record of schema `s10-prospective-owner-record-v1` about this source and revision, and the bytes of the
+   document it names. Any decision other than `RESEARCH_USE_GRANTED` or `SCHEDULE_VERIFIED` withdraws the fact and
+   blocks the source; it also ends a frozen study at its next step. A record that is not later than the one held is refused.
+4. When only the registration is missing, merge a small package that registers revision and dates in the evaluator and the cycle. Nobody reads a price before.
+5. Readiness says `READY`. Run `freeze --inventory I --read-hours H --seed N --study D`. One inventory is frozen once; do not keep a second copy of it.
+6. `view --inventory I --part search` makes the only data the two arms may read. Run both arms with rule set 3, separate state roots and all 24 starts.
+7. `nominate` for each arm. Then `open` with the current list of read hours, `view --part confirmation` and `conclude`. Each of the three compares the plan with the
+   frozen one and works out both nominations again from the search view and the two state roots, so a record that differs from them is refused; its time and `cpu_seconds` are statements of the operator; a negative control
+   can never be nominated. `open` stops when a sealed hour was read meanwhile. `conclude` runs the native evaluator itself on the opened hours, stores its protocol, its
+   output and the paired rows for each point, and accepts no report from anyone. Release and every Python file below `src` and `tools` must stay the same from step 5 on.
+
+Every step may be repeated after an interruption: identical bytes are kept, different bytes are refused; `accrue` or `facts` must be the first step after its own
+interruption. The plan, the one opening and the one result also lie
+beside the inventory, so deleting a record of the study gives no second try; a result is measured again and must be the same. A result therefore binds source, plan, nomination, protocol,
+evaluator output and paired hours. Not provable by software on one machine, and left to the operator: the clock, a true list of read hours, the opening record beside the inventory, one single inventory with the
+records beside it, the raw folder staying closed outside a view, the owner's signature on a record, and the ledgers of both arms, which the service account writes. An older
+copy of the inventory makes hours later or unusable, and the tool refuses one from before the last change of rights or fees. Older inventory and log together would hide such a change; restoring them is not allowed.
+
+On 2026-12-24 the public source held 152 consecutive hours at most, with used
+and sealed days inside. Status: BLOCKED. Result: UNKNOWN.
+
+### Before the larger host is used
+
+1. Karl confirms the upgrade. Until then every figure of that host is UNKNOWN.
+2. The unchanged predecessor kit bb02524 and its first two real ticks come first.
+3. Back up the state root. Install the exact merged release. `authorize` refuses below 6 CPUs or 15000 MiB.
+4. Compare 3, 4 and 5 study workers on one used hour range and record wall time, CPU time and peak memory. The slice allows 400 percent CPU and 8 GB.
+5. Keep a mechanism study alone in its start: it runs in one process, and its observation document may be at most 256 MiB. Its protocol
+   names the admitted observation bytes since F01; no protocol without that field was ever used on admitted data.
+6. Rollback: stop the timer, restore the backup, install the previous release.
+
+Measured on the development PC, in a container without network: building the observations of one used hour with about 40 matches took about 105 s and 2.8 GB
+at its peak. Hours are therefore built one after another. The study of such a document takes seconds.
+
 ## Activation And Successor Boundary
 
 Post-merge activation must separately prove exact merged-main deployment,

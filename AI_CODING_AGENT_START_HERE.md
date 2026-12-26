@@ -1,66 +1,45 @@
 # AI Coding Agent Start Here
 
-## Purpose
+The shared start of every AI coding agent (Codex, Claude Code and any later one). It adds the order of work to `AGENTS.md`; it does not repeat its rules.
 
-This is the shared startup entry point for all AI coding agents operating in this repository.
+## Startup Order
 
-It does not replace `AGENTS.md`. It does not replace tool-specific adapter files (`CODEX_START_HERE.md`, `CLAUDE_START_HERE.md`).
+1. `AGENTS.md`.
+2. This file.
+3. Your adapter: `CODEX_START_HERE.md` or `CLAUDE_START_HERE.md`. Another agent follows the shared rules and reports the missing adapter.
+4. For a WP or follow-up: Phase 1 of `docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md`. It is the one home of the startup read and limits it.
+5. The three startup skills, in order, before any other skill or edit: `docs/ai/codex/README.md`.
+6. Task files, found through `docs/context_map.md`.
 
-## Applies To
-
-- Codex (OpenAI)
-- Claude Code (Anthropic)
-- Any future AI coding agent operating under this repo's WP discipline
-
-## Mandatory Startup Sequence
-
-Every AI coding agent must complete this sequence before any WP work:
-
-1. Read `AGENTS.md`.
-2. Read `AI_CODING_AGENT_START_HERE.md` (this file).
-3. Read the tool-specific adapter:
-   - Codex: read `CODEX_START_HERE.md`.
-   - Claude Code: read `CLAUDE_START_HERE.md`.
-   - Other agent: read the adapter if one exists; otherwise follow shared rules and report the missing adapter.
-4. Read `docs/project_status.md`.
-5. Read `docs/repo_truth_index.md`.
-6. Read `docs/deferred_items_log.md`.
-7. Read `docs/ai/codex/README.md`.
-8. Follow `docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md` for all WP execution phases, evidence mode selection, and review-readiness gates.
-9. Read task-relevant files only after completing steps 1–8.
+`docs/project_status.md`, `docs/repo_truth_index.md` and `docs/deferred_items_log.md` are logs of more than 400 KB each. Search them for the active WP, its predecessor and the touched area; never load one whole. The commands are in `docs/context_map.md`.
 
 ## Precedence
 
-Apply guidance in this order:
-
 1. Current merged repo truth.
-2. Active work package (scope, forbidden scope, acceptance/failure criteria).
+2. The active work package: scope, forbidden scope, acceptance and failure criteria. It may narrow `AGENTS.md` and never relaxes it.
 3. Live GitHub PR state.
 4. `AGENTS.md`.
-5. `AI_CODING_AGENT_START_HERE.md` (this file).
-6. Tool-specific adapter (`CODEX_START_HERE.md` or `CLAUDE_START_HERE.md`).
-7. Workflow docs under `docs/ai/codex/`.
-8. Chat memory and handoffs (supplementary only; lowest precedence).
+5. `docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md`, then the other workflow docs under `docs/ai/codex/`.
+6. This file, then the adapters. They only add what one tool needs.
+7. Chat memory and handoffs, as a supplement.
 
 ## Evidence Mode
 
-Before `Ready for review: YES`, the AI coding agent must select exactly one evidence mode from `docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md`:
+Before `Ready for review: YES`, select exactly one mode and complete its fields; do not infer it:
 
-- `PUBLIC_VERIFIER_PASS` — public unauthenticated verifier returned exit 0.
-- `PRIVATE_REPO_MANUAL_VERIFIED` — repo is private or verifier unavailable; manual live GitHub verification completed with all required fields.
-- `BLOCKED_NOT_READY` — cannot satisfy either above mode; PR is not ready for review.
-
-Do not infer evidence mode. Select exactly one and document all required fields.
+- `PUBLIC_VERIFIER_PASS`: the public unauthenticated verifier returned exit 0. This is the expected mode, the repository is public.
+- `PRIVATE_REPO_MANUAL_VERIFIED`: the verifier was unavailable, and the live GitHub state was checked by hand with every required field.
+- `BLOCKED_NOT_READY`: neither holds. The PR is not ready.
 
 ## Stop Rules
 
-Stop and report before branch creation or implementation if any of the following apply:
+Stop and report before branch creation or implementation if:
 
-- Local `main` is stale, diverged, or dirty.
-- Required previous WP merge evidence is missing.
-- A generated artifact violation is present.
-- Required validation cannot run.
-- Safe implementation would require forbidden scope or protected runtime boundaries.
-- Implementing the WP requires credentials or secret access not approved by the WP.
-- Evidence mode cannot be satisfied.
-- A WP60A or higher governance rule is violated by the proposed action.
+- local `main` is stale, diverged or dirty, or the merge evidence of a required previous WP is missing;
+- a generated-artifact violation is present;
+- a mandatory startup skill is missing, changed or failed (`BLOCKED_MANDATORY_SKILL`);
+- a required validation cannot run, or no evidence mode can be satisfied;
+- a safe implementation needs forbidden scope, a protected runtime boundary, or a credential or secret that the WP does not approve;
+- the WP would change more than 35 files, or more than 50 as an `XL` package that the owner explicitly authorized, or a workflow-only WP would change anything
+  under `src/data_layer/` or a path of `docs/ai/codex/PROTECTED_PATHS.md`;
+- the step would violate a governance rule (WP60A or later).

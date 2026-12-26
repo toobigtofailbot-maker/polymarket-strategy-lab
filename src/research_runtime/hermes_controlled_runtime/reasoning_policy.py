@@ -29,7 +29,7 @@ REASONING_KEYS = frozenset(("profile", "profile_id", "eligibility_sha256", "poli
                             "quota_root"))
 TIERS = ("LOW", "MEDIUM", "ESCALATION")
 ESCALATIONS = ("MATERIAL_CONTRADICTION", "REVIEWER_BLOCKER_UNRESOLVED", "REPEATED_FAILURE_SAME_CAUSE", "MATERIAL_ECONOMIC_DECISION")
-SIMPLE_CONTRACTS = ("role-output-p1-v2", "role-output-p4-v2")  # the only ones that low effort may ever serve
+SIMPLE_CONTRACTS = ("role-output-p1-v2", "role-output-p1-v3", "role-output-p4-v2")  # the only ones that low effort may ever serve
 BUDGET_LIMIT = {"CALIBRATION": 5000, "ROUTINE": 8500}
 RESERVE_BP, WHOLE = 1500, 10_000
 WINDOWS = {"five_hour": 18_000, "weekly": 604_800}  # seconds

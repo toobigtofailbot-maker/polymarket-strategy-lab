@@ -2682,3 +2682,15 @@ version 3 in `tools/alpha/run_hermes_provider_specialists.py`; simulated risk in
 Contracts: `docs/research_platform_runtime_baseline_contract.md` (Research Profiles, Measured-Only Points And Simulated Risk),
 `docs/hermes_delegated_specialists_contract.md` section 11. Routing: `docs/context_map.md`; startup read: Phase 1 of `docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md`.
 Frozen pair and certificate: `docs/wp_specs/S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01/`. Stable evidence: `docs/status_entries/S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01.md`. No network, account, orders, paper session or capital. LIVE DISABLED.
+
+## S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01
+
+Exact 50-path PROTECTED/Risk 4 package on PR #312 merge `14419654c5cdd5b10adae347d248f8a374919919`. Evaluators in `src/data_layer/analytical_research/mechanism_evaluators.py`;
+outcome feedback in `src/data_layer/analytical_research/research_feedback.py`; registered comparison in `src/data_layer/analytical_research/prospective_protocol.py`
+with operator `tools/alpha/run_prospective_research.py`; pilot version 4 and rule set 4 in `src/data_layer/analytical_research/research_cycle.py` and
+`tools/deployment/run_research_cycle.py`; answering contracts p1-v3, p2-v3, p3-v3 and p5-v4 in `src/research_runtime/hermes_controlled_runtime/delegated_specialists.py`;
+skill registry `docs/ai/codex/skill_registry.json` with `tools/validation/check_skill_registry.py` (install, check, receipt) and the tracked `.agents/skills/find-skills/SKILL.md`;
+shared policy ADOPT LOOP in `AGENTS.md`, freeze order in Phase 4 of `docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md`.
+Contracts: `docs/research_platform_runtime_baseline_contract.md` (Mechanism Studies, Outcome Feedback And The Registered Comparison),
+`docs/hermes_delegated_specialists_contract.md` section 12. Startup step: `docs/ai/codex/README.md`.
+Frozen pair and certificate: `docs/wp_specs/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01/`. Stable evidence: `docs/status_entries/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01.md`. No provider or market network, account, orders, paper session or capital. LIVE DISABLED.

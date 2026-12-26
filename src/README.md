@@ -1,12 +1,5 @@
-# Source Scaffold
+# Source
 
-## Purpose
+Runtime and research modules of the platform. `docs/context_map.md` names the entry module, contract and tests of each area.
 
-This directory is reserved for future source modules after approval in later work packages.
-
-## WP3 Status
-
-- Current WP3 status: documentation-only scaffold.
-- No runtime implementation exists.
-- No live trading authority exists.
-- Future implementation requires a later approved work package.
+No code here has live trading authority of its own: live trading needs an entry in `docs/live_trading_authorization.md`. `execution_gateway/` and `live_pilot/` are dormant. `risk_engine/`, `strategy_modules/`, `monitoring/` and `shared/` hold no code yet. New code needs an approved work package.

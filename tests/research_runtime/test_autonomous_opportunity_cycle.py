@@ -279,6 +279,22 @@ BOT_IMPROVEMENT_ARCH_BLOCKS = (
         '    # src/operator_cockpit* wildcard approval.\n'
         '    "src/operator_cockpit_agent_ops.py",\n'
     ),
+    (  # S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01 F01: its two reviewed literal blocks, each exactly once as well
+        '    # S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01 F01 approves exactly the overview text of this folder. No other file directly\n'
+        '    # under src/ is approved by it, and a README holds no code.\n'
+        '    "src/README.md",\n'
+    ),
+    (
+        'def test_overview_text_is_the_only_new_file_directly_under_src():\n'
+        '    """The allowance is one exact name: a neighbour, a folder of that name with code and any other README stay refused."""\n'
+        '    def approved(path):\n'
+        '        return any(path == scope or path.startswith(scope + "/") for scope in APPROVED_SRC_SCOPES)\n'
+        '    assert approved("src/README.md")\n'
+        '    for path in ("src/readme.md", "src/README.md.py", "src/main.py", "src/__init__.py", "src/risk_engine/README.md", "src/risk_engine/engine.py", "src/strategy_modules/x.py", "src/monitoring/x.py", "src/shared/x.py"):\n'
+        '        assert not approved(path), path\n'
+        '\n'
+        '\n'
+    ),
     (
         '    S10-CAP-BOT-IMPROVEMENT-01 permits src/operator_cockpit_agent_ops.py for the stdlib-only\n'
         '    digest-pinned read-only A9 operations projection loader only (no native runner, write,\n'

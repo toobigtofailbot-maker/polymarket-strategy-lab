@@ -158,9 +158,13 @@ Required reads (Claude Code):
 - `docs/ai/codex/README.md`
 - Task-relevant docs only after the above.
 
-This list is the one home of the startup read. `AGENTS.md`, `AI_CODING_AGENT_START_HERE.md` and the two adapters still name the three large logs
-(`docs/project_status.md`, `docs/repo_truth_index.md`, `docs/deferred_items_log.md`) as files to read. That means these sections, not the whole
-files. A search that finds nothing for the predecessor is a missing fact: check `git log --merges` before going on.
+This list is the one home of the startup read. Of the three large logs (`docs/project_status.md`, `docs/repo_truth_index.md`,
+`docs/deferred_items_log.md`) read these sections, never a whole file. A search that finds nothing for the predecessor is a missing
+fact: check `git log --merges` before going on.
+
+Then the three startup skills of `docs/ai/codex/README.md`, in order, before any other skill and before any edit; the receipt checks the skills, the reviewer the edits. **Check:**
+`python -B tools/validation/check_skill_registry.py receipt --transcript <session file> --since <start of this WP or follow-up>` says
+`STARTUP_COMPLETE`. Anything else is `BLOCKED_MANDATORY_SKILL`: stop.
 
 ---
 
@@ -182,9 +186,21 @@ Required checks:
 
 ---
 
+## Phase 2A — Draftability Gate And Authorization
+
+**Input:** Preflight passed; frozen pair, or a draft of it.
+**Action:** Run the readiness gate of "Pre-implementation package-readiness gate" above. For `PROTECTED` follow the freeze order of Phase 4 first.
+**Output:** `IMPLEMENTATION_READY`, and `AUTHORIZED` from the user. The user's request to execute this WP or follow-up is the authorization for its
+stated scope, but it takes effect only once readiness, and the certificate where one is mandatory, has passed for exactly that scope. A wider scope
+needs a new one.
+**Stop condition:** No readiness, no certificate where one is mandatory, or no authorization.
+**Verifier:** `tools/wp/wp_readiness_gate.py`; human.
+
+---
+
 ## Phase 3 — Branch Creation
 
-**Input:** Preflight passed.
+**Input:** Preflight passed; Phase 2A says `AUTHORIZED`.
 **Action:** Create the WP branch from clean `main`.
 **Output:** Branch exists; working tree clean on new branch.
 **Stop condition:** Preflight not yet passed; main is dirty or stale.
@@ -213,6 +229,16 @@ Track-specific correction rule:
 - `PROTECTED`: semantic package changes retain exact-hash invalidation and require
   a fresh independent certificate before implementation continues.
 
+Freeze order for `PROTECTED` (added after S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01, whose first pair was certified when its product
+already existed locally):
+1. Try the idea in a scratch clone outside the repository, run the complete suite there on a commit, and let a fresh reader without
+   this conversation review that diff against the stated threats. A prototype is an input to the draft, never the implementation.
+2. Freeze the pair. Do not change it while its review runs.
+3. Commit the pair and its certificate. This commit comes before every product commit of the branch.
+4. Only then change files of the repository, and say in the PR body when the prototype existed.
+A guard change never authorizes the package that carries it: certify and commit the guard change under the unchanged guard first,
+then certify the wider scope under the committed guard.
+
 ---
 
 ## Phase 5 — Validation
@@ -220,7 +246,7 @@ Track-specific correction rule:
 **Input:** Implementation complete.
 **Action:** Run all required validation for the package class.
 **Output:** Validation results recorded; unavailable tools reported honestly.
-**Stop condition:** Required validation cannot run and the WP did not explicitly authorize skipping it.
+**Stop condition:** Required validation cannot run. No WP text waives it.
 **Verifier:** pytest; helper tools; agent judgment.
 
 Validation is separated into four concerns:
@@ -243,10 +269,10 @@ They are not the same thing.
 Track minimums:
 - `FAST`: focused and affected-adjacent checks while editing; at stable candidate,
   readiness `--check-diff`, actual-surface security, exact-head hosted CI, and one
-  authoritative broad/full suite locally or by equivalent exact-head hosted CI.
+  authoritative local full suite. Hosted CI adds to it and does not replace it.
 - `RUNTIME`: focused plus boundary/integration checks while editing; at stable
   candidate, one combined independent implementation review, one authoritative
-  full suite locally or by equivalent exact-head hosted CI, and exact-head CI.
+  local full suite, and exact-head CI.
 - `PROTECTED`: independent pre-implementation certificate, protected-boundary and
   full security/credential checks, full suite, exact-head CI, and required final
   independent review.
@@ -256,7 +282,7 @@ Delivery Policy in `docs/ai/codex/README.md`. All tracks require independent Sid
 required test, security check, or CI check into Ready for review: YES. Repeated
 broad suites on an unstable candidate are avoided, not waived.
 
-A WP may have all validation passing while evidence mode is BLOCKED_NOT_READY (e.g., because the PR comment was not yet posted). A WP may have evidence mode PRIVATE_REPO_MANUAL_VERIFIED while all tests pass. These are independent assessments.
+A WP may have all validation passing while evidence mode is BLOCKED_NOT_READY (e.g., because the PR body was not yet posted). A WP may have evidence mode PRIVATE_REPO_MANUAL_VERIFIED while all tests pass. These are independent assessments.
 
 ---
 
@@ -395,7 +421,7 @@ Required when:
 - Latest current-final comment cannot be identified (applies only if a final comment was posted; absence of final comment is not a blocker after WP91).
 - Current head SHA cannot be confirmed in the PR body.
 - Required validation is missing.
-- Protected boundary was touched.
+- A protected boundary was touched outside the scope that the certified package names.
 
 Required fields:
 
@@ -419,11 +445,11 @@ Blocker: <specific reason>
 
 Ready for review: YES is allowed only when all of the following are true:
 
-1. Implementation/docs validation passed, or unavailable checks are honestly reported.
+1. Every required validation passed. A required check that cannot run means `BLOCKED_NOT_READY`; an optional one that did not run is named.
 2. Local guard passed.
 3. Exactly one evidence mode is declared and complete.
 4. Evidence mode is not BLOCKED_NOT_READY.
-5. Protected boundaries are clean.
+5. No protected boundary was touched outside the certified scope.
 6. Follow-up classification is present and accurate.
 7. Deferred items log is updated.
 8. Repo-truth docs are updated.
@@ -437,7 +463,7 @@ If any item is not met, Ready for review: NO.
 ## Phase 11 — Review/Merge Decision
 
 **Input:** Ready for review: YES set; PR posted.
-**Action:** Human reviewer inspects PR. Merge or request changes.
+**Action:** The reviewer inspects the PR and accepts it or requests changes. Only the owner merges.
 **Output:** PR merged or changes requested.
 **Stop condition:** Reviewer finds evidence defect, scope violation, or test failure.
 **Verifier:** Human reviewer.
@@ -465,7 +491,7 @@ Rules:
 | Mode | Verifier result | Manual verification | Ready YES allowed |
 |---|---|---|---|
 | PUBLIC_VERIFIER_PASS | exit 0 | Not required | Yes, when all fields complete |
-| PRIVATE_REPO_MANUAL_VERIFIED | UNAVAILABLE; exit 3 or other | Required; all fields complete | Yes, when all fields complete |
+| PRIVATE_REPO_MANUAL_VERIFIED | UNAVAILABLE: exit 3, or the tool could not run. Never a reported mismatch | Required; all fields complete | Yes, when all fields complete |
 | BLOCKED_NOT_READY | Any | Incomplete or blocked | NO — always |
 
 ---
@@ -488,7 +514,7 @@ Rules:
 This successor governs CI selection only. It preserves local-first development,
 draft suppression, same-PR cancellation and fresh exact-head evidence. No push-main
 rerun, product network, runtime activation, credentials, orders or capital authority
-is introduced. The historical S10-CI-OPT-01 fixed matrix above is the default-off
+is introduced. The historical S10-CI-OPT-01 fixed matrix (the Tier 3 row below) is the default-off
 and Tier 3 baseline; selective routing below supersedes its fixed-for-every-PR rule
 only after Karl separately verifies required trusted ci-final-gate protection and
 explicitly enables CI_RISK_ROUTING_ENABLED. This WP never enables the switch or

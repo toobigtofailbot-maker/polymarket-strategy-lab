@@ -365,3 +365,69 @@ Fixed before any call: 12 closed cases from used development studies, one p5-v2 
 and effort. A grader who sees neither version nor role scores grounding, whether the proposed test can refute the claim, and new information.
 Report tokens, latency, refusals and window use beside the scores. Keep v3 only if grounding is not worse and at least one more case in four
 gives a testable new point. It needs the owner's calibration approval and stays inside half of both windows. Result: UNKNOWN.
+
+## 12. Every asked role can answer (S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01)
+
+This section adds four contracts. Versions 1 to 3 are unchanged. Only a ledger with rule set 4 admits questions to the five roles that could not answer
+before.
+
+| Contract | Roles | Difference from the version before |
+|---|---|---|
+| `role-output-p1-v3` | SCOUT, RESEARCHER | adds `responses` |
+| `role-output-p2-v3` | FORECASTER, FALSIFIER | adds `responses` |
+| `role-output-p3-v3` | RELATIONS, WALLET | adds `responses` for RELATIONS; WALLET answers with its own field as before |
+| `role-output-p5-v4` | IMPROVEMENT, IMPROVEMENT_REVIEWER | the task text no longer says that only three roles can answer, and names the two further mechanisms as waiting for a source |
+
+EXECUTION and LEARNING keep `role-output-p4-v2`. A9 Improvement and its reviewer cannot be asked, because they propose and judge.
+
+`responses` holds exactly one object for each supplied question, else it is `[]`:
+
+| Field | Content |
+|---|---|
+| `request_id` | the supplied question |
+| `effect` | `SUPPORTS`, `CONTRADICTS` or `CANNOT_ANSWER` for the idea behind the question |
+| `fact_ids` | supplied facts that decide it, never a question; empty only with `CANNOT_ANSWER` |
+| `text` | at most 300 characters |
+
+A missing, repeated or foreign question id, an unknown fact or a question as its own evidence refuses the role. `CANNOT_ANSWER` closes the question as
+`UNANSWERABLE`. All other rules of section 11 stay, also the quality UNVERIFIED.
+
+Effect on research. An answer that contradicts the plan which asked puts its proposal behind all others. One that supports it moves the proposal
+forward among those with the same reviewer verdict. No answer changes an evidence rule, starts a study or qualifies anything.
+
+Older readers. A consumer that expects version 1 or 2 receives a later batch as the exact projection to its own fields, with the identity of the sealed output
+kept. A consumer of a later version refuses an older batch. `read_batch` is the one place that does this.
+
+Cost. By bytes divided by four, the task text of a pair grows from 234 to 439 tokens (p1), 318 to 523 (p2) and 233 to 335 (p3). It is sent once for each
+plan. Use the version 3 contracts only for a set that carries a question; the version 2 text stays for all others. Low effort may also serve p1-v3
+under the same recorded quality approval.
+
+Whether real answers are good is not measured. The blind comparison of section 11.5 applies to these contracts as well. Result: UNKNOWN.
+
+### 12.1 What each role receives
+
+Checked in F01 for all nine roles and the reviewer. The deterministic nine-role chain (`src/data_layer/analytical_research/nine_role_coordination.py`) uses no
+prompt; its roles read typed receipts. A model role receives one task text, one context of supplied facts, and no tool.
+
+| Role | Contract | Task text, bytes | Reads | Output | Its check |
+|---|---|---|---|---|---|
+| SCOUT / RESEARCHER | p1-v2; p1-v3 with a question | 486 / 450; 896 / 860 | markets; admitted sources | ranking; claims | every id once; exact quotes |
+| FORECASTER / FALSIFIER | p2-v2; p2-v3 | 647 / 628; 1057 / 1038 | the same admitted sources | claims, range | quotes; ordered range; neither sees the other |
+| RELATIONS / WALLET | p3-v2; p3-v3 | 459 / 473; 869 / 473 | rule texts; wallet facts | relations; reading | known ids; closed words |
+| EXECUTION / LEARNING | p4-v2 | 405 / 458 | execution facts; scored cases | notes; diagnoses | known ids; no number changed |
+| IMPROVEMENT / IMPROVEMENT_REVIEWER | p5-v4 | 1158 / 851 | supplied facts and tried points | finding, proposal; verdict | closed domain; reviewer works alone |
+
+- Kept: one owner of the shared rules (`_LIMITS`, `_ESTIMATE`, `_REQUESTS`, `_RESPONSES`), separate tasks for the blind pairs, versions 1 to 4 unchanged.
+  Each text names the input, the exact output and the limit, which is what the ICM review asks of a step. No text was changed.
+- Not given to a role: repository instructions, developer skills, memory, the answer of the other role, paths or credentials. The parent starts with
+  `skip_context_files=True`, `skip_memory=True` and no child tools.
+- The largest addition is the answer block of 410 bytes. It is used only for a set that carries a question.
+
+### 12.2 Pinned runtimes in tests
+
+| Variable | Runtime | Lanes |
+|---|---|---|
+| `POLYMARKET_HERMES_PIN_ROOT` | the older pin with Python 3.11.9 | delegated specialist tests of sections 1 to 6 |
+| `POLYMARKET_HERMES_APPROVED_PIN_ROOT` with `POLYMARKET_HERMES_NEUTRAL_WORK_ROOT` | the approved pin with Python 3.12.3 | provider lanes of sections 7 to 12 |
+
+A variable that points at the other runtime gives failures that look like defects of the product. Four failures recorded earlier had this cause.

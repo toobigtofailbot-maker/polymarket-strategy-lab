@@ -186,6 +186,9 @@ HYPOTHESES = (
 )
 
 
+BY_MECHANISM = {h["mechanism"]: h for h in HYPOTHESES}
+
+
 def emitted(present_by_outcome: list[set]) -> list[str]:
     """Which hypotheses are visible after each verified outcome: at most three new ones each time, the rest later."""
     seen: list[str] = []
@@ -485,8 +488,8 @@ def clustered(rows: list[tuple[int, float]], z: float) -> tuple[float, float, fl
     return mean, mean - half, mean + half
 
 
-def block_interval(rows: list[tuple[int, int, float]], seed: int) -> tuple[float, float] | None:
-    """Central 99 percent interval of sum(value) / sum(count) from rows (hour, count, value); None with too few blocks.
+def block_draws(rows: list[tuple[int, int, float]], seed: int) -> list[float] | None:
+    """Sorted resampled means of sum(value) / sum(count) from rows (hour, count, value); None with too few blocks.
 
     Windows of six consecutive observed hours, never wrapped and never across a missing hour. An uncalibrated screen."""
     _require(all(c > 0 and math.isfinite(v) for _h, c, v in rows), "BOOTSTRAP_INVALID")
@@ -509,8 +512,20 @@ def block_interval(rows: list[tuple[int, int, float]], seed: int) -> tuple[float
             n, total = n + c, total + v
         draws.append(total / n)
     _require(all(math.isfinite(d) for d in draws), "BOOTSTRAP_INVALID")
-    draws.sort()
-    return draws[DRAWS // 200 - 1], draws[-(DRAWS // 200)]
+    return sorted(draws)
+
+
+def block_interval(rows: list[tuple[int, int, float]], seed: int) -> tuple[float, float] | None:
+    """Central 99 percent interval of the same resamples."""
+    draws = block_draws(rows, seed)
+    return None if draws is None else (draws[DRAWS // 200 - 1], draws[-(DRAWS // 200)])
+
+
+def lower_bound(draws: list[float], alpha: float) -> float:
+    """One-sided lower bound at ``alpha``, rounded to the cautious side."""
+    at = int(alpha * DRAWS)
+    _require(at >= 1, "BOOTSTRAP_INVALID")
+    return draws[at - 1]
 
 
 def arm_support(states: dict) -> str | None:
