@@ -401,7 +401,7 @@ def usage(sessions: list[bytes], skills_dir: Path) -> dict:
         for text in raw.splitlines():
             try:
                 line = json.loads(text) if text.strip() else {}
-                _calls([line])  # one odd line never hides the rest of a session
+                _calls([{**line, "isSidechain": False}])  # one odd line never hides the rest of a session
                 lines.append(line)
             except (ValueError, KeyError, TypeError, AttributeError):
                 unreadable += 1

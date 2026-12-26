@@ -124,6 +124,12 @@ def test_forecast_map_is_adopted_and_taken_back():
     assert step(good, 60)["figures"]["looks"] == 2
 
 
+def test_map_groups_stand_in_the_order_in_which_their_studies_ended():
+    count = 7
+    rows = RA._map_losses(only(RA.MAP, mechanisms=[study(n, [1] * 8) for n in range(count)], finished=[dict(finished(n, mechanism=ME.LINKED, imbalance=False), ordinal=100 - n) for n in range(count)]))
+    assert len(rows) == 6 and [r["ordinal"] for r in rows] == sorted(r["ordinal"] for r in rows)
+
+
 def test_best_passing_map_wins_and_equal_ones_keep_the_list_order(monkeypatch):
     def losses(raw, half, base):
         monkeypatch.setattr(RA, "_map_losses", lambda view: [{"group": str(i), "ordinal": i, "labels": 8, "losses": dict(zip(FB.MAPS, row))} for i, row in enumerate(zip(raw, half, base))])
@@ -336,6 +342,14 @@ def test_lesson_expires_without_support():
     gone = RA.due(view, day(160))
     assert (gone["decision"], gone["new_version"], gone["figures"]["days"]) == ("EXPIRED", None, 100)
     assert step(view, 10, day(160)) == gone and RA.waiting_lessons(view, POLICY, "EXECUTION") == []  # expired is closed: the old refusals do not open it
+    # A lesson that is both worse and old goes back, and an expiry comes before a worker that returns.
+    worse = only(RA.NOTES, RA.WORKERS, sets=[held(1, *refused(1, 2)), held(2, *pairs(range(10, 18)))], finished=[finished(1, False, reason="RESOURCE_EXHAUSTED")])
+    assert [step(worse, 3, day(0))["decision"], step(worse, 4, day(0))["decision"]] == ["STEPPED_DOWN", "ADOPTED"]
+    worse["finished"] += [finished(n) for n in (5, 6, 7)]
+    old = dict(worse, jobs=list(worse["jobs"]))
+    assert [step(old, 9, day(100))["decision"], step(old, 10, day(100))["decision"]] == ["EXPIRED", "STEPPED_UP"]
+    worse["sets"].append(held(8, *pairs(range(20, 23), won=False), at=day(100)))
+    assert step(worse, 9, day(100))["decision"] == "ROLLED_BACK"
     # Neither a synthetic pair nor one from before the adoption holds a lesson.
     late = only(RA.NOTES, sets=[held(1, *refused(1, 2)), held(2, *pairs(range(10, 18)), at=day(30))])
     step(late, 3, day(0))
@@ -355,6 +369,8 @@ def test_proposed_lessons_and_forms():
     late = held(1, row(3, "NOTES_INVALID"), row(4, "OUTPUT_KEYS_INVALID")), held(2, row(5, "OUTPUT_KEYS_INVALID")), held(3, row(6, "NOTES_INVALID"))
     assert ids(*late) == [FIRST["lesson_id"], SECOND["lesson_id"]] and ids(held(1, row(3, "NOTES_INVALID"), row(4, "OUTPUT_KEYS_INVALID")), held(2, row(6, "NOTES_INVALID")), held(3, row(5, "OUTPUT_KEYS_INVALID"))) == [
         SECOND["lesson_id"], FIRST["lesson_id"]]  # the one that waits longer comes first
+    assert ids(base, held(2, row(8, "OUTPUT_KEYS_INVALID"), row(9, "OUTPUT_KEYS_INVALID")), dict(told(None), ordinal=3)) == [
+        SECOND["lesson_id"], FIRST["lesson_id"], own["lesson_id"]]  # a lesson waits from the day on which it is known
     assert ids(base, told("NO_OBJECTION")) == [SECOND["lesson_id"], own["lesson_id"]] and ids(base, told("BLOCKER")) == [SECOND["lesson_id"]] == ids(base, dict(told(None), real=False))
     for bad in (dict(own, text=text + "!"), dict(own, trigger="OUTPUT_OVERSIZE"), RA.lesson("EXECUTION", "NOTES_INVALID", "Give 3 notes."), RA.lesson("EXECUTION", "NOTES_INVALID", " "),
                 RA.lesson("EXECUTION", "OTHER", text), RA.lesson("EXECUTION", "NOTES_INVALID", "x" * 301), dict(own, extra=1), None, {}, RA.lesson("EXECUTION", "NOTES_INVALID", "a\nb")):
@@ -385,6 +401,7 @@ def test_only_a_repeated_and_recent_refusal_of_an_asked_role_becomes_a_fact():
     assert facts(*twice) == [RA.failure_fact("EXECUTION", "OUTPUT_KEYS_INVALID", 2)] and facts(twice[0]) == []
     assert len(facts(*twice, *(row(c) for c in range(10, 32)))) == 1 and facts(*twice, *(row(c) for c in range(10, 33))) == []  # the latest 24 cases
     # The last set that held a case speaks for it: accepted there, it is no refusal any more, and status says the same as the proposals.
+    assert RA.repeated_refusals(only(RA.NOTES, sets=[held(1, *twice, real=False)])) == []
     healed = only(RA.NOTES, sets=[held(1, *twice), held(2, row(1), row(2))])
     assert RA.repeated_refusals(healed) == []
     again = [held(1, *twice), held(2, *(row(c) for c in range(10, 32))), held(3, *twice), held(4, row(40), row(41))]

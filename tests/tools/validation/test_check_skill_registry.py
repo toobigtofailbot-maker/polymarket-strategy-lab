@@ -375,6 +375,9 @@ def test_usage_counts_real_runs_and_changes_nothing(tmp_path, capsys):
     # A subagent counts through its own file, and only there.
     write("agent.jsonl", aside)
     assert told("agent.jsonl")[1]["idle"]["runs"] == 1
+    write("agent.jsonl", [*aside, {"timestamp": "2026-12-25T18:00:01.000Z", "message": "a text", "isSidechain": True}])
+    odd, skills = told("agent.jsonl")
+    assert (odd["unreadable_lines"], skills["idle"]["runs"]) == (1, 1)
     (tmp_path / "agent.jsonl").unlink()
     # Twenty sessions without a run make a candidate, nineteen do not, and a startup skill never becomes one.
     many = [claude(1, "used")] * 20
