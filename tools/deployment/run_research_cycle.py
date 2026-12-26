@@ -44,7 +44,7 @@ PILOT_NAME = "pilot.json"
 # schema_id -> (file, code prefix, schema check): one directory, one trust rule, one installation path
 OWNER_RECORDS = {RC.PILOT_SCHEMA: (PILOT_NAME, "PILOT", RC.validate_pilot),
                  RC.PILOT_SCHEMA_V2: (PILOT_NAME, "PILOT", RC.validate_pilot), RC.PILOT_SCHEMA_V3: (PILOT_NAME, "PILOT", RC.validate_pilot),
-                 RC.PILOT_SCHEMA_V4: (PILOT_NAME, "PILOT", RC.validate_pilot),
+                 RC.PILOT_SCHEMA_V4: (PILOT_NAME, "PILOT", RC.validate_pilot), RC.PILOT_SCHEMA_V5: (PILOT_NAME, "PILOT", RC.validate_pilot),
                  ER.POLICY_SCHEMA: ("economic-policy.json", "POLICY", ER.validate_policy),
                  ER.COST_SCHEMA: ("operating-cost.json", "COST", ER.validate_cost)}
 TRUSTED_OWNER_UID = 0
@@ -507,8 +507,8 @@ def _hf_result(trial_id: str, trial: dict, trial_dir: Path) -> dict:
     return {"outcome": outcome, "reasons": reasons, "receipt_sha256": RC.sha(data), "economics": economics, "economics_code": code}
 
 
-def run_lane(trial_id: str, trial: dict, pilot: dict, verdicts: dict, trial_dir: Path, deadline: int, second: bool = False) -> dict:
-    """Exactly one outcome for one claimed trial."""
+def run_lane(trial_id: str, trial: dict, pilot: dict, verdicts: dict, trial_dir: Path, deadline: int, second: bool = False, workers: int | None = None) -> dict:
+    """Exactly one outcome for one claimed trial. ``workers``: the number of processes in use, else the owner's."""
     if trial["lane"] == RC.LANE_MECHANISM:
         return _run_mechanism(trial_id, trial, pilot, verdicts, trial_dir, deadline)
     if trial["lane"] == RC.LANE_HF:
@@ -519,7 +519,7 @@ def run_lane(trial_id: str, trial: dict, pilot: dict, verdicts: dict, trial_dir:
             return {"outcome": "NOT_TESTABLE", "reasons": ["ACQUISITION_PLAN_MISSING"], "receipt_sha256": None}
         protocol = RC.study_protocol(trial_id, trial, plan)
         _write_once(trial_dir / "protocol.json", protocol)
-        state, result = run_child(hf_argv(source["directory"], trial_dir, RC.sha(protocol), RC.study_workers(pilot)), deadline)
+        state, result = run_child(hf_argv(source["directory"], trial_dir, RC.sha(protocol), workers or RC.study_workers(pilot)), deadline)
         if trial["schema_id"] == RC.TRIAL_SCHEMA_V3 and (trial_dir / "out.json").exists():
             measured = _hf_result(trial_id, trial, trial_dir)  # the report is written last, so the study is complete
             if state == "TIMEOUT" or (result or {}).get("out_sha256") == measured["receipt_sha256"]:
@@ -556,10 +556,10 @@ def run_lane(trial_id: str, trial: dict, pilot: dict, verdicts: dict, trial_dir:
     try:
         batch_bytes = (Path(set_entry["batch_dir"]) / "batch.json").read_bytes()
         outcome, reasons, proposals, counts = RC.intake_outcome(result, json.loads(batch_bytes), set_entry, RC.sha(batch_bytes), second)
-        exchange = RC.intake_exchange(json.loads(batch_bytes))
+        exchange, learning = RC.intake_exchange(json.loads(batch_bytes)), RC.intake_learning(json.loads(batch_bytes))
     except (OSError, ValueError, KeyError, TypeError, RC.CycleStop):
         return {"outcome": "NOT_TESTABLE", "reasons": ["RECEIPT_INVALID"], "receipt_sha256": None}
-    return {"outcome": outcome, "reasons": reasons, "receipt_sha256": RC.sha(batch_bytes), "proposals": proposals, "hypotheses": counts, "exchange": exchange}
+    return {"outcome": outcome, "reasons": reasons, "receipt_sha256": RC.sha(batch_bytes), "proposals": proposals, "hypotheses": counts, "exchange": exchange, "role_learning": learning}
 
 
 def reconcile(trial_id: str, trial: dict, trial_dir: Path) -> dict:
@@ -739,6 +739,24 @@ def _host_verified(pilot: dict) -> bool:
     return True
 
 
+def _floor(root: Path, pilot: dict) -> str | None:
+    """The first floor of the owner's record that this host does not hold now."""
+    if shutil.disk_usage(root).free < pilot["disk_floor_bytes"]:
+        return "DISK_BELOW_FLOOR"
+    available = memory_available_bytes()
+    return "MEMORY_BELOW_FLOOR" if available is None or available < pilot["memory_floor_bytes"] else None
+
+
+def _adapt(ledger: Ledger, state: dict, pilot: dict, now: int) -> dict:
+    """At most one due decision about a research choice, from the ledger alone: no source, process or model."""
+    at = RC.ns_utc(now)
+    job = None if at < state["as_of"] else RC.RA.due(RC.adaptation_view(state, pilot["pilot_id"]), at)  # a clock that went back decides nothing
+    if job is None:
+        return state
+    ledger.append(job)
+    return RC.fold(ledger.entries)
+
+
 def cmd_tick() -> dict:
     root = STATE_ROOT
     now = _now_ns()
@@ -799,12 +817,17 @@ def cmd_tick() -> dict:
                 blocking, kind = window, "PAUSED"
             elif known is not None and known["starts"] >= pilot["max_starts"]:
                 blocking, kind = "STARTS_EXHAUSTED", "PAUSED"
-            elif shutil.disk_usage(root).free < pilot["disk_floor_bytes"]:
-                blocking, kind = "DISK_BELOW_FLOOR", "STOPPED"
+                if rules == RC.RULES_V5:  # learning from finished studies needs no start, only the same floors
+                    floor = _floor(root, pilot)
+                    blocking, kind = (blocking, kind) if floor is None else (floor, "STOPPED")
             else:
-                available = memory_available_bytes()
-                if available is None or available < pilot["memory_floor_bytes"]:
-                    blocking, kind = "MEMORY_BELOW_FLOOR", "STOPPED"
+                blocking = _floor(root, pilot)
+                kind = "STOPPED" if blocking is not None else kind
+        if blocking == "STARTS_EXHAUSTED" and rules == RC.RULES_V5:
+            state = _adapt(ledger, state, pilot, now)
+            memory = _memory_or_none(pilot)
+            if memory is not None:
+                write_review(root, ledger, memory, pilot)
         if blocking is not None:
             ledger.append({"kind": kind, "code": blocking, "pilot_id": pilot["pilot_id"], "at": RC.ns_utc(now)})
             return {"command": "tick", "status": kind, "code": blocking}
@@ -812,6 +835,8 @@ def cmd_tick() -> dict:
                                "at": RC.ns_utc(now), **({} if rules is None else {"rules": rules}),
                                **RC.start_profiles(pilot)})
         state = RC.fold(ledger.entries)
+        if rules == RC.RULES_V5:
+            state = _adapt(ledger, state, pilot, now)
         deadline = RC.deadline_ns(pilot, now)
         verdicts = verify_sources(pilot)
         admitted = {sid for sid, v in verdicts.items() if v["status"] == "ADMITTED_FOR_RESEARCH"}
@@ -848,7 +873,7 @@ def cmd_tick() -> dict:
         ledger.append({"kind": "TRIAL", "trial_id": trial_id, "trial": trial, "card_id": card["card_id"],
                        "routing": routing, "at": RC.ns_utc(now), **named, **({} if level is None else {"calibration": level})})
         _write_once(trial_dir / "claim", RC.canonical({"trial_id": trial_id, "start_ordinal": start["ordinal"]}))
-        result = run_lane(trial_id, trial, pilot, verdicts, trial_dir, deadline, rules in RC.TYPED_RULES)
+        result = run_lane(trial_id, trial, pilot, verdicts, trial_dir, deadline, rules in RC.TYPED_RULES, RC.workers_in_use(state, pilot))
         _record_outcome(ledger, trial_id, trial, result, _now_ns())
         learning = project(root, ledger, pilot["registry_path"], memory)
         _atomic_write(root / "queue.jsonl", queue_bytes(memory, pilot, RC.fold(ledger.entries)))
@@ -879,8 +904,11 @@ def cmd_status() -> dict:
         pilot, raw = read_pilot()
         used = state["pilots"].get(pilot["pilot_id"], {"starts": 0})["starts"]
         out.update(pilot_id=pilot["pilot_id"], pilot_sha256=RC.sha(raw), starts_used=used, max_starts=pilot["max_starts"],
-                   deadline_utc=pilot["valid_until"], window=RC.pilot_window(pilot, now) or "ACTIVE", study_workers=RC.study_workers(pilot),
+                   deadline_utc=pilot["valid_until"], window=RC.pilot_window(pilot, now) or "ACTIVE", study_workers=RC.workers_in_use(state, pilot),
                    rules=RC.pilot_rules(pilot, RULES))
+        if out["rules"] == RC.RULES_V5:
+            view = RC.adaptation_view(state, pilot["pilot_id"], pilot)
+            out["adaptation"] = RC.adaptation_report(state, view, RC.ns_utc(now))
     except RC.CycleStop as stop:
         out["pilot"] = str(stop)
     overlap = STATE_ROOT / "overlap.jsonl"

@@ -2197,6 +2197,432 @@ def test_mechanism_studies_feed_the_next_decision(moving, monkeypatch):
     assert (review["incumbent"], review["recommendation"]) == ("NO_TRADE", "CONTINUE_RESEARCH") and (world.state / "handoff.jsonl").read_bytes() == b""
 
 
+# ------------------------------------------------------------------ S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01
+
+RESEARCH = {"schema_id": RC.CAL.SELECTION_SCHEMA, "ceiling": "BASELINE", "selection": "FIXED", "profiles_sha256": RC.CAL.TABLE_SHA256}
+ADAPTATION = {"schema_id": RC.RA.PROFILE_SCHEMA, "targets": list(RC.RA.TARGETS), "max_jobs": 24, "policy_sha256": RC.RA.POLICY_SHA256}
+UNREAD = ("EXITED", {"status": "REFUSED", "code": "DATES_UNAVAILABLE"})
+EXHAUSTED = ("EXITED", {"status": "REFUSED", "code": "STUDY_RESOURCE_EXHAUSTED"})
+READ = "a study with a readable result"
+
+
+def _v5(world, name: str = "pilot-5", targets=None, max_jobs: int = 24, **changes) -> dict:
+    """A version 5 owner record of the fixture with the owner's five workers."""
+    record = world.pilot(**{"schema_id": RC.PILOT_SCHEMA_V5, "pilot_id": name, "resource_profile": dict(PROFILE, study_workers=5), "research_profile": RESEARCH,
+                            "adaptation_profile": dict(ADAPTATION, targets=list(targets or RC.RA.TARGETS), max_jobs=max_jobs), **changes})
+    world.write_pilot(record)
+    return record
+
+
+def _jobs(world) -> list[tuple]:
+    return [(e["target"], e["decision"], e["new_version"]) for e in world.ledger() if e["kind"] == "ADAPTATION"]
+
+
+def _ticks(world, count: int, answer=None) -> None:
+    """``count`` cycles; ``answer``: what the child says, or READ for one that leaves readable receipts of a small sample."""
+    from tests.data_layer.analytical_research.test_economic_review import level
+    with pytest.MonkeyPatch.context() as patch:
+        if answer is READ:
+            patch.setattr(R, "run_child", _studied(level(0.0, -0.02, n=5)))
+        elif answer is not None:
+            patch.setattr(R, "run_child", lambda argv, d: answer)
+        for _ in range(count):
+            assert world.tick()[1]["status"] == "TRIAL_COMPLETE", world.ledger()[-1]
+            _three_hours(world)
+
+
+def _chained(world, entries: list[dict]) -> None:
+    """The ledger file again from these entries, with correct digests: only what an entry says can be wrong."""
+    lines, previous = [], None
+    for i, e in enumerate(entries):
+        previous = RC.ledger_line(previous, i, {k: v for k, v in e.items() if k != "ordinal"})
+        lines.append(previous + b"\n")
+    (world.state / "ledger.jsonl").write_bytes(b"".join(lines))
+
+
+@pytest.fixture
+def adapting(world, monkeypatch):
+    monkeypatch.setattr(R, "host_facts", lambda: C16G)
+    return world
+
+
+def test_rule_set_5_is_a_new_owner_choice(adapting):
+    """R001: only a version 5 record of the owner opens rule set 5; versions 1 to 4 keep their fields, bytes and rules."""
+    world, v4 = adapting, {"schema_id": RC.PILOT_SCHEMA_V4, "research_profile": RESEARCH, "resource_profile": PROFILE}
+    good = _v5(world)
+    assert RC.validate_pilot(RC.canonical(good)) == good and RC.pilot_rules(good, RC.RULES) == RC.RULES_V5 and RC.RULE_ORDER[-2:] == (RC.RULES_V4, RC.RULES_V5)
+    without = {k: v for k, v in good.items() if k != "adaptation_profile"}
+    for bad in (without, dict(good, schema_id=RC.PILOT_SCHEMA_V4), world.pilot(**v4, adaptation_profile=ADAPTATION), dict(good, extra=1), dict(good, adaptation_profile=None)):
+        with pytest.raises(RC.CycleStop):
+            RC.validate_pilot(RC.canonical(bad))
+    for change in ({"targets": []}, {"targets": ["FORECAST_MAP"] * 2}, {"targets": ["RISK_LIMIT"]}, {"max_jobs": 0}, {"max_jobs": 25}, {"policy_sha256": "0" * 64}, {"hurdle": "0.5"}):
+        with pytest.raises(RC.CycleStop, match="ADAPTATION_PROFILE_INVALID"):
+            RC.validate_pilot(RC.canonical(dict(good, adaptation_profile={**ADAPTATION, **change})))
+    # Rule set 4 first: its START and its ledger know nothing of the new field, and it never does a job.
+    world.write_pilot(world.pilot(**v4, pilot_id="pilot-4"))
+    _ticks(world, 7, UNREAD)
+    old = world.ledger()
+    assert _jobs(world) == [] and all("adaptation_profile" not in e for e in old) and set(run(["status"])[1]) & {"adaptation"} == set()
+    assert "adaptation" not in json.loads((world.state / "economic_review.json").read_bytes())["discovery"]
+    # The same state root continues under the owner's new record; the earlier studies count, the entries before stay as they are.
+    _v5(world, targets=["STUDY_YIELD"])
+    _ticks(world, 1, UNREAD)
+    entries = world.ledger()
+    start = _last(world, "START")
+    assert entries[:len(old)] == old and (start["rules"], start["adaptation_profile"]["targets"]) == (RC.RULES_V5, ["STUDY_YIELD"]) and _jobs(world) == [("STUDY_YIELD", "ADOPTED", "OBSERVED_YIELD")]
+    assert run(["verify"])[1]["status"] == "VERIFIED"
+    # A START that hides or invents the profile is no entry of this ledger, and the older record cannot come back.
+    for i, change in ((next(e["ordinal"] for e in old if e["kind"] == "START"), lambda e: e.update(adaptation_profile=ADAPTATION)), (start["ordinal"], lambda e: e.pop("adaptation_profile")),
+                      (start["ordinal"], lambda e: e["adaptation_profile"].update(policy_sha256="0" * 64)), (start["ordinal"], lambda e: e["adaptation_profile"].update(targets=[]))):
+        copy = json.loads(json.dumps(entries))
+        change(copy[i])
+        with pytest.raises(RC.CycleStop, match="LEDGER_INVALID"):
+            RC.fold(copy)
+    world.write_pilot(world.pilot(**v4, pilot_id="pilot-back"))
+    assert world.tick()[1]["code"] == "PILOT_RULES_OLDER_THAN_LEDGER"
+
+
+def test_adaptation_survives_a_crash_and_refuses_a_forged_entry(adapting, monkeypatch):
+    """R002: the due job is worked out from the ledger, so it is adopted once whatever dies, and cannot be written by hand."""
+    world, RA = adapting, RC.RA
+    _v5(world, targets=["STUDY_YIELD", "FORECAST_MAP"])
+    _ticks(world, 6, UNREAD)
+    append = R.Ledger.append
+
+    def dies(when):
+        def patched(self, entry):
+            if entry["kind"] == "ADAPTATION" and when == "before":
+                raise KeyboardInterrupt
+            written = append(self, entry)
+            if entry["kind"] == "ADAPTATION":
+                raise KeyboardInterrupt
+            return written
+        return patched
+    for when, jobs in (("before", 0), ("after", 1)):
+        with monkeypatch.context() as patch:
+            patch.setattr(R.Ledger, "append", dies(when))
+            with pytest.raises(KeyboardInterrupt):
+                R.main(["tick"])
+        assert len(_jobs(world)) == jobs and world.ledger()[-1]["kind"] == ("START" if when == "before" else "ADAPTATION")
+        _three_hours(world)
+    _ticks(world, 1, UNREAD)
+    assert _jobs(world) == [("STUDY_YIELD", "ADOPTED", "OBSERVED_YIELD")]  # once, and used by the study after the restart
+    assert _last(world, "TRIAL")["routing"]["information"]["DISPLAYED_IMBALANCE"] == 0.125 and run(["verify"])[1]["status"] == "VERIFIED"
+
+    entries = world.ledger()
+    at = next(e["ordinal"] for e in entries if e["kind"] == "ADAPTATION")
+    whole = (world.state / "ledger.jsonl").read_bytes()
+
+    def forged(change, i=at, renamed=True):
+        copy = json.loads(json.dumps(entries))
+        change(copy) if i is None else change(copy[i])
+        for e in copy:
+            if e["kind"] == "ADAPTATION" and renamed:
+                e["job_id"] = RC.sha(RC.canonical({k: v for k, v in e.items() if k not in ("kind", "ordinal", "job_id")}))
+        _chained(world, [dict(e, ordinal=n) for n, e in enumerate(copy)])
+        try:
+            RC.fold(world.ledger())
+        except RC.CycleStop as stop:
+            return str(stop)
+        finally:
+            (world.state / "ledger.jsonl").write_bytes(whole)
+        return None
+    assert forged(lambda e: None) is None  # rewriting alone changes nothing
+    for change in (lambda e: e.update(decision="KEPT"), lambda e: e.update(new_version="EVERY_STUDY_COUNTS"), lambda e: e.update(former_version="OBSERVED_YIELD"), lambda e: e.update(role="SCOUT"),
+                   lambda e: e.update(evidence_sha256="0" * 64), lambda e: e["figures"].update(mean_gain=0.9), lambda e: e.update(target="FORECAST_MAP"), lambda e: e.update(reason="OWNER_SAID_SO"),
+                   lambda e: e.update(at=RC.ns_utc(RC.utc_ns(e["at"]) + 10 ** 9)), lambda e: e.update(pilot_id="pilot-9"), lambda e: e.update(extra=1), lambda e: e.pop("figures")):
+        assert forged(change) == "LEDGER_INVALID"
+    assert forged(lambda e: e.update(job_id="0" * 64), renamed=False) == "LEDGER_INVALID"
+    assert forged(lambda es: es.insert(at + 1, dict(es[at])), None) == "LEDGER_INVALID"  # a second identical job
+    assert forged(lambda es: es.insert(at - 6, es.pop(at)), None) == "LEDGER_INVALID"  # one that was not due yet
+    # A newer release with another policy object still reads this ledger by the object that its START names; without that object nobody can.
+    newer = dict(RA.POLICIES[RA.POLICY_SHA256], window_groups=30, paired={t: dict(p, min_groups=50) for t, p in RA.POLICIES[RA.POLICY_SHA256]["paired"].items()})
+    digest = RC.sha(RC.canonical(newer))
+    with monkeypatch.context() as patch:
+        patch.setattr(RA, "POLICIES", {**RA.POLICIES, digest: newer})
+        patch.setattr(RA, "POLICY_SHA256", digest)
+        assert len(RC.fold(entries)["jobs"]) == 1
+        patch.setattr(RA, "POLICIES", {digest: newer})
+        with pytest.raises(RC.CycleStop, match="LEDGER_INVALID"):
+            RC.fold(entries)
+
+
+def test_adaptation_runs_on_its_own_budget(adapting, monkeypatch):
+    """R004: one job for each tick, before the study and never at its cost; after the last start only jobs go on."""
+    world = adapting
+    _v5(world, max_starts=6)
+    _ticks(world, 4, UNREAD)
+    _ticks(world, 2, EXHAUSTED)
+    assert _jobs(world) == [("STUDY_WORKERS", "STEPPED_DOWN", 4)] and kinds(world)[-5:] == ["START", "ADAPTATION", "TRIAL", "OUTCOME", "END"]
+    # No start is left. Two jobs are due: each tick does one, and every guard still comes first.
+    before = len(world.ledger())
+    for name, value, code in (("memory_available_bytes", lambda: 0, "MEMORY_BELOW_FLOOR"), ("memory_available_bytes", lambda: None, "MEMORY_BELOW_FLOOR")):
+        with monkeypatch.context() as patch:
+            patch.setattr(R, name, value)
+            assert world.tick()[1] == {"command": "tick", "status": "STOPPED", "code": code}
+    with monkeypatch.context() as patch:
+        patch.setattr(R.shutil, "disk_usage", lambda p: type("U", (), {"free": 0})())
+        assert world.tick()[1]["code"] == "DISK_BELOW_FLOOR"
+    (world.state / "STOP").touch()
+    assert world.tick()[1]["code"] == "STOP_FILE_PRESENT"
+    (world.state / "STOP").unlink()
+    with monkeypatch.context() as patch:
+        patch.setattr(R, "host_facts", lambda: (2, 1))
+        assert world.tick()[1]["code"] == "HOST_PROFILE_NOT_VERIFIED"
+    assert "ADAPTATION" not in [e["kind"] for e in world.ledger()[before:]]
+    paused = {"command": "tick", "status": "PAUSED", "code": "STARTS_EXHAUSTED"}
+    assert world.tick()[1] == paused and kinds(world)[-2:] == ["ADAPTATION", "PAUSED"]
+    review = json.loads((world.state / "economic_review.json").read_bytes())["discovery"]["adaptation"]
+    assert review["jobs_used"] == 2 and run(["verify"])[1]["status"] == "VERIFIED"
+    _three_hours(world)
+    assert world.tick()[1] == paused
+    assert _jobs(world) == [("STUDY_WORKERS", "STEPPED_DOWN", 4), ("STUDY_WORKERS", "STEPPED_DOWN", 3), ("STUDY_YIELD", "ADOPTED", "OBSERVED_YIELD")]
+    _three_hours(world)
+    assert world.tick()[1] == paused and len(_jobs(world)) == 3 and kinds(world).count("START") == 6 == kinds(world).count("TRIAL")
+    world.now += 70 * 3600 * 10 ** 9
+    assert world.tick()[1]["code"] == "PILOT_EXPIRED"
+    # An empty job budget is its own visible reason and stops no study.
+    late = {"valid_from": utc(world.now - 10 ** 9), "valid_until": utc(world.now + 60 * 3600 * 10 ** 9)}
+    _v5(world, "pilot-small", max_jobs=1, **late)
+    _ticks(world, 3, EXHAUSTED)
+    small = run(["status"])[1]["adaptation"]
+    assert len(_jobs(world)) == 4 and small["jobs_used"] == small["max_jobs"] == 1 and {s["waits_because"] for s in small["subjects"]} == {"ADAPTATION_BUDGET_EXHAUSTED"}
+    # Without starts, rule set 1 to 4 still writes exactly one entry and reads no floor.
+    assert R._floor(world.state, world.pilot(memory_floor_bytes=1 << 60)) == "MEMORY_BELOW_FLOOR"
+
+
+def test_older_rules_do_nothing_after_the_last_start(adapting, monkeypatch):
+    world = adapting
+    world.write_pilot(world.pilot(schema_id=RC.PILOT_SCHEMA_V4, resource_profile=PROFILE, research_profile=RESEARCH, max_starts=1))
+    _ticks(world, 1, UNREAD)
+    monkeypatch.setattr(R, "memory_available_bytes", lambda: 0)
+    count, review = len(world.ledger()), (world.state / "economic_review.json").read_bytes()
+    assert world.tick()[1] == {"command": "tick", "status": "PAUSED", "code": "STARTS_EXHAUSTED"}
+    assert len(world.ledger()) == count + 1 and (world.state / "economic_review.json").read_bytes() == review
+
+
+def _later(value, hours: int):
+    """One observation document moved to later hours."""
+    if type(value) is dict:
+        return {k: v + hours * 3_600_000 if k.endswith("_ms") and type(v) is int and v > 10 ** 11 else [h + hours for h in v] if k == "period_hours" else _later(v, hours) for k, v in value.items()}
+    return [_later(v, hours) for v in value] if type(value) is list else value
+
+
+def test_a_tick_adopts_uses_and_takes_back_a_research_choice(adapting, monkeypatch):
+    """R005: real evaluator processes, one ledger, the native entry point: outcome, comparison, adoption, use, return."""
+    from tests.data_layer.analytical_research import test_mechanism_research as M
+    world, ME, wallet = adapting, RC.ME, RC.ME.WALLET
+    bits = lambda: _last(world, "TRIAL")["routing"]["information"]  # noqa: E731
+
+    def studied(n: int, gain: str, code: str) -> None:
+        source = world.entry(_observed(world.base, f"w{n}", ME.SOURCES[wallet], _later(M.wallet(gain), 200 * n)), ME.SOURCES[wallet])
+        _v5(world, f"pilot-{n}", targets=["FORECAST_MAP", "STUDY_YIELD"], lanes=[RC.LANE_MECHANISM], sources=[*world.pilot()["sources"], source])
+        _ticks(world, 1)
+        assert _last(world, "OUTCOME")["reasons"][0] == code
+    good, poor = ("0.60", "LEAD_FOR_FRESH_DATA"), ("0.51", "NO_POINT_ABOVE_ITS_BASELINE")
+    for n in range(7):  # each result is the opposite of what the study before it forecast
+        studied(n, *(poor if n % 2 else good))
+    sure = bits()[wallet]
+    assert _jobs(world) == [("STUDY_YIELD", "REJECTED", "EVERY_STUDY_COUNTS")] and sure < 0.01  # every study was readable, so that candidate is refused
+    studied(7, *good)
+    assert _jobs(world)[1:] == [("FORECAST_MAP", "ADOPTED", "EARLIER_BASE_RATE")] and bits()[wallet] > 0.8  # the next choice already reads the new version
+    entries = world.ledger()
+    state = RC.fold(entries)
+    assert RC.forecast_choice(state)["map"] == "EARLIER_BASE_RATE" == json.loads((world.state / "economic_review.json").read_bytes())["discovery"]["feedback"]["matured"]["map"]["map"]
+    assert RC.information(state) == RC.information(RC.fold(json.loads(json.dumps(entries)))) and run(["verify"])[1]["status"] == "VERIFIED"
+    # Now the raw forecasts are right twice: the adopted map is worse on what came after it and goes back.
+    studied(8, *good)
+    studied(9, *good)
+    assert _jobs(world)[-1] == ("FORECAST_MAP", "ROLLED_BACK", "AS_ESTIMATED") and RC.forecast_choice(RC.fold(world.ledger()))["map"] == "AS_ESTIMATED" and bits()[wallet] < 0.01
+    # The choice orders research and nothing else.
+    review = json.loads((world.state / "economic_review.json").read_bytes())
+    assert (review["incumbent"], review["recommendation"]) == ("NO_TRADE", "CONTINUE_RESEARCH") and (world.state / "handoff.jsonl").read_bytes() == b""
+
+
+def test_an_adopted_yield_changes_the_next_study(adapting):
+    """R005, the second target: the same ledger chooses another study because of the adopted version, and a mechanism whose
+    studies could never be read is still chosen when it leads."""
+    from tests.data_layer.analytical_research import test_mechanism_research as M
+    world, ME = adapting, RC.ME
+    lanes = {"targets": ["STUDY_YIELD"], "lanes": [RC.LANE_HF, RC.LANE_MECHANISM]}
+    pair = lambda tag, *names: [*world.pilot()["sources"], *(world.entry(_observed(world.base, f"{tag}-{m}", ME.SOURCES[m], M.linked() if m == ME.LINKED else M.wallet("0.51")), ME.SOURCES[m]) for m in names)]  # noqa: E731
+    _v5(world, "pilot-a", **lanes, sources=pair("one", ME.LINKED, ME.WALLET))
+    _ticks(world, 6, UNREAD)
+    fresh = M.linked(first=M.H0 + 400)
+    _v5(world, "pilot-b", **lanes, sources=[*world.pilot()["sources"], world.entry(_observed(world.base, "two", ME.SOURCES[ME.LINKED], fresh), ME.SOURCES[ME.LINKED])])
+    _ticks(world, 1)
+    trial = _last(world, "TRIAL")
+    seen = trial["routing"]["information"]
+    assert _jobs(world) == [("STUDY_YIELD", "ADOPTED", "OBSERVED_YIELD")] and trial["trial"]["parameters"]["mechanism"] == ME.LINKED and trial["routing"]["reason"] == "EXPECTED_INFORMATION"
+    assert seen["DISPLAYED_IMBALANCE"] == round(1 / 6, 6) and seen[ME.LINKED] == round(1 / 3, 6)
+    # Before the adoption every untested mechanism promised one bit, and then the study of the displayed imbalance came first.
+    entries = world.ledger()
+    state = RC.fold(entries[:trial["ordinal"]])
+    assert RC.information(state)["DISPLAYED_IMBALANCE"] < RC.information(state)[ME.LINKED]
+    state["jobs"] = []
+    assert RC.information(state)["DISPLAYED_IMBALANCE"] == RC.information(state)[ME.LINKED] == 1.0 and trial["routing"]["baseline_card_id"] != trial["card_id"]
+    # Two studies that end with a readable result speak against it, and the simple rule is back; an unreadable one is still possible.
+    _v5(world, "pilot-c", targets=["STUDY_YIELD"])
+    _ticks(world, 1, READ)
+    _ticks(world, 1, UNREAD)
+    assert _jobs(world)[1:] == [("STUDY_YIELD", "ROLLED_BACK", "EVERY_STUDY_COUNTS")] and _last(world, "TRIAL")["routing"]["information"]["DISPLAYED_IMBALANCE"] == 1.0
+    assert run(["verify"])[1]["status"] == "VERIFIED"
+
+
+def test_workers_step_down_and_return(adapting, monkeypatch):
+    """R006: fewer processes after an exhausted study, one back after enough clean ones, both in the arguments of the child."""
+    world, used = adapting, []
+
+    def study(answer):
+        def child(argv, _deadline):
+            used.append(int(argv[argv.index("--workers") + 1]))
+            return answer
+        with monkeypatch.context() as patch:
+            patch.setattr(R, "run_child", child)
+            _ticks(world, 1)
+    _v5(world, targets=["STUDY_WORKERS"])
+    for answer in (EXHAUSTED, ("TIMEOUT", None), EXHAUSTED, EXHAUSTED, UNREAD):
+        study(answer)
+    assert used == [5, 4, 4, 3, 3] and _jobs(world) == [("STUDY_WORKERS", "STEPPED_DOWN", 4), ("STUDY_WORKERS", "STEPPED_DOWN", 3)]  # a timeout is no exhaustion, and three stay
+    assert run(["status"])[1]["study_workers"] == 3
+    # Two steps down so far: six clean studies in a row bring one worker back.
+    _ticks(world, 6, READ)
+    study(UNREAD)
+    assert used[-1] == 4 and _jobs(world)[-1] == ("STUDY_WORKERS", "STEPPED_UP", 4)
+    # Another record of the owner starts at the owner's number, and a target that is left out never moves.
+    _v5(world, "pilot-next", targets=["STUDY_WORKERS"])
+    study(EXHAUSTED)
+    _v5(world, "pilot-fixed", targets=["STUDY_YIELD"])
+    study(EXHAUSTED)
+    study(UNREAD)
+    assert used[-3:] == [5, 5, 5] and run(["verify"])[1]["status"] == "VERIFIED"
+
+
+def _learning_set(world, name: str, rows: list[dict], mode: str = RC.REAL_MODE) -> dict:
+    """A version 4 batch receipt in the shape of the native runner, for the parts that this cycle reads (CONTROLLED_FIXTURE)."""
+    entry = _exchange_set(world, name, [dict(proposal=None, review=None) for _ in rows])
+    path = Path(entry["batch_dir"]) / "batch.json"
+    receipt = json.loads(path.read_bytes())
+    for result, row in zip(receipt["results"], rows):
+        result.update(contract=row["contract"], hypothesis="NOT_APPLICABLE", role_learning={k: v for k, v in row.items() if k != "plan_sha256"})
+    receipt.update(schema_id=RC.BATCH_SCHEMA_V4, mode=mode)
+    path.write_bytes(RC.canonical(receipt))
+    return entry
+
+
+def _taught(world, monkeypatch, name: str, rows: list[dict], **k) -> None:
+    entry = _learning_set(world, name, rows, **k)
+    digest = RC.sha((Path(entry["batch_dir"]) / "batch.json").read_bytes())
+    _v5(world, f"pilot-{name}", targets=["ROLE_NOTES"], lanes=[RC.LANE_INTAKE], specialist_sets=[entry])
+    with monkeypatch.context() as patch:
+        patch.setattr(R, "run_child", lambda argv, d: ("EXITED", {"status": "VERIFIED", "kind": "batch", "set_id": name, "batch_sha256": digest}))
+        assert world.tick()[1]["outcome"] == "NOT_TESTABLE", world.ledger()[-1]
+    _three_hours(world)
+
+
+def _adaptation(world) -> dict:
+    return json.loads((world.state / "economic_review.json").read_bytes())["discovery"]["adaptation"]
+
+
+def test_a_role_note_is_adopted_only_on_matched_real_pairs(adapting, monkeypatch):
+    """R009: refusals of real sets make a candidate, the next cases carry its pair, matched pairs adopt it and later ones take
+    it back, each through the intake of a verified set and the next tick."""
+    from tests.data_layer.analytical_research import test_research_adaptation as A
+    world, first = adapting, A.FIRST
+    _taught(world, monkeypatch, "synthetic", A.refused(1, 2), mode="PROTECTED_CUSTODY_SYNTHETIC")
+    assert _adaptation(world)["suggested"]["pairs"] == [] and {s["waits_because"] for s in _adaptation(world)["subjects"] if s["target"] == "ROLE_NOTES"} == {"NO_REAL_SET_WAS_READ"}
+    _taught(world, monkeypatch, "asks", A.refused(1, 2))
+    pair, = _adaptation(world)["suggested"]["pairs"]
+    assert (pair["role"], pair["notes_of_both_cases"], pair["authorizes"]) == ("EXECUTION", [{"EXECUTION": first}, {}], "NOTHING")
+    assert _adaptation(world)["suggested"]["failures_for_a_lesson"] == [{"id": "failure:EXECUTION:OUTPUT_KEYS_INVALID", "text": "EXECUTION was refused with OUTPUT_KEYS_INVALID in 2 cases"}]
+    _taught(world, monkeypatch, "fakes", A.pairs(range(10, 18)), mode="PROTECTED_CUSTODY_SYNTHETIC")
+    _taught(world, monkeypatch, "seven", A.pairs(range(10, 17)))
+    _taught(world, monkeypatch, "again", A.pairs(range(10, 17)))  # the same cases once more are no new groups
+    waiting = next(s for s in _adaptation(world)["subjects"] if s["role"] == "EXECUTION")
+    assert _jobs(world) == [] and (waiting["groups"], waiting["groups_needed"], waiting["waits_because"]) == (7, 8, "TOO_FEW_LATER_RESULTS")
+    _taught(world, monkeypatch, "eighth", A.pairs([17]))
+    _taught(world, monkeypatch, "after", [A.row(90, None, first)])
+    assert _jobs(world) == [("ROLE_NOTES", "ADOPTED", first["lesson_id"])] and _last(world, "ADAPTATION")["role"] == "EXECUTION"
+    told = _adaptation(world)
+    assert told["lessons_in_use"] == {"EXECUTION": first} and told["suggested"]["pairs"][0]["purpose"] == "VERSION_IN_USE_AGAINST_THE_ONE_BEFORE"
+    # The next question to this role carries the note as well.
+    question = {"from": "IMPROVEMENT", "role": "EXECUTION", "question": "Is the size real?", "why": "The filter rests on it.", "evidence_ids": ["t1"], "evidence_sha256": {"t1": "6" * 64}}
+    state = RC.fold(world.ledger())
+    state["exchange"].append({"set_id": "x", "at_ns": RC.utc_ns(state["as_of"]), "rows": [dict(plan_sha256="1" * 64, receipt_id="r", subject_sha256="5" * 64, review=None, requests=[question], carried=[], answers=[])]})
+    asked, = RC.adaptation_report(state, RC.adaptation_view(state), state["as_of"])["suggested"]["questions"]
+    assert asked["notes"] == {"EXECUTION": first} and asked["authorizes"] == "NOTHING"
+    # Worse later pairs take the note back.
+    _taught(world, monkeypatch, "worse", A.pairs([30, 31], won=False))
+    _taught(world, monkeypatch, "last", [A.row(91)])
+    assert _jobs(world)[-1] == ("ROLE_NOTES", "ROLLED_BACK", None) and _adaptation(world)["lessons_in_use"] == {}
+    assert run(["verify"])[1]["status"] == "VERIFIED"
+    # The rows are part of the ledger: without them, or with an open form, nobody reads it.
+    entries = world.ledger()
+    i = next(e["ordinal"] for e in entries if e["kind"] == "OUTCOME" and e.get("role_learning"))
+    for change in (lambda e: e.pop("role_learning"), lambda e: e["role_learning"].update(real="yes"), lambda e: e["role_learning"]["rows"][0].update(review="FINE"),
+                   lambda e: e["role_learning"]["rows"][0]["roles"].update(TRADER={"status": "ACCEPTED", "code": None, "tokens": 1})):
+        copy = json.loads(json.dumps(entries))
+        change(copy[i])
+        with pytest.raises(RC.CycleStop, match="LEDGER_INVALID"):
+            RC.fold(copy)
+
+
+def test_repeated_blocks_become_proposals_only(adapting, monkeypatch):
+    """R010: the same block twice in a row is one repair proposal; it goes when the source is back and changes nothing."""
+    world, foot = adapting, adapting.foot / "data" / "a.json"
+    found = lambda kind: [(p["about"], p["blocker"]) for p in _adaptation(world)["proposals"] if p["kind"] == kind]  # noqa: E731
+    _v5(world)
+    _ticks(world, 1, UNREAD)
+    gaps = dict(found("CAPABILITY_GAP"))
+    assert gaps[RC.ME.LINKED] == "ADMITTED_SOURCE_REQUIRED:linked_leg_books" and set(RC.RO.MECHANISMS).isdisjoint(gaps) and found("SOURCE_REPAIR") == []
+    kept = foot.read_bytes()
+    _writable(world.foot)
+    foot.write_bytes(b"changed")
+    _readonly(world.foot)
+    proposals, ids = [], set()
+    for _ in range(4):
+        _ticks(world, 1, UNREAD)
+        proposals.append(found("SOURCE_REPAIR"))
+        ids |= {p["proposal_id"] for p in _adaptation(world)["proposals"] if p["kind"] == "SOURCE_REPAIR"}
+    code = _last(world, "END")["sources"]["openfootball_fixture"]
+    assert proposals[0] == [] and proposals[-1] == [("openfootball_fixture", code)] and code != "ADMITTED_FOR_RESEARCH" and len(ids) == 1
+    # A start that died names no sources and proves nothing.
+    with monkeypatch.context() as patch:
+        patch.setattr(R, "verify_sources", lambda pilot: (_ for _ in ()).throw(KeyboardInterrupt()))
+        with pytest.raises(KeyboardInterrupt):
+            R.main(["tick"])
+    assert len(RC.fold(world.ledger())["ended_starts"]) == 5
+    _writable(world.foot)
+    foot.write_bytes(kept)
+    _readonly(world.foot)
+    _three_hours(world)
+    _ticks(world, 2, UNREAD)
+    assert found("SOURCE_REPAIR") == [] and all(p["changes"] == "NOTHING" for p in _adaptation(world)["proposals"])
+    assert run(["verify"])[1]["status"] == "VERIFIED"
+
+
+def test_status_and_report_show_each_subject_and_why_it_waits(adapting):
+    """R011: the owner sees each subject with its version, evidence, last decision and reason, before the first start as well."""
+    world = adapting
+    _v5(world, targets=["STUDY_YIELD", "STUDY_WORKERS", "ROLE_NOTES"])
+    first = run(["status"])[1]["adaptation"]
+    subject = lambda told, target: next(s for s in told["subjects"] if s["target"] == target)  # noqa: E731
+    assert len(first["subjects"]) == 3 + 8 and all(s["waits_because"] for s in first["subjects"]) and first["jobs_used"] == 0 and first["changes"] == "RESEARCH_CHOICES_ONLY"
+    assert subject(first, "FORECAST_MAP")["waits_because"] == "LEFT_OUT_BY_THE_OWNER" and subject(first, "FORECAST_MAP")["version_in_use"] is None
+    assert (subject(first, "STUDY_WORKERS")["version_in_use"], subject(first, "STUDY_WORKERS")["waits_because"]) == (5, "AT_THE_NUMBER_OF_THE_OWNER")
+    _ticks(world, 6, UNREAD)
+    due = subject(run(["status"])[1]["adaptation"], "STUDY_YIELD")
+    assert (due["groups"], due["groups_needed"], due["last_decision"], due["waits_because"]) == (6, 6, None, "JOB_IS_DUE")
+    _ticks(world, 1, UNREAD)
+    told, report = run(["status"])[1]["adaptation"], run(["report"])[1]
+    done = subject(told, "STUDY_YIELD")
+    assert (done["version_in_use"], done["last_decision"]["decision"], done["groups"]) == ("OBSERVED_YIELD", "ADOPTED", 1) and told["jobs_used"] == 1
+    shown = json.loads((world.state / "economic_review.json").read_bytes())["discovery"]["adaptation"]
+    assert shown["subjects"] == told["subjects"] and "adaptation" in json.dumps(report)
+    # No active role hides that nothing was measured for it.
+    assert {s["waits_because"] for s in told["subjects"] if s["role"]} == {"NO_REAL_SET_WAS_READ"} and str(world.base) not in json.dumps(told)
+
+
 UNCHANGED = {
     "polymarket-host-telemetry.service": "e10fa846b65cd59d22db8d14d66c5ac0abacc56933feee59e26e99df6da54fd2",
     "polymarket-host-telemetry.timer": "c7cb8ce4ef55647b40351d881675b22be300e135c294505aabb0a37ee16373b1",

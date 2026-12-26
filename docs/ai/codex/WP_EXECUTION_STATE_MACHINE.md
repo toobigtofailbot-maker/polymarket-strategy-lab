@@ -166,6 +166,12 @@ Then the three startup skills of `docs/ai/codex/README.md`, in order, before any
 `python -B tools/validation/check_skill_registry.py receipt --transcript <session file> --since <start of this WP or follow-up>` says
 `STARTUP_COMPLETE`. Anything else is `BLOCKED_MANDATORY_SKILL`: stop.
 
+Then learn from the packages before this one: run `python -B tools/validation/check_skill_registry.py lessons`. Its answer names each mistake that came
+back, the rule that answers it, and every rule that did not hold (`CONTRADICTED`). A `CANDIDATE_LESSON` becomes a rule only through a reviewed package
+whose scope names the file of that rule. If `last_package` is not the merged predecessor, add the predecessor's row to `docs/ai/codex/wp_outcomes.json`
+in this package: its follow-ups and refusals, each with the file and the words that prove it, or an empty list. A package never writes its own row,
+because it cannot know its own review.
+
 ---
 
 ## Phase 2 — Repo-Truth Preflight
@@ -231,6 +237,9 @@ Track-specific correction rule:
 
 Freeze order for `PROTECTED` (added after S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01, whose first pair was certified when its product
 already existed locally):
+0. Scope probe, before the first certificate. In a scratch clone change every file of the planned scope by one harmless line and commit it. Run the
+   complete suite and `diff_scope_summary.py --require-exact-scope` on that commit. A test that pins one of these files, a second list of path rules and a missing path show
+   themselves here, and not after the certificate. Where a package forbids a prototype this is the only step before the freeze.
 1. Try the idea in a scratch clone outside the repository, run the complete suite there on a commit, and let a fresh reader without
    this conversation review that diff against the stated threats. A prototype is an input to the draft, never the implementation.
 2. Freeze the pair. Do not change it while its review runs.
@@ -276,6 +285,10 @@ Track minimums:
 - `PROTECTED`: independent pre-implementation certificate, protected-boundary and
   full security/credential checks, full suite, exact-head CI, and required final
   independent review.
+
+Optional for `PROTECTED` and `XL`: one read-only challenge of the finished diff by the other tool, in Claude Code with
+`codex review --base origin/main`, when the existing account is free. Its findings are input for the author. It is no certificate, no approval and no
+gate, its absence blocks nothing, and no other account, credit or route may be used for it.
 
 One consolidated final validation covers one stable head, and one package returns exactly one ZIP; see the Permanent
 Delivery Policy in `docs/ai/codex/README.md`. All tracks require independent Side PR review. No track can convert a failed

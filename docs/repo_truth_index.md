@@ -2694,3 +2694,13 @@ shared policy ADOPT LOOP in `AGENTS.md`, freeze order in Phase 4 of `docs/ai/cod
 Contracts: `docs/research_platform_runtime_baseline_contract.md` (Mechanism Studies, Outcome Feedback And The Registered Comparison),
 `docs/hermes_delegated_specialists_contract.md` section 12. Startup step: `docs/ai/codex/README.md`.
 Frozen pair and certificate: `docs/wp_specs/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01/`. Stable evidence: `docs/status_entries/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01.md`. No provider or market network, account, orders, paper session or capital. LIVE DISABLED.
+
+## S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01
+
+Exact 27-path PROTECTED/Risk 4 package on PR #313 merge `c130869f5f24b6fce55a84a7c1644c57b2bced88`. Pure rules in `src/data_layer/analytical_research/research_adaptation.py`;
+pilot version 5, rule set 5 and the `ADAPTATION` entry in `src/data_layer/analytical_research/research_cycle.py` and `tools/deployment/run_research_cycle.py`;
+contract p5-v5 in `src/research_runtime/hermes_controlled_runtime/delegated_specialists.py`; case version 3 and batch receipt version 4 in `tools/alpha/run_hermes_provider_specialists.py`;
+commands `lessons` and `usage` in `tools/validation/check_skill_registry.py` with `docs/ai/codex/wp_outcomes.json`.
+Contracts: `docs/research_platform_runtime_baseline_contract.md` (Recorded Learning Of Research Choices, See the learning loop work, Open activation steps),
+`docs/hermes_delegated_specialists_contract.md` section 13. Workflow: Phases 1, 4 and 5 of `docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md`.
+Frozen pair and certificate: `docs/wp_specs/S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01/`. Stable evidence: `docs/status_entries/S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01.md`. No provider or market network, account, orders, paper session or capital. LIVE DISABLED.

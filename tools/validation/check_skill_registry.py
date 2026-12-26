@@ -6,6 +6,10 @@
                               which startup skills really ran, in which order, read from the session file of Claude Code or
                               Codex; with a ledger, every row that claims a run is compared with it
   candidate --file FILE       what one found skill still needs; it is never installed or adopted here
+  lessons [--file FILE]       which mistakes came back in later packages, read from docs/ai/codex/wp_outcomes.json
+  usage --skills-dir DIR --transcript FILE [FILE ...]
+                              how often each skill of a folder really ran in these session files, and what its description
+                              costs every session; @LIST names a text file with one argument on each line
 
 Codex reads .agents/skills by itself. Claude Code reads .claude/skills of the main checkout, also for a worktree; that folder is
 not tracked, so ``install`` fills it. It never replaces a file that differs. A session file is written by the tool and not
@@ -30,6 +34,8 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 REGISTRY = REPO_ROOT / "docs" / "ai" / "codex" / "skill_registry.json"
+OUTCOMES = REGISTRY.with_name("wp_outcomes.json")
+RETIRE_AFTER = 20  # sessions without one run
 ORDER = ["ponytail", "spec-kit", "find-skills"]
 LICENSES = ("MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "CC0-1.0")
 CANDIDATE_KEYS = {"name", "source", "commit", "sha256_lf", "license", "needs", "open_findings", "source_read", "covered_by", "evaluation"}
@@ -342,8 +348,78 @@ def disposition(candidate: object, value: dict) -> dict:
     return answer("RECOMMENDED_FOR_INDEPENDENT_REVIEW" if ok else "REVIEW_ONLY", found["reason"])
 
 
+class OutcomesStop(ValueError):
+    """A list of outcomes that nobody may learn from; the text is one closed code."""
+
+
+def lessons(value: dict, repo: Path = REPO_ROOT) -> dict:
+    """What the failures of earlier packages say. A mistake of this repository in two packages is a candidate lesson for a
+    review; a cause outside it teaches nothing here. An adopted lesson is contradicted when its mistake comes back in a package
+    after the one that adopted it. Every claim names a file of the repository and words that stand in it."""
+    def need(ok: object, reason: str) -> None:
+        if not ok:
+            raise OutcomesStop(reason)
+    need(type(value) is dict and set(value) == {"schema_id", "codes", "packages", "adopted"} and value["schema_id"] == "wp-outcomes-v1", "OUTCOMES_INVALID")
+    codes, packages = value["codes"], value["packages"]
+    need(all(set(c) == {"cause", "means"} and c["cause"] in ("INTERNAL", "EXTERNAL") and c["means"] for c in codes.values()), "OUTCOMES_INVALID")
+    order = [p["wp"] for p in packages]
+    need(packages and all(set(p) == {"wp", "pr", "failures"} for p in packages) and len(set(order)) == len(order), "OUTCOMES_INVALID")
+
+    def proven(claim: dict) -> None:
+        path = (repo / claim["file"]).resolve()
+        need(path.is_relative_to(repo.resolve()) and path.is_file() and claim["says"].strip(), "EVIDENCE_MISSING")
+        need(" ".join(claim["says"].split()) in " ".join(path.read_text(encoding="utf-8").split()), "EVIDENCE_MISSING")
+    seen = {code: [] for code in codes}
+    for package in packages:
+        for failure in package["failures"]:
+            need(set(failure) == {"code", "file", "says"} and failure["code"] in codes, "CODE_UNKNOWN")
+            proven(failure)
+            if package["wp"] not in seen[failure["code"]]:
+                seen[failure["code"]].append(package["wp"])
+    adopted = {}
+    for lesson in value["adopted"]:
+        need(set(lesson) == {"code", "adopted_by", "known_until", "file", "says"} and lesson["code"] in codes and lesson["code"] not in adopted, "OUTCOMES_INVALID")
+        need(codes[lesson["code"]]["cause"] == "INTERNAL" and lesson["known_until"] in order, "OUTCOMES_INVALID")
+        before = order[:order.index(lesson["known_until"]) + 1]
+        need(len([wp for wp in seen[lesson["code"]] if wp in before]) >= 2, "ADOPTED_WITHOUT_TWO_PACKAGES")
+        proven(lesson)
+        adopted[lesson["code"]] = (lesson, [wp for wp in seen[lesson["code"]] if wp not in before and wp != lesson["adopted_by"]])
+    out = []
+    for code, entry in codes.items():
+        lesson, again = adopted.get(code, (None, []))
+        state = "EXTERNAL_CAUSE_IS_NO_LESSON" if entry["cause"] == "EXTERNAL" else "CONTRADICTED" if again else "ADOPTED" if lesson else "CANDIDATE_LESSON" if len(seen[code]) >= 2 else "WAITS_FOR_A_SECOND_PACKAGE"
+        out.append({"code": code, "state": state, "means": entry["means"], "packages": seen[code], "came_back_in": again, "rule": lesson and lesson["file"]})
+    return {"status": "READ", "last_package": order[-1], "lessons": out, "changes": "NOTHING"}
+
+
+def usage(sessions: list[bytes], skills_dir: Path) -> dict:
+    """How often each skill of one folder ran. Only these session files count, and nothing of their text is given back. A file
+    that a subagent wrote counts as a session of its own; its runs inside the file of the main session do not."""
+    runs, unreadable = [], 0
+    for number, raw in enumerate(sessions):
+        lines = []
+        for text in raw.splitlines():
+            try:
+                line = json.loads(text) if text.strip() else {}
+                lines += [line] if type(line) is dict else []
+                unreadable += type(line) is not dict
+            except ValueError:
+                unreadable += 1
+        own = all(line.get("isSidechain") is True for line in lines if "isSidechain" in line)
+        runs += [(str(c["skill"]), number, c["ok"], c["at"][:10]) for c in _calls([{**line, "isSidechain": False} for line in lines] if own else lines)]
+    skills = []
+    for path in sorted(Path(skills_dir).glob("*/SKILL.md")):
+        name, text = path.parent.name, path.read_text(encoding="utf-8", errors="replace")
+        about = re.search(r"(?ms)\A---\s*$.*?^description:[ \t]*(.*?)(?=^[\w-]+:|^---)", text)
+        mine = [r for r in runs if r[0] == name]
+        skills.append({"skill": name, "runs": len(mine), "sessions": len({r[1] for r in mine}), "failed": sum(not r[2] for r in mine), "last_day": max((r[3] for r in mine), default=None),
+                       "description_characters": len(about[1].strip()) if about else 0, "retire_candidate": not mine and len(sessions) >= RETIRE_AFTER and name not in ORDER})
+    return {"status": "READ", "sessions": len(sessions), "unreadable_lines": unreadable, "skills": skills, "changes": "NOTHING",
+            "description_characters": sum(s["description_characters"] for s in skills), "of_candidates": sum(s["description_characters"] for s in skills if s["retire_candidate"])}
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0], fromfile_prefix_chars="@")  # a command line of Windows is short
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("install")
     sub.add_parser("check").add_argument("--skills-dir", type=Path)
@@ -353,6 +429,10 @@ def main(argv: list[str] | None = None) -> int:
     for name in ("--since", "--until"):
         p.add_argument(name)
     sub.add_parser("candidate").add_argument("--file", type=Path, required=True)
+    sub.add_parser("lessons").add_argument("--file", type=Path, default=OUTCOMES)
+    p = sub.add_parser("usage")
+    p.add_argument("--skills-dir", type=Path, required=True)
+    p.add_argument("--transcript", type=Path, nargs="+", required=True)
     args = parser.parse_args(argv)
     try:
         value = registry()
@@ -366,12 +446,18 @@ def main(argv: list[str] | None = None) -> int:
             raw = args.transcript.read_bytes()
             result = receipt([json.loads(line) for line in raw.splitlines() if line.strip()], args.since, args.until, None if args.ledger is None else json.loads(args.ledger.read_text(encoding="utf-8")))
             result["transcript_sha256"] = hashlib.sha256(raw).hexdigest()
+        elif args.command == "lessons":
+            result = lessons(json.loads(args.file.read_text(encoding="utf-8")))
+        elif args.command == "usage":
+            if not args.skills_dir.is_dir():
+                raise ValueError("SKILLS_DIR_MISSING")
+            result = usage([path.read_bytes() for path in dict.fromkeys(p.resolve() for p in args.transcript)], args.skills_dir)
         else:
             result = disposition(json.loads(args.file.read_text(encoding="utf-8")), value)
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        result = {"status": "REFUSED", "reason": "INPUT_INVALID"}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as stop:
+        result = {"status": "REFUSED", "reason": str(stop) if isinstance(stop, OutcomesStop) else "INPUT_INVALID"}
     print(json.dumps(result, sort_keys=True))
-    return 0 if result["status"] in ("READY", "STARTUP_COMPLETE", "RECOMMENDED_FOR_INDEPENDENT_REVIEW") else 1
+    return 0 if result["status"] in ("READY", "STARTUP_COMPLETE", "RECOMMENDED_FOR_INDEPENDENT_REVIEW", "READ") else 1
 
 
 if __name__ == "__main__":

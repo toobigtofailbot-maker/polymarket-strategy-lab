@@ -462,6 +462,90 @@ and sealed days inside. Status: BLOCKED. Result: UNKNOWN.
 Measured on the development PC, in a container without network: building the observations of one used hour with about 40 matches took about 105 s and 2.8 GB
 at its peak. Hours are therefore built one after another. The study of such a document takes seconds.
 
+## Recorded Learning Of Research Choices
+
+S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01 adds rule set 5, `s10-optimization-rules-v5`, selected only by a pilot of schema `s10-research-pilot-v5`. That record
+has the fields of version 4 and `adaptation_profile`: `{schema_id, targets, max_jobs, policy_sha256}` with 1 to 24 jobs. It is off by default, and no record
+of this kind exists. Rule sets 1 to 4 keep their bytes and meaning; a state root that used rule set 5 needs this release or a later one.
+
+The loop: outcome in the ledger, comparison, one recorded decision, use by the next choice, later outcomes, return if they are worse. It is called adaptation,
+because the economic `improvement_records` are something else: they judge profit, and nothing here touches them, the hurdle, a verdict, a budget or NO_TRADE.
+
+| Target | First version | Candidates | One group | Least evidence, least gain | What it changes |
+|---|---|---|---|---|---|
+| `FORECAST_MAP` | `AS_ESTIMATED` | the two other maps of the feedback section | one later study | 6 studies and 20 labels, 0.005 Brier | how a raw forecast counts in the expected information |
+| `STUDY_YIELD` | `EVERY_STUDY_COUNTS` | `OBSERVED_YIELD`, (readable + 1) / (finished + 2) for each mechanism | one finished study | 6 studies, 0.02 Brier | the order of eligible mechanisms; never zero, so none is shut out |
+| `STUDY_WORKERS` | the owner's number | one worker less after RESOURCE_EXHAUSTED, one more after clean studies | one study of the displayed imbalance | none, it is a safety step | speed and memory; never below 3, never above the owner's number, no result |
+| `ROLE_NOTES` | no note | one lesson for one of the eight askable roles | one matched pair of a real set | 8 cases, 0.1 of acceptance, cost at most 1.25 times | the working note in the next suggested case |
+
+- **Doubt keeps the version in use.** A candidate needs the least gain, a mean above the noise floor (which grows with candidates and looks), a better later half and
+  no more critical failures. Another look needs 3 more groups. An adopted version goes back when 2 or more later groups are worse on average.
+- **One job for each tick**, before the study is chosen, never at the cost of a study start. After the last start the tick still does a due job, behind the
+  stop file, the window, the host check and both floors.
+- **The ledger is the only store.** One `ADAPTATION` entry holds the job. Folding the ledger works out the due job again, so an entry that was not due or says something
+  else is `LEDGER_INVALID`, and a crash adopts nothing twice. A person who rewrites the whole file is not found; the ledger is no signature.
+- **The owner approves exact thresholds and lessons** by `policy_sha256`. This release holds one object, ``cf0c325faa1d94f621fd3dd4217785769d3457f36b757fc02de70ec8ee483c04``.
+- **Proposals change nothing.** A source blocked twice in a row with the same code becomes a repair proposal; a mechanism without evaluator or source, a refusal without a lesson
+  and an unanswerable question become capability gaps with their blocker. Each goes when its cause goes. No code, skill, tool, source or permission is ever installed.
+- `status` and `report` show for each subject the version, the groups so far, the last decision and why it waits.
+
+| Evidence class | Meaning | What holds it today |
+|---|---|---|
+| `DESIGN_ONLY` | written, not run | the value of notes with a real account |
+| `CONTROLLED_FIXTURE` | run through the native entry point on made data | every target, return, crash and refusal of this section |
+| `AUTHORIZED_REAL_RUN` | run on the host or an account with an owner record | nothing of this section |
+| `ECONOMIC_EVIDENCE` | net result on unread hours with dated fees | nothing in this repository |
+
+### See the learning loop work
+
+On Linux with the development requirements, from the root of a checkout. No network, account or private data. A few seconds of real study processes for each tick.
+
+1. `python -B -m pytest -q --basetemp=/tmp/learning tests/deployment/test_research_cycle.py -k "takes_back or survives_a_crash or workers_step"` prints `3 passed`.
+   The tests call the entry point of the timer, `run_research_cycle.py tick`, and nothing else.
+2. The three ledgers stay on the disk. This command prints every recorded decision:
+
+   ```
+   python -c "import glob, json; [print(e['target'], e['decision'], e['new_version']) for p in sorted(glob.glob('/tmp/learning/test_*0/var/lib/polymarket/research_ops/ledger.jsonl')) for e in (json.loads(line)['entry'] for line in open(p)) if e['kind'] == 'ADAPTATION']"
+   ```
+
+   Expected, in this order:
+
+   ```
+   STUDY_YIELD REJECTED EVERY_STUDY_COUNTS
+   FORECAST_MAP ADOPTED EARLIER_BASE_RATE
+   FORECAST_MAP ROLLED_BACK AS_ESTIMATED
+   STUDY_YIELD ADOPTED OBSERVED_YIELD
+   STUDY_WORKERS STEPPED_DOWN 4
+   STUDY_WORKERS STEPPED_DOWN 3
+   STUDY_WORKERS STEPPED_UP 4
+   STUDY_YIELD KEPT EVERY_STUDY_COUNTS
+   ```
+
+   Lines 1 to 3 are one ledger: a refused candidate, an adoption, and the return after worse results. Line 4 was adopted once although the tick died before and after
+   writing it. The rest is the number of study workers, and one candidate that was better but not proven.
+
+Another answer is a defect: do not read past it. On the host the same state is read with `run_research_cycle.py verify`, then `status`; before a version 5 record exists `status` has no `adaptation`.
+
+### Open activation steps
+
+Merging a package activates nothing. Each step waits for its owner; none is done by this repository, a timer or a role. The order is the order of the table.
+
+| Step | Owner | Command or trigger | State | Evidence class when done |
+|---|---|---|---|---|
+| Confirm the larger host | Karl | The host upgrade is paid and shows at least 6 CPUs and 15000 MiB | OPEN | `AUTHORIZED_REAL_RUN` |
+| First pilot with the unchanged kit bb02524, two real ticks | Karl | The commands of that kit, then `run_research_cycle.py verify` and `report` | OPEN | `AUTHORIZED_REAL_RUN` |
+| Install one exact merged release | Karl | After the two ticks; the steps of "Before the larger host is used" | WAITS_FOR_THE_STEP_BEFORE | `AUTHORIZED_REAL_RUN` |
+| Owner record of version 4 or 5 | Karl | `run_research_cycle.py authorize --record FILE` | WAITS_FOR_THE_STEP_BEFORE | `AUTHORIZED_REAL_RUN` |
+| First specialist set with notes | Karl | A pair that `report` suggests; quota admission and a grant for this one set | WAITS_FOR_THE_STEP_BEFORE | `AUTHORIZED_REAL_RUN` |
+| Written rights for one accumulating source, dated fees | Karl | `run_prospective_research.py facts` with both owner records | OPEN | `AUTHORIZED_REAL_RUN` |
+| Register that source and its dates | a separate package | `run_prospective_research.py readiness` names only the registration | WAITS_FOR_THE_STEP_BEFORE | `CONTROLLED_FIXTURE` |
+| Registered comparison over 240 unread hours | Karl | `run_prospective_research.py freeze` after readiness says `READY` | WAITS_FOR_THE_STEP_BEFORE | `ECONOMIC_EVIDENCE` |
+| Fresh Codex startup check on the accepted head | Karl | From 2026-12-26, when the account is free; `check_skill_registry.py receipt` says `STARTUP_COMPLETE` | OPEN | `AUTHORIZED_REAL_RUN` |
+| Decide on skills that never ran | Karl | `check_skill_registry.py usage`; six of 53 had no run in 182 sessions on 2026-12-25 | OPEN | `AUTHORIZED_REAL_RUN` |
+| Recurring maintenance session with a measured goal | Karl | Goal: the slowest hosted test job below 1800 s with the same tests, from 2418 s | OPEN | `AUTHORIZED_REAL_RUN` |
+
+A source is never registered in general or ahead of time: a source chosen after its prices were seen proves nothing.
+
 ## Activation And Successor Boundary
 
 Post-merge activation must separately prove exact merged-main deployment,

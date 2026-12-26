@@ -1,0 +1,55 @@
+{
+  "schema_id": "wp-outcomes-v1",
+  "codes": {
+    "SCOPE_PATH_MISSED": {"cause": "INTERNAL", "means": "A file had to change that the certified scope did not name, so the pair was frozen and certified again."},
+    "FOCUSED_TESTS_MISSED_IT": {"cause": "INTERNAL", "means": "Only the complete suite found a defect that the focused tests had passed."},
+    "WHITESPACE_REFREEZE": {"cause": "INTERNAL", "means": "Trailing spaces in a certified prompt failed the exact-scope helper, so the pair was certified again."},
+    "CLAIM_COUNTED_AS_EVIDENCE": {"cause": "INTERNAL", "means": "The code took a name, a report or a supplied text as proof that something had happened."},
+    "DIFFERENT_POPULATIONS_COMPARED": {"cause": "INTERNAL", "means": "A figure subtracted or compared two groups that do not hold the same cases."},
+    "NUMERIC_EDGE": {"cause": "INTERNAL", "means": "An extreme or malformed number ended in an exception or was accepted, not in a closed code."},
+    "PRODUCT_BEFORE_CERTIFICATE": {"cause": "INTERNAL", "means": "Product code existed on the branch before its final certificate."},
+    "HOSTED_ADVISORY": {"cause": "EXTERNAL", "means": "A new public advisory stopped a hosted check that the package did not touch."}
+  },
+  "packages": [
+    {"wp": "S10-HERMES-DELEGATED-SPECIALISTS-01", "pr": 282, "failures": [
+      {"code": "HOSTED_ADVISORY", "file": "docs/deferred_items_log.md", "says": "Independent of this WP (no frontend, package or lock path changed)"}
+    ]},
+    {"wp": "S10-ADAPTIVE-WORKFLOW-EVALUATION-01", "pr": 292, "failures": [
+      {"code": "WHITESPACE_REFREEZE", "file": "docs/deferred_items_log.md", "says": "The frozen `wp_prompt.txt` had trailing spaces on lines 130, 133 and 141"}
+    ]},
+    {"wp": "S10-CAP-OPERATIONAL-SCALING-01", "pr": 297, "failures": [
+      {"code": "HOSTED_ADVISORY", "file": "docs/deferred_items_log.md", "says": "Hosted cockpit audit failed on the inherited Vite lock"},
+      {"code": "WHITESPACE_REFREEZE", "file": "docs/deferred_items_log.md", "says": "R6 certified prompt contained two space-only lines"},
+      {"code": "NUMERIC_EDGE", "file": "docs/deferred_items_log.md", "says": "Python 3.14 accepts forbidden hour 24 via datetime.fromisoformat"}
+    ]},
+    {"wp": "S10-CAP-HF-L2-RESEARCH-01", "pr": 306, "failures": [
+      {"code": "SCOPE_PATH_MISSED", "file": "docs/status_entries/S10-CAP-HF-L2-RESEARCH-01.md", "says": "The pair was re-frozen with that test as the fifteenth path before it was edited."},
+      {"code": "FOCUSED_TESTS_MISSED_IT", "file": "docs/status_entries/S10-CAP-HF-L2-RESEARCH-01.md", "says": "The full suite showed that an earlier B1-METHODS-01 test pins `experiment_os.py` byte for byte"}
+    ]},
+    {"wp": "S10-CAP-HF-L2-VALIDATION-01", "pr": 307, "failures": []},
+    {"wp": "S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01", "pr": 308, "failures": []},
+    {"wp": "S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01", "pr": 309, "failures": [
+      {"code": "DIFFERENT_POPULATIONS_COMPARED", "file": "docs/status_entries/S10-CAP-PROFIT-ALIGNED-RECURSIVE-RESEARCH-01.md", "says": "With unpriced signals these are two populations"}
+    ]},
+    {"wp": "S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02", "pr": 310, "failures": [
+      {"code": "CLAIM_COUNTED_AS_EVIDENCE", "file": "docs/status_entries/S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02.md", "says": "If either one is missing, foreign or inconsistent, the study ends once as INCONCLUSIVE"},
+      {"code": "NUMERIC_EDGE", "file": "docs/status_entries/S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02.md", "says": "an extreme exponent in a joint amount stopped the study with a decimal overflow"}
+    ]},
+    {"wp": "S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01", "pr": 311, "failures": [
+      {"code": "WHITESPACE_REFREEZE", "file": "docs/status_entries/S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01.md", "says": "two trailing spaces were removed from"}
+    ]},
+    {"wp": "S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01", "pr": 312, "failures": [
+      {"code": "CLAIM_COUNTED_AS_EVIDENCE", "file": "docs/status_entries/S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01.md", "says": "A question counted as answered when it was only supplied to an accepted role"}
+    ]},
+    {"wp": "S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01", "pr": 313, "failures": [
+      {"code": "SCOPE_PATH_MISSED", "file": "docs/status_entries/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01.md", "says": "The pair was amended from 47 to 49 paths."},
+      {"code": "FOCUSED_TESTS_MISSED_IT", "file": "docs/status_entries/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01.md", "says": "focused tests had not covered it"},
+      {"code": "CLAIM_COUNTED_AS_EVIDENCE", "file": "docs/status_entries/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01.md", "says": "a skill counted as used when a search only named its file"},
+      {"code": "PRODUCT_BEFORE_CERTIFICATE", "file": "docs/status_entries/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01.md", "says": "the product as delivered existed before its final certificate"}
+    ]}
+  ],
+  "adopted": [
+    {"code": "SCOPE_PATH_MISSED", "adopted_by": "S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01", "known_until": "S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01", "file": "docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md", "says": "Scope probe"},
+    {"code": "FOCUSED_TESTS_MISSED_IT", "adopted_by": "S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01", "known_until": "S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01", "file": "docs/ai/codex/VALIDATION_MATRIX.md", "says": "one authoritative local full suite in every track"}
+  ]
+}
