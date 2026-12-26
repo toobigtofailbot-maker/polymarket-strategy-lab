@@ -126,11 +126,69 @@ export type PaperPosition = {
   marked_value: string | null;
 };
 export type PaperRisk = {
-  limits: { max_open_orders: number };
+  limits: { max_open_orders: number; max_session_drawdown?: string; max_utc_day_loss?: string; max_total_gross_exposure?: string; max_market_data_age_ns?: number };
   utilization: { open_orders: number; max_open_orders: number; reserved_cash: string };
   deny_count: number;
   resolution_pending: string[];
   latest_decision: { result: string; reason_codes: string[] } | null;
+};
+
+// S10-CAP-FINAL-CONTROL-CENTER-01: the paper account over time, its gaps and the closed part of one run report.
+export type PaperPoint = {
+  sequence: number;
+  time_ns: number;
+  cash: string;
+  realized: string;
+  unrealized: string | null;
+  equity: string | null;
+  reason: string | null;
+};
+type Programme<T> = Record<"STANDARD" | "EXPLORE", T>;
+export type PaperRunReport = {
+  state: "MATCHES_STORE" | "OLDER_THAN_STORE" | "FOREIGN" | "UNREADABLE";
+  schema?: string;
+  sequence?: number;
+  labels?: Record<string, string>;
+  claims?: Record<string, boolean>;
+  funnel?: Record<string, number | Record<string, number>>;
+  programmes?: {
+    entries: number;
+    explore_entries: number;
+    target_percent: number;
+    upper_percent: number;
+    explore_share: number | null;
+    window_share: number | null;
+    shortfall: number;
+    net: Programme<string>;
+    closed: Programme<number>;
+    worst_result: Programme<string | null>;
+    left_out: Record<string, number>;
+  } | null;
+};
+export type PaperPerformance = {
+  simulated_paper_only: true;
+  unit: "pUSD";
+  head: { sequence: number; event_hash: string; event_time_ns: number; session_id: string; verified_at_ns: number };
+  points: PaperPoint[];
+  point_count: number;
+  thinned: boolean;
+  drawdown: {
+    state: "COMPLETE" | "LOWER_BOUND";
+    amount: string;
+    share: string | null;
+    known_points: number;
+    unknown_points: number;
+  } | null;
+  gaps: {
+    rule: string | null;
+    added_by_reason: Record<string, number>;
+    source_gaps: number;
+    gapped_assets: string[];
+    positions_without_price: string[];
+    orders_blocked: boolean;
+  };
+  run_report: PaperRunReport | null;
+  run_report_reason: "NOT_CONFIGURED" | null;
 };
 
 // S10-CC-RESEARCH-01 read models. StrategyLifecycle state, Hermes soft judgments and any
@@ -765,6 +823,19 @@ export type EconomicReview = {
   recommendation: string;
   codes: string[];
 };
+// S10-CAP-INTEGRATED-LIVE-OPS-01: the optional recorded operations section (absent in older projections).
+export type OperationsSection = {
+  generated_at: string;
+  mode: "OFFLINE" | "PAPER";
+  evidence_origin: string;
+  evidence_ceiling: string;
+  receipts: { kind: string; receipt_id: string; recorded_at: string | null }[];
+  cost_per_event_usd: string | null;
+  blockers: string[];
+  kill_state: "ENGAGED" | "CLEAR" | "UNKNOWN";
+  live_orders: 0;
+  capital_usd: 0;
+};
 export type AgentProjection = {
   projection_id: string;
   release_head_sha: string;
@@ -779,6 +850,7 @@ export type AgentProjection = {
   recovery: AgentRecovery[];
   economics: { status: string; authority: string };
   economic_review?: EconomicReview;
+  operations?: OperationsSection;
   evidence_classes: Record<string, string>;
 };
 export type AgentImprovementResponse = { projection: AgentProjection; projection_sha256: string; label: string };
@@ -882,6 +954,39 @@ export const familyKey = (family: QueryFamily) => ["cc", family] as const;
 export const overviewQuery = queryOptions({
   queryKey: [...familyKey("overview"), "summary"],
   queryFn: ({ signal }) => getJson<Overview>("/overview", signal),
+});
+// Overview-owned keys: Refresh on /overview re-reads exactly what this page shows, from the existing endpoints.
+export const overviewPaperQuery = queryOptions({
+  queryKey: [...familyKey("overview"), "paper", "summary"],
+  queryFn: ({ signal }) => getJson<PaperSummary>("/paper/summary", signal),
+});
+export const overviewPerformanceQuery = queryOptions({
+  queryKey: [...familyKey("overview"), "paper", "performance"],
+  queryFn: ({ signal }) => getJson<PaperPerformance>("/paper/performance", signal),
+});
+export const overviewRiskQuery = queryOptions({
+  queryKey: [...familyKey("overview"), "paper", "risk"],
+  queryFn: ({ signal }) => getJson<PaperRisk>("/paper/risk", signal),
+});
+export const overviewLoopQuery = queryOptions({
+  queryKey: [...familyKey("overview"), "research-loop"],
+  queryFn: ({ signal }) => getJson<ResearchLoopResponse>("/ops/research-loop", signal),
+});
+export const overviewEventsQuery = queryOptions({
+  queryKey: [...familyKey("overview"), "events"],
+  queryFn: ({ signal }) => getJson<ListResponse<AuditItem>>("/audit/recent", signal),
+});
+export const marketCountsQuery = queryOptions({
+  queryKey: [...familyKey("market"), "counts"],
+  queryFn: ({ signal }) => getJson<Overview>("/overview", signal),
+});
+export const experimentCountsQuery = queryOptions({
+  queryKey: [...familyKey("experiments"), "counts"],
+  queryFn: ({ signal }) => getJson<Overview>("/overview", signal),
+});
+export const hermesRolesQuery = queryOptions({
+  queryKey: ["cc", "hermes", "roles"] as const,
+  queryFn: ({ signal }) => getJson<AgentImprovementResponse>("/ops/agent-improvement", signal),
 });
 export const marketRecentQuery = queryOptions({
   queryKey: [...familyKey("market"), "recent"],
@@ -1001,6 +1106,18 @@ export const paperPositionsQuery = queryOptions({
 export const paperRiskQuery = queryOptions({
   queryKey: [...familyKey("paper"), "risk"],
   queryFn: ({ signal }) => getJson<PaperRisk>("/paper/risk", signal),
+});
+export const paperPerformanceQuery = queryOptions({
+  queryKey: [...familyKey("paper"), "performance"],
+  queryFn: ({ signal }) => getJson<PaperPerformance>("/paper/performance", signal),
+});
+export const paperGatewayStatusQuery = queryOptions({
+  queryKey: [...familyKey("paper"), "gateway", "status"],
+  queryFn: ({ signal }) => getJson<GatewayStatus>("/gateway/status", signal),
+});
+export const paperGatewayAuditQuery = queryOptions({
+  queryKey: [...familyKey("paper"), "gateway", "audit"],
+  queryFn: ({ signal }) => getJson<ListResponse<GatewayAuditItem>>("/gateway/audit", signal),
 });
 export const healthQuery = queryOptions({
   queryKey: [...familyKey("audit"), "health"],

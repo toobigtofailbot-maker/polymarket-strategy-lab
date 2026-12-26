@@ -33,7 +33,7 @@ from src.strategy_lifecycle import (
     initialize_strategy_lifecycle_store,
     load_strategy_lifecycle_store,
 )
-from tests.test_operator_cockpit import _asgi_call, _gateway_store, _get, _paper_store
+from tests.test_operator_cockpit import _asgi_call, _gateway_store, _get, _paper_store, page_source
 from tests.test_operator_cockpit_research import LIMITS, World, _health, _restriction, make_world
 from tests.tools.alpha import test_run_nine_role_coordination as B4T
 from tools.alpha import run_bot_improvement as A9CLI
@@ -187,7 +187,7 @@ def _module_code() -> str:
 
 
 def _ops_frontend_section() -> str:
-    source = (FRONTEND / "app.tsx").read_text(encoding="utf-8")
+    source = page_source()
     start = source.index("S10-CC-OPS-01 operations view")
     end = source.index("// Shell and routes")
     return source[start:end]
@@ -564,7 +564,8 @@ def test_o13_gateway_composition_boundary(tmp_path) -> None:
     assert all(set(item) == GATEWAY_AUDIT_KEYS for item in audit["items"])
     assert "execution_gateway" not in _module_code()
     api_source = (FRONTEND / "api.ts").read_text(encoding="utf-8")
-    assert api_source.count('"/gateway/status"') == 1 and api_source.count('"/gateway/audit"') == 1
+    # S10-CAP-FINAL-CONTROL-CENTER-01: once for /ops and once for the read-only live tab of /paper.
+    assert api_source.count('"/gateway/status"') == 2 and api_source.count('"/gateway/audit"') == 2
     section = _ops_frontend_section()
     for field in ("authority_state", "access_state", "reconciliation_state", "heartbeat_state",
                   "restricted_live", "event_hash"):
@@ -592,7 +593,7 @@ def test_o13_paper_composition_boundary(tmp_path) -> None:
 
 
 def test_o14_frontend_ops_route_family_and_keys() -> None:
-    app_source = (FRONTEND / "app.tsx").read_text(encoding="utf-8")
+    app_source = page_source()
     api_source = (FRONTEND / "api.ts").read_text(encoding="utf-8")
     paths = re.findall(r'\{ path: "(/[a-z]+)"', app_source)
     assert paths == ["/overview", "/markets", "/experiments", "/strategies", "/hermes", "/alpha",
@@ -667,7 +668,7 @@ def test_o15_to_o18_no_authority_promotion_or_realtime(world, fixed_clock) -> No
 
 
 def test_o17_no_mutation_or_realtime_primitives() -> None:
-    app_source = (FRONTEND / "app.tsx").read_text(encoding="utf-8")
+    app_source = page_source()
     api_source = (FRONTEND / "api.ts").read_text(encoding="utf-8")
     combined = app_source + api_source + _ops_stories_section()
     for banned in ("useMutation", "WebSocket", "refetchInterval", "setInterval",
@@ -704,8 +705,9 @@ def test_o18_storybook_closes_every_ops_request() -> None:
                   "OpsGatewayUnavailable", "OpsPaperUnavailable", "OpsRecordedRestrictedLive",
                   "OpsAgentImprovementVerified", "OpsAgentImprovementUnavailable", "OpsResearchLoopStopped"):
         assert f"export const {story} = meta.story(" in stories, story
-    assert stories.count('args: { path: "/ops" }') == 9  # S10-CAP-BOT-IMPROVEMENT-01: +2 stories; research cycle: +1
-    assert stories.count("opsHandlers.fallback") == 9
+    # S10-CAP-BOT-IMPROVEMENT-01: +2 stories; research cycle: +1; S10-CAP-FINAL-CONTROL-CENTER-01: +1 and the tabs in the address.
+    assert re.findall(r'args: \{ path: "(/ops[^"]*)" \}', stories) == ["/ops"] * 6 + ["/ops?tab=improvement"] * 2 + ["/ops?tab=operations"] * 2
+    assert stories.count("opsHandlers.fallback") == 10
     assert not re.search(r"https?://", stories)
     preview = (ROOT / "src" / "operator_cockpit_frontend" / ".storybook" / "preview.ts").read_text(
         encoding="utf-8"
@@ -1040,7 +1042,7 @@ def test_nine_role_denominators_and_readside_truth(tmp_path) -> None:
 
 def test_ops_ui_evidence_contract() -> None:
     """R011: one read-only panel inside the existing /ops view, distinct states, current components only."""
-    app_source = (FRONTEND / "app.tsx").read_text(encoding="utf-8")
+    app_source = page_source()
     api_source = (FRONTEND / "api.ts").read_text(encoding="utf-8")
     section = _ops_frontend_section()
     assert re.findall(r'\{ path: "(/[a-z]+)"', app_source) == [
@@ -1068,13 +1070,13 @@ def test_ops_ui_evidence_contract() -> None:
     typed = api_source[api_source.index("export type AgentProjection = {"):]
     typed = typed[: typed.index("\n};")]
     names = set(re.findall(r"^  ([a-z_0-9]+)\??:", typed, re.M))
-    assert names - {"economic_review"} <= agent_ops.TOP_KEYS and {"lineage", "cases", "roles", "proposal", "recovery"} <= names
+    assert names - {"economic_review", "operations"} <= agent_ops.TOP_KEYS and {"lineage", "cases", "roles", "proposal", "recovery"} <= names
     cell = api_source[api_source.index("export type AgentRoleCell = {"):]
     assert set(re.findall(r"^  ([a-z_0-9]+):", cell[: cell.index("};")], re.M)) == agent_ops.ROLE_KEYS
     stories = _ops_stories_section()
     for story in ("OpsAgentImprovementVerified", "OpsAgentImprovementUnavailable"):
         assert f"export const {story} = meta.story(" in stories, story
-    assert stories.count('"/api/ops/agent-improvement"') == 2
+    assert stories.count('"/api/ops/agent-improvement"') == 3
     assert "SOURCE_UNAVAILABLE\", 503" in stories
 
 
@@ -1328,7 +1330,7 @@ def test_economic_review_projection(tmp_path) -> None:
                               expected_economic_review=hashlib.sha256(source.read_bytes()).hexdigest()) == code
 
     # The page: the optional field, the fixture label and an unknown figure that is never a zero.
-    app, api = ((FRONTEND / name).read_text(encoding="utf-8") for name in ("app.tsx", "api.ts"))
+    app, api = page_source(), (FRONTEND / "api.ts").read_text(encoding="utf-8")
     part = app[app.index("function Figure("):app.index("function AgentImprovementBody")]
     assert "economic_review?: EconomicReview;" in api and "data.economic_review !== undefined && <EconomicReviewSection" in app
     for text in ("review.mission.text", "test or simulated evidence", "never a real", "figure.amount !== null", "review.recommendation", "window.net", "window.costs"):
@@ -1384,3 +1386,46 @@ def test_research_loop_shows_what_was_recorded_and_never_calls_old_or_stopped_ru
         assert _get(app, LOOP_ROUTE)[1]["condition"] == condition
     path.write_bytes(json.dumps(_loop()).encode())  # the same content in another byte form
     assert _get(app, LOOP_ROUTE) == UNAVAILABLE
+
+
+# ------------------------------------------------------------------ S10-CAP-FINAL-CONTROL-CENTER-01: the recorded operations section on the page
+
+
+def test_the_page_shows_the_recorded_operations_section(tmp_path) -> None:
+    """R008: exactly the fields of the section, unknown as unknown, and each state of the source in its own words."""
+    world = _agent_world()
+    kinds = sorted(kind for kind in agent_ops.RECEIPT_KINDS if kind != "PAPER")
+    section = {"schema_id": "s10-operations-section-v1", "generated_at": "2026-06-01T12:00:00Z", "mode": "OFFLINE", "evidence_origin": "CONTROLLED_FIXTURE",
+               "evidence_ceiling": "TECHNICAL_ONLY", "cost_per_event_usd": None, "blockers": ["INTEGRATION_INCOMPLETE", "KILL_SWITCH_UNKNOWN"],
+               "receipts": [{"kind": kind, "receipt_id": f"{agent_ops.RECEIPT_KINDS[kind]}:sha256:{'a' * 64}", "recorded_at": None} for kind in kinds],
+               "kill_state": "UNKNOWN", "live_orders": 0, "capital_usd": 0}
+
+    def answer(value: object, name: str) -> tuple:
+        path, digest = _agent_file(tmp_path, name, _rehash({**json.loads(world["data"]), "operations": value}))
+        return _get(_agent_app(path, digest), AGENT_ROUTE)
+
+    status, body = answer(section, "good.json")
+    assert status == 200 and body["projection"]["operations"] == section
+    for number, wrong in enumerate((None, [], "text", {**section, "kill_state": None}, {**section, "live_orders": 1}, {**section, "extra": 1},
+                                    {**section, "kill_state": "ENGAGED"}, {key: value for key, value in section.items() if key != "mode"})):
+        assert answer(wrong, f"wrong{number}.json") == UNAVAILABLE, wrong
+    assert _get(_agent_app(None, None), AGENT_ROUTE)[0] == 404  # not configured: a state of its own on the page
+
+    api = (FRONTEND / "api.ts").read_text(encoding="utf-8")
+    typed = api[api.index("export type OperationsSection = {"):]
+    names = set(re.findall(r"^  ([a-z_]+)\??:", typed[:typed.index("\n};")], re.M))
+    assert names == agent_ops.OPERATIONS_KEYS - {"schema_id"} and "operations?: OperationsSection;" in api
+    page = _ops_frontend_section()
+    panel = page[page.index("function RecordedOperationsPanel("):page.index("function AuthorityTab(")]
+    for name in names - {"receipts", "blockers"}:
+        assert f"operations.{name}" in panel, name
+    for part in ("operations.blockers.length", "<ReasonCodes codes={operations.blockers} />", "operations.receipts.map(", "notConfigured(projection) ?",
+                 'flag="--agent-improvement-projection"', "<QueryState query={projection}", "operations === undefined ?", '"the cost is not known"',
+                 'operations.kill_state === "UNKNOWN" ?', '"the file does not know it"'):
+        assert part in panel, part
+    for control in ("<button", "<Button", "onClick", "<form", "<input", "?? 0", "|| 0"):
+        assert control not in panel, control
+    # Roles come from the record as a list. The record names no link between two of them, so the page draws none.
+    roles = page_source()
+    roles = roles[roles.index("function Roles("):roles.index("const HERMES_TABS")]
+    assert "Object.entries(roles).map(" in roles and "They name no link between two roles, so none is drawn here." in roles and "<svg" not in roles

@@ -46,6 +46,7 @@ from src.strategy_lifecycle import (
 )
 from src.strategy_lifecycle import models as M
 from src.strategy_lifecycle import store as S
+from tests.test_operator_cockpit import page_source
 from tests.test_operator_cockpit_research import BOUNDS, LIMITS, STRATEGY_SPEC
 
 
@@ -1430,7 +1431,7 @@ def test_frontend_pending_response_cannot_cross_session_epoch(tmp_path) -> None:
     node = shutil.which("node")
     if node is None or not (FRONTEND_ROOT / "node_modules" / "@tanstack" / "react-query").is_dir():
         pytest.skip("locked frontend Node environment unavailable")
-    provider = _function(_source(FRONTEND / "app.tsx"), "CommandSessionProvider") + "\n}\n"
+    provider = _function(page_source(), "CommandSessionProvider") + "\n}\n"
     provider = provider.replace(
         "return <CommandContext.Provider value={controller}>{children}</CommandContext.Provider>;",
         "return controller;",
@@ -1500,14 +1501,14 @@ console.log(JSON.stringify(out));
 
 
 def _app_command_section() -> str:
-    app_source = _source(FRONTEND / "app.tsx")
+    app_source = page_source()
     start = app_source.index("// S10-CC-CMD-01 protected command surface.")
     return app_source[start: app_source.index("// S10-CC-STREAM-01: the single centralized auto-refresh transport.")]
 
 
 def test_c14_frontend_command_token_is_memory_only_and_mutations_never_auto_retry(node_behavior) -> None:
     api_source = _source(FRONTEND / "api.ts")
-    app_source = _source(FRONTEND / "app.tsx")
+    app_source = page_source()
     combined = api_source + app_source
     for banned in ("localStorage", "sessionStorage", "indexedDB", "document.cookie", "cookie", "Cookie",
                    "useMutation", "setTimeout", "setInterval", "retry: true", "setQueryData", "sendBeacon",
@@ -1579,7 +1580,7 @@ def test_c14_frontend_command_token_is_memory_only_and_mutations_never_auto_retr
 
 def test_c15_frontend_controls_are_exact_and_no_execution_live_or_hermes_actions_exist(node_behavior) -> None:
     api_source = _source(FRONTEND / "api.ts")
-    app_source = _source(FRONTEND / "app.tsx")
+    app_source = page_source()
     section = _app_command_section()
     assert re.findall(r'COMMAND_KINDS = \[\s*"([A-Z_]+)",\s*"([A-Z_]+)",\s*"([A-Z_]+)",\s*"([A-Z_]+)",\s*"([A-Z_]+)",\s*\]',
                       api_source) == [KINDS]
@@ -1652,7 +1653,7 @@ def test_c16_storybook_command_states_are_synthetic_and_network_closed(node_beha
     assert 'http.all("/api/*"' in preview and '{ error: { code: "INTERNAL_ERROR" } }, { status: 500 }' in preview
     assert "print.error()" in preview
     # A missing command-status mock leaves commands unavailable with no mutation affordance.
-    provider = _function(_source(FRONTEND / "app.tsx"), "CommandSessionProvider")
+    provider = _function(page_source(), "CommandSessionProvider")
     assert "const available = status.data?.commands_enabled === true;" in provider
     assert "if (!available) return COMMANDS_UNAVAILABLE;" in provider
     section = _app_command_section()

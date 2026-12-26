@@ -8,7 +8,9 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import shutil
 import sqlite3
+import subprocess
 import tomllib
 from urllib.parse import urlsplit
 
@@ -54,6 +56,44 @@ BASE_SHA = "434af62f0891959d145b631a77b472b3e80915d3"
 PREDECESSOR_HEAD = "8e5d83f695d2f2ef38c9f30e3a8e95eb271718da"
 
 
+FRONTEND = ROOT / "src/operator_cockpit_frontend/src"
+PAGE_MODULES = ("ui.tsx", "charts.tsx", "views/chat.tsx", "views/overview.tsx", "views/markets.tsx", "views/paper.tsx",
+                "views/research.tsx", "views/ops.tsx", "commands.tsx", "stream.tsx", "app.tsx")
+
+
+def page_source() -> str:
+    """All modules of the page as one text without their imports, in the order the page was written in before the split."""
+    part = {name: re.sub(r"^import .*?;\n", "", (FRONTEND / name).read_text(encoding="utf-8"), flags=re.M | re.S) for name in PAGE_MODULES}
+    before, mark, shell = part.pop("app.tsx").partition("export function ControlCenter()")
+    late = part.pop("commands.tsx") + part.pop("stream.tsx")
+    return "".join(part.values()) + before + late + mark + shell
+
+
+def run_page_code(tmp_path: Path, code: str, script: str) -> object:
+    """Runs types-only TypeScript of the page with Node; the script leaves its answer in `out`."""
+    node = shutil.which("node")
+    # The locked frontend version is 24; the function that removes the types is missing in old versions.
+    if node is None or int(subprocess.run([node, "-p", "process.versions.node.split('.')[0]"], capture_output=True, text=True, check=True).stdout) < 24:
+        pytest.skip("Node 24 is not installed")
+    (tmp_path / "page.ts").write_text(code, encoding="utf-8")
+    (tmp_path / "run.mjs").write_text(
+        'import fs from "node:fs";\nimport { stripTypeScriptTypes } from "node:module";\n'
+        'const source = stripTypeScriptTypes(fs.readFileSync(process.argv[2], "utf8")).replace(/^export /gm, "");\n'
+        "const AsyncFunction = (async () => {}).constructor;\n"
+        "const out = await new AsyncFunction(source + fs.readFileSync(process.argv[3], 'utf8') + '; return out;')();\n"
+        "console.log(JSON.stringify(out));\n", encoding="utf-8")
+    (tmp_path / "script.js").write_text(script, encoding="utf-8")
+    done = subprocess.run([node, "--no-warnings", str(tmp_path / "run.mjs"), str(tmp_path / "page.ts"), str(tmp_path / "script.js")],
+                          capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
+    assert done.returncode == 0, done.stderr[-2000:]
+    return json.loads(done.stdout)
+
+
+def display_functions() -> str:
+    text = (FRONTEND / "ui.tsx").read_text(encoding="utf-8")
+    return text[text.index("export type Shown"):text.index("// End of the pure display functions.")]
+
+
 def _prod_dist(tmp_path: Path) -> Path:
     dist = tmp_path / "dist"
     (dist / "assets").mkdir(parents=True)
@@ -80,6 +120,9 @@ def test_prod01_static_spa_known_routes_and_assets(tmp_path: Path) -> None:
             assert response.headers["cache-control"] == "no-store"
             assert response.headers["x-content-type-options"] == "nosniff"
             assert response.headers["referrer-policy"] == "no-referrer"
+            policy = dict(part.split(" ", 1) for part in response.headers["content-security-policy"].split("; "))
+            assert policy == {"default-src": "'none'", "script-src": "'self'", "style-src": "'self'", "connect-src": "'self'", "font-src": "'self'",
+                              "img-src": "'self' data:", "base-uri": "'none'", "form-action": "'none'", "frame-ancestors": "'none'"}
         assert client.post(path).status_code == 405
 
 
@@ -1062,9 +1105,7 @@ def test_contract_status_and_repo_truth_are_consistent() -> None:
     status = (ROOT / "docs/project_status.md").read_text(encoding="utf-8")
     index = (ROOT / "docs/repo_truth_index.md").read_text(encoding="utf-8")
     deferred = (ROOT / "docs/deferred_items_log.md").read_text(encoding="utf-8")
-    frontend = (ROOT / "src/operator_cockpit_frontend/src/app.tsx").read_text(
-        encoding="utf-8"
-    )
+    frontend = page_source()
     workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     assert "WP171 — Interactive Operator Cockpit MVP" in contract
     assert "WP171" in status and "Ready for review: YES" in status
@@ -1076,3 +1117,95 @@ def test_contract_status_and_repo_truth_are_consistent() -> None:
     assert frontend.count('"Overview"') >= 1
     assert 'node-version: "24.18.0"' in workflow
     assert "npm ci" in workflow and "npm run build" in workflow
+
+
+def test_frontend_modules_routes_groups_and_tabs_are_exact(tmp_path) -> None:
+    """R002: nine routes in five groups, the tabs of three of them in the address, one context bar for all."""
+    app = (FRONTEND / "app.tsx").read_text(encoding="utf-8")
+    page = page_source()
+    routes = re.findall(r'\{ path: "(/[a-z]+)"', app)
+    assert sorted(routes) == sorted(path for path in cockpit._SPA_PATHS if path != "/") and len(routes) == 9
+    groups = {name: re.findall(r'"(/[a-z]+)"', paths) for name, paths in re.findall(r'\["([A-Z][a-z]+)", at\(([^)]*)\)\]', app)}
+    assert groups == {"Overview": ["/overview"], "Trading": ["/paper", "/strategies"], "Markets": ["/markets"],
+                      "Intelligence": ["/hermes", "/alpha", "/experiments"], "Operations": ["/ops", "/audit"]}
+    tabs = {name: re.findall(r'\["([a-z]+)", "', body) for name, body in re.findall(r"const ([A-Z]+)_TABS = \[(.*?)\n\] as const;", page, re.S)}
+    assert tabs == {"PAPER": ["performance", "orders", "positions", "live"], "HERMES": ["conversation", "assessments", "roles"],
+                    "OPS": ["authority", "operations", "improvement"]}
+    # The address is the only place of the tab: a copied link, reload, back and forward show the same one.
+    assert 'return oneOf(names, query.get("tab"));' in page and "to={`?tab=${name}`}" in page
+    assert 'aria-current={name === active ? "page" : undefined}' in page
+    shell = app[app.index("export function ControlCenter()"):]
+    for part in ("SIMULATED PAPER", "LIVE READ ONLY", "<StreamRefreshController family={active.family} />", "<ReadTime family={active.family} />",
+                 'aria-expanded={menu} aria-controls="navigation"', 'href="#content"'):
+        assert shell.count(part) == 1, part
+    assert shell.count("to=\"/overview\" replace") == 2  # the start and every unknown route
+    # No link of the page sends a question: it names a view and at most one id.
+    assert "to={`/hermes?tab=conversation&${context}`}" in page and page.count("<AskHermes") >= 8
+    assert run_page_code(tmp_path, display_functions(), """
+const names = ["performance", "orders", "positions", "live"];
+const out = ["orders", "live", "nothing", "", null, undefined, "ORDERS", "constructor"].map((value) => oneOf(names, value));
+""") == ["orders", "live"] + ["performance"] * 6
+
+
+def test_display_functions_never_turn_unknown_into_a_number(tmp_path) -> None:
+    """R007: what is not known stays a dash with its reason, and no rounding invents a zero, a sign or a line."""
+    from decimal import ROUND_HALF_UP, Decimal
+    import random
+
+    draw = random.Random(20261226)
+    numbers = [f"{draw.choice(['', '-'])}{draw.randrange(10 ** draw.randrange(1, 16))}.{draw.randrange(10 ** 9):09d}" for _ in range(300)]
+    numbers += ["0.00005", "0.00004999", "-0.00005", "9.99995", "999.99995", "1e3", "1.5e-7", "12E+2", "1000", "999999999999999999999.12345"]
+    script = """
+const none = [null, undefined, "", " ", "UNKNOWN", "NaN", "Infinity", "-", "1.2.3", "0x10", "1,5", "abc", {}, [], true, NaN, Infinity, -Infinity];
+const point = (value, sequence) => ({ sequence, time_ns: 1_720_000_000_000_000_000 + sequence * 1_000_000_000, value });
+const row = (values) => values.map(point);
+const gap = row(["10", null, "12", "9", null, null, "11"]);
+const out = {
+  none: none.map((value) => [decimal(value, "why"), percent(value, "5", "why"), percent("5", value, "why")].map((shown) => [shown.text, shown.reason, shown.sign])),
+  words: [null, undefined, "", "  ", "UNKNOWN", {}, "ALLOW", 0, 7].map((value) => word(value, "why").text),
+  zero: ["0", "0.0000", "-0", "-0.00", 0, -0, "0e5"].map((value) => [decimal(value, "", { plus: true }).text, decimal(value, "").sign]),
+  tiny: ["0.00001", "-0.00001"].map((value) => decimal(value, "", { plus: true }).text),
+  signs: ["2.5", "-2.5"].map((value) => [decimal(value, "", { plus: true }).text, decimal(value, "").text, decimal(value, "").sign]),
+  numbers: NUMBERS.map((value) => [decimal(value, "").text, decimal(value, "").full]),
+  percent: [["2", 10], ["1", 3], ["-1", 4], ["5", 0], ["5", "-1"], ["0", 8]].map(([a, b]) => percent(a, b, "why").text),
+  utc: [1788221215090000000, "2026-04-10T00:00:00Z", "2024-07-03T09:47:00.123456Z", 0, -5, null, "", "soon", 1.5, NaN].map(utc),
+  age: [[1e18, 1e18 + 119e9], [1e18, 1e18 + 3 * 86400e9], [1e18, 1e18 + 7200e9], [2e18, 1e18], [null, 1e18], [1e18, undefined], [0, 1e18]].map(([a, b]) => age(a, b)),
+  runs: [gap, row([null, null]), row([]), row(["1"]), row(["UNKNOWN", "1", ""])].map((points) => segments(points).map((run) => run.map((p) => p.sequence))),
+  falls: falls(gap).map((p) => p.value),
+  scale: [row([null]), row([]), row(["0", "0"]), row(["5"]), row(["-1", "3"])].map((points) => { const s = scale(points); return s && [s.low, s.high, s.marks]; }),
+  words_of: [gap, row([null, null]), row([]), row(["1"])].map((points) => describe(points, "pUSD")),
+};
+""".replace("NUMBERS", json.dumps(numbers))
+    out = run_page_code(tmp_path, display_functions(), script)
+    assert all(shown == ["—", "why", None] for shown in sum(out["none"], []))
+    assert out["words"] == ["—"] * 6 + ["ALLOW", "0", "7"]
+    assert out["zero"] == [["0", "zero"]] * 7  # a zero of the source is a zero, without a sign
+    assert out["tiny"] == ["+<0.0001", "−<0.0001"]
+    assert out["signs"] == [["+2.5", "2.5", "plus"], ["−2.5", "−2.5", "minus"]]
+    for value, (text, full) in zip(numbers, out["numbers"]):
+        exact = Decimal(value)
+        rounded = abs(exact).quantize(Decimal("0.0001"), ROUND_HALF_UP) if abs(exact) < 10 ** 20 else None
+        assert full == value
+        if rounded is not None and rounded:
+            assert text == ("−" if exact < 0 else "") + (f"{rounded:,f}".rstrip("0").rstrip(".")), value
+        elif rounded is not None and exact:
+            assert "<0.0001" in text, value
+    assert out["numbers"][-1][0] == "999,999,999,999,999,999,999.1235"
+    assert out["percent"] == ["20 %", "33.33 %", "−25 %", "—", "—", "0 %"]
+    assert out["utc"] == ["2026-09-01 00:06:55 UTC", "2026-04-10 00:00:00 UTC", "2024-07-03 09:47:00 UTC"] + [None] * 7
+    assert out["age"] == ["119 seconds", "3 days", "2 hours", None, None, None, None]
+    assert out["runs"] == [[[0], [2, 3], [6]], [], [], [[0]], [[1]]]
+    assert out["falls"] == ["0", None, "0", "-3", None, None, "-1"]
+    assert out["scale"][:2] == [None, None]
+    for low, high, marks in out["scale"][2:]:
+        assert low < high and 2 <= len(marks) <= 6 and all(low <= mark <= high for mark in marks)
+    assert "3 of 7 points have no value; the line is broken there." in out["words_of"][0] and "lowest 9 pUSD, highest 12 pUSD" in out["words_of"][0]
+    assert out["words_of"][1].endswith("No point has a value.") and out["words_of"][2] == "No point is recorded."
+    # The pages use these functions, and no page of the new layout puts a number in the place of a missing one.
+    for name in ("views/overview.tsx", "views/paper.tsx", "views/markets.tsx", "views/chat.tsx", "charts.tsx"):
+        text = (FRONTEND / name).read_text(encoding="utf-8")
+        assert not re.search(r"(\?\?|\|\|) *0\b(?! *\) *>)", text) and "parseFloat" not in text, name
+    chart = (FRONTEND / "charts.tsx").read_text(encoding="utf-8")
+    chart = chart[chart.index("export function TimeChart("):]
+    for part in ("segments(points)", "describe(points, unit)", "<DataTable", 'aria-pressed={asTable}', "aria-valuetext", 'className="plot-gap"'):
+        assert part in chart, part

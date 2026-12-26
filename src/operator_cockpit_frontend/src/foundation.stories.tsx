@@ -33,6 +33,7 @@ import {
   type OpsStrategyReservation,
   type Overview,
   type PaperFill,
+  type PaperPerformance,
   type PaperOrder,
   type PaperPosition,
   type PaperRisk,
@@ -45,6 +46,7 @@ import {
   type AgentRoleCell,
 } from "./api";
 import { ControlCenter } from "./app";
+import { type ChatHistory, type ChatStatus } from "./chat_api";
 
 // Deterministic reference states. Every /api request a story makes is answered by the MSW
 // handlers below; anything unmocked hits the preview's closed INTERNAL_ERROR catch-all and
@@ -194,6 +196,36 @@ const paperRisk: PaperRisk = {
   latest_decision: { result: "ALLOW", reason_codes: [] },
 };
 
+// S10-CAP-FINAL-CONTROL-CENTER-01: a made account with one stretch without a price; no real run.
+const minute = 60_000_000_000;
+const paperPerformance: PaperPerformance = {
+  simulated_paper_only: true,
+  unit: "pUSD",
+  head: { sequence: 9, event_hash: "e".repeat(64), event_time_ns: 1720000024000000000, session_id: "paper-session-fixture", verified_at_ns: 1720000025000000000 },
+  points: [null, "1001.2", "998.4", null, null, "1002.75", "1003.5"].map((equity, index) => ({
+    sequence: index + 1,
+    time_ns: 1720000024000000000 - (6 - index) * minute,
+    cash: "1000.00",
+    realized: "1.25",
+    unrealized: equity === null ? null : "2.25",
+    equity,
+    reason: equity === null ? "HELD_POSITION_WITHOUT_PRICE" : null,
+  })),
+  point_count: 7,
+  thinned: false,
+  drawdown: { state: "LOWER_BOUND", amount: "2.8", share: "0.002797", known_points: 4, unknown_points: 3 },
+  gaps: {
+    rule: null,
+    added_by_reason: { EMPTY_BOOK: 0, EMPTY_BID: 0, EMPTY_ASK: 0, CROSSED: 0, LOCKED: 0, AWAITING_SNAPSHOT: 0, HEAL_HELD: 0 },
+    source_gaps: 2,
+    gapped_assets: [],
+    positions_without_price: [],
+    orders_blocked: false,
+  },
+  run_report: null,
+  run_report_reason: "NOT_CONFIGURED",
+};
+
 const health: Health = {
   status: "OK",
   read_only: true,
@@ -239,6 +271,7 @@ const handlers = {
     http.get("/api/paper/fills", () => HttpResponse.json(list(paperFills))),
     http.get("/api/paper/positions", () => HttpResponse.json(list(paperPositions))),
     http.get("/api/paper/risk", () => HttpResponse.json(paperRisk)),
+    http.get("/api/paper/performance", () => HttpResponse.json(paperPerformance)),
   ],
   paperUnavailable: http.get("/api/paper/*", () => closedError("SOURCE_UNAVAILABLE", 503)),
   health: http.get("/api/health", () => HttpResponse.json(health)),
@@ -324,7 +357,7 @@ const mock =
 
 export const OverviewHealthy = meta.story({
   args: { path: "/overview" },
-  beforeEach: mock(handlers.overview),
+  beforeEach: mock(handlers.overview, handlers.paper, handlers.audit),
 });
 
 export const OverviewSourceUnavailable = meta.story({
@@ -359,6 +392,85 @@ export const ExperimentsWithDetail = meta.story({
 export const PaperOperationsPopulated = meta.story({
   args: { path: "/paper" },
   beforeEach: mock(handlers.paper),
+});
+
+export const PaperPerformanceKeepsItsGaps = meta.story({
+  args: { path: "/paper?tab=performance" },
+  beforeEach: mock(handlers.paper),
+  play: async ({ canvas }) => {
+    await canvas.findAllByText(/3 of 7 points have no value; the line is broken there/);
+  },
+});
+
+const chatOff: ChatStatus = {
+  state: "OFF",
+  owner_access: false,
+  session: null,
+  prerequisites: ["OWNER_ACCESS_FILE", "CHAT_DIRECTORY", "HERMES_RUNTIME", "PROVIDER_ROUTE", "OFFLINE_TEST_FLAG"].map((name) => ({ name, met: false })),
+};
+const chatTest: ChatStatus = {
+  ...chatOff,
+  state: "OFFLINE_TEST",
+  owner_access: true,
+  session: { session_id: "ownersession-fixture", owner_id: "owner-fixture", ends_at: "2024-07-03T17:00:00Z", csrf: "fixture" },
+};
+const chatHistory: ChatHistory = {
+  items: [
+    {
+      request_id: "chatrequest-fixture",
+      run_id: "chatrun-fixture",
+      client_request_id: "00000000-0000-4000-8000-000000000001",
+      conversation_id: "conversation-fixture",
+      mode: "DIRECT",
+      question: "Why is there no equity now?",
+      context: { view: "paper", id: null },
+      state: "ANSWERED",
+      states: [{ state: "ANSWERED", at_ns: 1720000030000000000 }],
+      fact_count: 1,
+      as_of: null,
+      profile: "OFFLINE_TEST_TRANSPORT",
+      answer: {
+        summary: "The equity is not known.",
+        evidence: [
+          { id: "paper.equity", label: "Paper equity in pUSD", value: null, reason: "HELD_POSITION_WITHOUT_PRICE", source: "paper", as_of: null, kind: "VERIFIED" },
+        ],
+        unknowns: ["The price of one held position"],
+        assumptions: [],
+        challenge: null,
+      },
+      proposal: {
+        kind: "OWNER_STEP",
+        purpose: "Look at the gap before the next run.",
+        state: "PENDING_AUTHORIZATION",
+        started: false,
+        permission_needed: "Decision of the owner",
+        native_way: "Outside this page",
+      },
+      reason: null,
+    },
+  ],
+  count: 1,
+  damaged_records: 0,
+};
+
+export const HermesConversationOff = meta.story({
+  args: { path: "/hermes" },
+  beforeEach: mock(http.get("/api/chat/status", () => HttpResponse.json(chatOff))),
+  play: async ({ canvas }) => {
+    await canvas.findByText("The conversation is not set up on this server.");
+  },
+});
+
+export const HermesConversationOfflineTest = meta.story({
+  args: { path: "/hermes?tab=conversation" },
+  beforeEach: mock(
+    http.get("/api/chat/status", () => HttpResponse.json(chatTest)),
+    http.get("/api/chat/requests", () => HttpResponse.json(chatHistory)),
+  ),
+  play: async ({ canvas }) => {
+    await canvas.findByText("Offline test: no model answered");
+    await canvas.findByText("Nothing was started. This page cannot approve a proposal or carry it out.");
+  },
 });
 
 export const PaperOperationsSourceUnavailable = meta.story({
@@ -627,17 +739,17 @@ export const StrategiesSourceUnavailable = meta.story({
 });
 
 export const HermesPopulatedCurrent = meta.story({
-  args: { path: "/hermes" },
+  args: { path: "/hermes?tab=assessments" },
   beforeEach: mock(researchHandlers.hermes, researchHandlers.hermesDetail),
 });
 
 export const HermesStaleContext = meta.story({
-  args: { path: "/hermes" },
+  args: { path: "/hermes?tab=assessments" },
   beforeEach: mock(researchHandlers.hermesStale, researchHandlers.hermesDetail),
 });
 
 export const HermesSelectedDetail = meta.story({
-  args: { path: "/hermes" },
+  args: { path: "/hermes?tab=assessments" },
   beforeEach: mock(researchHandlers.hermes, researchHandlers.hermesDetail),
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole("button", { name: currentAssessmentId }));
@@ -646,7 +758,7 @@ export const HermesSelectedDetail = meta.story({
 });
 
 export const HermesSourceUnavailable = meta.story({
-  args: { path: "/hermes" },
+  args: { path: "/hermes?tab=assessments" },
   beforeEach: mock(researchHandlers.hermesUnavailable),
 });
 
@@ -1624,7 +1736,7 @@ const agentHandlers = {
 };
 
 export const OpsAgentImprovementVerified = meta.story({
-  args: { path: "/ops" },
+  args: { path: "/ops?tab=improvement" },
   beforeEach: mock(
     agentHandlers.verified,
     opsHandlers.portfolio(opsPortfolio),
@@ -1640,7 +1752,7 @@ export const OpsAgentImprovementVerified = meta.story({
 });
 
 export const OpsAgentImprovementUnavailable = meta.story({
-  args: { path: "/ops" },
+  args: { path: "/ops?tab=improvement" },
   beforeEach: mock(
     agentHandlers.unavailable,
     opsHandlers.portfolio(opsPortfolio),
@@ -1651,6 +1763,39 @@ export const OpsAgentImprovementUnavailable = meta.story({
   play: async ({ canvas }) => {
     const unavailable = await canvas.findAllByText("SOURCE_UNAVAILABLE");
     if (unavailable.length !== 1) throw new Error("expected exactly one unavailable agent improvement surface");
+  },
+});
+
+// S10-CAP-FINAL-CONTROL-CENTER-01: the recorded operations section with an unknown cost and an unknown kill switch.
+export const OpsRecordedOperations = meta.story({
+  args: { path: "/ops?tab=operations" },
+  beforeEach: mock(
+    http.get("/api/ops/agent-improvement", () =>
+      HttpResponse.json({
+        ...agentImprovement,
+        projection: {
+          ...agentImprovement.projection,
+          operations: {
+            schema_id: "s10-operations-section-v1",
+            generated_at: "2026-06-01T12:00:00Z",
+            mode: "OFFLINE",
+            evidence_origin: "CONTROLLED_FIXTURE",
+            evidence_ceiling: "TECHNICAL_ONLY",
+            receipts: [],
+            cost_per_event_usd: null,
+            blockers: ["INTEGRATION_INCOMPLETE", "KILL_SWITCH_UNKNOWN"],
+            kill_state: "UNKNOWN",
+            live_orders: 0,
+            capital_usd: 0,
+          },
+        },
+      }),
+    ),
+    opsHandlers.fallback,
+  ),
+  play: async ({ canvas }) => {
+    await canvas.findByText("the cost is not known");
+    await canvas.findByText("the file does not know it");
   },
 });
 
@@ -1683,7 +1828,7 @@ const researchLoop: ResearchLoopResponse = {
 };
 
 export const OpsResearchLoopStopped = meta.story({
-  args: { path: "/ops" },
+  args: { path: "/ops?tab=operations" },
   beforeEach: mock(
     http.get("/api/ops/research-loop", () => HttpResponse.json(researchLoop)),
     opsHandlers.portfolio(opsPortfolio),
@@ -1694,7 +1839,7 @@ export const OpsResearchLoopStopped = meta.story({
   play: async ({ canvas }) => {
     await canvas.findByText(/STOP_FILE_PRESENT.*UNKNOWN/);
     await canvas.findByText("OBSERVED_ORDER");
-    await canvas.findByText("10.0 % of 10");
+    await canvas.findByText("10 %");
   },
 });
 

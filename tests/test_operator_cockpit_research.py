@@ -52,7 +52,7 @@ from tests.data_layer.analytical_research.test_alpha_discovery import (
 from tests.data_layer.analytical_research.test_alpha_factory_records import (
     candidate_input, episode_input, family_input, source_input,
 )
-from tests.test_operator_cockpit import _asgi_call, _get
+from tests.test_operator_cockpit import _asgi_call, _get, page_source
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -725,7 +725,7 @@ def test_r17_existing_cockpit_contract_preserved(world: World) -> None:
 
 
 def test_frontend_research_surface_is_read_only_and_bounded() -> None:
-    app_source = (FRONTEND / "app.tsx").read_text(encoding="utf-8")
+    app_source = page_source()
     api_source = (FRONTEND / "api.ts").read_text(encoding="utf-8")
     stories = (FRONTEND / "foundation.stories.tsx").read_text(encoding="utf-8")
     for route in ("/overview", "/markets", "/experiments", "/strategies", "/hermes", "/paper", "/audit"):
@@ -1574,7 +1574,7 @@ def test_a34_alpha_dto_sanitization(alpha_world: AlphaWorld) -> None:
 
 
 def test_a35_to_a39_frontend_alpha_surface() -> None:
-    app_source = (FRONTEND / "app.tsx").read_text(encoding="utf-8")
+    app_source = page_source()
     api_source = (FRONTEND / "api.ts").read_text(encoding="utf-8")
     stories = (FRONTEND / "foundation.stories.tsx").read_text(encoding="utf-8")
     # A35: /alpha is the only new primary route, in the frozen navigation order.

@@ -17,14 +17,12 @@ import uuid
 import pytest
 
 import src.operator_cockpit as cockpit
-from src import operator_cockpit_access as access
 from src import operator_cockpit_chat as chat
 from src.research_runtime.hermes_controlled_runtime import conversation
-from tests.test_operator_cockpit import _experiment_store, _gateway_store, _market_store, _paper_store
-from tests.test_operator_cockpit_access import LOCAL, Owner
+from tests.test_operator_cockpit import FRONTEND, _experiment_store, _gateway_store, _market_store, _paper_store, run_page_code
+from tests.test_operator_cockpit_access import Owner
 
 ROOT = Path(__file__).resolve().parents[1]
-FRONTEND = ROOT / "src/operator_cockpit_frontend/src"
 REPLY = {"summary": "Nothing with a number.", "evidence": [], "unknowns": [], "assumptions": [], "challenge": None, "proposal": None}
 
 
@@ -386,3 +384,99 @@ def test_a_full_disk_never_leaves_a_running_question(talk, turns, monkeypatch) -
 
     monkeypatch.setattr(chat._Directory, "write", broken)
     assert code(talk.ask()) == (409, "CHAT_UNAVAILABLE") and turns.calls == 0
+
+
+def test_the_chat_transport_keeps_no_secret_and_never_sends_twice(tmp_path) -> None:
+    """R017: the real transport of the page with a scripted server and clock, and the words of each state of the page."""
+    source = (FRONTEND / "chat_api.ts").read_text(encoding="utf-8")
+    page = (FRONTEND / "views/chat.tsx").read_text(encoding="utf-8")
+    for banned in ("localStorage", "sessionStorage", "indexedDB", "cookie =", "document.", "window.", "location", "console.", "EventSource", "WebSocket",
+                   "setInterval", "sendBeacon", "Authorization", "/commands", "http:", "https:", "dangerouslySetInnerHTML", "?secret", "URLSearchParams"):
+        assert banned not in source + page, banned
+    assert source.count("fetch(") == source.count("setTimeout(") == source.count('credentials: "same-origin"') == 1
+    assert "fetch(" not in page and "setTimeout" not in page and "Csrf" not in page
+    for other in FRONTEND.rglob("*.ts*"):
+        if other.name != "chat_api.ts":
+            assert "x-control-center-csrf" not in other.read_text(encoding="utf-8").lower(), other
+    code = source.replace('import { API_BASE } from "./api";', 'const API_BASE = "/api";')
+    assert code != source
+    out = run_page_code(tmp_path, code, r"""
+const calls = [];
+let answers = [];
+globalThis.fetch = async (url, options) => {
+  calls.push([options.method, url, options.body ?? null, options.headers["X-Control-Center-Csrf"] ?? null]);
+  if (options.signal?.aborted) throw new Error("aborted");
+  const next = answers.length > 1 ? answers.shift() : answers[0];
+  if (next === "LOST") throw new TypeError("network");
+  const [status, body] = next;
+  return { ok: status < 400, status, json: async () => { if (body === "BAD") throw new Error("not json"); return body; } };
+};
+const caught = async (work) => { try { return { ok: await work() }; } catch (error) { return { code: error.code, text: String(error) }; } };
+const record = (state) => ({ request_id: "chatrequest-1", state });
+const run = async (script, wait = async () => {}, left = new AbortController()) => {
+  answers = script; calls.length = 0; const seen = [];
+  const result = await caught(() => followRequest("chatrequest-1", left.signal, (item) => seen.push(item.state), wait));
+  return { result, seen, methods: [...new Set(calls.map((call) => call[0]))], reads: calls.length };
+};
+const out = { ends: {} };
+for (const state of ["ANSWERED", "REFUSED", "FAILED", "CANCELLED", "TIMED_OUT", "INTERRUPTED"]) out.ends[state] = await run([[200, record("RUNNING")], [200, record(state)]]);
+out.lost = await run(["LOST", "LOST", [200, record("ANSWERED")]]);
+out.gone = await run([[404, { error: { code: "NOT_FOUND" } }]]);
+let waited = 0;
+out.limit = await run([[200, record("RUNNING")]], async (ms) => { waited += ms; });
+out.waited = waited;
+const left = new AbortController(); let turns = 0;
+out.left = await run([[200, record("RUNNING")]], async () => { if (++turns === 3) left.abort(); }, left);
+
+let made = 0; const makeId = () => `id-${++made}`;
+const draft = { conversation_id: null, mode: "ASK", question: "Why?", context: null };
+const first = nextAttempt(null, draft, makeId);
+const again = nextAttempt(first, { ...draft }, makeId);
+const other = nextAttempt(again, { ...draft, question: "Why not?" }, makeId);
+const moved = nextAttempt(first, { ...draft, context: { view: "paper", id: null } }, makeId);
+out.ids = [first, again, other, moved].map((attempt) => attempt.client_request_id);
+answers = ["LOST"]; calls.length = 0;
+out.send = await caught(() => sendQuestion(first, "csrf-value"));
+out.sent = [...calls];
+answers = [[401, { error: { code: "SECRET_WRONG", detail: "typed-text" } }]]; calls.length = 0;
+out.wrong = await caught(() => signIn("typed-text"));
+out.wrong_call = [...calls];
+out.codes = [];
+for (const answer of [[500, "BAD"], [403, { error: { code: "SOMETHING_NEW" } }], [200, "BAD"], [200, null], [429, null], [409, { error: { code: "BUSY" } }]]) {
+  answers = [answer]; out.codes.push((await caught(() => chatStatus())).code);
+}
+answers = [[200, { revoked: true }]]; calls.length = 0;
+await signOut("csrf-value"); await stopRequest("a/../b", "csrf-value"); await chatHistory();
+out.paths = [...calls];
+out.contexts = [["paper", null], ["paper", "x"], ["strategy", "strategyversion:sha256:ab"], ["strategy", "a b"], ["strategy", "<script>"], ["nowhere", "x"], [null, "x"], ["market", "a".repeat(201)]].map(([view, id]) => contextOf(view, id));
+""")
+    for state, seen in out["ends"].items():
+        assert seen == {"result": {"ok": "ENDED"}, "seen": ["RUNNING", state], "methods": ["GET"], "reads": 2}, state
+    assert out["lost"] == {"result": {"ok": "ENDED"}, "seen": ["ANSWERED"], "methods": ["GET"], "reads": 3}
+    assert out["gone"]["result"]["code"] == "NOT_FOUND" and out["gone"]["reads"] == 1
+    assert out["limit"]["result"] == {"ok": "GAVE_UP"} and out["waited"] == 150_000 and out["limit"]["reads"] == 75 and out["limit"]["methods"] == ["GET"]
+    assert out["left"]["result"] == {"ok": "LEFT"} and out["left"]["reads"] == 2  # nothing is read or shown after leaving
+    # A repeat after a lost connection is the same question; a changed one is a new question. One click is one request.
+    assert out["ids"] == ["id-1", "id-1", "id-2", "id-3"]
+    assert out["send"]["code"] == "NO_ANSWER" and [call[0] for call in out["sent"]] == ["POST"] and out["sent"][0][3] == "csrf-value"
+    assert json.loads(out["sent"][0][2]) == {"client_request_id": "id-1", "conversation_id": None, "mode": "ASK", "question": "Why?", "context": None}
+    assert out["wrong"] == {"code": "SECRET_WRONG", "text": "ChatApiError: SECRET_WRONG"}
+    assert out["wrong_call"] == [["POST", "/api/chat/session", '{"secret":"typed-text"}', None]]
+    assert out["codes"] == ["INTERNAL_ERROR", "INTERNAL_ERROR", "UNREADABLE_ANSWER", "UNREADABLE_ANSWER", "INTERNAL_ERROR", "BUSY"]
+    assert [call[:2] for call in out["paths"]] == [["POST", "/api/chat/session/revoke"], ["POST", "/api/chat/requests/a%2F..%2Fb/cancel"], ["GET", "/api/chat/requests"]]
+    assert [call[3] for call in out["paths"]] == ["csrf-value", "csrf-value", None]
+    assert out["contexts"] == [{"view": "paper", "id": None}, {"view": "paper", "id": None}, {"view": "strategy", "id": "strategyversion:sha256:ab"},
+                               {"view": "strategy", "id": None}, {"view": "strategy", "id": None}, None, None, {"view": "market", "id": None}]
+    # The closed words of the server and of the page are the same.
+    assert set(re.findall(r'"([A-Z_]+)"', source[source.index("CHAT_ERROR_CODES = ["):source.index("] as const;", source.index("CHAT_ERROR_CODES = ["))])) == {
+        "INVALID_INPUT", "SECRET_REFUSED", "SECRET_WRONG", "SIGN_IN_LOCKED", "OWNER_ACCESS_OFF", "OWNER_SESSION_REQUIRED", "CSRF_REFUSED", "ORIGIN_REFUSED",
+        "HOST_REFUSED", "PROXY_REFUSED", "NOT_FOUND", "REPLAY_CONFLICT", "CHAT_UNAVAILABLE", "BUSY", "RATE_LIMITED"}
+    states = page[page.index("const STATE_WORDS"):page.index("function StatePanel(")]
+    assert re.findall(r"^  ([A-Z_]+): \[", states, re.M) == ["OFF", "DIRECTORY_IN_USE", "RUNTIME_MISSING", "PROVIDER_NOT_AUTHORIZED", "OFFLINE_TEST"]
+    ends = page[page.index("const STATE_TEXT"):page.index("const REFUSAL_WORDS")]
+    assert set(re.findall(r"^  ([A-Z_]+):", ends, re.M)) == {"QUEUED", "RUNNING", *chat.END_STATES}
+    assert [view for view in re.search(r"CHAT_VIEWS = \[(.*?)\]", source).group(1).replace('"', "").split(", ")] == list(chat.VIEWS)
+    assert 'record.profile === "OFFLINE_TEST_TRANSPORT" && <span>Offline test: no model answered</span>' in page
+    assert "return () => left.abort();" in page and 'autoComplete="off"' in page and 'type="password"' in page and 'setSecret("");' in page
+    proposal = page[page.index('className="proposal"'):page.index("function Turn(")]
+    assert "<Button" not in proposal and "<button" not in proposal and "onClick" not in proposal
