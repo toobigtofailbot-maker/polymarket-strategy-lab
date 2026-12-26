@@ -313,6 +313,10 @@ def test_unproven_lesson_closes_and_the_next_one_is_tried():
     view = only(RA.NOTES, sets=[held(1, *refused(1, 2), row(3, "NOTES_INVALID"), row(4, "NOTES_INVALID")), held(2, *pairs(range(10, 18), won=False))])
     assert step(view, 3)["decision"] == "REJECTED"
     assert [w["lesson_id"] for w in RA.waiting_lessons(view, POLICY, "EXECUTION")] == [SECOND["lesson_id"]]
+    # The look at one lesson is none at the next one, whose pairs may stand in the same set.
+    both = only(RA.NOTES, sets=[held(1, *refused(1, 2), *refused(3, 4, code=SECOND["trigger"])), held(2, *pairs(range(10, 18), won=False), *pairs(range(20, 28), note=SECOND, code=SECOND["trigger"]))])
+    assert step(both, 3)["decision"] == "REJECTED"
+    assert (RA.due(both, AT)["decision"], RA.due(both, AT)["new_version"]) == ("ADOPTED", SECOND["lesson_id"])
     # Open again, it is judged on pairs after the entry that closed it.
     again = only(RA.NOTES, sets=[*view["sets"], held(4, *refused(50, 51)), held(5, *pairs(range(60, 67)))], jobs=list(view["jobs"]))
     assert FIRST["lesson_id"] in [w["lesson_id"] for w in RA.waiting_lessons(again, POLICY, "EXECUTION")]
@@ -350,6 +354,13 @@ def test_lesson_expires_without_support():
     assert [step(old, 9, day(100))["decision"], step(old, 10, day(100))["decision"]] == ["EXPIRED", "STEPPED_UP"]
     worse["sets"].append(held(8, *pairs(range(20, 23), won=False), at=day(100)))
     assert step(worse, 9, day(100))["decision"] == "ROLLED_BACK"
+    # The same holds between two roles: the one that got worse goes back before the other one expires.
+    other = RA.lesson("LEARNING", FIRST["trigger"], FIRST["text"])
+    for_other = lambda rows: [dict(r, contract="role-output-p4-v3", roles={"LEARNING": r["roles"]["EXECUTION"], "WALLET": r["roles"]["LEARNING"]}, notes={"LEARNING": other} if r["notes"] else {}) for r in rows]  # noqa: E731
+    two = only(RA.NOTES, sets=[held(1, *refused(1, 2), *for_other(refused(3, 4))), held(2, *pairs(range(10, 18)), *for_other(pairs(range(20, 28))))])
+    assert {(step(two, n, day(0))["role"]) for n in (3, 4)} == {"EXECUTION", "LEARNING"}
+    two["sets"].append(held(5, *for_other(pairs(range(30, 33), won=False)), at=day(100)))
+    assert [(j["role"], j["decision"]) for j in (step(two, 6, day(100)), step(two, 7, day(100)))] == [("LEARNING", "ROLLED_BACK"), ("EXECUTION", "EXPIRED")]
     # Neither a synthetic pair nor one from before the adoption holds a lesson.
     late = only(RA.NOTES, sets=[held(1, *refused(1, 2)), held(2, *pairs(range(10, 18)), at=day(30))])
     step(late, 3, day(0))
