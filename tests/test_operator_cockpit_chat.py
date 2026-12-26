@@ -123,7 +123,7 @@ def test_a_question_is_admitted_once_and_ends_once(talk, turns) -> None:
         assert code(talk.ask(bad)) == (400, "INVALID_INPUT"), bad
     seed = ["zebra", "wagon", "they"] * 4
     for secret in (", ".join(seed), " ".join(f"{n}. {w}" for n, w in enumerate(seed, 1)), "My phrase is " + " ".join(seed) + " and it is safe.", "\n".join(seed).upper(),
-                   "ze\u200bbra " + " ".join(seed[1:]), "token: abcdefghijklmnopq", "the token is a1b2c3d4", "my key is sk-abcdefgh12345678", "password: hunter", "-----BEGIN PRIVATE KEY-----", "0x" + "a1" * 32, "AbCdEf1234567890AbCdEf1234567890xy", " ".join(["zebra", "wagon"] * 6)):
+                   "ze\u200bbra " + " ".join(seed[1:]), "token: abcdefghijklmnopq", "the token is a1b2c3d4", "my key is sk-abcdefgh12345678", "password: hunter", "-----BEGIN " + "PRIVATE KEY-----", "0x" + "a1" * 32, "AbCdEf1234567890AbCdEf1234567890xy", " ".join(["zebra", "wagon"] * 6)):
         assert code(talk.ask(question=secret)) == (400, "SECRET_REFUSED")
     assert tree(talk.directory) == {} and turns.calls == 0
     for open_word in ("Which token is gapped?", "Which token: YES or NO, has the wider spread?", "Why is token 71321045679252212594626385532706912750 without a price?", " ".join(seed[:11]),

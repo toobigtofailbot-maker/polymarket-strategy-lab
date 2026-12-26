@@ -2725,7 +2725,7 @@ Frozen pair and certificate: `docs/wp_specs/S10-CAP-PAPER-BOOK-GAP-CLOSURE-01/`.
 
 ## S10-CAP-FINAL-CONTROL-CENTER-01
 
-Exact 48-path PROTECTED/Risk 4 package on PR #316 merge `d5abdbbe279e3769fcdd7737c2aa5654009120ab`. Verified paper view `src/operator_cockpit_paper.py`, owner access `src/operator_cockpit_access.py`, conversation
+Exact 49-path PROTECTED/Risk 4 package on PR #316 merge `d5abdbbe279e3769fcdd7737c2aa5654009120ab`. Verified paper view `src/operator_cockpit_paper.py`, owner access `src/operator_cockpit_access.py`, conversation
 `src/operator_cockpit_chat.py` with the native turn `src/research_runtime/hermes_controlled_runtime/conversation.py`, page `src/operator_cockpit_frontend/`.
 Contract: `docs/control_center_chat_contract.md`. Tests: `tests/test_operator_cockpit*.py`, `tests/research_runtime/hermes_controlled_runtime/test_conversation.py`.
 Frozen pair and certificate: `docs/wp_specs/S10-CAP-FINAL-CONTROL-CENTER-01/`. Stable evidence: `docs/status_entries/S10-CAP-FINAL-CONTROL-CENTER-01.md`. No product network, account, provider, order or capital. LIVE DISABLED.

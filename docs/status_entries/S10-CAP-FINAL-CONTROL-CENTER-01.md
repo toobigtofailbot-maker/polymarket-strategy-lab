@@ -6,16 +6,20 @@
 - Branch: claude/s10-cap-final-control-center-01
 - PR and current live head: see GitHub PR metadata and PR body.
 - Base commit: d5abdbbe279e3769fcdd7737c2aa5654009120ab (PR #316 merge, head 1e69bb8356f1fd08700ebc9e02d3ced0fc15370c).
-- Committed prompt SHA-256 840ddc921ec785f740f7cbd61d1eea98a98989bbcb46819111f168ce19390440.
-- Committed spec SHA-256 d78ecb74d94c292fbe9264fc4b97eba7f2baa6cfb4ec8af65e838bccc2bb5c6c.
-- Independent certificate SHA-256 447687814700566c18ec4a71f480942f97649bccaecdc65dfb7d826aba4705fd, written by a separate review session and copied unchanged. It reviews the frozen pair, not the code.
+- Committed prompt SHA-256 a03b3115ce2adb5563974d3ea85b6b6f9b7620a2d40a00c856f1d040fba6492c.
+- Committed spec SHA-256 a36c4c350fb7aa6a46e6cb2b2806ed0ece6d568fb2c434df55abeb9d7f4f342f.
+- Independent certificate SHA-256 dada07f6784c00eb70af0651abbb00a004551e4993794ae37d27c002e3c41bdc, written by a separate review session and copied unchanged. It reviews the frozen pair, not the code.
 - Final suite, security and hosted result: see exact-head PR body.
 - Merge: Karl alone. No self-certification, no deployment, no account or provider contact.
 
-Karl ordered the final Control Center with a native Hermes conversation on 2026-12-26 as one XL package. Exact 48 paths of the frozen pair, PROTECTED/Risk 4. Pair and certificate are the first commit
+Karl ordered the final Control Center with a native Hermes conversation on 2026-12-26 as one XL package. Exact 49 paths of the frozen pair, PROTECTED/Risk 4. Pair and certificate are the first commit
 of the branch; no product code was written before them. Three earlier pairs were refused by independent reviewers and are kept in the return ZIP. Paper engine, risk, gateway, recorder, live path, research
 tick, deployment unit, dependencies and workflows are unchanged. Workflow network: Git synchronization, public skill index, package registry for a scratch build, PR publication and CI. Product network:
 none. No order, zero capital, LIVE DISABLED, `PRODUCTION_METHODS` empty.
+
+Amendment 01: the first certified pair of 48 paths is the first commit. The complete suite then failed in three tests. Two were repaired inside the scope: an import that the exact module list forbids, and a
+made-up key header in a test. The third, an older acceptance test, counted 31 routes, and R018 orders seven more; its file was outside the scope. One path was added, and the pair was certified anew before that
+file was changed. The other product code is older than this second certificate.
 
 ## Implementation and evidence
 

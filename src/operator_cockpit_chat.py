@@ -14,7 +14,6 @@ import json
 import os
 from pathlib import Path
 import re
-import stat
 import threading
 import time
 from typing import Any
@@ -448,7 +447,7 @@ class _Directory:
             if kept is not None and kept[0] == identity:
                 self._known[request_id] = kept
                 return kept[1]
-            if not stat.S_ISREG(info.st_mode) or info.st_size > 1 << 20:
+            if path.is_symlink() or not path.is_file() or info.st_size > 1 << 20:
                 return None
             data = access.strict_json(path.read_bytes())
             record = data["record"]
