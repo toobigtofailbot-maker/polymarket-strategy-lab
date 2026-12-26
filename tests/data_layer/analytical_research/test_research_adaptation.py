@@ -536,6 +536,8 @@ def test_the_order_of_the_sources_is_learned_and_taken_back():
     # Nor do sources of which authority or the wanted fields and not the order decide, or a pair whose first one was not read.
     for rivals in (["github-releases"], [], ["fed-press-feed", "github-releases", "pypi-release-feed"]):
         assert step(second(RA.SOURCES, evidence=[dict(r, rivals=rivals) for r in reads]), 50) is None
+    unread = [dict(receipt(n, mcp_registry=True), rivals=[]) for n in range(2)]  # the best one so far was not asked this time
+    assert RA._source_losses(second(RA.SOURCES, evidence=[*unread, dict(receipt(2, github_releases=False, pypi_release_feed=True), rivals=["github-releases", "pypi-release-feed", "mcp-registry"])])) == []
     three = ["fed-press-feed", "github-releases", "pypi-release-feed"]  # the one that the learned order would ask first was not read
     assert RA._source_losses(second(RA.SOURCES, evidence=[dict(receipt(0, fed_press_feed=True), rivals=[]), dict(receipt(1, github_releases=False, pypi_release_feed=True), rivals=three)])) == []
 

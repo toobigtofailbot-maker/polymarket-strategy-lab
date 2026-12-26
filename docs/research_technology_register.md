@@ -111,7 +111,7 @@ means that a market series was admitted for a study: that needs the owner's righ
 | D32 | StatsBomb/Hudl open-data | `DEFER` | Read. No market question needs it now; terms and limits are not checked | The rule of a real market names it, its terms allow automated reading, and one real answer was checked |
 | D33 | League/organizer official results and injury pages | `DEFER` | Each league has its own terms | The rule of a real market names it, its terms allow automated reading, and one real answer was checked |
 | D34 | OpenAlex | `ADAPT` | Card `openalex-search` | The form of the answer changes; the card then gives no row and the receipt says so |
-| D35 | Crossref | `DEFER` | Timed out; OpenAlex answers the same question | The rule of a real market names it, its terms allow automated reading, and one real answer was checked |
+| D35 | Crossref | `DEFER` | Found one of six papers on 2026-12-26; OpenAlex found all six | The rule of a real market names it, its terms allow automated reading, and one real answer was checked |
 | D36 | arXiv | `ADAPT` | Card `arxiv-search`, metadata only | The form of the answer changes; the card then gives no row and the receipt says so |
 | D37 | Bluesky public API | `DEFER` | Read. No market question needs it now; terms and limits are not checked | The rule of a real market names it, its terms allow automated reading, and one real answer was checked |
 | D38 | Wikimedia | `DEFER` | Read. No market question needs it now; terms and limits are not checked | The rule of a real market names it, its terms allow automated reading, and one real answer was checked |

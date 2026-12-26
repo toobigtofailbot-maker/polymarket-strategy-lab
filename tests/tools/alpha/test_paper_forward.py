@@ -891,6 +891,9 @@ def test_one_idea_of_a_menu_and_its_logged_chance(tmp_path, capsys) -> None:
     late = second(cand("m9", MARKETS[20], 70, "0.60"), idea("menu:x", "t9", "0.0", "1.0"))
     code, out = case.run(capsys, [*rows, *menu, late], [*events, book(MARKETS[20], 69, "0.40", "0.42")])
     assert code == 0 and terminals(case.ledger())["occurrence:m9"]["reason"] == "MENU_ALREADY_DECIDED"
+    twin = second(cand("m8", MARKETS[21], 60, "0.60"), idea("menu:x", "t8", "0.0", "1.0"))  # also with the very same moment
+    code, out = case.run(capsys, [*rows, *menu, twin, late], [*events, book(MARKETS[20], 69, "0.40", "0.42")])
+    assert code == 0 and terminals(case.ledger())["occurrence:m8"]["reason"] == "MENU_ALREADY_DECIDED", out
 
 
 def test_an_idea_is_whole_and_known_before_it_is_decided(tmp_path, capsys) -> None:

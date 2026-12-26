@@ -50,6 +50,10 @@ The recorded public checks are real reads of public sources at one time from one
 | R024 | Done | One register that later packages correct. `tests/test_multi_agent_startup_docs.py::test_every_reviewed_candidate_has_one_disposition_and_a_trigger`. |
 | R025 | Done; results in the PR body and return ZIP | Real receipts in the return ZIP, none in the repository. `tests/tools/alpha/test_source_broker.py::test_command_line`. |
 
+Recorded public checks on 2026-12-26, run once on the final reader code. C1: easy 7 of 7 both ways; difficult 5 of 7 for the broker and 2 of 7 for one card; wrong values 0 and 2; requests 20 and 11. By the frozen
+rule the broker is better, for these tasks only. C2: arXiv 6 of 6, OpenAlex 6 of 6, Crossref 1 of 6; the OpenAlex card stays. C3: 16 of 16 real receipts were verified, taken by the native case and by one native tick;
+SOURCE_ORDER kept the order of the catalogue. The date of the last FOMC statement, the key of E5 and H3, was read from the page of the source by the implementing agent and not by a person.
+
 ## Negative test matrix
 
 | Guard | Boundary or negative case | Result |

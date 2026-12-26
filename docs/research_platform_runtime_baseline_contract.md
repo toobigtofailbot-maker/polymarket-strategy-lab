@@ -574,6 +574,15 @@ Ended ideas must come out the same. When the paper journal has gone on since the
 refuses older receipts as `CATALOG_CHANGED`; verify them with the release that wrote them. A release that takes a card away cannot read a ledger that holds a receipt of it.
 Without such a witness a person who rewrites the whole folder is not found. The ledger is no signature.
 
+**What the recorded public checks showed.** One run on 2026-12-26 from one computer; no test of a market and no statistical proof.
+
+- More than one source against the first card alone: the seven easy tasks came out right both ways. Of seven difficult ones the broker handled five and gave no wrong value; one card handled two and gave two wrong
+  values, a version of another project and a figure that was too old. The broker sent 20 requests, one card 11. One of the three tasks more needs a second source, which one card cannot have. While one of only two
+  origins is refused, a need for two origins stays a gap.
+- A second place for papers: `arxiv-search` and `openalex-search` each found six of six, Crossref one. All six are on arXiv, which favours that card.
+- Sixteen real receipts, twelve with two origins, went through the native case and one native tick of a made state root. `SOURCE_ORDER` looked at them and kept `CATALOG_ORDER`: both sources always answered, so the
+  other order gained nothing. Adoption and the way back are shown on made receipts only.
+
 `research_status.json` is written after each tick, also a blocked or failed one, and by `stop`, for the read-only cockpit. `RESEARCH_CYCLE_UNIT_MISMATCH` also covers the two new units.
 
 **Rollback.** `systemctl disable --now polymarket-source-broker.timer` ends the reads; the tick goes on without new receipts. A state root that used rule set 6 needs this release or a later one,

@@ -403,6 +403,7 @@ def test_the_checked_address_is_the_one_connected(monkeypatch):
 def test_store_pace_cache_and_crash(tmp_path, monkeypatch):
     net = Net(monkeypatch, dict(BOTH, **{"api.github.com": (200, BOTH["api.github.com"], '"tag1"')}))
     first = net.read(tmp_path)
+    assert f"dated {first['fields']['release_version']['voices'][0]['published_at']}, known since" in first["facts"][0]["text"]
     net.now += timedelta(hours=2)
     again = net.read(tmp_path)
     assert len(net.asked) == 2 and [r["cache"] for r in again["reads"]] == ["HIT", "HIT"] and again["known_since"] == first["known_since"]  # a stored answer is never dated anew
@@ -467,6 +468,15 @@ def test_store_pace_cache_and_crash(tmp_path, monkeypatch):
             path.write_bytes(json.dumps(dict(held, row={**held["row"], **change})).encode())
         net.now += timedelta(hours=1)
         assert [r["cache"] for r in net.read(hurt, late)["reads"]] == ["MISS", "MISS"], change
+    for path in (hurt / "raw").glob("*.bin"):  # other bytes of the same length, and a field that nobody wrote
+        path.write_bytes(b"x" * path.stat().st_size)
+    net.now += timedelta(hours=1)
+    assert [r["cache"] for r in net.read(hurt, late)["reads"]] == ["MISS", "MISS"]
+    for path in (hurt / "cache").glob("*.json"):
+        held = json.loads(path.read_bytes())
+        path.write_bytes(json.dumps(dict(held, row={**held["row"], "more": 1})).encode())
+    net.now += timedelta(hours=1)
+    assert [r["cache"] for r in net.read(hurt, late)["reads"]] == ["MISS", "MISS"]
     for path in (hurt / "raw").glob("*.bin"):  # a cut document is written again with the next answer
         path.write_bytes(path.read_bytes()[:10])
     net.now += timedelta(hours=1)
@@ -506,6 +516,15 @@ def test_a_number_without_an_end_is_no_value(number):
     # The debt figure comes as text and keeps the same rule.
     debt = lambda text: SB.extract(SB.card("treasury-debt"), json.dumps({"data": [{"record_date": "2027-01-08", "tot_pub_debt_out_amt": text}]}).encode())[1]  # noqa: E731
     assert not debt(number) and not debt("Infinity") and not debt("1e9") and [r["value"] for r in debt("36123456789012.34")] == ["36123456789012.34"]
+
+
+def test_a_number_is_whole_or_no_value_and_a_date_is_told():
+    longest = int("9" * SB.MAX_VALUE)
+    assert SB._text(longest) == str(longest) and SB._text(longest + 1) is None and SB._text(float("inf")) is None is SB._text(float("nan"))
+    # An item without its own time keeps the day that its link names, and the fact for a role says the date.
+    raw = f"<rss><channel><item><title>{STATEMENT}</title><link>https://www.federalreserve.gov/newsevents/pressreleases/monetary20270105a.htm</link></item></channel></rss>".encode()
+    (row,) = [r for r in SB.extract(SB.card("fed-press-feed"), raw)[1] if r["field"] == "monetary_statement_date"]
+    assert (row["value"], row["published_at"]) == ("2027-01-05", "2027-01-05T00:00:00Z")
 
 
 def test_text_of_a_source_stays_data():
@@ -789,6 +808,9 @@ def test_command_line(tmp_path, monkeypatch, capsys):
     path.write_text(json.dumps(need(params={"repository": "acme/none"})))
     net.answers["api.github.com"] = R.ReadStop("HTTP_REFUSED", 10)
     assert R.main(["read", "--need", str(path), "--store", str(store)]) == 0 and json.loads(capsys.readouterr().out)["status"] == "GAPS_LEFT"
+    with monkeypatch.context() as m:
+        m.setattr(R, "read", lambda *a, **k: (_ for _ in ()).throw(OSError(28, "No space left")))
+        assert R.main(["read", "--need", str(path), "--store", str(store)]) == 1 and json.loads(capsys.readouterr().out) == {"status": "REFUSED", "code": "IO_REFUSED"}
     path.write_text("{")
     assert R.main(["read", "--need", str(path), "--store", str(store)]) == 1 and json.loads(capsys.readouterr().out) == {"status": "REFUSED", "code": "NEED_INVALID"}
     assert R.main(["cards"]) == 0 and json.loads(capsys.readouterr().out)["catalog_sha256"] == SB.CATALOG_SHA256 == sha(canonical(list(SB.CARDS)))
