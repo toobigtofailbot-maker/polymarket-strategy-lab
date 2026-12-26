@@ -2716,3 +2716,9 @@ Dispositions of every reviewed candidate: `docs/research_technology_register.md`
 Contracts: `docs/research_platform_runtime_baseline_contract.md` (Sealed Evidence, Rule Set 6 And The Paper Programme, Open activation steps), `docs/hermes_delegated_specialists_contract.md` sections 13.5 and 13.6,
 `docs/research_paper_forward_contract.md` (The programme of uncertain ideas), `docs/interactive_operator_cockpit_contract.md` (Research Cycle panel), `docs/control_center_ops_read_model_contract.md` (Added later).
 Frozen pair and certificate: `docs/wp_specs/S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01/`. Stable evidence: `docs/status_entries/S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01.md`. Public read-only network for the recorded checks only; no account, provider, order or capital. LIVE DISABLED.
+
+## S10-CAP-PAPER-BOOK-GAP-CLOSURE-01
+
+Exact 14-path PROTECTED/Risk 4 package on PR #315 merge `1b649c21da3725061a728925d16150211ea9f4e8`. Gap rule `s10-paper-book-gap-v1`, its reversal, cold check and report in `tools/alpha/run_paper_forward.py`; `src/paper_trading` is unchanged.
+Contract: `docs/research_paper_forward_contract.md` (Books that nobody can trade on). Tests: `tests/tools/alpha/test_paper_forward.py`, `tests/deployment/test_research_cycle.py`.
+Frozen pair and certificate: `docs/wp_specs/S10-CAP-PAPER-BOOK-GAP-CLOSURE-01/`. Stable evidence: `docs/status_entries/S10-CAP-PAPER-BOOK-GAP-CLOSURE-01.md`. No product network, account, provider, order or capital. LIVE DISABLED.

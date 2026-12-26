@@ -50,6 +50,9 @@
     ]},
     {"wp": "S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01", "pr": 314, "failures": [
       {"code": "PAIR_REFUSED", "file": "docs/status_entries/S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01.md", "says": "Two earlier versions of the pair were refused, corrected and never committed."}
+    ]},
+    {"wp": "S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01", "pr": 315, "failures": [
+      {"code": "PAIR_REFUSED", "file": "docs/status_entries/S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01.md", "says": "earlier pairs were refused by independent reviewers"}
     ]}
   ],
   "adopted": [
