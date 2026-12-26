@@ -109,4 +109,4 @@ They are listed once, with owner and trigger, in "Open activation steps" of `doc
 
 ## Deferred
 
-S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01-D001 to D008 in `docs/deferred_items_log.md`.
+S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01-D001 to D009 in `docs/deferred_items_log.md`.

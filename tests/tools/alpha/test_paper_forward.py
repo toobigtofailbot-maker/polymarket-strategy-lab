@@ -845,6 +845,11 @@ def test_the_loss_limits_of_the_uncertain_programme(tmp_path, capsys) -> None:
     ends = terminals(case.ledger())
     assert code == 0 and ends["occurrence:o4"]["quantity"] == "9"  # 9 pieces cost at most 9.18 of the 10 that one theme may lose
     assert ends["occurrence:o14"]["terminal_class"] == "ATTEMPTED_INTENT"
+    # The native engine knows no book in which nobody sells. The run stops there each time and reports nothing (D009).
+    bare = Case2(tmp_path, "no-seller", wide())
+    for _attempt in range(2):
+        assert bare.run(capsys, rows, [*events, dict(book(MARKETS[20], 899, "0.40", "0.42"), asks=[])]) == (1, {"status": "REJECTED", "reason_code": "MARKET_EVENT_INVALID"})
+    assert "RUN_FINISHED" not in kinds(bare.ledger())
     small = Case2(tmp_path, "thesis-used", wide(dict(thesis_percent="0.12")))
     code, _out = small.run(capsys, rows, events)
     ends = terminals(small.ledger())

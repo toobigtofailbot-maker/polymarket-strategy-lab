@@ -577,7 +577,8 @@ Without such a witness a person who rewrites the whole folder is not found. The 
 **What the recorded public checks showed.** One run on 2026-12-26 from one computer; no test of a market and no statistical proof.
 
 - More than one source against the first card alone: the seven easy tasks came out right both ways. Of seven difficult ones the broker handled five and gave no wrong value; one card handled two and gave two wrong
-  values, a version of another project and a figure that was too old. The broker sent 20 requests, one card 11. One of the three tasks more needs a second source, which one card cannot have. While one of only two
+  values, a version of another project and a figure that was too old. The broker sent 20 requests, one card 11. One of the three tasks more needs a second source, which one card cannot have. In three
+  difficult tasks the check itself marked one source as refused; no host refused. While one of only two
   origins is refused, a need for two origins stays a gap.
 - A second place for papers: `arxiv-search` and `openalex-search` each found six of six, Crossref one. All six are on arXiv, which favours that card.
 - Sixteen real receipts, twelve with two origins, went through the native case and one native tick of a made state root. `SOURCE_ORDER` looked at them and kept `CATALOG_ORDER`: both sources always answered, so the
@@ -599,7 +600,7 @@ Merging a package activates nothing. Each step waits for its owner; none is done
 | Install one exact merged release | Karl | After the two ticks; the steps of "Before the larger host is used" | WAITS_FOR_THE_STEP_BEFORE | `AUTHORIZED_REAL_RUN` |
 | Owner record of version 4 or 5, or 6 for evidence and the paper programme | Karl | `run_research_cycle.py authorize --record FILE` | WAITS_FOR_THE_STEP_BEFORE | `AUTHORIZED_REAL_RUN` |
 | Daily public reads | Karl | Read the terms of each card, write `source_needs.json`, run the service once by hand, then `systemctl enable --now polymarket-source-broker.timer` | WAITS_FOR_THE_STEP_BEFORE | `AUTHORIZED_REAL_RUN` |
-| First paper run with uncertain ideas | Karl | A frozen version 2 plan, fresh admitted books and dated fee bounds, named in a version 6 record | WAITS_FOR_THE_STEP_BEFORE | `AUTHORIZED_REAL_RUN` |
+| First paper run with uncertain ideas | Karl | An accepted engine change for books with an empty side (D009), a frozen version 2 plan, fresh admitted books and dated fee bounds, named in a version 6 record | WAITS_FOR_THE_STEP_BEFORE | `AUTHORIZED_REAL_RUN` |
 | First specialist set with notes | Karl | A pair that `report` suggests; quota admission and a grant for this one set | WAITS_FOR_THE_STEP_BEFORE | `AUTHORIZED_REAL_RUN` |
 | Written rights for one accumulating source, dated fees | Karl | `run_prospective_research.py facts` with both owner records | OPEN | `AUTHORIZED_REAL_RUN` |
 | Register that source and its dates | a separate package | `run_prospective_research.py readiness` names only the registration | WAITS_FOR_THE_STEP_BEFORE | `CONTROLLED_FIXTURE` |
