@@ -304,6 +304,7 @@ def _native(event: PaperMarketEvent) -> None:
     """What the engine takes and the paper store can write; anything else would stop the run after a decision was started."""
     try:
         validate_market_event(event)
+        _require(all(type(x) in (str, type(None)) for x in (event.side, event.price, event.size, event.winner_asset_id)), "MARKET_EVENT_INVALID")
         canonical_json_bytes(vars(event))
     except (PaperTradingError, TypeError):
         raise ForwardStop("MARKET_EVENT_INVALID") from None

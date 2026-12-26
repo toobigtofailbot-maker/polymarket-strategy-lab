@@ -1274,6 +1274,7 @@ def test_a_book_nobody_can_trade_on_is_a_named_gap_and_corrupt_data_refuses(tmp_
     corrupt = [quote(2, [["1.2", "5"]], []), quote(2, [], [["0.42", "0"]]), quote(2, [["0.30", "5"], ["0.40", "5"]], []), quote(2, [["0.40", "5"]], [["0.50", "1"], ["0.45", "1"]]), dict(quote(2), asset_id=None),
                dict(quote(2), winner_asset_id=yes(A)), dict(quote(2), side="BUY"), dict(quote(2), price="0.4"), dict(quote(2), size="1"), other, dict(gap(A, 2), market_id=B), dict(heal(A, 2), market_id=B), dict(quote(2), kind="QUOTE"),
                dict(quote(2), kind=["BOOK"]), dict(quote(2), kind={}), dict(quote(2), lineage="\ud800"), dict(trade("\ud800", 2, "SELL", "0.4", "5")), dict(resolution(A, 2, "\ud800")), dict(gap(A, 2), side="\ud800"),
+               dict(resolution(A, 2, A), winner_asset_id=json.loads("[" * 900 + "]" * 900)), dict(resolution(A, 2, A), winner_asset_id=5),
                dict(quote(2), receive_time_ns=2 ** 63), dict(quote(2), lineage="book-gap-v1:EMPTY_ASK:SNAPSHOT:x"), dict(quote(2), lineage=""), dict(trade(A, 2, "SELL", "1.5", "5")), dict(quote(2), market_id="")]
     for n, item in enumerate(corrupt):
         for whole in (True, False):
@@ -1335,7 +1336,7 @@ def test_a_gap_ends_only_with_a_new_trusted_book(tmp_path, capsys) -> None:
                 rows = [(native(r), w) for n, k in enumerate(word) for r, w in (makers[k](3 if same_time else n + 1),)]
                 rows = [(forward.replace(r, lineage=f"{r.lineage}:{n}"), w) for n, (r, w) in enumerate(rows)]
                 events = list(forward.with_gaps(rows))
-                engine, source, own, trusts, fresh, shown = False, False, False, True, False, []
+                engine, source, own, trusts, fresh = False, False, False, True, False
                 for event in events:
                     engine = {"GAP_OPEN": True, "GAP_HEALED": False}.get(event.kind, engine)
                 for n, k in enumerate(word):

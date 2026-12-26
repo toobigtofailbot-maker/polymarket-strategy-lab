@@ -106,14 +106,15 @@ the unchanged engine and gives the engine a native gap of that asset instead. Th
 
 - **A gap ends only with a new trusted book.** After an empty side the next usable book is enough, also one after a price change. After a crossed or locked book, or a gap of the source, only a whole
   book is trusted (`AWAITING_SNAPSHOT`). A gap of the source ends only with its own heal and a trusted book received at that same moment. A heal without such a book is held (`HEAL_HELD`) until the next
-  whole book. A good-looking book alone never ends a gap of the source.
+  trusted book: a whole one, or a price change if a whole book already came during the gap. A good-looking book alone never ends a gap of the source.
 - **In a gap** the asset has no mark, no intent, no fill and no markout. The decision is `SOURCE_GAP` with reason `GAPPED_BOOK`, also when no usable book ever came. An order that waited or arrives in
-  the gap ends as `MARKET_STATE_UNAVAILABLE`. An order that was sent before the gap and arrives at or after its end may fill from the new book, never from the old one.
+  the gap ends as `MARKET_STATE_UNAVAILABLE`, or by its own expiry or the resolution of the market if that comes first. An order that was sent before the gap and arrives at or after its end may fill from the new book, never from the old one.
 - **A held position** stays held without a price: unrealized is `UNKNOWN`, and native risk denies every new order, also in other assets, until each held position has a price again. A resolution settles it.
 - **Added events** have the lineage `book-gap-v1:<NAME>:<SNAPSHOT or CHANGE>:<lineage of the source row>`. They can be turned back into the source rows. No source row is dropped, and none is changed in its store.
 - **A new run directory is needed.** `PLAN_FROZEN` names the rule in `gap_rule`. An earlier directory verifies with the same report as before, and `run` refuses it with `NEW_RUN_DIRECTORY_REQUIRED`.
-- **Refusals use up no decision.** The whole new source is checked before `RUN_INVOKED`. A changed or shorter history is reported first (`WP169_HISTORY_CHANGED`), then corrupt rows. A gap row that is
-  read before an observation of its time gives `WP169_READ_INCOMPLETE`; the next run reads it again. A corrupt row or a true repeat refuses each time; the way out is a new plan over a new store.
+- **Refusals use up no decision.** The whole new source is checked before `RUN_INVOKED`. A changed or shorter history (`WP169_HISTORY_CHANGED`) is reported before corrupt
+  new rows; a corrupt row inside the part that the journal already holds gives `MARKET_EVENT_INVALID`. A gap row read before an observation of its time gives `WP169_READ_INCOMPLETE`, before one of an
+  earlier time `MARKET_EVENT_ORDER_INVALID`; the recorder was in the middle of a write and the next run reads it again. A corrupt row or a true repeat refuses each time; the way out is a new plan over a new store.
 - **What `verify` can show.** It applies the rule again to the source rows inside the journal and refuses a difference with `GAP_RULE_INVALID`. Without the source it cannot see that a whole source row was
   exchanged or removed by someone who also computed every hash again. For a WP169 run, `verify --market-truth-store S.sqlite3` compares with the store too. Someone who removes the `gap_rule` key and computes
   every hash again makes a directory without added events look like an earlier one; its report then only lacks `market_gaps`.
@@ -158,7 +159,7 @@ A row is identified by `(candidates_sha256, row_index)`. Re-reading the same fil
 **Resume checks:**
 - On resume, the chain and plan hash must match, and the paper session must be the ledger's own.
 - After a clean `RUN_FINISHED`, the store head must equal the recorded head (`PAPER_STORE_FOREIGN`).
-- After a crash, every native journal event past the last head recorded in the ledger must come from this run: a market event whose lineage, or for an added event the lineage of its source row, is in the current source, or the pending order of an open occurrence. Control changes and manual or kill cancellations count as foreign (`PAPER_STORE_FOREIGN`).
+- After a crash, every native journal event past the last head recorded in the ledger must come from this run: a market event whose lineage, or for an added event the lineage of its source row, is in the current source, or the pending order of an open occurrence. Control changes and manual or kill cancellations count as foreign (`PAPER_STORE_FOREIGN`). Over a WP169 store a market event that the store never held is a changed history (`WP169_HISTORY_CHANGED`).
 - A writer changing the store during a run trips the native stale-writer guard (`STALE_PAPER_STATE`).
 - Known residuals of the post-crash check: a deliberate writer that reproduces an open occurrence's market, asset and decision time, or that only advances time, is not distinguished; neither is an operator-edited replay file that adds a foreign writer's lineage. Both need control of the operator's own directory or inputs.
 - A torn last ledger line, or a crash between creating the paper store and writing `PLAN_FROZEN`, fails closed (`LEDGER_TAMPERED` or `PAPER_STORE_FOREIGN`). Such a run directory is abandoned, and a new run directory is required.
@@ -199,7 +200,8 @@ The report also carries the funnel counts and as-of order counts; the realized, 
 - The WP169 store is read whole, in passes of at most 10000 rows. `--max-market-events` (1000, at most 5000000) limits the events that this run did not apply before; more than that refuses with `WP169_READ_INCOMPLETE`
   before any decision. A store whose receive times go back refuses with `WP169_TIMES_GO_BACK`; the way out is a new plan over a new store.
 - The gap rule is proven on fixtures only. How often real stores hold such books, and how much trading time gaps cost, is UNKNOWN.
-- A gap of the source that is never healed, such as after a restart of the recorder, keeps its asset without trades for the life of that store. The way out is a new plan over a new store.
+- A gap of the source that is never healed, such as after a restart of the recorder, keeps its asset without trades until a later gap of that asset
+  heals together with its book, else for the life of that store. The way out is a new plan over a new store.
 - `LiveStoreRuntime` does not use the rule.
 - One run at a time writes a run directory. A second one ends at once with `RUN_DIRECTORY_BUSY` and changes nothing, also a tick beside a long run by hand; the next tick goes on.
 - The cost of a run grows with its whole journal. Measure it on the host; when a tick no longer ends in its 900 seconds, freeze a new plan over a new store.

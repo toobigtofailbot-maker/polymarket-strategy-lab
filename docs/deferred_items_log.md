@@ -4,8 +4,8 @@
 
 | ID | Issue | Status | Priority | Required closure | Evidence/containment |
 |---|---|---|---|---|---|
-| S10-CAP-PAPER-BOOK-GAP-CLOSURE-01-D001 | `LiveStoreRuntime` reads the same store without the gap rule, so a book that nobody can trade on ends it as before | DEFERRED_ON_DEMAND | P2 | A separate protected package before that runtime is used on real books | It fails closed with `MARKET_EVENT_INVALID`. LIVE DISABLED; no paper run uses that runtime |
-| S10-CAP-PAPER-BOOK-GAP-CLOSURE-01-D002 | A source gap that the recorder never heals, such as after its restart, keeps the asset without trades for the life of the store | RECORDED_LIMITATION | P2 | A separate recorder package, if real stores show it often | Fails closed as `SOURCE_GAP`. The way out is a new plan over a new store. The report names `gapped_assets` |
+| S10-CAP-PAPER-BOOK-GAP-CLOSURE-01-D001 | `LiveStoreRuntime` and the native `run_replay` in `src/paper_trading/runtime.py` do not use the gap rule, so a book that nobody can trade on ends them as before | DEFERRED_ON_DEMAND | P2 | A separate protected package before that runtime is used on real books | It fails closed with `MARKET_EVENT_INVALID`. LIVE DISABLED; the paper runner uses neither of them |
+| S10-CAP-PAPER-BOOK-GAP-CLOSURE-01-D002 | A source gap that the recorder never heals, such as after its restart, keeps the asset without trades, until a later gap of that asset heals together with its book, else for the life of the store | RECORDED_LIMITATION | P2 | A separate recorder package, if real stores show it often | Fails closed as `SOURCE_GAP`. The way out is a new plan over a new store. The report names `gapped_assets` |
 | S10-CAP-PAPER-BOOK-GAP-CLOSURE-01-D003 | When one frame sets, removes and sets the same price again with the same size, the recorder keeps only two of the three changes, so the last book of that frame lacks the level | RECORDED_LIMITATION | P3 | A separate recorder package | Older than this package, found by its independent certifier by reading and a synthetic frame. The next whole book corrects it. How often it happens is UNKNOWN |
 
 ## S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01 deferred items

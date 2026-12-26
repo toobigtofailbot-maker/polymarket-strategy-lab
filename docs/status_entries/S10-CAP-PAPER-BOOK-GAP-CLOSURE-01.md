@@ -37,8 +37,8 @@ Everything here is CONTROLLED_FIXTURE. Nothing is AUTHORIZED_REAL_RUN or ECONOMI
 | R012 | Done | One pass, at most three events for each row. `tests/tools/alpha/test_paper_forward.py::test_the_mapping_is_one_pass_and_bounded`. |
 | R013 | Done | Contract, activation row, D009, status and outcomes corrected. `tests/tools/validation/test_check_skill_registry.py::test_package_lessons_need_two_failures_and_a_review`. |
 
-Two existing tests changed on purpose. `test_finite_offline_cli_no_network_no_daemon` follows the new reader signature with the same limits. `test_the_loss_limits_of_the_uncertain_programme` pinned the
-defect D009 and now requires a finished run with a named gap.
+Three existing tests changed on purpose. `test_finite_offline_cli_no_network_no_daemon` follows the new reader signature with the same limits. `test_the_loss_limits_of_the_uncertain_programme` pinned the
+defect D009 and now requires a finished run with a named gap. `test_package_lessons_need_two_failures_and_a_review` names this package in place of its merged predecessor.
 
 ## Reproduction and decision
 
@@ -50,11 +50,11 @@ front of the engine. REJECT a wider engine rule, because it changes the meaning 
 
 | Guard | Boundary or negative case | Result |
 |---|---|---|
-| R001 untradeable or corrupt | both sides, bid side, ask side empty, crossed, locked, each as whole book and change, crossed middle of a frame, price above 1, negative, not a decimal, NaN, size 0, unsorted side, missing asset, changed market, winner on a book, unknown kind, reserved and repeated lineage | refused, bounded or a named gap |
+| R001 untradeable or corrupt | both sides, bid side, ask side empty, crossed, locked, each as whole book and change, crossed middle of a frame, price above 1, negative, not a decimal, NaN, size 0, unsorted side, missing asset, changed market, winner on a book, unknown kind, reserved and repeated lineage, text, time or value that the paper store cannot write | refused, bounded or a named gap |
 | R002 gap state | heal without gap or new book, heal at the moment of its book, change after a crossed book, source gap inside a local one and the reverse, two assets of one market, all 7380 sequences up to four rows, with different and with equal times, against a second small model | refused, bounded or a named gap |
-| R003 no use of an old book | order before the gap that arrives before, in and after it, partly filled passive order, markout target in and after the gap, expiry and resolution in the gap, held position, decision at the exact receive time and one step later | refused, bounded or a named gap |
-| R004 recorded store | last level removed and added again by a change, gap alone, gap with heal, overlap, gap row before an observation of its time, unreadable store, unchanged store bytes | refused, bounded or a named gap |
-| R005 resume and replay | stop at every journal event, limit below the backlog, observation sent again, shorter, changed and later store, foreign and made-up events, replay file with new and with all rows | refused, bounded or a named gap |
+| R003 no use of an old book | order before the gap that arrives before, in and after it, partly filled passive order, markout target in and after the gap, expiry and resolution in the gap, held position, passive sale, decision at the exact receive time and one step later | refused, bounded or a named gap |
+| R004 recorded store | last level removed and added again by a change, gap alone, gap with heal, overlap, heal later than its book, gap row before an observation of its or an earlier time, whole book that arrives while the store is read, unreadable store, unchanged store bytes | refused, bounded or a named gap |
+| R005 resume and replay | stop at every journal event, limit below the backlog, observation sent again, shorter, changed, later and reordered store, foreign and made-up events, replay file with new and with all rows | refused, bounded or a named gap |
 | R006 cold verification | sixteen forged journals with right hash chains, other rule id, tradeable book in place of a gap, removed source row, store of another source kind | refused, bounded or a named gap |
 | R007 earlier runs | version 1 and 2 directories, added event in an earlier directory, unchanged bytes, stream without gaps | refused, bounded or a named gap |
 | R008 no decision used up | corrupt row before, between and after the decisions, three repeats, times that go back in a file, between files and in a store, asset in two markets, crash after STARTED | refused, bounded or a named gap |
