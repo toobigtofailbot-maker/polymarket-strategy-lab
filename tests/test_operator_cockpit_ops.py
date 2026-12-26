@@ -490,7 +490,7 @@ def test_o11_store_bytes_unchanged(world, fixed_clock) -> None:
 def test_o12_exact_route_method_query_and_total(world, fixed_clock) -> None:
     app = _app(world)
     domain = {route.path: set(route.methods or ()) for route in app.routes if route.path.startswith("/api/")}
-    assert len(domain) == 31  # S10-CC-CMD-01 adds exactly the four command routes
+    assert len(domain) == 38  # S10-CC-CMD-01 adds four command routes, S10-CAP-FINAL-CONTROL-CENTER-01 one paper and six chat paths
     assert domain[ROUTE] == {"GET"}
     assert [path for path in domain if path.startswith("/api/ops")] == [ROUTE]
     for method in ("POST", "PUT", "PATCH", "DELETE"):
@@ -533,6 +533,9 @@ def test_o13_module_boundary() -> None:
         ("post", '"/api/commands/session"'),
         ("post", '"/api/commands/session/revoke"'),
         ("post", '"/api/commands/execute"'),
+        # S10-CAP-FINAL-CONTROL-CENTER-01: exactly four conversation POST routes.
+        ("post", '"/api/chat/session"'), ("post", '"/api/chat/session/revoke"'),
+        ("post", '"/api/chat/requests"'), ("post", '"/api/chat/requests/{request_id}/cancel"'),
     ]
 
 
@@ -818,13 +821,13 @@ def test_verified_operations_projection_and_readonly_route(tmp_path, monkeypatch
     assert str(world["base"]) not in text and "\\" not in text and "/tmp" not in text.lower()  # no paths
     # export never changes the native evidence it verified
     assert [B4T._tree(s) for s in world["scratches"]] == world["trees"]
-    # default cockpit: exactly the 31 existing routes, no agent route
+    # default cockpit: exactly the 38 fixed paths, no agent route
     default = _agent_app(None, None)
-    assert len(_domain(default)) == 31 and AGENT_ROUTE not in _domain(default)
+    assert len(_domain(default)) == 38 and AGENT_ROUTE not in _domain(default)
     assert _get(default, AGENT_ROUTE)[0] == 404
     configured = _agent_app(world["path"], world["digest"])
     domain = _domain(configured)
-    assert len(domain) == 32 and domain[AGENT_ROUTE] == {"GET"}
+    assert len(domain) == 39 and domain[AGENT_ROUTE] == {"GET"}
     assert set(domain) - set(_domain(default)) == {AGENT_ROUTE}
     status, body = _get(configured, AGENT_ROUTE)
     assert status == 200
@@ -1183,11 +1186,14 @@ def test_projection_tamper_and_authority_refusal(tmp_path) -> None:
     source = COCKPIT.read_text(encoding="utf-8")
     assert re.findall(r"@app\.(post|put|patch|delete|websocket|api_route)\(([^)]*)\)", source) == [
         ("post", '"/api/commands/session"'), ("post", '"/api/commands/session/revoke"'),
-        ("post", '"/api/commands/execute"')]
-    route = source[source.index("async def ops_agent_improvement"):]
+        ("post", '"/api/commands/execute"'),
+        ("post", '"/api/chat/session"'), ("post", '"/api/chat/session/revoke"'),
+        ("post", '"/api/chat/requests"'), ("post", '"/api/chat/requests/{request_id}/cancel"')]
+    route = source[source.index("def ops_agent_improvement"):]
     route = route[: route.index("\n\n")]
-    assert "agent_ops.load_projection(projection_path, projection_sha256)" in route
-    assert "request.query_params" in route and "SOURCE_UNAVAILABLE" in route
+    assert "return _improvement(projection_path, projection_sha256)" in route and "request.query_params" in route
+    reader = source[source.index("def _improvement("):source.index("def _research_loop(")]
+    assert "return agent_ops.load_projection(path, digest)" in reader and "SOURCE_UNAVAILABLE" in reader
     block = source[source.index("# S10-CAP-BOT-IMPROVEMENT-01: opt-in recorded offline A9"):source.index(
         "# S10-CC-STREAM-01: default-off same-origin")]
     for forbidden in ("environ", "getenv", "qualification", "af1", "tools.", "run_bot_improvement", "no_network",

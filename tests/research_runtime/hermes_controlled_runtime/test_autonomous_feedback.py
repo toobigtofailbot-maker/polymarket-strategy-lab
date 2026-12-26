@@ -414,6 +414,35 @@ REASONING_GUARD_ADDITIONS = {
 }
 
 
+# S10-CAP-FINAL-CONTROL-CENTER-01: the same closed form for the conversation module and its test.
+CONVERSATION_GUARD_ADDITIONS = {
+    'tests/test_hermes_advisory_foundation_architecture_docs.py': (
+        (
+            '                # S10-CAP-FINAL-CONTROL-CENTER-01: exact offline tool-free conversation source only.\n'
+            '                "src/research_runtime/hermes_controlled_runtime/conversation.py",\n'
+        ),
+        (
+            '    # S10-CAP-FINAL-CONTROL-CENTER-01: an unregistered sibling of the conversation module stays rejected.\n'
+            '    hostile = "src/research_runtime/hermes_controlled_runtime/conversation_shadow.py"\n'
+            '    assert hostile not in allowed and any(pattern.search(hostile) for pattern in forbidden_patterns)\n'
+        ),
+    ),
+    'tests/test_hermes_input_output_contracts_and_validator_requirements_docs.py': (
+        (
+            '                # S10-CAP-FINAL-CONTROL-CENTER-01: exact offline tool-free conversation source/test only.\n'
+            '                "src/research_runtime/hermes_controlled_runtime/conversation.py",\n'
+            '                "tests/research_runtime/hermes_controlled_runtime/test_conversation.py",\n'
+        ),
+        (
+            '    # S10-CAP-FINAL-CONTROL-CENTER-01: unregistered siblings of the conversation module/test stay rejected.\n'
+            '    for hostile in ("src/research_runtime/hermes_controlled_runtime/conversation_shadow.py",\n'
+            '                    "tests/research_runtime/hermes_controlled_runtime/test_conversation_shadow.py"):\n'
+            '        assert hostile not in allowed and any(pattern.search(hostile) for pattern in forbidden_patterns)\n'
+        ),
+    ),
+}
+
+
 def test_auto02_historical_hermes_guards_exact_allowlist_and_sibling_negative():
     scope = json.loads((ROOT / "docs/wp_specs/S10-HERMES-AUTO-02/wp_spec.json").read_text(encoding="utf-8"))
     paths = scope["scope"]["required_changed_files"]
@@ -448,7 +477,8 @@ def test_auto02_historical_hermes_guards_exact_allowlist_and_sibling_negative():
                 current = current.replace(approved, "", 1)
         # S10-HERMES-AUTO-02-REAL-01, -ACTIVATION and S10-HERMES-DELEGATED-SPECIALISTS-01 exact additions
         for real01 in (ACTIVATION_GUARD_ADDITIONS[guard_path] + REAL01_GUARD_ADDITIONS[guard_path]
-                       + DELEGATED_GUARD_ADDITIONS[guard_path] + REASONING_GUARD_ADDITIONS[guard_path]):
+                       + DELEGATED_GUARD_ADDITIONS[guard_path] + REASONING_GUARD_ADDITIONS[guard_path]
+                       + CONVERSATION_GUARD_ADDITIONS[guard_path]):
             assert current.count(real01) == 1
             current = current.replace(real01, "", 1)
         assert current.count(addition) == 1 and current.replace(addition, "", 1) == base

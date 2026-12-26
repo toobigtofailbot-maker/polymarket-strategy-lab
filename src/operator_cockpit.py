@@ -3,6 +3,8 @@
 Read only by default. S10-CC-CMD-01 adds a default-off, locally authenticated command
 boundary for exactly five canonical StrategyLifecycle governance commands; it has no paper,
 execution, Gate-C, LIVE-ORCH, account, order, product-network or live authority.
+S10-CAP-FINAL-CONTROL-CENTER-01 adds the verified paper course, a default-off owner sign-in and a
+default-off conversation with the pinned native Hermes; none of them starts, approves or orders anything.
 """
 
 from __future__ import annotations
@@ -10,7 +12,6 @@ from __future__ import annotations
 import argparse
 from dataclasses import asdict, dataclass
 from decimal import Decimal
-import hashlib
 import json
 from pathlib import Path
 import re
@@ -19,6 +20,7 @@ import time
 from typing import Any
 
 from fastapi import FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
@@ -29,24 +31,15 @@ from src.data_layer.analytical_research import (
     load_and_verify_experiment_registry,
 )
 from src.paper_trading.accounting import mark_account
-from src.paper_trading.engine import (
-    _replay_journal,
-    state_from_mapping,
-    state_to_mapping,
-    valid_marks,
-)
-from src.paper_trading.models import (
-    PAPER_APPLICATION_ID,
-    PAPER_USER_VERSION,
-    PaperTradingError,
-    content_id,
-)
-from src.paper_trading.store import JournalEvent, PaperStore
+from src.paper_trading.engine import valid_marks
 from src.execution_gateway.store import GatewayStoreError, read_gateway_projection
 from src.execution_gateway.gateway import GatewayError, read_gate_b_evidence
+from src import operator_cockpit_access as access
 from src import operator_cockpit_agent_ops as agent_ops
+from src import operator_cockpit_chat as chat
 from src import operator_cockpit_commands as commands
 from src import operator_cockpit_ops as ops
+from src import operator_cockpit_paper as paper
 from src import operator_cockpit_research as research
 from src import operator_cockpit_stream as stream
 
@@ -102,25 +95,6 @@ FROM gap_events"""
 _RECENT_GAPS_SQL = """SELECT sequence,asset_id,state,reason,received_at
 FROM gap_events ORDER BY received_at DESC, sequence DESC LIMIT ?"""
 
-_PAPER_COLUMNS = {
-    "paper_journal": (
-        "sequence",
-        "event_id",
-        "event_type",
-        "event_time_ns",
-        "payload_json",
-        "previous_event_hash",
-        "event_hash",
-    ),
-    "paper_checkpoint": (
-        "singleton",
-        "last_sequence",
-        "last_event_hash",
-        "state_json",
-        "state_hash",
-    ),
-}
-
 
 @dataclass(frozen=True)
 class CockpitConfig:
@@ -143,13 +117,20 @@ class CockpitConfig:
     agent_improvement_projection_sha256: str | None = None
     # S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01: optional status file that the local research cycle rewrites after each tick.
     research_status_path: Path | None = None
+    # S10-CAP-FINAL-CONTROL-CENTER-01: optional report of the paper runner, owner sign-in and conversation; all off by default.
+    paper_report_path: Path | None = None
+    owner_access_path: Path | None = None
+    owner_public_origin: str | None = None
+    chat_directory: Path | None = None
+    chat_hermes_root: Path | None = None
+    chat_offline_test: bool = False
 
     def __post_init__(self) -> None:
         agent_ops.check_config(
             self.agent_improvement_projection_path, self.agent_improvement_projection_sha256
         )
-        if type(self.streaming_enabled) is not bool:
-            raise TypeError("streaming_enabled must be bool")
+        if type(self.streaming_enabled) is not bool or type(self.chat_offline_test) is not bool:
+            raise TypeError("streaming_enabled and chat_offline_test must be bool")
         if self.command_auth is not None and not isinstance(
             self.command_auth, commands.CommandAuth
         ):
@@ -164,6 +145,10 @@ class CockpitConfig:
             self.alpha_factory_registry_path,
             self.alpha_discovery_registry_path,
             self.frontend_dist,
+            self.paper_report_path,
+            self.owner_access_path,
+            self.chat_directory,
+            self.chat_hermes_root,
         ):
             if value is not None and not isinstance(value, Path):
                 raise TypeError("cockpit paths must be pathlib.Path or None")
@@ -256,123 +241,22 @@ def _open_market(path: Path | None) -> sqlite3.Connection:
         raise CockpitError("SOURCE_UNAVAILABLE") from None
 
 
-def _open_paper(path: Path | None) -> sqlite3.Connection:
-    validated = _validated_path(path)
-    connection: sqlite3.Connection | None = None
+def _paper_checked(path: Path | None) -> paper.PaperSnapshot:
     try:
-        connection = sqlite3.connect(validated.as_uri() + "?mode=ro", uri=True)
-        connection.row_factory = sqlite3.Row
-        connection.execute("PRAGMA query_only=ON")
-        if (
-            connection.execute("PRAGMA application_id").fetchone()[0]
-            != PAPER_APPLICATION_ID
-        ):
-            raise CockpitError("SOURCE_UNAVAILABLE")
-        if (
-            connection.execute("PRAGMA user_version").fetchone()[0]
-            != PAPER_USER_VERSION
-        ):
-            raise CockpitError("SOURCE_UNAVAILABLE")
-        if connection.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
-            raise CockpitError("SOURCE_UNAVAILABLE")
-        for table, expected in _PAPER_COLUMNS.items():
-            actual = tuple(
-                row[1] for row in connection.execute(f"PRAGMA table_info({table})")
-            )
-            if actual != expected:
-                raise CockpitError("SOURCE_UNAVAILABLE")
-        rows = connection.execute(
-            "SELECT sequence,event_id,event_type,event_time_ns,payload_json,"
-            "previous_event_hash,event_hash FROM paper_journal ORDER BY sequence"
-        ).fetchall()
-        previous = None
-        last_state = None
-        journal_events = []
-        for expected_sequence, row in enumerate(rows, 1):
-            if (
-                row["sequence"] != expected_sequence
-                or row["previous_event_hash"] != previous
-            ):
-                raise CockpitError("SOURCE_UNAVAILABLE")
-            expected_hash = PaperStore._event_hash(
-                row["sequence"],
-                row["event_id"],
-                row["event_type"],
-                row["event_time_ns"],
-                row["payload_json"],
-                row["previous_event_hash"],
-            )
-            if expected_hash != row["event_hash"]:
-                raise CockpitError("SOURCE_UNAVAILABLE")
-            payload = json.loads(row["payload_json"])
-            if row["event_id"] != content_id(
-                "paperevent:sha256:",
-                {
-                    "event_type": row["event_type"],
-                    "event_time_ns": row["event_time_ns"],
-                    "data": payload["data"],
-                },
-            ):
-                raise CockpitError("SOURCE_UNAVAILABLE")
-            journal_events.append(
-                JournalEvent(
-                    row["sequence"],
-                    row["event_id"],
-                    row["event_type"],
-                    row["event_time_ns"],
-                    payload["data"],
-                    payload["state_after"],
-                    row["previous_event_hash"],
-                    row["event_hash"],
-                )
-            )
-            last_state = json.dumps(
-                payload["state_after"],
-                sort_keys=True,
-                separators=(",", ":"),
-                ensure_ascii=False,
-                allow_nan=False,
-            )
-            previous = row["event_hash"]
-        checkpoint = connection.execute(
-            "SELECT last_sequence,last_event_hash,state_json,state_hash "
-            "FROM paper_checkpoint WHERE singleton=1"
-        ).fetchone()
-        if not rows or checkpoint is None:
-            raise CockpitError("SOURCE_UNAVAILABLE")
-        if (
-            checkpoint["last_sequence"] != len(rows)
-            or checkpoint["last_event_hash"] != previous
-            or checkpoint["state_json"] != last_state
-            or hashlib.sha256(checkpoint["state_json"].encode("utf-8")).hexdigest()
-            != checkpoint["state_hash"]
-        ):
-            raise CockpitError("SOURCE_UNAVAILABLE")
-        replayed = _replay_journal(tuple(journal_events))
-        if state_to_mapping(replayed) != json.loads(checkpoint["state_json"]):
-            raise CockpitError("SOURCE_UNAVAILABLE")
-        return connection
-    except CockpitError:
-        if connection is not None:
-            connection.close()
-        raise
-    except (OSError, sqlite3.Error, ValueError, KeyError, TypeError, PaperTradingError):
-        if connection is not None:
-            connection.close()
+        return paper.verified_paper(_validated_path(path))
+    except paper.PaperUnavailable:
         raise CockpitError("SOURCE_UNAVAILABLE") from None
 
 
 def _paper_state(path: Path | None):
-    connection = _open_paper(path)
+    return _paper_checked(path).state
+
+
+def _paper_performance(path: Path | None, report: Path | None) -> dict[str, Any]:
     try:
-        row = connection.execute(
-            "SELECT state_json FROM paper_checkpoint WHERE singleton=1"
-        ).fetchone()
-        return state_from_mapping(json.loads(row[0]))
-    except Exception:
+        return paper.performance(_validated_path(path), report)
+    except paper.PaperUnavailable:
         raise CockpitError("SOURCE_UNAVAILABLE") from None
-    finally:
-        connection.close()
 
 
 def _paper_summary(path: Path | None) -> dict[str, Any]:
@@ -513,28 +397,17 @@ def _paper_risk(path: Path | None) -> dict[str, Any]:
 
 
 def _paper_audit(path: Path | None, limit: int) -> list[dict[str, Any]]:
-    connection = _open_paper(path)
-    try:
-        rows = connection.execute(
-            "SELECT sequence,event_id,event_type,event_time_ns FROM paper_journal "
-            "ORDER BY sequence DESC LIMIT ?",
-            (limit,),
-        ).fetchall()
-        return [
-            {
-                "source": "WP173",
-                "record_id": row["event_id"],
-                "kind": row["event_type"],
-                "sequence": row["sequence"],
-                "status": "RECORDED",
-                "occurred_time_ns": row["event_time_ns"],
-            }
-            for row in rows
-        ]
-    except sqlite3.Error:
-        raise CockpitError("SOURCE_UNAVAILABLE") from None
-    finally:
-        connection.close()
+    return [
+        {
+            "source": "WP173",
+            "record_id": event.event_id,
+            "kind": event.event_type,
+            "sequence": event.sequence,
+            "status": "RECORDED",
+            "occurred_time_ns": event.event_time_ns,
+        }
+        for event in reversed(_paper_checked(path).events[-limit:])
+    ]
 
 
 def _market_summary(path: Path | None) -> dict[str, Any]:
@@ -888,13 +761,57 @@ _STATIC_MEDIA = {
 _STATIC_HEADERS = {
     "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
+    # Own files only: no inline script, no frame, no other connection.
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; font-src 'self'; "
+                               "img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
 }
+_NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 
 
 def _safe_asset_part(part: str) -> bool:
     return bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", part)) and part.lower() not in {
         "node_modules", "src", "storybook", "mockserviceworker.js",
     }
+
+
+def _improvement(path: Path, digest: str) -> dict[str, Any]:
+    try:
+        return agent_ops.load_projection(path, digest)
+    except agent_ops.AgentOpsUnavailable:
+        raise CockpitError("SOURCE_UNAVAILABLE") from None
+
+
+def _research_loop(path: Path) -> dict[str, Any]:
+    now = time.time()
+    now_utc, stale_before = (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t)) for t in (now, now - agent_ops.STATUS_STALE_SECONDS))
+    try:
+        return agent_ops.load_research_status(path, now_utc, stale_before)
+    except agent_ops.AgentOpsUnavailable:
+        raise CockpitError("SOURCE_UNAVAILABLE") from None
+
+
+def _chat_reads(config: CockpitConfig) -> dict[str, Any]:
+    """The configured read projections of the page, by the names that the facts of a question carry."""
+    market, registry, store = config.market_truth_path, config.experiment_registry_path, config.paper_store_path
+    lifecycle, hermes = config.strategy_lifecycle_path, config.hermes_strategy_manager_path
+    improvement, status = config.agent_improvement_projection_path, config.research_status_path
+    reads = {
+        "market": (market, lambda: _market_summary(market)),
+        "market_recent": (market, lambda: _recent_market(market, MAX_LIMIT)),
+        "experiments": (registry, lambda: _registry_summary(_registry_entries(registry))),
+        "experiment_rows": (registry, lambda: _experiment_views(_registry_entries(registry))),
+        "paper": (store, lambda: _paper_summary(store)),
+        "paper_performance": (store, lambda: _paper_performance(store, None)),
+        "paper_positions": (store, lambda: _paper_positions(store, 5)),
+        "paper_risk": (store, lambda: _paper_risk(store)),
+        "gateway": (config.gateway_store_path, lambda: _gateway_status(config.gateway_store_path)),
+        "strategies": (lifecycle, lambda: research.strategy_list(lifecycle, hermes, MAX_LIMIT)),
+        "assessments": (hermes, lambda: research.assessment_list(lifecycle, hermes, MAX_LIMIT)),
+        "portfolio": (lifecycle, lambda: ops.portfolio_projection(lifecycle, time.time_ns())),
+        "research_loop": (status, lambda: _research_loop(status)),
+        "improvement": (improvement, lambda: _improvement(improvement, config.agent_improvement_projection_sha256)),
+    }
+    return {name: read for name, (path, read) in reads.items() if path is not None}
 
 
 def _frontend_root(path: Path) -> Path:
@@ -946,6 +863,8 @@ def _frontend_response(root: Path, relative: str) -> FileResponse:
 def create_app(config: CockpitConfig) -> FastAPI:
     """Create the import-safe, manually launched read-only cockpit application."""
     frontend = _frontend_root(config.frontend_dist) if config.frontend_dist is not None else None
+    owner = access.OwnerAccess(config.owner_access_path, config.owner_public_origin)
+    talk = chat.Chat(owner, config.chat_directory, config.chat_hermes_root, config.chat_offline_test, _chat_reads(config))
     app = FastAPI(title="WP171 Operator Cockpit", version="1.0.0")
     app.add_middleware(
         CORSMiddleware,
@@ -953,6 +872,7 @@ def create_app(config: CockpitConfig) -> FastAPI:
         allow_methods=["GET", "POST"],
         allow_headers=["Content-Type", "Authorization"],
     )
+    app.add_middleware(access.OwnerBoundary, access=owner)  # added last, so its rules run before everything else
 
     @app.exception_handler(CockpitError)
     async def cockpit_error_handler(
@@ -978,6 +898,13 @@ def create_app(config: CockpitConfig) -> FastAPI:
     ) -> JSONResponse:
         return JSONResponse(status_code=exc.http_status, content=exc.body())
 
+    @app.exception_handler(access.AccessError)
+    @app.exception_handler(chat.ChatError)
+    async def owner_error_handler(
+        _request: Request, exc: access.AccessError | chat.ChatError
+    ) -> JSONResponse:
+        return JSONResponse(status_code=exc.http_status, content={"error": {"code": exc.code}}, headers=_NO_STORE)
+
     @app.exception_handler(Exception)
     async def internal_error_handler(
         _request: Request, _exc: Exception
@@ -985,7 +912,7 @@ def create_app(config: CockpitConfig) -> FastAPI:
         return _error_response("INTERNAL_ERROR")
 
     @app.get("/api/health")
-    async def health() -> dict[str, Any]:
+    def health() -> dict[str, Any]:
         wp169_readable = _readable(_market_summary, config.market_truth_path)
         wp170_readable = _readable(_registry_entries, config.experiment_registry_path)
         paper_readable = _readable(_paper_summary, config.paper_store_path)
@@ -1016,7 +943,7 @@ def create_app(config: CockpitConfig) -> FastAPI:
         }
 
     @app.get("/api/overview")
-    async def overview() -> dict[str, Any]:
+    def overview() -> dict[str, Any]:
         market = _market_summary(config.market_truth_path)
         entries = _registry_entries(config.experiment_registry_path)
         experiments = _registry_summary(entries)
@@ -1043,13 +970,13 @@ def create_app(config: CockpitConfig) -> FastAPI:
         }
 
     @app.get("/api/market-truth/recent")
-    async def market_truth_recent(request: Request) -> dict[str, Any]:
+    def market_truth_recent(request: Request) -> dict[str, Any]:
         limit = _request_limit(request)
         items = _recent_market(config.market_truth_path, limit)
         return {"items": items, "count": len(items), "limit": limit}
 
     @app.get("/api/experiments")
-    async def experiments(request: Request) -> dict[str, Any]:
+    def experiments(request: Request) -> dict[str, Any]:
         limit = _request_limit(request)
         items = _experiment_views(_registry_entries(config.experiment_registry_path))[
             :limit
@@ -1057,7 +984,7 @@ def create_app(config: CockpitConfig) -> FastAPI:
         return {"items": items, "count": len(items), "limit": limit}
 
     @app.get("/api/experiments/{experiment_id}")
-    async def experiment_detail(experiment_id: str) -> dict[str, Any]:
+    def experiment_detail(experiment_id: str) -> dict[str, Any]:
         if not EXPERIMENT_ID_RE.fullmatch(experiment_id):
             raise CockpitError("INVALID_INPUT")
         item = _experiment_detail(
@@ -1066,49 +993,55 @@ def create_app(config: CockpitConfig) -> FastAPI:
         return {"item": item}
 
     @app.get("/api/audit/recent")
-    async def audit_recent(request: Request) -> dict[str, Any]:
+    def audit_recent(request: Request) -> dict[str, Any]:
         limit = _request_limit(request)
         items = _audit(config, limit)
         return {"items": items, "count": len(items), "limit": limit}
 
     @app.get("/api/paper/summary")
-    async def paper_summary() -> dict[str, Any]:
+    def paper_summary() -> dict[str, Any]:
         return _paper_summary(config.paper_store_path)
 
+    @app.get("/api/paper/performance")
+    def paper_performance(request: Request) -> dict[str, Any]:
+        if list(request.query_params.multi_items()):
+            raise CockpitError("INVALID_INPUT")
+        return _paper_performance(config.paper_store_path, config.paper_report_path)
+
     @app.get("/api/paper/orders")
-    async def paper_orders(request: Request) -> dict[str, Any]:
+    def paper_orders(request: Request) -> dict[str, Any]:
         limit = _request_limit(request)
         items = _paper_orders(config.paper_store_path, limit)
         return {"items": items, "count": len(items), "limit": limit}
 
     @app.get("/api/paper/fills")
-    async def paper_fills(request: Request) -> dict[str, Any]:
+    def paper_fills(request: Request) -> dict[str, Any]:
         limit = _request_limit(request)
         items = _paper_fills(config.paper_store_path, limit)
         return {"items": items, "count": len(items), "limit": limit}
 
     @app.get("/api/paper/positions")
-    async def paper_positions(request: Request) -> dict[str, Any]:
+    def paper_positions(request: Request) -> dict[str, Any]:
         limit = _request_limit(request)
         items = _paper_positions(config.paper_store_path, limit)
         return {"items": items, "count": len(items), "limit": limit}
 
     @app.get("/api/paper/risk")
-    async def paper_risk() -> dict[str, Any]:
+    def paper_risk() -> dict[str, Any]:
         return _paper_risk(config.paper_store_path)
 
     @app.get("/api/paper/audit")
-    async def paper_audit(request: Request) -> dict[str, Any]:
+    def paper_audit(request: Request) -> dict[str, Any]:
         limit = _request_limit(request)
         items = _paper_audit(config.paper_store_path, limit)
         return {"items": items, "count": len(items), "limit": limit}
 
     @app.get("/api/gateway/status")
-    async def gateway_status() -> dict[str, Any]:
+    def gateway_status() -> dict[str, Any]:
         return _gateway_status(config.gateway_store_path)
 
     @app.get("/api/gateway/audit")
-    async def gateway_audit(request: Request) -> dict[str, Any]:
+    def gateway_audit(request: Request) -> dict[str, Any]:
         limit = _request_limit(request)
         items = _gateway_audit(config.gateway_store_path, limit)
         return {"items": items, "count": len(items), "limit": limit}
@@ -1116,7 +1049,7 @@ def create_app(config: CockpitConfig) -> FastAPI:
     # S10-CC-RESEARCH-01: verified StrategyLifecycle + Hermes soft-assessment
     # projections. GET only; no Hermes invocation and no lifecycle mutation.
     @app.get("/api/strategies")
-    async def strategies(request: Request) -> dict[str, Any]:
+    def strategies(request: Request) -> dict[str, Any]:
         limit = _request_limit(request)
         items = research.strategy_list(
             config.strategy_lifecycle_path, config.hermes_strategy_manager_path, limit
@@ -1124,7 +1057,7 @@ def create_app(config: CockpitConfig) -> FastAPI:
         return {"items": items, "count": len(items), "limit": limit}
 
     @app.get("/api/strategies/{strategy_version_id}")
-    async def strategy_detail(strategy_version_id: str) -> dict[str, Any]:
+    def strategy_detail(strategy_version_id: str) -> dict[str, Any]:
         if not research.STRATEGY_VERSION_ID_RE.fullmatch(strategy_version_id):
             raise CockpitError("INVALID_INPUT")
         item = research.strategy_detail(
@@ -1135,7 +1068,7 @@ def create_app(config: CockpitConfig) -> FastAPI:
         return {"item": item}
 
     @app.get("/api/hermes/assessments")
-    async def hermes_assessments(request: Request) -> dict[str, Any]:
+    def hermes_assessments(request: Request) -> dict[str, Any]:
         limit = _request_limit(request)
         items = research.assessment_list(
             config.strategy_lifecycle_path, config.hermes_strategy_manager_path, limit
@@ -1143,7 +1076,7 @@ def create_app(config: CockpitConfig) -> FastAPI:
         return {"items": items, "count": len(items), "limit": limit}
 
     @app.get("/api/hermes/assessments/{assessment_id}")
-    async def hermes_assessment_detail(assessment_id: str) -> dict[str, Any]:
+    def hermes_assessment_detail(assessment_id: str) -> dict[str, Any]:
         if not research.ASSESSMENT_ID_RE.fullmatch(assessment_id):
             raise CockpitError("INVALID_INPUT")
         item = research.assessment_detail(
@@ -1156,23 +1089,23 @@ def create_app(config: CockpitConfig) -> FastAPI:
     # S10-CC-RESEARCH-02: verified Alpha Factory research memory + Alpha Discovery
     # evidence projections. GET only; no Alpha append/init, qualification or network.
     @app.get("/api/alpha/memory")
-    async def alpha_memory() -> dict[str, Any]:
+    def alpha_memory() -> dict[str, Any]:
         return research.alpha_memory_summary(config.alpha_factory_registry_path)
 
     @app.get("/api/alpha/candidates")
-    async def alpha_candidates(request: Request) -> dict[str, Any]:
+    def alpha_candidates(request: Request) -> dict[str, Any]:
         limit = _request_limit(request)
         items = research.alpha_candidate_list(config.alpha_factory_registry_path, limit)
         return {"items": items, "count": len(items), "limit": limit}
 
     @app.get("/api/alpha/candidates/{candidate_id}")
-    async def alpha_candidate_detail(candidate_id: str) -> dict[str, Any]:
+    def alpha_candidate_detail(candidate_id: str) -> dict[str, Any]:
         if not research.ALPHA_CANDIDATE_ID_RE.fullmatch(candidate_id):
             raise CockpitError("INVALID_INPUT")
         return research.alpha_candidate_detail(config.alpha_factory_registry_path, candidate_id)
 
     @app.get("/api/alpha/episodes/{research_episode_id}")
-    async def alpha_episode_detail(research_episode_id: str) -> dict[str, Any]:
+    def alpha_episode_detail(research_episode_id: str) -> dict[str, Any]:
         if not research.ALPHA_EPISODE_ID_RE.fullmatch(research_episode_id):
             raise CockpitError("INVALID_INPUT")
         item = research.alpha_episode_detail(
@@ -1181,11 +1114,11 @@ def create_app(config: CockpitConfig) -> FastAPI:
         return {"item": item}
 
     @app.get("/api/alpha/discovery/queue")
-    async def alpha_discovery_queue() -> dict[str, Any]:
+    def alpha_discovery_queue() -> dict[str, Any]:
         return research.alpha_discovery_queue(config.alpha_discovery_registry_path)
 
     @app.get("/api/alpha/discovery/triage/{market_triage_decision_id}")
-    async def alpha_discovery_triage(market_triage_decision_id: str) -> dict[str, Any]:
+    def alpha_discovery_triage(market_triage_decision_id: str) -> dict[str, Any]:
         if not research.ALPHA_TRIAGE_ID_RE.fullmatch(market_triage_decision_id):
             raise CockpitError("INVALID_INPUT")
         return research.alpha_triage_detail(
@@ -1198,7 +1131,7 @@ def create_app(config: CockpitConfig) -> FastAPI:
     # and the canonical capacity evaluator at one backend request time. GET only; budget
     # reservations are not account exposure and imply no Gate-C, execution or live authority.
     @app.get("/api/ops/portfolio")
-    async def ops_portfolio(request: Request) -> dict[str, Any]:
+    def ops_portfolio(request: Request) -> dict[str, Any]:
         if list(request.query_params.multi_items()):
             raise CockpitError("INVALID_INPUT")
         evaluated_at_ns = time.time_ns()
@@ -1212,28 +1145,20 @@ def create_app(config: CockpitConfig) -> FastAPI:
         projection_sha256 = config.agent_improvement_projection_sha256
 
         @app.get("/api/ops/agent-improvement")
-        async def ops_agent_improvement(request: Request) -> dict[str, Any]:
+        def ops_agent_improvement(request: Request) -> dict[str, Any]:
             if list(request.query_params.multi_items()):
                 raise CockpitError("INVALID_INPUT")
-            try:
-                return agent_ops.load_projection(projection_path, projection_sha256)
-            except agent_ops.AgentOpsUnavailable:
-                raise CockpitError("SOURCE_UNAVAILABLE") from None
+            return _improvement(projection_path, projection_sha256)
 
     # S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01: opt-in recorded state of the research cycle. GET only.
     if config.research_status_path is not None:
         status_path = config.research_status_path
 
         @app.get("/api/ops/research-loop")
-        async def ops_research_loop(request: Request) -> dict[str, Any]:
+        def ops_research_loop(request: Request) -> dict[str, Any]:
             if list(request.query_params.multi_items()):
                 raise CockpitError("INVALID_INPUT")
-            now = time.time()
-            now_utc, stale_before = (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t)) for t in (now, now - agent_ops.STATUS_STALE_SECONDS))
-            try:
-                return agent_ops.load_research_status(status_path, now_utc, stale_before)
-            except agent_ops.AgentOpsUnavailable:
-                raise CockpitError("SOURCE_UNAVAILABLE") from None
+            return _research_loop(status_path)
 
     # S10-CC-STREAM-01: default-off same-origin refresh/resync signal transport. GET only; the
     # events carry transport metadata only and never canonical domain payloads. Existing GET
@@ -1255,8 +1180,15 @@ def create_app(config: CockpitConfig) -> FastAPI:
             raise CockpitError("INVALID_INPUT")
         if not config.streaming_enabled:
             raise CockpitError("STREAM_DISABLED")
+        headers = access.text_headers(request.scope["headers"])
+        signed_in = owner.session(headers, use=False) is not None
+
+        async def ended() -> bool:
+            """Also a stream that began under an owner session ends with that session."""
+            return await request.is_disconnected() or signed_in and owner.session(headers, use=False) is None
+
         return StreamingResponse(
-            stream.event_stream(pairs[0][1], request.is_disconnected),
+            stream.event_stream(pairs[0][1], ended),
             media_type="text/event-stream",
             headers={"Content-Type": "text/event-stream", "Cache-Control": "no-cache"},
         )
@@ -1295,6 +1227,55 @@ def create_app(config: CockpitConfig) -> FastAPI:
         session = auth.authenticate(authorization)
         return commands.execute_command(auth, session, config.strategy_lifecycle_path, raw)
 
+    # S10-CAP-FINAL-CONTROL-CENTER-01: owner sign-in and conversation. The boundary has already checked host, proxy,
+    # origin, session and CSRF value; a session is looked up again here because it may have ended since.
+    def signed_in_owner(request: Request) -> access.OwnerSession:
+        session = owner.session(access.text_headers(request.scope["headers"]))
+        if session is None:
+            raise access.AccessError("OWNER_SESSION_REQUIRED")
+        return session
+
+    @app.get("/api/chat/status")
+    async def chat_status(request: Request) -> JSONResponse:
+        _no_query(request)
+        session = owner.session(access.text_headers(request.scope["headers"]))
+        return JSONResponse(await run_in_threadpool(talk.status, session), headers=_NO_STORE)
+
+    @app.post("/api/chat/session")
+    async def chat_session(request: Request) -> JSONResponse:
+        raw = await _chat_body(request, access.MAX_SIGN_IN_BYTES)
+        session, token = owner.sign_in(raw)
+        cookie = owner.cookie(token, access.text_headers(request.scope["headers"]))
+        return JSONResponse(chat.session_view(session), headers={**_NO_STORE, "Set-Cookie": cookie})
+
+    @app.post("/api/chat/session/revoke")
+    async def chat_session_revoke(request: Request) -> JSONResponse:
+        await _chat_body(request, 0)
+        owner.revoke(signed_in_owner(request))
+        cookie = owner.cookie(None, access.text_headers(request.scope["headers"]))
+        return JSONResponse({"revoked": True}, headers={**_NO_STORE, "Set-Cookie": cookie})
+
+    @app.get("/api/chat/requests")
+    async def chat_requests(request: Request) -> JSONResponse:
+        _no_query(request)
+        return JSONResponse(await run_in_threadpool(talk.history, signed_in_owner(request).owner_id), headers=_NO_STORE)
+
+    @app.post("/api/chat/requests")
+    async def chat_ask(request: Request) -> JSONResponse:
+        raw = await _chat_body(request, chat.MAX_BODY_BYTES)
+        status, record = await run_in_threadpool(talk.ask, signed_in_owner(request), raw)
+        return JSONResponse(record, status_code=status, headers=_NO_STORE)
+
+    @app.get("/api/chat/requests/{request_id}")
+    async def chat_request(request: Request, request_id: str) -> JSONResponse:
+        _no_query(request)
+        return JSONResponse(await run_in_threadpool(talk.one, signed_in_owner(request).owner_id, request_id), headers=_NO_STORE)
+
+    @app.post("/api/chat/requests/{request_id}/cancel")
+    async def chat_cancel(request: Request, request_id: str) -> JSONResponse:
+        await _chat_body(request, 0)
+        return JSONResponse(await run_in_threadpool(talk.cancel, signed_in_owner(request).owner_id, request_id), headers=_NO_STORE)
+
     if frontend is not None:
         async def frontend_index() -> FileResponse:
             return _frontend_response(frontend, "index.html")
@@ -1308,6 +1289,25 @@ def create_app(config: CockpitConfig) -> FastAPI:
                           methods=["GET", "HEAD"], include_in_schema=False)
 
     return app
+
+
+def _no_query(request: Request) -> None:
+    if list(request.query_params.multi_items()):
+        raise chat.ChatError("INVALID_INPUT")
+
+
+async def _chat_body(request: Request, most: int) -> bytes:
+    """At most ``most`` bytes of JSON, or with 0 no body at all; never a query."""
+    _no_query(request)
+    media = request.headers.getlist("content-type")
+    if most and (len(media) != 1 or media[0].split(";", 1)[0].strip().lower() != "application/json"):
+        raise chat.ChatError("INVALID_INPUT")
+    body = bytearray()
+    async for chunk in request.stream():
+        body.extend(chunk)
+        if len(body) > most:
+            raise chat.ChatError("INVALID_INPUT")
+    return bytes(body)
 
 
 async def _command_body(request: Request, *, json_body: bool) -> bytes:
@@ -1336,6 +1336,7 @@ class _CockpitArgumentParser(argparse.ArgumentParser):
         # A closed message avoids echoing mistyped credentials under every parser failure.
         safe_messages = {
             "--port must be between 1 and 65535",
+            "OWNER_ACCESS_CONFIG_INVALID",
             "AGENT_IMPROVEMENT_PROJECTION_CONFIG_INVALID",
             "--operator-id requires --enable-commands",
             "--enable-commands bootstrap failed: OPERATOR_ID_INVALID",
@@ -1365,6 +1366,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--agent-improvement-projection", type=Path)
     parser.add_argument("--agent-improvement-projection-sha256")
     parser.add_argument("--research-status", type=Path)
+    parser.add_argument("--paper-report", type=Path)
+    parser.add_argument("--owner-access-file", type=Path)
+    parser.add_argument("--owner-public-origin")
+    parser.add_argument("--chat-directory", type=Path)
+    parser.add_argument("--chat-hermes-root", type=Path)
+    parser.add_argument("--chat-offline-test", action="store_true", default=False)
     args = parser.parse_args(argv)
     try:
         agent_ops.check_config(
@@ -1372,6 +1379,10 @@ def main(argv: list[str] | None = None) -> int:
         )
     except ValueError:
         parser.error("AGENT_IMPROVEMENT_PROJECTION_CONFIG_INVALID")
+    try:
+        access.OwnerAccess(args.owner_access_file, args.owner_public_origin)
+    except ValueError:
+        parser.error("OWNER_ACCESS_CONFIG_INVALID")
     if args.frontend_dist is not None:
         try:
             _frontend_root(args.frontend_dist)
@@ -1407,10 +1418,17 @@ def main(argv: list[str] | None = None) -> int:
                 agent_improvement_projection_path=args.agent_improvement_projection,
                 agent_improvement_projection_sha256=args.agent_improvement_projection_sha256,
                 research_status_path=args.research_status,
+                paper_report_path=args.paper_report,
+                owner_access_path=args.owner_access_file,
+                owner_public_origin=args.owner_public_origin,
+                chat_directory=args.chat_directory,
+                chat_hermes_root=args.chat_hermes_root,
+                chat_offline_test=args.chat_offline_test,
             )
         ),
         host="127.0.0.1",
         port=args.port,
+        proxy_headers=False,  # no forwarded address or scheme is ever believed
     )
     return 0
 

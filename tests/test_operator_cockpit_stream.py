@@ -292,6 +292,8 @@ def test_s01_streaming_defaults_off_and_requires_explicit_enable(monkeypatch, tm
         # S10-CAP-BOT-IMPROVEMENT-01 (F01-C): exactly the trailing opt-in pair, default None.
         "agent_improvement_projection_path", "agent_improvement_projection_sha256",
         "research_status_path",  # S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01: one more opt-in file, default None
+        # S10-CAP-FINAL-CONTROL-CENTER-01: report file, owner access and conversation, all off by default
+        *["paper_report_path", "owner_access_path", "owner_public_origin", "chat_directory", "chat_hermes_root", "chat_offline_test"],
     ]
     assert cockpit.CockpitConfig(None, None).streaming_enabled is False and cockpit.CockpitConfig(None, None).research_status_path is None
     default = cockpit.CockpitConfig(None, None)
@@ -313,7 +315,7 @@ def test_s01_streaming_defaults_off_and_requires_explicit_enable(monkeypatch, tm
                  "--experiment-registry", str(tmp_path / "r.sqlite3")]
     assert cockpit.main(base_args) == 0
     assert cockpit.main(base_args + ["--enable-streaming"]) == 0
-    assert [kw for _app_obj, kw in launched] == [{"host": "127.0.0.1", "port": 8000}] * 2
+    assert [kw for _app_obj, kw in launched] == [{"host": "127.0.0.1", "port": 8000, "proxy_headers": False}] * 2
     assert _get(launched[0][0], "/api/stream/status") == (200, _status(False))
     assert _get(launched[1][0], "/api/stream/status") == (200, _status(True))
     with pytest.raises(SystemExit):
@@ -365,7 +367,7 @@ def test_s03_events_route_family_validation_disabled_and_method_closure() -> Non
     assert cockpit.ERROR_STATUS["STREAM_DISABLED"] == 503
     for app in (_app(False), _app(True)):
         domain = {route.path: set(route.methods or ()) for route in app.routes if route.path.startswith("/api/")}
-        assert len(domain) == 31  # S10-CC-CMD-01 adds exactly the four command routes
+        assert len(domain) == 38  # S10-CC-CMD-01 adds four command routes, S10-CAP-FINAL-CONTROL-CENTER-01 one paper and six chat paths
         assert [path for path in domain if path.startswith("/api/stream")] == ["/api/stream/status", "/api/stream/events"]
         assert domain["/api/stream/status"] == domain["/api/stream/events"] == {"GET"}
         for target in ("/api/stream/status", "/api/stream/events?family=market"):
@@ -377,6 +379,9 @@ def test_s03_events_route_family_validation_disabled_and_method_closure() -> Non
         ("post", '"/api/commands/session"'),
         ("post", '"/api/commands/session/revoke"'),
         ("post", '"/api/commands/execute"'),
+        # S10-CAP-FINAL-CONTROL-CENTER-01: exactly four conversation POST routes.
+        ("post", '"/api/chat/session"'), ("post", '"/api/chat/session/revoke"'),
+        ("post", '"/api/chat/requests"'), ("post", '"/api/chat/requests/{request_id}/cancel"'),
     ]
     route = source[source.index('@app.get("/api/stream/events")'):source.index("return app")]
     assert route.index("INVALID_INPUT") < route.index("STREAM_DISABLED") < route.index("StreamingResponse(")
@@ -572,7 +577,9 @@ def test_s08_stream_module_has_no_domain_store_network_filesystem_or_persistence
     cockpit_source = _source(COCKPIT)
     assert "from src import operator_cockpit_stream as stream" in cockpit_source
     assert cockpit_source.count("stream.event_stream(") == 1
-    assert "stream.event_stream(pairs[0][1], request.is_disconnected)" in cockpit_source
+    # S10-CAP-FINAL-CONTROL-CENTER-01: the same probe, which also ends a stream together with its owner session.
+    assert "stream.event_stream(pairs[0][1], ended)" in cockpit_source
+    assert "return await request.is_disconnected() or signed_in and owner.session(headers, use=False) is None" in cockpit_source
 
 
 def test_s09_sse_payload_is_transport_metadata_only_and_server_time_ns_is_string() -> None:

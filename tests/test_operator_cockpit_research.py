@@ -597,7 +597,7 @@ def test_r12_research_routes_are_get_only(world: World) -> None:
         for route in app.routes
         if route.path.startswith("/api/")
     }
-    assert len(domain) == 31  # S10-CC-CMD-01 adds exactly the four command routes
+    assert len(domain) == 38  # S10-CC-CMD-01 adds four command routes, S10-CAP-FINAL-CONTROL-CENTER-01 one paper and six chat paths
     for route in RESEARCH_ROUTES + ALPHA_ROUTES:
         assert domain[route] == {"GET"}
     targets = (
@@ -1047,6 +1047,9 @@ def test_a03_research_module_alpha_boundary() -> None:
         ("post", '"/api/commands/session"'),
         ("post", '"/api/commands/session/revoke"'),
         ("post", '"/api/commands/execute"'),
+        # S10-CAP-FINAL-CONTROL-CENTER-01: exactly four conversation POST routes.
+        ("post", '"/api/chat/session"'), ("post", '"/api/chat/session/revoke"'),
+        ("post", '"/api/chat/requests"'), ("post", '"/api/chat/requests/{request_id}/cancel"'),
     ]
     # The cockpit reaches Alpha state only through the research projection module.
     cockpit_imports = {
@@ -1494,7 +1497,7 @@ def test_a28_store_bytes_unchanged(tmp_path: Path) -> None:
 def test_a29_a30_alpha_routes_get_only_total_24(alpha_world: AlphaWorld) -> None:
     app = alpha_world.app()
     domain = {route.path: set(route.methods or ()) for route in app.routes if route.path.startswith("/api/")}
-    assert len(domain) == 31  # S10-CC-CMD-01 adds exactly the four command routes
+    assert len(domain) == 38  # S10-CC-CMD-01 adds four command routes, S10-CAP-FINAL-CONTROL-CENTER-01 one paper and six chat paths
     for route in ALPHA_ROUTES:
         assert domain[route] == {"GET"}
     for target in _alpha_targets(alpha_world):

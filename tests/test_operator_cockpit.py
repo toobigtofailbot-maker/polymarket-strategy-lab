@@ -175,7 +175,7 @@ def test_prod01_default_off_api_and_command_compatibility(tmp_path: Path, monkey
     legacy = cockpit.create_app(cockpit.CockpitConfig(None, None))
     prod = cockpit.create_app(cockpit.CockpitConfig(None, None, frontend_dist=dist))
     routes = lambda app: {r.path: set(r.methods or ()) for r in app.routes if r.path.startswith("/api/")}
-    assert routes(prod) == routes(legacy) and len(routes(prod)) == 31
+    assert routes(prod) == routes(legacy) and len(routes(prod)) == 38
     old, new = TestClient(legacy), TestClient(prod)
     for path, methods in routes(legacy).items():
         if path == "/api/stream/events":
@@ -190,7 +190,7 @@ def test_prod01_default_off_api_and_command_compatibility(tmp_path: Path, monkey
     monkeypatch.setattr(uvicorn, "run", lambda app, **kwargs: calls.append((app, kwargs)))
     assert cockpit.main(["--market-truth-store", "missing-market", "--experiment-registry", "missing-experiments",
                          "--frontend-dist", str(dist)]) == 0
-    assert calls[0][1] == {"host": "127.0.0.1", "port": 8000}
+    assert calls[0][1] == {"host": "127.0.0.1", "port": 8000, "proxy_headers": False}
     assert TestClient(calls[0][0]).get("/").status_code == 200
 
 
@@ -502,11 +502,10 @@ def test_exact_routes_limits_errors_and_no_mutation_routes(
     market = _market_store(tmp_path)
     registry = _experiment_store(tmp_path)
     app = cockpit.create_app(cockpit.CockpitConfig(market, registry))
-    domain = {
-        route.path: set(route.methods or ())
-        for route in app.routes
-        if route.path.startswith("/api/")
-    }
+    domain: dict[str, set[str]] = {}
+    for route in app.routes:
+        if route.path.startswith("/api/"):
+            domain.setdefault(route.path, set()).update(route.methods or ())
     assert domain == {
         "/api/health": {"GET"},
         "/api/overview": {"GET"},
@@ -515,6 +514,7 @@ def test_exact_routes_limits_errors_and_no_mutation_routes(
         "/api/experiments/{experiment_id}": {"GET"},
         "/api/audit/recent": {"GET"},
         "/api/paper/summary": {"GET"},
+        "/api/paper/performance": {"GET"},
         "/api/paper/orders": {"GET"},
         "/api/paper/fills": {"GET"},
         "/api/paper/positions": {"GET"},
@@ -540,8 +540,15 @@ def test_exact_routes_limits_errors_and_no_mutation_routes(
         "/api/commands/session": {"POST"},
         "/api/commands/session/revoke": {"POST"},
         "/api/commands/execute": {"POST"},
+        # S10-CAP-FINAL-CONTROL-CENTER-01: the default-off conversation, seven routes on six paths.
+        "/api/chat/status": {"GET"},
+        "/api/chat/session": {"POST"},
+        "/api/chat/session/revoke": {"POST"},
+        "/api/chat/requests": {"GET", "POST"},
+        "/api/chat/requests/{request_id}": {"GET"},
+        "/api/chat/requests/{request_id}/cancel": {"POST"},
     }
-    assert len(domain) == 31
+    assert len(domain) == 38
     assert _get(app, "/api/market-truth/recent")[1]["limit"] == 50
     for accepted in ("1", "100"):
         status, body = _get(app, f"/api/experiments?limit={accepted}")
@@ -748,6 +755,7 @@ def test_paper_routes_are_get_only_bounded_sanitized_and_read_only(
     }
     assert domain == {
         "/api/paper/summary": {"GET"},
+        "/api/paper/performance": {"GET"},
         "/api/paper/orders": {"GET"},
         "/api/paper/fills": {"GET"},
         "/api/paper/positions": {"GET"},

@@ -365,6 +365,8 @@ def test_no_actual_hermes_implementation_artifacts_added() -> None:
                 "src/research_runtime/hermes_controlled_runtime/delegated_specialists.py",
                 # S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01: exact offline model profile and quota policy source only.
                 "src/research_runtime/hermes_controlled_runtime/reasoning_policy.py",
+                # S10-CAP-FINAL-CONTROL-CENTER-01: exact offline tool-free conversation source only.
+                "src/research_runtime/hermes_controlled_runtime/conversation.py",
             }
     findings = []
     for path in tracked:
@@ -385,6 +387,9 @@ def test_no_actual_hermes_implementation_artifacts_added() -> None:
     assert hostile not in allowed and any(pattern.search(hostile) for pattern in forbidden_patterns)
     # S10-CAP-ADAPTIVE-RESEARCH-AND-REASONING-01: an unregistered sibling of the policy module stays rejected.
     hostile = "src/research_runtime/hermes_controlled_runtime/reasoning_policy_shadow.py"
+    assert hostile not in allowed and any(pattern.search(hostile) for pattern in forbidden_patterns)
+    # S10-CAP-FINAL-CONTROL-CENTER-01: an unregistered sibling of the conversation module stays rejected.
+    hostile = "src/research_runtime/hermes_controlled_runtime/conversation_shadow.py"
     assert hostile not in allowed and any(pattern.search(hostile) for pattern in forbidden_patterns)
 
 
