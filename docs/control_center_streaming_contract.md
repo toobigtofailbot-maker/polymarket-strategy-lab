@@ -220,8 +220,8 @@ changed, canonical event stream, or any incident/alert state.
 
 The server waits at most five seconds for open responses when it stops, then ends them; uvicorn may log an
 error for a stream that it ended this way. So an open page cannot hold back the stop. A second interrupt
-forces the exit at once and skips the orderly end of an open question; the next start marks that question
-as interrupted.
+may still wait these five seconds and skips the orderly end of an open question; the next start marks that
+question as interrupted.
 
 The local Vite dev proxy (`vite.config.ts`, unchanged by this WP) does not end the browser side of an
 already-started stream when the loopback backend process is killed. A direct loopback connection does

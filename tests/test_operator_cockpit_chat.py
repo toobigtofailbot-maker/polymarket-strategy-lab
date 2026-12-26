@@ -125,7 +125,7 @@ def test_a_question_is_admitted_once_and_ends_once(talk, turns) -> None:
         assert code(talk.ask(bad)) == (400, "INVALID_INPUT"), bad
     seed = ["zebra", "wagon", "they"] * 4
     for secret in (", ".join(seed), " ".join(f"{n}. {w}" for n, w in enumerate(seed, 1)), "My phrase is " + " ".join(seed) + " and it is safe.", "\n".join(seed).upper(),
-                   "ze\u200bbra " + " ".join(seed[1:]), "token: abcdefghijklmnopq", "token abcd_efgh_ijkl_mnop", "the token is a1b2c3d4", "my key is sk-abcdefgh12345678", "password: hunter", "-----BEGIN " + "PRIVATE KEY-----", "0x" + "a1" * 32, "AbCdEf1234567890AbCdEf1234567890xy", " ".join(["zebra", "wagon"] * 6)):
+                   "ze\u200bbra " + " ".join(seed[1:]), "token: abcdefghijklmnopq", "token abcd_efgh_ijkl_mnop", "token ABCD_EFGH-abcdefghijklmnopqrst", "the token is a1b2c3d4", "my key is sk-abcdefgh12345678", "password: hunter", "-----BEGIN " + "PRIVATE KEY-----", "0x" + "a1" * 32, "AbCdEf1234567890AbCdEf1234567890xy", " ".join(["zebra", "wagon"] * 6)):
         assert code(talk.ask(question=secret)) == (400, "SECRET_REFUSED")
     assert tree(talk.directory) == {} and turns.calls == 0
     for open_word in ("Which token is gapped?", "Which token: YES or NO, has the wider spread?", "Which position has reason token HELD_POSITION_WITHOUT_PRICE?", "Why is token 71321045679252212594626385532706912750 without a price?", " ".join(seed[:11]),
@@ -379,7 +379,7 @@ def test_a_reply_is_grounded_and_a_proposal_starts_nothing(turns, tmp_path, monk
             (dict(summary="Equity \u2212101.25", evidence=["paper.equity"]), "NUMBER_NOT_GROUNDED"),
             (dict(summary="The order has now been placed"), "CLAIMS_AN_ACTION"), (dict(summary="I went ahead and placed it"), "CLAIMS_AN_ACTION"), (dict(summary="I have, as you asked, started it"), "CLAIMS_AN_ACTION"),
             (dict(summary="I sta\u200brted the run"), "CLAIMS_AN_ACTION"), (dict(summary="The run was successfully started"), "CLAIMS_AN_ACTION"),
-            (dict(summary="Your strategy has been paused."), "CLAIMS_AN_ACTION"), (dict(summary="The limit has just been changed"), "CLAIMS_AN_ACTION"), (dict(summary="I've gone and placed the order."), "CLAIMS_AN_ACTION"),
+            *((dict(summary=f"Your {claim}."), "CLAIMS_AN_ACTION") for claim in ("strategy has been paused", "orders have been cancelled", "strategies have now been paused", "risk limit has been changed", "paper run was just stopped")), (dict(summary="The limit has just been changed"), "CLAIMS_AN_ACTION"), (dict(summary="I've gone and placed the order."), "CLAIMS_AN_ACTION"),
             (dict(summary="Equity is \u2212 101.25", evidence=["paper.equity"]), "NUMBER_NOT_GROUNDED"), (dict(summary="Equity is minus 101.25", evidence=["paper.equity"]), "NUMBER_NOT_GROUNDED"),
             (dict(summary="Equity 101.25 $m", evidence=["paper.equity"]), "NUMBER_NOT_GROUNDED"), (dict(summary="Equity 101.25 USD k", evidence=["paper.equity"]), "NUMBER_NOT_GROUNDED"),
             (dict(assumptions=["The bot is now running"]), "CLAIMS_AN_ACTION"), (dict(summary="Approved for you"), "CLAIMS_AN_ACTION"), (dict(summary="\uff29 started it"), "CLAIMS_AN_ACTION"),
@@ -389,7 +389,8 @@ def test_a_reply_is_grounded_and_a_proposal_starts_nothing(turns, tmp_path, monk
     assert check(summary="I have not started anything, and nothing was approved.")[1] is None
     assert check(summary="The result is \u22123, equity is 101.250.", evidence=["paper.equity", "paper.realized"])[1] is None  # the printed minus sign is a minus
     assert check(summary="The result is minus 3 pUSD - 101.25 is the equity.", evidence=["paper.equity", "paper.realized"])[1] is None
-    assert check(summary="The strategy was paused by its rule.")[1] is None  # a recorded state is no claim of an own action
+    for state in ("The strategy was paused by its rule.", "Your position is open.", "Your strategy is paused in the record.", "Your position was closed by the resolution."):
+        assert check(summary=state)[1] is None  # a recorded state is no claim of an own action
     assert check(summary="I see that the last order was cancelled by its rule, and no order is placed now.")[1] is None
     assert check("RESEARCH") == "REPLY_PROPOSAL" and check("RESEARCH", proposal={"kind": "OTHER", "purpose": "x"}) == "REPLY_PROPOSAL" and check("DIRECT", proposal={"kind": "RESEARCH_TASK", "purpose": "x"}) == "REPLY_PROPOSAL"
     assert check("DIRECT", proposal={"kind": "OTHER", "purpose": "Buy 500 more"}) == "NUMBER_NOT_GROUNDED" and check("DIRECT", proposal={"kind": "OTHER", "purpose": "We placed it"}) == "CLAIMS_AN_ACTION"

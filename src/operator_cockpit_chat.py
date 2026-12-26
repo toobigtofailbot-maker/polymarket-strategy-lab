@@ -56,7 +56,7 @@ _SECRET = re.compile(
     r"-----BEGIN|\bsk-[A-Za-z0-9_-]{8}|\bgh[pousr]_\w|\bgithub_pat_|\bxox[abeprs]-|\b(AKIA|ASIA)[0-9A-Z]{8}|\beyJ[A-Za-z0-9_-]{8,}\."
     r"|(?i:\b(pass ?word|passphrase|secret|api[ _-]?key|private[ _-]?key|bearer)\b\s*(is\b|[:=]|(?=\S*\d))\s*\S)"
     # A token of a market is an everyday word here, so only a value in the form of a key counts after it.
-    r"|(?i:\btoken\b\s*(is\b|[:=])?\s*((?=[^\s:]*\d)(?=[^\s:]*[a-z])[^\s:]{8,}|(?!(?-i:[A-Z]+(_[A-Z]+)+)\b)[a-z_-]{16,}))"
+    r"|(?i:\btoken\b\s*(is\b|[:=])?\s*((?=[^\s:]*\d)(?=[^\s:]*[a-z])[^\s:]{8,}|(?!(?-i:[A-Z]+(_[A-Z]+)+)(?![\w-]))[a-z_-]{16,}))"
     r"|(?<![0-9A-Za-z])(?<!sha256:)(0x)?[0-9a-fA-F]{64}(?![0-9A-Za-z])")
 _LONG = re.compile(r"(?<![A-Za-z0-9_+/:.-])[A-Za-z0-9_+/-]{32,}={0,2}")
 _UUID = re.compile(r"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
@@ -75,7 +75,7 @@ _ALSO = r"( (just|now|already|also|then|since|\w+ly))*"
 _CARRIED_OUT = re.compile(
     rf"\b(i|we)('ve| have| had|'m| am| are)?(, [^,.;]{{1,60}},)?{_ALSO}( (going to|went ahead and|gone ahead and|gone and|went on to|took the liberty of))?{_ALSO} {_DONE}\b"
     rf"|(?<!\bno )\b(order|trade|position|run|tick|task|command)s?( has| have| had| was| were| is| are| got)?{_ALSO}( been)?{_ALSO} (placed|submitted|started|executed|launched|triggered)\b"
-    rf"|\byour (strategy|sleeve|account|settings?|limits?|order|position|run|task|study)( has| have| was| were| is| are)( been)?{_ALSO}( been)? {_DONE}\b"
+    rf"|\byour (\w+ ){{0,2}}(strateg(y|ies)|(sleeve|account|setting|limit|order|position|run|task)s?|stud(y|ies))( has| have| had| is| are| was| were)?{_ALSO} (been|just|now)\b{_ALSO} {_DONE}\b"
     rf"|\b(has|have) (just|now) been {_DONE}\b"
     r"|\bnow (running|live|started|active|executing|trading)\b|\b(approved|done|started|placed|executed|cancelled|canceled) for you\b|\bon your behalf\b", re.IGNORECASE)
 
