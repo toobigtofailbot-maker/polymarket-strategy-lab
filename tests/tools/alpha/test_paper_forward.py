@@ -675,7 +675,7 @@ def test_finite_offline_cli_no_network_no_daemon(tmp_path, capsys, monkeypatch) 
     args.max_market_events = 1
     left, _source, seen = forward.market_events(args, None)
     assert [e.lineage for e in left] == [events[1].lineage] and seen == lineages
-    assert forward._in_order(many, 1)
+    assert forward._in_order(many)
     back = tmp_path / "back.sqlite3"
     back.write_bytes(many.read_bytes())
     with closing(sqlite3.connect(back)) as db:  # the second row was received before the first one
@@ -683,10 +683,12 @@ def test_finite_offline_cli_no_network_no_daemon(tmp_path, capsys, monkeypatch) 
             db.execute(f"DROP TRIGGER {name}")
         db.execute("UPDATE normalized_occurrences SET received_at='2024-07-03T09:46:39.000000Z' WHERE archive_sequence=(SELECT MAX(archive_sequence) FROM normalized_occurrences)")
         db.commit()
-    assert not forward._in_order(back, 1) and forward._in_order(back, 2)  # one pass sorts all it holds
-    args.market_truth_store, args.max_market_events = back, 1
-    with pytest.raises(forward.ForwardStop, match="WP169_TIMES_GO_BACK"):
-        forward.market_events(args, None)
+    assert not forward._in_order(back)
+    args.market_truth_store = back
+    for limit in (1, 2, 1000):  # also a store that fits in one pass, because the native reader may give its last rows twice
+        args.max_market_events = limit
+        with pytest.raises(forward.ForwardStop, match="WP169_TIMES_GO_BACK"):
+            forward.market_events(args, None)
     for wrong in (0, forward.MAX_NEW_EVENTS + 1):
         args.max_market_events = wrong
         with pytest.raises(forward.ForwardStop, match="WP169_INPUT_INVALID"):

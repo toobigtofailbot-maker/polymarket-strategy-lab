@@ -282,12 +282,11 @@ def _processed_lineages(store: PaperStore) -> list[str]:
     return [event.data["lineage"] for event in store.events() if event.event_type == "MARKET_EVENT"]
 
 
-def _in_order(store: Path, one_pass: int) -> bool:
-    """Whether the store fits in one pass, or else no row was received before an earlier one. The native reader orders each pass
-    by time and goes on after the last number, so with times that go back several passes could leave a row out or give it twice."""
+def _in_order(store: Path) -> bool:
+    """Whether no row was received before an earlier one. The native reader orders each pass by time and goes on after the number
+    of its last row, so with times that go back it could leave a row out or give it twice."""
     with closing(sqlite3.connect(f"{Path(store).resolve().as_uri()}?mode=ro", uri=True)) as db:
-        rows, = db.execute("SELECT (SELECT COUNT(*) FROM normalized_occurrences WHERE status='ACCEPTED') + (SELECT COUNT(*) FROM gap_events)").fetchone()
-        return rows <= one_pass or not any(db.execute(f"SELECT 1 FROM (SELECT received_at AS t, LAG(received_at) OVER (ORDER BY {number}) AS b FROM {table}) WHERE t < b LIMIT 1").fetchone()
+        return not any(db.execute(f"SELECT 1 FROM (SELECT received_at AS t, LAG(received_at) OVER (ORDER BY {number}) AS b FROM {table}) WHERE t < b LIMIT 1").fetchone()
                        for table, number in (("normalized_occurrences WHERE status='ACCEPTED'", "archive_sequence"), ("gap_events", "sequence")))
 
 
@@ -302,7 +301,7 @@ def market_events(args, store: PaperStore) -> tuple[list[PaperMarketEvent], dict
             # Bounded passes over the whole store: it only grows, so the limit counts events that this run did not apply yet.
             limit, tail, events, lineages = args.max_market_events, Wp169ReadOnlyTail(args.market_truth_store), [], set()
             _require(1 <= limit <= MAX_NEW_EVENTS, "WP169_INPUT_INVALID")
-            _require(_in_order(args.market_truth_store, min(10_000, limit)), "WP169_TIMES_GO_BACK")
+            _require(_in_order(args.market_truth_store), "WP169_TIMES_GO_BACK")
             while not tail.bootstrap_complete and len(events) < limit:
                 part = tail.read_new(limit=min(10_000, limit - len(events)))
                 lineages.update(e.lineage for e in part)

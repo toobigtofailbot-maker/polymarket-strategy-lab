@@ -170,7 +170,7 @@ The report also carries the funnel counts and as-of order counts; the realized, 
 - No recurring operation.
 - Market source kind is fixed per run directory.
 - The WP169 store is read whole, in passes of at most 10000 rows. `--max-market-events` (1000, at most 5000000) limits the events that this run did not apply before; more than that refuses with `WP169_READ_INCOMPLETE`
-  before any decision. A store of more than one pass whose receive times go back refuses with `WP169_TIMES_GO_BACK`.
+  before any decision. A store whose receive times go back refuses with `WP169_TIMES_GO_BACK`.
 - One run at a time writes a run directory. A second one ends at once with `RUN_DIRECTORY_BUSY` and changes nothing, also a tick beside a long run by hand; the next tick goes on.
 - The cost of a run grows with its whole journal. Measure it on the host; when a tick no longer ends in its 900 seconds, freeze a new plan over a new store.
 
