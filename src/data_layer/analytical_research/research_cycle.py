@@ -12,6 +12,7 @@ learning/handoff records. Nothing here can place, approve, qualify or promote an
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from decimal import Decimal
 import json
 import math
 import re
@@ -1240,11 +1241,12 @@ def discovery(state: dict, cards: list[dict], plan: dict) -> dict:
 
 
 def research_choices(state: dict, ledger_head: str) -> dict:
-    """What the source broker and the paper programme read before their next run. It names versions of closed choices only."""
+    """What the source broker and the paper programme read before their next run. It names versions of closed choices only, and
+    the first version of a choice that the owner of the present pilot leaves out."""
     view = adaptation_view(state)
     labels = RA.idea_labels(view)
-    return {"schema_id": CHOICES_SCHEMA, "ledger_head": ledger_head, "source_order": RA.in_use(view, RA.SOURCES), "source_shares": SB.reliability([r for e in state["evidence"] for r in e["reads"]]),
-            "idea_map": RA.in_use(view, RA.IDEAS), "idea_labels": [sum(labels), len(labels)],
+    return {"schema_id": CHOICES_SCHEMA, "ledger_head": ledger_head, "source_order": RA.in_use(view, RA.SOURCES) if adapts(state, RA.SOURCES) else RA.FIRST[RA.SOURCES], "source_shares": SB.reliability([r for e in state["evidence"] for r in e["reads"]]),
+            "idea_map": RA.in_use(view, RA.IDEAS) if adapts(state, RA.IDEAS) else RA.FIRST[RA.IDEAS], "idea_labels": [sum(labels), len(labels)],
             "open_failures": sorted({p["about"] for p in RA.proposals(view, state["ended_starts"], _waiting(state), [])}), "changes": "RESEARCH_CHOICES_ONLY"}
 
 
@@ -1262,7 +1264,7 @@ def loop_status(state: dict, pilot: dict, said: dict, ledger_head: dict, now: in
             "versions": [{"target": s["target"], "role": s["role"], "version": None if s["version_in_use"] is None else str(s["version_in_use"]), "last_decision": s["last_decision"] and s["last_decision"]["decision"],
                           "waits_because": s["waits_because"]} for s in learned["subjects"]],
             "sources": [{"source_id": k, **v} for k, v in seen["sources"].items()], "gaps": len(seen["gaps"]), "tool_candidates": len(seen["tool_candidates"]),
-            "paper": state["paper"] and {k: state["paper"][k] for k in ("at", "entries", "explore_entries", "shortfall", "net")}, "ideas": ideas,
+            "paper": state["paper"] and {**{k: state["paper"][k] for k in ("at", "entries", "explore_entries", "shortfall")}, "net": {k: f"{Decimal(v):.6f}" for k, v in state["paper"]["net"].items()}}, "ideas": ideas,
             "roles": [{"role": k, "known": r["known"], "themes": r["themes"], "state": r["state"]} for k, r in seen["roles"].items()], "open_gates": gates, "authorizes": "NOTHING"}
 
 

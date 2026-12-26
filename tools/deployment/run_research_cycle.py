@@ -62,6 +62,8 @@ TOOL_PAPER = REPO_ROOT / "tools" / "alpha" / "run_paper_forward.py"
 CHOICES_NAME, STATUS_NAME, PAPER_DIR = "research_choices.json", "research_status.json", "paper"
 PAPER_SECONDS, MAX_RECEIPT_BYTES = 900, 4 << 20
 MAX_CHILD_OUTPUT = 1 << 20
+MAX_PAPER_OUTPUT = 128 << 20  # a paper report names every idea of its journal
+MAX_NEW_EVENTS = 200_000  # market events since the last paper run
 
 
 def _now_ns() -> int:
@@ -429,7 +431,7 @@ def _child_env() -> dict:
     return env
 
 
-def run_child(argv: list[str], deadline: int) -> tuple[str, dict | None]:
+def run_child(argv: list[str], deadline: int, most: int = MAX_CHILD_OUTPUT) -> tuple[str, dict | None]:
     """One native operator as a fixed argv in its own process group; killed with the group at the deadline."""
     remaining = (deadline - _now_ns()) / 1_000_000_000
     if remaining <= 1:
@@ -449,7 +451,7 @@ def run_child(argv: list[str], deadline: int) -> tuple[str, dict | None]:
             process.kill()
         process.communicate()
         return "TIMEOUT", None
-    lines = stdout[:MAX_CHILD_OUTPUT].decode("utf-8", "replace").strip().splitlines()
+    lines = stdout[:most].decode("utf-8", "replace").strip().splitlines()
     try:
         result = json.loads(lines[-1]) if lines else None
     except ValueError:
@@ -767,7 +769,7 @@ def _adapt(ledger: Ledger, state: dict, pilot: dict, now: int) -> dict:
 def paper_argv(command: str, paper: dict, run_dir: Path, choices: Path | None = None) -> list[str]:
     argv = [sys.executable, "-B", str(TOOL_PAPER), command, "--plan", paper["plan"], "--run-dir", str(run_dir)]
     return argv if command == "verify" else [*argv, "--candidates", paper["candidates"], "--market-truth-store", paper["market_truth_store"],
-                                             "--max-decisions", str(paper["max_decisions"]), "--choices", str(choices)]
+                                             "--max-decisions", str(paper["max_decisions"]), "--max-market-events", str(MAX_NEW_EVENTS), "--choices", str(choices)]
 
 
 def _paper_facts(report: dict, plan_sha256: str) -> dict:
@@ -778,7 +780,7 @@ def _paper_facts(report: dict, plan_sha256: str) -> dict:
 
 
 def _paper_verified(paper: dict, run_dir: Path, deadline: int) -> dict:
-    _state, result = run_child(paper_argv("verify", paper, run_dir), deadline)
+    _state, result = run_child(paper_argv("verify", paper, run_dir), deadline, MAX_PAPER_OUTPUT)
     if (result or {}).get("status") != "VERIFIED" or result["report"].get("plan_sha256") != paper["plan_sha256"] or "programmes" not in result["report"]:
         raise RC.CycleStop("PAPER_NOT_VERIFIED")
     return _paper_facts(result["report"], paper["plan_sha256"])
@@ -795,7 +797,7 @@ def _paper_step(root: Path, state: dict, paper: dict, deadline: int) -> tuple[di
     if not Path(paper["candidates"]).is_file() or not Path(paper["market_truth_store"]).is_file():
         return None, "NO_FRESH_PAPER_INPUT"
     run_dir = root / PAPER_DIR / paper["plan_sha256"][:16]
-    _state, result = run_child(paper_argv("run", paper, run_dir, root / CHOICES_NAME), deadline)
+    _state, result = run_child(paper_argv("run", paper, run_dir, root / CHOICES_NAME), deadline, MAX_PAPER_OUTPUT)
     if (result or {}).get("status") != "COMPLETED":
         return None, "PAPER_REFUSED:" + str((result or {}).get("reason_code", "TIMEOUT"))[:64]
     try:
@@ -891,6 +893,8 @@ def cmd_tick() -> dict:
             return {"command": "tick", "status": "OVERLAP_SKIPPED"}
         ledger = Ledger(root)
         state = RC.fold(ledger.entries)
+        if state["unpaused"] is not None and RC.ns_utc(now) < state["unpaused"]["at"]:
+            raise RC.CycleStop("CLOCK_WENT_BACK")  # after a crash the ledger allows no earlier entry, and none could be taken back
         pilot: dict | None = None
         pilot_raw = b""
         try:

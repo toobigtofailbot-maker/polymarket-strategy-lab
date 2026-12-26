@@ -411,7 +411,7 @@ def load_research_status(path: Path, now_utc: str, stale_before_utc: str) -> dic
     _keys(data, STATUS_KEYS)
     word, count = (lambda v: _is(v, _WORD)), _count
     _need(data["schema_id"] == "s10-research-status-v1" and data["authorizes"] == "NOTHING" and all(_is(data[k], MOMENT_RE) for k in ("as_of", "valid_until", "next_tick_utc"))
-          and data["as_of"] <= now_utc and data["as_of"] < data["next_tick_utc"] and word(data["pilot_id"]) and word(data["rules"]) and all(count(data[k]) for k in ("starts_used", "max_starts", "gaps", "tool_candidates")) and _codes(sorted(data["open_gates"]), 0, 16))
+          and data["as_of"] <= now_utc and data["as_of"] < data["next_tick_utc"] and word(data["pilot_id"]) and word(data["rules"]) and all(count(data[k]) for k in ("starts_used", "max_starts", "gaps", "tool_candidates")) and type(data["open_gates"]) is list and all(type(g) is str for g in data["open_gates"]) and _codes(sorted(data["open_gates"]), 0, 16))
     _keys(data["tick"], {"status", "code"})
     _need(_is(data["tick"]["status"], CODE_RE) and _opt(data["tick"]["code"], CODE_RE))
     _keys(data["ledger_head"], {"ordinal", "sha256"})

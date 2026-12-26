@@ -303,20 +303,58 @@ def patience(seconds: float):
     return pause
 
 
+def _held(spot: Path, store: Path) -> dict | None:
+    """The stored answer, or None when it is missing or damaged; then the source is asked again."""
+    try:
+        held = _load(spot, "CACHE_INVALID")
+        SB.moment(held["received_at"])
+        whole = sha((store / "raw" / f"{held['row']['raw_sha256']}.bin").read_bytes()) == held["row"]["raw_sha256"]
+        return held if whole and set(held["row"]) == {"status", "media_type", "raw_sha256", "raw_bytes", "first_seen_at"} else None
+    except (CycleStop, OSError, KeyError, TypeError, ValueError):
+        return None
+
+
+def _mark(path: Path, now: datetime) -> dict | None:
+    """A waiting mark. A damaged one counts as a refusal of this moment, so it stops only its own source or host, for an hour."""
+    if not path.exists():
+        return None
+    try:
+        mark = _load(path, "CACHE_INVALID")
+        SB.moment(mark["not_before"])
+        if type(mark["last"]) is str:
+            return mark
+    except (CycleStop, KeyError, TypeError, ValueError):
+        pass
+    mark = {"not_before": (now + timedelta(seconds=DENIED_WAIT)).strftime(_UTC), "last": "HTTP_REFUSED"}
+    _write(path, canonical(mark))
+    return mark
+
+
+def _first_seen(path: Path, now: str) -> str:
+    """When these bytes came first; a damaged note is written again with this moment, which is never too early."""
+    try:
+        first = _load(path, "CACHE_INVALID")["first_seen_at"]
+        SB.moment(first)
+        return min(first, now)
+    except (CycleStop, KeyError, TypeError, ValueError):
+        _write(path, canonical({"first_seen_at": now}))
+        return now
+
+
 def _one(c: dict, need: dict, store: Path, clock, pause=None) -> dict:
     """One read of one card: from the store while it is fresh, else from the network when the source may be asked again."""
     url = SB.address(c, need)
     spot = store / "cache" / f"{hashlib.sha256((c['source_id'] + url + str(need['params'].get('words'))).encode()).hexdigest()}.json"
     pace, refused = store / "pace" / f"{c['source_id']}.json", store / "pace" / f"host-{c['host']}.json"  # a refusal counts for the whole host
     start, began = clock(), time.monotonic()
-    held = _load(spot, "CACHE_INVALID") if spot.exists() else None
+    held = _held(spot, store)
     row = {"source_id": c["source_id"], "url": url, "requested_at": start.strftime(_UTC), "status": None, "media_type": None, "raw_sha256": None, "raw_bytes": 0, "first_seen_at": None, "cache": "MISS"}
 
     def ended(outcome: str, **more) -> dict:
         return {**row, "received_at": max(clock(), start).strftime(_UTC), "elapsed_ms": int((time.monotonic() - began) * 1000), "outcome": outcome, **more}
     if held is not None and (start - SB.moment(held["received_at"])).total_seconds() <= min(need["max_age_seconds"], c["wait"] if c["perishable"] else need["max_age_seconds"]):
         return ended("OK", **{**held["row"], "requested_at": held["received_at"], "received_at": held["received_at"], "cache": "HIT"})
-    marks = [_load(p, "CACHE_INVALID") if p.exists() else None for p in (pace, refused)]
+    marks = [_mark(p, start) for p in (pace, refused)]
     left = [0.0 if m is None else (SB.moment(m["not_before"]) - start).total_seconds() for m in marks]
     if max(left) > 0:  # only the own pause after a good answer may be waited out, never the mark of a refusal
         if left[1] > 0 or marks[0]["last"] not in ("OK", "NOT_MODIFIED", "NOT_FOUND") or pause is None or not pause(left[0]):
@@ -341,9 +379,7 @@ def _one(c: dict, need: dict, store: Path, clock, pause=None) -> dict:
         done = ended("NOT_MODIFIED" if status == 304 else "OK", status=status, media_type=media, raw_sha256=digest, raw_bytes=len(data))
         if not raw.exists():
             _write(raw, data)
-        if not seen.exists():
-            _write(seen, canonical({"first_seen_at": done["received_at"]}))
-        done["first_seen_at"] = min(_load(seen, "CACHE_INVALID")["first_seen_at"], done["received_at"])
+        done["first_seen_at"] = _first_seen(seen, done["received_at"])
         kept = {k: done[k] for k in ("status", "media_type", "raw_sha256", "raw_bytes", "first_seen_at")}
         etag = held.get("etag") if status == 304 else None if c["method"] == "MCP" else headers.get("etag")
         _write(spot, canonical({"received_at": done["received_at"], "row": kept, "etag": etag if etag and etag.isascii() and etag.isprintable() and len(etag) <= 200 else None}))

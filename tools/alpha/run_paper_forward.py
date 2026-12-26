@@ -59,6 +59,7 @@ PLAN_SCHEMA_V2, CANDIDATES_SCHEMA_V2, REPORT_SCHEMA_V2 = (
 EXPLORATION_SCHEMA, CHOICES_SCHEMA = "s10-paper-exploration-v1", "s10-research-choices-v1"
 STANDARD, EXPLORE = PROGRAMMES = ("STANDARD", "EXPLORE")
 MAX_MENU, MAX_REFERENCES = 16, 8
+MAX_NEW_EVENTS, ROUNDING = 200_000, Decimal("1e-12")
 RULE = "FAIR_VALUE_EDGE_V1"
 RESEARCH_POLICY = "NON_CONFIRMATORY_RESEARCH_PAPER"
 LEDGER, PAPER, REPORT = "ledger.jsonl", "paper_store.sqlite3", "report.json"
@@ -287,13 +288,18 @@ def market_events(args, store: PaperStore) -> tuple[list[PaperMarketEvent], dict
         source = dict(kind=label, sha256=digest)
     else:
         try:
-            tail = Wp169ReadOnlyTail(args.market_truth_store)
-            events = list(tail.read_new(limit=args.max_market_events))
+            # Bounded passes over the whole store: it only grows, so the limit counts events that this run did not apply yet.
+            limit, tail, events, lineages = args.max_market_events, Wp169ReadOnlyTail(args.market_truth_store), [], set()
+            _require(1 <= limit <= MAX_NEW_EVENTS, "WP169_INPUT_INVALID")
+            while not tail.bootstrap_complete and len(events) < limit:
+                part = tail.read_new(limit=min(10_000, limit - len(events)))
+                lineages.update(e.lineage for e in part)
+                events += [e for e in part if e.lineage not in done]
         except PaperTradingError as exc:
             raise ForwardStop(f"WP169_{exc}") from None
         # A truncated read would let later decisions use a book that unread earlier events replaced.
         _require(tail.bootstrap_complete, "WP169_READ_INCOMPLETE")
-        source = dict(kind="WP169", sha256=None)
+        return events, dict(kind="WP169", sha256=None), lineages
     return [e for e in events if e.lineage not in done], source, {e.lineage for e in events}
 
 
@@ -585,7 +591,8 @@ def programme_report(entries: list[dict], store: PaperStore, engine: PaperEngine
     done = episodes(store, engine, rows)
     tags = [e["programme"] for e in done]
     _require(share_held(tags, limits), "EXPLORATION_SHARE_BROKEN")
-    _require(sum((e["net"] for e in done), Decimal(0)) == Decimal(engine.state.account.realized_pnl), "PROGRAMME_RECONCILIATION_BLOCKED")
+    # Both sides round to 28 digits, each in its own order of sums, so only a difference that no rounding makes is refused.
+    _require(abs(sum((e["net"] for e in done), Decimal(0)) - Decimal(engine.state.account.realized_pnl)) <= ROUNDING, "PROGRAMME_RECONCILIATION_BLOCKED")
     ends: dict[str, str] = {}
     for e in store.events():  # an end without a winner is pending for the engine and may still get one; the first winner settles
         if e.event_type == "MARKET_EVENT" and e.data["kind"] == "RESOLUTION" and e.data["winner_asset_id"] is not None:
@@ -713,8 +720,11 @@ def _resume_and_run(args, plan, fee_label, rows, cand_sha, ledger, store, engine
         if decisions >= args.max_decisions:
             stopped_at = row["decision_time_ns"]
             break
+        # A menu is what stands at one moment. An idea that comes later was unknown then: it takes nothing from the earlier ones and gets no second draw.
+        whole = [] if learned_choice is None else list(menus[row["menu_id"]].values())
         context = {} if learned_choice is None else dict(
-            learned_choice, menu=list(menus[row["menu_id"]].values()), entries=ledger.entries, menu_repeated=decided.get(row["menu_id"], cand_sha) != cand_sha)
+            learned_choice, menu=[r for r in whole if r["decision_time_ns"] == row["decision_time_ns"]], entries=ledger.entries,
+            menu_repeated=decided.get(row["menu_id"], cand_sha) != cand_sha or min(r["decision_time_ns"] for r in whole) < row["decision_time_ns"])
         ledger.append("STARTED", dict(occurrence_id=row["occurrence_id"], candidates_sha256=cand_sha,
                                       row_index=index, candidate=row, paper_head=_head(store),
                                       **({"choice": programme_tag(plan, row, context)} if context else {})))

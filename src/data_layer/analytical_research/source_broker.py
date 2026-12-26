@@ -15,6 +15,7 @@ from email.utils import parsedate_to_datetime
 import html
 import ipaddress
 import json
+import math
 import re
 from urllib.parse import quote, urlsplit
 from xml.etree import ElementTree
@@ -193,7 +194,7 @@ def public_address(text: str) -> bool:
             inner = ipaddress.ip_address(int(ip) & 0xFFFFFFFF)
         if inner is not None:
             return public_address(str(inner))
-    return ip.is_global and not ip.is_multicast and not ip.is_reserved
+    return ip.is_global and not ip.is_multicast and not ip.is_reserved and not getattr(ip, "is_site_local", False)
 
 
 def allowed_url(url: str, host: str) -> bool:
@@ -221,6 +222,8 @@ def address_form(c: dict) -> str:
 def _text(value: object) -> str | None:
     """One plain line. Markup, control characters and long texts do not get through; a longer text is cut."""
     if type(value) in (int, float):
+        if not math.isfinite(value):
+            return None
         value = json.dumps(value)
     if type(value) is not str:
         return None
@@ -370,7 +373,7 @@ def judge(need: dict, reads: list[dict]) -> dict[str, dict]:
                     old = True
                     continue
                 one = {**row, "source_id": r["source_id"], "origin": c["origin"], "raw_sha256": r["raw_sha256"], "known_since": r["first_seen_at"]}
-                a_day = field in DAY_FIELDS and told is not None and told == cutoff.replace(hour=0, minute=0, second=0)  # the day of the cutoff, at an unknown hour
+                a_day = field in DAY_FIELDS and told is not None and told == cutoff.replace(hour=0, minute=0, second=0) and cutoff.strftime("%H:%M:%S") != "23:59:59"  # the day of the cutoff, at an unknown hour; its last second holds the whole day
                 one["firm"] = seen <= cutoff or told is not None and not a_day
                 best = voices.get(c["origin"])
                 if best is None or _rank(field, one) > _rank(field, best):

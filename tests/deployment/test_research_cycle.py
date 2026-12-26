@@ -2986,11 +2986,12 @@ def test_the_paper_programme_runs_as_one_offline_child(adapting, monkeypatch):
     _v6(world, paper=paper)
     calls = []
 
-    def child(argv, deadline):
+    def child(argv, deadline, *most):
         if argv[2] != str(R.TOOL_PAPER):
             return UNREAD
         calls.append(argv[3])
-        return real(argv, deadline)
+        assert most == (R.MAX_PAPER_OUTPUT,) and (argv[3] == "verify" or argv[argv.index("--max-market-events") + 1] == str(P.forward.MAX_NEW_EVENTS))
+        return real(argv, deadline, *most)
     monkeypatch.setattr(R, "run_child", child)
     said = world.tick()[1]
     assert said["evidence"]["paper"] == "PAPER_RECORDED" and calls == ["run", "verify"], said
@@ -3018,6 +3019,78 @@ def test_the_paper_programme_runs_as_one_offline_child(adapting, monkeypatch):
     case.plan.write_bytes(case.plan.read_bytes() + b" ")
     _three_hours(world)
     assert world.tick()[1]["evidence"]["paper"] == "PAPER_PLAN_CHANGED"
+
+
+def test_a_choice_that_the_owner_leaves_out_is_not_used(adapting):
+    """The next record of the owner names other targets: the readers get the first version again, as the status says."""
+    world, first = adapting, {"source_order": "CATALOG_ORDER", "idea_map": "AS_ESTIMATED"}
+    state = {"rules": RC.RULES_V6, "pilot_id": "p", "evidence": [], "ideas": {}, "ended_starts": []}
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(RC, "adaptation_view", lambda s: {})
+        patch.setattr(RC.RA, "idea_labels", lambda v: [])
+        patch.setattr(RC.RA, "proposals", lambda *a: [])
+        patch.setattr(RC, "_waiting", lambda s: [])
+        patch.setattr(RC.RA, "in_use", lambda v, t: f"LEARNED_{t}")
+        for targets, own in (([], {}), (["SOURCE_ORDER"], {"source_order": "LEARNED_SOURCE_ORDER"}), (["IDEA_MAP"], {"idea_map": "LEARNED_IDEA_MAP"})):
+            told = RC.research_choices({**state, "adapting": {"p": [{"targets": targets}]}}, "h")
+            assert {k: told[k] for k in first} == {**first, **own}
+    # The same with a real ledger.
+    _v6(world, adaptation={"targets": ["SOURCE_ORDER"]})
+    for n in range(13):
+        _receipt(world, n, good=False)
+    order = lambda: json.loads((world.state / R.CHOICES_NAME).read_bytes())["source_order"]  # noqa: E731
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(R, "run_child", lambda argv, d: UNREAD)
+        world.tick()
+        assert order() == "OBSERVED_ORDER"
+        _three_hours(world)
+        _v6(world, name="pilot-7", adaptation={"targets": ["STUDY_YIELD"]})
+        world.tick()
+    status = json.loads((world.state / R.STATUS_NAME).read_bytes())
+    assert order() == "CATALOG_ORDER" and [v["version"] for v in status["versions"] if v["target"] == "SOURCE_ORDER"] == [None] and run(["verify"])[1]["status"] == "VERIFIED"
+
+
+def test_the_cockpit_reads_what_the_tick_wrote_after_a_partial_exit(adapting):
+    """The real writer with the real reader: a net of 28 digits is shown with six."""
+    from src import operator_cockpit_agent_ops as panel
+    world, name = adapting, "a" * 64
+    _v6(world, paper={"plan": str(world.base / "plan.json"), "plan_sha256": name, "candidates": str(world.base / "c.json"), "market_truth_store": str(world.base / "m.sqlite3"), "max_decisions": 50})
+    facts = {**_facts(name, _idea(0)), "net": {"STANDARD": "3.571428571428571428571428571", "EXPLORE": "-0.1234567890123456789012345678"}}
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(R, "run_child", lambda argv, d: UNREAD)
+        patch.setattr(R, "_paper_step", lambda *a: (facts, "PAPER_RECORDED"))
+        world.tick()
+    shown = panel.load_research_status(world.state / R.STATUS_NAME, utc(world.now), "2000-01-01T00:00:00Z")
+    assert shown["status"]["paper"]["net"] == {"STANDARD": "3.571429", "EXPLORE": "-0.123457"} and RC.fold(world.ledger())["paper"]["net"] == facts["net"]
+
+
+def test_a_long_report_of_the_paper_programme_is_read_whole():
+    line = "import json; print(json.dumps({'x': 'a' * (2 << 20)}))"
+    argv, end = [sys.executable, "-B", "-c", line], R._now_ns() + 60 * 10 ** 9
+    assert R.run_child(argv, end) == ("EXITED", None) and len(R.run_child(argv, end, R.MAX_PAPER_OUTPUT)[1]["x"]) == 2 << 20
+
+
+def test_a_clock_that_goes_back_after_a_crash_writes_nothing(adapting, monkeypatch):
+    world = adapting
+    _v6(world, max_starts=1, adaptation={"targets": ["SOURCE_ORDER"]})
+    _ticks(world, 1, UNREAD)
+    _receipt(world, 1)
+    append = R.Ledger.append
+
+    def dies(self, entry):
+        written = append(self, entry)
+        if entry["kind"] == "EVIDENCE":
+            raise KeyboardInterrupt
+        return written
+    with monkeypatch.context() as patch:
+        patch.setattr(R.Ledger, "append", dies)
+        with pytest.raises(KeyboardInterrupt):
+            R.main(["tick"])
+    held, now = world.ledger(), world.now
+    world.now = now - 3600 * 10 ** 9
+    assert world.tick()[1]["code"] == "CLOCK_WENT_BACK" and world.ledger() == held
+    world.now = now  # the same second is no earlier one
+    assert world.tick()[1]["code"] == "STARTS_EXHAUSTED" and kinds(world)[-1] == "PAUSED" and RC.fold(world.ledger())
 
 
 def test_learning_goes_on_after_the_last_start(adapting, monkeypatch):

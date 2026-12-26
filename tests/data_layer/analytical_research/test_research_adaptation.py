@@ -550,6 +550,20 @@ def test_ideas_teach_by_theme_and_only_when_their_end_is_known():
     assert RA.idea_labels(view) == [i["label"] for i in far] and RA.idea_labels(second(ideas=[dict(far[0], label=None)])) == []
 
 
+def test_an_old_end_is_no_later_evidence_because_its_theme_goes_on():
+    """After an adoption only new ends judge the map. One new leg of an old theme does not bring its old legs back."""
+    old = [idea(n, f"t{n // 4}", 0.95, n % 2 == 0) for n in range(24)]
+    view = second(RA.IDEAS, ideas=old)
+    assert step(view, 100)["decision"] == "ADOPTED"
+    new = [idea(200 + n, f"t{n}", 0.95, False) for n in range(2)]  # both speak for the map in use
+    view["ideas"] = [*old, *new]
+    assert step(view, 300) is None and RA.in_use(view, RA.IDEAS) != RA.FIRST[RA.IDEAS]
+    later = [r for r in RA._idea_losses(view, 100) if r["ordinal"] > 100]
+    assert [(r["group"], r["labels"]) for r in later] == [("t0", 1), ("t1", 1)] and sum(r["labels"] for r in RA._idea_losses(view, 100)) == 26
+    view["ideas"] = [*old, *(idea(200 + n, f"t{n}", 0.95, True) for n in range(4))]  # and new ends against it take it back
+    assert step(view, 300)["decision"] == "ROLLED_BACK"
+
+
 def test_a_lesson_that_was_taken_back_was_not_right():
     from src.data_layer.analytical_research import research_cycle as RC
     text = "Name the given fact first and then say what it threatens."

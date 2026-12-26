@@ -654,7 +654,7 @@ def test_finite_offline_cli_no_network_no_daemon(tmp_path, capsys, monkeypatch) 
     many = tmp_path / "market_truth_many.sqlite3"
     with MarketTruthStore(many) as source:
         for seq in (0, 1):
-            raw = _book_raw(seq)
+            raw = _book_raw(seq, str(1720000000000 + seq))
             source.append(raw, mt.normalize_websocket_message(raw, book_readiness={}))
     truncated = Case(tmp_path, "r009-truncated", json.loads(wp169.plan.read_bytes()))
     code, out = cli(capsys, "run", "--plan", str(truncated.plan), "--candidates", str(candidates), "--run-dir",
@@ -662,6 +662,22 @@ def test_finite_offline_cli_no_network_no_daemon(tmp_path, capsys, monkeypatch) 
                     "--max-market-events", "1")
     assert (code, out["reason_code"]) == (1, "WP169_READ_INCOMPLETE")
     assert kinds(truncated.ledger()) == ["PLAN_FROZEN"]
+    # One pass reads at most 10000 rows. The store is read in passes, and the limit counts only what was not applied before.
+    read, sizes = forward.Wp169ReadOnlyTail.read_new, []
+    monkeypatch.setattr(forward.Wp169ReadOnlyTail, "read_new", lambda self, *, limit: (sizes.append(limit), read(self, limit=1))[1])
+    args = forward._parser().parse_args(["run", "--plan", "p", "--candidates", "c", "--run-dir", "r", "--max-decisions", "1", "--market-truth-store", str(many), "--max-market-events", "20000"])
+    monkeypatch.setattr(forward, "_processed_lineages", lambda store: [])
+    events, _source, lineages = forward.market_events(args, None)
+    assert sizes == [10000, 10000] and {e.lineage for e in events} == lineages and len(events) == len(lineages) == 2
+    monkeypatch.setattr(forward, "_processed_lineages", lambda store: [events[0].lineage])
+    args.max_market_events = 1
+    left, _source, seen = forward.market_events(args, None)
+    assert [e.lineage for e in left] == [events[1].lineage] and seen == lineages
+    for wrong in (0, forward.MAX_NEW_EVENTS + 1):
+        args.max_market_events = wrong
+        with pytest.raises(forward.ForwardStop, match="WP169_INPUT_INVALID"):
+            forward.market_events(args, None)
+    monkeypatch.undo()
     argv = [sys.executable, "-B", str(TOOL), "run", "--plan", str(wp169.plan), "--candidates", str(candidates),
             "--run-dir", str(wp169.run_dir), "--max-decisions", "5", "--market-truth-store", str(market)]
     for _attempt in range(2):
@@ -951,6 +967,40 @@ def test_a_position_is_left_by_the_standard_rule_and_entered_again_only_within_t
     told = out["report"]["programmes"]
     assert ends["occurrence:plain"]["reason"] == "EDGE_BELOW_MIN" and told["left_out"] == {"ASSET_ALREADY_HELD": 2, "EXPLORATION_SHARE_USED": 1}  # what a standard row did is not counted here
     assert {i["case"]: i["net"] is None for i in told["ideas"]} == {"occurrence:o4": False, "occurrence:held": True, "occurrence:other": True, "occurrence:again": True}
+
+
+def test_partial_exits_reconcile_although_both_sides_round(tmp_path, capsys) -> None:
+    """A basis over two ask levels and sales in thirds never end as decimals; the native sum rounds in another order than the programme."""
+    m = MARKETS[0]
+
+    def quote(t, bid, ask, bid_size="1") -> dict:
+        made = book(m, t, bid, ask, size="50", bid_size=bid_size)
+        return dict(made, asks=[[ask, "3"], [format(Decimal(ask) + Decimal("0.01"), "f"), "50"]])
+    events, rows = [quote(9, "0.40", "0.42", "50"), quote(10.1, "0.40", "0.42", "50")], [second(cand("b", m, 10, "0.60"))]
+    for n, bid in enumerate(("0.71", "0.73", "0.70")):
+        t = 20 + 10 * n
+        events += [quote(t - 1, bid, "0.80"), quote(t + 0.1, bid, "0.80")]
+        rows.append(second(cand(f"s{n}", m, t, "0.10")))
+    events.append(resolution(m, 90, yes(m)))
+    case = Case2(tmp_path, "thirds", wide(rule=dict(name=forward.RULE, min_edge="0.02", max_quantity="7")))
+    code, out = case.run(capsys, rows, events, "--finish-time-ns", str(at(100)))
+    assert code == 0, out
+    assert cli(capsys, "verify", "--plan", str(case.plan), "--run-dir", str(case.run_dir))[1]["status"] == "VERIFIED"
+    net = out["report"]["programmes"]["net"]["STANDARD"]
+    assert len(net.partition(".")[2]) > 20  # the case that ended the programme for good before
+
+
+def test_a_later_idea_takes_nothing_from_an_earlier_one_of_its_menu(tmp_path, capsys) -> None:
+    """A wider idea that is decided later was unknown before. The menu of the earlier moment stands, and there is no second draw."""
+    rows, events = tape("SSSSEE")
+    for row in rows[4:]:
+        row["menu_id"] = "menu:same"
+    rows[5]["hypothesis"].update(p_low="0.01", p_high="0.99")
+    case = Case2(tmp_path, "two-moments", wide())
+    code, out = case.run(capsys, rows, events)
+    ends = terminals(case.ledger())
+    assert code == 0, out
+    assert (ends["occurrence:o4"]["terminal_class"], ends["occurrence:o4"]["propensity"]) == ("ATTEMPTED_INTENT", "1") and ends["occurrence:o5"]["reason"] == "MENU_ALREADY_DECIDED"
 
 
 def test_an_order_that_waits_and_the_quote_of_its_own_asset(tmp_path, capsys) -> None:

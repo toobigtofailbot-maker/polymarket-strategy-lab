@@ -203,6 +203,10 @@ def test_what_may_be_believed():
     day = lambda c, p, seen=at: state(fed(cutoff=c), ("fed-calendar-page", seen, [("2027-01-10", p)]))  # noqa: E731
     today = "2027-01-10T00:00:00Z"
     assert day("2027-01-10T11:00:00Z", today) == "MISSING" and day(at, today) == "AUTHORITY" == day("2027-01-11T00:00:00Z", today) == day("2027-01-10T11:00:00Z", "2027-01-09T00:00:00Z") == day("2027-01-10T11:00:00Z", "2027-01-10T10:59:00Z")
+    # A cutoff in the last second of a day holds that whole day, whenever the record is read; the next day is left out.
+    debt = need(topic="PUBLIC_DEBT", params={}, fields=["public_debt_usd"], min_origins=1, cutoff="2027-01-08T23:59:59Z", authority="fiscaldata.treasury.gov", rule_sha256="a" * 64)
+    records = ("treasury-debt", at, [("9", "2027-01-09T00:00:00Z"), ("8", "2027-01-08T00:00:00Z"), ("7", "2027-01-07T00:00:00Z")])
+    assert (judged(debt, records)["state"], judged(debt, records)["voices"][0]["value"]) == ("AUTHORITY", "8") and state(dict(debt, cutoff="2027-01-08T23:59:58Z"), records) == "MISSING"
     # Each field is judged from its own rows, and an answer of exactly the greatest age still counts.
     both = [{"source_id": s, "received_at": at, "first_seen_at": at, "raw_sha256": "d" * 64, "rows": [{"field": f, "value": v, "published_at": then, "locator": "x"} for f, v in (("release_version", "2.4.1"), ("release_page", s))]} for s in ("github-releases", "pypi-release-feed")]
     out = SB.judge(need(fields=["release_version", "release_page"]), both)
@@ -231,7 +235,7 @@ def test_a_need_is_closed():
 
 
 @pytest.mark.parametrize("address", ["127.0.0.1", "10.0.0.1", "172.16.0.1", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "224.0.0.1", "240.0.0.1", "255.255.255.255", "::1", "::", "fe80::1", "fc00::1", "fd00:ec2::254",
-                                     "::ffff:127.0.0.1", "::ffff:169.254.169.254", "2002:7f00:1::", "64:ff9b::7f00:1", "64:ff9b::a9fe:a9fe", "ff02::1", "2001:db8::1", "4000::1", "64:ff9b::a00:1", "2001:0:4136:e378:8000:63bf:f5ff:fffe", "x", ""])
+                                     "::ffff:127.0.0.1", "::ffff:169.254.169.254", "2002:7f00:1::", "64:ff9b::7f00:1", "64:ff9b::a9fe:a9fe", "ff02::1", "2001:db8::1", "4000::1", "64:ff9b::a00:1", "fec0::1", "2001:0:4136:e378:8000:63bf:f5ff:fffe", "x", ""])
 def test_no_private_address(address, monkeypatch):
     assert not SB.public_address(address)
     # One such answer among good ones refuses the name.
@@ -446,6 +450,23 @@ def test_store_pace_cache_and_crash(tmp_path, monkeypatch):
         net.read(broken)
     monkeypatch.setattr(R, "_write", write)
     assert net.read(broken)["fields"]["release_version"]["state"] == "CORROBORATED"
+    # A damaged file of the store stops only its own source: a mark counts as a refusal of an hour, the rest is asked or noted again.
+    net.now = T0 + timedelta(days=90)
+    hurt, late = tmp_path / "hurt", need(cutoff="2027-06-01T00:00:00Z")
+    net.read(hurt, late)
+    for folder in ("cache", "seen"):
+        for raw in (b"", b"[]", b"{}", b'{"received_at": 5}'):
+            for path in (hurt / folder).glob("*.json"):
+                path.write_bytes(raw)
+            net.now += timedelta(hours=1)
+            got = net.read(hurt, late)
+            assert [r["cache"] for r in got["reads"]] == ["MISS" if folder == "cache" else "HIT"] * 2 and got["fields"]["release_version"]["state"] == "CORROBORATED"
+    for raw in (b"", b"{}", b'{"not_before": "x", "last": "OK"}', b'{"not_before": "2027-01-01T00:00:00Z", "last": 5}'):
+        (hurt / "pace" / "host-api.github.com.json").write_bytes(raw)
+        net.now += timedelta(hours=1)
+        assert [r["outcome"] for r in net.read(hurt, dict(late, max_age_seconds=1))["reads"]] == ["QUOTA_WAIT", "OK"]
+        net.now += timedelta(hours=1)
+        assert [r["outcome"] for r in net.read(hurt, dict(late, max_age_seconds=1))["reads"]] == ["OK", "OK"]
     with R._locked(tmp_path), pytest.raises(CycleStop, match="STORE_BUSY"), R._locked(tmp_path):
         pass
 
@@ -465,6 +486,13 @@ def test_every_failure_is_an_abstention(tmp_path, monkeypatch):
     ("github-releases", b"[NaN]", "UNREADABLE"), ("github-releases", b"\xff", "UNREADABLE"), ("microsoft-learn-search", b'{"result": {"isError": true}}', "UNREADABLE"), ("microsoft-learn-search", b"[]", "UNREADABLE")], ids=range(14))
 def test_hostile_documents(source, raw, content):
     assert SB.extract(SB.card(source), raw) == (content, [])
+
+
+@pytest.mark.parametrize("number", ["1e999", "-1e999", "1" * 400 + ".0", "NaN"])
+def test_a_number_without_an_end_is_no_value(number):
+    raw = json.dumps({"properties": {"timestamp": "2027-01-10T11:30:00+00:00", "temperature": {"value": 5}}}).replace("5}", number + "}").encode()
+    _content, rows = SB.extract(SB.card("nws-observation"), raw)
+    assert not [r for r in rows if r["field"] == "temperature_c"]
 
 
 def test_text_of_a_source_stays_data():

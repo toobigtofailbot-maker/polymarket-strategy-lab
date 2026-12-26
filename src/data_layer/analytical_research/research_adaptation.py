@@ -308,18 +308,19 @@ def _ideas(view: dict) -> list[dict]:
     return [i for i in view["ideas"] if type(i["label"]) is bool]
 
 
-def _idea_losses(view: dict) -> list[dict]:
-    """One group for each correlated theme, so that many legs of one event count once; scored with what earlier groups taught."""
-    groups: dict[str, list[dict]] = {}
+def _idea_losses(view: dict, after: int = -1) -> list[dict]:
+    """One group for each correlated theme, so that many legs of one event count once; scored with what earlier groups taught.
+    The ends up to ``after`` stay groups of their own, so that a new leg does not bring the old ones of its theme back as new."""
+    groups: dict[tuple, list[dict]] = {}
     for i in _ideas(view):
-        groups.setdefault(i["theme"], []).append(i)
+        groups.setdefault((i["ordinal"] > after, i["theme"]), []).append(i)
     order = sorted(groups.items(), key=lambda g: max(i["ordinal"] for i in g[1]))
     losses, _ = FB.map_losses([[{"probability": i["probability"], "label": i["label"]} for i in g] for _, g in order])
-    return [{"group": name, "ordinal": max(i["ordinal"] for i in g), "labels": len(g), "losses": {m: losses[m][n] for m in FB.MAPS}} for n, (name, g) in enumerate(order)]
+    return [{"group": name[1], "ordinal": max(i["ordinal"] for i in g), "labels": len(g), "losses": {m: losses[m][n] for m in FB.MAPS}} for n, (name, g) in enumerate(order)]
 
 
-def _losses(view: dict, target: str, candidate: str, control: str) -> list[dict]:
-    rows = {MAP: _map_losses, YIELD: _yield_losses, SOURCES: _source_losses, IDEAS: _idea_losses}[target](view)
+def _losses(view: dict, target: str, candidate: str, control: str, after: int) -> list[dict]:
+    rows = _idea_losses(view, after) if target == IDEAS else {MAP: _map_losses, YIELD: _yield_losses, SOURCES: _source_losses}[target](view)
     return [_group(r["group"], r["ordinal"], r["losses"][candidate], r["losses"][control], r["labels"]) for r in rows]
 
 
@@ -356,7 +357,7 @@ def _pairs(view: dict, policy: dict, role: str, candidate: str | None, control: 
 def _groups(view: dict, policy: dict, subject: tuple, candidate: object, control: object, after: int) -> list[dict]:
     """The last groups of a window that starts after one entry of the ledger."""
     target, role = subject
-    rows = _pairs(view, policy, role, candidate, control) if target == NOTES else _losses(view, target, candidate, control)
+    rows = _pairs(view, policy, role, candidate, control) if target == NOTES else _losses(view, target, candidate, control, after)
     return [g for g in rows if g["ordinal"] > after][-policy["window_groups"]:]
 
 
