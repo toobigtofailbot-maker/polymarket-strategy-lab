@@ -8,7 +8,7 @@ All paths are explicit. The run directory and manager store must be outside the 
 
 | Command | Purpose | Writes |
 |---|---|---|
-| `run --plan P --candidates C --run-dir R --max-decisions N (--replay-events J \| --market-truth-store S.sqlite3) [--max-market-events K] [--finish-time-ns T]` | One finite pass; rerun on the same `R` is the resume path | `R/ledger.jsonl`, `R/paper_store.sqlite3`, `R/report.json` |
+| `run --plan P --candidates C --run-dir R --max-decisions N [--choices H] (--replay-events J \| --market-truth-store S.sqlite3) [--max-market-events K] [--finish-time-ns T]` | One finite pass; rerun on the same `R` is the resume path | `R/ledger.jsonl`, `R/paper_store.sqlite3`, `R/report.json` |
 | `verify --plan P --run-dir R` | Cold check of chain, plan hash, native snapshot and funnel | nothing |
 | `feedback --plan P --run-dir R --feedback-input F --manager-store M [--lifecycle-store L]` | Optional offline PERFORMANCE_UPDATE | only `M` |
 
@@ -60,6 +60,30 @@ Each candidate is decided in this order:
 - the binding's `fee_rate_bps >= fee_rate * 1e4`.
 
 Then `rate*(p(1-p))^e <= rate*p <= p*bps/1e4` for every p in [0,1]. Anything else gives COST_UNKNOWN for every candidate. Fees are always reported as ESTIMATE, never as exact venue fees.
+
+## The programme of uncertain ideas (version 2, S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01)
+
+A plan of schema `s10-paper-forward-plan-v2` adds `exploration`, and its candidates (`s10-paper-forward-candidates-v2`) add `programme`, `menu_id` and `hypothesis`. Version 1 plans run and
+verify exactly as before. A row is `STANDARD` or `EXPLORE`. An uncertain row must carry its whole idea: claim, reason, theme, a range that contains `fair_value`, what speaks for it and
+against it, sources with the time since when they were known, exit rule, holding time, what roles said, and `alternative: NO_TRADE`. A missing part makes the file invalid.
+
+| Limit in `exploration` | Allowed | Meaning |
+|---|---|---|
+| `target_percent`, `upper_percent` | 5 to 20, the second not below the first | share of first-filled entries; the start value is 10 and 20 |
+| `window` | 20 to 1000 | the share holds for the whole run and for the last entries |
+| `standard_first` | 4 to 100 | so many standard entries come first |
+| `thesis_percent`, `aggregate_percent`, `daily_loss_percent` | at most 1, 5 and 2 | of the smaller of start cash and book value; the whole price counts as the possible loss |
+| `comparator_percent` | 10 to 50 | menus in which the seed and not the widest range chooses |
+| `min_edge`, `seed` | not below 0; 8 to 128 characters | the least edge after cost, and the draw |
+
+- **The share is a limit and no duty.** Before each entry every open uncertain order counts as the next fill and no open standard order does. Without a fitting idea there is no trade, and the
+  report names the shortfall. Partial fills belong to one entry; an order that never filled is none.
+- **One idea of a menu.** `WIDEST_RANGE` or `SEEDED_COMPARATOR`, with the propensity of every idea in the ledger. A menu is decided once.
+- **Nothing is bypassed.** After these limits the unchanged decision, native risk, fill, fee and settlement follow. An unknown fee, a stale book or a source that was not known before the
+  decision gives no trade.
+- **Learning.** `--choices` reads the probability map that the research ledger has in use. It changes the estimate, never a limit. The report lists every idea with its later end, also those that
+  were not traded, and the simulated net of each programme. Its label is `SIMULATED_NOT_EVIDENCE_OF_PROFIT`; none of it qualifies a strategy.
+- `verify` works shares, results and ideas out again from the native journal and refuses `EXPLORATION_SHARE_BROKEN` and `PROGRAMME_RECONCILIATION_BLOCKED`.
 
 ## Ledger, funnel and restart
 

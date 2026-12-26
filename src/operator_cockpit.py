@@ -141,6 +141,8 @@ class CockpitConfig:
     # S10-CAP-BOT-IMPROVEMENT-01: optional digest-pinned A9 operations projection (both or neither).
     agent_improvement_projection_path: Path | None = None
     agent_improvement_projection_sha256: str | None = None
+    # S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01: optional status file that the local research cycle rewrites after each tick.
+    research_status_path: Path | None = None
 
     def __post_init__(self) -> None:
         agent_ops.check_config(
@@ -1218,6 +1220,21 @@ def create_app(config: CockpitConfig) -> FastAPI:
             except agent_ops.AgentOpsUnavailable:
                 raise CockpitError("SOURCE_UNAVAILABLE") from None
 
+    # S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01: opt-in recorded state of the research cycle. GET only.
+    if config.research_status_path is not None:
+        status_path = config.research_status_path
+
+        @app.get("/api/ops/research-loop")
+        async def ops_research_loop(request: Request) -> dict[str, Any]:
+            if list(request.query_params.multi_items()):
+                raise CockpitError("INVALID_INPUT")
+            now = time.time()
+            now_utc, stale_before = (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t)) for t in (now, now - agent_ops.STATUS_STALE_SECONDS))
+            try:
+                return agent_ops.load_research_status(status_path, now_utc, stale_before)
+            except agent_ops.AgentOpsUnavailable:
+                raise CockpitError("SOURCE_UNAVAILABLE") from None
+
     # S10-CC-STREAM-01: default-off same-origin refresh/resync signal transport. GET only; the
     # events carry transport metadata only and never canonical domain payloads. Existing GET
     # projections stay the sole authoritative data surfaces.
@@ -1347,6 +1364,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--frontend-dist", type=Path)
     parser.add_argument("--agent-improvement-projection", type=Path)
     parser.add_argument("--agent-improvement-projection-sha256")
+    parser.add_argument("--research-status", type=Path)
     args = parser.parse_args(argv)
     try:
         agent_ops.check_config(
@@ -1388,6 +1406,7 @@ def main(argv: list[str] | None = None) -> int:
                 frontend_dist=args.frontend_dist,
                 agent_improvement_projection_path=args.agent_improvement_projection,
                 agent_improvement_projection_sha256=args.agent_improvement_projection_sha256,
+                research_status_path=args.research_status,
             )
         ),
         host="127.0.0.1",

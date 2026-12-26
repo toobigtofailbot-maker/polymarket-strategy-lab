@@ -149,6 +149,16 @@ unchanged.
   restriction, gateway unavailable, paper unavailable, recorded restricted-live), each with closed
   handlers and an `/api/ops/*` closed fallback.
 
+## Added later: Research Cycle
+
+S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01 adds one read-only route, one panel and one query key to `/ops`; everything above stays.
+
+- `GET /api/ops/research-loop` exists only when the cockpit is started with the path of a status file; without it the route is unknown as before. The key is `["cc","ops","research-loop"]`, read on
+  manual Refresh like the others.
+- The panel "Research Cycle" shows the recorded condition, last and next tick, start, sources, gaps, ideas and paper figures of that file. It says that they are recorded and not verified, and that
+  paper is simulated. It shows no order, account, live state, chat or button.
+- States, limits and the refusal of a damaged file: `docs/interactive_operator_cockpit_contract.md`, Research Cycle panel.
+
 ## Deferred / forbidden (unchanged by this WP)
 
 | Capability | Status |

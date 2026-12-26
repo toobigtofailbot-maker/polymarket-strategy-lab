@@ -92,6 +92,13 @@ The exact Python cockpit pins are `fastapi==0.141.1` (MIT) and
 `19.3.0`, Vite `8.3.0`, TypeScript `7.0.2`, and React type packages `19.3.0`.
 CI uses Node `24.18.0` LTS.
 
+## Research Cycle panel (S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01)
+
+`--research-status FILE` names the status file of the research cycle. `GET /api/ops/research-loop` reads it on each request, checks its closed form and shows it on the Operations page with one
+condition: `RUNNING`, `STALE` (no tick since the last due one), `STOPPED`, `BLOCKED`, `PAUSED` or `ENDED`. Only `RUNNING` shows a next tick. A missing or damaged file is `SOURCE_UNAVAILABLE`,
+never an empty success. The panel says that the figures were recorded by the cycle and are not verified here, that versions are research choices, and that paper results are simulated. It has no
+command.
+
 ## Evidence and successor
 
 The committed WP prompt/spec/certificate, focused tests, lockfile, dependency audits,

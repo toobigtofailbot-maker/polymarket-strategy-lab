@@ -291,8 +291,9 @@ def test_s01_streaming_defaults_off_and_requires_explicit_enable(monkeypatch, tm
         "alpha_discovery_registry_path", "streaming_enabled", "command_auth", "frontend_dist",
         # S10-CAP-BOT-IMPROVEMENT-01 (F01-C): exactly the trailing opt-in pair, default None.
         "agent_improvement_projection_path", "agent_improvement_projection_sha256",
+        "research_status_path",  # S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01: one more opt-in file, default None
     ]
-    assert cockpit.CockpitConfig(None, None).streaming_enabled is False
+    assert cockpit.CockpitConfig(None, None).streaming_enabled is False and cockpit.CockpitConfig(None, None).research_status_path is None
     default = cockpit.CockpitConfig(None, None)
     assert (default.agent_improvement_projection_path, default.agent_improvement_projection_sha256) == (None, None)
     legacy = cockpit.CockpitConfig(None, None, None, None, None, None, None, None)
@@ -758,7 +759,8 @@ def test_s14_storybook_uses_shared_disabled_stream_handler_and_opens_no_real_str
     assert "msw.use(streamStatusDisabledHandler, ...items.flat());" in helper
     assert stories.count("msw.use(") == 1
     # S10-CAP-BOT-IMPROVEMENT-01 (F01-C): +2 fixture stories (OpsAgentImprovementVerified/Unavailable).
-    assert stories.count("meta.story(") == stories.count("beforeEach: mock(") == 38
+    # S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01: +1 fixture story (OpsResearchLoopStopped).
+    assert stories.count("meta.story(") == stories.count("beforeEach: mock(") == 39
     literal = stories[stories.index("const streamStatusDisabled: StreamStatus = {") + len("const streamStatusDisabled: StreamStatus = "):]
     literal = literal[: literal.index("\n};\n") + 2]
     as_json = re.sub(r"(\w+):", r'"\1":', literal)

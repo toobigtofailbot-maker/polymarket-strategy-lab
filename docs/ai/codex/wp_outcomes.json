@@ -8,7 +8,8 @@
     "DIFFERENT_POPULATIONS_COMPARED": {"cause": "INTERNAL", "means": "A figure subtracted or compared two groups that do not hold the same cases."},
     "NUMERIC_EDGE": {"cause": "INTERNAL", "means": "An extreme or malformed number ended in an exception or was accepted, not in a closed code."},
     "PRODUCT_BEFORE_CERTIFICATE": {"cause": "INTERNAL", "means": "Product code existed on the branch before its final certificate."},
-    "HOSTED_ADVISORY": {"cause": "EXTERNAL", "means": "A new public advisory stopped a hosted check that the package did not touch."}
+    "HOSTED_ADVISORY": {"cause": "EXTERNAL", "means": "A new public advisory stopped a hosted check that the package did not touch."},
+    "PAIR_REFUSED": {"cause": "INTERNAL", "means": "An independent reviewer refused a frozen pair, so it was corrected and certified again before the branch."}
   },
   "packages": [
     {"wp": "S10-HERMES-DELEGATED-SPECIALISTS-01", "pr": 282, "failures": [
@@ -46,6 +47,9 @@
       {"code": "FOCUSED_TESTS_MISSED_IT", "file": "docs/status_entries/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01.md", "says": "focused tests had not covered it"},
       {"code": "CLAIM_COUNTED_AS_EVIDENCE", "file": "docs/status_entries/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01.md", "says": "a skill counted as used when a search only named its file"},
       {"code": "PRODUCT_BEFORE_CERTIFICATE", "file": "docs/status_entries/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01.md", "says": "the product as delivered existed before its final certificate"}
+    ]},
+    {"wp": "S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01", "pr": 314, "failures": [
+      {"code": "PAIR_REFUSED", "file": "docs/status_entries/S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01.md", "says": "Two earlier versions of the pair were refused, corrected and never committed."}
     ]}
   ],
   "adopted": [

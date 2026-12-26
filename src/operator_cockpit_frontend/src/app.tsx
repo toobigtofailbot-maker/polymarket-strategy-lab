@@ -4,6 +4,7 @@ import { Navigate, NavLink, Route, Routes, useLocation } from "react-router";
 import {
   advanceStreamBaseline,
   type AgentImprovementResponse,
+  type ResearchLoopResponse,
   type EconomicFigure,
   type EconomicReview,
   type AgentProjection,
@@ -29,6 +30,7 @@ import {
   marketRecentQuery,
   newCommandRequest,
   opsAgentImprovementQuery,
+  opsResearchLoopQuery,
   opsGatewayAuditQuery,
   opsGatewayStatusQuery,
   opsPaperRiskQuery,
@@ -2467,6 +2469,99 @@ function AgentImprovementPanel({ projection }: { projection: UseQueryResult<Agen
   );
 }
 
+// S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01: the recorded research cycle. Only the word RUNNING may look healthy; an empty
+// list says so instead of showing nothing.
+function ResearchLoopBody({ response }: { response: ResearchLoopResponse }) {
+  const { status, condition } = response;
+  const share = status.paper && status.paper.entries > 0 ? (100 * status.paper.explore_entries) / status.paper.entries : null;
+  return (
+    <div className="stack">
+      <MetricGrid>
+        <Metric label="Condition" value={<strong>{condition}</strong>} />
+        <Metric label="Starts" value={`${status.starts_used} of ${status.max_starts}`} />
+        <Metric label="Open source questions" value={status.gaps} />
+        <Metric label="Quarantined tool leads" value={status.tool_candidates} />
+        <Metric label="Ideas with a known end" value={`${status.ideas.ended} of ${status.ideas.seen}`} />
+        <Metric
+          label="Exploratory share of filled entries"
+          value={share === null ? "NO_FILLED_ENTRY" : `${share.toFixed(1)} % of ${status.paper?.entries}`}
+        />
+        <Metric
+          label="Simulated net, standard / exploratory"
+          value={status.paper ? `${status.paper.net.STANDARD} / ${status.paper.net.EXPLORE}` : "NO_PAPER_PROGRAMME"}
+        />
+      </MetricGrid>
+      <p>
+        <strong>Last tick:</strong> {status.tick.status}
+        {status.tick.code ? ` · ${status.tick.code}` : ""}, recorded at {status.as_of}. <strong>Next tick:</strong>{" "}
+        {condition === "RUNNING" ? status.next_tick_utc : "UNKNOWN"}
+      </p>
+      <p>
+        <strong>Open gates:</strong> {status.open_gates.length ? status.open_gates.join(", ") : "none recorded"}
+      </p>
+      <h3>Active research versions</h3>
+      <DataTable
+        label="Active research versions"
+        headers={["Choice", "Role", "Version in use", "Last decision", "Waits because"]}
+      >
+        {status.versions.map((row) => (
+          <tr key={`${row.target}:${row.role ?? ""}`}>
+            <td>{row.target}</td>
+            <td>{row.role ?? "all"}</td>
+            <td className="mono">{row.version ?? "NONE"}</td>
+            <td>{row.last_decision ?? "NONE_YET"}</td>
+            <td>{row.waits_because ?? "NOTHING"}</td>
+          </tr>
+        ))}
+      </DataTable>
+      <h3>Source health</h3>
+      {status.sources.length === 0 ? (
+        <StateSurface kind="empty">No source receipt was taken in yet.</StateSurface>
+      ) : (
+        <DataTable label="Source health" headers={["Source", "Reads", "Gave a row"]}>
+          {status.sources.map((row) => (
+            <tr key={row.source_id}>
+              <td>{row.source_id}</td>
+              <td>{row.reads}</td>
+              <td>{row.gave_a_row}</td>
+            </tr>
+          ))}
+        </DataTable>
+      )}
+      <h3>Role outcomes</h3>
+      <DataTable label="Role outcomes" headers={["Role", "Known outcomes", "Independent themes", "State"]}>
+        {status.roles.map((row) => (
+          <tr key={row.role}>
+            <td>{row.role}</td>
+            <td>{row.known}</td>
+            <td>{row.themes}</td>
+            <td>{row.state}</td>
+          </tr>
+        ))}
+      </DataTable>
+    </div>
+  );
+}
+
+function ResearchLoopPanel({ loop }: { loop: UseQueryResult<ResearchLoopResponse> }) {
+  const unconfigured = loop.data === undefined && loop.error !== null && toSafeErrorCode(loop.error) === "NOT_FOUND";
+  return (
+    <Panel title="Research Cycle">
+      <Notice>
+        <strong>Recorded by the local research cycle and not verified here.</strong> Versions are research choices only.
+        Paper results are simulated and no evidence of profit.
+      </Notice>
+      {unconfigured ? (
+        <StateSurface kind="empty">Research cycle status not configured for this cockpit.</StateSurface>
+      ) : (
+        <QueryState query={loop} label="research cycle status">
+          {(data) => <ResearchLoopBody response={data} />}
+        </QueryState>
+      )}
+    </Panel>
+  );
+}
+
 function OpsView() {
   const portfolio = useQuery(opsPortfolioQuery);
   const gatewayStatus = useQuery(opsGatewayStatusQuery);
@@ -2474,6 +2569,7 @@ function OpsView() {
   const paperSummary = useQuery(opsPaperSummaryQuery);
   const paperRisk = useQuery(opsPaperRiskQuery);
   const agentImprovement = useQuery(opsAgentImprovementQuery);
+  const researchLoop = useQuery(opsResearchLoopQuery);
   return (
     <>
       <Notice>
@@ -2488,6 +2584,7 @@ function OpsView() {
       </div>
       <StrategyReservationsPanel portfolio={portfolio} />
       <RecordedGatewayEventsPanel audit={gatewayAudit} />
+      <ResearchLoopPanel loop={researchLoop} />
       <AgentImprovementPanel projection={agentImprovement} />
     </>
   );

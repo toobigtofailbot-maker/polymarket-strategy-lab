@@ -278,6 +278,36 @@ def _moment(at: str) -> tuple[str, float]:
     return at[:19], float("0" + at[19:].rstrip("Z"))
 
 
+BESIDE = {"main_sync": r"preflight_sync_main\.py", "leaderboard": r"https?://(?:www\.)?skills\.sh(?![\w.-])"}
+
+
+def _beside(lines: list[dict], since: str | None, until: str | None) -> dict[str, str]:
+    """What the last try of two commands beside the three steps gave: the sync gate, which blocks by itself and not here, and the
+    skills leaderboard, which is optional after a completed startup. Neither can complete or break a startup."""
+    session = next((line["payload"].get("id") for line in lines if line.get("type") == "session_meta" and type(line.get("payload")) is dict), None)
+    asked, answers = [], {}
+    for line in lines:
+        if line.get("isSidechain") is True:
+            continue
+        record = _record(line.get("payload"), session)
+        if record:
+            item = record["item"]
+            asked.append((_utc(record["started_at_ms"]), " ".join(map(str, item["command"])), item.get("status") == "completed" and item.get("exit_code") == 0))
+        content = (line.get("message") or {}).get("content") if type(line.get("timestamp")) is str else None
+        for part in content if type(content) is list else ():
+            if part.get("type") == "tool_use" and part.get("name") in ("Bash", "PowerShell", "WebFetch"):
+                own = part.get("input") or {}
+                asked.append((line["timestamp"], str(own.get("command") or own.get("url") or ""), part["id"]))
+            elif part.get("type") == "tool_result":
+                answers[part.get("tool_use_id")] = part.get("is_error") is not True
+    asked = [a for a in asked if (since is None or _moment(a[0]) >= _moment(since)) and (until is None or _moment(a[0]) <= _moment(until))]
+    out = {}
+    for name, pattern in BESIDE.items():
+        told = [ok if type(ok) is bool else answers.get(ok, False) for _at, text, ok in asked if re.search(pattern, text)]
+        out[name] = "NOT_SEEN" if not told else "OK" if told[-1] else "FAILED"
+    return out
+
+
 def receipt(lines: list[dict], since: str | None = None, until: str | None = None, ledger: list | None = None) -> dict:
     """The three startup steps as they really ran: the first good run of each that began after the one before it (for the records
     of Codex, which alone tell an end: after that one had ended), so a failed step may be
@@ -310,6 +340,7 @@ def receipt(lines: list[dict], since: str | None = None, until: str | None = Non
         claimed.append({"skill": row["skill"], "claimed": row["claimed"], "actual": "INVOKED" if actual else "NOT_INVOKED"})
     problems += [f"CLAIM_WITHOUT_RUN:{r['skill']}" for r in claimed if (r["claimed"], r["actual"]) == ("INVOKED", "NOT_INVOKED")]
     return {"status": BLOCKED if problems else "STARTUP_COMPLETE", "ran": ran, "ponytail_level": level, "problems": problems, "ledger": claimed,
+            "next_step": next((n for n in ORDER if ran[n] is None), None), "beside": _beside(lines, since, until),
             "all_runs": [[c["at"], c["skill"], "OK" if c["ok"] else "FAILED"] for c in calls]}
 
 

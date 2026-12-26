@@ -527,6 +527,54 @@ On Linux with the development requirements, from the root of a checkout. No netw
 
 Another answer is a defect: do not read past it. On the host the same state is read with `run_research_cycle.py verify`, then `status`; before a version 5 record exists `status` has no `adaptation`.
 
+## Sealed Evidence, Rule Set 6 And The Paper Programme
+
+S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01 adds rule set 6, `s10-optimization-rules-v6`, selected only by a pilot of schema `s10-research-pilot-v6`. It has the fields of version 5, an adaptation profile of
+schema `s10-adaptation-profile-v2` with `admitted_lessons`, and `evidence_profile`: `{schema_id, receipt_store, paper}`. It is off by default and no record of this kind exists.
+Rule sets 1 to 5 keep their bytes and meaning.
+
+The way of one fact: a typed need, a closed source card, one read, rows by fixed rules, comparison of independent origins, a sealed receipt, one role case or the ledger, a later outcome,
+a changed order of sources. It has two halves that never meet in one process.
+
+| Half | Unit | Network | Reads | Writes |
+|---|---|---|---|---|
+| Source broker | `polymarket-source-broker.service`, timer 02:15 UTC, both off until the owner enables them | public hosts of the cards only | the owner's list, `research_choices.json` | its own store `local_data/source_receipts` |
+| Research tick | the existing cycle unit | none | that store and the frozen paper plan | its own state root |
+
+- **The need** names question, role, topic, fields, authority, cutoff, age, least number of origins and requests. A field is `AUTHORITY` when the origin that the rule names said it,
+  `CORROBORATED` when enough independent origins said the same, and otherwise `ONE_ORIGIN_ONLY`, `CONFLICT`, `STALE` or `MISSING`. Only the first two reach a role as a fact. A search result
+  is `LISTED`: a lead, never a fact. Two cards of one origin are one voice.
+- **Times.** The cutoff is compared with the date that a source states; `known_since` is the first time this reader had the bytes. A row without a date that was read after the cutoff
+  settles nothing. A release is the highest final version, a policy date comes only from a statement and never from minutes, and a role case refuses a receipt that is older than the need allows.
+- **The reader** resolves a name itself, refuses every address that is not public, connects to exactly that address, and limits size and depth. A redirect
+  is followed only by GET, at most three times, to an address of the same card. One question to one address ends after 25 seconds as a whole, also when the name lookup or the host hangs.
+  It has no cookie, account, proxy or form. A refusal of a host is kept for the whole time that the host asks for, also when that is longer than a day, and is not worked around. The one MCP tool is called only while the digest of its
+  input form is the pinned one.
+- **The owner's list** `/etc/polymarket/research-pilot/source_needs.json` holds at most 24 standing needs, `DAILY`, `WEEKLY` (Mondays) or `AFTER_FAILURE` with the name of one entry of
+  `open_failures`. At most eight run, the rarer first. The daily, weekly and failure rhythm is provisional.
+- **A find is quarantined.** A release, server, repository or paper becomes a candidate with one stable id. Nothing is installed, started or trusted; the
+  [register](research_technology_register.md) records the decision of a person.
+- **The tick** takes in at most 16 new receipts after working each out again from its raw bytes, runs the frozen paper plan offline when the record names one, and writes one `EVIDENCE`
+  entry. Then it may do one adaptation job. The end of an idea never becomes another one.
+
+| Target of the second policy | First version | Candidate | One group | Least evidence, least gain |
+|---|---|---|---|---|
+| `SOURCE_ORDER` | `CATALOG_ORDER` | `OBSERVED_ORDER`, the share of reads that gave a row | one receipt with two sources really read | 12 receipts, 0.05 |
+| `IDEA_MAP` | `AS_ESTIMATED` | the two other maps of the feedback section | one theme | 6 themes and 20 known ends, 0.005 Brier |
+
+The four targets of the first policy stay. The second one, ``c7da2191307bb78f33894e956c00181ac5c3b96b72f642ad73e05086003e8536``, also changes when a proposed lesson counts: the reviewer
+said `NO_OBJECTION`, the text passes the form checks, and its id stands in `admitted_lessons` because the owner read it. A missing or refused review is no consent. A lesson that leaves the
+list expires.
+
+**What the ledger proves.** A start of rule set 6 names the allowed starts and times; learning after the last start must be followed by the entry that says so; every version is worked out
+again. `verify --witness=ORDINAL:SHA` compares the ledger with one line that the owner wrote down elsewhere from `status`, and works receipts and paper reports out again from their bytes.
+Without such a witness a person who rewrites the whole folder is not found. The ledger is no signature.
+
+`research_status.json` is written after each tick for the read-only cockpit. `RESEARCH_CYCLE_UNIT_MISMATCH` also covers the two new units.
+
+**Rollback.** `systemctl disable --now polymarket-source-broker.timer` ends the reads; the tick goes on without new receipts. A state root that used rule set 6 needs this release or a later one,
+so restore the backup of the state root before an older release is installed.
+
 ### Open activation steps
 
 Merging a package activates nothing. Each step waits for its owner; none is done by this repository, a timer or a role. The order is the order of the table.
@@ -536,7 +584,9 @@ Merging a package activates nothing. Each step waits for its owner; none is done
 | Confirm the larger host | Karl | The host upgrade is paid and shows at least 6 CPUs and 15000 MiB | OPEN | `AUTHORIZED_REAL_RUN` |
 | First pilot with the unchanged kit bb02524, two real ticks | Karl | The commands of that kit, then `run_research_cycle.py verify` and `report` | OPEN | `AUTHORIZED_REAL_RUN` |
 | Install one exact merged release | Karl | After the two ticks; the steps of "Before the larger host is used" | WAITS_FOR_THE_STEP_BEFORE | `AUTHORIZED_REAL_RUN` |
-| Owner record of version 4 or 5 | Karl | `run_research_cycle.py authorize --record FILE` | WAITS_FOR_THE_STEP_BEFORE | `AUTHORIZED_REAL_RUN` |
+| Owner record of version 4 or 5, or 6 for evidence and the paper programme | Karl | `run_research_cycle.py authorize --record FILE` | WAITS_FOR_THE_STEP_BEFORE | `AUTHORIZED_REAL_RUN` |
+| Daily public reads | Karl | Read the terms of each card, write `source_needs.json`, run the service once by hand, then `systemctl enable --now polymarket-source-broker.timer` | WAITS_FOR_THE_STEP_BEFORE | `AUTHORIZED_REAL_RUN` |
+| First paper run with uncertain ideas | Karl | A frozen version 2 plan, fresh admitted books and dated fee bounds, named in a version 6 record | WAITS_FOR_THE_STEP_BEFORE | `AUTHORIZED_REAL_RUN` |
 | First specialist set with notes | Karl | A pair that `report` suggests; quota admission and a grant for this one set | WAITS_FOR_THE_STEP_BEFORE | `AUTHORIZED_REAL_RUN` |
 | Written rights for one accumulating source, dated fees | Karl | `run_prospective_research.py facts` with both owner records | OPEN | `AUTHORIZED_REAL_RUN` |
 | Register that source and its dates | a separate package | `run_prospective_research.py readiness` names only the registration | WAITS_FOR_THE_STEP_BEFORE | `CONTROLLED_FIXTURE` |

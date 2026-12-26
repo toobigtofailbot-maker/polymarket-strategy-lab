@@ -245,6 +245,32 @@ def test_codex_own_command_records_decide_where_they_exist():
         assert SK.receipt([shown(1, "ponytail", thread=thread), recorded(2, INIT, thread=thread), shown(4, "find-skills", thread=thread)])["problems"][0] == "NOT_RUN:ponytail"
 
 
+def test_a_partial_startup_names_its_next_step_and_an_optional_error_stays_optional():
+    """The sessions that never passed: a stale main, a step in the wrong place, a stopped command, a failed leaderboard."""
+    def shown(at, name, **more):
+        return recorded(at, f"Get-Content -Raw -Encoding UTF8 C:/x/{name}/SKILL.md", f"---\r\nname: {name}\r\n", **more)
+    meta = [{"timestamp": "2026-12-25T17:00:00Z", "type": "session_meta", "payload": {"id": "s"}}]
+    pony, kit, find = shown(1, "ponytail"), recorded(2, INIT, READY), shown(4, "find-skills")
+    board = lambda code: recorded(5, "curl.exe -s https://skills.sh/", code=code)  # noqa: E731
+    sync = lambda code: recorded(0, "python tools/git/preflight_sync_main.py", code=code)  # noqa: E731
+    told = lambda *lines, **k: SK.receipt(meta + list(lines), **k)  # noqa: E731
+    for code, state in ((0, "OK"), (1, "FAILED")):
+        got = told(pony, kit, find, board(code))
+        assert (got["status"], got["problems"], got["next_step"], got["beside"]) == ("STARTUP_COMPLETE", [], None, {"main_sync": "NOT_SEEN", "leaderboard": state})
+    # The leaderboard replaces nothing, and a mandatory step that failed blocks whatever else went well.
+    for lines, step in (((sync(0), pony, kit, board(0)), "find-skills"), ((pony, recorded(2, INIT, status="declined", exit_code=None), find, board(0)), "spec-kit"), ((pony,), "spec-kit"), ((), "ponytail"),
+                        ((pony, shown(1.5, "find-skills"), kit), "find-skills"), ((sync(1),), "ponytail")):
+        got = told(*lines)
+        assert got["status"] == SK.BLOCKED and got["next_step"] == step and got["problems"]
+    assert told(sync(1))["beside"]["main_sync"] == "FAILED" and told(sync(1), recorded(0.5, "python tools/git/preflight_sync_main.py"))["beside"]["main_sync"] == "OK"
+    # One repair in the same session counts from the step that was wrong; the first bad try stays visible.
+    fixed = told(pony, shown(1.5, "find-skills"), kit, find)
+    assert fixed["status"] == "STARTUP_COMPLETE" and [r[1] for r in fixed["all_runs"]].count("find-skills") == 2
+    for text in ("https://skills.sh.evil.example/", "echo skills"):
+        assert told(pony, kit, find, recorded(5, f"curl {text}"))["beside"]["leaderboard"] == "NOT_SEEN"
+    assert told(pony, kit, find, board(1), until="2026-12-25T17:04:30Z")["beside"]["leaderboard"] == "NOT_SEEN"
+
+
 def test_ponytail_needs_its_level():
     rest = claude(2, "spec-kit") + claude(3, "find-skills")
     for args, problems in (("lite", []), ("LITE then go on", []), (None, ["FAILED:ponytail"]), ("full, not lite", ["FAILED:ponytail"]), ("ultra", ["FAILED:ponytail"])):
@@ -339,7 +365,7 @@ def test_package_lessons_need_two_failures_and_a_review(tmp_path, capsys):
     states = {e["code"]: e["state"] for e in told["lessons"]}
     assert (states["SCOPE_PATH_MISSED"], states["FOCUSED_TESTS_MISSED_IT"], states["HOSTED_ADVISORY"]) == ("ADOPTED", "ADOPTED", "EXTERNAL_CAUSE_IS_NO_LESSON") and told["changes"] == "NOTHING"
     pulls = [p["pr"] for p in json.loads(before)["packages"]]
-    assert pulls == sorted(pulls) and "S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01" not in [p["wp"] for p in json.loads(before)["packages"]]  # no package judges itself
+    assert pulls == sorted(pulls) and "S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01" not in [p["wp"] for p in json.loads(before)["packages"]]  # no package judges itself
     machine = (ROOT / "docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md").read_text(encoding="utf-8")
     first, freeze = machine.split("## Phase 1 — Startup Read")[1].split("\n## ")[0], machine.split("## Phase 4 — Scoped Implementation")[1].split("\n## ")[0]
     assert "check_skill_registry.py lessons" in first and "wp_outcomes.json" in first and freeze.index("Scope probe, before the first certificate") < freeze.index("Freeze the pair")

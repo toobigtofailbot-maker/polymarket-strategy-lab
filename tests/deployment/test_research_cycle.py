@@ -2250,7 +2250,7 @@ def test_rule_set_5_is_a_new_owner_choice(adapting):
     """R001: only a version 5 record of the owner opens rule set 5; versions 1 to 4 keep their fields, bytes and rules."""
     world, v4 = adapting, {"schema_id": RC.PILOT_SCHEMA_V4, "research_profile": RESEARCH, "resource_profile": PROFILE}
     good = _v5(world)
-    assert RC.validate_pilot(RC.canonical(good)) == good and RC.pilot_rules(good, RC.RULES) == RC.RULES_V5 and RC.RULE_ORDER[-2:] == (RC.RULES_V4, RC.RULES_V5)
+    assert RC.validate_pilot(RC.canonical(good)) == good and RC.pilot_rules(good, RC.RULES) == RC.RULES_V5 and RC.RULE_ORDER[4:6] == (RC.RULES_V4, RC.RULES_V5)
     without = {k: v for k, v in good.items() if k != "adaptation_profile"}
     for bad in (without, dict(good, schema_id=RC.PILOT_SCHEMA_V4), world.pilot(**v4, adaptation_profile=ADAPTATION), dict(good, extra=1), dict(good, adaptation_profile=None)):
         with pytest.raises(RC.CycleStop):
@@ -2684,6 +2684,16 @@ def _unit(name: str) -> dict[str, list[str]]:
 
 def test_research_cycle_units_and_operator_surface(world, tmp_path, monkeypatch):
     service, timer = _unit("polymarket-research-cycle.service"), _unit("polymarket-research-cycle.timer")
+    # S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01: the one unit with a network writes only the receipts and reads neither records of money nor the ledger.
+    broker, daily = _unit("polymarket-source-broker.service"), _unit("polymarket-source-broker.timer")
+    for key, value in {"Type": ["oneshot"], "User": ["polymarket"], "Slice": ["polymarket-research.slice"], "NoNewPrivileges": ["true"], "ProtectSystem": ["strict"], "ProtectHome": ["true"], "MemoryMax": ["512M"], "RuntimeMaxSec": ["15min"],
+                       "ReadWritePaths": ["/var/lib/polymarket/local_data/source_receipts"], "RestrictAddressFamilies": ["AF_INET AF_INET6 AF_UNIX"], "CapabilityBoundingSet": [""]}.items():
+        assert broker[key] == value, key
+    assert broker["ExecStart"] == ["/opt/polymarket/current/.venv/bin/python -B /opt/polymarket/current/tools/alpha/run_source_broker.py cycle --needs /etc/polymarket/research-pilot/source_needs.json "
+                                   "--store /var/lib/polymarket/local_data/source_receipts --choices /var/lib/polymarket/research_ops/research_choices.json"]
+    assert {p.lstrip("-") for p in broker["InaccessiblePaths"][0].split()} == {*RC.INACCESSIBLE_ROOTS, "/var/lib/polymarket/local_data/research_memory", "/var/lib/polymarket/local_data/research_sources"}
+    assert "PrivateNetwork" not in broker and "Restart" not in broker and "WantedBy" not in broker and "EnvironmentFile" not in broker and service["PrivateNetwork"] == ["true"]
+    assert "169.254.0.0/16" in broker["IPAddressDeny"][0] and daily["Persistent"] == ["false"] and daily["Unit"] == ["polymarket-source-broker.service"] and daily["OnCalendar"] == ["*-*-* 02:15:00 UTC"] and daily["AccuracySec"] == ["1min"]
     expected = {"Type": ["oneshot"], "User": ["polymarket"], "Group": ["polymarket"],
                 "Slice": ["polymarket-research.slice"], "KillMode": ["control-group"], "TimeoutStartSec": ["95min"],
                 "RuntimeMaxSec": ["95min"], "MemoryMax": ["6G"], "NoNewPrivileges": ["true"], "PrivateTmp": ["true"],
@@ -2710,7 +2720,7 @@ def test_research_cycle_units_and_operator_surface(world, tmp_path, monkeypatch)
         assert f"  {unit} \\" in script and f"/etc/systemd/system/{unit} \\" in script
     for line in script.splitlines():
         if "systemctl" in line:
-            assert "research-cycle" not in line, line
+            assert "research-cycle" not in line and "source-broker" not in line, line
     assert "install -d -o root -g root -m 0755 /etc/polymarket/research-pilot" in script
     assert "/var/lib/polymarket/research_ops" in script
     # Both units are bound to the verified release in host-manifest hashes and strict currentness.
@@ -2760,3 +2770,250 @@ def test_research_cycle_units_and_operator_surface(world, tmp_path, monkeypatch)
                           capture_output=True, text=True, timeout=60, cwd=str(tmp_path))
     assert proc.returncode == 1 and json.loads(proc.stdout.strip()) == {"command": "status", "status": "REFUSED",
                                                                        "code": "STATE_ROOT_MISSING"}
+
+
+# ------------------------------------------------------------------ rule set 6 (S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01)
+
+ADAPTATION_2 = {"schema_id": RC.RA.PROFILE_SCHEMA_V2, "targets": list(RC.RA.TARGETS_V2), "max_jobs": 24, "policy_sha256": RC.RA.POLICY_2_SHA256, "admitted_lessons": []}
+
+
+def _v6(world, name: str = "pilot-6", paper=None, adaptation=None, **changes) -> dict:
+    record = world.pilot(**{"schema_id": RC.PILOT_SCHEMA_V6, "pilot_id": name, "resource_profile": dict(PROFILE, study_workers=5), "research_profile": RESEARCH, "adaptation_profile": {**ADAPTATION_2, **(adaptation or {})},
+                            "evidence_profile": {"schema_id": RC.EVIDENCE_SCHEMA, "receipt_store": str(_store(world)), "paper": paper}, **changes})
+    world.write_pilot(record)
+    return record
+
+
+def _store(world) -> Path:
+    return world.base / "var/lib/polymarket/local_data/source_receipts"
+
+
+def _receipt(world, n: int = 0, good: bool = True, **changes) -> dict:
+    """One sealed answer of the broker with a made network; ``good``: the first source gave a row."""
+    from datetime import datetime, timezone
+    from tests.tools.alpha import test_source_broker as B
+    answers = {"api.github.com": B.github(("v1.0", "2026-12-01T00:00:00Z")) if good else R.SBR.ReadStop("HTTP_REFUSED"), "github.com": R.SBR.ReadStop("HTTP_REFUSED"), "pypi.org": B.feed(("1.0", "x", "Tue, 01 Dec 2026 00:00:00 GMT"))}
+    shutil.rmtree(_store(world) / "pace", ignore_errors=True)  # as if the wait after a refusal was over
+    with pytest.MonkeyPatch.context() as patch:
+        net = B.Net(patch, answers)
+        net.now = datetime.fromtimestamp(world.now // 10 ** 9 - 600, timezone.utc)
+        return net.read(_store(world), B.need(need_id=f"n{n}", params={"repository": f"acme/tool{n}", "package": "tool"}, cutoff="2027-06-01T00:00:00Z", **changes))
+
+
+def test_rule_set_6_is_a_new_owner_choice(adapting):
+    """Only a version 6 record opens rule set 6. A version 5 pilot ends as it began, and no path of a holdout can be named."""
+    world = adapting
+    good = _v6(world)
+    assert RC.validate_pilot(RC.canonical(good)) == good and RC.pilot_rules(good, RC.RULES) == RC.RULES_V6 == RC.RULE_ORDER[-1]
+    profile = good["evidence_profile"]
+    paper = {"plan": "/srv/plan.json", "plan_sha256": "a" * 64, "candidates": "/srv/c.json", "market_truth_store": "/srv/m.sqlite3", "max_decisions": 50}
+    assert RC.check_evidence_profile(dict(profile, paper=paper), good["sealed_paths"])
+    for bad in ({k: v for k, v in good.items() if k != "evidence_profile"}, dict(good, schema_id=RC.PILOT_SCHEMA_V5), dict(good, adaptation_profile=ADAPTATION), *(dict(good, evidence_profile=p) for p in (
+            None, {}, dict(profile, extra=1), dict(profile, receipt_store="relative"), dict(profile, receipt_store=RC.SEALED_FIXED[0]), dict(profile, receipt_store="/a/../b"), dict(profile, paper={}),
+            *(dict(profile, paper=dict(paper, **c)) for c in (dict(max_decisions=0), dict(max_decisions=201), dict(plan_sha256="x"), dict(candidates=RC.SEALED_FIXED[0]), dict(market_truth_store=1), dict(network=True)))))):
+        with pytest.raises(RC.CycleStop):
+            RC.validate_pilot(RC.canonical(bad))
+    _v5(world)
+    _ticks(world, 1, UNREAD)
+    old = world.ledger()
+    _v6(world)
+    _receipt(world)
+    _ticks(world, 1, UNREAD)
+    now = world.ledger()
+    start = _last(world, "START")
+    assert now[:len(old)] == old and start["rules"] == RC.RULES_V6 and start["budget"] == {k: good[k] for k in RC.BUDGET_KEYS} and "EVIDENCE" in kinds(world) and run(["verify"])[1]["evidence"] == "REPRODUCED"
+    for change in (lambda e: e.pop("budget"), lambda e: e["budget"].update(max_starts=0), lambda e: e["budget"].update(valid_until=e["at"]), lambda e: e.update(rules=RC.RULES_V5), lambda e: e["budget"].update(extra=1)):
+        copy = json.loads(json.dumps(now))
+        change(copy[start["ordinal"]])
+        with pytest.raises(RC.CycleStop, match="LEDGER_INVALID"):
+            RC.fold(copy)
+    _v5(world, name="pilot-back")
+    assert world.tick()[1]["code"] == "PILOT_RULES_OLDER_THAN_LEDGER"
+
+
+def test_sealed_receipts_enter_once_and_the_order_is_learned(adapting):
+    """The tick opens no connection: it reads what was sealed. After twelve receipts the learned order is in the file that the broker reads."""
+    world = adapting
+    _v6(world, adaptation={"targets": ["SOURCE_ORDER"]})
+    _receipt(world, 0)
+    broken = _store(world) / "receipts" / ("0" * 64 + ".json")
+    broken.write_bytes(b"{}")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(R, "run_child", lambda argv, d: UNREAD)
+        status = world.tick()[1]
+        assert status["evidence"] == {"receipts": 1, "receipts_refused": 1, "paper": "NO_PAPER_PROGRAMME"} and kinds(world)[:2] == ["START", "EVIDENCE"]
+        _three_hours(world)
+        assert world.tick()[1]["evidence"]["receipts"] == 0 and kinds(world).count("EVIDENCE") == 1  # an empty round leaves no entry
+        assert json.loads((world.state / R.CHOICES_NAME).read_bytes())["source_order"] == "CATALOG_ORDER"
+        for n in range(1, 13):
+            _receipt(world, n, good=False)
+        _three_hours(world)
+        assert world.tick()[1]["evidence"]["receipts"] == 12
+    from src import operator_cockpit_agent_ops as shown
+    told = shown.load_research_status(world.state / R.STATUS_NAME, utc(world.now), utc(world.now - 21600 * 10 ** 9))
+    assert told["condition"] == "RUNNING" and {"target": "SOURCE_ORDER", "role": None, "version": "OBSERVED_ORDER", "last_decision": "ADOPTED"}.items() <= next(v for v in told["status"]["versions"] if v["target"] == "SOURCE_ORDER").items()
+    assert "NO_PAPER_PROGRAMME" in told["status"]["open_gates"] and "NO_SOURCE_RECEIPTS" not in told["status"]["open_gates"]
+    entries, choices = world.ledger(), R.SBR.choices(world.state / R.CHOICES_NAME)
+    assert _jobs(world) == [("SOURCE_ORDER", "ADOPTED", "OBSERVED_ORDER")] and choices[0] == "OBSERVED_ORDER" and choices[1]["github-releases"] < choices[1]["pypi-release-feed"]
+    seen = run(["status"])[1]
+    assert seen["evidence"]["receipts"] == 13 and seen["evidence"]["roles"]["SCOUT"]["state"] == "NOTHING_SAID" and seen["evidence"]["paper"] == "NO_PAPER_PROGRAMME" and seen["evidence"]["gaps"]
+    (world.state / "STOP").touch()
+    assert world.tick()[1]["code"] == "STOP_FILE_PRESENT" and shown.load_research_status(world.state / R.STATUS_NAME, utc(world.now), utc(world.now - 10 ** 9))["condition"] == "STOPPED"
+    (world.state / "STOP").unlink()
+    entries, seen = world.ledger(), run(["status"])[1]
+    head = f"{seen['ledger_head']['ordinal']}:{seen['ledger_head']['sha256']}"
+    assert run(["verify", "--witness", head])[1]["evidence"] == "REPRODUCED"
+    # The owner keeps a head elsewhere: a whole new ledger that agrees with itself no longer holds it.
+    for bad in ("0:" + "0" * 64, "x", "9999:" + "0" * 64, "", "-1:" + seen["ledger_head"]["sha256"], "0" * 30 + ":" + "0" * 64):
+        assert run(["verify", f"--witness={bad}"])[1]["code"] == "WITNESS_NOT_IN_LEDGER"
+    # What the ledger says has to come from the sealed bytes, also when every digest of the ledger was made anew.
+    at, whole = next(e["ordinal"] for e in entries if e["kind"] == "EVIDENCE"), (world.state / "ledger.jsonl").read_bytes()
+    copy = json.loads(json.dumps(entries))
+    copy[at]["receipts"][0]["fields"]["release_version"] = "CONFLICT"
+    _chained(world, copy)
+    assert run(["verify"])[1]["code"] == "EVIDENCE_NOT_REPRODUCED"
+    assert run(["verify", "--witness", head])[1]["code"] == "WITNESS_NOT_IN_LEDGER"
+    (world.state / "ledger.jsonl").write_bytes(whole)
+    path = world.state / R.CHOICES_NAME
+    kept = path.read_bytes()
+    path.write_bytes(kept.replace(b"OBSERVED_ORDER", b"CATALOG_ORDER"))
+    assert run(["verify"])[1]["code"] == "CHOICES_MISMATCH"
+    path.write_bytes(kept)
+    raw = next((_store(world) / "raw").glob("*.bin"))
+    raw.write_bytes(b"other")
+    assert run(["verify"])[1]["status"] == "REFUSED"
+
+    def forged(change, i=at):
+        copy = json.loads(json.dumps(entries))
+        change(copy) if i is None else change(copy[i])
+        try:
+            RC.fold([dict(e, ordinal=n) for n, e in enumerate(copy)])
+        except RC.CycleStop as stop:
+            return str(stop)
+        return None
+    assert forged(lambda e: None) is None
+    for change in (lambda e: e.update(at=utc(world.now + DAY * 10 ** 9)), lambda e: e.update(pilot_id="other"), lambda e: e.update(extra=1), lambda e: e.update(receipts=[]), lambda e: e["receipts"].append(e["receipts"][0]),
+                   lambda e: e["receipts"][0].update(known_since="2030-01-01T00:00:00Z"), lambda e: e["receipts"][0]["reads"][0].update(source_id="mine"), lambda e: e["receipts"][0]["reads"][0].update(ok=1),
+                   lambda e: e["receipts"][0]["fields"].update(release_version="TRUE"), lambda e: e["receipts"][0].pop("topic"), lambda e: e.update(paper={}), lambda e: e.update(receipts=None)):
+        assert forged(change) == "LEDGER_INVALID"
+    assert forged(lambda es: es.insert(at + 2, es.pop(at)), None) == "LEDGER_INVALID"
+
+
+def _facts(plan_sha: str, *ideas, entries: int = 10, explore: int = 1) -> dict:
+    return {"plan_sha256": plan_sha, "ledger_head": "h", "snapshot_id": "s", "decisions": len(ideas), "entries": entries, "explore_entries": explore, "explore_share": explore / entries, "shortfall": 0,
+            "net": {"STANDARD": "0", "EXPLORE": "0"}, "ideas": list(ideas)}
+
+
+def _idea(n: int, label=None, **changes) -> dict:
+    return {"case": f"case-{n}", "theme": f"theme-{n // 4}", "programme": "EXPLORE", "probability": 0.95, "selected": True, "label": label, "net": None, "cost": None,
+            "said": [{"role": "FORECASTER", "prediction": 0.95}, {"role": "FALSIFIER", "prediction": True}], **changes}
+
+
+def test_the_end_of_an_idea_teaches_and_never_changes(adapting):
+    """Every idea of a menu comes back with its later end. The learned map is in the file of the paper programme before the next idea."""
+    world, name = adapting, "a" * 64
+    paper = {"plan": str(world.base / "plan.json"), "plan_sha256": name, "candidates": str(world.base / "c.json"), "market_truth_store": str(world.base / "m.sqlite3"), "max_decisions": 50}
+    _v6(world, paper=paper, adaptation={"targets": ["IDEA_MAP"]})
+    told = [_facts(name, *(_idea(n) for n in range(24)))]
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(R, "run_child", lambda argv, d: UNREAD)
+        patch.setattr(R, "_paper_step", lambda root, state, paper, deadline: (told[0], "PAPER_RECORDED") if told[0] else (None, "PAPER_UNCHANGED"))
+        assert world.tick()[1]["evidence"]["paper"] == "PAPER_RECORDED" and _jobs(world) == []
+        _three_hours(world)
+        told[0] = _facts(name, *(_idea(n, n % 2 == 0) for n in range(23)), _idea(23, "CENSORED"))
+        assert world.tick()[1]["status"] == "TRIAL_COMPLETE"
+        state = RC.fold(world.ledger())
+        assert state["paper"]["entries"] == 10 and len(state["ideas"]) == 24 and sum(type(i["label"]) is bool for i in state["ideas"].values()) == 23
+        roles = run(["status"])[1]["evidence"]["roles"]
+        assert (roles["FORECASTER"]["known"], roles["FORECASTER"]["censored"], roles["FORECASTER"]["themes"], roles["FORECASTER"]["state"]) == (23, 1, 6, "MEASURED") and roles["FALSIFIER"]["came_true"] is not None
+        choices = json.loads((world.state / R.CHOICES_NAME).read_bytes())
+        assert "LINKED_COMPLEMENT_CONTRACTS" in choices["open_failures"] and choices["open_failures"] == sorted(choices["open_failures"])  # what a standing need may wait for
+        assert choices["idea_labels"] == [12, 23] and choices["idea_map"] == RC.RA.in_use(RC.adaptation_view(state), RC.RA.IDEAS) and [j[0] for j in _jobs(world)] == ["IDEA_MAP"]
+        _three_hours(world)
+        # The end of an idea, once known, stays; so do its probability, theme and what the roles said.
+        for bad in (_idea(0, False), _idea(0, None), _idea(0, "CENSORED"), _idea(0, True, probability=0.5), _idea(0, True, theme="x"), _idea(0, True, said=[]), dict(_idea(0, True), probability=2.0), dict(_idea(0, True), extra=1)):
+            entries = world.ledger()
+            e = json.loads(json.dumps(next(x for x in reversed(entries) if x["kind"] == "EVIDENCE")))
+            start = next(x for x in reversed(entries) if x["kind"] == "START")
+            follow = [{**start, "at": utc(world.now)}, {**e, "at": utc(world.now), "receipts": [], "paper": _facts(name, bad)}]
+            with pytest.raises(RC.CycleStop, match="LEDGER_INVALID"):
+                RC.fold([*entries, *({**x, "ordinal": len(entries) + i} for i, x in enumerate(follow))])
+
+
+def test_the_paper_programme_runs_as_one_offline_child(adapting, monkeypatch):
+    """The real operator in its own process: a frozen version 2 plan over a sealed market store, read back through its own verification."""
+    from datetime import datetime, timezone
+    from tests.tools.alpha import test_paper_forward as P
+    world, real = adapting, R.run_child
+    market = world.base / "market.sqlite3"
+    with P.MarketTruthStore(market) as source:
+        raw = P._book_raw()
+        source.append(raw, P.mt.normalize_websocket_message(raw, book_readiness={}))
+    got = int(datetime(2024, 7, 3, 9, 46, 40, tzinfo=timezone.utc).timestamp()) * P.S
+    start = got - 60 * P.S
+    case = P.Case2(world.base, "paper", P.plan_2(P.binding_args(subject_refs=[P.CONDITION], allowed_market_ids=[P.CONDITION], decision_time_start_ns=start, decision_time_end_ns=start + 3600 * P.S, created_time_ns=start - P.S),
+                                                 frozen_at_ns=start - P.S))
+    tag = P.idea(known=start)
+    tag["hypothesis"]["holding_until_ns"] = start + 7200 * P.S
+    rows = [dict(occurrence_id=f"occurrence:{n}", market_id=P.CONDITION, asset_id="7", fair_value="0.60", source_time_ns=got + P.S // 2, decision_time_ns=got + P.S, **tag) for n in ("idea",)]
+    candidates, _ = case.files(rows, [])
+    paper = {"plan": str(case.plan), "plan_sha256": P.sha_file(case.plan), "candidates": str(candidates), "market_truth_store": str(market), "max_decisions": 50}
+    _v6(world, paper=paper)
+    calls = []
+
+    def child(argv, deadline):
+        if argv[2] != str(R.TOOL_PAPER):
+            return UNREAD
+        calls.append(argv[3])
+        return real(argv, deadline)
+    monkeypatch.setattr(R, "run_child", child)
+    said = world.tick()[1]
+    assert said["evidence"]["paper"] == "PAPER_RECORDED" and calls == ["run", "verify"], said
+    state = RC.fold(world.ledger())
+    (one,) = state["ideas"].values()
+    assert one["selected"] is False and one["label"] is None and state["paper"]["decisions"] == 1 and state["paper"]["explore_entries"] == 0
+    assert run(["verify"])[1]["evidence"] == "REPRODUCED"
+    _three_hours(world)
+    assert world.tick()[1]["evidence"]["paper"] == "PAPER_UNCHANGED" and kinds(world).count("EVIDENCE") == 1
+    _three_hours(world)
+    held = candidates.read_bytes()
+    candidates.write_text("{")
+    assert world.tick()[1]["evidence"]["paper"] == "PAPER_REFUSED:CANDIDATES_INVALID"
+    candidates.unlink()
+    _three_hours(world)
+    assert world.tick()[1]["evidence"]["paper"] == "NO_FRESH_PAPER_INPUT"
+    candidates.write_bytes(held)
+    case.plan.write_bytes(case.plan.read_bytes() + b" ")
+    _three_hours(world)
+    assert world.tick()[1]["evidence"]["paper"] == "PAPER_PLAN_CHANGED"
+
+
+def test_learning_goes_on_after_the_last_start(adapting, monkeypatch):
+    """Rule set 6 outside a start: evidence and one job, then the entry that says why there was no start. A crash in between is read."""
+    world = adapting
+    _v6(world, max_starts=1, adaptation={"targets": ["SOURCE_ORDER"]})
+    _ticks(world, 1, UNREAD)
+    for n in range(12):
+        _receipt(world, n, good=False)
+    append = R.Ledger.append
+
+    def dies(self, entry):
+        written = append(self, entry)
+        if entry["kind"] == "EVIDENCE":
+            raise KeyboardInterrupt
+        return written
+    with monkeypatch.context() as patch:
+        patch.setattr(R.Ledger, "append", dies)
+        with pytest.raises(KeyboardInterrupt):
+            R.main(["tick"])
+    assert kinds(world)[-1] == "EVIDENCE"
+    _three_hours(world)
+    assert world.tick()[1]["code"] == "STARTS_EXHAUSTED" and kinds(world)[-3:] == ["EVIDENCE", "ADAPTATION", "PAUSED"] and run(["verify"])[1]["evidence"] == "REPRODUCED"
+    entries = world.ledger()
+    for change in (lambda es: es[-1].update(code="PILOT_EXPIRED", at=es[-2]["at"]), lambda es: es[-1].update(pilot_id="other", at=es[-2]["at"]), lambda es: es[0]["budget"].update(max_starts=2)):
+        copy = json.loads(json.dumps(entries))
+        change(copy)
+        with pytest.raises(RC.CycleStop, match="LEDGER_INVALID"):
+            RC.fold(copy)
+    world.now -= 4 * 3600 * 10 ** 9
+    assert world.tick()[1]["evidence"] == {"code": "CLOCK_WENT_BACK"}

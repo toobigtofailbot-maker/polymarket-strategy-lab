@@ -5,13 +5,15 @@
   tick                      one locked cycle (the oneshot service runs this); never loops, never retries
   status                    pilot, starts used, last outcome, next tick and deadline, from records only
   stop                      writes the stop file; the next tick records STOPPED and does no research
-  verify                    offline recomputation of ledger, queue, trials, improvement lineage, review and sources
+  verify [--witness N:SHA]  offline recomputation of ledger, queue, trials, improvement lineage, review and sources; a witness
+                            is a ledger head that ``status`` printed earlier and somebody kept outside this host
   report                    the owner's economic review from verified records; read-only advice, changes nothing
 
 The only I/O surface of ``src/data_layer/analytical_research/research_cycle.py``. Lanes run as fixed argv
-lists of this interpreter without a shell: the native HF-L2 ``study``, the native ``mechanism-study`` and the
-read-only ``verify-real-batch``. No socket is opened here (the unit also has PrivateNetwork=yes), no provider,
-specialist batch, download, order, paper or qualification path exists. Card, receipt and model text
+lists of this interpreter without a shell: the native HF-L2 ``study``, the native ``mechanism-study``, the
+read-only ``verify-real-batch`` and, only for a version 6 pilot that names a frozen plan, the offline ``run`` and
+``verify`` of the simulated paper programme. No socket is opened here (the unit also has PrivateNetwork=yes), no
+provider, specialist batch, download, order or qualification path exists. Card, receipt, source and model text
 are data only. Output is one JSON line of closed codes, counts and (report) measured figures, never paths.
 
 Exit codes: 0 done (including recorded BLOCKED/PAUSED/STOPPED/OVERLAP_SKIPPED), 1 refused, 2 usage.
@@ -37,6 +39,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from src.data_layer.analytical_research import economic_review as ER  # noqa: E402
 from src.data_layer.analytical_research import research_cycle as RC  # noqa: E402
+from tools.alpha import run_source_broker as SBR  # noqa: E402
 
 STATE_ROOT = Path("/var/lib/polymarket/research_ops")
 PILOT_DIR = Path("/etc/polymarket/research-pilot")
@@ -45,6 +48,7 @@ PILOT_NAME = "pilot.json"
 OWNER_RECORDS = {RC.PILOT_SCHEMA: (PILOT_NAME, "PILOT", RC.validate_pilot),
                  RC.PILOT_SCHEMA_V2: (PILOT_NAME, "PILOT", RC.validate_pilot), RC.PILOT_SCHEMA_V3: (PILOT_NAME, "PILOT", RC.validate_pilot),
                  RC.PILOT_SCHEMA_V4: (PILOT_NAME, "PILOT", RC.validate_pilot), RC.PILOT_SCHEMA_V5: (PILOT_NAME, "PILOT", RC.validate_pilot),
+                 RC.PILOT_SCHEMA_V6: (PILOT_NAME, "PILOT", RC.validate_pilot),
                  ER.POLICY_SCHEMA: ("economic-policy.json", "POLICY", ER.validate_policy),
                  ER.COST_SCHEMA: ("operating-cost.json", "COST", ER.validate_cost)}
 TRUSTED_OWNER_UID = 0
@@ -54,6 +58,9 @@ TOOL_HF = REPO_ROOT / "tools" / "alpha" / "run_hf_l2_research.py"
 RULES = RC.RULES  # the rule set a START of a version 1 pilot names; older entries keep their own
 TOOL_SPECIALISTS = REPO_ROOT / "tools" / "alpha" / "run_hermes_provider_specialists.py"
 TOOL_MECHANISM = REPO_ROOT / "tools" / "alpha" / "run_prospective_research.py"
+TOOL_PAPER = REPO_ROOT / "tools" / "alpha" / "run_paper_forward.py"
+CHOICES_NAME, STATUS_NAME, PAPER_DIR = "research_choices.json", "research_status.json", "paper"
+PAPER_SECONDS, MAX_RECEIPT_BYTES = 900, 4 << 20
 MAX_CHILD_OUTPUT = 1 << 20
 
 
@@ -757,6 +764,107 @@ def _adapt(ledger: Ledger, state: dict, pilot: dict, now: int) -> dict:
     return RC.fold(ledger.entries)
 
 
+def paper_argv(command: str, paper: dict, run_dir: Path, choices: Path | None = None) -> list[str]:
+    argv = [sys.executable, "-B", str(TOOL_PAPER), command, "--plan", paper["plan"], "--run-dir", str(run_dir)]
+    return argv if command == "verify" else [*argv, "--candidates", paper["candidates"], "--market-truth-store", paper["market_truth_store"],
+                                             "--max-decisions", str(paper["max_decisions"]), "--choices", str(choices)]
+
+
+def _paper_facts(report: dict, plan_sha256: str) -> dict:
+    """The part of one verified report that the ledger keeps."""
+    p = report["programmes"]
+    return {"plan_sha256": plan_sha256, "ledger_head": report["ledger_head"], "snapshot_id": report["snapshot_id"], "decisions": report["funnel"]["unique_occurrences"],
+            **{k: p[k] for k in ("entries", "explore_entries", "explore_share", "shortfall", "net")}, "ideas": p["ideas"]}
+
+
+def _paper_verified(paper: dict, run_dir: Path, deadline: int) -> dict:
+    _state, result = run_child(paper_argv("verify", paper, run_dir), deadline)
+    if (result or {}).get("status") != "VERIFIED" or result["report"].get("plan_sha256") != paper["plan_sha256"] or "programmes" not in result["report"]:
+        raise RC.CycleStop("PAPER_NOT_VERIFIED")
+    return _paper_facts(result["report"], paper["plan_sha256"])
+
+
+def _paper_step(root: Path, state: dict, paper: dict, deadline: int) -> tuple[dict | None, str]:
+    """One bounded offline run of the frozen plan over fresh sealed input, read back through its own verification. Only ideas
+    with something new go to the ledger. Any refusal leaves the ledger as it was and is named in the result of the tick."""
+    try:
+        if RC.sha(Path(paper["plan"]).read_bytes()) != paper["plan_sha256"]:
+            return None, "PAPER_PLAN_CHANGED"
+    except OSError:
+        return None, "PAPER_PLAN_MISSING"
+    if not Path(paper["candidates"]).is_file() or not Path(paper["market_truth_store"]).is_file():
+        return None, "NO_FRESH_PAPER_INPUT"
+    run_dir = root / PAPER_DIR / paper["plan_sha256"][:16]
+    _state, result = run_child(paper_argv("run", paper, run_dir, root / CHOICES_NAME), deadline)
+    if (result or {}).get("status") != "COMPLETED":
+        return None, "PAPER_REFUSED:" + str((result or {}).get("reason_code", "TIMEOUT"))[:64]
+    try:
+        facts = _paper_verified(paper, run_dir, deadline)
+        held = {k: {n: v for n, v in i.items() if n not in ("ordinal", "case")} for k, i in state["ideas"].items()}
+        facts["ideas"] = [i for i in facts["ideas"] if held.get(f"{paper['plan_sha256'][:16]}:{i['case']}") != {k: v for k, v in i.items() if k != "case"}][:RC.MAX_IDEAS]
+        before = state["paper"]
+        if not facts["ideas"] and before is not None and all(before[k] == facts[k] for k in ("plan_sha256", "decisions", "entries", "explore_entries", "net")):
+            return None, "PAPER_UNCHANGED"
+        return RC.check_paper(facts), "PAPER_RECORDED"
+    except (RC.CycleStop, KeyError, TypeError) as stop:
+        return None, str(stop) if type(stop) is RC.CycleStop else "PAPER_NOT_VERIFIED"
+
+
+def _new_receipts(store: str | None, known: set, at: str) -> tuple[list[dict], int]:
+    """(rows of at most 16 receipts that verify from their own bytes and are new here, how many did not verify)."""
+    rows, refused = [], 0
+    for path in sorted((Path(store) / "receipts").glob("*.json")) if store is not None else ():
+        if SBR.SB.RECEIPT_PREFIX + path.stem in known:
+            continue
+        try:
+            if path.stat().st_size > MAX_RECEIPT_BYTES:
+                raise RC.CycleStop("RECEIPT_INVALID")
+            row = SBR.SB.ledger_row(SBR.verify_receipt(path, Path(store)))
+        except (RC.CycleStop, OSError):
+            refused += 1
+            continue
+        if row["known_since"] <= at:
+            rows.append(row)
+    return sorted(rows, key=lambda r: (r["known_since"], r["receipt_id"]))[:RC.MAX_RECEIPTS], refused
+
+
+def _take_evidence(root: Path, ledger: Ledger, state: dict, pilot: dict, now: int) -> tuple[dict, dict]:
+    """Sealed source receipts and the paper programme, as one entry at the moment of this tick. No network and no model."""
+    profile, at = pilot["evidence_profile"], RC.ns_utc(now)
+    if at < state["as_of"]:
+        return state, {"code": "CLOCK_WENT_BACK"}
+    receipts, refused = _new_receipts(profile["receipt_store"], {r["receipt_id"] for r in state["evidence"]}, at)
+    paper, code = (None, "NO_PAPER_PROGRAMME") if profile["paper"] is None else _paper_step(root, state, profile["paper"], min(RC.deadline_ns(pilot, now), _now_ns() + PAPER_SECONDS * 1_000_000_000))
+    if receipts or paper is not None:
+        ledger.append({"kind": "EVIDENCE", "pilot_id": pilot["pilot_id"], "at": at, "receipts": receipts, "paper": paper})
+        state = RC.fold(ledger.entries)
+    return state, {"receipts": len(receipts), "receipts_refused": refused, "paper": code}
+
+
+def _learn(root: Path, ledger: Ledger, state: dict, pilot: dict, now: int) -> tuple[dict, dict]:
+    """Rule set 5 adapts. Rule set 6 first takes in sealed evidence and afterwards names its versions for the next readers."""
+    second = state["rules"] == RC.RULES_V6
+    state, taken = _take_evidence(root, ledger, state, pilot, now) if second else (state, {})
+    state = _adapt(ledger, state, pilot, now)
+    if second:
+        _atomic_write(root / CHOICES_NAME, _choices_bytes(ledger, state))
+    return state, {"evidence": taken} if second else {}
+
+
+def _choices_bytes(ledger: Ledger, state: dict) -> bytes:
+    return RC.canonical(RC.research_choices(state, _head(ledger)["sha256"]))
+
+
+def _heads(ledger: Ledger) -> list[str]:
+    """One digest for each entry; through the chain it stands for every line up to that entry."""
+    return [RC.sha(line) for line in (ledger.path.read_bytes() if ledger.path.exists() else b"").split(b"\n")[:-1]]
+
+
+def _head(ledger: Ledger) -> dict | None:
+    heads = _heads(ledger)
+    return {"ordinal": len(heads) - 1, "sha256": heads[-1]} if heads else None
+
+
 def cmd_tick() -> dict:
     root = STATE_ROOT
     now = _now_ns()
@@ -817,26 +925,27 @@ def cmd_tick() -> dict:
                 blocking, kind = window, "PAUSED"
             elif known is not None and known["starts"] >= pilot["max_starts"]:
                 blocking, kind = "STARTS_EXHAUSTED", "PAUSED"
-                if rules == RC.RULES_V5:  # learning from finished studies needs no start, only the same floors
+                if rules in RC.ADAPTING_RULES:  # learning from finished studies needs no start, only the same floors
                     floor = _floor(root, pilot)
                     blocking, kind = (blocking, kind) if floor is None else (floor, "STOPPED")
             else:
                 blocking = _floor(root, pilot)
                 kind = "STOPPED" if blocking is not None else kind
-        if blocking == "STARTS_EXHAUSTED" and rules == RC.RULES_V5:
-            state = _adapt(ledger, state, pilot, now)
+        told: dict = {}
+        if blocking == "STARTS_EXHAUSTED" and rules in RC.ADAPTING_RULES:
+            state, told = _learn(root, ledger, state, pilot, now)
             memory = _memory_or_none(pilot)
             if memory is not None:
                 write_review(root, ledger, memory, pilot)
         if blocking is not None:
             ledger.append({"kind": kind, "code": blocking, "pilot_id": pilot["pilot_id"], "at": RC.ns_utc(now)})
-            return {"command": "tick", "status": kind, "code": blocking}
+            return {"command": "tick", "status": kind, "code": blocking, **told}
         start = ledger.append({"kind": "START", "pilot_id": pilot["pilot_id"], "pilot_sha256": pilot_sha,
                                "at": RC.ns_utc(now), **({} if rules is None else {"rules": rules}),
                                **RC.start_profiles(pilot)})
         state = RC.fold(ledger.entries)
-        if rules == RC.RULES_V5:
-            state = _adapt(ledger, state, pilot, now)
+        if rules in RC.ADAPTING_RULES:
+            state, told = _learn(root, ledger, state, pilot, now)
         deadline = RC.deadline_ns(pilot, now)
         verdicts = verify_sources(pilot)
         admitted = {sid for sid, v in verdicts.items() if v["status"] == "ADMITTED_FOR_RESEARCH"}
@@ -862,7 +971,7 @@ def cmd_tick() -> dict:
                            **summary, **named, "cards": len(cards), "at": RC.ns_utc(_now_ns())})
             _atomic_write(root / "queue.jsonl", queue_bytes(memory, pilot, RC.fold(ledger.entries)))
             write_review(root, ledger, memory, pilot)
-            return {"command": "tick", "status": status, "code": code}
+            return {"command": "tick", "status": status, "code": code, **told}
         level = RC.calibration(state)
         made = RC.trial_record(card, state, verdicts, pilot, RC.ns_utc(now), ER.mission()["sha256"])
         trial_id, trial = made["trial_id"], made["trial"]
@@ -882,7 +991,7 @@ def cmd_tick() -> dict:
                        "trial_id": trial_id, "outcome": result["outcome"], "learning": learning,
                        "at": RC.ns_utc(_now_ns())})
         return {"command": "tick", "status": "TRIAL_COMPLETE", "outcome": result["outcome"], "card_id": card["card_id"],
-                "lane": trial["lane"]}
+                "lane": trial["lane"], **told}
 
 
 # ------------------------------------------------------------------ status, stop, verify
@@ -890,6 +999,22 @@ def cmd_tick() -> dict:
 def _require_state_root() -> None:
     if not STATE_ROOT.is_dir():
         raise RC.CycleStop("STATE_ROOT_MISSING")
+
+
+def tick_and_tell() -> dict:
+    """The tick, then for rule set 6 the small file that the read-only cockpit shows, also after a stop or a block. That the
+    file could not be written is said and changes nothing of the tick."""
+    result = cmd_tick()
+    try:
+        ledger = Ledger(STATE_ROOT)
+        state = RC.fold(ledger.entries)
+        if state["rules"] == RC.RULES_V6 and result["status"] != "OVERLAP_SKIPPED":
+            pilot, _raw = read_pilot()
+            if pilot["schema_id"] == RC.PILOT_SCHEMA_V6:
+                _atomic_write(STATE_ROOT / STATUS_NAME, RC.canonical(RC.loop_status(state, pilot, result, _head(ledger), _now_ns())))
+    except (RC.CycleStop, OSError, KeyError):
+        result["status_file"] = "NOT_WRITTEN"
+    return result
 
 
 def cmd_status() -> dict:
@@ -906,9 +1031,12 @@ def cmd_status() -> dict:
         out.update(pilot_id=pilot["pilot_id"], pilot_sha256=RC.sha(raw), starts_used=used, max_starts=pilot["max_starts"],
                    deadline_utc=pilot["valid_until"], window=RC.pilot_window(pilot, now) or "ACTIVE", study_workers=RC.workers_in_use(state, pilot),
                    rules=RC.pilot_rules(pilot, RULES))
-        if out["rules"] == RC.RULES_V5:
+        if out["rules"] in RC.ADAPTING_RULES:
             view = RC.adaptation_view(state, pilot["pilot_id"], pilot)
             out["adaptation"] = RC.adaptation_report(state, view, RC.ns_utc(now))
+        if out["rules"] == RC.RULES_V6:
+            out["evidence"] = RC.evidence_report(state)
+            out["ledger_head"] = _head(ledger)
     except RC.CycleStop as stop:
         out["pilot"] = str(stop)
     overlap = STATE_ROOT / "overlap.jsonl"
@@ -978,10 +1106,47 @@ def _verified_records() -> tuple[Ledger, dict]:
     return ledger, state
 
 
-def cmd_verify() -> dict:
+def _witness(ledger: Ledger, witness: str | None) -> None:
+    """A head that was kept elsewhere still stands in this ledger. Without one, whoever can write the whole state root could
+    also write a new ledger that agrees with itself; no check on this host alone can show that."""
+    if witness is None:
+        return
+    ordinal, _, digest = witness.partition(":")
+    if not ordinal.isdecimal() or not ordinal.isascii() or len(ordinal) > 9 or _heads(ledger)[int(ordinal):][:1] != [digest]:
+        raise RC.CycleStop("WITNESS_NOT_IN_LEDGER")
+
+
+def _verify_evidence(ledger: Ledger, state: dict, pilot: dict) -> str:
+    """The recorded evidence again from the sealed receipts and the journal of the paper programme, not from the ledger."""
+    profile = pilot["evidence_profile"]
+    if state["rules"] != RC.RULES_V6 or state["pilot_id"] != pilot["pilot_id"]:
+        return "NOTHING_RECORDED_FOR_THIS_PILOT"
+    for e in ledger.entries:
+        for row in e["receipts"] if e["kind"] == "EVIDENCE" and e["pilot_id"] == pilot["pilot_id"] else ():
+            path = Path(profile["receipt_store"] or "") / "receipts" / f"{row['receipt_id'].rpartition(':')[2]}.json"
+            if RC.canonical(SBR.SB.ledger_row(SBR.verify_receipt(path, Path(profile["receipt_store"])))) != RC.canonical(row):
+                raise RC.CycleStop("EVIDENCE_NOT_REPRODUCED")
+    if profile["paper"] is not None and state["paper"] is not None and state["paper"]["plan_sha256"] == profile["paper"]["plan_sha256"]:
+        name = profile["paper"]["plan_sha256"][:16]
+        found = {f"{name}:{i['case']}": {k: v for k, v in i.items() if k != "case"} for i in _paper_verified(profile["paper"], STATE_ROOT / PAPER_DIR / name, _now_ns() + PAPER_SECONDS * 1_000_000_000)["ideas"]}
+        for case, idea in state["ideas"].items():
+            if case.startswith(name) and idea["label"] is not None and found.get(case) != {k: v for k, v in idea.items() if k not in ("case", "ordinal")}:
+                raise RC.CycleStop("EVIDENCE_NOT_REPRODUCED")
+    choices = STATE_ROOT / CHOICES_NAME
+    if choices.exists():
+        named = _read_report(choices)
+        heads, wanted = _heads(ledger), named.get("ledger_head") if type(named) is dict else None
+        kept = ledger.entries[:heads.index(wanted) + 1] if wanted in heads else []
+        if not kept or choices.read_bytes() != RC.canonical(RC.research_choices(RC.fold(kept), named["ledger_head"])):
+            raise RC.CycleStop("CHOICES_MISMATCH")
+    return "REPRODUCED"
+
+
+def cmd_verify(witness: str | None = None) -> dict:
     """Offline: every durable record, then the pinned sources, the queue and the stored review."""
     _require_state_root()
     ledger, state = _verified_records()
+    _witness(ledger, witness)
     out = {"command": "verify", "status": "VERIFIED", "ledger_entries": len(ledger.entries),
            "trials": len(state["trials"]), "outcomes": len(state["outcomes"])}
     try:
@@ -989,6 +1154,8 @@ def cmd_verify() -> dict:
     except RC.CycleStop as stop:
         out["sources"] = str(stop)
         return out
+    if "evidence_profile" in pilot:
+        out["evidence"] = _verify_evidence(ledger, state, pilot)
     out["sources"] = {sid: v.get("code", v["status"]) for sid, v in sorted(verify_sources(pilot).items())}
     try:
         memory = load_memory(Path(pilot["registry_path"]))
@@ -1040,13 +1207,15 @@ def main(argv: list[str] | None = None) -> int:
     auth = sub.add_parser("authorize")
     auth.add_argument("--record", required=True, type=Path)
     for name in ("tick", "status", "stop", "verify", "report"):
-        sub.add_parser(name)
+        command = sub.add_parser(name)
+        if name == "verify":
+            command.add_argument("--witness", default=None)
     args = parser.parse_args(argv)
     try:
         if args.command == "authorize":
             result = cmd_authorize(args.record)
         else:
-            result = {"tick": cmd_tick, "status": cmd_status, "stop": cmd_stop, "verify": cmd_verify, "report": cmd_report}[args.command]()
+            result = {"tick": tick_and_tell, "status": cmd_status, "stop": cmd_stop, "verify": lambda: cmd_verify(args.witness), "report": cmd_report}[args.command]()
     except RC.CycleStop as stop:
         print(json.dumps({"command": args.command, "status": "REFUSED", "code": str(stop)}, sort_keys=True))
         return 1

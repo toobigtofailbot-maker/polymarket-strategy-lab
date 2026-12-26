@@ -19,6 +19,7 @@ import re
 from src.data_layer.analytical_research import research_optimization as RO
 from src.data_layer.analytical_research import mechanism_evaluators as ME
 from src.data_layer.analytical_research import research_adaptation as RA
+from src.data_layer.analytical_research import source_broker as SB
 from src.data_layer.analytical_research import research_calibration as CAL
 from src.data_layer.analytical_research import research_feedback as FB
 from src.data_layer.analytical_research import specialist_delegation as SD
@@ -29,6 +30,7 @@ PILOT_SCHEMA_V2 = "s10-research-pilot-v2"  # S10-CAP-ADAPTIVE-RESEARCH-AND-REASO
 PILOT_SCHEMA_V3 = "s10-research-pilot-v3"  # S10-CAP-REPO-AUDIT-ICM-CALIBRATION-01: version 2 plus the research profile selection
 PILOT_SCHEMA_V4 = "s10-research-pilot-v4"  # S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01: the same fields; only it may name the mechanism lane
 PILOT_SCHEMA_V5 = "s10-research-pilot-v5"  # S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01: version 4 plus what may adapt, how often and by which policy
+PILOT_SCHEMA_V6 = "s10-research-pilot-v6"  # S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01: version 5 plus sealed evidence and the paper programme
 TRIAL_SCHEMA = "s10-research-trial-v2"  # v1 records stay as written; v2 adds the mission digest
 TRIAL_SCHEMA_V3 = "s10-research-trial-v3"  # S10-CAP-RESEARCH-DISCOVERY-OPTIMIZATION-02: a kind and closed outcome fields
 KINDS = ("ORDINARY", "JOINT", "INTAKE", "MECHANISM")
@@ -37,8 +39,10 @@ RULES_V2 = "s10-optimization-rules-v2"  # evidence-directed search; named only b
 RULES_V3 = "s10-optimization-rules-v3"  # the same evidence rules with a research profile; named only by a START of a version 3 pilot
 RULES_V4 = "s10-optimization-rules-v4"  # rule set 3 plus mechanism studies, expected information and answers of every role; only from a version 4 pilot
 RULES_V5 = "s10-optimization-rules-v5"  # rule set 4 plus recorded versions of its research choices; only from a version 5 pilot
-RULE_ORDER = (None, RULES, RULES_V2, RULES_V3, RULES_V4, RULES_V5)  # a state root only moves forward in this order
-MECHANISM_RULES = (RULES_V4, RULES_V5)  # study mechanisms, choose by expected information and let every asked role answer
+RULES_V6 = "s10-optimization-rules-v6"  # rule set 5 plus sealed evidence, the second policy and a recorded budget; only from a version 6 pilot
+RULE_ORDER = (None, RULES, RULES_V2, RULES_V3, RULES_V4, RULES_V5, RULES_V6)  # a state root only moves forward in this order
+ADAPTING_RULES = (RULES_V5, RULES_V6)  # record versions of their research choices
+MECHANISM_RULES = (RULES_V4, *ADAPTING_RULES)  # study mechanisms, choose by expected information and let every asked role answer
 PROFILED_RULES = (RULES_V3, *MECHANISM_RULES)  # read the owner's research profile
 TYPED_RULES = (RULES_V2, *PROFILED_RULES)  # read the typed hypotheses of verified specialist sets
 HANDOFF_SCHEMA = "s10-research-handoff-v1"
@@ -46,12 +50,14 @@ HANDOFF_SCHEMA_V2 = "s10-research-handoff-v2"
 INBOX_SCHEMA = "s10-research-learning-inbox-v1"
 LEDGER_SCHEMA = "s10-research-ledger-v1"
 IMPROVEMENT_SCHEMA = "s10-research-improvement-v1"
+CHOICES_SCHEMA = "s10-research-choices-v1"
 
 PILOT_KEYS = frozenset({"schema_id", "pilot_id", "release_sha", "valid_from", "valid_until", "interval_seconds",
                         "max_starts", "cycle_budget_seconds", "disk_floor_bytes", "memory_floor_bytes",
                         "registry_path", "sources", "sealed_paths", "lanes", "specialist_sets"})
 PILOT_PROFILES = {PILOT_SCHEMA: set(), PILOT_SCHEMA_V2: {"resource_profile"}, PILOT_SCHEMA_V3: {"resource_profile", "research_profile"},
-                  PILOT_SCHEMA_V4: {"resource_profile", "research_profile"}, PILOT_SCHEMA_V5: {"resource_profile", "research_profile", "adaptation_profile"}}
+                  PILOT_SCHEMA_V4: {"resource_profile", "research_profile"}, PILOT_SCHEMA_V5: {"resource_profile", "research_profile", "adaptation_profile"},
+                  PILOT_SCHEMA_V6: {"resource_profile", "research_profile", "adaptation_profile", "evidence_profile"}}
 RESOURCE_SCHEMA = "s10-resource-profile-v1"
 HOST_FLOORS = {"C16G": (6, 15000 * 1024 * 1024)}  # CPUs, total memory in bytes; a 16 GB host reports a little less than 16384 MiB
 STUDY_WORKERS = (3, 4, 5)
@@ -188,12 +194,13 @@ def check_host(pilot: dict, cpus: object, memory_bytes: object) -> None:
 
 
 def pilot_rules(pilot: dict, older: str | None) -> str | None:
-    return {PILOT_SCHEMA_V2: RULES_V2, PILOT_SCHEMA_V3: RULES_V3, PILOT_SCHEMA_V4: RULES_V4, PILOT_SCHEMA_V5: RULES_V5}.get(pilot["schema_id"], older)
+    return {PILOT_SCHEMA_V2: RULES_V2, PILOT_SCHEMA_V3: RULES_V3, PILOT_SCHEMA_V4: RULES_V4, PILOT_SCHEMA_V5: RULES_V5, PILOT_SCHEMA_V6: RULES_V6}.get(pilot["schema_id"], older)
 
 
 def start_profiles(pilot: dict) -> dict:
     """What a START records beside its rules: the owner's resource, research and adaptation profiles, where the pilot has them."""
-    return {k: pilot[k] for k in ("resource_profile", "research_profile", "adaptation_profile") if k in pilot}
+    budget = {"budget": {k: pilot[k] for k in BUDGET_KEYS}} if pilot["schema_id"] == PILOT_SCHEMA_V6 else {}
+    return {k: pilot[k] for k in ("resource_profile", "research_profile", "adaptation_profile") if k in pilot} | budget
 
 
 def validate_pilot(raw: bytes) -> dict:
@@ -210,6 +217,9 @@ def validate_pilot(raw: bytes) -> dict:
         CAL.check_selection(record["research_profile"])
     if "adaptation_profile" in record:
         RA.check_profile(record["adaptation_profile"])
+        _require((record["adaptation_profile"]["schema_id"] == RA.PROFILE_SCHEMA_V2) == (schema == PILOT_SCHEMA_V6), "PILOT_RECORD_INVALID")
+    if "evidence_profile" in record:
+        check_evidence_profile(record["evidence_profile"], record["sealed_paths"])
     _require(isinstance(record["pilot_id"], str) and _SAFE_ID.fullmatch(record["pilot_id"]) is not None
              and isinstance(record["release_sha"], str) and _HEX40.fullmatch(record["release_sha"]) is not None,
              "PILOT_RECORD_INVALID")
@@ -228,7 +238,7 @@ def validate_pilot(raw: bytes) -> dict:
     _require(_clean_path(record["registry_path"]) and not sealed_hit(record["registry_path"], tokens)
              and not _inaccessible(record["registry_path"]), "PILOT_RECORD_INVALID")
     lanes = record["lanes"]
-    _require(type(lanes) is list and len(set(lanes)) == len(lanes) and set(lanes) <= set(LANES_V4 if schema in (PILOT_SCHEMA_V4, PILOT_SCHEMA_V5) else LANES), "PILOT_RECORD_INVALID")
+    _require(type(lanes) is list and len(set(lanes)) == len(lanes) and set(lanes) <= set(LANES_V4 if schema in (PILOT_SCHEMA_V4, PILOT_SCHEMA_V5, PILOT_SCHEMA_V6) else LANES), "PILOT_RECORD_INVALID")
     sources = record["sources"]
     _require(type(sources) is list and len(sources) <= MAX_SOURCES, "PILOT_RECORD_INVALID")
     for source in sources:
@@ -253,6 +263,25 @@ def validate_pilot(raw: bytes) -> dict:
     return record
 
 
+EVIDENCE_SCHEMA, PAPER_KEYS = "s10-evidence-profile-v1", {"plan", "plan_sha256", "candidates", "market_truth_store", "max_decisions"}
+BUDGET_KEYS = ("max_starts", "valid_from", "valid_until")
+MAX_RECEIPTS, MAX_IDEAS = 16, 400  # of one tick
+
+
+def check_evidence_profile(value: object, sealed: object) -> dict:
+    """Where the tick finds the sealed receipts of the source broker and, or not, the frozen plan of the paper programme. The
+    tick reads both without a network; a sealed holdout can stand in neither path."""
+    _require(type(value) is dict and set(value) == {"schema_id", "receipt_store", "paper"} and value["schema_id"] == EVIDENCE_SCHEMA and type(sealed) is list
+             and all(type(s) is str for s in sealed), "PILOT_RECORD_INVALID")
+    paper = value["paper"]
+    _require(paper is None or type(paper) is dict and set(paper) == PAPER_KEYS and type(paper["plan_sha256"]) is str and _HEX64.fullmatch(paper["plan_sha256"]) is not None
+             and _int(paper["max_decisions"], 1, 200), "PILOT_RECORD_INVALID")
+    paths = [value["receipt_store"], *([] if paper is None else [paper[k] for k in ("plan", "candidates", "market_truth_store")])]
+    _require(all(p is None or _clean_path(p) and not _inaccessible(p) and not sealed_hit(p, tuple(sealed)) for p in paths[:1])
+             and all(_clean_path(p) and not _inaccessible(p) and not sealed_hit(p, tuple(sealed)) for p in paths[1:]), "PILOT_RECORD_INVALID")
+    return value
+
+
 def pilot_window(record: dict, now_ns: int) -> str | None:
     """None inside the window; otherwise the closed blocking code."""
     if now_ns < utc_ns(record["valid_from"]):
@@ -269,7 +298,7 @@ def deadline_ns(record: dict, now_ns: int) -> int:
 # ------------------------------------------------------------------ chained ledger
 
 GENESIS = "0" * 64
-ENTRY_KINDS = ("START", "END", "BLOCKED", "STOPPED", "PAUSED", "INTERRUPTED", "TRIAL", "OUTCOME", "ADAPTATION")
+ENTRY_KINDS = ("START", "END", "BLOCKED", "STOPPED", "PAUSED", "INTERRUPTED", "TRIAL", "OUTCOME", "ADAPTATION", "EVIDENCE")
 
 
 def ledger_line(previous_line: bytes | None, ordinal: int, entry: dict) -> bytes:
@@ -305,9 +334,10 @@ def fold(entries: list[dict]) -> dict:
              "last_family": None, "ingested_sets": set(), "proposals": [], "last_outcome": None, "starts_total": 0,
              "trial_of_start": {}, "studies": 0, "exploratory": 0, "rules": None, "pilot_id": None, "admitted": {}, "claims": {},
              "joint": {}, "challengers": {}, "first_studies": set(), "exposures": 0, "selection": None, "verdicts": [], "exchange": [], "mechanisms": [], "as_of": None,
-             "adapting": {}, "jobs": [], "learning": [], "ended_starts": []}
+             "adapting": {}, "jobs": [], "learning": [], "ended_starts": [], "budgets": {}, "evidence": [], "ideas": {}, "paper": None, "unpaused": None, "evidence_of_start": None}
     for e in entries:
         kind, before = e["kind"], state["as_of"]
+        _paused(state, e)
         state["as_of"] = e.get("at", state["as_of"])
         if kind == "START":
             _require(state["open_start"] is None, "LEDGER_INVALID")
@@ -318,7 +348,7 @@ def fold(entries: list[dict]) -> dict:
             state["open_start"] = e["ordinal"]
             _require(e.get("rules") in RULE_ORDER and RULE_ORDER.index(e.get("rules")) >= RULE_ORDER.index(state["rules"])
                      and ("resource_profile" in e) == (e.get("rules") in TYPED_RULES) and ("research_profile" in e) == (e.get("rules") in PROFILED_RULES)
-                     and ("adaptation_profile" in e) == (e.get("rules") == RULES_V5), "LEDGER_INVALID")
+                     and ("adaptation_profile" in e) == (e.get("rules") in ADAPTING_RULES) and ("budget" in e) == (e.get("rules") == RULES_V6), "LEDGER_INVALID")
             try:
                 if "resource_profile" in e:
                     check_resource_profile(e["resource_profile"])
@@ -326,6 +356,9 @@ def fold(entries: list[dict]) -> dict:
                     CAL.check_selection(e["research_profile"])
                 if "adaptation_profile" in e:
                     state["adapting"][e["pilot_id"]] = RA.check_profile(e["adaptation_profile"]), e["resource_profile"]["study_workers"]
+                    _require((e["adaptation_profile"]["schema_id"] == RA.PROFILE_SCHEMA_V2) == (e["rules"] == RULES_V6), "LEDGER_INVALID")
+                if "budget" in e:
+                    _budget(state, e)
             except CycleStop:
                 raise CycleStop("LEDGER_INVALID") from None
             state["rules"], state["pilot_id"], state["selection"] = e.get("rules"), e["pilot_id"], e.get("research_profile")
@@ -337,6 +370,8 @@ def fold(entries: list[dict]) -> dict:
                 state["ended_starts"].append({"ordinal": e["start_ordinal"], "sources": e.get("sources", {})})
         elif kind == "ADAPTATION":
             _adapted(state, e, before)
+        elif kind == "EVIDENCE":
+            _evidence(state, e, before)
         elif kind == "TRIAL":
             _require(state["open_start"] is not None and e["trial_id"] not in state["trials"]
                      and state["open_start"] not in state["trial_of_start"], "LEDGER_INVALID")
@@ -381,14 +416,88 @@ def fold(entries: list[dict]) -> dict:
     return state
 
 
+def _budget(state: dict, e: dict) -> None:
+    """A START of rule set 6 names the starts and the time its owner allowed, so the ledger alone shows a start beyond them."""
+    b = e["budget"]
+    _require(type(b) is dict and set(b) == set(BUDGET_KEYS) and _int(b["max_starts"], 1, MAX_STARTS) and state["budgets"].setdefault(e["pilot_id"], b) == b
+             and state["pilots"][e["pilot_id"]]["starts"] <= b["max_starts"] and utc_ns(b["valid_from"]) <= utc_ns(e["at"]) < utc_ns(b["valid_until"]), "LEDGER_INVALID")
+
+
+def _outside(state: dict, e: dict) -> None:
+    """Learning of rule set 6 outside a start: every start of this very pilot is used, its time still runs, and the entry of
+    the same moment that says so has to follow."""
+    b = state["budgets"].get(e["pilot_id"])
+    _require(b is not None and state["pilots"][e["pilot_id"]]["starts"] == b["max_starts"] and utc_ns(b["valid_from"]) <= utc_ns(e["at"]) < utc_ns(b["valid_until"]), "LEDGER_INVALID")
+    state["unpaused"] = {"pilot_id": e["pilot_id"], "at": e["at"]}
+
+
+def _paused(state: dict, e: dict) -> None:
+    held = state["unpaused"]
+    if held is None or e["kind"] == "ADAPTATION" and {k: e.get(k) for k in held} == held:
+        return
+    # A crash between the two leaves the second one out; the next entry is then a later one of the same ledger.
+    _require(e["kind"] == "PAUSED" and e.get("code") == "STARTS_EXHAUSTED" and {k: e.get(k) for k in held} == held or e.get("at", "") > held["at"], "LEDGER_INVALID")
+    state["unpaused"] = None
+
+
+IDEA_KEYS = {"case", "theme", "programme", "probability", "selected", "label", "net", "cost", "said"}
+PAPER_FACTS = {"plan_sha256", "ledger_head", "snapshot_id", "decisions", "entries", "explore_entries", "explore_share", "shortfall", "net", "ideas"}
+
+
+def check_paper(value: object) -> dict:
+    """What one verified report of the paper programme says: its counts, its simulated net and one row for each idea."""
+    _require(type(value) is dict and set(value) == PAPER_FACTS and all(type(value[k]) is str and value[k] for k in ("plan_sha256", "ledger_head", "snapshot_id"))
+             and all(type(value[k]) is int and value[k] >= 0 for k in ("decisions", "entries", "explore_entries", "shortfall")) and value["explore_entries"] <= value["entries"]
+             and type(value["net"]) is dict and set(value["net"]) == {"STANDARD", "EXPLORE"} and type(value["ideas"]) is list and len(value["ideas"]) <= MAX_IDEAS, "PAPER_EVIDENCE_INVALID")
+    for i in value["ideas"]:
+        _require(type(i) is dict and set(i) == IDEA_KEYS and all(type(i[k]) is str and 0 < len(i[k]) <= 200 for k in ("case", "theme")) and i["programme"] in ("STANDARD", "EXPLORE")
+                 and type(i["probability"]) is float and 0 <= i["probability"] <= 1 and type(i["selected"]) is bool and (i["label"] is None or type(i["label"]) is bool or i["label"] == "CENSORED")
+                 and (i["net"] is None or type(i["net"]) is str) and (i["cost"] is None or type(i["cost"]) is float) and type(i["said"]) is list and all(type(s) is dict and set(s) == {"role", "prediction"} and FB.prediction_ok(s["role"], s["prediction"]) for s in i["said"]), "PAPER_EVIDENCE_INVALID")
+    _require(len({i["case"] for i in value["ideas"]}) == len(value["ideas"]), "PAPER_EVIDENCE_INVALID")
+    return value
+
+
+def _evidence(state: dict, e: dict, before: str | None) -> None:
+    """Sealed evidence that one tick took in. A receipt counts once. The end of an idea, once known, never becomes another one."""
+    try:
+        utc_ns(e["at"])
+        _require(state["rules"] == RULES_V6 and e["pilot_id"] == state["pilot_id"] and set(e) == {"kind", "pilot_id", "at", "receipts", "paper", "ordinal"}, "LEDGER_INVALID")
+        if state["open_start"] is None:
+            _require(e["at"] >= before, "LEDGER_INVALID")
+            _outside(state, e)
+        else:
+            _require(e["ordinal"] == state["open_start"] + 1 and e["at"] == before, "LEDGER_INVALID")
+            state["evidence_of_start"] = state["open_start"]
+        known = {r["receipt_id"] for r in state["evidence"]}
+        _require(type(e["receipts"]) is list and len(e["receipts"]) <= MAX_RECEIPTS and (e["receipts"] or e["paper"] is not None), "LEDGER_INVALID")
+        for r in e["receipts"]:
+            _require(set(r) == {"receipt_id", "topic", "role", "known_since", "reads", "fields", "candidates"} and r["receipt_id"] not in known and r["known_since"] <= e["at"]
+                     and all(set(x) == {"source_id", "ok"} and type(x["ok"]) is bool and SB.card(x["source_id"]) for x in r["reads"]) and set(r["fields"].values()) <= set(SB.FIELD_STATES), "LEDGER_INVALID")
+            known.add(r["receipt_id"])
+            state["evidence"].append({**r, "ordinal": e["ordinal"]})
+        if e["paper"] is not None:
+            for i in check_paper(e["paper"])["ideas"]:
+                case = f"{e['paper']['plan_sha256'][:16]}:{i['case']}"
+                held = state["ideas"].get(case)
+                same = held is None or {k: held[k] for k in ("theme", "programme", "probability", "said")} == {k: i[k] for k in ("theme", "programme", "probability", "said")}
+                _require(same and (held is None or held["label"] is None or held["label"] == i["label"]), "LEDGER_INVALID")
+                state["ideas"][case] = {**i, "case": case, "ordinal": e["ordinal"] if held is None or held["label"] != i["label"] else held["ordinal"]}
+            state["paper"] = {k: v for k, v in e["paper"].items() if k != "ideas"} | {"at": e["at"]}
+    except (CycleStop, KeyError, TypeError, ValueError, AttributeError):
+        raise CycleStop("LEDGER_INVALID") from None
+
+
 def _adapted(state: dict, e: dict, before: str | None) -> None:
     """One recorded decision about a research choice. It is worked out again from the entries before it, so an entry that
     names another decision, version, figure, time or pilot is no entry of this ledger."""
     try:
         utc_ns(e["at"])
         inside = state["open_start"] is not None
-        _require(state["rules"] == RULES_V5 and e["pilot_id"] in state["adapting"]
-                 and (e["pilot_id"] == state["pilot_id"] and e["ordinal"] == state["open_start"] + 1 and e["at"] == before if inside else e["at"] >= before), "LEDGER_INVALID")
+        place = 2 if inside and state["evidence_of_start"] == state["open_start"] else 1
+        _require(state["rules"] in ADAPTING_RULES and e["pilot_id"] in state["adapting"]
+                 and (e["pilot_id"] == state["pilot_id"] and e["ordinal"] == state["open_start"] + place and e["at"] == before if inside else e["at"] >= before), "LEDGER_INVALID")
+        if state["rules"] == RULES_V6 and not inside:
+            _outside(state, e)
         _require(canonical({k: v for k, v in e.items() if k != "ordinal"}) == canonical(RA.due(adaptation_view(state, e["pilot_id"]), e["at"])), "LEDGER_INVALID")  # as bytes, because 4 equals 4.0 in Python
     except (CycleStop, KeyError, TypeError, ValueError):
         raise CycleStop("LEDGER_INVALID") from None
@@ -405,12 +514,13 @@ def adaptation_view(state: dict, pilot_id: str | None = None, pilot: dict | None
         if trial["lane"] != LANE_INTAKE:
             finished.append({"trial_id": o["trial_id"], "ordinal": o["ordinal"], "pilot_id": trial.get("pilot_id"), "imbalance": trial["lane"] == LANE_HF,
                              "mechanism": trial["parameters"].get("mechanism", RO.PLAIN), "reason": o["reasons"][0], "readable": o["reasons"][0] not in (*UNREPORTED, *UNREADABLE)})
-    return {"pilot_id": pilot_id, "profile": profile, "workers": workers, "jobs": state["jobs"], "mechanisms": state["mechanisms"], "finished": finished, "sets": state["learning"]}
+    return {"pilot_id": pilot_id, "profile": profile, "workers": workers, "jobs": state["jobs"], "mechanisms": state["mechanisms"], "finished": finished, "sets": state["learning"],
+            "evidence": state["evidence"], "ideas": sorted(state["ideas"].values(), key=lambda i: (i["ordinal"], i["case"]))}
 
 
 def adapts(state: dict, target: str) -> bool:
     """Whether the owner of the present pilot lets this choice adapt; a choice left out behaves as in rule set 4."""
-    return state["rules"] == RULES_V5 and target in state["adapting"][state["pilot_id"]][0]["targets"]
+    return state["rules"] in ADAPTING_RULES and target in state["adapting"][state["pilot_id"]][0]["targets"]
 
 
 def workers_in_use(state: dict, pilot: dict) -> int:
@@ -487,7 +597,7 @@ HYPOTHESIS_STATUSES = ("PROPOSED", "ABSTAINED", "REFUSED", "NOT_COMPLETED", "NOT
 
 
 INTAKE_KEYS = {RULES: set(), RULES_V2: {"hypotheses"}, RULES_V3: {"hypotheses", "exchange"}, RULES_V4: {"hypotheses", "exchange"},
-               RULES_V5: {"hypotheses", "exchange", "role_learning"}}
+               RULES_V5: {"hypotheses", "exchange", "role_learning"}, RULES_V6: {"hypotheses", "exchange", "role_learning"}}
 
 
 def _check_counts(counts: object) -> None:
@@ -1112,8 +1222,10 @@ def discovery(state: dict, cards: list[dict], plan: dict) -> dict:
         second["calibration"] = {"selection": state["selection"], "next": record, "decisions": decision_ledger(state), "domain": closure(state, plan)}
     if state["rules"] in MECHANISM_RULES:
         second["feedback"] = feedback(state)
-    if state["rules"] == RULES_V5:
+    if state["rules"] in ADAPTING_RULES:
         second["adaptation"] = adaptation_report(state, adaptation_view(state), state["as_of"])
+    if state["rules"] == RULES_V6:
+        second["evidence"] = evidence_report(state)
     return {"rules": state["rules"], **second, "source_verdict_sha256": state["admitted"].get(HF_SOURCE_ID), "decisions": plan["decisions"],
             "paused_points": [{k: p[k] for k in ("threshold", "horizon_seconds")} for p in plan["paused"]],
             "hypotheses": [{"status": c["status"], "missing": c["prerequisite"], "next_step": c["next_step"], **c["contract"]}
@@ -1127,16 +1239,82 @@ def discovery(state: dict, cards: list[dict], plan: dict) -> dict:
             "evidence_label": EXPLORATORY, "rollback": "OWNER_OPERATION_ARCHIVE_THEN_RESTORE_CLAIMS_ARE_NOT_FORGOTTEN"}
 
 
+def research_choices(state: dict, ledger_head: str) -> dict:
+    """What the source broker and the paper programme read before their next run. It names versions of closed choices only."""
+    view = adaptation_view(state)
+    labels = RA.idea_labels(view)
+    return {"schema_id": CHOICES_SCHEMA, "ledger_head": ledger_head, "source_order": RA.in_use(view, RA.SOURCES), "source_shares": SB.reliability([r for e in state["evidence"] for r in e["reads"]]),
+            "idea_map": RA.in_use(view, RA.IDEAS), "idea_labels": [sum(labels), len(labels)],
+            "open_failures": sorted({p["about"] for p in RA.proposals(view, state["ended_starts"], _waiting(state), [])}), "changes": "RESEARCH_CHOICES_ONLY"}
+
+
+STATUS_SCHEMA = "s10-research-status-v1"
+
+
+def loop_status(state: dict, pilot: dict, said: dict, ledger_head: dict, now: int) -> dict:
+    """The few recorded facts that the read-only cockpit shows after each tick. An empty state is named, never left out."""
+    learned, seen = RA.overview(adaptation_view(state, pilot["pilot_id"], pilot), ns_utc(now)), evidence_report(state)
+    ideas = seen["ideas"]
+    gates = [code for code, open_ in (("NO_SOURCE_RECEIPTS", not seen["receipts"]), ("NO_PAPER_PROGRAMME", state["paper"] is None), ("NO_IDEA_HAS_ENDED", not ideas["ended"]),
+                                      ("NO_ROLE_MEASURED", all(r["state"] != "MEASURED" for r in seen["roles"].values())), ("NO_LESSON_READ_BY_THE_OWNER", not pilot["adaptation_profile"]["admitted_lessons"])) if open_]
+    return {"schema_id": STATUS_SCHEMA, "as_of": ns_utc(now), "pilot_id": pilot["pilot_id"], "rules": state["rules"], "tick": {"status": said["status"], "code": said.get("code")}, "ledger_head": ledger_head,
+            "starts_used": state["pilots"].get(pilot["pilot_id"], {"starts": 0})["starts"], "max_starts": pilot["max_starts"], "valid_until": pilot["valid_until"], "next_tick_utc": next_tick_utc(now),
+            "versions": [{"target": s["target"], "role": s["role"], "version": None if s["version_in_use"] is None else str(s["version_in_use"]), "last_decision": s["last_decision"] and s["last_decision"]["decision"],
+                          "waits_because": s["waits_because"]} for s in learned["subjects"]],
+            "sources": [{"source_id": k, **v} for k, v in seen["sources"].items()], "gaps": len(seen["gaps"]), "tool_candidates": len(seen["tool_candidates"]),
+            "paper": state["paper"] and {k: state["paper"][k] for k in ("at", "entries", "explore_entries", "shortfall", "net")}, "ideas": ideas,
+            "roles": [{"role": k, "known": r["known"], "themes": r["themes"], "state": r["state"]} for k, r in seen["roles"].items()], "open_gates": gates, "authorizes": "NOTHING"}
+
+
+def role_outcomes(state: dict) -> list[dict]:
+    """What a role said about an idea beside the later end of that idea, and what a lesson and its review were worth later."""
+    rows = [{"role": s["role"], "case": i["case"], "theme": i["theme"], "prediction": s["prediction"], "label": _role_label(s, i)} for i in state["ideas"].values() for s in i["said"]]
+    decided = {j["figures"]["candidate"]: j["decision"] == "ADOPTED" for j in state["jobs"] if j["target"] == RA.NOTES and j["decision"] in ("ADOPTED", "REJECTED")}
+    for s in state["learning"]:
+        for row in s["rows"] if s["real"] else ():
+            if row["lesson"] is not None:
+                name = RA.lesson(*(row["lesson"][k] for k in ("role", "trigger", "text")))["lesson_id"]
+                good = decided.get(name)
+                rows.append({"role": "IMPROVEMENT", "case": name, "theme": name, "prediction": True, "label": good})
+                if row["review"] in ("BLOCKER", "NO_OBJECTION"):
+                    rows.append({"role": "IMPROVEMENT_REVIEWER", "case": name, "theme": name, "prediction": row["review"] == "NO_OBJECTION", "label": good})
+    return rows
+
+
+def _role_label(said: dict, idea: dict) -> object:
+    """The outcome in the terms of the role: a falsifier is right when the idea failed; the cost of a fill is the label of a cost."""
+    label = idea["label"]
+    if said["role"] == "EXECUTION":
+        return idea["cost"]
+    if said["role"] == "LEARNING":
+        return None  # no later record names the true cause of a failure
+    return not label if said["role"] == "FALSIFIER" and type(label) is bool else label
+
+
+def evidence_report(state: dict) -> dict:
+    """The sources, finds, paper programme and role outcomes that the ledger holds, with every empty state named."""
+    reads = [r for e in state["evidence"] for r in e["reads"]]
+    found = {c["candidate_id"]: c for e in state["evidence"] for c in e["candidates"]}
+    gaps = [{"receipt_id": e["receipt_id"], "role": e["role"], "field": f, "state": s} for e in state["evidence"][-MAX_RECEIPTS:] for f, s in e["fields"].items() if s not in (*SB.DELIVERED, "LISTED")]
+    return {"receipts": len(state["evidence"]), "sources": {s: {"reads": sum(r["source_id"] == s for r in reads), "gave_a_row": sum(r["source_id"] == s and r["ok"] for r in reads)} for s in sorted({r["source_id"] for r in reads})},
+            "gaps": gaps, "tool_candidates": list(found.values())[-20:], "paper": state["paper"] or "NO_PAPER_PROGRAMME", "ideas": {"seen": len(state["ideas"]), "ended": sum(type(i["label"]) is bool for i in state["ideas"].values())},
+            "roles": FB.role_scores(role_outcomes(state)), "authorizes": "NOTHING"}
+
+
+def _waiting(state: dict) -> dict[str, str]:
+    """Mechanism -> its exact blocker."""
+    return {**{h["mechanism"]: h["missing"] for h in RO.HYPOTHESES if h["missing"] and h["mechanism"] not in (*RO.MECHANISMS, *ME.POINTS)},
+            **{m: "ADMITTED_SOURCE_REQUIRED:" + ME.SOURCES[m] for m in ME.POINTS if ME.SOURCES[m] not in state["admitted"]}}
+
+
 def adaptation_report(state: dict, view: dict, as_of: str) -> dict:
     """Which version of each research choice is in use and why it waits, what a person could repair, and the cases that would
     test a lesson. Suggestions authorize nothing; the owner approves a set as before."""
     routed, _ = SD.route(state["exchange"], utc_ns(as_of), True)
-    waiting = {**{h["mechanism"]: h["missing"] for h in RO.HYPOTHESES if h["missing"] and h["mechanism"] not in (*RO.MECHANISMS, *ME.POINTS)},
-               **{m: "ADMITTED_SOURCE_REQUIRED:" + ME.SOURCES[m] for m in ME.POINTS if ME.SOURCES[m] not in state["admitted"]}}
     unanswered = [r for r in routed if r["status"] == "UNANSWERABLE" and utc_ns(as_of) < r["deadline_ns"]]
     held = RA.lessons_in_use(view)
     questions = [dict(c, notes={role: held[role] for role in RA.ROLES if role in held and SD.CONTRACT_OF_V4[role] == c["contract"]}) for c in SD.suggested_cases(routed)]
-    return {**RA.overview(view, as_of), "proposals": RA.proposals(view, state["ended_starts"], waiting, unanswered),
+    return {**RA.overview(view, as_of), "proposals": RA.proposals(view, state["ended_starts"], _waiting(state), unanswered),
             "suggested": {"case_schema": CASE_SCHEMA_V3, "questions": questions, "pairs": RA.suggested_pairs(view), "failures_for_a_lesson": RA.failure_facts(view), "authorizes": "NOTHING"}}
 
 

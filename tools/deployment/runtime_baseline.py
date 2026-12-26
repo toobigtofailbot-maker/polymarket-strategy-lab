@@ -74,7 +74,8 @@ RELEASES_ROOT = pathlib.Path("/opt/polymarket/releases")
 EXECUTION_HOST_STATE = STATE_ROOT / "execution_host"
 CRITICAL_PROBE_UNIT = "polymarket-execution-critical-probe.service"
 # S10-CAP-AUTONOMOUS-RESEARCH-OPERATIONS-01: default-off research cycle units, bound to the verified release.
-RESEARCH_CYCLE_UNITS = ("polymarket-research-cycle.service", "polymarket-research-cycle.timer")
+RESEARCH_CYCLE_UNITS = ("polymarket-research-cycle.service", "polymarket-research-cycle.timer",
+                        "polymarket-source-broker.service", "polymarket-source-broker.timer")
 CRITICAL_PROBE_PERIOD_MS = 250
 CRITICAL_PROBE_MAX_DURATION_SECONDS = 600
 BINDING_SCHEMA_ID = "polymarket-execution-host-binding"

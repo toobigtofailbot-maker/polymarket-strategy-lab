@@ -391,6 +391,48 @@ def validate_projection(raw: bytes) -> dict:
     return data
 
 
+STATUS_KEYS = {"schema_id", "as_of", "pilot_id", "rules", "tick", "ledger_head", "starts_used", "max_starts", "valid_until", "next_tick_utc", "versions",
+               "sources", "gaps", "tool_candidates", "paper", "ideas", "roles", "open_gates", "authorizes"}
+STATUS_LABEL = "RECORDED_BY_THE_LOCAL_RESEARCH_CYCLE_NOT_VERIFIED_HERE_AND_SIMULATED_WHERE_IT_SAYS_PAPER"
+STATUS_STALE_SECONDS = 2 * 10800  # two missed ticks of the timer
+_WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
+_MONEY = re.compile(r"-?[0-9]{1,15}(\.[0-9]{1,20})?")
+
+
+def load_research_status(path: Path, now_utc: str, stale_before_utc: str) -> dict:
+    """S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01: what the last tick recorded, read on every request. No digest can be pinned
+    for a file of every tick, so the label says that nothing was verified here; an old, stopped or blocked state is never RUNNING."""
+    raw = _read(path)
+    data = _strict(raw)
+    try:
+        _need(canonical_bytes(data) == raw)
+    except (ValueError, RecursionError):
+        raise AgentOpsUnavailable() from None
+    _keys(data, STATUS_KEYS)
+    word, count = (lambda v: _is(v, _WORD)), _count
+    _need(data["schema_id"] == "s10-research-status-v1" and data["authorizes"] == "NOTHING" and all(_is(data[k], MOMENT_RE) for k in ("as_of", "valid_until", "next_tick_utc"))
+          and data["as_of"] <= now_utc and word(data["pilot_id"]) and word(data["rules"]) and all(count(data[k]) for k in ("starts_used", "max_starts", "gaps", "tool_candidates")) and _codes(sorted(data["open_gates"]), 0, 16))
+    _keys(data["tick"], {"status", "code"})
+    _need(_is(data["tick"]["status"], CODE_RE) and _opt(data["tick"]["code"], CODE_RE))
+    _keys(data["ledger_head"], {"ordinal", "sha256"})
+    _need(count(data["ledger_head"]["ordinal"]) and _is(data["ledger_head"]["sha256"], SHA256_RE))
+    for name, keys, limit in (("versions", {"target", "role", "version", "last_decision", "waits_because"}, 32), ("sources", {"source_id", "reads", "gave_a_row"}, 64), ("roles", {"role", "known", "themes", "state"}, 16)):
+        _need(type(data[name]) is list and len(data[name]) <= limit)
+        for row in data[name]:
+            _keys(row, keys)
+            _need(all(v is None or (count(v) if k in ("reads", "gave_a_row", "known", "themes") else word(v)) for k, v in row.items()))
+    _keys(data["ideas"], {"seen", "ended"})
+    _need(all(count(v) for v in data["ideas"].values()) and data["ideas"]["ended"] <= data["ideas"]["seen"])
+    paper = data["paper"]
+    if paper is not None:
+        _keys(paper, {"at", "entries", "explore_entries", "shortfall", "net"})
+        _keys(paper["net"], {"STANDARD", "EXPLORE"})
+        _need(_is(paper["at"], MOMENT_RE) and all(count(paper[k]) for k in ("entries", "explore_entries", "shortfall")) and paper["explore_entries"] <= paper["entries"] and all(_is(v, _MONEY) for v in paper["net"].values()))
+    status = data["tick"]["status"]
+    condition = "STALE" if data["as_of"] < stale_before_utc else status if status in ("STOPPED", "BLOCKED", "PAUSED") else "ENDED" if data["valid_until"] <= now_utc else "RUNNING"
+    return {"status": data, "condition": condition, "label": STATUS_LABEL}
+
+
 def load_projection(path: Path, expected_sha256: str) -> dict:
     """Read on every request: the pinned bytes, then the closed schema. Never cached, never written."""
     raw = _read(path)
