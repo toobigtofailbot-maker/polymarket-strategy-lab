@@ -1364,12 +1364,17 @@ def test_research_loop_shows_what_was_recorded_and_never_calls_old_or_stopped_ru
     assert code == 200 and body["condition"] == "STALE" and body["status"] == _loop() and "NOT_VERIFIED" in body["label"]
     assert _get(app, LOOP_ROUTE + "?path=x") == INVALID and all(_method(app, LOOP_ROUTE, m) == 405 for m in ("POST", "PUT", "DELETE"))
     seen = lambda now="2020-01-01T01:00:00Z", stale="2019-12-31T19:00:00Z", **c: (path.write_bytes(agent_ops.canonical_bytes(_loop(**c))), agent_ops.load_research_status(path, now, stale)["condition"])[1]  # noqa: E731
-    assert seen() == "RUNNING" and seen(stale="2020-01-01T00:00:01Z") == "STALE" and seen(valid_until="2020-01-01T00:30:00Z") == "ENDED" and seen(paper=None, sources=[], roles=[], versions=[]) == "RUNNING"
+    assert seen() == "RUNNING" and seen(stale="2020-01-01T03:00:00Z") == "RUNNING" and seen(stale="2020-01-01T03:00:01Z") == "STALE" and seen(valid_until="2020-01-01T00:30:00Z") == "ENDED" and seen(paper=None, sources=[], roles=[], versions=[]) == "RUNNING"
     assert [seen(tick={"status": s, "code": "X"}) for s in ("STOPPED", "BLOCKED", "PAUSED")] == ["STOPPED", "BLOCKED", "PAUSED"]
-    for bad in (dict(as_of="2021-01-01T00:00:00Z"), dict(authorizes="ORDERS"), dict(schema_id="x"), dict(starts_used=-1), dict(starts_used=True), dict(tick={"status": "ok", "code": None}), dict(tick={"status": "OK"}), dict(extra=1), dict(open_gates=["<b>"]),
+    for bad in (dict(as_of="2021-01-01T00:00:00Z"), dict(next_tick_utc="2020-01-01T00:00:00Z"), dict(authorizes="ORDERS"), dict(schema_id="x"), dict(starts_used=-1), dict(starts_used=True), dict(tick={"status": "ok", "code": None}), dict(tick={"status": "OK"}), dict(extra=1), dict(open_gates=["<b>"]),
                 dict(versions=[{"target": "<script>", "role": None, "version": None, "last_decision": None, "waits_because": None}]), dict(sources=[{"source_id": "x", "reads": "3", "gave_a_row": 1}]), dict(ideas={"seen": 1, "ended": 2}), dict(ledger_head={"ordinal": 1, "sha256": "x"}),
                 dict(paper=dict(_loop()["paper"], explore_entries=11)), dict(paper=dict(_loop()["paper"], net={"STANDARD": "NaN", "EXPLORE": "0"})), dict(paper={}), dict(sources=None), dict(pilot_id="sk-" + "a" * 20)):
         with pytest.raises(agent_ops.AgentOpsUnavailable):
             seen(**bad)
+    # Over the route: a tick that was due an hour ago may still be working, one that was due two hours ago was missed.
+    at = lambda s: cockpit.time.strftime("%Y-%m-%dT%H:%M:%SZ", cockpit.time.gmtime(cockpit.time.time() + s))  # noqa: E731
+    for due, condition in ((-3600, "RUNNING"), (-7200, "STALE")):
+        path.write_bytes(agent_ops.canonical_bytes(_loop(as_of=at(due - 9000), next_tick_utc=at(due), valid_until=at(86400))))
+        assert _get(app, LOOP_ROUTE)[1]["condition"] == condition
     path.write_bytes(json.dumps(_loop()).encode())  # the same content in another byte form
     assert _get(app, LOOP_ROUTE) == UNAVAILABLE

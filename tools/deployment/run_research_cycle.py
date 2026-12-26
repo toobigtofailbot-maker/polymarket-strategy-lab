@@ -820,12 +820,21 @@ def _new_receipts(store: str | None, known: set, at: str) -> tuple[list[dict], i
             if path.stat().st_size > MAX_RECEIPT_BYTES:
                 raise RC.CycleStop("RECEIPT_INVALID")
             row = SBR.SB.ledger_row(SBR.verify_receipt(path, Path(store)))
-        except (RC.CycleStop, OSError):
+        except Exception:  # noqa: BLE001 - whatever a damaged file does, it is refused alone and never stops the tick
             refused += 1
             continue
         if row["known_since"] <= at:
             rows.append(row)
     return sorted(rows, key=lambda r: (r["known_since"], r["receipt_id"]))[:RC.MAX_RECEIPTS], refused
+
+
+def _folds(ledger: Ledger, entry: dict) -> bool:
+    """Whether the ledger would still be one with this entry. It is asked before the write, because no entry can be taken back."""
+    try:
+        RC.fold([*ledger.entries, {**json.loads(RC.canonical(entry)), "ordinal": len(ledger.entries)}])
+    except RC.CycleStop:
+        return False
+    return True
 
 
 def _take_evidence(root: Path, ledger: Ledger, state: dict, pilot: dict, now: int) -> tuple[dict, dict]:
@@ -835,8 +844,13 @@ def _take_evidence(root: Path, ledger: Ledger, state: dict, pilot: dict, now: in
         return state, {"code": "CLOCK_WENT_BACK"}
     receipts, refused = _new_receipts(profile["receipt_store"], {r["receipt_id"] for r in state["evidence"]}, at)
     paper, code = (None, "NO_PAPER_PROGRAMME") if profile["paper"] is None else _paper_step(root, state, profile["paper"], min(RC.deadline_ns(pilot, now), _now_ns() + PAPER_SECONDS * 1_000_000_000))
+    entry = {"kind": "EVIDENCE", "pilot_id": pilot["pilot_id"], "at": at}
+    if receipts and not _folds(ledger, {**entry, "receipts": receipts, "paper": None}):
+        receipts, refused = [], refused + len(receipts)
+    if paper is not None and not _folds(ledger, {**entry, "receipts": receipts, "paper": paper}):
+        paper, code = None, "PAPER_CONTRADICTS_THE_LEDGER"
     if receipts or paper is not None:
-        ledger.append({"kind": "EVIDENCE", "pilot_id": pilot["pilot_id"], "at": at, "receipts": receipts, "paper": paper})
+        ledger.append({**entry, "receipts": receipts, "paper": paper})
         state = RC.fold(ledger.entries)
     return state, {"receipts": len(receipts), "receipts_refused": refused, "paper": code}
 
@@ -1002,19 +1016,39 @@ def _require_state_root() -> None:
 
 
 def tick_and_tell() -> dict:
-    """The tick, then for rule set 6 the small file that the read-only cockpit shows, also after a stop or a block. That the
-    file could not be written is said and changes nothing of the tick."""
-    result = cmd_tick()
+    """The tick, then for rule set 6 the small file that the read-only cockpit shows, also after a stop, a block or a failure.
+    That the file could not be written is said and changes nothing of the tick."""
+    try:
+        result = cmd_tick()
+    except Exception as stop:
+        _restate("BLOCKED", str(stop) if type(stop) is RC.CycleStop else "IO_REFUSED" if isinstance(stop, OSError) else "INTERNAL_REFUSAL")
+        raise
+    if result["status"] == "OVERLAP_SKIPPED":
+        return result
+    said = {"status": "STOPPED", "code": "STOP_FILE_PRESENT"} if (STATE_ROOT / "STOP").exists() else result  # also when it came during the tick
     try:
         ledger = Ledger(STATE_ROOT)
         state = RC.fold(ledger.entries)
-        if state["rules"] == RC.RULES_V6 and result["status"] != "OVERLAP_SKIPPED":
+        if state["rules"] == RC.RULES_V6:
             pilot, _raw = read_pilot()
             if pilot["schema_id"] == RC.PILOT_SCHEMA_V6:
-                _atomic_write(STATE_ROOT / STATUS_NAME, RC.canonical(RC.loop_status(state, pilot, result, _head(ledger), _now_ns())))
+                _atomic_write(STATE_ROOT / STATUS_NAME, RC.canonical(RC.loop_status(state, pilot, said, _head(ledger), _now_ns())))
+                return result
     except (RC.CycleStop, OSError, KeyError):
+        pass
+    if (STATE_ROOT / STATUS_NAME).exists() and not _restate(said["status"], said.get("code")):
         result["status_file"] = "NOT_WRITTEN"
     return result
+
+
+def _restate(status: str, code: str | None) -> bool:
+    """The last figures again with what is true now, where no new figures can be read. Without an earlier file there is none."""
+    path, now = STATE_ROOT / STATUS_NAME, _now_ns()
+    try:
+        _atomic_write(path, RC.canonical({**json.loads(path.read_bytes()), "as_of": RC.ns_utc(now), "next_tick_utc": RC.next_tick_utc(now), "tick": {"status": status, "code": code}}))
+    except (OSError, ValueError, TypeError, RecursionError):
+        return False
+    return True
 
 
 def cmd_status() -> dict:
@@ -1049,6 +1083,7 @@ def cmd_stop() -> dict:
     path = STATE_ROOT / "STOP"
     if not path.exists():
         _write_once(path, b"STOP\n")
+    _restate("STOPPED", "STOP_FILE_PRESENT")
     return {"command": "stop", "status": "STOP_FILE_PRESENT"}
 
 
@@ -1117,7 +1152,10 @@ def _witness(ledger: Ledger, witness: str | None) -> None:
 
 
 def _verify_evidence(ledger: Ledger, state: dict, pilot: dict) -> str:
-    """The recorded evidence again from the sealed receipts and the journal of the paper programme, not from the ledger."""
+    """The recorded evidence again from the sealed receipts and the journal of the paper programme, not from the ledger. An ended
+    idea has to be the same. Open ideas and totals are compared while the journal is where the ledger saw it; when it has gone on
+    since, the answer says that only the ended ideas were reproduced."""
+    exact = True
     profile = pilot["evidence_profile"]
     if state["rules"] != RC.RULES_V6 or state["pilot_id"] != pilot["pilot_id"]:
         return "NOTHING_RECORDED_FOR_THIS_PILOT"
@@ -1128,10 +1166,14 @@ def _verify_evidence(ledger: Ledger, state: dict, pilot: dict) -> str:
                 raise RC.CycleStop("EVIDENCE_NOT_REPRODUCED")
     if profile["paper"] is not None and state["paper"] is not None and state["paper"]["plan_sha256"] == profile["paper"]["plan_sha256"]:
         name = profile["paper"]["plan_sha256"][:16]
-        found = {f"{name}:{i['case']}": {k: v for k, v in i.items() if k != "case"} for i in _paper_verified(profile["paper"], STATE_ROOT / PAPER_DIR / name, _now_ns() + PAPER_SECONDS * 1_000_000_000)["ideas"]}
+        now = _paper_verified(profile["paper"], STATE_ROOT / PAPER_DIR / name, _now_ns() + PAPER_SECONDS * 1_000_000_000)
+        found = {f"{name}:{i['case']}": {k: v for k, v in i.items() if k != "case"} for i in now["ideas"]}
+        exact = all(state["paper"][k] == now[k] for k in ("decisions", "entries", "explore_entries", "explore_share", "shortfall", "net"))
         for case, idea in state["ideas"].items():
-            if case.startswith(name) and idea["label"] is not None and found.get(case) != {k: v for k, v in idea.items() if k not in ("case", "ordinal")}:
-                raise RC.CycleStop("EVIDENCE_NOT_REPRODUCED")
+            if case.startswith(name) and found.get(case) != {k: v for k, v in idea.items() if k not in ("case", "ordinal")}:
+                if idea["label"] is not None:
+                    raise RC.CycleStop("EVIDENCE_NOT_REPRODUCED")
+                exact = False
     choices = STATE_ROOT / CHOICES_NAME
     if choices.exists():
         named = _read_report(choices)
@@ -1139,7 +1181,7 @@ def _verify_evidence(ledger: Ledger, state: dict, pilot: dict) -> str:
         kept = ledger.entries[:heads.index(wanted) + 1] if wanted in heads else []
         if not kept or choices.read_bytes() != RC.canonical(RC.research_choices(RC.fold(kept), named["ledger_head"])):
             raise RC.CycleStop("CHOICES_MISMATCH")
-    return "REPRODUCED"
+    return "REPRODUCED" if exact else "ENDED_IDEAS_REPRODUCED_THE_JOURNAL_HAS_GONE_ON"
 
 
 def cmd_verify(witness: str | None = None) -> dict:

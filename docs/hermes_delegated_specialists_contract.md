@@ -493,10 +493,11 @@ An idea of the paper programme carries what each role said before the decision, 
 | FALSIFIER | objection yes or no | the idea failed |
 | EXECUTION | cost of one piece above the quoted price | error against the simulated fill |
 | LEARNING | yes or no | stays open: no later record names the true cause of a failure |
-| IMPROVEMENT | its lesson | the matched pairs of real sets adopted it |
+| IMPROVEMENT | its lesson | the matched pairs of real sets adopted it and it was not taken back later |
 | IMPROVEMENT_REVIEWER | verdict | the same decision agrees with it |
 
-One theme is one test. Before six themes ended the state is `TOO_FEW_KNOWN_THEMES`; an end that can never be known is `CENSORED`. No figure ranks a role or changes a route. Today every role
+One theme is one test. Before six themes ended the state is `TOO_FEW_KNOWN_THEMES`; an end that can never be known is `CENSORED`; the paper programme never
+claims that by itself, because a market without a winner may still get one. No figure ranks a role or changes a route. Today every role
 says `NOTHING_SAID`.
 
 ### 13.6 Facts from the source broker

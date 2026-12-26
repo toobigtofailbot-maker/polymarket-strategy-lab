@@ -30,12 +30,14 @@ NEED_KEYS = {"schema_id", "need_id", "question", "role", "market_id", "rule_sha2
              "max_age_seconds", "min_origins", "max_requests"}
 READ_KEYS = {"source_id", "url", "requested_at", "received_at", "elapsed_ms", "status", "media_type", "raw_sha256", "raw_bytes", "first_seen_at", "cache", "outcome"}
 OUTCOMES = ("OK", "NOT_MODIFIED", "RATE_LIMITED", "HTTP_REFUSED", "NETWORK_FAILED", "TOO_LARGE", "ADDRESS_REFUSED", "REDIRECT_REFUSED",
-            "MEDIA_TYPE_REFUSED", "TOOL_DRIFT", "QUOTA_WAIT")
+            "MEDIA_TYPE_REFUSED", "TOOL_DRIFT", "QUOTA_WAIT", "NOT_FOUND")
 CONTENT = ("UNREADABLE", "BLOCK_PAGE", "NO_MATCHING_ROW", "READ")
 FIELD_STATES = ("AUTHORITY", "CORROBORATED", "LISTED", "ONE_ORIGIN_ONLY", "CONFLICT", "STALE", "MISSING")
 DELIVERED = FIELD_STATES[:2]  # only these say what is so; a list holds leads that somebody still has to read
 LEADS = ("headline", "release_page", "tool_candidate", "tool_revision", "tool_license", "paper_title", "paper_page", "document_title", "document_page")
 MAX_ROWS, MAX_VALUE, MAX_REQUESTS, MAX_BYTES = 40, 240, 8, 2 << 20
+DAY_FIELDS = ("monetary_statement_date", "public_debt_usd")  # their source may state a day without a time
+_UNSEEN = re.compile(r"<!--.*?(?:-->|\Z)|<(script|style|template|noscript)\b.*?(?:</\1\s*>|\Z)", re.S | re.I)  # what a reader of the page never sees
 MAX_FACT_TEXT = 300  # the limit of one supplied fact of a role case
 ROLES = tuple(SD.CONTRACT_OF)
 _UTC = "%Y-%m-%dT%H:%M:%SZ"
@@ -296,7 +298,7 @@ def _feed_rows(raw: bytes, rows: dict) -> list[dict]:
         when = next((p for k in ("pubDate", "published", "updated", "date") if (p := _published(found.get(k)))), None)
         out += [{"field": f, "value": _text(found.get(k)), "published_at": when, "locator": f"item/{i}/{k}"} for f, k in rows.get("items", {}).items()]
         if _text(found.get("title")) == rows.get("link_title"):
-            out += _linked(found.get("link", ""), rows.get("links", {}), f"item/{i}/link")[:1]
+            out += [{**r, "published_at": when or r["published_at"]} for r in _linked(found.get("link", ""), rows.get("links", {}), f"item/{i}/link")[:1]]
     return out
 
 
@@ -320,7 +322,7 @@ def extract(c: dict, raw: bytes) -> tuple[str, list[dict]]:
             low = text[:20000].lower()
             if any(s in low for s in (*BLOCK_SIGNATURES, *LOGIN_SIGNATURES)):
                 return "BLOCK_PAGE", []
-            rows = _linked(text, c["rows"]["links"], "page")
+            rows = _linked(_UNSEEN.sub(lambda m: " " * len(m[0]), text), c["rows"]["links"], "page")
         elif c["method"] == "FEED":
             rows = _feed_rows(raw, c["rows"])
         else:
@@ -328,7 +330,7 @@ def extract(c: dict, raw: bytes) -> tuple[str, list[dict]]:
     except (ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError, ElementTree.ParseError):
         return "UNREADABLE", []
     only = c["rows"].get("only", {})
-    rows = [r for r in rows if r["value"] is not None and (r["field"] not in only or re.fullmatch(only[r["field"]], r["value"], re.A))]
+    rows = [r for r in rows if r["value"] is not None and _INSTRUCTION_RE.search(r["value"]) is None and (r["field"] not in only or re.fullmatch(only[r["field"]], r["value"], re.A))]
     return ("READ", rows) if rows else ("NO_MATCHING_ROW", [])
 
 
@@ -348,7 +350,7 @@ def _rank(field: str, row: dict) -> tuple:
 def judge(need: dict, reads: list[dict]) -> dict[str, dict]:
     """One state for each asked field. ``reads``: checked rows of a receipt with their ``rows``. Of each origin only one statement
     up to the cutoff counts, so a repeated or syndicated text is one voice. An unknown time is told, never invented, and a text
-    without a date that was read after the cutoff settles nothing. The age is measured at the last reading, or at the cutoff when
+    without a date, or with only the day of the cutoff, that was read after the cutoff settles nothing. The age is measured at the last reading, or at the cutoff when
     that came first."""
     cutoff, out = moment(need["cutoff"]), {}
     now = min([cutoff, *([max(moment(r["received_at"]) for r in reads)] if reads else [])])
@@ -368,7 +370,8 @@ def judge(need: dict, reads: list[dict]) -> dict[str, dict]:
                     old = True
                     continue
                 one = {**row, "source_id": r["source_id"], "origin": c["origin"], "raw_sha256": r["raw_sha256"], "known_since": r["first_seen_at"]}
-                one["firm"] = told is not None or seen <= cutoff
+                a_day = field in DAY_FIELDS and told is not None and told == cutoff.replace(hour=0, minute=0, second=0)  # the day of the cutoff, at an unknown hour
+                one["firm"] = seen <= cutoff or told is not None and not a_day
                 best = voices.get(c["origin"])
                 if best is None or _rank(field, one) > _rank(field, best):
                     voices[c["origin"]] = one
@@ -450,9 +453,14 @@ def verify(receipt: object, raws: dict[str, bytes]) -> dict:
 
 
 def ledger_row(receipt: dict) -> dict:
-    """What the research ledger keeps of one verified receipt: no text of a source, only how each source and field came out."""
+    """What the research ledger keeps of one verified receipt: how each source and field came out and the names of finds, no other
+    text of a source. Only a source that was really asked counts as read, so one download is one piece of evidence. ``rivals``: the
+    equally fitting sources of which the order alone decides who is asked first."""
+    best = receipt["chosen"][0] if receipt["chosen"] else {}
+    rivals = {c["source_id"] for c in receipt["chosen"] if all(c[k] == best[k] for k in ("authority", "fields"))}
     return {"receipt_id": receipt["receipt_id"], "topic": receipt["need"]["topic"], "role": receipt["need"]["role"], "known_since": receipt["known_since"],
-            "reads": [{"source_id": r["source_id"], "ok": bool(r["rows"])} for r in receipt["reads"] if r["outcome"] != "QUOTA_WAIT"],
+            "reads": [{"source_id": r["source_id"], "ok": bool(r["rows"])} for r in receipt["reads"] if r["outcome"] != "QUOTA_WAIT" and r["cache"] != "HIT"],
+            "rivals": [c["source_id"] for c in CARDS if c["source_id"] in rivals],
             "fields": {f: v["state"] for f, v in receipt["fields"].items()}, "candidates": candidates(receipt)}
 
 

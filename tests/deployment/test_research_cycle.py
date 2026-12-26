@@ -2797,7 +2797,7 @@ def _receipt(world, n: int = 0, good: bool = True, **changes) -> dict:
     with pytest.MonkeyPatch.context() as patch:
         net = B.Net(patch, answers)
         net.now = datetime.fromtimestamp(world.now // 10 ** 9 - 600, timezone.utc)
-        return net.read(_store(world), B.need(need_id=f"n{n}", params={"repository": f"acme/tool{n}", "package": "tool"}, cutoff="2027-06-01T00:00:00Z", **changes))
+        return net.read(_store(world), B.need(**{"need_id": f"n{n}", "params": {"repository": f"acme/tool{n}", "package": f"tool{n}"}, "cutoff": "2027-06-01T00:00:00Z", **changes}))
 
 
 def test_rule_set_6_is_a_new_owner_choice(adapting):
@@ -2836,12 +2836,13 @@ def test_sealed_receipts_enter_once_and_the_order_is_learned(adapting):
     world = adapting
     _v6(world, adaptation={"targets": ["SOURCE_ORDER"]})
     _receipt(world, 0)
-    broken = _store(world) / "receipts" / ("0" * 64 + ".json")
-    broken.write_bytes(b"{}")
+    broken = (b"{}", b'{"reads": 5}', b'{"reads": null}', b'{"reads": [5]}', b"[" * 100000, b"\xff")  # each is refused alone and costs no start
+    for i, raw in enumerate(broken):
+        (_store(world) / "receipts" / (f"{i:064d}.json")).write_bytes(raw)
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(R, "run_child", lambda argv, d: UNREAD)
         status = world.tick()[1]
-        assert status["evidence"] == {"receipts": 1, "receipts_refused": 1, "paper": "NO_PAPER_PROGRAMME"} and kinds(world)[:2] == ["START", "EVIDENCE"]
+        assert status["evidence"] == {"receipts": 1, "receipts_refused": len(broken), "paper": "NO_PAPER_PROGRAMME"} and kinds(world)[:2] == ["START", "EVIDENCE"]
         _three_hours(world)
         assert world.tick()[1]["evidence"]["receipts"] == 0 and kinds(world).count("EVIDENCE") == 1  # an empty round leaves no entry
         assert json.loads((world.state / R.CHOICES_NAME).read_bytes())["source_order"] == "CATALOG_ORDER"
@@ -2857,9 +2858,20 @@ def test_sealed_receipts_enter_once_and_the_order_is_learned(adapting):
     assert _jobs(world) == [("SOURCE_ORDER", "ADOPTED", "OBSERVED_ORDER")] and choices[0] == "OBSERVED_ORDER" and choices[1]["github-releases"] < choices[1]["pypi-release-feed"]
     seen = run(["status"])[1]
     assert seen["evidence"]["receipts"] == 13 and seen["evidence"]["roles"]["SCOUT"]["state"] == "NOTHING_SAID" and seen["evidence"]["paper"] == "NO_PAPER_PROGRAMME" and seen["evidence"]["gaps"]
-    (world.state / "STOP").touch()
-    assert world.tick()[1]["code"] == "STOP_FILE_PRESENT" and shown.load_research_status(world.state / R.STATUS_NAME, utc(world.now), utc(world.now - 10 ** 9))["condition"] == "STOPPED"
+    # The cockpit learns of a stop at once, and of a tick that was blocked, failed or could not read its owner record.
+    now = lambda: (lambda s: (s["condition"], s["status"]["tick"]["code"]))(shown.load_research_status(world.state / R.STATUS_NAME, utc(world.now), utc(world.now - 10 ** 9)))  # noqa: E731
+    assert run(["stop"])[1]["status"] == "STOP_FILE_PRESENT" and now() == ("STOPPED", "STOP_FILE_PRESENT")
+    assert world.tick()[1]["code"] == "STOP_FILE_PRESENT" and now() == ("STOPPED", "STOP_FILE_PRESENT")
     (world.state / "STOP").unlink()
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(R, "read_pilot", lambda: (_ for _ in ()).throw(RC.CycleStop("PILOT_CONFIG_MISSING")))
+        assert world.tick()[1]["code"] == "PILOT_CONFIG_MISSING" and now() == ("BLOCKED", "PILOT_CONFIG_MISSING")
+        patch.setattr(R, "cmd_tick", lambda: (_ for _ in ()).throw(TypeError("x")))
+        with pytest.raises(TypeError):
+            R.main(["tick"])
+        assert now() == ("BLOCKED", "INTERNAL_REFUSAL")
+        patch.setattr(R, "cmd_tick", lambda: (_ for _ in ()).throw(RC.CycleStop("LEDGER_INVALID")))
+        assert world.tick()[1]["code"] == "LEDGER_INVALID" and now() == ("BLOCKED", "LEDGER_INVALID")
     entries, seen = world.ledger(), run(["status"])[1]
     head = f"{seen['ledger_head']['ordinal']}:{seen['ledger_head']['sha256']}"
     assert run(["verify", "--witness", head])[1]["evidence"] == "REPRODUCED"
@@ -2929,6 +2941,19 @@ def test_the_end_of_an_idea_teaches_and_never_changes(adapting):
         choices = json.loads((world.state / R.CHOICES_NAME).read_bytes())
         assert "LINKED_COMPLEMENT_CONTRACTS" in choices["open_failures"] and choices["open_failures"] == sorted(choices["open_failures"])  # what a standing need may wait for
         assert choices["idea_labels"] == [12, 23] and choices["idea_map"] == RC.RA.in_use(RC.adaptation_view(state), RC.RA.IDEAS) and [j[0] for j in _jobs(world)] == ["IDEA_MAP"]
+        # A report that contradicts a recorded end is refused before the write: the ledger stays readable, and the study and new receipts go on.
+        _three_hours(world)
+        told[0], before = _facts(name, _idea(0, False)), len(world.ledger())
+        _receipt(world, 40)
+        said = world.tick()[1]
+        assert said["evidence"] == {"receipts": 1, "receipts_refused": 0, "paper": "PAPER_CONTRADICTS_THE_LEDGER"} and said["status"] == "TRIAL_COMPLETE" and len(world.ledger()) > before
+        assert next(e for e in reversed(world.ledger()) if e["kind"] == "EVIDENCE")["paper"] is None and run(["status"])[1]["evidence"]["receipts"] == 1
+        with pytest.MonkeyPatch.context() as forged:  # the same for receipts that the ledger would not take
+            forged.setattr(R, "_new_receipts", lambda *a: ([{"receipt_id": "x"}], 0))
+            _three_hours(world)
+            assert world.tick()[1]["evidence"] == {"receipts": 0, "receipts_refused": 1, "paper": "PAPER_CONTRADICTS_THE_LEDGER"} and RC.fold(world.ledger())
+        told[0] = _facts(name, *(_idea(n, n % 2 == 0) for n in range(23)), _idea(23, "CENSORED"))
+        assert world.tick()[1]["evidence"]["paper"] == "PAPER_RECORDED"
         _three_hours(world)
         # The end of an idea, once known, stays; so do its probability, theme and what the roles said.
         for bad in (_idea(0, False), _idea(0, None), _idea(0, "CENSORED"), _idea(0, True, probability=0.5), _idea(0, True, theme="x"), _idea(0, True, said=[]), dict(_idea(0, True), probability=2.0), dict(_idea(0, True), extra=1)):
@@ -2973,6 +2998,13 @@ def test_the_paper_programme_runs_as_one_offline_child(adapting, monkeypatch):
     (one,) = state["ideas"].values()
     assert one["selected"] is False and one["label"] is None and state["paper"]["decisions"] == 1 and state["paper"]["explore_entries"] == 0
     assert run(["verify"])[1]["evidence"] == "REPRODUCED"
+    for change in (lambda f: f.update(decisions=2), lambda f: f["ideas"][0].update(cost=0.5)):  # totals or an open idea that differ are not called reproduced
+        facts = R._paper_verified(paper, world.state / R.PAPER_DIR / paper["plan_sha256"][:16], 2 ** 62)
+        change(facts)
+        with monkeypatch.context() as inner:
+            inner.setattr(R, "_paper_verified", lambda *a, facts=facts: facts)
+            assert run(["verify"])[1]["evidence"] == "ENDED_IDEAS_REPRODUCED_THE_JOURNAL_HAS_GONE_ON"
+    calls.clear()
     _three_hours(world)
     assert world.tick()[1]["evidence"]["paper"] == "PAPER_UNCHANGED" and kinds(world).count("EVIDENCE") == 1
     _three_hours(world)

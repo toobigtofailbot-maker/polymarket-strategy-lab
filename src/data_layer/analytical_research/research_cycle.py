@@ -471,8 +471,8 @@ def _evidence(state: dict, e: dict, before: str | None) -> None:
         known = {r["receipt_id"] for r in state["evidence"]}
         _require(type(e["receipts"]) is list and len(e["receipts"]) <= MAX_RECEIPTS and (e["receipts"] or e["paper"] is not None), "LEDGER_INVALID")
         for r in e["receipts"]:
-            _require(set(r) == {"receipt_id", "topic", "role", "known_since", "reads", "fields", "candidates"} and r["receipt_id"] not in known and r["known_since"] <= e["at"]
-                     and all(set(x) == {"source_id", "ok"} and type(x["ok"]) is bool and SB.card(x["source_id"]) for x in r["reads"]) and set(r["fields"].values()) <= set(SB.FIELD_STATES), "LEDGER_INVALID")
+            _require(set(r) == {"receipt_id", "topic", "role", "known_since", "reads", "rivals", "fields", "candidates"} and r["receipt_id"] not in known and r["known_since"] <= e["at"]
+                     and all(set(x) == {"source_id", "ok"} and type(x["ok"]) is bool and SB.card(x["source_id"]) for x in r["reads"]) and type(r["rivals"]) is list and all(map(SB.card, r["rivals"])) and set(r["fields"].values()) <= set(SB.FIELD_STATES), "LEDGER_INVALID")
             known.add(r["receipt_id"])
             state["evidence"].append({**r, "ordinal": e["ordinal"]})
         if e["paper"] is not None:
@@ -1269,7 +1269,7 @@ def loop_status(state: dict, pilot: dict, said: dict, ledger_head: dict, now: in
 def role_outcomes(state: dict) -> list[dict]:
     """What a role said about an idea beside the later end of that idea, and what a lesson and its review were worth later."""
     rows = [{"role": s["role"], "case": i["case"], "theme": i["theme"], "prediction": s["prediction"], "label": _role_label(s, i)} for i in state["ideas"].values() for s in i["said"]]
-    decided = {j["figures"]["candidate"]: j["decision"] == "ADOPTED" for j in state["jobs"] if j["target"] == RA.NOTES and j["decision"] in ("ADOPTED", "REJECTED")}
+    decided = {j["former_version"] if j["decision"] == "ROLLED_BACK" else j["figures"]["candidate"]: j["decision"] == "ADOPTED" for j in state["jobs"] if j["target"] == RA.NOTES and j["decision"] in ("ADOPTED", "REJECTED", "ROLLED_BACK")}
     for s in state["learning"]:
         for row in s["rows"] if s["real"] else ():
             if row["lesson"] is not None:

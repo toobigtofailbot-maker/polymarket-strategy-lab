@@ -394,7 +394,7 @@ def validate_projection(raw: bytes) -> dict:
 STATUS_KEYS = {"schema_id", "as_of", "pilot_id", "rules", "tick", "ledger_head", "starts_used", "max_starts", "valid_until", "next_tick_utc", "versions",
                "sources", "gaps", "tool_candidates", "paper", "ideas", "roles", "open_gates", "authorizes"}
 STATUS_LABEL = "RECORDED_BY_THE_LOCAL_RESEARCH_CYCLE_NOT_VERIFIED_HERE_AND_SIMULATED_WHERE_IT_SAYS_PAPER"
-STATUS_STALE_SECONDS = 2 * 10800  # two missed ticks of the timer
+STATUS_STALE_SECONDS = 6000  # a tick may take 95 minutes before it writes; after that a due tick was missed
 _WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 _MONEY = re.compile(r"-?[0-9]{1,15}(\.[0-9]{1,20})?")
 
@@ -411,7 +411,7 @@ def load_research_status(path: Path, now_utc: str, stale_before_utc: str) -> dic
     _keys(data, STATUS_KEYS)
     word, count = (lambda v: _is(v, _WORD)), _count
     _need(data["schema_id"] == "s10-research-status-v1" and data["authorizes"] == "NOTHING" and all(_is(data[k], MOMENT_RE) for k in ("as_of", "valid_until", "next_tick_utc"))
-          and data["as_of"] <= now_utc and word(data["pilot_id"]) and word(data["rules"]) and all(count(data[k]) for k in ("starts_used", "max_starts", "gaps", "tool_candidates")) and _codes(sorted(data["open_gates"]), 0, 16))
+          and data["as_of"] <= now_utc and data["as_of"] < data["next_tick_utc"] and word(data["pilot_id"]) and word(data["rules"]) and all(count(data[k]) for k in ("starts_used", "max_starts", "gaps", "tool_candidates")) and _codes(sorted(data["open_gates"]), 0, 16))
     _keys(data["tick"], {"status", "code"})
     _need(_is(data["tick"]["status"], CODE_RE) and _opt(data["tick"]["code"], CODE_RE))
     _keys(data["ledger_head"], {"ordinal", "sha256"})
@@ -429,7 +429,7 @@ def load_research_status(path: Path, now_utc: str, stale_before_utc: str) -> dic
         _keys(paper["net"], {"STANDARD", "EXPLORE"})
         _need(_is(paper["at"], MOMENT_RE) and all(count(paper[k]) for k in ("entries", "explore_entries", "shortfall")) and paper["explore_entries"] <= paper["entries"] and all(_is(v, _MONEY) for v in paper["net"].values()))
     status = data["tick"]["status"]
-    condition = "STALE" if data["as_of"] < stale_before_utc else status if status in ("STOPPED", "BLOCKED", "PAUSED") else "ENDED" if data["valid_until"] <= now_utc else "RUNNING"
+    condition = "STALE" if data["next_tick_utc"] < stale_before_utc else status if status in ("STOPPED", "BLOCKED", "PAUSED") else "ENDED" if data["valid_until"] <= now_utc else "RUNNING"
     return {"status": data, "condition": condition, "label": STATUS_LABEL}
 
 

@@ -509,34 +509,45 @@ def choose(menu: list[dict], limits: dict) -> dict:
                 propensity={r["occurrence_id"]: str(share / len(menu) + (1 - share) * (r is widest)) for r in menu})
 
 
-def decide_programme(engine: PaperEngine, plan: dict, fee_label: str, row: dict, context: dict) -> tuple[str, dict]:
-    """The unchanged native decision, and before an uncertain entry the frozen limits of its programme."""
-    held = any(p.asset_id == row["asset_id"] and Decimal(p.quantity) > 0 for p in engine.state.account.positions)
-    tag = dict(programme=row["programme"])
-    if row["programme"] == STANDARD or held:
-        klass, detail = decide(engine, plan, fee_label, row)
-        return klass, dict(tag, **detail)
-    limits, picked = plan["exploration"], choose(context["menu"], plan["exploration"])
-    bps, ask = Decimal(engine.state.binding.fee_rate_bps) / 10_000, next((Decimal(b.asks[0][0]) for b in engine.state.books if b.asset_id == row["asset_id"] and b.asks), None)
+def programme_tag(plan: dict, row: dict, context: dict) -> dict:
+    """What the ledger holds of the choice before anything is sent, so that a crash cannot lose it."""
+    if row["programme"] == STANDARD:
+        return dict(programme=STANDARD)
+    picked = choose(context["menu"], plan["exploration"])
     used = Decimal(repr(round(learned._mapped(context["map"], float(row["fair_value"]), [True] * context["labels"][0] + [False] * (context["labels"][1] - context["labels"][0])), 6)))
-    tag.update(menu_id=row["menu_id"], arm=picked["arm"], propensity=picked["propensity"][row["occurrence_id"]], probability_map=context["map"], probability_used=format(used, "f"),
-               quoted_ask=None if ask is None else format(ask, "f"))
+    return dict(programme=EXPLORE, menu_id=row["menu_id"], arm=picked["arm"], propensity=picked["propensity"][row["occurrence_id"]], probability_map=context["map"], probability_used=format(used, "f"))
+
+
+def decide_programme(engine: PaperEngine, plan: dict, fee_label: str, row: dict, context: dict) -> tuple[str, dict]:
+    """The unchanged native decision, and before an uncertain entry the frozen limits of its programme. One asset has one entry at
+    a time, or a fill could not be booked to its own programme. An uncertain row only enters; a standard row leaves any position."""
+    held = any(p.asset_id == row["asset_id"] and Decimal(p.quantity) > 0 for p in engine.state.account.positions)
+    waiting = [o for o in engine.state.orders if o.side == "BUY" and o.status in ("PENDING_RISK", "OPEN", "PARTIALLY_FILLED")]
+    entering = any(o.asset_id == row["asset_id"] for o in waiting)
+    tag = programme_tag(plan, row, context)
 
     def left_out(reason: str) -> tuple[str, dict]:
         return "ABSTAINED_NO_TRADE", dict(tag, reason=reason)
+    if row["programme"] == STANDARD:
+        if entering and not held and fee_label != "COST_UNKNOWN":
+            return left_out("ENTRY_ALREADY_OPEN")
+        klass, detail = decide(engine, plan, fee_label, row)
+        return klass, dict(tag, **detail)
+    limits = plan["exploration"]
+    bps, ask = Decimal(engine.state.binding.fee_rate_bps) / 10_000, next((Decimal(b.asks[0][0]) for b in engine.state.books if b.asset_id == row["asset_id"] and b.asks), None)
+    tag.update(quoted_ask=None if ask is None else format(ask, "f"))
     if fee_label != "COST_UNKNOWN":
         if context["menu_repeated"]:
             return left_out("MENU_ALREADY_DECIDED")
-        if picked["occurrence_id"] != row["occurrence_id"]:
+        if choose(context["menu"], limits)["occurrence_id"] != row["occurrence_id"]:
             return left_out("ANOTHER_IDEA_OF_THE_MENU_WAS_CHOSEN")
         if any(s["known_since_ns"] >= row["decision_time_ns"] for s in row["hypothesis"]["sources"]):
             return "SOURCE_FUTURE", dict(tag, reason="SOURCE_NOT_KNOWN_BEFORE_DECISION")
         rows = _candidate_of(context["entries"])
         done = episodes(engine.store, engine, rows)
-        waiting = [(o, rows[(o.asset_id, o.created_time_ns)]) for o in engine.state.orders if o.side == "BUY" and o.status in ("PENDING_RISK", "OPEN", "PARTIALLY_FILLED")]
-        if any(o.asset_id == row["asset_id"] for o, _ in waiting):
-            return left_out("ENTRY_ALREADY_OPEN")
-        mine = [(o, r) for o, r in waiting if r["programme"] == EXPLORE]
+        if held or entering:
+            return left_out("ASSET_ALREADY_HELD" if held else "ENTRY_ALREADY_OPEN")
+        mine = [(o, r) for o in waiting if (r := rows[(o.asset_id, o.created_time_ns)])["programme"] == EXPLORE]
         if not share_allows([e["programme"] for e in done], len(mine), limits):
             return left_out("EXPLORATION_SHARE_USED")
         account = engine.state.account
@@ -553,7 +564,7 @@ def decide_programme(engine: PaperEngine, plan: dict, fee_label: str, row: dict,
         if quantity < 1:
             return left_out("EXPLORATION_LOSS_LIMIT")
         plan = dict(plan, rule=dict(plan["rule"], min_edge=limits["min_edge"], max_quantity=format(quantity, "f")))
-    klass, detail = decide(engine, plan, fee_label, dict(row, fair_value=format(used, "f")))
+    klass, detail = decide(engine, plan, fee_label, dict(row, fair_value=tag["probability_used"]))
     return klass, dict(tag, **detail)
 
 
@@ -575,16 +586,19 @@ def programme_report(entries: list[dict], store: PaperStore, engine: PaperEngine
     tags = [e["programme"] for e in done]
     _require(share_held(tags, limits), "EXPLORATION_SHARE_BROKEN")
     _require(sum((e["net"] for e in done), Decimal(0)) == Decimal(engine.state.account.realized_pnl), "PROGRAMME_RECONCILIATION_BLOCKED")
-    ends = {e.data["market_id"]: e.data["winner_asset_id"] for e in store.events() if e.event_type == "MARKET_EVENT" and e.data["kind"] == "RESOLUTION"}
+    ends: dict[str, str] = {}
+    for e in store.events():  # an end without a winner is pending for the engine and may still get one; the first winner settles
+        if e.event_type == "MARKET_EVENT" and e.data["kind"] == "RESOLUTION" and e.data["winner_asset_id"] is not None:
+            ends.setdefault(e.data["market_id"], e.data["winner_asset_id"])
     entered, terminal = {e["occurrence_id"]: e for e in done}, _claimed(entries)[2]
     ideas = []
     for row in rows.values():
         if row["programme"] != EXPLORE:
             continue
         one, how = entered.get(row["occurrence_id"]), terminal[row["occurrence_id"]]
-        end = ends.get(row["market_id"], "OPEN")
+        end = ends.get(row["market_id"])
         ideas.append(dict(case=row["occurrence_id"], theme=row["hypothesis"]["theme"], programme=EXPLORE, probability=float(row["fair_value"]), selected=how["terminal_class"] in INTENT_CLASSES,
-                          label=None if end == "OPEN" else "CENSORED" if end is None else end == row["asset_id"], net=format(one["net"], "f") if one and one["closed"] else None,
+                          label=None if end is None else end == row["asset_id"], net=format(one["net"], "f") if one and one["closed"] else None,
                           cost=round(float(one["paid"] / one["bought"] - one["quote"]), 9) if one else None,
                           said=[dict(role=s["role"], prediction=_number(s["prediction"])) for s in row["hypothesis"]["said"]]))
     count = tags.count(EXPLORE)
@@ -593,7 +607,7 @@ def programme_report(entries: list[dict], store: PaperStore, engine: PaperEngine
                 shortfall=max(0, limits["target_percent"] * len(tags) // 100 - count), target_percent=limits["target_percent"], upper_percent=limits["upper_percent"],
                 net={p: format(sum((e["net"] for e in g), Decimal(0)), "f") for p, g in by.items()}, closed={p: sum(e["closed"] for e in g) for p, g in by.items()},
                 worst_result={p: None if not g else format(min(e["net"] for e in g), "f") for p, g in by.items()},
-                left_out={r: n for r in sorted({t.get("reason") for t in terminal.values() if t.get("programme") == EXPLORE and t.get("reason")}) if (n := sum(t.get("reason") == r for t in terminal.values()))},
+                left_out={r: n for r in sorted({t.get("reason") for t in terminal.values() if t.get("programme") == EXPLORE and t.get("reason")}) if (n := sum(t.get("reason") == r and t.get("programme") == EXPLORE for t in terminal.values()))},
                 ideas=ideas, no_trade_result="0", results="SIMULATED_NOT_EVIDENCE_OF_PROFIT")
 
 
@@ -674,10 +688,10 @@ def _resume_and_run(args, plan, fee_label, rows, cand_sha, ledger, store, engine
         order = _committed_order(engine, body["candidate"])
         if order is None:
             ledger.append("TERMINAL", dict(occurrence_id=occurrence_id, terminal_class="INTERRUPTED_OR_UNKNOWN",
-                                           reason="NO_COMMITTED_NATIVE_INTENT"))
+                                           reason="NO_COMMITTED_NATIVE_INTENT", **body.get("choice", {})))
         else:
             ledger.append("TERMINAL", dict(occurrence_id=occurrence_id, terminal_class="RECOVERED",
-                                           **_intent_body(engine, order)))
+                                           **body.get("choice", {}), **_intent_body(engine, order)))
     started, seen_rows, terminal = _claimed(ledger.entries)
     position, decisions = 0, 0
 
@@ -699,16 +713,18 @@ def _resume_and_run(args, plan, fee_label, rows, cand_sha, ledger, store, engine
         if decisions >= args.max_decisions:
             stopped_at = row["decision_time_ns"]
             break
+        context = {} if learned_choice is None else dict(
+            learned_choice, menu=list(menus[row["menu_id"]].values()), entries=ledger.entries, menu_repeated=decided.get(row["menu_id"], cand_sha) != cand_sha)
         ledger.append("STARTED", dict(occurrence_id=row["occurrence_id"], candidates_sha256=cand_sha,
-                                      row_index=index, candidate=row, paper_head=_head(store)))
+                                      row_index=index, candidate=row, paper_head=_head(store),
+                                      **({"choice": programme_tag(plan, row, context)} if context else {})))
         started[row["occurrence_id"]] = dict(candidate=row)
         engine.check_store_head()
         feed(row["decision_time_ns"])
         if learned_choice is None:
             klass, detail = decide(engine, plan, fee_label, row)
         else:
-            klass, detail = decide_programme(engine, plan, fee_label, row, dict(
-                learned_choice, menu=list(menus[row["menu_id"]].values()), entries=ledger.entries, menu_repeated=decided.get(row["menu_id"], cand_sha) != cand_sha))
+            klass, detail = decide_programme(engine, plan, fee_label, row, context)
         ledger.append("TERMINAL", dict(occurrence_id=row["occurrence_id"], terminal_class=klass, **detail))
         decisions += 1
     feed(stopped_at)

@@ -2493,7 +2493,7 @@ function ResearchLoopBody({ response }: { response: ResearchLoopResponse }) {
       </MetricGrid>
       <p>
         <strong>Last tick:</strong> {status.tick.status}
-        {status.tick.code ? ` · ${status.tick.code}` : ""}, recorded at {status.as_of}. <strong>Next tick:</strong>{" "}
+        {status.tick.code ? ` · ${status.tick.code}` : ""}, recorded at {status.as_of}. <strong>Next tick due:</strong>{" "}
         {condition === "RUNNING" ? status.next_tick_utc : "UNKNOWN"}
       </p>
       <p>

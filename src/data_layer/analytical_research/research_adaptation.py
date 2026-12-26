@@ -285,14 +285,15 @@ def _yield_losses(view: dict) -> list[dict]:
 
 def _source_losses(view: dict) -> list[dict]:
     """One row for each receipt in which the source that either order would have asked first was really read. Loss: that source
-    gave no row. A receipt in which one of the two was not read says nothing about the other order and is left out."""
+    gave no row. Only equally fitting sources are compared, because authority and wanted fields go before any order. A receipt in
+    which one of the two was not read says nothing about the other order and is left out."""
     rows, earlier = [], []
     for e in view["evidence"]:
         read = {r["source_id"]: r["ok"] for r in e["reads"]}
         place = {c["source_id"]: i for i, c in enumerate(SB.CARDS)}
-        first, share = min(read, key=place.get, default=None), SB.reliability(earlier)
-        learned = min(read, key=lambda s: (-share.get(s, 0.5), place[s]), default=None)
-        if len(read) > 1:
+        first, share = min(e["rivals"], key=place.get, default=None), SB.reliability(earlier)
+        learned = min(e["rivals"], key=lambda s: (-share.get(s, 0.5), place[s]), default=None)
+        if first in read and learned in read and sum(s in read for s in e["rivals"]) > 1:
             rows.append({"group": e["receipt_id"], "ordinal": e["ordinal"], "labels": 0, "losses": {SB.CATALOG_ORDER: float(not read[first]), SB.OBSERVED_ORDER: float(not read[learned])}})
         earlier += e["reads"]
     return rows

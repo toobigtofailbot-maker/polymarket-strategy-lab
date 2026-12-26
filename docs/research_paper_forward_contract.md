@@ -78,7 +78,12 @@ against it, sources with the time since when they were known, exit rule, holding
 
 - **The share is a limit and no duty.** Before each entry every open uncertain order counts as the next fill and no open standard order does. Without a fitting idea there is no trade, and the
   report names the shortfall. Partial fills belong to one entry; an order that never filled is none.
-- **One idea of a menu.** `WIDEST_RANGE` or `SEEDED_COMPARATOR`, with the propensity of every idea in the ledger. A menu is decided once.
+- **One idea of a menu.** `WIDEST_RANGE` or `SEEDED_COMPARATOR`, with the propensity of every idea in the ledger. Both stand in the `STARTED` entry, before anything is sent, so a crash
+  loses neither. A menu is decided once.
+- **One asset, one entry.** While an entry of an asset is open or held, neither programme enters it again (`ENTRY_ALREADY_OPEN`, `ASSET_ALREADY_HELD`). An uncertain row only enters; a standard
+  row or the settlement ends a position.
+- **The day's loss** counts realized results only. The price of open ideas is already limited as if all of it were lost.
+- **An end without a winner** is no end: the native engine waits for a winner, and so does the idea.
 - **Nothing is bypassed.** After these limits the unchanged decision, native risk, fill, fee and settlement follow. An unknown fee, a stale book or a source that was not known before the
   decision gives no trade.
 - **Learning.** `--choices` reads the probability map that the research ledger has in use. It changes the estimate, never a limit. The report lists every idea with its later end, also those that

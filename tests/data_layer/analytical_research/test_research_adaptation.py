@@ -459,7 +459,7 @@ def second(*targets, admitted=(), **changes) -> dict:
 
 
 def receipt(n: int, **reads) -> dict:
-    return {"receipt_id": f"source-receipt:sha256:{n:064x}", "ordinal": n, "reads": [{"source_id": s.replace("_", "-"), "ok": ok} for s, ok in reads.items()]}
+    return {"receipt_id": f"source-receipt:sha256:{n:064x}", "ordinal": n, "rivals": ["github-releases", "pypi-release-feed"], "reads": [{"source_id": s.replace("_", "-"), "ok": ok} for s, ok in reads.items()]}
 
 
 def idea(n: int, theme: str, probability: float, label, **changes) -> dict:
@@ -533,6 +533,9 @@ def test_the_order_of_the_sources_is_learned_and_taken_back():
     assert back is not None and back["decision"] == "ROLLED_BACK" and RA.in_use(view, RA.SOURCES) == RA.SB.CATALOG_ORDER
     lone = second(RA.SOURCES, evidence=[receipt(n, github_releases=False) for n in range(1, 40)])
     assert step(lone, 50) is None  # one source alone says nothing about an order
+    # Nor do sources of which authority or the wanted fields and not the order decide, or a pair whose first one was not read.
+    for rivals in (["github-releases"], [], ["fed-press-feed", "github-releases", "pypi-release-feed"]):
+        assert step(second(RA.SOURCES, evidence=[dict(r, rivals=rivals) for r in reads]), 50) is None
 
 
 def test_ideas_teach_by_theme_and_only_when_their_end_is_known():
@@ -543,6 +546,16 @@ def test_ideas_teach_by_theme_and_only_when_their_end_is_known():
     job = step(view, 100)
     assert job is not None and job["target"] == RA.IDEAS and job["figures"]["groups"] == 6 and job["decision"] in RA.CHANGES + ("KEPT", "REJECTED")
     assert RA.idea_labels(view) == [i["label"] for i in far] and RA.idea_labels(second(ideas=[dict(far[0], label=None)])) == []
+
+
+def test_a_lesson_that_was_taken_back_was_not_right():
+    from src.data_layer.analytical_research import research_cycle as RC
+    text = "Name the given fact first and then say what it threatens."
+    given, own = {"role": "EXECUTION", "trigger": "NOTES_INVALID", "text": text}, RA.lesson("EXECUTION", "NOTES_INVALID", text)["lesson_id"]
+    job = lambda decision, former, new, tried: {"target": RA.NOTES, "decision": decision, "former_version": former, "new_version": new, "figures": {"candidate": tried}}  # noqa: E731
+    state = {"ideas": {}, "learning": [{"real": True, "rows": [{"lesson": given, "review": "NO_OBJECTION"}]}]}
+    for jobs, right in (([], None), ([job("ADOPTED", None, own, own)], True), ([job("REJECTED", None, None, own)], False), ([job("ADOPTED", None, own, own), job("ROLLED_BACK", own, None, own)], False)):
+        assert [r["label"] for r in RC.role_outcomes({**state, "jobs": jobs})] == [right] * 2
 
 
 def test_role_scores_keep_truth_apart_from_acceptance():

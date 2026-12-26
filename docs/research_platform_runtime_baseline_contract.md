@@ -544,22 +544,22 @@ a changed order of sources. It has two halves that never meet in one process.
 - **The need** names question, role, topic, fields, authority, cutoff, age, least number of origins and requests. A field is `AUTHORITY` when the origin that the rule names said it,
   `CORROBORATED` when enough independent origins said the same, and otherwise `ONE_ORIGIN_ONLY`, `CONFLICT`, `STALE` or `MISSING`. Only the first two reach a role as a fact. A search result
   is `LISTED`: a lead, never a fact. Two cards of one origin are one voice.
-- **Times.** The cutoff is compared with the date that a source states; `known_since` is the first time this reader had the bytes. A row without a date that was read after the cutoff
-  settles nothing. A release is the highest final version, a policy date comes only from a statement and never from minutes, and a role case refuses a receipt that is older than the need allows.
+- **Times.** The cutoff is compared with the date that a source states; `known_since` is the first time this reader had the bytes. A row without a date, or with only the day of the cutoff, that was read after the
+  cutoff settles nothing. A release is the highest final version, a policy date comes only from a statement and never from minutes, and a role case refuses a receipt that is older than the need allows.
 - **The reader** resolves a name itself, refuses every address that is not public, connects to exactly that address, and limits size and depth. A redirect
   is followed only by GET, at most three times, to an address of the same card. One question to one address ends after 25 seconds as a whole, also when the name lookup or the host hangs.
-  It has no cookie, account, proxy or form. A refusal of a host is kept for the whole time that the host asks for, also when that is longer than a day, and is not worked around. The one MCP tool is called only while the digest of its
+  It has no cookie, account, proxy or form. A refusal of a host is kept for the whole time that the host asks for, also when that is longer than a day, and is not worked around. An address that holds nothing (404) stops only itself. An answer that ends before its announced length is no answer. The one MCP tool is called only while the digest of its
   input form is the pinned one.
 - **The owner's list** `/etc/polymarket/research-pilot/source_needs.json` holds at most 24 standing needs, `DAILY`, `WEEKLY` (Mondays) or `AFTER_FAILURE` with the name of one entry of
   `open_failures`. At most eight run, the rarer first. The daily, weekly and failure rhythm is provisional.
 - **A find is quarantined.** A release, server, repository or paper becomes a candidate with one stable id. Nothing is installed, started or trusted; the
   [register](research_technology_register.md) records the decision of a person.
 - **The tick** takes in at most 16 new receipts after working each out again from its raw bytes, runs the frozen paper plan offline when the record names one, and writes one `EVIDENCE`
-  entry. Then it may do one adaptation job. The end of an idea never becomes another one.
+  entry. An entry that the ledger would refuse is not written, and a damaged receipt is counted and left out. Then it may do one adaptation job. The end of an idea never becomes another one.
 
 | Target of the second policy | First version | Candidate | One group | Least evidence, least gain |
 |---|---|---|---|---|
-| `SOURCE_ORDER` | `CATALOG_ORDER` | `OBSERVED_ORDER`, the share of reads that gave a row | one receipt with two sources really read | 12 receipts, 0.05 |
+| `SOURCE_ORDER` | `CATALOG_ORDER` | `OBSERVED_ORDER`, the share of reads that gave a row | one receipt with two equally fitting sources really asked; an answer from the store is no new evidence | 12 receipts, 0.05 |
 | `IDEA_MAP` | `AS_ESTIMATED` | the two other maps of the feedback section | one theme | 6 themes and 20 known ends, 0.005 Brier |
 
 The four targets of the first policy stay. The second one, ``c7da2191307bb78f33894e956c00181ac5c3b96b72f642ad73e05086003e8536``, also changes when a proposed lesson counts: the reviewer
@@ -568,9 +568,11 @@ list expires.
 
 **What the ledger proves.** A start of rule set 6 names the allowed starts and times; learning after the last start must be followed by the entry that says so; every version is worked out
 again. `verify --witness=ORDINAL:SHA` compares the ledger with one line that the owner wrote down elsewhere from `status`, and works receipts and paper reports out again from their bytes.
+Ended ideas must come out the same. When the paper journal has gone on since the last entry, the answer says so instead of `REPRODUCED`. A later release that changes a source card
+refuses older receipts as `CATALOG_CHANGED`; verify them with the release that wrote them.
 Without such a witness a person who rewrites the whole folder is not found. The ledger is no signature.
 
-`research_status.json` is written after each tick for the read-only cockpit. `RESEARCH_CYCLE_UNIT_MISMATCH` also covers the two new units.
+`research_status.json` is written after each tick, also a blocked or failed one, and by `stop`, for the read-only cockpit. `RESEARCH_CYCLE_UNIT_MISMATCH` also covers the two new units.
 
 **Rollback.** `systemctl disable --now polymarket-source-broker.timer` ends the reads; the tick goes on without new receipts. A state root that used rule set 6 needs this release or a later one,
 so restore the backup of the state root before an older release is installed.

@@ -928,20 +928,21 @@ def test_every_part_of_a_plan_and_of_a_file_of_ideas_is_checked(tmp_path) -> Non
 
 
 def test_a_position_is_left_by_the_standard_rule_and_entered_again_only_within_the_limits(tmp_path, capsys) -> None:
-    """The end of an uncertain position needs no share and no menu. When it is closed, the same asset is a new entry with every limit."""
+    """An uncertain row only enters. A standard row ends an uncertain position, and then the same asset is a new entry with every limit."""
     rows, events = tape("SSSSE")
     m = MARKETS[4]
     quotes = lambda t, bid="0.40", ask="0.42": [book(x, t, *((bid, ask) if x == m else ("0.40", "0.42"))) for x in MARKETS[:5]]  # noqa: E731
-    rows += [second(cand("out", m, 60, "0.10"), idea("menu:out", "theme-4", "0.05", "0.9")), second(cand("again", m, 70, "0.60"), idea("menu:again", "theme-4")), second(cand("plain", m, 80, "0.43"))]
+    rows += [second(cand("held", m, 59.5, "0.10"), idea("menu:held", "theme-4", "0.05", "0.9")), second(cand("other", MARKETS[0], 59.7, "0.10"), idea("menu:other", "x", "0.05", "0.9")), second(cand("out", m, 60, "0.10")), second(cand("again", m, 70, "0.60"), idea("menu:again", "theme-4")), second(cand("plain", m, 80, "0.43"))]
     events += [*quotes(59), *quotes(60.1), *quotes(69), *quotes(70.1), *quotes(79)]
     case = Case2(tmp_path, "out", wide())
     code, out = case.run(capsys, rows, events)
     ends = terminals(case.ledger())
     assert code == 0, out
+    assert [(ends[f"occurrence:{n}"]["reason"], ends[f"occurrence:{n}"]["arm"], ends[f"occurrence:{n}"]["propensity"]) for n in ("held", "other")] == [("ASSET_ALREADY_HELD", "WIDEST_RANGE", "1")] * 2  # neither its own nor a standard position is sold by an idea
     assert ends["occurrence:out"]["terminal_class"] == "ATTEMPTED_INTENT" and "menu_id" not in ends["occurrence:out"] and ends["occurrence:again"]["reason"] == "EXPLORATION_SHARE_USED"
     told = out["report"]["programmes"]
-    assert ends["occurrence:plain"]["reason"] == "EDGE_BELOW_MIN" and told["left_out"] == {"EXPLORATION_SHARE_USED": 1}  # what a standard row did is not counted here
-    assert {i["case"]: i["net"] is None for i in told["ideas"]} == {"occurrence:o4": False, "occurrence:out": True, "occurrence:again": True}
+    assert ends["occurrence:plain"]["reason"] == "EDGE_BELOW_MIN" and told["left_out"] == {"ASSET_ALREADY_HELD": 2, "EXPLORATION_SHARE_USED": 1}  # what a standard row did is not counted here
+    assert {i["case"]: i["net"] is None for i in told["ideas"]} == {"occurrence:o4": False, "occurrence:held": True, "occurrence:other": True, "occurrence:again": True}
 
 
 def test_an_order_that_waits_and_the_quote_of_its_own_asset(tmp_path, capsys) -> None:
@@ -955,9 +956,51 @@ def test_an_order_that_waits_and_the_quote_of_its_own_asset(tmp_path, capsys) ->
     assert code == 0, out
     assert (ends["occurrence:w0"]["terminal_class"], ends["occurrence:w0"]["quoted_ask"], ends["occurrence:w1"]["reason"]) == ("ATTEMPTED_INTENT", "0.41", "ENTRY_ALREADY_OPEN")
     assert {i["case"]: i["net"] for i in out["report"]["programmes"]["ideas"]} == {"occurrence:w0": None, "occurrence:w1": None}  # an open position has no result yet
+    # Nor may a standard order join the open uncertain one: its fill would be booked to the wrong programme.
+    rows[-1] = second(cand("w1", m, "100.05", "0.60"))
+    joined = Case2(tmp_path, "joined", wide())
+    code, out = joined.run(capsys, rows, events)
+    assert code == 0 and terminals(joined.ledger())["occurrence:w1"]["reason"] == "ENTRY_ALREADY_OPEN" and out["report"]["programmes"]["explore_entries"] == 1 and out["report"]["programmes"]["left_out"] == {}, out
     # The size of a menu limits ideas and never the standard rows.
     many = Case2(tmp_path, "many", wide())
     assert many.run(capsys, [second(cand(f"s{i:02d}", MARKETS[i], 60, "0.60")) for i in range(17)], [])[0] == 0
+
+
+def test_a_crash_loses_no_choice(tmp_path, capsys, monkeypatch) -> None:
+    """The arm and the chance stand in the ledger before anything is sent, so a recovered entry can still be weighed."""
+    rows, events = tape("SSSSE")
+    submit = PaperEngine.submit
+    for name, after in (("RECOVERED", True), ("INTERRUPTED_OR_UNKNOWN", False)):
+        case = Case2(tmp_path, name, wide())
+
+        def dies(self, intent):
+            if intent.asset_id != yes(MARKETS[4]):
+                return submit(self, intent)
+            if after:
+                submit(self, intent)
+            raise RuntimeError("SIMULATED_CRASH")
+        with monkeypatch.context() as m:
+            m.setattr(PaperEngine, "submit", dies)
+            with pytest.raises(RuntimeError):
+                forward.run(forward._parser().parse_args(case.argv(rows, events)))
+        code, out = case.run(capsys, rows, events)
+        end = terminals(case.ledger())["occurrence:o4"]
+        assert code == 0 and end["terminal_class"] == name and {k: end[k] for k in ("programme", "menu_id", "arm", "propensity", "probability_used")} == dict(
+            programme="EXPLORE", menu_id="menu:4", arm=forward.choose([rows[4]], LIMITS)["arm"], propensity="1", probability_used="0.6"), out
+        assert out["report"]["programmes"]["explore_entries"] == after and case.verify(capsys)[0] == 0
+
+
+def test_an_end_without_a_winner_is_still_open(tmp_path, capsys) -> None:
+    """The engine waits for a winner after such an event, so the idea waits too. The first winner is the end."""
+    rows, events = tape("SSSSE")
+    m = MARKETS[4]
+    case, labels = Case2(tmp_path, "pending", wide()), []
+    for more in ([], [resolution(m, 200, yes(m))]):
+        events = [*events, *([resolution(m, 100, None)] if not more else more)]
+        code, out = case.run(capsys, rows, events)
+        assert code == 0, out
+        labels.append(out["report"]["programmes"]["ideas"][0]["label"])
+    assert labels == [None, True]
 
 
 def test_the_learned_map_reaches_the_next_idea(tmp_path, capsys) -> None:

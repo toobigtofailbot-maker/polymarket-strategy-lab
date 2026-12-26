@@ -43,7 +43,7 @@ from src.data_layer.analytical_research.research_optimization import CycleStop, 
 
 USER_AGENT = "Mozilla/5.0 (compatible; public-research-reader/1.0)"
 CONNECT_SECONDS, TOTAL_SECONDS, MAX_REDIRECTS, MAX_NEEDS = 10, 25, 3, 8
-CYCLE_PATIENCE = 600  # seconds that one daily run may spend on its own pauses; the unit ends after 900
+CYCLE_PATIENCE = 600  # seconds in which one daily run may pause or begin another need; the unit ends after 900
 DENIED_WAIT = 3600
 END_OF_TIME = datetime(9999, 12, 31, tzinfo=timezone.utc)  # the last day that a waiting mark can name
 CHOICES_SCHEMA, STANDING_SCHEMA, MAX_STANDING = "s10-research-choices-v1", "s10-standing-needs-v1", 24
@@ -102,11 +102,12 @@ def _retry_after(value: str | None, now: datetime) -> int:
     return max(1, min(wait, int((END_OF_TIME - now).total_seconds())))
 
 
-def request(url: str, host: str, **how) -> tuple[int, dict, bytes]:
+def request(url: str, host: str, seconds: float | None = None, **how) -> tuple[int, dict, bytes]:
     """One request with checked redirects. (status, lower-case headers, body); every other end is a ReadStop. The whole question
     ends after TOTAL_SECONDS, also when the name lookup, the connection or the headers hang: the work runs in a thread of its own,
     and a late answer of it is thrown away unread."""
-    end, done, live = time.monotonic() + TOTAL_SECONDS, queue.SimpleQueue(), []
+    seconds = TOTAL_SECONDS if seconds is None else seconds
+    end, done, live = time.monotonic() + seconds, queue.SimpleQueue(), []
 
     def work() -> None:
         try:
@@ -115,7 +116,7 @@ def request(url: str, host: str, **how) -> tuple[int, dict, bytes]:
             done.put((False, stop))
     threading.Thread(target=work, daemon=True).start()
     try:
-        good, value = done.get(timeout=TOTAL_SECONDS)
+        good, value = done.get(timeout=seconds)
     except queue.Empty:
         for connection in live:
             try:
@@ -149,7 +150,9 @@ def _request(url: str, host: str, end: float, live: list, *, form: str, media: l
                 raise ReadStop("RATE_LIMITED", _retry_after(headers.get("retry-after"), _now()))
             if answer.status == 304:
                 return 304, headers, b""
-            if answer.status not in (200, 202):
+            if answer.status in (404, 410) and "retry-after" not in headers:
+                raise ReadStop("NOT_FOUND")  # this address holds nothing; the host refused nobody
+            if answer.status != 200 and (answer.status != 202 or body is None):
                 raise ReadStop("HTTP_REFUSED", max(DENIED_WAIT, _retry_after(headers.get("retry-after"), _now())))
             kind = headers.get("content-type", "").partition(";")[0].strip().lower()
             if answer.status == 200 and (kind not in media or headers.get("content-encoding", "identity").lower() != "identity"):
@@ -161,6 +164,8 @@ def _request(url: str, host: str, end: float, live: list, *, form: str, media: l
                     raise ReadStop("TOO_LARGE", DENIED_WAIT)
                 if time.monotonic() > end:
                     raise ReadStop("NETWORK_FAILED")
+            if not answer.chunked and answer.length != 0:  # fewer bytes than announced, or no way to know the end
+                raise ReadStop("NETWORK_FAILED")
             return answer.status, headers, bytes(data)
         except (OSError, http.client.HTTPException, ValueError):
             raise ReadStop("NETWORK_FAILED") from None
@@ -178,26 +183,29 @@ def _message(headers: dict, data: bytes, wanted: int) -> dict:
             texts = ["\n".join(line[5:].removeprefix(" ") for line in e.split("\n") if line.startswith("data:")) for e in events]
         for text in filter(None, texts):
             value = json.loads(text)
-            if type(value) is dict and value.get("id") == wanted and "result" in value:
+            if type(value) is dict and value.get("id") == wanted and type(value.get("result")) is dict:
                 return value
-    except ValueError:
+    except (ValueError, RecursionError):
         pass
     raise ReadStop("TOOL_DRIFT", DENIED_WAIT)
 
 
 def tool_sha256(tool: dict) -> str:
     """What a pinned tool is: its name, the shape of its input and its promise to change nothing."""
-    hints = tool.get("annotations") or {}
+    hints = tool["annotations"] if type(tool.get("annotations")) is dict else {}
     return sha(canonical({"name": tool.get("name"), "input": tool.get("inputSchema"), "read_only": hints.get("readOnlyHint"), "destructive": hints.get("destructiveHint")}))
 
 
 def call_tool(c: dict, need: dict, send=None) -> bytes:
-    """One session with one read-only tool. A tool that is not exactly the pinned one is not called."""
-    tool, session = c["tool"], {}
+    """One session with one read-only tool. A tool that is not exactly the pinned one is not called.
+    All its messages together are one question and share its time."""
+    tool, session, end = c["tool"], {}, time.monotonic() + TOTAL_SECONDS
 
     def post(number: int | None, method: str, params: dict) -> tuple[dict, bytes]:
         body = {"jsonrpc": "2.0", "method": method, "params": params, **({} if number is None else {"id": number})}
-        _status, headers, data = (send or request)(c["url"], c["host"], form=SB.address_form(c), media=c["media"], max_bytes=c["max_bytes"], body=canonical(body),
+        if (left := end - time.monotonic()) <= 0:
+            raise ReadStop("NETWORK_FAILED")
+        _status, headers, data = (send or request)(c["url"], c["host"], seconds=left, form=SB.address_form(c), media=c["media"], max_bytes=c["max_bytes"], body=canonical(body),
                                       extra={"Content-Type": "application/json", **session})
         return headers, data
     headers, data = post(1, "initialize", {"protocolVersion": tool["protocol"], "capabilities": {}, "clientInfo": {"name": "public-research-reader", "version": "1"}})
@@ -220,7 +228,7 @@ def call_tool(c: dict, need: dict, send=None) -> bytes:
 def _load(path: Path, code: str) -> dict:
     try:
         value = json.loads(Path(path).read_bytes())
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         raise CycleStop(code) from None
     _require(type(value) is dict, code)
     return value
@@ -284,13 +292,12 @@ def due(value: object, now: datetime, path: Path | None) -> tuple[list[dict], in
 
 
 def patience(seconds: float):
-    """A pause that the daily run may take before it asks the same source again, until its budget is used."""
-    left = [seconds]
+    """A pause that the daily run may take before it asks the same source again, while it ends within its time."""
+    end = time.monotonic() + seconds
 
     def pause(wanted: float) -> bool:
-        if wanted > left[0]:
+        if time.monotonic() + wanted > end:
             return False
-        left[0] -= wanted
         time.sleep(wanted)
         return True
     return pause
@@ -312,7 +319,7 @@ def _one(c: dict, need: dict, store: Path, clock, pause=None) -> dict:
     marks = [_load(p, "CACHE_INVALID") if p.exists() else None for p in (pace, refused)]
     left = [0.0 if m is None else (SB.moment(m["not_before"]) - start).total_seconds() for m in marks]
     if max(left) > 0:  # only the own pause after a good answer may be waited out, never the mark of a refusal
-        if left[1] > 0 or marks[0]["last"] not in ("OK", "NOT_MODIFIED") or pause is None or not pause(left[0]):
+        if left[1] > 0 or marks[0]["last"] not in ("OK", "NOT_MODIFIED", "NOT_FOUND") or pause is None or not pause(left[0]):
             return ended("QUOTA_WAIT")
         start = clock()
         row["requested_at"] = start.strftime(_UTC)
@@ -325,6 +332,8 @@ def _one(c: dict, need: dict, store: Path, clock, pause=None) -> dict:
             status, headers, data = request(url, c["host"], form=SB.address_form(c), media=c["media"], max_bytes=c["max_bytes"], extra=tag)
             media = headers.get("content-type", "").partition(";")[0].strip().lower() or None
             if status == 304:
+                if not tag:
+                    raise ReadStop("HTTP_REFUSED", DENIED_WAIT)  # an answer to a question that was not asked
                 data, media = (store / "raw" / f"{held['row']['raw_sha256']}.bin").read_bytes(), held["row"]["media_type"]
         digest = sha(data)
         raw = store / "raw" / f"{digest}.bin"
@@ -340,7 +349,7 @@ def _one(c: dict, need: dict, store: Path, clock, pause=None) -> dict:
         _write(spot, canonical({"received_at": done["received_at"], "row": kept, "etag": etag if etag and etag.isascii() and etag.isprintable() and len(etag) <= 200 else None}))
     except ReadStop as stop:
         done, wait, pace = ended(stop.outcome), max(wait, stop.wait), refused if stop.outcome in ("RATE_LIMITED", "HTTP_REFUSED") else pace
-    _write(pace, canonical({"not_before": (clock() + timedelta(seconds=wait)).strftime(_UTC), "last": done["outcome"]}))
+    _write(pace, canonical({"not_before": (clock() + timedelta(seconds=wait, microseconds=999999)).strftime(_UTC), "last": done["outcome"]}))
     return done
 
 
@@ -363,8 +372,9 @@ def read(need: dict, store: Path, order: str = SB.CATALOG_ORDER, shares: dict | 
 
 def verify_receipt(path: Path, store: Path) -> dict:
     receipt = _load(path, "RECEIPT_INVALID")
-    raws = {}
-    for r in receipt.get("reads", ()):
+    raws, reads = {}, receipt.get("reads")
+    _require(type(reads) is list, "RECEIPT_INVALID")
+    for r in reads:
         digest = r.get("raw_sha256") if type(r) is dict else None
         if digest is not None:
             _require(type(digest) is str and len(digest) == 64 and digest.isalnum(), "RECEIPT_INVALID")
@@ -390,7 +400,9 @@ def supply(receipt: dict, case_raw: bytes) -> bytes:
     _require("supplied" in case and need["role"] in case["supplied"], "ROLE_NOT_IN_CASE")
     _require(need["market_id"] in (None, case["question"]["market_id"]), "NEED_OF_ANOTHER_MARKET")
     _require(receipt["known_since"] <= case["question"]["source_cutoff"][:19] + "Z", "KNOWN_ONLY_AFTER_THE_CUTOFF_OF_THE_CASE")
-    age = SB.moment(case["question"]["source_cutoff"][:19] + "Z") - SB.moment(receipt["known_since"])
+    # A perishable value is as old as what it describes, every other one as its reading.
+    since = [receipt["known_since"], *(v["published_at"] for f in receipt["fields"].values() for v in f["voices"] if v["published_at"] and SB.card(v["source_id"])["perishable"])]
+    age = SB.moment(case["question"]["source_cutoff"][:19] + "Z") - SB.moment(min(since))
     _require(age.total_seconds() <= need["max_age_seconds"], "RECEIPT_TOO_OLD_FOR_THE_CASE")
     held = case["supplied"][need["role"]]
     _require(not {i["id"] for i in held} & {f["id"] for f in receipt["facts"]}, "FACT_ALREADY_SUPPLIED")
@@ -417,9 +429,13 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command in ("read", "cycle"):
             needs, left = ([_load(args.need, "NEED_INVALID")], 0) if args.command == "read" else due(_load(args.needs, "NEED_INVALID"), _now(), args.choices)
             order, shares = choices(args.choices)
-            pause = patience(CYCLE_PATIENCE) if args.command == "cycle" else None
+            pause, end, done = patience(CYCLE_PATIENCE) if args.command == "cycle" else None, time.monotonic() + CYCLE_PATIENCE, []
             with _locked(args.store):
-                done = [read(SB.check_need(n), args.store, order, shares, pause=pause) for n in needs]
+                for n in needs:
+                    if time.monotonic() > end:
+                        left += 1
+                        continue
+                    done.append(read(SB.check_need(n), args.store, order, shares, pause=pause))
             every = all(v["state"] in (*SB.DELIVERED, "LISTED") for r in done for v in r["fields"].values())
             result = {"status": "SETTLED" if every else "GAPS_LEFT", "left_for_later": left, "receipts": [summary(r) for r in done]}
         elif args.command == "verify":

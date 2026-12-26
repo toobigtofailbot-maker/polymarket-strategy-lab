@@ -95,7 +95,7 @@ CI uses Node `24.18.0` LTS.
 ## Research Cycle panel (S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01)
 
 `--research-status FILE` names the status file of the research cycle. `GET /api/ops/research-loop` reads it on each request, checks its closed form and shows it on the Operations page with one
-condition: `RUNNING`, `STALE` (no tick since the last due one), `STOPPED`, `BLOCKED`, `PAUSED` or `ENDED`. Only `RUNNING` shows a next tick. A missing or damaged file is `SOURCE_UNAVAILABLE`,
+condition: `RUNNING`, `STALE` (a tick was due more than 100 minutes ago and wrote nothing; one tick may take 95), `STOPPED`, `BLOCKED`, `PAUSED` or `ENDED`. A stop command, a blocked tick and a tick that fails are written at once. Only `RUNNING` shows when the next tick is due. A missing or damaged file is `SOURCE_UNAVAILABLE`,
 never an empty success. The panel says that the figures were recorded by the cycle and are not verified here, that versions are research choices, and that paper results are simulated. It has no
 command.
 
