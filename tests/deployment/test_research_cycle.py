@@ -2330,9 +2330,10 @@ def test_adaptation_survives_a_crash_and_refuses_a_forged_entry(adapting, monkey
     assert forged(lambda e: None) is None  # rewriting alone changes nothing
     for change in (lambda e: e.update(decision="KEPT"), lambda e: e.update(new_version="EVERY_STUDY_COUNTS"), lambda e: e.update(former_version="OBSERVED_YIELD"), lambda e: e.update(role="SCOUT"),
                    lambda e: e.update(evidence_sha256="0" * 64), lambda e: e["figures"].update(mean_gain=0.9), lambda e: e.update(target="FORECAST_MAP"), lambda e: e.update(reason="OWNER_SAID_SO"),
-                   lambda e: e.update(at=RC.ns_utc(RC.utc_ns(e["at"]) + 10 ** 9)), lambda e: e.update(pilot_id="pilot-9"), lambda e: e.update(extra=1), lambda e: e.pop("figures"),
-                   lambda e: e["figures"].update(candidates=True), lambda e: e["figures"].update(groups=6.0)):  # equal in Python, other bytes
+                   lambda e: e.update(at=RC.ns_utc(RC.utc_ns(e["at"]) + 10 ** 9)), lambda e: e.update(pilot_id="pilot-9"), lambda e: e.update(extra=1), lambda e: e.pop("figures")):
         assert forged(change) == "LEDGER_INVALID"
+    for change in (lambda e: e["figures"].update(candidates=True), lambda e: e["figures"].update(groups=6.0)):  # equal in Python, but other bytes under the old id
+        assert forged(change, renamed=False) == "LEDGER_INVALID"
     assert forged(lambda e: e.update(job_id="0" * 64), renamed=False) == "LEDGER_INVALID"
     assert forged(lambda es: es.insert(at + 1, dict(es[at])), None) == "LEDGER_INVALID"  # a second identical job
     assert forged(lambda es: es.insert(at - 6, es.pop(at)), None) == "LEDGER_INVALID"  # one that was not due yet
@@ -2361,6 +2362,13 @@ def test_adaptation_runs_on_its_own_budget(adapting, monkeypatch):
     _ticks(world, 4, UNREAD)
     _ticks(world, 2, EXHAUSTED)
     assert _jobs(world) == [("STUDY_WORKERS", "STEPPED_DOWN", 4)] and kinds(world)[-5:] == ["START", "ADAPTATION", "TRIAL", "OUTCOME", "END"]
+    moved = json.loads(json.dumps(world.ledger()))
+    moved[-5:-2] = [moved[-5], moved[-3], moved[-4]]  # the job after the choice of the study instead of before it
+    with pytest.raises(RC.CycleStop, match="LEDGER_INVALID"):
+        RC.fold([dict(e, ordinal=n) for n, e in enumerate(moved)])
+    state = RC.fold(world.ledger())
+    ended = lambda reason: [state["outcomes"][o].update(reasons=[reason]) for o in list(state["outcomes"])[-1:]] and RC.adaptation_view(state)["finished"][-1]["readable"]  # noqa: E731
+    assert [ended(r) for r in ("RECEIPT_INVALID", "RECEIPT_MISMATCH", "TIMEOUT", "REPORT_MISSING", "FRAGILE")] == [False] * 4 + [True]
     # No start is left. Two jobs are due: each tick does one, and every guard still comes first.
     before = len(world.ledger())
     for name, value, code in (("memory_available_bytes", lambda: 0, "MEMORY_BELOW_FLOOR"), ("memory_available_bytes", lambda: None, "MEMORY_BELOW_FLOOR")):
@@ -2576,10 +2584,12 @@ def test_a_role_note_is_adopted_only_on_matched_real_pairs(adapting, monkeypatch
     state["exchange"].append({"set_id": "x", "at_ns": RC.utc_ns(state["as_of"]), "rows": [dict(plan_sha256="1" * 64, receipt_id="r", subject_sha256="5" * 64, review=None, requests=[question], carried=[], answers=[])]})
     asked, = RC.adaptation_report(state, RC.adaptation_view(state), state["as_of"])["suggested"]["questions"]
     assert asked["notes"] == {"EXECUTION": first} and asked["authorizes"] == "NOTHING"
-    question.update(role="SCOUT", question="Which one?", why="It is open.")
-    gaps = lambda at: [p for p in RC.adaptation_report(state, RC.adaptation_view(state), at)["proposals"] if p["about"].startswith("request-")]  # noqa: E731
-    waiting = RC.SD.route(state["exchange"], RC.utc_ns(state["as_of"]), True)[0]
-    assert len(gaps(state["as_of"])) == sum(r["status"] == "UNANSWERABLE" for r in waiting) and gaps(RC.ns_utc(RC.utc_ns(state["as_of"]) + 73 * 3600 * 10 ** 9)) == []
+    # A question that nobody can answer is a gap until its deadline.
+    now = RC.utc_ns(state["as_of"])
+    with monkeypatch.context() as patch:
+        patch.setattr(RC.SD, "route", lambda *a: ([{"status": "UNANSWERABLE", "deadline_ns": now + 10 ** 9, "request_id": "request-1", "reason": "ROLE_LACKS_THE_FACTS", "role": "EXECUTION"}], []))
+        gaps = lambda at: [p["blocker"] for p in RC.adaptation_report(state, RC.adaptation_view(state), at)["proposals"] if p["about"] == "request-1"]  # noqa: E731
+        assert gaps(RC.ns_utc(now)) == ["ROLE_LACKS_THE_FACTS"] and gaps(RC.ns_utc(now + 10 ** 9)) == []
     assert RC.adaptation_view(state)["finished"] == []  # a set that was read is no study
     # Worse later pairs take the note back.
     _taught(world, monkeypatch, "worse", A.pairs([30, 31], won=False))

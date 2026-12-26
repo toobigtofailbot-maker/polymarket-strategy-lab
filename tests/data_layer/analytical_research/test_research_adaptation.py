@@ -387,6 +387,8 @@ def test_only_a_repeated_and_recent_refusal_of_an_asked_role_becomes_a_fact():
     # The last set that held a case speaks for it: accepted there, it is no refusal any more, and status says the same as the proposals.
     healed = only(RA.NOTES, sets=[held(1, *twice), held(2, row(1), row(2))])
     assert RA.repeated_refusals(healed) == []
+    again = [held(1, *twice), held(2, *(row(c) for c in range(10, 32))), held(3, *twice), held(4, row(40), row(41))]
+    assert len(RA.repeated_refusals(only(RA.NOTES, sets=again))) == 1  # refused again lately, so the two are among the latest cases
     assert facts(*(dict(r, roles={"IMPROVEMENT": r["roles"]["EXECUTION"], "IMPROVEMENT_REVIEWER": r["roles"]["LEARNING"]}) for r in twice)) == [] == facts(*refused(1, 2, code="OTHER"))
 
 
