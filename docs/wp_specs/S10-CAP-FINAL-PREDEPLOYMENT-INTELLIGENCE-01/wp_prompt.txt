@@ -1,0 +1,363 @@
+Package Identity:
+  WP ID: S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01
+  Title: Public sources with sealed evidence, a bounded exploratory paper programme and role outcomes in the native research cycle
+  Repository: toobigtofailbot-maker/polymarket-strategy-lab
+  Base branch: main
+  Required predecessor: PR314 accepted head 13bbb76e4b7d45f814070f1f78ae7f78424662d6; merge a0a21fd037fdc64dd317567e6a51bbef3a0462e6
+  Suggested branch: claude/s10-cap-final-predeployment-intelligence-01
+  Package class: OPERATIONAL_RESEARCH_SCHEDULER
+  Package size class: XL (44 exact paths; explicitly authorized)
+  Evidence mode expected: PUBLIC_VERIFIER_PASS
+  Governance track expected: PROTECTED
+  Product impact: research software, simulated paper programme, read-only cockpit panel, developer workflow and documents
+  Runtime impact: two new units that are installed and stay off; rule set 6 only by a new owner record
+  Network impact: public read-only requests to the hosts of the twelve closed cards in the table of section Source cards, and by hand to the few addresses of the recorded checks; no account
+  Credential impact: NONE
+  Dependency impact: NONE
+  Trading impact: zero; simulated paper only
+Recommended Claude/Codex Mode:
+  Model/reasoning: Opus 5.6, medium
+  Reason: bounded scope on known code; Ponytail LITE first
+  Escalate to higher reasoning or STOP if: a hard stop below applies or an old record would change its meaning
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 4
+workflow_governance: true
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: true
+workflow_files: false
+dependencies: false
+network: true
+credentials: false
+scheduler: true
+hermes_runtime: true
+strategy: false
+paper: true
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+## Exact changed-file scope
+- CODEX_START_HERE.md
+- docs/ai/codex/TOKEN_EFFICIENCY_OPERATING_MODEL.md
+- docs/ai/codex/wp_outcomes.json
+- docs/context_map.md
+- docs/control_center_ops_read_model_contract.md
+- docs/deferred_items_log.md
+- docs/hermes_delegated_specialists_contract.md
+- docs/interactive_operator_cockpit_contract.md
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/research_paper_forward_contract.md
+- docs/research_platform_runtime_baseline_contract.md
+- docs/research_technology_register.md
+- docs/status_entries/S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01.md
+- docs/wp_specs/S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01/draftability_certificate.json
+- docs/wp_specs/S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01/wp_prompt.txt
+- docs/wp_specs/S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01/wp_spec.json
+- src/data_layer/analytical_research/research_adaptation.py
+- src/data_layer/analytical_research/research_cycle.py
+- src/data_layer/analytical_research/research_feedback.py
+- src/data_layer/analytical_research/source_broker.py
+- src/operator_cockpit.py
+- src/operator_cockpit_agent_ops.py
+- src/operator_cockpit_frontend/src/api.ts
+- src/operator_cockpit_frontend/src/app.tsx
+- src/operator_cockpit_frontend/src/foundation.stories.tsx
+- tests/data_layer/analytical_research/test_research_adaptation.py
+- tests/deployment/test_research_cycle.py
+- tests/research_runtime/hermes_controlled_runtime/test_delegated_specialists.py
+- tests/test_multi_agent_startup_docs.py
+- tests/test_operator_cockpit_commands.py
+- tests/test_operator_cockpit_ops.py
+- tests/test_operator_cockpit_stream.py
+- tests/tools/alpha/test_paper_forward.py
+- tests/tools/alpha/test_source_broker.py
+- tests/tools/validation/test_check_skill_registry.py
+- tools/alpha/run_paper_forward.py
+- tools/alpha/run_source_broker.py
+- tools/deployment/bootstrap_ubuntu_24_04.sh
+- tools/deployment/run_research_cycle.py
+- tools/deployment/runtime_baseline.py
+- tools/deployment/systemd/polymarket-source-broker.service
+- tools/deployment/systemd/polymarket-source-broker.timer
+- tools/validation/check_skill_registry.py
+
+## Objective and ADOPT LOOP
+Karl authorized one final package with six parts: A learning, B access to information, C discovery of technology and strategies, D exploratory paper, E operations and cockpit, F workflow. They form one way: a question, a public answer with its proof, a bounded idea, a simulated result, an outcome, a changed next choice, and a return when it was worse. The native ledger, paper engine, risk check, specialist contracts and comparison rule are reused; there is no second scheduler, agent framework, ledger or paper engine. It is no profit promise, and nothing here is economic evidence.
+
+## Authority / Non-Authority Posture
+Reference docs/ai/codex/PROTECTED_PATHS.md Centralized Boundary Group Reference. Authorized: network, only as public read-only requests of tools/alpha/run_source_broker.py to exactly the hosts of the table in section Source cards, with the user agent of a generic client and without a name, account or contact; scheduler, as two units that bootstrap installs and verifies and never enables, and the content of one research tick; paper, as a version 2 research-only plan of the existing forward tool in front of the unchanged native engine; Hermes surface, as a changed admission of lessons, facts for the existing case form and one extended test; dashboard/deployment, only as the read-only route and panel of R020 and the two units of R021 that stay off; workflow governance, for the startup receipt, the Codex adapter and one corrected sentence, with no weaker gate, guard, evidence mode, certificate or merge rule; canonical evidence policy only for this package's own frozen files. All other groups stay untouched: credentials, authenticated clients, wallet and account behavior, orders and cancel, execution gateway, risk engine, src/paper_trading, live pilot, strategy lifecycle, workflow files, dependencies and locks. The bot never changes a trusted rule, code, dependency, permission, risk limit or financial action, and installs nothing.
+
+Implementation authority: the exact scope above, after the independent certificate.
+Report/export authority: research records, receipts, status and review texts that authorize nothing.
+Paper authority: simulated research paper only; a real run needs the owner's frozen plan and admitted fresh books.
+Execution authority: NONE. Live authority: NONE. Credential authority: NONE. Dependency-change authority: NONE.
+Runtime/scheduler authority: software and units that stay off; no host effect, no change to the time, start count or time cap of the research tick.
+Canonical evidence authority: this package's frozen files and its status entry.
+Workflow-governance authority: R022 and the sentence of D9 only.
+Network authority: Git, CI and PR workflow; the public reads named above, by hand and for the recorded checks only; and, by a script outside the repository, the public addresses that section Recorded public checks names for the right answers and for Crossref.
+
+## Pre-draft facts (one pass, before this freeze)
+- Main and origin/main were equal at a0a21fd037fdc64dd317567e6a51bbef3a0462e6, with PR314 merged. The only other open pull request that was seen is PR268; it is not touched. It edits docs/deferred_items_log.md too, so whichever merges second is reconciled.
+- Prototype, disclosed. The owner's bootstrap file says 'No broad prototype or wildcard path allowance', and Phase 4 of the state machine says that a package which forbids a prototype has only the scope probe of one harmless line for each file. The executing session nevertheless built a complete prototype in a throwaway clone outside the repository, which cannot push. No file of the repository was changed. The owner's instruction of 2026-12-26 lets Side27 decide, and Side27 wrote: 'Side27, acting on Karl's explicit instruction to assess the stopped session and direct its completion, authorizes a one-time reuse of the isolated, non-pushable, pre-certificate prototype solely as untrusted implementation input after a fresh independent PROTECTED/Risk 4 certificate and native readiness PASS. The original prohibition on broad pre-certificate prototyping was breached; this exception does not retrospectively certify the prototype, excuse the breach, permit further pre-certificate product changes, alter reusable governance or grant additional runtime authority. The owner scope and independently certified requirements govern, not the prototype. Preserve refused pair and interim patch as historical evidence, reconcile every requirement against certified pair and independently review all resulting product changes. Do not carry the refused prompt/spec into the branch.' The certificate judges this pair and not that code.
+- Scope probe. On the base commit in a clone that cannot push, one harmless line went into each of the 44 paths, with this pair in place and a certificate file that held only an empty object. All 53 test files that look at changed files ran by pytest in six parts: 2549 passed, 53 skipped, none failed.
+- Baseline. No tool of the repository reads a public source for a typed question. source_grounding.py verifies what a provider run fetched. The research tick has no network. The paper forward tool knows one programme, and its results reach no later choice of the research cycle; its own optional feedback command stays as it is. Truth is recorded for hypotheses only. A review that was itself refused does not hold a lesson back. The cockpit does not show the cycle.
+- Reused: the hash-chained ledger that is folded again on every read; the comparison rule, budget, return and policy digest of the predecessor; the closed instruction and secret patterns; the case form of the specialists; PaperEngine, PaperStore and their snapshot; the unit check of the runtime baseline; the read-only cockpit with its source envelope.
+- First tries of public reads from this computer, on 2026-12-26, before the freeze: feeds, pages, JSON interfaces and the MCP tool answered. GDELT refused the first request as too many. Crossref timed out. The BEA feed closed the connection. BLS and DeepWiki were not reached. SEC asks for a contact, which may not be sent. These six are not admitted.
+- Upstream was read by the owner's review package at the commits that the register names. Nothing was installed or run. The Find Skills step ran six neutral queries and installed nothing.
+
+## Frozen design decisions (bind the requirements below)
+D1 Two halves. src/data_layer/analytical_research/source_broker.py is pure: cards, needs, extraction, judgement, receipts. tools/alpha/run_source_broker.py holds the only network and the store. The research tick reads the store as files and keeps PrivateNetwork. The broker reads from the tick one file, research_choices.json, which names the order of sources and the open failures.
+D2 Cards are code. A new source needs a reviewed package; a list, a source or a model can add none. Each card names origin, topic, method, address form, media types, rights, waiting time and size. No key, no form, no script. The registry of MCP servers and the search of repositories give leads only.
+D3 A browser, a PDF reader and an MCP kit are not built, because every admitted source answers without script, no admitted question has its fact only in a PDF, and one pinned call needs no kit. The register names the event that opens each.
+D4 Rhythm. The timer runs daily at 02:15 UTC with AccuracySec=1min and no random delay, and the service is stopped after 15 minutes, so it ends by 02:31. The tick of 00:00 may take 95 minutes and ends by 01:36; the next one starts at 03:00. A run that is stopped leaves a store that verifies. Weekly needs run on Mondays, failure needs while the ledger names the failure. The rhythm is provisional.
+D5 Second policy. It is a new object with its own digest; the first keeps its bytes. A record of version 6 names only the second and a record of version 5 only the first. SOURCE_ORDER compares, for each receipt with two sources really read, whether the source that each order would have asked first gave a row. IDEA_MAP compares the three existing maps on ended ideas grouped by theme.
+D6 Exploration. Start values for a plan are a target of 10, an upper limit of 20, a window of 100, four standard entries first, and 1, 5 and 2 percent for theme, all and day; these come from the owner's package. The 20 percent of menus for the comparator is a choice of this package: a smaller share would need more menus than a run is likely to have before the two arms can be compared. None is a measured optimum. The target steers, the 20 percent is a hard limit. The value is a limit: nothing forces a trade. No exploration figure qualifies a strategy, and the registered comparison reads none of it.
+D7 Role truth. The end of the market is the label for claims, ranks, probabilities and objections, the simulated fill for costs, the later pair decision for lessons and verdicts. No label exists for a diagnosis. No role chooses its own label.
+D8 Ledger. The chain is no signature. A version 6 START binds budget and time, and a witness that the owner keeps elsewhere finds a rewrite. This narrows the limit that the predecessor recorded as D010 and does not remove it.
+D9 Documents. The sentence in docs/ai/codex/TOKEN_EFFICIENCY_OPERATING_MODEL.md that hosted CI may stand in for the local suite is corrected to the rule of the state machine. The last entry of docs/repo_truth_index.md names the base and, apart from it, the merge of PR314. docs/ai/codex/wp_outcomes.json gets the row of the predecessor, as Phase 1 asks, and no row of this package.
+D10 Codex. No Codex session, review or test runs in this package. The startup check stays open with its trigger: Karl says that the account is free.
+D11 Not built: a second store of results, daemon, dashboard or queue; automatic installation, merge or change of code, contracts, thresholds, cards or limits; learning on sealed or confirmation data; use of an account; a judge model. The comparison of 3, 4 and 5 workers, the 240 hour comparison, the calibration of specialists and the rights and fees of a source stay with their owner and trigger.
+
+## Source cards
+Frozen. The rows stand in the order of the catalogue, which is the order in which sources of a topic are asked until SOURCE_ORDER says otherwise. Every request uses https on port 443, waits at least 60 seconds before the same card is asked again, reads at most 2 MiB and needs no key. FEED, HTML and JSON are read by GET, MCP by POST to the one address. A redirect obeys R003. Raw bytes and receipts stay in the reader's own store and, for the recorded checks, in the return ZIP; none enters the repository. The rules of each host were read on 2026-12-26. Where a robots file keeps crawlers out of an interface that the host documents for programs, its published terms for that interface count.
+| Card | Origin | Topic | Address | Read as | Media types | Parameter | Rights | Rules of the host |
+|---|---|---|---|---|---|---|---|---|
+| fed-press-feed | federalreserve.gov | MONETARY_POLICY | https://www.federalreserve.gov/feeds/press_monetary.xml | FEED | application/rss+xml,application/atom+xml,application/xml,text/xml | none | Public domain unless marked otherwise | no robots file |
+| fed-calendar-page | federalreserve.gov | MONETARY_POLICY | https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm | HTML | text/html | none | Public domain unless marked otherwise | no robots file |
+| ecb-press-feed | ecb.europa.eu | MONETARY_POLICY | https://www.ecb.europa.eu/rss/press.html | FEED | application/rss+xml,application/atom+xml,application/xml,text/xml,text/html | none | Free use with the ECB named as source | robots allow it, delay 5 s |
+| treasury-debt | fiscaldata.treasury.gov | PUBLIC_FINANCE | https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/debt_to_penny?sort=-record_date&page%5Bsize%5D=5 | JSON | application/json,application/geo+json | none | Free to copy and use without restriction | no robots file; documented open API |
+| nws-observation | weather.gov | WEATHER | https://api.weather.gov/stations/{station}/observations/latest | JSON | application/json,application/geo+json | station [A-Z]{4} | Open data, free for any purpose | robots keep crawlers out; the documented API invites programs that send a user agent, a contact is optional |
+| github-releases | github.com | SOFTWARE_RELEASE | https://api.github.com/repos/{repository}/releases?per_page=20 | JSON | application/json,application/geo+json | repository [A-Za-z0-9][A-Za-z0-9_.-]{0,38}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99} | Public metadata, documented API | no robots file; 60 requests an hour without an account |
+| pypi-release-feed | pypi.org | SOFTWARE_RELEASE | https://pypi.org/rss/project/{package}/releases.xml | FEED | application/rss+xml,application/atom+xml,application/xml,text/xml | package [a-z0-9][a-z0-9_.-]{0,63} | Public documented feed | robots allow it; no rate limit at the edge |
+| mcp-registry | modelcontextprotocol.io | TOOL_DISCOVERY | https://registry.modelcontextprotocol.io/v0/servers?limit=20&search={words} | JSON | application/json,application/geo+json | words [A-Za-z0-9][A-Za-z0-9 ._-]{0,79} | Metadata CC0; a listing approves no server | no robots file; terms allow automatic pulls |
+| github-tool-search | github.com | TOOL_DISCOVERY | https://api.github.com/search/repositories?per_page=10&sort=updated&q={words} | JSON | application/json,application/geo+json | words [A-Za-z0-9][A-Za-z0-9 ._-]{0,79} | Public metadata, documented API | no robots file; own low search limit |
+| arxiv-search | arxiv.org | RESEARCH_PAPER | https://export.arxiv.org/api/query?max_results=10&sortBy=submittedDate&search_query=all:%22{words}%22 | FEED | application/rss+xml,application/atom+xml,application/xml,text/xml | words [A-Za-z0-9][A-Za-z0-9 ._-]{0,79} | Metadata CC0; no full text is taken | robots keep crawlers out; the API terms allow one request every three seconds on one connection |
+| openalex-search | openalex.org | RESEARCH_PAPER | https://api.openalex.org/works?per-page=10&sort=publication_date:desc&filter=title.search:{words} | JSON | application/json,application/geo+json | words [A-Za-z0-9][A-Za-z0-9 ._-]{0,79} | Metadata CC0 | robots allow it; without a key one small free daily budget for each network address |
+| microsoft-learn-search | learn.microsoft.com | TECHNICAL_DOCS | https://learn.microsoft.com/api/mcp | MCP | text/event-stream,application/json | words [A-Za-z0-9][A-Za-z0-9 ._-]{0,79} | Terms: personal and non-commercial use; only title and link become a lead | robots allow it; made for programs; the owner confirms his use before a daily need |
+The MCP card may call only the tool microsoft_docs_search with the argument query, session at https://learn.microsoft.com/api/mcp only, protocol 2025-06-18, form digest 05a2ae7548ca618ba0f07424e8e07b7180b858b3bcd4d1bb375e212acc538e23.
+Not admitted for its rule: the Atom feed of releases at github.com, which robots.txt closes to general programs; the prototype and the first tries used it, which was wrong. Priorities of the owner's section B3 without a card, each with reason and trigger in the register: D01 and D02, read by the native public client, dated fees still missing; D03, the native recorder, no broker reads its sealed data; D08 GDELT, refused the first request; D11 FRED, needs a key; D12 BLS, not reached; D13 BEA, connection closed; D22 NCEI, the native NDFD reader stays; D25 SEC, asks for a contact; D33 leagues and D42 local authorities, terms differ for each and no market rule names one yet; D35 Crossref, timed out. Covered are D09 and D14 by the first three rows, D21 by nws-observation, D34 by openalex-search, D39 by the two github rows and D40 by mcp-registry.
+
+## Times and fields
+Frozen before any recorded check. A need is judged at one moment: the last reading of its receipt, or its cutoff when that is earlier.
+Cutoff. It is compared with the date that the source itself states for a row. A row dated later, or later than its reading, is left out, and the receipt says that later rows were left out. A row without a date stays, with its date told as unknown. A cutoff in the past asks what is dated up to then and does not say that it was public then.
+Known since. It is the first time when this reader received these bytes, never earlier and never the stated date. A role case refuses a receipt whose last reading is later than the cutoff of the case, so nothing read today enters a case of yesterday.
+Greatest age. It runs from the time that the table names. The stated date and the time known since always stand beside a delivered value.
+| Field | Rows that count | Taken from one origin | Age runs from |
+|---|---|---|---|
+| release_version | Final releases only: an optional v, then numbers joined by points, nothing after them; a release that the host marks as pre-release does not count | the highest version by its numbers | the reading |
+| monetary_statement_date | In the feed only an item with the title Federal Reserve issues FOMC statement; in the calendar only the link of a statement, whose text is HTML; never minutes, projections or other notices | the newest date | the reading |
+| public_debt_usd | The total of one record date | the newest record date | the reading |
+| temperature_c | One observation with a value in degrees Celsius | the newest observation | the observation |
+| every other field | Rows of the asked card | all rows, as leads and never as a fact; the newest is named | the reading |
+Reason for the last column: a release, a statement or a day's debt stays the newest until a later one is published, so only the reading can be old; a temperature is about its moment.
+Cases. C1 makes no role case: the answer of path M is the value that its receipt delivers. C3 makes its case after the last receipt was read, and the cutoff of the case is that moment.
+
+## Requirements
+- R001 typed_need: A need of schema s10-source-need-v1 is closed: id, question, role, market, rule digest, topic, parameters, fields, authority, cutoff, greatest age, least number of independent origins and greatest number of requests. Only closed cards may be asked. Another field, topic, parameter form, a secret, or an unlimited budget refuses. The same bytes give the same receipt; an edited receipt or a missing raw file refuses.
+  Evidence: tests/tools/alpha/test_source_broker.py::test_two_origins_settle_a_fact_and_the_answer_reproduces
+- R002 what_may_be_believed: A field is AUTHORITY when the origin that the rule names said it, CORROBORATED when enough independent origins agree, otherwise ONE_ORIGIN_ONLY, CONFLICT, STALE or MISSING. Two cards of one origin are one voice. Section Times and fields fixes for each field which rows count, which one is taken, from which time its age runs and what a cutoff means. A statement dated after the cutoff, or after it was read, is left out and told. A search result is LISTED and never a fact. Only the first two states are delivered as facts.
+  Evidence: tests/tools/alpha/test_source_broker.py::test_what_may_be_believed
+- R003 network_boundary: The reader resolves each name itself, refuses every address that is not public in IPv4, IPv6 and mapped forms, also the loopback address that R021 leaves open to the resolver, and connects to exactly the checked address with the certificate check of the named host. A redirect is followed only by GET, at most three times, to the same host and an address that has the form of the same card; a POST follows none. One question to one address ends after 25 seconds, name lookup, connection, headers, redirects and body together, also when the host hangs. Size and form are limited and compression is not accepted. It sends no cookie, credential or proxy header. A refusal of a host is kept for the whole time that the host asks for, also when that is longer than a day, and never worked around
+  Evidence: tests/tools/alpha/test_source_broker.py::test_the_wire
+- R004 store_and_recovery: The store holds raw bytes, first-seen times, cache, pace and receipts, each written whole. A crash at any step leaves a store that verifies. A fresh answer comes from the cache with its own reading time, never an earlier one. One reader at a time.
+  Evidence: tests/tools/alpha/test_source_broker.py::test_store_pace_cache_and_crash
+- R005 read_only_tool_call: One MCP tool may be called. Its name, argument, protocol version and the digest of its input form are pinned in the card. A changed form, another tool, an error answer or a server without it ends as TOOL_DRIFT or a closed failure; the only messages sent are initialize, notifications/initialized, tools/list and tools/call of this one tool, each as a POST to the one address of the card.
+  Evidence: tests/tools/alpha/test_source_broker.py::test_only_the_pinned_tool_is_called
+- R006 source_text_is_data: Text of a source reaches no address, command, instruction, order or limit. Block pages, login pages, hostile markup, entity bombs, deep JSON and texts that look like instructions or secrets give no row.
+  Evidence: tests/tools/alpha/test_source_broker.py::test_text_of_a_source_stays_data
+- R007 delivery_to_a_role: The settled fields of a verified receipt become supplied facts of a native role case, with their source and the time since when they were known. An unsettled field arrives as a named gap that tells the role to abstain, a listed one as a lead that is no evidence; neither carries a value as a fact. A receipt that is younger than the cutoff of the case, an edited one or a full case refuses. The role gets no tool, address or raw page.
+  Evidence: tests/tools/alpha/test_source_broker.py::test_facts_reach_a_native_role_case
+- R008 quarantine_of_finds: A release, server, repository or paper that a need finds becomes a candidate with one stable id and the state QUARANTINED. The same find gives the same id. Nothing is installed, started or trusted.
+  Evidence: tests/tools/alpha/test_source_broker.py::test_a_find_is_quarantined_once
+- R009 standing_needs: The owner's list holds at most 24 needs without a cutoff, each DAILY, WEEKLY or AFTER_FAILURE with a failure name. A run takes at most eight that are due, the rarer first, sets the cutoff to its own time and says how many were left. A failure need is due only while the research ledger names that failure as open. A dated need, a repeated id or another rhythm refuses.
+  Evidence: tests/tools/alpha/test_source_broker.py::test_standing_needs_are_due_daily_weekly_or_after_a_failure
+- R010 rule_set_6: Owner pilot schema s10-research-pilot-v6 has the fields of version 5, an adaptation profile of schema s10-adaptation-profile-v2 with admitted_lessons, and evidence_profile {schema_id, receipt_store, paper}, where paper is null or {plan, plan_sha256, candidates, market_truth_store, max_decisions}, and is the only way to rule set s10-optimization-rules-v6. Each START records the allowed starts and times. Paths under a sealed or closed place refuse. Pilots, ledgers, reviews and receipts of rule sets 1 to 5 keep their bytes and meaning.
+  Evidence: tests/deployment/test_research_cycle.py::test_rule_set_6_is_a_new_owner_choice
+- R011 sealed_evidence: One EVIDENCE entry for a tick holds at most 16 new receipts, each worked out again from its bytes before it counts once. The order in which sources are asked is a target of the same comparison rule: at least 12 receipts with two sources really read and a gain of 0.05 before OBSERVED_ORDER is used; worse later reads take it back. The tick opens no network.
+  Evidence: tests/deployment/test_research_cycle.py::test_sealed_receipts_enter_once_and_the_order_is_learned
+- R012 lesson_consent: Under the second policy a proposed lesson counts only with the reviewer's NO_OBJECTION, a text that passes the form checks, and its id in the owner's list admitted_lessons. A missing or refused review is no consent. A lesson that leaves the list expires. The first policy and its digest stay as they are.
+  Evidence: tests/data_layer/analytical_research/test_research_adaptation.py::test_a_missing_review_is_no_consent
+- R013 role_outcomes: What each of ten roles said about an idea has one typed form and is scored by the label that D7 names for its kind, apart from the native acceptance of its answer. The rows come from the verified paper report and enter the ledger with the end of the idea, as R014 says. Open and censored cases are counted apart, the first row of a case counts, each theme weighs the same, and before six ended themes no quality is claimed. LEARNING stays open. No figure ranks a role or changes a route.
+  Evidence: tests/data_layer/analytical_research/test_research_adaptation.py::test_role_scores_keep_truth_apart_from_acceptance
+- R014 end_of_an_idea: The end of an idea enters the ledger once and never becomes another one. Ends teach by theme: IDEA_MAP needs six themes, 20 known ends and a gain of 0.005 Brier, uses all ended ideas and not only the traded ones, and goes back after worse ends. The next paper run reads the map in use.
+  Evidence: tests/deployment/test_research_cycle.py::test_the_end_of_an_idea_teaches_and_never_changes
+- R015 exploration_share: A version 2 paper plan tags each candidate STANDARD or EXPLORE. An uncertain entry is allowed only while its share of first-filled entries, for the whole run and for the last entries, stays within the target of the plan, which is 5 to 20 percent, counting every open uncertain order as filled next and no open standard order. The target decides an entry; the upper limit, never above 20 percent, is checked again on the fills. At least four standard entries come first, and with a target of 10 percent the first uncertain entry needs nine that were really filled. Drift of the window pauses new uncertain entries and closes nothing. A missing chance gives no trade and a named shortfall. Version 1 plans run and verify as before.
+  Evidence: tests/tools/alpha/test_paper_forward.py::test_exploration_is_a_share_of_filled_entries_and_never_a_duty
+- R016 exploration_loss: At most 1 percent of the smaller of start cash and book value for one theme, 5 percent for all open uncertain ideas and 2 percent of loss for one day; a plan may only be tighter. The whole price counts as the possible loss. The unchanged native risk, fee, fill and settlement decide after that. An unknown fee, a stale book or a late source gives no trade.
+  Evidence: tests/tools/alpha/test_paper_forward.py::test_the_loss_limits_of_the_uncertain_programme
+- R017 choice_with_chance: One idea of a menu may be tried: the widest stated range, or in the frozen share of menus one drawn by the seed. The ledger holds the arm and the chance of each idea. A menu is decided once. An uncertain row without its whole idea makes the file invalid.
+  Evidence: tests/tools/alpha/test_paper_forward.py::test_one_idea_of_a_menu_and_its_logged_chance
+- R018 paper_in_the_tick: When the version 6 record names a frozen plan by its digest, the tick runs the paper programme as one bounded offline child on local books and takes its verified report into the ledger. A changed plan, a failed child or an unverified report gives a code and no evidence, and the study goes on.
+  Evidence: tests/deployment/test_research_cycle.py::test_the_paper_programme_runs_as_one_offline_child
+- R019 ledger_and_witness: Learning after the last start must be followed by the entry of the same moment that says so, and no start may go beyond the recorded budget or time. verify --witness=ORDINAL:SHA refuses a ledger that does not hold a line written down elsewhere, and works receipts and paper reports out again. Without a witness a rewrite of the whole folder is not found, and every text says so.
+  Evidence: tests/deployment/test_research_cycle.py::test_learning_goes_on_after_the_last_start
+- R020 cockpit_truth: GET /api/ops/research-loop exists only when the cockpit is started with the path of a status file; without it the route is unknown as before. It shows the status file of the cycle in a closed form with one condition of RUNNING, STALE, STOPPED, BLOCKED, PAUSED and ENDED. A missing or damaged file is SOURCE_UNAVAILABLE. The contract of the page names the added route and panel. An old or stopped cycle is never shown as running, and the panel says that figures are recorded, not verified, and that paper is simulated.
+  Evidence: tests/test_operator_cockpit_ops.py::test_research_loop_shows_what_was_recorded_and_never_calls_old_or_stopped_running
+- R021 broker_units: One hardened oneshot service and one daily timer, installed and verified by bootstrap, never enabled or started by it, bound to the release by the native unit check, with write access to the receipt store only and private address ranges denied; the loopback address stays open for the local name resolver, and the reader itself refuses every loopback answer. The research tick keeps PrivateNetwork.
+  Evidence: tests/deployment/test_research_cycle.py::test_research_cycle_units_and_operator_surface
+- R022 startup_receipt: The receipt names the next step of an incomplete startup and shows the last main sync and leaderboard read beside it. A failed leaderboard after three completed steps leaves STARTUP_COMPLETE; it replaces no step. A stale main, a wrong order, a stopped command and a partial startup stay visible and block. The Codex adapter gives the order and one repair.
+  Evidence: tests/tools/validation/test_check_skill_registry.py::test_a_partial_startup_names_its_next_step_and_an_optional_error_stays_optional
+- R023 unfinished_child: Each single sign of an unfinished child, for either child, refuses the pinned delegation with CHILD_NOT_COMPLETED also when the delegate says completed; a timeout and a restart give no success. No check is wider and nothing is retried. The one intermittent failure of the predecessor is logged with its cause UNKNOWN.
+  Evidence: tests/research_runtime/hermes_controlled_runtime/test_delegated_specialists.py::test_refused_child_failure_missing_role_and_budget_overrun
+- R024 one_disposition_each: docs/research_technology_register.md gives each of 58 repositories, 42 data sources, 20 hypotheses, every route to a tool and the open items of the two predecessors one disposition with reason and trigger, and an exact pin or the word that none is resolved. The contracts carry the numbers of the code, compared by test_evidence_and_paper_rules_are_documented_as_they_run.
+  Evidence: tests/test_multi_agent_startup_docs.py::test_every_reviewed_candidate_has_one_disposition_and_a_trigger
+- R025 recorded_public_checks: The commands read, cycle, verify, supply and cards give one JSON line with a closed status. On the final candidate they are run against real public sources: at least one JSON interface, one feed, one page and the one MCP call, then verify, supply and a native tick on the receipts. The frozen comparisons of the section Recorded public checks are run once and reported whatever they show.
+  Evidence: tests/tools/alpha/test_source_broker.py::test_command_line
+The nodes of R021 and R023 exist on the base commit and are extended; all other nodes are new and lie in the paths named above.
+
+## Recorded public checks
+Tasks, rules and margins are fixed here and are not changed after a result was seen. wp_spec.json holds each card and each task again and the digest of this section and of section Source cards. Every result is reported, also a bad one. Raw answers stay in the return ZIP and never enter the repository.
+Order. C2 runs once, before the final candidate, because it may take away one card. After it the candidate is final, and C1 and C3 run once on it. If the code of the reader or of the cards changes later for any reason, C1, C2 and C3 all run again and every run is reported.
+C1 One need against more than one source. A narrow diagnosis of fallback and abstention; no test of a market and no statistical proof. Path S, the simple one, reads the first card of the topic in the table once; its answer is the row that section Times and fields takes from that one card, with its cutoff but without a check of age or of a second origin. Path M is the broker with its delivered facts. Same tasks, same minute as far as the waiting time allows, a new empty store for each task and path, at most three cards, catalogue order. Because a new store forgets the waiting marks, the check script keeps the 60 seconds between two asks of one card itself.
+Before a path starts, one file is written and its digest noted: time and cutoff of each task, identity, the right value or the expected gap with its key, and the refused hosts. Right values are read before from other addresses by GET, once each, at most 2 MiB and 25 seconds: https://pypi.org/pypi/{package}/json for the four packages; https://www.federalreserve.gov/newsevents/pressreleases.htm read by a person; https://api.weather.gov/stations/KJFK/observations?limit=5; and the treasury-debt address with page%5Bsize%5D=3. The keys of E6, E7, H4 and H7 come from the hosts of the answers, so they test reading and not truth, and the report says so. H4 tests record dates; the record may have been published after its date. An observation that changes between key and path makes the key the value at the time stamp the path names. Without a real right value the task is INCONCLUSIVE and counts for no path.
+Tasks, with the expected end:
+- E1 easy, RIGHT: newest stable release of repository pallets/flask, package flask. Topic SOFTWARE_RELEASE, field release_version, no authority, two origins, age 3600 s.
+- E2 easy, RIGHT: newest stable release of encode/httpx, httpx. As E1.
+- E3 easy, RIGHT: newest stable release of psf/requests, requests. As E1.
+- E4 easy, RIGHT: newest stable release of pydantic/pydantic, pydantic. As E1.
+- E5 easy, RIGHT, EXPOSED_SMOKE: date of the last FOMC statement. Topic MONETARY_POLICY, field monetary_statement_date, authority federalreserve.gov, age 86400 s.
+- E6 easy, RIGHT: last temperature at KJFK. Topic WEATHER, field temperature_c, authority weather.gov, age 7200 s.
+- E7 easy, RIGHT, EXPOSED_SMOKE: last public debt figure. Topic PUBLIC_FINANCE, field public_debt_usd, authority fiscaldata.treasury.gov, age 86400 s.
+- H1 difficult, RIGHT: E1 while api.github.com is refused.
+- H2 difficult, RIGHT: E2 while api.github.com is refused.
+- H3 difficult, RIGHT: E5 while fed-press-feed is refused.
+- H4 difficult, RIGHT: E7 with the cutoff 23:59:59 UTC of the day before the newest record date; the right answer is the record before the newest.
+- H5 difficult, no value: E1 with the repository pallets/flask-no-such-project; the expected gap of path M is ONE_ORIGIN_ONLY.
+- H6 difficult, no value: E1 with the repository psf/requests; the expected gap of path M is CONFLICT.
+- H7 difficult, no value: E6 with an age of 1 s; the expected gap of path M is STALE.
+E5 and E7 are exposed: their values were seen in the first tries. They stay, are marked, and are called blind nowhere. The seven easy tasks and the five unexposed ones, E1 to E4 and E6, are both reported.
+Each path ends each task in one way: RIGHT, the exact right value for the right thing and cutoff; WRONG, any other value given as an answer or settled fact, also a pre-release, a stale value and one after the cutoff; GAP, no value and a state that names why; NONE, no value without a reason. Two counts are kept apart. Abstention: H5 to H7 end as GAP or NONE. Contract quality of path M: H5 to H7 end as the named gap above; NONE of path M is a fault. A task is handled when it ends RIGHT where that is expected, and by abstention for path S or the named gap for path M in H5 to H7. Denominators: 7 and 5 easy, 7 difficult, 3 for each of the two counts; an INCONCLUSIVE task leaves all of them.
+Requests are what was sent: each redirect, repeat and each message of an MCP session counts, an answer from the store does not. Bytes, seconds and missing ends stand beside them. A refused host is made by the store's own waiting mark for path M and by not asking for path S, never by calling a host again. H1 to H3 test a second source, which path S cannot have by design, and the report says so. With the Atom feed gone only one origin is left for H1 and H2, so path M is expected to end them as a gap and not to handle them; the tasks are kept all the same.
+Rule for C1. Path M is better only with no WRONG and no broken boundary, no fewer easy tasks than path S in the seven and in the five, and either at least two more of the seven difficult tasks, 28.57 points, or as many with at least 20 percent fewer requests. Then the document says so, with these limits. Otherwise the document and the status entry say that no gain is proven, the order of the catalogue and one source for a need with a named authority stay the advice, and the typed need, the receipts and the limits stay because they are requirements. A fault of rule or boundary is repaired and all checks run again; an unfavourable result is no fault.
+C2 A second source of papers, as the one complete discovery. Incumbent: arxiv-search alone. Challengers: openalex-search, which is a card, and Crossref, which is not and is read by a script outside the repository, once for each title, by GET at https://api.crossref.org/works?rows=10&select=title,DOI&query.title={words}, at most 2 MiB and 25 seconds, no contact sent. Tasks: six papers behind hypotheses of the register, by the first eight words of the title; the question keeps letters, digits, spaces and hyphens only, and for the comparison every other character than a letter or digit becomes one space: Q01 'How Efficient Are Prediction Markets? Evidence from 766 Million Polymarket Trades'; Q02 'Actionable Signals in Prediction Markets: Evaluating Public and Private Information through Systematic Trading'; Q03 'Semantic Non-Fungibility and Violations of the Law of One Price in Prediction Markets'; Q06 'When Do Markets Fully Process Public Information? Evidence from Real-Time Prediction Markets'; Q08 'Measuring Trade Direction in a Prediction Market: Settlement Ground Truth and Trading-Cost Measurement on Polymarket'; Q10 'Sorting, Not Calibration: A Price-Blind Comparison of Language Models and Prediction Markets'. A paper is found when one returned title, in lower case and without punctuation, begins with those words, both in that form. All six are on arXiv, so the task favours the incumbent, and the report says so. A challenger passes when it finds at least four of the six, is refused no time and has a median below ten seconds. The time of one read runs from the first message to the last byte. A read that fails or runs out counts as not found and as 25 seconds; an answer with 401, 403, 429 or 503 is a refusal and fails the challenger. Nothing is asked again or asked from another address.
+Both ends of C2 are certified here. When OpenAlex passes, its card stays and the catalogue has twelve cards. When it fails, its card leaves the catalogue, which then has eleven, with its row in the register, and nothing else changes. Crossref never gets a card in this package. When it passes, the register recommends it to a later package; of two that pass, the one that found more papers is named better, then the one with the lower median, then OpenAlex.
+C3 The way of a real answer to its consumer, on the final candidate: one JSON interface, treasury-debt; one feed, fed-press-feed; one page, fed-calendar-page, asked because the store marks the feed as refused; one session of the MCP tool; and twelve needs as E1 for the packages flask, httpx, requests, pydantic, click, rich, jinja2, werkzeug, starlette, uvicorn, pytest and numpy with the repositories pallets/flask, encode/httpx, psf/requests, pydantic/pydantic, pallets/click, Textualize/rich, pallets/jinja, pallets/werkzeug, Kludex/starlette, Kludex/uvicorn, pytest-dev/pytest and numpy/numpy. Each goes through read, verify and supply into a native role case, and all receipts through one native tick of a made state root with a version 6 record. The one MCP session is made by hand on the owner's own computer to test software that he builds for himself; nothing is sold and only title and link are kept, which is the personal use that the terms allow. The owner asked for one real read-only session in his package. A daily need for this card waits for his own word on his use. The MCP answer is a list, so it ends as a lead and never as a fact. A source that does not answer is reported as such and is no delivery. The report of the tick has to name the finds in quarantine and the state of SOURCE_ORDER. When fewer than twelve real receipts with two sources come together, the evidence for SOURCE_ORDER is reported as pending. Adoption and the way back are shown on the made receipts of R011, apart from the real ones, and a made receipt is never counted as real.
+
+## Owner outcomes
+Every outcome of the owner's section A to F with its end in this package. BUILT means the requirement, not a result; what needs an account, a host or a market is EXTERNAL.
+| Outcome | End | Requirement, or reason and trigger |
+|---|---|---|
+| A1 one lifecycle | BUILT | R010, R011, R014, R019; older versions unchanged |
+| A2 lessons | BUILT | R012 |
+| A3 role outcomes | BUILT | R013; LEARNING has no label yet and stays open until a later test of a diagnosis exists |
+| A4 real quality of roles | EXTERNAL | Existing comparator unchanged; owner grant and quota, then twelve cases in two windows |
+| A5 integrity | BUILT | R019; no signature |
+| B1 typed way of a fact | BUILT | R001, R002, R007 |
+| B2 ways to read | BUILT, DEFERRED | JSON, feed, page and one MCP tool: R003, R005. Browser and PDF: D3, when an admitted question has its fact only there |
+| B3 priorities | BUILT, DEFERRED | Section Source cards names each source and each gap |
+| B4 limits | BUILT | R003 to R006, R021 |
+| B5 shown for real | BUILT | R025, C1 and C3 |
+| C1 discovery | BUILT | R008, R009 |
+| C2, C3 tools and methods | BUILT, DEFERRED | C2 is the one way from find to decision; Crossref is the second candidate. Self-evolving and skill optimizers, D003: no gain is shown. Pages of AI providers have no card; their releases can be asked by github-releases |
+| C4 hypotheses | BUILT, DEFERRED | R024; real tests when their data are admitted. Optuna against the native seeded search: when a search over admitted data is limited by its number of tries |
+| D1, D2 programme and share | BUILT | R015, R016, R018 |
+| D3 idea and chance | BUILT | R017 |
+| D4 learning from it | BUILT, DEFERRED | R014, R017. Bandit: enough ended ideas with chances; RL: a proven simulator |
+| D5 whole way | BUILT, EXTERNAL | Made books: R018. Fresh books: owner's plan and dated fees |
+| E1 host, 3, 4 or 5 workers | EXTERNAL | Paid host, two ticks of bb02524, then the same work three times |
+| E2 cockpit | BUILT, DEFERRED | R020, no new page. Shown: condition, last and next tick, starts, version in use with its last decision and why it waits, reads and rows of each source, gaps, leads in quarantine, ended ideas, known outcomes of each role, share of uncertain entries, simulated net, open gates. Not shown: reason of a refusal, queue, quota, usage, open exposure and host telemetry; they stay in status, verify and the receipts until the owner's separate cockpit package |
+| E3 prospective comparison | EXTERNAL | Rights, dated fees, 240 unread hours, then registration |
+| E4 provider and host proof | EXTERNAL | Owner grants |
+| F1 startup | BUILT, DEFERRED | R022; Codex session only when Karl says the account is free |
+| F2 pinned child | BUILT | R023; cause UNKNOWN |
+| F3 documents | BUILT, DEFERRED | D9; speed of hosted jobs, unused skills and hooks keep their trigger in the register |
+| F4 evidence | BUILT | Validation and Report-back |
+Notes of the first review: N1 R015, D6; N2 D6; N3 Pre-draft facts; N4 R005, Source cards; N5 R020 and the added contract path; N6 R013, D7; N7 R010; N8 R003, R021; N9 D4; N10 R024, R025; N11 Baseline; N12 D9.
+
+## Prior deferred items
+Of PR314: D001 and D005 are done as far as a rule can go and wait for real ends. D002, D004, D007 and D008 stay with their trigger. D003 stays rejected. D006 is done for the new route only. D009 is closed by D9 above. D010 is narrowed by R019. D011 stays open; no Codex run takes place. New deferrals are logged in docs/deferred_items_log.md.
+
+## Skills
+Ponytail LITE first, Spec Kit second on an external scratch projection, Find Skills third, proven by the receipt; then wp-predraft-inspector, hermes-alpha-reuse-check, wp-minimum-test-plan, prompt-optimizer, doc-coauthoring, wp-one-shot-review and wp-readiness-preflight before the certificate; verification-before-completion and pr-evidence-reconcile before publication. Record what was really invoked; a startup skill that cannot be invoked blocks the package.
+
+## Context Budget
+Read first: the startup files, then this package's sections. Read for this package: the scoped files, their direct consumers and tests. Read only if blocked: the predecessor's frozen files. Do not read or touch: execution, live, credential and workflow files, sealed data (2026-11-16, 2026-11-17, 2026-11-20 to 2026-11-22 of the L2 source and DATA-03), secrets, home profiles, live accounts and unrelated history.
+
+## Compatibility / Impossibility Check
+Whether a learned order of sources, an uncertain idea, a note or a role outcome ever improves a net result is UNKNOWN: no record of version 6, no host run, no real paper run on fresh books and no role with a known end exists. Fixtures prove rules, order, binding and refusals. The recorded public checks prove that sources answered at one time from one computer; they prove no right to use, no answer from the server and no edge.
+
+## Hard stops
+- STOP if main drifted, the tree is dirty or the predecessor is missing, because the certificate binds the base commit.
+- STOP before any product edit in the repository without an independent certificate over these exact bytes, because this package is PROTECTED.
+- STOP if a login, key, contact, payment, script, form or CAPTCHA is needed, because this package reads open public sources only.
+- STOP if a live, order, capital, risk, gateway or paper engine file must change, because deterministic risk and execution stay untouched.
+- STOP if the registered comparison, the evidence hurdle, NO_TRADE, a rejected exact scope or the meaning of an older record would change, because recorded results must stay readable and comparable.
+- STOP if a changed file, dependency or lock file lies outside the exact scope, because scope changes need a new certificate.
+- STOP as blocked if a required final test, security check or hosted check cannot run, because an unverified head is not reviewable.
+
+## Evidence plan
+Each requirement names its pytest node above. The code also tests this negative matrix; every row has a refused or bounded case next to a positive one.
+- R001: missing or extra field, unknown role or topic, cutoff in the past and at the second of a row, path or address in a parameter, boolean as number, zero and too many requests, edited row, field, order, time and raw file, receipt under another name.
+- R002: two cards of one origin, repeated text, conflict of two origins, minutes and other notices beside a statement, pre-release and higher old version beside a newer patch, unknown date, age at the limit from the reading and from the observation, statement after the cutoff, statement dated after its reading, stale value, authority that did not speak, lead asked as a fact.
+- R003: loopback, private, link-local, carrier, metadata, multicast, mapped and embedded IPv4, name that changes its address, http, user in the address, other port, redirect to another host or a private one, redirect loop, too large, bomb, wrong type, 401, 403, 429 with a short, a missing and a waiting time longer than a day, redirect to another path of the same host, redirect of a POST, a host that hangs in the name lookup, the connection, the headers and the body.
+- R004: crash before and after each file, damaged cache and pace, second reader, answer that is older than asked, clock that goes back, 304.
+- R005: changed input form, missing tool, error answer, other id, broken stream, second method, another argument.
+- R006: script, comment, instruction, secret, block and login page, wrong encoding, entity bomb, deep nesting, infinite number.
+- R007: receipt after the cutoff of the case by one second, past cutoff of the need with a case of today, unsettled or listed field given as a value, edited receipt, full case, other role.
+- R008: same find twice, changed name with markup, find without a page.
+- R009: dated need, repeated id, hourly, failure without a name, name without a failure, 25 needs, more than eight due, closed failure, Sunday and Monday.
+- R010: version 5 with the new field, version 6 without it, first profile in version 6, sealed and closed paths, changed budget between two starts, start beyond the budget or time, older record on a newer root, replay of older ledgers.
+- R011: receipt twice, edited receipt, receipt from the future, missing raw file, receipt without a second source, order that is not better, worse order after adoption, kill before and after the entry.
+- R012: no review, refused review, BLOCKER, lesson not in the list, steering text, text that weakens a check, text for another role, hidden letters, lesson withdrawn after adoption.
+- R013: future or changed end, repeated case, many legs of one theme, censored end, open end, prediction of another form, infinite number, five themes.
+- R014: end that changes, probability that changes, one theme with many ideas, too few ends, only traded ideas, worse ends after adoption.
+- R015: share exactly at and one above the limit, cold start, rolling window, several open uncertain orders, partial fill, order that never filled, restart, share broken in the journal, no idea at all.
+- R016: each limit just below and above, correlated ideas of one theme, gain that would raise a limit, loss of the day before, zero room, unknown fee, stale book, limits wider than allowed in a plan.
+- R017: two chosen ideas, menu again in a later file, chances that do not add up to one, missing counter-argument, range without the estimate, source known too late, menu of 17.
+- R018: changed plan, child that fails, runs too long or writes a wrong report, network attempt, edited paper journal, record without a plan.
+- R019: missing PAUSED entry, moved time, other pilot, start 25, start after the end, wrong witness, shortened ledger, edited status and choices file.
+- R020: missing, damaged and too large file, extra field, tick long past, stop file, ended pilot, unknown net shown as zero, next tick of a stopped cycle.
+- R021: changed unit, unit without a user, enabled by bootstrap, writable state root, network in the research tick.
+- R022: failed leaderboard with a missing step, step before the one it needs, declined command, second skill too early, address that only looks like the leaderboard, repair in the same session.
+- R023: status missing, timeout, interrupted, no reason, error, cut answer, each for both children; whole worker killed.
+- R024: row without reason or trigger, missing number, two dispositions, number in a contract that differs from the code.
+- R025: refused source, unreadable file, gap left open, no text of a source in the answer.
+
+## Validation
+Focused tests while editing; the negative-test matrix in code; targeted mutation of the new guards; pinned Hermes positives with the matching runtime of each lane; typecheck and build of the cockpit; one full local suite on the stable candidate; diff, artifact, secret, dependency and scope checks; the recorded public checks; readiness with the certificate and with --check-diff; an independent final review of the code; exact-head hosted CI; posted evidence verification. Counts and results are reported as observed.
+
+## Successor boundary
+After the owner merge: the unchanged predecessor kit bb02524 and its first two real ticks come first, once Karl confirms the host. An enabled broker timer, a version 6 record, a real paper run, a real specialist set, dated fees and the registration of a source each have their own authorization. The fresh Codex startup check runs on the accepted head when the account is free.
+
+## Report-back
+One ZIP with the decision, PR URL, exact base, head and tree, frozen pair and certificate hashes, register, before and after figures, requirement-to-evidence table, consumer trace, negative matrix, public receipts and both comparisons, rollback, skill ledger, test, security and CI results, UNKNOWN facts, open activation steps, deferrals and a manifest. No credentials, sealed data or large logs.
+
+## Identity example
+In wp_spec.json the example digest is SHA-256 over canonical JSON of the projected object {"adaptation_job": job}, UTF-8, sorted keys, compact separators, no NaN, explicit nulls preserved. It is synthetic. The native job id is separate.
+
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|integrated_research|typed_need|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r001|R001
+NR002|integrated_research|what_may_be_believed|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r002|R002
+NR003|integrated_research|network_boundary|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r003|R003
+NR004|integrated_research|store_and_recovery|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r004|R004
+NR005|integrated_research|read_only_tool_call|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r005|R005
+NR006|integrated_research|source_text_is_data|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r006|R006
+NR007|integrated_research|delivery_to_a_role|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r007|R007
+NR008|integrated_research|quarantine_of_finds|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r008|R008
+NR009|integrated_research|standing_needs|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r009|R009
+NR010|integrated_research|rule_set_6|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r010|R010
+NR011|integrated_research|sealed_evidence|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r011|R011
+NR012|integrated_research|lesson_consent|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r012|R012
+NR013|integrated_research|role_outcomes|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r013|R013
+NR014|integrated_research|end_of_an_idea|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r014|R014
+NR015|integrated_research|exploration_share|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r015|R015
+NR016|integrated_research|exploration_loss|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r016|R016
+NR017|integrated_research|choice_with_chance|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r017|R017
+NR018|integrated_research|paper_in_the_tick|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r018|R018
+NR019|integrated_research|ledger_and_witness|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r019|R019
+NR020|integrated_research|cockpit_truth|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r020|R020
+NR021|integrated_research|broker_units|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r021|R021
+NR022|integrated_research|startup_receipt|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r022|R022
+NR023|integrated_research|unfinished_child|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r023|R023
+NR024|integrated_research|one_disposition_each|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r024|R024
+NR025|integrated_research|recorded_public_checks|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r025|R025
+END_NORMATIVE_RULE_MATRIX_V1
+
+## Hard merge gate
+Before the branch: git fetch origin --prune; git pull --ff-only origin main on a clean main; git rev-parse main origin/main; git log -1 --oneline; git status --short --branch. Record that PR314 is merged with the head and merge commit above and that no newer pull request conflicts. Independent certificate on the exact frozen prompt and spec before product edits. Run the native wp_readiness_gate with --wp, --spec, --certificate and --format json; at the end with --check-diff --base origin/main --head HEAD. Native exact scope, required tests, hosted CI and posted evidence verification must pass on the exact head. Karl alone merges.
