@@ -20,7 +20,7 @@ risk check all allow it. The share is a limit and never a duty. Version 1 plans 
 from __future__ import annotations
 
 import argparse
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from decimal import ROUND_FLOOR, Decimal, InvalidOperation
 from fractions import Fraction
@@ -282,11 +282,12 @@ def _processed_lineages(store: PaperStore) -> list[str]:
     return [event.data["lineage"] for event in store.events() if event.event_type == "MARKET_EVENT"]
 
 
-def _times_go_on(store: Path) -> bool:
-    """Whether no row was received before an earlier one. The native reader orders each pass by time and goes on after the last
-    number, so with times that go back a second pass could leave a row out or give it twice."""
+def _in_order(store: Path, one_pass: int) -> bool:
+    """Whether the store fits in one pass, or else no row was received before an earlier one. The native reader orders each pass
+    by time and goes on after the last number, so with times that go back several passes could leave a row out or give it twice."""
     with closing(sqlite3.connect(f"{Path(store).resolve().as_uri()}?mode=ro", uri=True)) as db:
-        return not any(db.execute(f"SELECT 1 FROM (SELECT received_at AS t, LAG(received_at) OVER (ORDER BY {number}) AS b FROM {table}) WHERE t < b LIMIT 1").fetchone()
+        rows, = db.execute("SELECT (SELECT COUNT(*) FROM normalized_occurrences WHERE status='ACCEPTED') + (SELECT COUNT(*) FROM gap_events)").fetchone()
+        return rows <= one_pass or not any(db.execute(f"SELECT 1 FROM (SELECT received_at AS t, LAG(received_at) OVER (ORDER BY {number}) AS b FROM {table}) WHERE t < b LIMIT 1").fetchone()
                        for table, number in (("normalized_occurrences WHERE status='ACCEPTED'", "archive_sequence"), ("gap_events", "sequence")))
 
 
@@ -301,13 +302,13 @@ def market_events(args, store: PaperStore) -> tuple[list[PaperMarketEvent], dict
             # Bounded passes over the whole store: it only grows, so the limit counts events that this run did not apply yet.
             limit, tail, events, lineages = args.max_market_events, Wp169ReadOnlyTail(args.market_truth_store), [], set()
             _require(1 <= limit <= MAX_NEW_EVENTS, "WP169_INPUT_INVALID")
+            _require(_in_order(args.market_truth_store, min(10_000, limit)), "WP169_TIMES_GO_BACK")
             while not tail.bootstrap_complete and len(events) < limit:
-                _require(not lineages or _times_go_on(args.market_truth_store), "WP169_TIMES_GO_BACK")
                 part = tail.read_new(limit=min(10_000, limit - len(events)))
                 lineages.update(e.lineage for e in part)
                 events += [e for e in part if e.lineage not in done]
-        except PaperTradingError as exc:
-            raise ForwardStop(f"WP169_{exc}") from None
+        except (PaperTradingError, sqlite3.Error) as exc:
+            raise ForwardStop(f"WP169_{exc}" if isinstance(exc, PaperTradingError) else "WP169_SOURCE_UNAVAILABLE") from None
         # A truncated read would let later decisions use a book that unread earlier events replaced.
         _require(tail.bootstrap_complete, "WP169_READ_INCOMPLETE")
         return events, dict(kind="WP169", sha256=None), lineages
@@ -644,6 +645,25 @@ def _claimed(entries: list[dict]) -> tuple[dict, set, dict]:
     return started, rows, terminal
 
 
+@contextmanager
+def _alone(run_dir: Path):
+    """One run at a time in one run directory: a run by hand and one of the tick would write the same ledger. The lock ends with
+    the process, so a crash leaves nothing behind."""
+    run_dir.mkdir(parents=True, exist_ok=True)
+    with open(run_dir / "lock", "a+b") as handle:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise ForwardStop("RUN_DIRECTORY_BUSY") from None
+        yield
+
+
 def run(args) -> dict:
     run_dir = _outside_repo(args.run_dir)
     plan, plan_sha, binding, limits = load_plan(args.plan)
@@ -651,6 +671,11 @@ def run(args) -> dict:
     rows, cand_sha = load_candidates(args.candidates, plan["frozen_at_ns"], second)
     learned_choice = load_choices(args.choices) if second else None
     fee_label = fee_scenario(plan, binding)
+    with _alone(run_dir):
+        return _open_and_run(args, run_dir, plan, plan_sha, binding, limits, fee_label, rows, cand_sha, learned_choice)
+
+
+def _open_and_run(args, run_dir, plan, plan_sha, binding, limits, fee_label, rows, cand_sha, learned_choice) -> dict:
     ledger_path, paper_path = run_dir / LEDGER, run_dir / PAPER
     if ledger_path.exists():
         ledger = Ledger(ledger_path, read_ledger(ledger_path))
@@ -665,7 +690,6 @@ def run(args) -> dict:
         _require(last["kind"] != "RUN_FINISHED" or last["body"]["paper_head"] == _head(store), "PAPER_STORE_FOREIGN")
     else:
         _require(not paper_path.exists(), "PAPER_STORE_FOREIGN")
-        run_dir.mkdir(parents=True, exist_ok=True)
         ledger = Ledger(ledger_path, [])
         store = PaperStore(paper_path, create=True)
         engine = PaperEngine.create_research(store, binding, limits, session_label=plan["session_label"],

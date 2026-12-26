@@ -503,6 +503,9 @@ def test_a_number_without_an_end_is_no_value(number):
     raw = json.dumps({"properties": {"timestamp": "2027-01-10T11:30:00+00:00", "temperature": {"value": 5}}}).replace("5}", number + "}").encode()
     _content, rows = SB.extract(SB.card("nws-observation"), raw)
     assert not [r for r in rows if r["field"] == "temperature_c"]
+    # The debt figure comes as text and keeps the same rule.
+    debt = lambda text: SB.extract(SB.card("treasury-debt"), json.dumps({"data": [{"record_date": "2027-01-08", "tot_pub_debt_out_amt": text}]}).encode())[1]  # noqa: E731
+    assert not debt(number) and not debt("Infinity") and not debt("1e9") and [r["value"] for r in debt("36123456789012.34")] == ["36123456789012.34"]
 
 
 def test_text_of_a_source_stays_data():
@@ -772,14 +775,17 @@ def test_command_line(tmp_path, monkeypatch, capsys):
     with monkeypatch.context() as m:
         m.setattr(R, "CYCLE_PATIENCE", -1)
         assert R.main(["cycle", "--needs", str(path), "--store", str(store)]) == 0
-        assert {k: v for k, v in json.loads(capsys.readouterr().out).items() if k != "status"} == {"left_for_later": 2, "refused": 0, "receipts": []}
+        assert {k: v for k, v in json.loads(capsys.readouterr().out).items() if k != "status"} == {"left_for_later": 2, "refused": [], "receipts": []}
     # One need that cannot be read takes no other with it, and the answer counts it.
     real, asked = R.read, []
     with monkeypatch.context() as m:
         m.setattr(R, "read", lambda n, *a, **k: real(n, *a, **k) if asked.append(n["need_id"]) or len(asked) == 2 else (_ for _ in ()).throw(ValueError("x")))
         assert R.main(["cycle", "--needs", str(path), "--store", str(store)]) == 0
         said = json.loads(capsys.readouterr().out)
-        assert (said["status"], said["refused"], len(said["receipts"]), len(asked)) == ("GAPS_LEFT", 1, 1, 2)
+        assert (said["status"], said["refused"], len(said["receipts"]), len(asked)) == ("GAPS_LEFT", ["INTERNAL_REFUSAL"], 1, 2)
+        for stop, name in ((OSError(28, "No space left"), "IO_REFUSED"), (CycleStop("NEED_INVALID"), "NEED_INVALID")):  # nothing worked: the unit has to show it
+            m.setattr(R, "read", lambda *a, stop=stop, **k: (_ for _ in ()).throw(stop))
+            assert R.main(["cycle", "--needs", str(path), "--store", str(store)]) == 1 and json.loads(capsys.readouterr().out)["refused"] == [name] * 2
     path.write_text(json.dumps(need(params={"repository": "acme/none"})))
     net.answers["api.github.com"] = R.ReadStop("HTTP_REFUSED", 10)
     assert R.main(["read", "--need", str(path), "--store", str(store)]) == 0 and json.loads(capsys.readouterr().out)["status"] == "GAPS_LEFT"

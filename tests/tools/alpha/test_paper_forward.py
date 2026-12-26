@@ -675,7 +675,7 @@ def test_finite_offline_cli_no_network_no_daemon(tmp_path, capsys, monkeypatch) 
     args.max_market_events = 1
     left, _source, seen = forward.market_events(args, None)
     assert [e.lineage for e in left] == [events[1].lineage] and seen == lineages
-    assert forward._times_go_on(many)
+    assert forward._in_order(many, 1)
     back = tmp_path / "back.sqlite3"
     back.write_bytes(many.read_bytes())
     with closing(sqlite3.connect(back)) as db:  # the second row was received before the first one
@@ -683,9 +683,8 @@ def test_finite_offline_cli_no_network_no_daemon(tmp_path, capsys, monkeypatch) 
             db.execute(f"DROP TRIGGER {name}")
         db.execute("UPDATE normalized_occurrences SET received_at='2024-07-03T09:46:39.000000Z' WHERE archive_sequence=(SELECT MAX(archive_sequence) FROM normalized_occurrences)")
         db.commit()
-    assert not forward._times_go_on(back)
-    monkeypatch.setattr(forward, "_times_go_on", lambda store: False)
-    args.max_market_events = 20000
+    assert not forward._in_order(back, 1) and forward._in_order(back, 2)  # one pass sorts all it holds
+    args.market_truth_store, args.max_market_events = back, 1
     with pytest.raises(forward.ForwardStop, match="WP169_TIMES_GO_BACK"):
         forward.market_events(args, None)
     for wrong in (0, forward.MAX_NEW_EVENTS + 1):
@@ -1087,6 +1086,18 @@ def test_an_end_without_a_winner_is_still_open(tmp_path, capsys) -> None:
         assert code == 0, out
         labels.append(out["report"]["programmes"]["ideas"][0]["label"])
     assert labels == [None, True]
+
+
+def test_two_runs_never_write_one_ledger(tmp_path, capsys) -> None:
+    """A run by hand and one of the tick may meet. One is refused at once and changes nothing; afterwards everything goes on."""
+    rows, events = tape("SS")
+    case = Case2(tmp_path, "busy", wide())
+    with forward._alone(case.run_dir):
+        assert case.run(capsys, rows, events)[1]["reason_code"] == "RUN_DIRECTORY_BUSY" and not (case.run_dir / forward.LEDGER).exists()
+    argv = [sys.executable, "-B", str(TOOL), *case.argv(rows, events)]
+    said = [json.loads(p.communicate(timeout=120)[0].splitlines()[-1]) for p in [subprocess.Popen(argv, cwd=ROOT, stdout=subprocess.PIPE) for _ in range(3)]]
+    assert "COMPLETED" in [s["status"] for s in said] and all(s["status"] == "COMPLETED" or s["reason_code"] == "RUN_DIRECTORY_BUSY" for s in said), said
+    assert case.run(capsys, rows, events)[0] == 0 and [e["seq"] for e in case.ledger()] == list(range(len(case.ledger())))
 
 
 def test_the_learned_map_reaches_the_next_idea(tmp_path, capsys) -> None:

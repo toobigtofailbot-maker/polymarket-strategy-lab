@@ -38,6 +38,8 @@ DELIVERED = FIELD_STATES[:2]  # only these say what is so; a list holds leads th
 LEADS = ("headline", "release_page", "tool_candidate", "tool_revision", "tool_license", "paper_title", "paper_page", "document_title", "document_page")
 MAX_ROWS, MAX_VALUE, MAX_REQUESTS, MAX_BYTES = 40, 240, 8, 2 << 20
 DAY_FIELDS = ("monetary_statement_date", "public_debt_usd")  # their source may state a day without a time
+_FIGURE = re.compile(r"-?[0-9]{1,30}(\.[0-9]{1,30})?")  # of a field that is a number, also when the source gives it as text
+FIGURES = ("public_debt_usd", "temperature_c")
 _UNSEEN = re.compile(r"<!--.*?(?:-->|\Z)|<(script|style|template|noscript)\b.*?(?:</\1\s*>|\Z)", re.S | re.I)  # what a reader of the page never sees
 MAX_FACT_TEXT = 300  # the limit of one supplied fact of a role case
 ROLES = tuple(SD.CONTRACT_OF)
@@ -333,7 +335,7 @@ def extract(c: dict, raw: bytes) -> tuple[str, list[dict]]:
     except (ValueError, KeyError, IndexError, TypeError, AttributeError, RecursionError, ElementTree.ParseError):
         return "UNREADABLE", []
     only = c["rows"].get("only", {})
-    rows = [r for r in rows if r["value"] is not None and _INSTRUCTION_RE.search(r["value"]) is None and (r["field"] not in only or re.fullmatch(only[r["field"]], r["value"], re.A))]
+    rows = [r for r in rows if r["value"] is not None and (r["field"] not in FIGURES or _FIGURE.fullmatch(r["value"])) and _INSTRUCTION_RE.search(r["value"]) is None and (r["field"] not in only or re.fullmatch(only[r["field"]], r["value"], re.A))]
     return ("READ", rows) if rows else ("NO_MATCHING_ROW", [])
 
 

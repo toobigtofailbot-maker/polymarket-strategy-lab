@@ -450,6 +450,10 @@ def supply(receipt: dict, case_raw: bytes) -> bytes:
     return raw
 
 
+def _code(stop: Exception) -> str:
+    return str(stop) if type(stop) is CycleStop or type(stop).__name__ in ("CoopStop", "GroundingStop") else "IO_REFUSED" if isinstance(stop, OSError) else "INTERNAL_REFUSAL"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
@@ -468,7 +472,7 @@ def main(argv: list[str] | None = None) -> int:
             needs, left = ([_load(args.need, "NEED_INVALID")], 0) if args.command == "read" else due(_load(args.needs, "NEED_INVALID"), _now(), args.choices)
             order, shares = choices(args.choices)
             pause, end, done = patience(CYCLE_PATIENCE) if args.command == "cycle" else None, time.monotonic() + CYCLE_PATIENCE, []
-            refused = 0
+            refused = []
             with _locked(args.store):
                 for n in needs:
                     if time.monotonic() > end:
@@ -476,10 +480,10 @@ def main(argv: list[str] | None = None) -> int:
                         continue
                     try:
                         done.append(read(SB.check_need(n), args.store, order, shares, pause=pause))
-                    except Exception:  # noqa: BLE001 - one need that cannot be read never takes the others with it
+                    except Exception as stop:  # noqa: BLE001 - one need that cannot be read never takes the others with it
                         if args.command == "read":
                             raise
-                        refused += 1
+                        refused.append(_code(stop))
             every = all(v["state"] in (*SB.DELIVERED, "LISTED") for r in done for v in r["fields"].values())
             result = {"status": "SETTLED" if every and not refused else "GAPS_LEFT", "left_for_later": left, "refused": refused, "receipts": [summary(r) for r in done]}
         elif args.command == "verify":
@@ -490,9 +494,10 @@ def main(argv: list[str] | None = None) -> int:
             with open(args.out, "xb") as handle:
                 handle.write(data)
             result = {"status": "CASE_WRITTEN", "sha256": sha(data)}
-        code = 0  # an open question is an honest answer and no failure of the unit
+        # An open question is an honest answer and no failure of the unit; a run in which no need could be read at all is one.
+        code = int(bool(result.get("refused")) and not result["receipts"])
     except Exception as stop:  # noqa: BLE001 - closed codes only; no text of a source or path is echoed
-        result, code = {"status": "REFUSED", "code": str(stop) if type(stop) is CycleStop or type(stop).__name__ in ("CoopStop", "GroundingStop") else "INTERNAL_REFUSAL"}, 1
+        result, code = {"status": "REFUSED", "code": _code(stop)}, 1
     print(json.dumps(result, sort_keys=True))
     return code
 
