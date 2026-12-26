@@ -41,6 +41,7 @@ import {
   type StrategySummary,
   type StreamStatus,
   type AgentImprovementResponse,
+  type ResearchLoopResponse,
   type AgentRoleCell,
 } from "./api";
 import { ControlCenter } from "./app";
@@ -1650,6 +1651,50 @@ export const OpsAgentImprovementUnavailable = meta.story({
   play: async ({ canvas }) => {
     const unavailable = await canvas.findAllByText("SOURCE_UNAVAILABLE");
     if (unavailable.length !== 1) throw new Error("expected exactly one unavailable agent improvement surface");
+  },
+});
+
+// S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01: a stopped cycle with one learned order; made values, no real run.
+const researchLoop: ResearchLoopResponse = {
+  condition: "STOPPED",
+  label: "RECORDED_BY_THE_LOCAL_RESEARCH_CYCLE_NOT_VERIFIED_HERE_AND_SIMULATED_WHERE_IT_SAYS_PAPER",
+  status: {
+    as_of: "2027-01-15T08:00:00Z",
+    pilot_id: "fixture-pilot",
+    rules: "s10-optimization-rules-v6",
+    tick: { status: "STOPPED", code: "STOP_FILE_PRESENT" },
+    ledger_head: { ordinal: 41, sha256: "a".repeat(64) },
+    starts_used: 6,
+    max_starts: 24,
+    valid_until: "2027-01-18T00:00:00Z",
+    next_tick_utc: "2027-01-15T09:00:00Z",
+    versions: [
+      { target: "SOURCE_ORDER", role: null, version: "OBSERVED_ORDER", last_decision: "ADOPTED", waits_because: null },
+      { target: "ROLE_NOTES", role: "SCOUT", version: null, last_decision: null, waits_because: "NO_REPEATED_REFUSAL" },
+    ],
+    sources: [{ source_id: "github-releases", reads: 13, gave_a_row: 1 }],
+    gaps: 2,
+    tool_candidates: 1,
+    paper: { at: "2027-01-15T08:00:00Z", entries: 10, explore_entries: 1, shortfall: 0, net: { STANDARD: "-1.5", EXPLORE: "0" } },
+    ideas: { seen: 3, ended: 1 },
+    roles: [{ role: "SCOUT", known: 1, themes: 1, state: "TOO_FEW_KNOWN_THEMES" }],
+    open_gates: ["NO_ROLE_MEASURED"],
+  },
+};
+
+export const OpsResearchLoopStopped = meta.story({
+  args: { path: "/ops" },
+  beforeEach: mock(
+    http.get("/api/ops/research-loop", () => HttpResponse.json(researchLoop)),
+    opsHandlers.portfolio(opsPortfolio),
+    opsHandlers.gateway(gatewayStatus),
+    opsHandlers.paper,
+    opsHandlers.fallback,
+  ),
+  play: async ({ canvas }) => {
+    await canvas.findByText(/STOP_FILE_PRESENT.*UNKNOWN/);
+    await canvas.findByText("OBSERVED_ORDER");
+    await canvas.findByText("10.0 % of 10");
   },
 });
 

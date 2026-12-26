@@ -2697,10 +2697,22 @@ Frozen pair and certificate: `docs/wp_specs/S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-
 
 ## S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01
 
-Exact 27-path PROTECTED/Risk 4 package on PR #313 merge `c130869f5f24b6fce55a84a7c1644c57b2bced88`. Pure rules in `src/data_layer/analytical_research/research_adaptation.py`;
+Exact 27-path PROTECTED/Risk 4 package on PR #313 merge `c130869f5f24b6fce55a84a7c1644c57b2bced88`, merged as PR #314 in `a0a21fd037fdc64dd317567e6a51bbef3a0462e6` (accepted head
+`13bbb76e4b7d45f814070f1f78ae7f78424662d6`). Pure rules in `src/data_layer/analytical_research/research_adaptation.py`;
 pilot version 5, rule set 5 and the `ADAPTATION` entry in `src/data_layer/analytical_research/research_cycle.py` and `tools/deployment/run_research_cycle.py`;
 contract p5-v5 in `src/research_runtime/hermes_controlled_runtime/delegated_specialists.py`; case version 3 and batch receipt version 4 in `tools/alpha/run_hermes_provider_specialists.py`;
 commands `lessons` and `usage` in `tools/validation/check_skill_registry.py` with `docs/ai/codex/wp_outcomes.json`.
 Contracts: `docs/research_platform_runtime_baseline_contract.md` (Recorded Learning Of Research Choices, See the learning loop work, Open activation steps),
 `docs/hermes_delegated_specialists_contract.md` section 13. Workflow: Phases 1, 4 and 5 of `docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md`.
 Frozen pair and certificate: `docs/wp_specs/S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01/`. Stable evidence: `docs/status_entries/S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01.md`. No provider or market network, account, orders, paper session or capital. LIVE DISABLED.
+
+## S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01
+
+Exact 44-path PROTECTED/Risk 4 package on PR #314 merge `a0a21fd037fdc64dd317567e6a51bbef3a0462e6`. Source needs, cards and receipts in `src/data_layer/analytical_research/source_broker.py`
+with the only network path `tools/alpha/run_source_broker.py` and the units `tools/deployment/systemd/polymarket-source-broker.service` and `.timer`, off by default; pilot version 6, rule set 6 and the
+`EVIDENCE` entry in `src/data_layer/analytical_research/research_cycle.py` and `tools/deployment/run_research_cycle.py`; second policy in `src/data_layer/analytical_research/research_adaptation.py`;
+typed role outcomes in `src/data_layer/analytical_research/research_feedback.py`; version 2 paper plan in `tools/alpha/run_paper_forward.py`; Research Cycle panel in `src/operator_cockpit_agent_ops.py`.
+Dispositions of every reviewed candidate: `docs/research_technology_register.md`.
+Contracts: `docs/research_platform_runtime_baseline_contract.md` (Sealed Evidence, Rule Set 6 And The Paper Programme, Open activation steps), `docs/hermes_delegated_specialists_contract.md` sections 13.5 and 13.6,
+`docs/research_paper_forward_contract.md` (The programme of uncertain ideas), `docs/interactive_operator_cockpit_contract.md` (Research Cycle panel), `docs/control_center_ops_read_model_contract.md` (Added later).
+Frozen pair and certificate: `docs/wp_specs/S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01/`. Stable evidence: `docs/status_entries/S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01.md`. Public read-only network for the recorded checks only; no account, provider, order or capital. LIVE DISABLED.

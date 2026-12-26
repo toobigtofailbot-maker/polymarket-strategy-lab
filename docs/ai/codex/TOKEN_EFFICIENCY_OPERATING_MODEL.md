@@ -43,8 +43,8 @@ deferred helper items without authorizing product or runtime work.
 - Run focused and affected-adjacent checks while editing. Do not repeat broad/full
   suites on an unstable candidate.
 - Run one authoritative broad/full validation on the stable candidate as defined
-  by the governance track; exact-head hosted CI may satisfy the equivalent
-  FAST/RUNTIME suite requirement.
+  by the governance track. It includes the local full suite in every track;
+  exact-head hosted CI is a second check and never its substitute.
 - Do not create multiple reviewer personas. RUNTIME uses one combined independent
   implementation reviewer; PROTECTED retains its required independent reviews.
 - Final independent Side PR review remains mandatory for every track.

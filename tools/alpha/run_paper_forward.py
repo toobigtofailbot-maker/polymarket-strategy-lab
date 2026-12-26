@@ -11,16 +11,24 @@ Subcommands: ``run`` (finite run-once; rerun on the same run directory resumes),
 provider or account network (a guard fails the run on any socket use), no scheduler, no
 credentials, no order or live path. Every result is simulated research paper evidence with no
 execution authority; nothing here is a venue return, edge, qualification or OOS claim.
+
+A version 2 plan (S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01) adds one bounded programme of uncertain ideas beside the
+standard one. Each row is tagged STANDARD or EXPLORE. Of a menu of ideas one is chosen by a recorded rule with its
+propensity, and it may enter only while the share of first-filled entries, the virtual loss limits and the unchanged native
+risk check all allow it. The share is a limit and never a duty. Version 1 plans run and verify exactly as before.
 """
 from __future__ import annotations
 
 import argparse
-from datetime import datetime
-from decimal import Decimal, InvalidOperation
+from contextlib import closing, contextmanager
+from datetime import datetime, timezone
+from decimal import ROUND_FLOOR, Decimal, InvalidOperation
+from fractions import Fraction
 import hashlib
 import json
 import os
 from pathlib import Path
+import sqlite3
 import sys
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -37,6 +45,7 @@ from src.research_runtime.paper_performance_bridge import (  # noqa: E402
 )
 from src.research_runtime.hermes_controlled_runtime import autonomous_feedback as fb  # noqa: E402
 from src.research_runtime.hermes_controlled_runtime import strategy_manager as sm  # noqa: E402
+from src.data_layer.analytical_research import research_feedback as learned  # noqa: E402
 from src.strategy_lifecycle import load_strategy_lifecycle_store  # noqa: E402
 from tools.alpha.run_discovery_learning_proof import (  # noqa: E402
     ProofStop, _EchoDraftBackend, canonical, no_network,
@@ -47,6 +56,12 @@ CANDIDATES_SCHEMA = "s10-paper-forward-candidates-v1"
 REPLAY_SCHEMA = "s10-paper-forward-replay-v1"
 FEEDBACK_SCHEMA = "s10-paper-forward-feedback-input-v1"
 REPORT_SCHEMA = "s10-paper-forward-report-v1"
+PLAN_SCHEMA_V2, CANDIDATES_SCHEMA_V2, REPORT_SCHEMA_V2 = (
+    "s10-paper-forward-plan-v2", "s10-paper-forward-candidates-v2", "s10-paper-forward-report-v2")
+EXPLORATION_SCHEMA, CHOICES_SCHEMA = "s10-paper-exploration-v1", "s10-research-choices-v1"
+STANDARD, EXPLORE = PROGRAMMES = ("STANDARD", "EXPLORE")
+MAX_MENU, MAX_REFERENCES = 16, 8
+MAX_NEW_EVENTS, ROUNDING = 5_000_000, Decimal("1e-12")  # the tick asks for less; a longer backlog is applied by hand
 RULE = "FAIR_VALUE_EDGE_V1"
 RESEARCH_POLICY = "NON_CONFIRMATORY_RESEARCH_PAPER"
 LEDGER, PAPER, REPORT = "ledger.jsonl", "paper_store.sqlite3", "report.json"
@@ -63,6 +78,12 @@ _PLAN_KEYS = {"schema", "frozen_at_ns", "session_label", "binding", "risk_limits
 _CANDIDATE_KEYS = {"occurrence_id", "market_id", "asset_id", "fair_value", "source_time_ns", "decision_time_ns"}
 _EVENT_KEYS = {"kind", "market_id", "asset_id", "event_time_ns", "receive_time_ns", "lineage", "bids", "asks",
                "side", "price", "size", "winner_asset_id"}
+
+
+_EXPLORATION_KEYS = {"schema_id", "target_percent", "upper_percent", "window", "standard_first", "thesis_percent", "aggregate_percent",
+                     "daily_loss_percent", "comparator_percent", "min_edge", "seed"}
+_HYPOTHESIS_KEYS = {"claim", "rationale", "theme", "p_low", "p_high", "supports", "contradicts", "sources", "exit_rule", "holding_until_ns",
+                    "alternative", "said"}
 
 
 class ForwardStop(Exception):
@@ -101,7 +122,7 @@ def _load_json(path: Path, code: str, *, floats: bool = False) -> tuple[dict, by
     try:
         raw = Path(path).read_bytes()
         value = json.loads(raw, parse_float=None if floats else _reject_float)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         raise ForwardStop(code) from None
     _require(type(value) is dict, code)
     return value, raw
@@ -117,7 +138,9 @@ def _outside_repo(path: Path) -> Path:
 
 def load_plan(path: Path) -> tuple[dict, str, object, PaperRiskLimits]:
     plan, raw = _load_json(path, "PLAN_INVALID")
-    _require(set(plan) == _PLAN_KEYS and plan["schema"] == PLAN_SCHEMA and _int_ns(plan["frozen_at_ns"])
+    second = plan.get("schema") == PLAN_SCHEMA_V2
+    _require(set(plan) == _PLAN_KEYS | ({"exploration"} if second else set())
+             and plan["schema"] == (PLAN_SCHEMA_V2 if second else PLAN_SCHEMA) and _int_ns(plan["frozen_at_ns"])
              and type(plan["session_label"]) is str and plan["session_label"]
              and plan["outcome_handling"] == "NATIVE_SETTLEMENT_ONLY"
              and (plan["strategy_version_id"] is None or type(plan["strategy_version_id"]) is str),
@@ -138,7 +161,22 @@ def load_plan(path: Path) -> tuple[dict, str, object, PaperRiskLimits]:
         raise ForwardStop("PLAN_INVALID") from None
     _require(binding.research_paper_only and not binding.live_promotion_eligible and not binding.gate_c_eligible
              and Decimal(binding.real_capital_usd) == 0, "PLAN_NOT_RESEARCH_ONLY")
+    if second:
+        _require(binding.execution_mode == "AGGRESSIVE_TAKER" and _exploration_ok(plan["exploration"]), "PLAN_INVALID")
     return plan, _sha_bytes(raw), binding, limits
+
+
+def _exploration_ok(value: object) -> bool:
+    """The frozen limits of the uncertain programme. The owner may tighten them; no plan can widen them."""
+    if type(value) is not dict or set(value) != _EXPLORATION_KEYS or value["schema_id"] != EXPLORATION_SCHEMA:
+        return False
+    whole = ((5, 20, "target_percent"), (value["target_percent"], 20, "upper_percent"), (20, 1000, "window"), (4, 100, "standard_first"),
+             (10, 50, "comparator_percent"))
+    if not all(type(value[k]) is int for _low, _high, k in whole) or not all(low <= value[k] <= high for low, high, k in whole):
+        return False
+    loss = [_dec(value[k], "PLAN_INVALID") for k in ("thesis_percent", "aggregate_percent", "daily_loss_percent")]
+    return all(0 < x <= limit for x, limit in zip(loss, (1, 5, 2))) and _dec(value["min_edge"], "PLAN_INVALID") >= 0 \
+        and type(value["seed"]) is str and 8 <= len(value["seed"]) <= 128
 
 
 def fee_scenario(plan: dict, binding) -> str:
@@ -160,14 +198,14 @@ def fee_scenario(plan: dict, binding) -> str:
     return "ESTIMATE"
 
 
-def load_candidates(path: Path, frozen_at_ns: int) -> tuple[list[dict], str]:
+def load_candidates(path: Path, frozen_at_ns: int, second: bool = False) -> tuple[list[dict], str]:
     value, raw = _load_json(path, "CANDIDATES_INVALID")
     rows = value.get("candidates")
-    _require(set(value) == {"schema", "candidates"} and value["schema"] == CANDIDATES_SCHEMA
+    _require(set(value) == {"schema", "candidates"} and value["schema"] == (CANDIDATES_SCHEMA_V2 if second else CANDIDATES_SCHEMA)
              and type(rows) is list, "CANDIDATES_INVALID")
     previous, first = None, {}
     for row in rows:
-        _require(type(row) is dict and set(row) == _CANDIDATE_KEYS
+        _require(type(row) is dict and set(row) == _CANDIDATE_KEYS | ({"programme", "menu_id", "hypothesis"} if second else set())
                  and all(type(row[k]) is str and row[k] for k in ("occurrence_id", "market_id", "asset_id"))
                  and _int_ns(row["source_time_ns"]) and _int_ns(row["decision_time_ns"]), "CANDIDATES_INVALID")
         fair = _dec(row["fair_value"], "CANDIDATES_INVALID")
@@ -177,10 +215,37 @@ def load_candidates(path: Path, frozen_at_ns: int) -> tuple[list[dict], str]:
         _require(previous is None or row["decision_time_ns"] >= previous, "CANDIDATES_NOT_TIME_ORDERED")
         previous = row["decision_time_ns"]
         first.setdefault(row["occurrence_id"], row)
+        _require(not second or _programme_ok(row), "CANDIDATES_INVALID")
     # Native intent ids are content-derived; two occurrences on one asset at one decision time collide.
     keys = [(r["asset_id"], r["decision_time_ns"]) for r in first.values()]
     _require(len(keys) == len(set(keys)), "CANDIDATES_OCCURRENCE_COLLISION")
     return rows, _sha_bytes(raw)
+
+
+def _short(value: object, limit: int = 400) -> bool:
+    return type(value) is str and 0 < len(value.strip()) <= limit and value.isprintable()
+
+
+def _programme_ok(row: dict) -> bool:
+    """A standard row names no idea. An uncertain one names its whole idea: what speaks for it and against it, the range, its
+    sources, how it ends and that doing nothing was the alternative. A missing part makes the file invalid, not the idea poor."""
+    if row["programme"] == STANDARD:
+        return row["menu_id"] is None and row["hypothesis"] is None
+    h = row["hypothesis"]
+    if row["programme"] != EXPLORE or not _short(row["menu_id"], 96) or type(h) is not dict or set(h) != _HYPOTHESIS_KEYS:
+        return False
+    low, high = _dec(h["p_low"], "CANDIDATES_INVALID"), _dec(h["p_high"], "CANDIDATES_INVALID")
+    lists = all(type(h[k]) is list and 1 <= len(h[k]) <= MAX_REFERENCES for k in ("supports", "contradicts", "sources")) and type(h["said"]) is list
+    return lists and all(_short(h[k]) for k in ("claim", "rationale", "exit_rule")) and _short(h["theme"], 96) and h["alternative"] == "NO_TRADE" \
+        and 0 <= low <= Decimal(row["fair_value"]) <= high <= 1 and low < high and all(_short(x) for k in ("supports", "contradicts") for x in h[k]) \
+        and all(type(s) is dict and set(s) == {"receipt_id", "known_since_ns"} and _short(s["receipt_id"], 128) and _int_ns(s["known_since_ns"]) for s in h["sources"]) \
+        and _int_ns(h["holding_until_ns"]) and h["holding_until_ns"] > row["decision_time_ns"] and len(h["said"]) <= len(learned.ROLE_KINDS) \
+        and all(type(s) is dict and set(s) == {"role", "prediction"} and learned.prediction_ok(s["role"], _number(s["prediction"])) for s in h["said"])
+
+
+def _number(value: object) -> object:
+    """A probability or cost that a role said is written as decimal text, as every number of these files."""
+    return float(_dec(value, "CANDIDATES_INVALID")) if type(value) is str else value
 
 
 def _levels(value: object) -> tuple[tuple[str, str], ...]:
@@ -217,6 +282,14 @@ def _processed_lineages(store: PaperStore) -> list[str]:
     return [event.data["lineage"] for event in store.events() if event.event_type == "MARKET_EVENT"]
 
 
+def _in_order(store: Path) -> bool:
+    """Whether no row was received before an earlier one. The native reader orders each pass by time and goes on after the number
+    of its last row, so with times that go back it could leave a row out or give it twice."""
+    with closing(sqlite3.connect(f"{Path(store).resolve().as_uri()}?mode=ro", uri=True)) as db:
+        return not any(db.execute(f"SELECT 1 FROM (SELECT received_at AS t, LAG(received_at) OVER (ORDER BY {number}) AS b FROM {table}) WHERE t < b LIMIT 1").fetchone()
+                       for table, number in (("normalized_occurrences WHERE status='ACCEPTED'", "archive_sequence"), ("gap_events", "sequence")))
+
+
 def market_events(args, store: PaperStore) -> tuple[list[PaperMarketEvent], dict, set]:
     """Return unapplied source events, the source identity and every lineage the source holds."""
     done = set(_processed_lineages(store))
@@ -225,13 +298,19 @@ def market_events(args, store: PaperStore) -> tuple[list[PaperMarketEvent], dict
         source = dict(kind=label, sha256=digest)
     else:
         try:
-            tail = Wp169ReadOnlyTail(args.market_truth_store)
-            events = list(tail.read_new(limit=args.max_market_events))
-        except PaperTradingError as exc:
-            raise ForwardStop(f"WP169_{exc}") from None
+            # Bounded passes over the whole store: it only grows, so the limit counts events that this run did not apply yet.
+            limit, tail, events, lineages = args.max_market_events, Wp169ReadOnlyTail(args.market_truth_store), [], set()
+            _require(1 <= limit <= MAX_NEW_EVENTS, "WP169_INPUT_INVALID")
+            _require(_in_order(args.market_truth_store), "WP169_TIMES_GO_BACK")
+            while not tail.bootstrap_complete and len(events) < limit:
+                part = tail.read_new(limit=min(10_000, limit - len(events)))
+                lineages.update(e.lineage for e in part)
+                events += [e for e in part if e.lineage not in done]
+        except (PaperTradingError, sqlite3.Error) as exc:
+            raise ForwardStop(f"WP169_{exc}" if isinstance(exc, PaperTradingError) else "WP169_SOURCE_UNAVAILABLE") from None
         # A truncated read would let later decisions use a book that unread earlier events replaced.
         _require(tail.bootstrap_complete, "WP169_READ_INCOMPLETE")
-        source = dict(kind="WP169", sha256=None)
+        return events, dict(kind="WP169", sha256=None), lineages
     return [e for e in events if e.lineage not in done], source, {e.lineage for e in events}
 
 
@@ -369,6 +448,187 @@ def decide(engine: PaperEngine, plan: dict, fee_label: str, row: dict) -> tuple[
     return "ATTEMPTED_INTENT", dict(detail, **_intent_body(engine, order))
 
 
+# ---------------------------------------------------------------- the programme of uncertain ideas
+
+def _candidate_of(entries: list[dict]) -> dict:
+    """(asset, decision time) -> recorded candidate; native orders carry exactly these two."""
+    return {(b["candidate"]["asset_id"], b["candidate"]["decision_time_ns"]): b["candidate"]
+            for e in entries if e["kind"] == "STARTED" for b in (e["body"],)}
+
+
+def episodes(store: PaperStore, engine: PaperEngine, rows: dict) -> list[dict]:
+    """Every first-filled entry in the order of its first fill. More fills, exits and settlement belong to the entry that is
+    open; an order that never filled is no entry. Its result is worked out from the native fills and settlements alone."""
+    orders, open_now, out = {o.order_id: o for o in engine.state.orders}, {}, []
+    for event in store.events():
+        data = event.data
+        if event.event_type == "PAPER_FILL":
+            quantity, money, fee = Decimal(data["quantity"]), Decimal(data["quantity"]) * Decimal(data["price"]), Decimal(data["fee"])
+            if data["side"] == "BUY":
+                if data["asset_id"] not in open_now:
+                    row = rows[(data["asset_id"], orders[data["order_id"]].created_time_ns)]
+                    open_now[data["asset_id"]] = dict(occurrence_id=row["occurrence_id"], programme=row["programme"], theme=(row["hypothesis"] or {}).get("theme"),
+                                                      quantity=Decimal(0), basis=Decimal(0), net=Decimal(0), days={}, closed=False,
+                                                      bought=Decimal(0), paid=Decimal(0), quote=Decimal(orders[data["order_id"]].reference_price))
+                    out.append(open_now[data["asset_id"]])
+                one = open_now[data["asset_id"]]
+                one["quantity"], one["basis"] = one["quantity"] + quantity, one["basis"] + money + fee
+                one["bought"], one["paid"] = one["bought"] + quantity, one["paid"] + money + fee
+                continue
+            one = open_now[data["asset_id"]]
+            _closed_part(one, quantity, money - fee, data["receive_time_ns"])
+        elif event.event_type == "POSITION_SETTLED":
+            one = open_now[data["asset_id"]]
+            _closed_part(one, one["quantity"], one["quantity"] * Decimal(data["payoff"]), event.event_time_ns)
+        else:
+            continue
+        if one["quantity"] == 0:
+            one["closed"] = True
+            del open_now[data["asset_id"]]
+    return out
+
+
+def _day(at_ns: int) -> str:
+    return datetime.fromtimestamp(at_ns // 1_000_000_000, timezone.utc).strftime("%Y-%m-%d")
+
+
+def _closed_part(one: dict, quantity: Decimal, proceeds: Decimal, at_ns: int) -> None:
+    basis = one["basis"] * quantity / one["quantity"]
+    one["quantity"], one["basis"], one["net"] = one["quantity"] - quantity, one["basis"] - basis, one["net"] + proceeds - basis
+    one["days"][_day(at_ns)] = one["days"].get(_day(at_ns), Decimal(0)) + proceeds - basis
+
+
+def share_allows(tags: list[str], waiting: int, limits: dict) -> bool:
+    """Whether one more uncertain entry keeps the share, counted as if every open uncertain order filled next and no open
+    standard order ever did. Both the whole run and the window of the last entries have to hold."""
+    if tags.count(STANDARD) < limits["standard_first"]:
+        return False
+    worst = [*tags, *[EXPLORE] * waiting]
+    last = worst[-(limits["window"] - 1):]
+    return all((part.count(EXPLORE) + 1) * 100 <= limits["target_percent"] * (len(part) + 1) for part in (worst, last))
+
+
+def share_held(tags: list[str], limits: dict) -> bool:
+    """The hard limit again from the fills themselves, right after each uncertain entry."""
+    return all(part.count(EXPLORE) * 100 <= limits["upper_percent"] * len(part) for i, tag in enumerate(tags) if tag == EXPLORE
+               for part in (tags[:i + 1], tags[:i + 1][-limits["window"]:]))
+
+
+def choose(menu: list[dict], limits: dict) -> dict:
+    """The one idea of a menu that may be tried. Mostly the one with the widest stated range, where an outcome teaches most;
+    in the fixed share of menus that the seed names, any of them with equal chance, as the comparator."""
+    widest = min(menu, key=lambda r: (Decimal(r["hypothesis"]["p_low"]) - Decimal(r["hypothesis"]["p_high"]), abs(Decimal(r["fair_value"]) - Decimal("0.5")), r["occurrence_id"]))
+    draw = int(_sha_bytes(canonical([limits["seed"], menu[0]["menu_id"]])), 16)
+    random_arm = draw % 100 < limits["comparator_percent"]
+    picked = sorted(menu, key=lambda r: r["occurrence_id"])[draw // 100 % len(menu)] if random_arm else widest
+    share = Fraction(limits["comparator_percent"], 100)
+    return dict(occurrence_id=picked["occurrence_id"], arm="SEEDED_COMPARATOR" if random_arm else "WIDEST_RANGE",
+                propensity={r["occurrence_id"]: str(share / len(menu) + (1 - share) * (r is widest)) for r in menu})
+
+
+def programme_tag(plan: dict, row: dict, context: dict) -> dict:
+    """What the ledger holds of the choice before anything is sent, so that a crash cannot lose it."""
+    if row["programme"] == STANDARD:
+        return dict(programme=STANDARD)
+    picked = choose(context["menu"], plan["exploration"])
+    used = Decimal(repr(round(learned._mapped(context["map"], float(row["fair_value"]), [True] * context["labels"][0] + [False] * (context["labels"][1] - context["labels"][0])), 6)))
+    return dict(programme=EXPLORE, menu_id=row["menu_id"], arm=picked["arm"], propensity=picked["propensity"][row["occurrence_id"]], probability_map=context["map"], probability_used=format(used, "f"))
+
+
+def decide_programme(engine: PaperEngine, plan: dict, fee_label: str, row: dict, context: dict) -> tuple[str, dict]:
+    """The unchanged native decision, and before an uncertain entry the frozen limits of its programme. One asset has one entry at
+    a time, or a fill could not be booked to its own programme. An uncertain row only enters; a standard row leaves any position."""
+    held = any(p.asset_id == row["asset_id"] and Decimal(p.quantity) > 0 for p in engine.state.account.positions)
+    waiting = [o for o in engine.state.orders if o.side == "BUY" and o.status in ("PENDING_RISK", "OPEN", "PARTIALLY_FILLED")]
+    entering = any(o.asset_id == row["asset_id"] for o in waiting)
+    tag = programme_tag(plan, row, context)
+
+    def left_out(reason: str) -> tuple[str, dict]:
+        return "ABSTAINED_NO_TRADE", dict(tag, reason=reason)
+    if row["programme"] == STANDARD:
+        if entering:  # a taker entry fills at once or ends, so it is never both open and held
+            return left_out("ENTRY_ALREADY_OPEN")
+        klass, detail = decide(engine, plan, fee_label, row)
+        return klass, dict(tag, **detail)
+    limits = plan["exploration"]
+    bps, ask = Decimal(engine.state.binding.fee_rate_bps) / 10_000, next((Decimal(b.asks[0][0]) for b in engine.state.books if b.asset_id == row["asset_id"] and b.asks), None)
+    tag.update(quoted_ask=None if ask is None else format(ask, "f"))
+    if fee_label != "COST_UNKNOWN":
+        if context["menu_repeated"]:
+            return left_out("MENU_ALREADY_DECIDED")
+        if choose(context["menu"], limits)["occurrence_id"] != row["occurrence_id"]:
+            return left_out("ANOTHER_IDEA_OF_THE_MENU_WAS_CHOSEN")
+        if any(s["known_since_ns"] >= row["decision_time_ns"] for s in row["hypothesis"]["sources"]):
+            return "SOURCE_FUTURE", dict(tag, reason="SOURCE_NOT_KNOWN_BEFORE_DECISION")
+        rows = _candidate_of(context["entries"])
+        done = episodes(engine.store, engine, rows)
+        if held or entering:
+            return left_out("ASSET_ALREADY_HELD" if held else "ENTRY_ALREADY_OPEN")
+        mine = [(o, r) for o in waiting if (r := rows[(o.asset_id, o.created_time_ns)])["programme"] == EXPLORE]
+        if not share_allows([e["programme"] for e in done], len(mine), limits):
+            return left_out("EXPLORATION_SHARE_USED")
+        account = engine.state.account
+        equity = min(Decimal(account.initial_cash), Decimal(account.cash) + sum((Decimal(p.cost_basis) for p in account.positions), Decimal(0)))  # gains never raise a limit
+        ideas = [e for e in done if e["programme"] == EXPLORE]
+        lost = -sum((e["days"].get(_day(row["decision_time_ns"]), Decimal(0)) for e in ideas), Decimal(0))
+        if lost >= equity * Decimal(limits["daily_loss_percent"]) / 100:
+            return left_out("EXPLORATION_DAILY_LOSS_REACHED")
+        at_risk = lambda theme: sum((e["basis"] for e in ideas if theme in (None, e["theme"])), Decimal(0)) + sum(  # noqa: E731
+            (Decimal(o.reserved_cash) for o, r in mine if theme in (None, r["hypothesis"]["theme"])), Decimal(0))
+        room = min(equity * Decimal(limits["thesis_percent"]) / 100 - at_risk(row["hypothesis"]["theme"]), equity * Decimal(limits["aggregate_percent"]) / 100 - at_risk(None))
+        # The whole price can be lost, and the fill may cost more than the quote, so the worst price of one is assumed.
+        quantity = min(Decimal(plan["rule"]["max_quantity"]), (room / (1 + bps)).to_integral_value(ROUND_FLOOR)) if room > 0 else Decimal(0)
+        if quantity < 1:
+            return left_out("EXPLORATION_LOSS_LIMIT")
+        plan = dict(plan, rule=dict(plan["rule"], min_edge=limits["min_edge"], max_quantity=format(quantity, "f")))
+    klass, detail = decide(engine, plan, fee_label, dict(row, fair_value=tag["probability_used"]))
+    return klass, dict(tag, **detail)
+
+
+def load_choices(path: Path | None) -> dict:
+    """The probability map that the research ledger has in use, with the labels it learned from; without a file the first map."""
+    if path is None or not Path(path).exists():
+        return dict(map=learned.MAPS[0], labels=[0, 0], sha256=None)
+    value, raw = _load_json(path, "CHOICES_INVALID", floats=True)
+    labels = value.get("idea_labels")
+    _require(value.get("schema_id") == CHOICES_SCHEMA and value.get("idea_map") in learned.MAPS and type(labels) is list and len(labels) == 2
+             and all(map(_int_ns, labels)) and labels[0] <= labels[1] <= 100_000, "CHOICES_INVALID")
+    return dict(map=value["idea_map"], labels=labels, sha256=_sha_bytes(raw))
+
+
+def programme_report(entries: list[dict], store: PaperStore, engine: PaperEngine, snapshot) -> dict:
+    """Shares, simulated results and every idea with its later end. All of it comes from the journal, none from a claim."""
+    limits, rows = entries[0]["body"]["plan"]["exploration"], _candidate_of(entries)
+    done = episodes(store, engine, rows)
+    tags = [e["programme"] for e in done]
+    _require(share_held(tags, limits), "EXPLORATION_SHARE_BROKEN")
+    # Both sides round to 28 digits, each in its own order of sums, so only a difference that no rounding makes is refused.
+    _require(abs(sum((e["net"] for e in done), Decimal(0)) - Decimal(engine.state.account.realized_pnl)) <= ROUNDING, "PROGRAMME_RECONCILIATION_BLOCKED")
+    ends: dict[str, str] = {}
+    for e in store.events():  # an end without a winner is pending for the engine and may still get one; the first winner settles
+        if e.event_type == "MARKET_EVENT" and e.data["kind"] == "RESOLUTION" and e.data["winner_asset_id"] is not None:
+            ends.setdefault(e.data["market_id"], e.data["winner_asset_id"])
+    entered, terminal = {e["occurrence_id"]: e for e in done}, _claimed(entries)[2]
+    ideas = []
+    for row in rows.values():
+        if row["programme"] != EXPLORE:
+            continue
+        one, how = entered.get(row["occurrence_id"]), terminal[row["occurrence_id"]]
+        end = ends.get(row["market_id"])
+        ideas.append(dict(case=row["occurrence_id"], theme=row["hypothesis"]["theme"], programme=EXPLORE, probability=float(row["fair_value"]), selected=how["terminal_class"] in INTENT_CLASSES,
+                          label=None if end is None else end == row["asset_id"], net=format(one["net"], "f") if one and one["closed"] else None,
+                          cost=round(float(one["paid"] / one["bought"] - one["quote"]), 9) if one else None,
+                          said=[dict(role=s["role"], prediction=_number(s["prediction"])) for s in row["hypothesis"]["said"]]))
+    count = tags.count(EXPLORE)
+    by = {p: [e for e in done if e["programme"] == p] for p in PROGRAMMES}
+    return dict(entries=len(tags), explore_entries=count, explore_share=None if not tags else round(count / len(tags), 6), window_share=None if not tags else round(tags[-limits["window"]:].count(EXPLORE) / len(tags[-limits["window"]:]), 6),
+                shortfall=max(0, limits["target_percent"] * len(tags) // 100 - count), target_percent=limits["target_percent"], upper_percent=limits["upper_percent"],
+                net={p: format(sum((e["net"] for e in g), Decimal(0)), "f") for p, g in by.items()}, closed={p: sum(e["closed"] for e in g) for p, g in by.items()},
+                worst_result={p: None if not g else format(min(e["net"] for e in g), "f") for p, g in by.items()},
+                left_out={r: n for r in sorted({t.get("reason") for t in terminal.values() if t.get("programme") == EXPLORE and t.get("reason")}) if (n := sum(t.get("reason") == r and t.get("programme") == EXPLORE for t in terminal.values()))},
+                ideas=ideas, no_trade_result="0", results="SIMULATED_NOT_EVIDENCE_OF_PROFIT")
+
+
 # ---------------------------------------------------------------- run
 
 def _claimed(entries: list[dict]) -> tuple[dict, set, dict]:
@@ -384,11 +644,37 @@ def _claimed(entries: list[dict]) -> tuple[dict, set, dict]:
     return started, rows, terminal
 
 
+@contextmanager
+def _alone(run_dir: Path):
+    """One run at a time in one run directory: a run by hand and one of the tick would write the same ledger. The lock ends with
+    the process, so a crash leaves nothing behind."""
+    run_dir.mkdir(parents=True, exist_ok=True)
+    with open(run_dir / "lock", "a+b") as handle:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise ForwardStop("RUN_DIRECTORY_BUSY") from None
+        yield
+
+
 def run(args) -> dict:
     run_dir = _outside_repo(args.run_dir)
     plan, plan_sha, binding, limits = load_plan(args.plan)
-    rows, cand_sha = load_candidates(args.candidates, plan["frozen_at_ns"])
+    second = plan["schema"] == PLAN_SCHEMA_V2
+    rows, cand_sha = load_candidates(args.candidates, plan["frozen_at_ns"], second)
+    learned_choice = load_choices(args.choices) if second else None
     fee_label = fee_scenario(plan, binding)
+    with _alone(run_dir):
+        return _open_and_run(args, run_dir, plan, plan_sha, binding, limits, fee_label, rows, cand_sha, learned_choice)
+
+
+def _open_and_run(args, run_dir, plan, plan_sha, binding, limits, fee_label, rows, cand_sha, learned_choice) -> dict:
     ledger_path, paper_path = run_dir / LEDGER, run_dir / PAPER
     if ledger_path.exists():
         ledger = Ledger(ledger_path, read_ledger(ledger_path))
@@ -403,7 +689,6 @@ def run(args) -> dict:
         _require(last["kind"] != "RUN_FINISHED" or last["body"]["paper_head"] == _head(store), "PAPER_STORE_FOREIGN")
     else:
         _require(not paper_path.exists(), "PAPER_STORE_FOREIGN")
-        run_dir.mkdir(parents=True, exist_ok=True)
         ledger = Ledger(ledger_path, [])
         store = PaperStore(paper_path, create=True)
         engine = PaperEngine.create_research(store, binding, limits, session_label=plan["session_label"],
@@ -412,12 +697,12 @@ def run(args) -> dict:
             plan_sha256=plan_sha, plan=plan, binding_id=binding.binding_id, session_id=engine.state.session_id,
             plan_evidence_class="LOCAL_RUN_ORDER", fee_label=fee_label, paper_head=_head(store)))
     try:
-        return _resume_and_run(args, plan, fee_label, rows, cand_sha, ledger, store, engine)
+        return _resume_and_run(args, plan, fee_label, rows, cand_sha, ledger, store, engine, learned_choice)
     finally:
         store.close()
 
 
-def _resume_and_run(args, plan, fee_label, rows, cand_sha, ledger, store, engine) -> dict:
+def _resume_and_run(args, plan, fee_label, rows, cand_sha, ledger, store, engine, learned_choice=None) -> dict:
     events, source, lineages = market_events(args, store)
     first_source = next((e["body"]["market_source"]["kind"] for e in ledger.entries if e["kind"] == "RUN_INVOKED"),
                         source["kind"])
@@ -431,7 +716,12 @@ def _resume_and_run(args, plan, fee_label, rows, cand_sha, ledger, store, engine
         _require_own_writes(ledger.entries, store, lineages,
                             [b["candidate"] for oid, b in started.items() if oid not in terminal])
     ledger.append("RUN_INVOKED", dict(candidates_sha256=cand_sha, signal_label="IMPORTED_UNVERIFIED_SIGNAL",
-                                      market_source=source, max_decisions=args.max_decisions))
+                                      market_source=source, max_decisions=args.max_decisions,
+                                      **({} if learned_choice is None else {"choices": learned_choice})))
+    menus, decided = {}, {b["candidate"].get("menu_id"): b["candidates_sha256"] for b in _claimed(ledger.entries)[0].values()}
+    for row in rows if learned_choice is not None else ():
+        menus.setdefault(row["menu_id"], {}).setdefault(row["occurrence_id"], row)
+    _require(all(m is None or len(g) <= MAX_MENU for m, g in menus.items()), "CANDIDATES_INVALID")
     started, seen_rows, terminal = _claimed(ledger.entries)
     for occurrence_id, body in started.items():  # reconcile STARTED without terminal exactly once
         if occurrence_id in terminal:
@@ -439,10 +729,10 @@ def _resume_and_run(args, plan, fee_label, rows, cand_sha, ledger, store, engine
         order = _committed_order(engine, body["candidate"])
         if order is None:
             ledger.append("TERMINAL", dict(occurrence_id=occurrence_id, terminal_class="INTERRUPTED_OR_UNKNOWN",
-                                           reason="NO_COMMITTED_NATIVE_INTENT"))
+                                           reason="NO_COMMITTED_NATIVE_INTENT", **body.get("choice", {})))
         else:
             ledger.append("TERMINAL", dict(occurrence_id=occurrence_id, terminal_class="RECOVERED",
-                                           **_intent_body(engine, order)))
+                                           **body.get("choice", {}), **_intent_body(engine, order)))
     started, seen_rows, terminal = _claimed(ledger.entries)
     position, decisions = 0, 0
 
@@ -464,12 +754,21 @@ def _resume_and_run(args, plan, fee_label, rows, cand_sha, ledger, store, engine
         if decisions >= args.max_decisions:
             stopped_at = row["decision_time_ns"]
             break
+        # A menu is what stands at one moment. An idea that comes later was unknown then: it takes nothing from the earlier ones and gets no second draw.
+        whole = [] if learned_choice is None else list(menus[row["menu_id"]].values())
+        context = {} if learned_choice is None else dict(
+            learned_choice, menu=[r for r in whole if r["decision_time_ns"] == row["decision_time_ns"]], entries=ledger.entries,
+            menu_repeated=decided.get(row["menu_id"], cand_sha) != cand_sha or min(r["decision_time_ns"] for r in whole) < row["decision_time_ns"])
         ledger.append("STARTED", dict(occurrence_id=row["occurrence_id"], candidates_sha256=cand_sha,
-                                      row_index=index, candidate=row, paper_head=_head(store)))
+                                      row_index=index, candidate=row, paper_head=_head(store),
+                                      **({"choice": programme_tag(plan, row, context)} if context else {})))
         started[row["occurrence_id"]] = dict(candidate=row)
         engine.check_store_head()
         feed(row["decision_time_ns"])
-        klass, detail = decide(engine, plan, fee_label, row)
+        if learned_choice is None:
+            klass, detail = decide(engine, plan, fee_label, row)
+        else:
+            klass, detail = decide_programme(engine, plan, fee_label, row, context)
         ledger.append("TERMINAL", dict(occurrence_id=row["occurrence_id"], terminal_class=klass, **detail))
         decisions += 1
     feed(stopped_at)
@@ -515,8 +814,9 @@ def build_report(entries: list[dict], store: PaperStore, engine: PaperEngine) ->
     positions = [dict(market_id=p.market_id, asset_id=p.asset_id, quantity=p.quantity,
                       status="UNSETTLED_RESOLUTION_PENDING" if p.market_id in pending else "UNSETTLED_OPEN")
                  for p in engine.state.account.positions if Decimal(p.quantity) != 0]
+    second = {} if "exploration" not in frozen["plan"] else dict(programmes=programme_report(entries, store, engine, snapshot))
     return dict(
-        schema=REPORT_SCHEMA, snapshot_id=snapshot.snapshot_id, paper_head=_head(store),
+        schema=REPORT_SCHEMA_V2 if second else REPORT_SCHEMA, **second, snapshot_id=snapshot.snapshot_id, paper_head=_head(store),
         plan_sha256=frozen["plan_sha256"],
         labels=dict(signal="IMPORTED_UNVERIFIED_SIGNAL", market_source=SOURCE_LABELS.get(source),
                     fills="SIMULATED_PAPER_FILL", fee=frozen["fee_label"],
@@ -625,6 +925,7 @@ def _parser() -> argparse.ArgumentParser:
     run_p.add_argument("--max-decisions", type=int, required=True)
     run_p.add_argument("--max-market-events", type=int, default=1000)
     run_p.add_argument("--finish-time-ns", type=int, default=None)
+    run_p.add_argument("--choices", type=Path, default=None)  # read by a version 2 plan only
     source = run_p.add_mutually_exclusive_group(required=True)
     source.add_argument("--replay-events", type=Path)
     source.add_argument("--market-truth-store", type=Path)

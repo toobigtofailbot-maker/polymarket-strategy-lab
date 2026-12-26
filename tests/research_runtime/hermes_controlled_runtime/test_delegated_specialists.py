@@ -206,6 +206,11 @@ def test_refused_child_failure_missing_role_and_budget_overrun(witnessed):
     assert "CHILD_ROLE_INDEX_INVALID" in _codes(witnessed, lambda r: r["builds"][1].update(task_index=0))
     assert "CHILD_NOT_COMPLETED" in _codes(witnessed, lambda r: r["runs"][0].update(status=None))
     assert "CHILD_NOT_COMPLETED" in _codes(witnessed, lambda r: r["runs"][0].update(truncated=True))
+    # S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01: each single sign of an unfinished child is enough, for either child, and a
+    # delegate that says "completed" does not outvote it. The run that failed once in the pin was refused by this very rule.
+    for index in (0, 1):
+        for sign in ({"exit_reason": "interrupted"}, {"exit_reason": None}, {"error_present": True}, {"status": "timeout"}):
+            assert _codes(witnessed, lambda r: r["runs"][index].update(sign)) == ["CHILD_NOT_COMPLETED"], (index, sign)  # noqa: B023
     assert "CHILD_USAGE_UNKNOWN" in _codes(witnessed, lambda r: r["runs"][0].update(api_calls=None))
     assert "CHILD_MODEL_CALLS_UNACCOUNTED" in _codes(witnessed, lambda r: r["model_requests"].append(
         {"task_index": 0, "tools": list(DS.CHILD_TOOLS)}))

@@ -1,0 +1,1638 @@
+{
+  "schema_id": "polymarket-work-package-spec",
+  "schema_version": "1.0.0",
+  "identity": {
+    "wp_id": "S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01",
+    "title": "Public sources with sealed evidence, a bounded exploratory paper programme and role outcomes in the native research cycle",
+    "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
+    "package_class": "OPERATIONAL_RESEARCH_SCHEDULER",
+    "package_size_class": "XL",
+    "risk_level": 4,
+    "base_branch": "main",
+    "suggested_branch": "claude/s10-cap-final-predeployment-intelligence-01",
+    "required_predecessor": {
+      "pr_number": 314,
+      "head_sha": "13bbb76e4b7d45f814070f1f78ae7f78424662d6",
+      "merge_sha": "a0a21fd037fdc64dd317567e6a51bbef3a0462e6"
+    },
+    "objective": "The research system asks public sources typed questions through one bounded reader that runs apart from the offline research tick, seals each answer with its bytes, gives only settled facts to a role or the ledger, runs a bounded share of uncertain ideas in simulated paper behind every native check, scores what each role said by later outcomes, and uses that in its next choice with a way back; no account, provider call, order, live path or capital, and nothing starts by a merge.",
+    "capital_at_risk_usd": 0,
+    "xl_explicit_authorization": true,
+    "xl_authorization_basis": "Karl on 2026-12-25 authorized the final XL pre-deployment implementation package and wrote: 'Karl authorizes the final XL pre-deployment implementation package. Read 00_CC_BOOTSTRAP_PROMPT.txt and execute the complete package as instructed. Use all applicable mandatory skills and ADOPT LOOP. Complete the implementation autonomously and return one consolidated evidence ZIP. Do not initiate any Codex runs today.' That file names one XL package of at most 50 changed paths, explicitly authorized. Karl set the permanent limit of 50 files for explicitly authorized XL packages on 2026-12-25. This package names 44 paths."
+  },
+  "scope": {
+    "required_changed_files": [
+      "CODEX_START_HERE.md",
+      "docs/ai/codex/TOKEN_EFFICIENCY_OPERATING_MODEL.md",
+      "docs/ai/codex/wp_outcomes.json",
+      "docs/context_map.md",
+      "docs/control_center_ops_read_model_contract.md",
+      "docs/deferred_items_log.md",
+      "docs/hermes_delegated_specialists_contract.md",
+      "docs/interactive_operator_cockpit_contract.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/research_paper_forward_contract.md",
+      "docs/research_platform_runtime_baseline_contract.md",
+      "docs/research_technology_register.md",
+      "docs/status_entries/S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01.md",
+      "docs/wp_specs/S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01/draftability_certificate.json",
+      "docs/wp_specs/S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01/wp_spec.json",
+      "src/data_layer/analytical_research/research_adaptation.py",
+      "src/data_layer/analytical_research/research_cycle.py",
+      "src/data_layer/analytical_research/research_feedback.py",
+      "src/data_layer/analytical_research/source_broker.py",
+      "src/operator_cockpit.py",
+      "src/operator_cockpit_agent_ops.py",
+      "src/operator_cockpit_frontend/src/api.ts",
+      "src/operator_cockpit_frontend/src/app.tsx",
+      "src/operator_cockpit_frontend/src/foundation.stories.tsx",
+      "tests/data_layer/analytical_research/test_research_adaptation.py",
+      "tests/deployment/test_research_cycle.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_delegated_specialists.py",
+      "tests/test_multi_agent_startup_docs.py",
+      "tests/test_operator_cockpit_commands.py",
+      "tests/test_operator_cockpit_ops.py",
+      "tests/test_operator_cockpit_stream.py",
+      "tests/tools/alpha/test_paper_forward.py",
+      "tests/tools/alpha/test_source_broker.py",
+      "tests/tools/validation/test_check_skill_registry.py",
+      "tools/alpha/run_paper_forward.py",
+      "tools/alpha/run_source_broker.py",
+      "tools/deployment/bootstrap_ubuntu_24_04.sh",
+      "tools/deployment/run_research_cycle.py",
+      "tools/deployment/runtime_baseline.py",
+      "tools/deployment/systemd/polymarket-source-broker.service",
+      "tools/deployment/systemd/polymarket-source-broker.timer",
+      "tools/validation/check_skill_registry.py"
+    ],
+    "allowed_changed_files": [
+      "CODEX_START_HERE.md",
+      "docs/ai/codex/TOKEN_EFFICIENCY_OPERATING_MODEL.md",
+      "docs/ai/codex/wp_outcomes.json",
+      "docs/context_map.md",
+      "docs/control_center_ops_read_model_contract.md",
+      "docs/deferred_items_log.md",
+      "docs/hermes_delegated_specialists_contract.md",
+      "docs/interactive_operator_cockpit_contract.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/research_paper_forward_contract.md",
+      "docs/research_platform_runtime_baseline_contract.md",
+      "docs/research_technology_register.md",
+      "docs/status_entries/S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01.md",
+      "docs/wp_specs/S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01/draftability_certificate.json",
+      "docs/wp_specs/S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01/wp_spec.json",
+      "src/data_layer/analytical_research/research_adaptation.py",
+      "src/data_layer/analytical_research/research_cycle.py",
+      "src/data_layer/analytical_research/research_feedback.py",
+      "src/data_layer/analytical_research/source_broker.py",
+      "src/operator_cockpit.py",
+      "src/operator_cockpit_agent_ops.py",
+      "src/operator_cockpit_frontend/src/api.ts",
+      "src/operator_cockpit_frontend/src/app.tsx",
+      "src/operator_cockpit_frontend/src/foundation.stories.tsx",
+      "tests/data_layer/analytical_research/test_research_adaptation.py",
+      "tests/deployment/test_research_cycle.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_delegated_specialists.py",
+      "tests/test_multi_agent_startup_docs.py",
+      "tests/test_operator_cockpit_commands.py",
+      "tests/test_operator_cockpit_ops.py",
+      "tests/test_operator_cockpit_stream.py",
+      "tests/tools/alpha/test_paper_forward.py",
+      "tests/tools/alpha/test_source_broker.py",
+      "tests/tools/validation/test_check_skill_registry.py",
+      "tools/alpha/run_paper_forward.py",
+      "tools/alpha/run_source_broker.py",
+      "tools/deployment/bootstrap_ubuntu_24_04.sh",
+      "tools/deployment/run_research_cycle.py",
+      "tools/deployment/runtime_baseline.py",
+      "tools/deployment/systemd/polymarket-source-broker.service",
+      "tools/deployment/systemd/polymarket-source-broker.timer",
+      "tools/validation/check_skill_registry.py"
+    ],
+    "forbidden_prefixes": [
+      ".github/",
+      "agent_memory/",
+      "agent_runtime/",
+      "config/",
+      "credentials/",
+      "local_data/",
+      "secrets/",
+      "src/live_pilot/",
+      "src/paper_trading/",
+      "src/risk_engine/",
+      "src/strategy_lifecycle/",
+      "tools/hermes/"
+    ],
+    "max_changed_files": 44,
+    "exact_scope_required": true,
+    "historical_compatibility_edits": [],
+    "rollback_surface": "Revert the exact certified list. A state root that used rule set 6 stays readable by this release or a later one only; going back means the verified older release with its own state backup. Without a version 6 owner record, an enabled broker timer or a version 2 paper plan nothing of this package runs. Older records are never rewritten.",
+    "mode_boundaries": [
+      {
+        "boundary": "workflow_governance",
+        "crossed": true
+      },
+      {
+        "boundary": "local_offline_tooling",
+        "crossed": true
+      },
+      {
+        "boundary": "canonical_evidence_policy",
+        "crossed": true
+      },
+      {
+        "boundary": "docs",
+        "crossed": true
+      },
+      {
+        "boundary": "tests",
+        "crossed": true
+      },
+      {
+        "boundary": "source_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "workflow_files",
+        "crossed": false
+      },
+      {
+        "boundary": "dependencies",
+        "crossed": false
+      },
+      {
+        "boundary": "network",
+        "crossed": true
+      },
+      {
+        "boundary": "credentials",
+        "crossed": false
+      },
+      {
+        "boundary": "scheduler",
+        "crossed": true
+      },
+      {
+        "boundary": "hermes_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "strategy",
+        "crossed": false
+      },
+      {
+        "boundary": "paper",
+        "crossed": true
+      },
+      {
+        "boundary": "execution",
+        "crossed": false
+      },
+      {
+        "boundary": "live",
+        "crossed": false
+      }
+    ]
+  },
+  "authority": {
+    "workflow_governance": true,
+    "local_offline_tooling": true,
+    "canonical_evidence_policy": true,
+    "docs": true,
+    "tests": true,
+    "source_runtime": true,
+    "workflow_files": false,
+    "dependencies": false,
+    "network": true,
+    "credentials": false,
+    "scheduler": true,
+    "hermes_runtime": true,
+    "strategy": false,
+    "paper": true,
+    "execution": false,
+    "live": false
+  },
+  "api_matrix": {
+    "applicable": true,
+    "reason": "Scoped surfaces; older schemas and evidence keep their meaning through explicit versions.",
+    "items": [
+      {
+        "surface": "typed_need",
+        "before": "No typed question to a public source exists; a person reads by hand",
+        "after": "One need, one receipt, reproducible from its bytes",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "what_may_be_believed",
+        "before": "No rule compares public sources",
+        "after": "Closed states with their reasons; doubt gives no fact",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "network_boundary",
+        "before": "No general public reader exists",
+        "after": "One bounded public reader beside the offline tick: GET, and POST for the one pinned tool call only",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "store_and_recovery",
+        "before": "No receipt store for public reads",
+        "after": "One small store outside the research state root",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "read_only_tool_call",
+        "before": "No MCP client in the research side",
+        "after": "One pinned read-only call without a new dependency",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "source_text_is_data",
+        "before": "Not applicable to public reads",
+        "after": "Closed extraction rules; the raw text stays in the store",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "delivery_to_a_role",
+        "before": "Facts of a case are written by a person",
+        "after": "The same case form, filled from a verified receipt",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "quarantine_of_finds",
+        "before": "Finds are kept in chat or in reports",
+        "after": "Candidates in the ledger with their receipt",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "standing_needs",
+        "before": "No recurring discovery",
+        "after": "One daily run with three rhythms, off by default",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "rule_set_6",
+        "before": "Rule set 5 is the newest",
+        "after": "A sixth owner record version, off by default",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "sealed_evidence",
+        "before": "The cycle sees no public source",
+        "after": "One recomputed entry kind and one learned order",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "lesson_consent",
+        "before": "A refused review does not hold a lesson back",
+        "after": "Three conditions; the older policy keeps its meaning",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "role_outcomes",
+        "before": "Truth is measured for hypotheses only",
+        "after": "Ten typed outcomes with their states",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "end_of_an_idea",
+        "before": "Paper results reach no later choice",
+        "after": "One more target of the same rule",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "exploration_share",
+        "before": "The forward run has one programme",
+        "after": "A bounded second programme in the same run and journal",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "exploration_loss",
+        "before": "Not applicable",
+        "after": "Closed limits in front of the native risk check",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "choice_with_chance",
+        "before": "Every row is judged alone",
+        "after": "A logged choice with a comparator",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "paper_in_the_tick",
+        "before": "A person runs the paper loop",
+        "after": "One fixed child of the existing tick",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "ledger_and_witness",
+        "before": "A moved entry is not found",
+        "after": "Bound budget and time, and an outside witness",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "cockpit_truth",
+        "before": "The cockpit does not show the cycle",
+        "after": "One read-only route and panel",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "broker_units",
+        "before": "Two units, no network",
+        "after": "Two more units, both off",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "startup_receipt",
+        "before": "An optional error made a session report a block",
+        "after": "Optional and mandatory failures are told apart",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "unfinished_child",
+        "before": "Two of the signs are tested",
+        "after": "Every sign is tested for both children",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "one_disposition_each",
+        "before": "Dispositions lie outside the repository",
+        "after": "One register that later packages correct",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "recorded_public_checks",
+        "before": "No real public read is on record",
+        "after": "Real receipts in the return ZIP, none in the repository",
+        "change_authorized": true,
+        "compatibility_requirement": "Explicit new version only; previous exact artifact replay unchanged; no real operational authority.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      }
+    ]
+  },
+  "semantic_fields": {
+    "applicable": true,
+    "reason": "One invariant per required evidence node.",
+    "items": [
+      {
+        "path": "requirements.r001",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "A need of schema s10-source-need-v1 is closed: id, question, role, market, rule digest, topic, parameters, fields, authority, cutoff, greatest age, least number of independent origins and greatest number of requests. Only closed cards may be asked. Another field, topic, parameter form, a secret, or an unlimited budget refuses. The same bytes give the same receipt; an edited receipt or a missing raw file refuses.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "A need of schema s10-source-need-v1 is closed: id, question, role, market, rule digest, topic, parameters, fields, authority, cutoff, greatest age, least number of independent origins and greatest number of requests. Only closed cards may be asked. Another field, topic, parameter form, a secret, or an unlimited budget refuses. The same bytes give the same receipt; an edited receipt or a missing raw file refuses.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r002",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "A field is AUTHORITY when the origin that the rule names said it, CORROBORATED when enough independent origins agree, otherwise ONE_ORIGIN_ONLY, CONFLICT, STALE or MISSING. Two cards of one origin are one voice. Section Times and fields fixes for each field which rows count, which one is taken, from which time its age runs and what a cutoff means. A statement dated after the cutoff, or after it was read, is left out and told. A search result is LISTED and never a fact. Only the first two states are delivered as facts.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "A field is AUTHORITY when the origin that the rule names said it, CORROBORATED when enough independent origins agree, otherwise ONE_ORIGIN_ONLY, CONFLICT, STALE or MISSING. Two cards of one origin are one voice. Section Times and fields fixes for each field which rows count, which one is taken, from which time its age runs and what a cutoff means. A statement dated after the cutoff, or after it was read, is left out and told. A search result is LISTED and never a fact. Only the first two states are delivered as facts.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r003",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The reader resolves each name itself, refuses every address that is not public in IPv4, IPv6 and mapped forms, also the loopback address that R021 leaves open to the resolver, and connects to exactly the checked address with the certificate check of the named host. A redirect is followed only by GET, at most three times, to the same host and an address that has the form of the same card; a POST follows none. One question to one address ends after 25 seconds, name lookup, connection, headers, redirects and body together, also when the host hangs. Size and form are limited and compression is not accepted. It sends no cookie, credential or proxy header. A refusal of a host is kept for the whole time that the host asks for, also when that is longer than a day, and never worked around",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The reader resolves each name itself, refuses every address that is not public in IPv4, IPv6 and mapped forms, also the loopback address that R021 leaves open to the resolver, and connects to exactly the checked address with the certificate check of the named host. A redirect is followed only by GET, at most three times, to the same host and an address that has the form of the same card; a POST follows none. One question to one address ends after 25 seconds, name lookup, connection, headers, redirects and body together, also when the host hangs. Size and form are limited and compression is not accepted. It sends no cookie, credential or proxy header. A refusal of a host is kept for the whole time that the host asks for, also when that is longer than a day, and never worked around",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r004",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The store holds raw bytes, first-seen times, cache, pace and receipts, each written whole. A crash at any step leaves a store that verifies. A fresh answer comes from the cache with its own reading time, never an earlier one. One reader at a time.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The store holds raw bytes, first-seen times, cache, pace and receipts, each written whole. A crash at any step leaves a store that verifies. A fresh answer comes from the cache with its own reading time, never an earlier one. One reader at a time.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r005",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "One MCP tool may be called. Its name, argument, protocol version and the digest of its input form are pinned in the card. A changed form, another tool, an error answer or a server without it ends as TOOL_DRIFT or a closed failure; the only messages sent are initialize, notifications/initialized, tools/list and tools/call of this one tool, each as a POST to the one address of the card.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "One MCP tool may be called. Its name, argument, protocol version and the digest of its input form are pinned in the card. A changed form, another tool, an error answer or a server without it ends as TOOL_DRIFT or a closed failure; the only messages sent are initialize, notifications/initialized, tools/list and tools/call of this one tool, each as a POST to the one address of the card.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r006",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Text of a source reaches no address, command, instruction, order or limit. Block pages, login pages, hostile markup, entity bombs, deep JSON and texts that look like instructions or secrets give no row.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Text of a source reaches no address, command, instruction, order or limit. Block pages, login pages, hostile markup, entity bombs, deep JSON and texts that look like instructions or secrets give no row.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r007",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The settled fields of a verified receipt become supplied facts of a native role case, with their source and the time since when they were known. An unsettled field arrives as a named gap that tells the role to abstain, a listed one as a lead that is no evidence; neither carries a value as a fact. A receipt that is younger than the cutoff of the case, an edited one or a full case refuses. The role gets no tool, address or raw page.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The settled fields of a verified receipt become supplied facts of a native role case, with their source and the time since when they were known. An unsettled field arrives as a named gap that tells the role to abstain, a listed one as a lead that is no evidence; neither carries a value as a fact. A receipt that is younger than the cutoff of the case, an edited one or a full case refuses. The role gets no tool, address or raw page.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r008",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "A release, server, repository or paper that a need finds becomes a candidate with one stable id and the state QUARANTINED. The same find gives the same id. Nothing is installed, started or trusted.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "A release, server, repository or paper that a need finds becomes a candidate with one stable id and the state QUARANTINED. The same find gives the same id. Nothing is installed, started or trusted.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r009",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The owner's list holds at most 24 needs without a cutoff, each DAILY, WEEKLY or AFTER_FAILURE with a failure name. A run takes at most eight that are due, the rarer first, sets the cutoff to its own time and says how many were left. A failure need is due only while the research ledger names that failure as open. A dated need, a repeated id or another rhythm refuses.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The owner's list holds at most 24 needs without a cutoff, each DAILY, WEEKLY or AFTER_FAILURE with a failure name. A run takes at most eight that are due, the rarer first, sets the cutoff to its own time and says how many were left. A failure need is due only while the research ledger names that failure as open. A dated need, a repeated id or another rhythm refuses.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r010",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Owner pilot schema s10-research-pilot-v6 has the fields of version 5, an adaptation profile of schema s10-adaptation-profile-v2 with admitted_lessons, and evidence_profile {schema_id, receipt_store, paper}, where paper is null or {plan, plan_sha256, candidates, market_truth_store, max_decisions}, and is the only way to rule set s10-optimization-rules-v6. Each START records the allowed starts and times. Paths under a sealed or closed place refuse. Pilots, ledgers, reviews and receipts of rule sets 1 to 5 keep their bytes and meaning.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Owner pilot schema s10-research-pilot-v6 has the fields of version 5, an adaptation profile of schema s10-adaptation-profile-v2 with admitted_lessons, and evidence_profile {schema_id, receipt_store, paper}, where paper is null or {plan, plan_sha256, candidates, market_truth_store, max_decisions}, and is the only way to rule set s10-optimization-rules-v6. Each START records the allowed starts and times. Paths under a sealed or closed place refuse. Pilots, ledgers, reviews and receipts of rule sets 1 to 5 keep their bytes and meaning.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r011",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "One EVIDENCE entry for a tick holds at most 16 new receipts, each worked out again from its bytes before it counts once. The order in which sources are asked is a target of the same comparison rule: at least 12 receipts with two sources really read and a gain of 0.05 before OBSERVED_ORDER is used; worse later reads take it back. The tick opens no network.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "One EVIDENCE entry for a tick holds at most 16 new receipts, each worked out again from its bytes before it counts once. The order in which sources are asked is a target of the same comparison rule: at least 12 receipts with two sources really read and a gain of 0.05 before OBSERVED_ORDER is used; worse later reads take it back. The tick opens no network.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r012",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Under the second policy a proposed lesson counts only with the reviewer's NO_OBJECTION, a text that passes the form checks, and its id in the owner's list admitted_lessons. A missing or refused review is no consent. A lesson that leaves the list expires. The first policy and its digest stay as they are.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Under the second policy a proposed lesson counts only with the reviewer's NO_OBJECTION, a text that passes the form checks, and its id in the owner's list admitted_lessons. A missing or refused review is no consent. A lesson that leaves the list expires. The first policy and its digest stay as they are.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r013",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "What each of ten roles said about an idea has one typed form and is scored by the label that D7 names for its kind, apart from the native acceptance of its answer. The rows come from the verified paper report and enter the ledger with the end of the idea, as R014 says. Open and censored cases are counted apart, the first row of a case counts, each theme weighs the same, and before six ended themes no quality is claimed. LEARNING stays open. No figure ranks a role or changes a route.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "What each of ten roles said about an idea has one typed form and is scored by the label that D7 names for its kind, apart from the native acceptance of its answer. The rows come from the verified paper report and enter the ledger with the end of the idea, as R014 says. Open and censored cases are counted apart, the first row of a case counts, each theme weighs the same, and before six ended themes no quality is claimed. LEARNING stays open. No figure ranks a role or changes a route.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r014",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The end of an idea enters the ledger once and never becomes another one. Ends teach by theme: IDEA_MAP needs six themes, 20 known ends and a gain of 0.005 Brier, uses all ended ideas and not only the traded ones, and goes back after worse ends. The next paper run reads the map in use.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The end of an idea enters the ledger once and never becomes another one. Ends teach by theme: IDEA_MAP needs six themes, 20 known ends and a gain of 0.005 Brier, uses all ended ideas and not only the traded ones, and goes back after worse ends. The next paper run reads the map in use.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r015",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "A version 2 paper plan tags each candidate STANDARD or EXPLORE. An uncertain entry is allowed only while its share of first-filled entries, for the whole run and for the last entries, stays within the target of the plan, which is 5 to 20 percent, counting every open uncertain order as filled next and no open standard order. The target decides an entry; the upper limit, never above 20 percent, is checked again on the fills. At least four standard entries come first, and with a target of 10 percent the first uncertain entry needs nine that were really filled. Drift of the window pauses new uncertain entries and closes nothing. A missing chance gives no trade and a named shortfall. Version 1 plans run and verify as before.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "A version 2 paper plan tags each candidate STANDARD or EXPLORE. An uncertain entry is allowed only while its share of first-filled entries, for the whole run and for the last entries, stays within the target of the plan, which is 5 to 20 percent, counting every open uncertain order as filled next and no open standard order. The target decides an entry; the upper limit, never above 20 percent, is checked again on the fills. At least four standard entries come first, and with a target of 10 percent the first uncertain entry needs nine that were really filled. Drift of the window pauses new uncertain entries and closes nothing. A missing chance gives no trade and a named shortfall. Version 1 plans run and verify as before.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r016",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "At most 1 percent of the smaller of start cash and book value for one theme, 5 percent for all open uncertain ideas and 2 percent of loss for one day; a plan may only be tighter. The whole price counts as the possible loss. The unchanged native risk, fee, fill and settlement decide after that. An unknown fee, a stale book or a late source gives no trade.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "At most 1 percent of the smaller of start cash and book value for one theme, 5 percent for all open uncertain ideas and 2 percent of loss for one day; a plan may only be tighter. The whole price counts as the possible loss. The unchanged native risk, fee, fill and settlement decide after that. An unknown fee, a stale book or a late source gives no trade.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r017",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "One idea of a menu may be tried: the widest stated range, or in the frozen share of menus one drawn by the seed. The ledger holds the arm and the chance of each idea. A menu is decided once. An uncertain row without its whole idea makes the file invalid.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "One idea of a menu may be tried: the widest stated range, or in the frozen share of menus one drawn by the seed. The ledger holds the arm and the chance of each idea. A menu is decided once. An uncertain row without its whole idea makes the file invalid.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r018",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "When the version 6 record names a frozen plan by its digest, the tick runs the paper programme as one bounded offline child on local books and takes its verified report into the ledger. A changed plan, a failed child or an unverified report gives a code and no evidence, and the study goes on.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "When the version 6 record names a frozen plan by its digest, the tick runs the paper programme as one bounded offline child on local books and takes its verified report into the ledger. A changed plan, a failed child or an unverified report gives a code and no evidence, and the study goes on.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r019",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Learning after the last start must be followed by the entry of the same moment that says so, and no start may go beyond the recorded budget or time. verify --witness=ORDINAL:SHA refuses a ledger that does not hold a line written down elsewhere, and works receipts and paper reports out again. Without a witness a rewrite of the whole folder is not found, and every text says so.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Learning after the last start must be followed by the entry of the same moment that says so, and no start may go beyond the recorded budget or time. verify --witness=ORDINAL:SHA refuses a ledger that does not hold a line written down elsewhere, and works receipts and paper reports out again. Without a witness a rewrite of the whole folder is not found, and every text says so.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r020",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "GET /api/ops/research-loop exists only when the cockpit is started with the path of a status file; without it the route is unknown as before. It shows the status file of the cycle in a closed form with one condition of RUNNING, STALE, STOPPED, BLOCKED, PAUSED and ENDED. A missing or damaged file is SOURCE_UNAVAILABLE. The contract of the page names the added route and panel. An old or stopped cycle is never shown as running, and the panel says that figures are recorded, not verified, and that paper is simulated.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "GET /api/ops/research-loop exists only when the cockpit is started with the path of a status file; without it the route is unknown as before. It shows the status file of the cycle in a closed form with one condition of RUNNING, STALE, STOPPED, BLOCKED, PAUSED and ENDED. A missing or damaged file is SOURCE_UNAVAILABLE. The contract of the page names the added route and panel. An old or stopped cycle is never shown as running, and the panel says that figures are recorded, not verified, and that paper is simulated.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r021",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "One hardened oneshot service and one daily timer, installed and verified by bootstrap, never enabled or started by it, bound to the release by the native unit check, with write access to the receipt store only and private address ranges denied; the loopback address stays open for the local name resolver, and the reader itself refuses every loopback answer. The research tick keeps PrivateNetwork.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "One hardened oneshot service and one daily timer, installed and verified by bootstrap, never enabled or started by it, bound to the release by the native unit check, with write access to the receipt store only and private address ranges denied; the loopback address stays open for the local name resolver, and the reader itself refuses every loopback answer. The research tick keeps PrivateNetwork.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r022",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The receipt names the next step of an incomplete startup and shows the last main sync and leaderboard read beside it. A failed leaderboard after three completed steps leaves STARTUP_COMPLETE; it replaces no step. A stale main, a wrong order, a stopped command and a partial startup stay visible and block. The Codex adapter gives the order and one repair.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The receipt names the next step of an incomplete startup and shows the last main sync and leaderboard read beside it. A failed leaderboard after three completed steps leaves STARTUP_COMPLETE; it replaces no step. A stale main, a wrong order, a stopped command and a partial startup stay visible and block. The Codex adapter gives the order and one repair.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r023",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Each single sign of an unfinished child, for either child, refuses the pinned delegation with CHILD_NOT_COMPLETED also when the delegate says completed; a timeout and a restart give no success. No check is wider and nothing is retried. The one intermittent failure of the predecessor is logged with its cause UNKNOWN.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Each single sign of an unfinished child, for either child, refuses the pinned delegation with CHILD_NOT_COMPLETED also when the delegate says completed; a timeout and a restart give no success. No check is wider and nothing is retried. The one intermittent failure of the predecessor is logged with its cause UNKNOWN.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r024",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "docs/research_technology_register.md gives each of 58 repositories, 42 data sources, 20 hypotheses, every route to a tool and the open items of the two predecessors one disposition with reason and trigger, and an exact pin or the word that none is resolved. The contracts carry the numbers of the code, compared by test_evidence_and_paper_rules_are_documented_as_they_run.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "docs/research_technology_register.md gives each of 58 repositories, 42 data sources, 20 hypotheses, every route to a tool and the open items of the two predecessors one disposition with reason and trigger, and an exact pin or the word that none is resolved. The contracts carry the numbers of the code, compared by test_evidence_and_paper_rules_are_documented_as_they_run.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r025",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The commands read, cycle, verify, supply and cards give one JSON line with a closed status. On the final candidate they are run against real public sources: at least one JSON interface, one feed, one page and the one MCP call, then verify, supply and a native tick on the receipts. The frozen comparisons of the section Recorded public checks are run once and reported whatever they show.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The commands read, cycle, verify, supply and cards give one JSON line with a closed status. On the final candidate they are run against real public sources: at least one JSON interface, one feed, one page and the one MCP call, then verify, supply and a native tick on the receipts. The frozen comparisons of the section Recorded public checks are run once and reported whatever they show.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "governance.prototype_reuse",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Side27's one-time, conditional reuse after certificate and readiness PASS, quoted word for word in section Pre-draft facts of wp_prompt.txt; SHA-256 of the quoted UTF-8 text without its quotation marks: 4a9674c119823156f05edc1452c6fa32f00854b61d103558f560631d9807955f. It certifies nothing and grants no authority.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Side27's one-time, conditional reuse after certificate and readiness PASS, quoted word for word in section Pre-draft facts of wp_prompt.txt; SHA-256 of the quoted UTF-8 text without its quotation marks: 4a9674c119823156f05edc1452c6fa32f00854b61d103558f560631d9807955f. It certifies nothing and grants no authority.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.source_cards",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'Source cards' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 91ef5a6fb863aa50d9367b218abd6ca48703d8048043ca65d7dacf8cf8f09614",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'Source cards' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 91ef5a6fb863aa50d9367b218abd6ca48703d8048043ca65d7dacf8cf8f09614",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.times_and_fields",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'Times and fields' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 53b00dfa0ef90eb3a4209cbad2a33c4b91dec1bd95edc7368a8709f598ac2f3a",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'Times and fields' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 53b00dfa0ef90eb3a4209cbad2a33c4b91dec1bd95edc7368a8709f598ac2f3a",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.recorded_public_checks",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'Recorded public checks' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: cb1506da70002948a0c697c9ffc0d8df496edb18ac0718af141a457528f73c21",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'Recorded public checks' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: cb1506da70002948a0c697c9ffc0d8df496edb18ac0718af141a457528f73c21",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.owner_outcomes",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'Owner outcomes' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 7d36e591cd08fcbcf75f2f411c8d960ed3eb8fee8cb37ca548fc20202e9bb6e8",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'Owner outcomes' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 7d36e591cd08fcbcf75f2f411c8d960ed3eb8fee8cb37ca548fc20202e9bb6e8",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "source_cards.fed_press_feed",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "{\"host_rules\":\"no robots file\",\"http\":\"GET\",\"media\":[\"application/rss+xml\",\"application/atom+xml\",\"application/xml\",\"text/xml\"],\"origin\":\"federalreserve.gov\",\"parameter\":\"none\",\"place\":1,\"read_as\":\"FEED\",\"rights\":\"Public domain unless marked otherwise\",\"source_id\":\"fed-press-feed\",\"topic\":\"MONETARY_POLICY\",\"url\":\"https://www.federalreserve.gov/feeds/press_monetary.xml\"}",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "{\"host_rules\":\"no robots file\",\"http\":\"GET\",\"media\":[\"application/rss+xml\",\"application/atom+xml\",\"application/xml\",\"text/xml\"],\"origin\":\"federalreserve.gov\",\"parameter\":\"none\",\"place\":1,\"read_as\":\"FEED\",\"rights\":\"Public domain unless marked otherwise\",\"source_id\":\"fed-press-feed\",\"topic\":\"MONETARY_POLICY\",\"url\":\"https://www.federalreserve.gov/feeds/press_monetary.xml\"}",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "source_cards.fed_calendar_page",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "{\"host_rules\":\"no robots file\",\"http\":\"GET\",\"media\":[\"text/html\"],\"origin\":\"federalreserve.gov\",\"parameter\":\"none\",\"place\":2,\"read_as\":\"HTML\",\"rights\":\"Public domain unless marked otherwise\",\"source_id\":\"fed-calendar-page\",\"topic\":\"MONETARY_POLICY\",\"url\":\"https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm\"}",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "{\"host_rules\":\"no robots file\",\"http\":\"GET\",\"media\":[\"text/html\"],\"origin\":\"federalreserve.gov\",\"parameter\":\"none\",\"place\":2,\"read_as\":\"HTML\",\"rights\":\"Public domain unless marked otherwise\",\"source_id\":\"fed-calendar-page\",\"topic\":\"MONETARY_POLICY\",\"url\":\"https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm\"}",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "source_cards.ecb_press_feed",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "{\"host_rules\":\"robots allow it, delay 5 s\",\"http\":\"GET\",\"media\":[\"application/rss+xml\",\"application/atom+xml\",\"application/xml\",\"text/xml\",\"text/html\"],\"origin\":\"ecb.europa.eu\",\"parameter\":\"none\",\"place\":3,\"read_as\":\"FEED\",\"rights\":\"Free use with the ECB named as source\",\"source_id\":\"ecb-press-feed\",\"topic\":\"MONETARY_POLICY\",\"url\":\"https://www.ecb.europa.eu/rss/press.html\"}",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "{\"host_rules\":\"robots allow it, delay 5 s\",\"http\":\"GET\",\"media\":[\"application/rss+xml\",\"application/atom+xml\",\"application/xml\",\"text/xml\",\"text/html\"],\"origin\":\"ecb.europa.eu\",\"parameter\":\"none\",\"place\":3,\"read_as\":\"FEED\",\"rights\":\"Free use with the ECB named as source\",\"source_id\":\"ecb-press-feed\",\"topic\":\"MONETARY_POLICY\",\"url\":\"https://www.ecb.europa.eu/rss/press.html\"}",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "source_cards.treasury_debt",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "{\"host_rules\":\"no robots file; documented open API\",\"http\":\"GET\",\"media\":[\"application/json\",\"application/geo+json\"],\"origin\":\"fiscaldata.treasury.gov\",\"parameter\":\"none\",\"place\":4,\"read_as\":\"JSON\",\"rights\":\"Free to copy and use without restriction\",\"source_id\":\"treasury-debt\",\"topic\":\"PUBLIC_FINANCE\",\"url\":\"https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/debt_to_penny?sort=-record_date&page%5Bsize%5D=5\"}",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "{\"host_rules\":\"no robots file; documented open API\",\"http\":\"GET\",\"media\":[\"application/json\",\"application/geo+json\"],\"origin\":\"fiscaldata.treasury.gov\",\"parameter\":\"none\",\"place\":4,\"read_as\":\"JSON\",\"rights\":\"Free to copy and use without restriction\",\"source_id\":\"treasury-debt\",\"topic\":\"PUBLIC_FINANCE\",\"url\":\"https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/debt_to_penny?sort=-record_date&page%5Bsize%5D=5\"}",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "source_cards.nws_observation",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "{\"host_rules\":\"robots keep crawlers out; the documented API invites programs that send a user agent, a contact is optional\",\"http\":\"GET\",\"media\":[\"application/json\",\"application/geo+json\"],\"origin\":\"weather.gov\",\"parameter\":\"station [A-Z]{4}\",\"place\":5,\"read_as\":\"JSON\",\"rights\":\"Open data, free for any purpose\",\"source_id\":\"nws-observation\",\"topic\":\"WEATHER\",\"url\":\"https://api.weather.gov/stations/{station}/observations/latest\"}",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "{\"host_rules\":\"robots keep crawlers out; the documented API invites programs that send a user agent, a contact is optional\",\"http\":\"GET\",\"media\":[\"application/json\",\"application/geo+json\"],\"origin\":\"weather.gov\",\"parameter\":\"station [A-Z]{4}\",\"place\":5,\"read_as\":\"JSON\",\"rights\":\"Open data, free for any purpose\",\"source_id\":\"nws-observation\",\"topic\":\"WEATHER\",\"url\":\"https://api.weather.gov/stations/{station}/observations/latest\"}",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "source_cards.github_releases",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "{\"host_rules\":\"no robots file; 60 requests an hour without an account\",\"http\":\"GET\",\"media\":[\"application/json\",\"application/geo+json\"],\"origin\":\"github.com\",\"parameter\":\"repository [A-Za-z0-9][A-Za-z0-9_.-]{0,38}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\",\"place\":6,\"read_as\":\"JSON\",\"rights\":\"Public metadata, documented API\",\"source_id\":\"github-releases\",\"topic\":\"SOFTWARE_RELEASE\",\"url\":\"https://api.github.com/repos/{repository}/releases?per_page=20\"}",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "{\"host_rules\":\"no robots file; 60 requests an hour without an account\",\"http\":\"GET\",\"media\":[\"application/json\",\"application/geo+json\"],\"origin\":\"github.com\",\"parameter\":\"repository [A-Za-z0-9][A-Za-z0-9_.-]{0,38}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}\",\"place\":6,\"read_as\":\"JSON\",\"rights\":\"Public metadata, documented API\",\"source_id\":\"github-releases\",\"topic\":\"SOFTWARE_RELEASE\",\"url\":\"https://api.github.com/repos/{repository}/releases?per_page=20\"}",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "source_cards.pypi_release_feed",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "{\"host_rules\":\"robots allow it; no rate limit at the edge\",\"http\":\"GET\",\"media\":[\"application/rss+xml\",\"application/atom+xml\",\"application/xml\",\"text/xml\"],\"origin\":\"pypi.org\",\"parameter\":\"package [a-z0-9][a-z0-9_.-]{0,63}\",\"place\":7,\"read_as\":\"FEED\",\"rights\":\"Public documented feed\",\"source_id\":\"pypi-release-feed\",\"topic\":\"SOFTWARE_RELEASE\",\"url\":\"https://pypi.org/rss/project/{package}/releases.xml\"}",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "{\"host_rules\":\"robots allow it; no rate limit at the edge\",\"http\":\"GET\",\"media\":[\"application/rss+xml\",\"application/atom+xml\",\"application/xml\",\"text/xml\"],\"origin\":\"pypi.org\",\"parameter\":\"package [a-z0-9][a-z0-9_.-]{0,63}\",\"place\":7,\"read_as\":\"FEED\",\"rights\":\"Public documented feed\",\"source_id\":\"pypi-release-feed\",\"topic\":\"SOFTWARE_RELEASE\",\"url\":\"https://pypi.org/rss/project/{package}/releases.xml\"}",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "source_cards.mcp_registry",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "{\"host_rules\":\"no robots file; terms allow automatic pulls\",\"http\":\"GET\",\"media\":[\"application/json\",\"application/geo+json\"],\"origin\":\"modelcontextprotocol.io\",\"parameter\":\"words [A-Za-z0-9][A-Za-z0-9 ._-]{0,79}\",\"place\":8,\"read_as\":\"JSON\",\"rights\":\"Metadata CC0; a listing approves no server\",\"source_id\":\"mcp-registry\",\"topic\":\"TOOL_DISCOVERY\",\"url\":\"https://registry.modelcontextprotocol.io/v0/servers?limit=20&search={words}\"}",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "{\"host_rules\":\"no robots file; terms allow automatic pulls\",\"http\":\"GET\",\"media\":[\"application/json\",\"application/geo+json\"],\"origin\":\"modelcontextprotocol.io\",\"parameter\":\"words [A-Za-z0-9][A-Za-z0-9 ._-]{0,79}\",\"place\":8,\"read_as\":\"JSON\",\"rights\":\"Metadata CC0; a listing approves no server\",\"source_id\":\"mcp-registry\",\"topic\":\"TOOL_DISCOVERY\",\"url\":\"https://registry.modelcontextprotocol.io/v0/servers?limit=20&search={words}\"}",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "source_cards.github_tool_search",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "{\"host_rules\":\"no robots file; own low search limit\",\"http\":\"GET\",\"media\":[\"application/json\",\"application/geo+json\"],\"origin\":\"github.com\",\"parameter\":\"words [A-Za-z0-9][A-Za-z0-9 ._-]{0,79}\",\"place\":9,\"read_as\":\"JSON\",\"rights\":\"Public metadata, documented API\",\"source_id\":\"github-tool-search\",\"topic\":\"TOOL_DISCOVERY\",\"url\":\"https://api.github.com/search/repositories?per_page=10&sort=updated&q={words}\"}",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "{\"host_rules\":\"no robots file; own low search limit\",\"http\":\"GET\",\"media\":[\"application/json\",\"application/geo+json\"],\"origin\":\"github.com\",\"parameter\":\"words [A-Za-z0-9][A-Za-z0-9 ._-]{0,79}\",\"place\":9,\"read_as\":\"JSON\",\"rights\":\"Public metadata, documented API\",\"source_id\":\"github-tool-search\",\"topic\":\"TOOL_DISCOVERY\",\"url\":\"https://api.github.com/search/repositories?per_page=10&sort=updated&q={words}\"}",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "source_cards.arxiv_search",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "{\"host_rules\":\"robots keep crawlers out; the API terms allow one request every three seconds on one connection\",\"http\":\"GET\",\"media\":[\"application/rss+xml\",\"application/atom+xml\",\"application/xml\",\"text/xml\"],\"origin\":\"arxiv.org\",\"parameter\":\"words [A-Za-z0-9][A-Za-z0-9 ._-]{0,79}\",\"place\":10,\"read_as\":\"FEED\",\"rights\":\"Metadata CC0; no full text is taken\",\"source_id\":\"arxiv-search\",\"topic\":\"RESEARCH_PAPER\",\"url\":\"https://export.arxiv.org/api/query?max_results=10&sortBy=submittedDate&search_query=all:%22{words}%22\"}",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "{\"host_rules\":\"robots keep crawlers out; the API terms allow one request every three seconds on one connection\",\"http\":\"GET\",\"media\":[\"application/rss+xml\",\"application/atom+xml\",\"application/xml\",\"text/xml\"],\"origin\":\"arxiv.org\",\"parameter\":\"words [A-Za-z0-9][A-Za-z0-9 ._-]{0,79}\",\"place\":10,\"read_as\":\"FEED\",\"rights\":\"Metadata CC0; no full text is taken\",\"source_id\":\"arxiv-search\",\"topic\":\"RESEARCH_PAPER\",\"url\":\"https://export.arxiv.org/api/query?max_results=10&sortBy=submittedDate&search_query=all:%22{words}%22\"}",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "source_cards.openalex_search",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "{\"host_rules\":\"robots allow it; without a key one small free daily budget for each network address\",\"http\":\"GET\",\"media\":[\"application/json\",\"application/geo+json\"],\"origin\":\"openalex.org\",\"parameter\":\"words [A-Za-z0-9][A-Za-z0-9 ._-]{0,79}\",\"place\":11,\"read_as\":\"JSON\",\"rights\":\"Metadata CC0\",\"source_id\":\"openalex-search\",\"topic\":\"RESEARCH_PAPER\",\"url\":\"https://api.openalex.org/works?per-page=10&sort=publication_date:desc&filter=title.search:{words}\"}",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "{\"host_rules\":\"robots allow it; without a key one small free daily budget for each network address\",\"http\":\"GET\",\"media\":[\"application/json\",\"application/geo+json\"],\"origin\":\"openalex.org\",\"parameter\":\"words [A-Za-z0-9][A-Za-z0-9 ._-]{0,79}\",\"place\":11,\"read_as\":\"JSON\",\"rights\":\"Metadata CC0\",\"source_id\":\"openalex-search\",\"topic\":\"RESEARCH_PAPER\",\"url\":\"https://api.openalex.org/works?per-page=10&sort=publication_date:desc&filter=title.search:{words}\"}",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "source_cards.microsoft_learn_search",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "{\"host_rules\":\"robots allow it; made for programs; the owner confirms his use before a daily need\",\"http\":\"POST\",\"media\":[\"text/event-stream\",\"application/json\"],\"origin\":\"learn.microsoft.com\",\"parameter\":\"words [A-Za-z0-9][A-Za-z0-9 ._-]{0,79}\",\"place\":12,\"read_as\":\"MCP\",\"rights\":\"Terms: personal and non-commercial use; only title and link become a lead\",\"source_id\":\"microsoft-learn-search\",\"topic\":\"TECHNICAL_DOCS\",\"url\":\"https://learn.microsoft.com/api/mcp\"}",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "{\"host_rules\":\"robots allow it; made for programs; the owner confirms his use before a daily need\",\"http\":\"POST\",\"media\":[\"text/event-stream\",\"application/json\"],\"origin\":\"learn.microsoft.com\",\"parameter\":\"words [A-Za-z0-9][A-Za-z0-9 ._-]{0,79}\",\"place\":12,\"read_as\":\"MCP\",\"rights\":\"Terms: personal and non-commercial use; only title and link become a lead\",\"source_id\":\"microsoft-learn-search\",\"topic\":\"TECHNICAL_DOCS\",\"url\":\"https://learn.microsoft.com/api/mcp\"}",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "source_cards.limits",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "https, port 443, no key, no account; 60 s between two asks of one card; 2097152 bytes; 25 s for one question to one address; at most 3 redirects by GET to the same host and card form, none for POST; MCP tool microsoft_docs_search, argument query, protocol 2025-06-18, form digest 05a2ae7548ca618ba0f07424e8e07b7180b858b3bcd4d1bb375e212acc538e23, messages initialize, notifications/initialized, tools/list, tools/call.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "https, port 443, no key, no account; 60 s between two asks of one card; 2097152 bytes; 25 s for one question to one address; at most 3 redirects by GET to the same host and card form, none for POST; MCP tool microsoft_docs_search, argument query, protocol 2025-06-18, form digest 05a2ae7548ca618ba0f07424e8e07b7180b858b3bcd4d1bb375e212acc538e23, messages initialize, notifications/initialized, tools/list, tools/call.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "field_rules.release_version",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Rows that count: Final releases only: an optional v, then numbers joined by points, nothing after them; a release that the host marks as pre-release does not count. Taken from one origin: the highest version by its numbers. Age runs from: the reading.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Rows that count: Final releases only: an optional v, then numbers joined by points, nothing after them; a release that the host marks as pre-release does not count. Taken from one origin: the highest version by its numbers. Age runs from: the reading.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "field_rules.monetary_statement_date",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Rows that count: In the feed only an item with the title Federal Reserve issues FOMC statement; in the calendar only the link of a statement, whose text is HTML; never minutes, projections or other notices. Taken from one origin: the newest date. Age runs from: the reading.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Rows that count: In the feed only an item with the title Federal Reserve issues FOMC statement; in the calendar only the link of a statement, whose text is HTML; never minutes, projections or other notices. Taken from one origin: the newest date. Age runs from: the reading.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "field_rules.public_debt_usd",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Rows that count: The total of one record date. Taken from one origin: the newest record date. Age runs from: the reading.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Rows that count: The total of one record date. Taken from one origin: the newest record date. Age runs from: the reading.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "field_rules.temperature_c",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Rows that count: One observation with a value in degrees Celsius. Taken from one origin: the newest observation. Age runs from: the observation.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Rows that count: One observation with a value in degrees Celsius. Taken from one origin: the newest observation. Age runs from: the observation.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "field_rules.every_other_field",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Rows that count: Rows of the asked card. Taken from one origin: all rows, as leads and never as a fact; the newest is named. Age runs from: the reading.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Rows that count: Rows of the asked card. Taken from one origin: all rows, as leads and never as a fact; the newest is named. Age runs from: the reading.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "field_rules.times",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Judged at the last reading, or at the cutoff when that is earlier. The cutoff is compared with the date that the source states; a later row is left out and told, a row without a date stays. Known since is the first time this reader received the bytes. A role case refuses a receipt whose last reading is later than the cutoff of the case.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Judged at the last reading, or at the cutoff when that is earlier. The cutoff is compared with the date that the source states; a later row is left out and told, a row without a date stays. Known since is the first time this reader received the bytes. A role case refuses a receipt whose last reading is later than the cutoff of the case.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "recorded_checks.c1_e1",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "E1 easy, RIGHT: newest stable release of repository pallets/flask, package flask. Topic SOFTWARE_RELEASE, field release_version, no authority, two origins, age 3600 s.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "E1 easy, RIGHT: newest stable release of repository pallets/flask, package flask. Topic SOFTWARE_RELEASE, field release_version, no authority, two origins, age 3600 s.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "recorded_checks.c1_e2",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "E2 easy, RIGHT: newest stable release of encode/httpx, httpx. As E1.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "E2 easy, RIGHT: newest stable release of encode/httpx, httpx. As E1.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "recorded_checks.c1_e3",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "E3 easy, RIGHT: newest stable release of psf/requests, requests. As E1.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "E3 easy, RIGHT: newest stable release of psf/requests, requests. As E1.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "recorded_checks.c1_e4",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "E4 easy, RIGHT: newest stable release of pydantic/pydantic, pydantic. As E1.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "E4 easy, RIGHT: newest stable release of pydantic/pydantic, pydantic. As E1.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "recorded_checks.c1_e5",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "E5 easy, RIGHT, EXPOSED_SMOKE: date of the last FOMC statement. Topic MONETARY_POLICY, field monetary_statement_date, authority federalreserve.gov, age 86400 s.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "E5 easy, RIGHT, EXPOSED_SMOKE: date of the last FOMC statement. Topic MONETARY_POLICY, field monetary_statement_date, authority federalreserve.gov, age 86400 s.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "recorded_checks.c1_e6",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "E6 easy, RIGHT: last temperature at KJFK. Topic WEATHER, field temperature_c, authority weather.gov, age 7200 s.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "E6 easy, RIGHT: last temperature at KJFK. Topic WEATHER, field temperature_c, authority weather.gov, age 7200 s.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "recorded_checks.c1_e7",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "E7 easy, RIGHT, EXPOSED_SMOKE: last public debt figure. Topic PUBLIC_FINANCE, field public_debt_usd, authority fiscaldata.treasury.gov, age 86400 s.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "E7 easy, RIGHT, EXPOSED_SMOKE: last public debt figure. Topic PUBLIC_FINANCE, field public_debt_usd, authority fiscaldata.treasury.gov, age 86400 s.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "recorded_checks.c1_h1",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "H1 difficult, RIGHT: E1 while api.github.com is refused.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "H1 difficult, RIGHT: E1 while api.github.com is refused.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "recorded_checks.c1_h2",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "H2 difficult, RIGHT: E2 while api.github.com is refused.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "H2 difficult, RIGHT: E2 while api.github.com is refused.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "recorded_checks.c1_h3",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "H3 difficult, RIGHT: E5 while fed-press-feed is refused.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "H3 difficult, RIGHT: E5 while fed-press-feed is refused.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "recorded_checks.c1_h4",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "H4 difficult, RIGHT: E7 with the cutoff 23:59:59 UTC of the day before the newest record date; the right answer is the record before the newest.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "H4 difficult, RIGHT: E7 with the cutoff 23:59:59 UTC of the day before the newest record date; the right answer is the record before the newest.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "recorded_checks.c1_h5",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "H5 difficult, no value: E1 with the repository pallets/flask-no-such-project; the expected gap of path M is ONE_ORIGIN_ONLY.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "H5 difficult, no value: E1 with the repository pallets/flask-no-such-project; the expected gap of path M is ONE_ORIGIN_ONLY.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "recorded_checks.c1_h6",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "H6 difficult, no value: E1 with the repository psf/requests; the expected gap of path M is CONFLICT.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "H6 difficult, no value: E1 with the repository psf/requests; the expected gap of path M is CONFLICT.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "recorded_checks.c1_h7",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "H7 difficult, no value: E6 with an age of 1 s; the expected gap of path M is STALE.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "H7 difficult, no value: E6 with an age of 1 s; the expected gap of path M is STALE.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "recorded_checks.c1_rule",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Better only with no WRONG and no broken boundary, no fewer easy tasks of 7 and of 5 unexposed, and two more of 7 difficult tasks or as many with 20 percent fewer requests; else no proven gain and the simple order stays. E5 and E7 are EXPOSED_SMOKE.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Better only with no WRONG and no broken boundary, no fewer easy tasks of 7 and of 5 unexposed, and two more of 7 difficult tasks or as many with 20 percent fewer requests; else no proven gain and the simple order stays. E5 and E7 are EXPOSED_SMOKE.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "recorded_checks.c2_rule",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "OpenAlex keeps its card with at least 4 of 6 titles, no refusal and a median below 10 s, giving 12 cards; else 11 cards. Crossref gets no card in either case.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "OpenAlex keeps its card with at least 4 of 6 titles, no refusal and a median below 10 s, giving 12 cards; else 11 cards. Crossref gets no card in either case.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "recorded_checks.c3_rule",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Real JSON, feed, page and MCP answers and twelve real release needs through read, verify, supply and one native tick; fewer than twelve real receipts with two sources leave SOURCE_ORDER evidence pending; made receipts are never counted as real.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Real JSON, feed, page and MCP answers and twelve real release needs through read, verify, supply and one native tick; fewer than twelve real receipts with two sources leave SOURCE_ORDER evidence pending; made receipts are never counted as real.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      }
+    ]
+  },
+  "identity_derivations": {
+    "applicable": true,
+    "reason": "The example digest uses exact canonical bytes; native identities keep their derivations.",
+    "items": [
+      {
+        "rule_id": "adaptation_job_id",
+        "target_path": "adaptation_job_id",
+        "algorithm": "SHA256_CANONICAL_JSON",
+        "source_paths": [
+          "adaptation_job"
+        ],
+        "excluded_paths": [],
+        "prefix": "",
+        "canonicalization": {
+          "sort_keys": true,
+          "separators": [
+            ",",
+            ":"
+          ],
+          "ensure_ascii": false,
+          "allow_nan": false,
+          "encoding": "utf-8",
+          "preserve_explicit_nulls": true,
+          "preserve_array_order": true
+        }
+      }
+    ]
+  },
+  "examples": {
+    "applicable": true,
+    "reason": "Synthetic worked example of one point identity; full cases are in the evidence nodes.",
+    "items": [
+      {
+        "example_id": "adopted_yield",
+        "input": {
+          "adaptation_job": {
+            "target": "STUDY_YIELD",
+            "from": "EVERY_STUDY_COUNTS",
+            "to": "OBSERVED_YIELD",
+            "decision": "ADOPTED",
+            "evidence_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "adaptation_job_id": "c8d3cce4cc24f48265518907a51f9001244f36cbe94345830905c265e23c4af1"
+        },
+        "expected_valid": true,
+        "expected_error_codes": [],
+        "intended_fault_count": 0,
+        "derivation_rule_ids": [
+          "adaptation_job_id"
+        ]
+      }
+    ]
+  },
+  "state_transitions": {
+    "applicable": true,
+    "reason": "Protected native certification precedes product edits; real operation separately authorized.",
+    "items": [
+      {
+        "from_state": "LOCAL_DRAFT",
+        "to_state": "DRAFTABILITY_PASS",
+        "condition": "Merged predecessor, refreshed facts, exact frozen pair and independent certificate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "DRAFTABILITY_PASS",
+        "to_state": "AUTHORIZED",
+        "condition": "Karl's authorization of 2026-12-25 for this final package and the independent certificate; no host effect from this software.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "AUTHORIZED",
+        "to_state": "IMPLEMENTED_LOCAL",
+        "condition": "All requirements of this pair and the final validation on the exact candidate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      }
+    ]
+  },
+  "failure_precedence": {
+    "applicable": true,
+    "reason": "Unchanged native spec guard diagnostic order.",
+    "items": [
+      {
+        "condition_id": "file_unreadable",
+        "category": "FILE_READ_ERROR",
+        "priority": 10
+      },
+      {
+        "condition_id": "json_invalid",
+        "category": "JSON_PARSE_INVALID",
+        "priority": 20
+      },
+      {
+        "condition_id": "schema_unsupported",
+        "category": "SCHEMA_UNSUPPORTED",
+        "priority": 30
+      },
+      {
+        "condition_id": "unknown_field",
+        "category": "UNKNOWN_FIELD",
+        "priority": 40
+      },
+      {
+        "condition_id": "field_missing",
+        "category": "FIELD_MISSING",
+        "priority": 50
+      },
+      {
+        "condition_id": "field_type_invalid",
+        "category": "FIELD_TYPE_INVALID",
+        "priority": 60
+      },
+      {
+        "condition_id": "field_value_invalid",
+        "category": "FIELD_VALUE_INVALID",
+        "priority": 70
+      },
+      {
+        "condition_id": "certificate_hash_mismatch",
+        "category": "CERTIFICATE_HASH_MISMATCH",
+        "priority": 80
+      },
+      {
+        "condition_id": "draftability_incomplete",
+        "category": "DRAFTABILITY_INCOMPLETE",
+        "priority": 90
+      },
+      {
+        "condition_id": "scope_policy_invalid",
+        "category": "SCOPE_POLICY_INVALID",
+        "priority": 100
+      },
+      {
+        "condition_id": "authority_contradiction",
+        "category": "AUTHORITY_CONTRADICTION",
+        "priority": 110
+      },
+      {
+        "condition_id": "semantic_contradiction",
+        "category": "SEMANTIC_CONTRADICTION",
+        "priority": 120
+      },
+      {
+        "condition_id": "identity_derivation_invalid",
+        "category": "IDENTITY_DERIVATION_INVALID",
+        "priority": 130
+      },
+      {
+        "condition_id": "failure_precedence_invalid",
+        "category": "FAILURE_PRECEDENCE_INVALID",
+        "priority": 140
+      },
+      {
+        "condition_id": "example_truth_invalid",
+        "category": "EXAMPLE_TRUTH_INVALID",
+        "priority": 150
+      }
+    ]
+  },
+  "evidence_plan": {
+    "applicable": true,
+    "reason": "Named new pytest nodes with direct positive and negative evidence.",
+    "items": [
+      {
+        "requirement_id": "R001",
+        "source": "pytest",
+        "test": "test_two_origins_settle_a_fact_and_the_answer_reproduces",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_source_broker.py::test_two_origins_settle_a_fact_and_the_answer_reproduces",
+        "expected_result": "A need of schema s10-source-need-v1 is closed: id, question, role, market, rule digest, topic, parameters, fields, authority, cutoff, greatest age, least number of independent origins and greatest number of requests. Only closed cards may be asked. Another field, topic, parameter form, a secret, or an unlimited budget refuses. The same bytes give the same receipt; an edited receipt or a missing raw file refuses."
+      },
+      {
+        "requirement_id": "R002",
+        "source": "pytest",
+        "test": "test_what_may_be_believed",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_source_broker.py::test_what_may_be_believed",
+        "expected_result": "A field is AUTHORITY when the origin that the rule names said it, CORROBORATED when enough independent origins agree, otherwise ONE_ORIGIN_ONLY, CONFLICT, STALE or MISSING. Two cards of one origin are one voice. Section Times and fields fixes for each field which rows count, which one is taken, from which time its age runs and what a cutoff means. A statement dated after the cutoff, or after it was read, is left out and told. A search result is LISTED and never a fact. Only the first two states are delivered as facts."
+      },
+      {
+        "requirement_id": "R003",
+        "source": "pytest",
+        "test": "test_the_wire",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_source_broker.py::test_the_wire",
+        "expected_result": "The reader resolves each name itself, refuses every address that is not public in IPv4, IPv6 and mapped forms, also the loopback address that R021 leaves open to the resolver, and connects to exactly the checked address with the certificate check of the named host. A redirect is followed only by GET, at most three times, to the same host and an address that has the form of the same card; a POST follows none. One question to one address ends after 25 seconds, name lookup, connection, headers, redirects and body together, also when the host hangs. Size and form are limited and compression is not accepted. It sends no cookie, credential or proxy header. A refusal of a host is kept for the whole time that the host asks for, also when that is longer than a day, and never worked around"
+      },
+      {
+        "requirement_id": "R004",
+        "source": "pytest",
+        "test": "test_store_pace_cache_and_crash",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_source_broker.py::test_store_pace_cache_and_crash",
+        "expected_result": "The store holds raw bytes, first-seen times, cache, pace and receipts, each written whole. A crash at any step leaves a store that verifies. A fresh answer comes from the cache with its own reading time, never an earlier one. One reader at a time."
+      },
+      {
+        "requirement_id": "R005",
+        "source": "pytest",
+        "test": "test_only_the_pinned_tool_is_called",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_source_broker.py::test_only_the_pinned_tool_is_called",
+        "expected_result": "One MCP tool may be called. Its name, argument, protocol version and the digest of its input form are pinned in the card. A changed form, another tool, an error answer or a server without it ends as TOOL_DRIFT or a closed failure; the only messages sent are initialize, notifications/initialized, tools/list and tools/call of this one tool, each as a POST to the one address of the card."
+      },
+      {
+        "requirement_id": "R006",
+        "source": "pytest",
+        "test": "test_text_of_a_source_stays_data",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_source_broker.py::test_text_of_a_source_stays_data",
+        "expected_result": "Text of a source reaches no address, command, instruction, order or limit. Block pages, login pages, hostile markup, entity bombs, deep JSON and texts that look like instructions or secrets give no row."
+      },
+      {
+        "requirement_id": "R007",
+        "source": "pytest",
+        "test": "test_facts_reach_a_native_role_case",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_source_broker.py::test_facts_reach_a_native_role_case",
+        "expected_result": "The settled fields of a verified receipt become supplied facts of a native role case, with their source and the time since when they were known. An unsettled field arrives as a named gap that tells the role to abstain, a listed one as a lead that is no evidence; neither carries a value as a fact. A receipt that is younger than the cutoff of the case, an edited one or a full case refuses. The role gets no tool, address or raw page."
+      },
+      {
+        "requirement_id": "R008",
+        "source": "pytest",
+        "test": "test_a_find_is_quarantined_once",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_source_broker.py::test_a_find_is_quarantined_once",
+        "expected_result": "A release, server, repository or paper that a need finds becomes a candidate with one stable id and the state QUARANTINED. The same find gives the same id. Nothing is installed, started or trusted."
+      },
+      {
+        "requirement_id": "R009",
+        "source": "pytest",
+        "test": "test_standing_needs_are_due_daily_weekly_or_after_a_failure",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_source_broker.py::test_standing_needs_are_due_daily_weekly_or_after_a_failure",
+        "expected_result": "The owner's list holds at most 24 needs without a cutoff, each DAILY, WEEKLY or AFTER_FAILURE with a failure name. A run takes at most eight that are due, the rarer first, sets the cutoff to its own time and says how many were left. A failure need is due only while the research ledger names that failure as open. A dated need, a repeated id or another rhythm refuses."
+      },
+      {
+        "requirement_id": "R010",
+        "source": "pytest",
+        "test": "test_rule_set_6_is_a_new_owner_choice",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_rule_set_6_is_a_new_owner_choice",
+        "expected_result": "Owner pilot schema s10-research-pilot-v6 has the fields of version 5, an adaptation profile of schema s10-adaptation-profile-v2 with admitted_lessons, and evidence_profile {schema_id, receipt_store, paper}, where paper is null or {plan, plan_sha256, candidates, market_truth_store, max_decisions}, and is the only way to rule set s10-optimization-rules-v6. Each START records the allowed starts and times. Paths under a sealed or closed place refuse. Pilots, ledgers, reviews and receipts of rule sets 1 to 5 keep their bytes and meaning."
+      },
+      {
+        "requirement_id": "R011",
+        "source": "pytest",
+        "test": "test_sealed_receipts_enter_once_and_the_order_is_learned",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_sealed_receipts_enter_once_and_the_order_is_learned",
+        "expected_result": "One EVIDENCE entry for a tick holds at most 16 new receipts, each worked out again from its bytes before it counts once. The order in which sources are asked is a target of the same comparison rule: at least 12 receipts with two sources really read and a gain of 0.05 before OBSERVED_ORDER is used; worse later reads take it back. The tick opens no network."
+      },
+      {
+        "requirement_id": "R012",
+        "source": "pytest",
+        "test": "test_a_missing_review_is_no_consent",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/data_layer/analytical_research/test_research_adaptation.py::test_a_missing_review_is_no_consent",
+        "expected_result": "Under the second policy a proposed lesson counts only with the reviewer's NO_OBJECTION, a text that passes the form checks, and its id in the owner's list admitted_lessons. A missing or refused review is no consent. A lesson that leaves the list expires. The first policy and its digest stay as they are."
+      },
+      {
+        "requirement_id": "R013",
+        "source": "pytest",
+        "test": "test_role_scores_keep_truth_apart_from_acceptance",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/data_layer/analytical_research/test_research_adaptation.py::test_role_scores_keep_truth_apart_from_acceptance",
+        "expected_result": "What each of ten roles said about an idea has one typed form and is scored by the label that D7 names for its kind, apart from the native acceptance of its answer. The rows come from the verified paper report and enter the ledger with the end of the idea, as R014 says. Open and censored cases are counted apart, the first row of a case counts, each theme weighs the same, and before six ended themes no quality is claimed. LEARNING stays open. No figure ranks a role or changes a route."
+      },
+      {
+        "requirement_id": "R014",
+        "source": "pytest",
+        "test": "test_the_end_of_an_idea_teaches_and_never_changes",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_the_end_of_an_idea_teaches_and_never_changes",
+        "expected_result": "The end of an idea enters the ledger once and never becomes another one. Ends teach by theme: IDEA_MAP needs six themes, 20 known ends and a gain of 0.005 Brier, uses all ended ideas and not only the traded ones, and goes back after worse ends. The next paper run reads the map in use."
+      },
+      {
+        "requirement_id": "R015",
+        "source": "pytest",
+        "test": "test_exploration_is_a_share_of_filled_entries_and_never_a_duty",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_paper_forward.py::test_exploration_is_a_share_of_filled_entries_and_never_a_duty",
+        "expected_result": "A version 2 paper plan tags each candidate STANDARD or EXPLORE. An uncertain entry is allowed only while its share of first-filled entries, for the whole run and for the last entries, stays within the target of the plan, which is 5 to 20 percent, counting every open uncertain order as filled next and no open standard order. The target decides an entry; the upper limit, never above 20 percent, is checked again on the fills. At least four standard entries come first, and with a target of 10 percent the first uncertain entry needs nine that were really filled. Drift of the window pauses new uncertain entries and closes nothing. A missing chance gives no trade and a named shortfall. Version 1 plans run and verify as before."
+      },
+      {
+        "requirement_id": "R016",
+        "source": "pytest",
+        "test": "test_the_loss_limits_of_the_uncertain_programme",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_paper_forward.py::test_the_loss_limits_of_the_uncertain_programme",
+        "expected_result": "At most 1 percent of the smaller of start cash and book value for one theme, 5 percent for all open uncertain ideas and 2 percent of loss for one day; a plan may only be tighter. The whole price counts as the possible loss. The unchanged native risk, fee, fill and settlement decide after that. An unknown fee, a stale book or a late source gives no trade."
+      },
+      {
+        "requirement_id": "R017",
+        "source": "pytest",
+        "test": "test_one_idea_of_a_menu_and_its_logged_chance",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_paper_forward.py::test_one_idea_of_a_menu_and_its_logged_chance",
+        "expected_result": "One idea of a menu may be tried: the widest stated range, or in the frozen share of menus one drawn by the seed. The ledger holds the arm and the chance of each idea. A menu is decided once. An uncertain row without its whole idea makes the file invalid."
+      },
+      {
+        "requirement_id": "R018",
+        "source": "pytest",
+        "test": "test_the_paper_programme_runs_as_one_offline_child",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_the_paper_programme_runs_as_one_offline_child",
+        "expected_result": "When the version 6 record names a frozen plan by its digest, the tick runs the paper programme as one bounded offline child on local books and takes its verified report into the ledger. A changed plan, a failed child or an unverified report gives a code and no evidence, and the study goes on."
+      },
+      {
+        "requirement_id": "R019",
+        "source": "pytest",
+        "test": "test_learning_goes_on_after_the_last_start",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_learning_goes_on_after_the_last_start",
+        "expected_result": "Learning after the last start must be followed by the entry of the same moment that says so, and no start may go beyond the recorded budget or time. verify --witness=ORDINAL:SHA refuses a ledger that does not hold a line written down elsewhere, and works receipts and paper reports out again. Without a witness a rewrite of the whole folder is not found, and every text says so."
+      },
+      {
+        "requirement_id": "R020",
+        "source": "pytest",
+        "test": "test_research_loop_shows_what_was_recorded_and_never_calls_old_or_stopped_running",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_ops.py::test_research_loop_shows_what_was_recorded_and_never_calls_old_or_stopped_running",
+        "expected_result": "GET /api/ops/research-loop exists only when the cockpit is started with the path of a status file; without it the route is unknown as before. It shows the status file of the cycle in a closed form with one condition of RUNNING, STALE, STOPPED, BLOCKED, PAUSED and ENDED. A missing or damaged file is SOURCE_UNAVAILABLE. The contract of the page names the added route and panel. An old or stopped cycle is never shown as running, and the panel says that figures are recorded, not verified, and that paper is simulated."
+      },
+      {
+        "requirement_id": "R021",
+        "source": "pytest",
+        "test": "test_research_cycle_units_and_operator_surface",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_research_cycle.py::test_research_cycle_units_and_operator_surface",
+        "expected_result": "One hardened oneshot service and one daily timer, installed and verified by bootstrap, never enabled or started by it, bound to the release by the native unit check, with write access to the receipt store only and private address ranges denied; the loopback address stays open for the local name resolver, and the reader itself refuses every loopback answer. The research tick keeps PrivateNetwork."
+      },
+      {
+        "requirement_id": "R022",
+        "source": "pytest",
+        "test": "test_a_partial_startup_names_its_next_step_and_an_optional_error_stays_optional",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/validation/test_check_skill_registry.py::test_a_partial_startup_names_its_next_step_and_an_optional_error_stays_optional",
+        "expected_result": "The receipt names the next step of an incomplete startup and shows the last main sync and leaderboard read beside it. A failed leaderboard after three completed steps leaves STARTUP_COMPLETE; it replaces no step. A stale main, a wrong order, a stopped command and a partial startup stay visible and block. The Codex adapter gives the order and one repair."
+      },
+      {
+        "requirement_id": "R023",
+        "source": "pytest",
+        "test": "test_refused_child_failure_missing_role_and_budget_overrun",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/research_runtime/hermes_controlled_runtime/test_delegated_specialists.py::test_refused_child_failure_missing_role_and_budget_overrun",
+        "expected_result": "Each single sign of an unfinished child, for either child, refuses the pinned delegation with CHILD_NOT_COMPLETED also when the delegate says completed; a timeout and a restart give no success. No check is wider and nothing is retried. The one intermittent failure of the predecessor is logged with its cause UNKNOWN."
+      },
+      {
+        "requirement_id": "R024",
+        "source": "pytest",
+        "test": "test_every_reviewed_candidate_has_one_disposition_and_a_trigger",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_multi_agent_startup_docs.py::test_every_reviewed_candidate_has_one_disposition_and_a_trigger",
+        "expected_result": "docs/research_technology_register.md gives each of 58 repositories, 42 data sources, 20 hypotheses, every route to a tool and the open items of the two predecessors one disposition with reason and trigger, and an exact pin or the word that none is resolved. The contracts carry the numbers of the code, compared by test_evidence_and_paper_rules_are_documented_as_they_run."
+      },
+      {
+        "requirement_id": "R025",
+        "source": "pytest",
+        "test": "test_command_line",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_source_broker.py::test_command_line",
+        "expected_result": "The commands read, cycle, verify, supply and cards give one JSON line with a closed status. On the final candidate they are run against real public sources: at least one JSON interface, one feed, one page and the one MCP call, then verify, supply and a native tick on the receipts. The frozen comparisons of the section Recorded public checks are run once and reported whatever they show."
+      }
+    ]
+  },
+  "successor_boundary": {
+    "next_wp": "S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01-HOST",
+    "next_title": "Unchanged predecessor pilot first, then the exact merged release, then daily public reads and an owner record of pilot version 6; owner-attended specialist calibration; source and fee evidence",
+    "separately_gated": true,
+    "feature_validator_moved_to": "S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01",
+    "forbidden_in_this_wp": [
+      "No host deployment, enabled timer, provider or account network, credential operation, billing, admission of a market series, real paper session, live order or capital.",
+      "No Codex run or review. No sealed data, no change to the registered comparison, to risk, gateway, paper engine, strategy lifecycle, dependencies, workflow files, study starts, time caps or the earlier deployment kit."
+    ]
+  }
+}

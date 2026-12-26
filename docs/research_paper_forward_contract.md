@@ -8,7 +8,7 @@ All paths are explicit. The run directory and manager store must be outside the 
 
 | Command | Purpose | Writes |
 |---|---|---|
-| `run --plan P --candidates C --run-dir R --max-decisions N (--replay-events J \| --market-truth-store S.sqlite3) [--max-market-events K] [--finish-time-ns T]` | One finite pass; rerun on the same `R` is the resume path | `R/ledger.jsonl`, `R/paper_store.sqlite3`, `R/report.json` |
+| `run --plan P --candidates C --run-dir R --max-decisions N [--choices H] (--replay-events J \| --market-truth-store S.sqlite3) [--max-market-events K] [--finish-time-ns T]` | One finite pass; rerun on the same `R` is the resume path | `R/ledger.jsonl`, `R/paper_store.sqlite3`, `R/report.json` |
 | `verify --plan P --run-dir R` | Cold check of chain, plan hash, native snapshot and funnel | nothing |
 | `feedback --plan P --run-dir R --feedback-input F --manager-store M [--lifecycle-store L]` | Optional offline PERFORMANCE_UPDATE | only `M` |
 
@@ -60,6 +60,38 @@ Each candidate is decided in this order:
 - the binding's `fee_rate_bps >= fee_rate * 1e4`.
 
 Then `rate*(p(1-p))^e <= rate*p <= p*bps/1e4` for every p in [0,1]. Anything else gives COST_UNKNOWN for every candidate. Fees are always reported as ESTIMATE, never as exact venue fees.
+
+## The programme of uncertain ideas (version 2, S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01)
+
+A plan of schema `s10-paper-forward-plan-v2` adds `exploration`, and its candidates (`s10-paper-forward-candidates-v2`) add `programme`, `menu_id` and `hypothesis`. Version 1 plans run and
+verify exactly as before. A row is `STANDARD` or `EXPLORE`. An uncertain row must carry its whole idea: claim, reason, theme, a range that contains `fair_value`, what speaks for it and
+against it, sources with the time since when they were known, exit rule, holding time, what roles said, and `alternative: NO_TRADE`. A missing part makes the file invalid.
+
+| Limit in `exploration` | Allowed | Meaning |
+|---|---|---|
+| `target_percent`, `upper_percent` | 5 to 20, the second not below the first | share of first-filled entries; the start value is 10 and 20 |
+| `window` | 20 to 1000 | the share holds for the whole run and for the last entries |
+| `standard_first` | 4 to 100 | so many standard entries come first |
+| `thesis_percent`, `aggregate_percent`, `daily_loss_percent` | at most 1, 5 and 2 | of the smaller of start cash and book value; the whole price counts as the possible loss |
+| `comparator_percent` | 10 to 50 | menus in which the seed and not the widest range chooses |
+| `min_edge`, `seed` | not below 0; 8 to 128 characters | the least edge after cost, and the draw |
+
+- **The share is a limit and no duty.** Before each entry every open uncertain order counts as the next fill and no open standard order does. Without a fitting idea there is no trade, and the
+  report names the shortfall. Partial fills belong to one entry; an order that never filled is none.
+- **One idea of a menu.** `WIDEST_RANGE` or `SEEDED_COMPARATOR`, with the propensity of every idea in the ledger. Both stand in the `STARTED` entry, before anything is sent, so a crash
+  loses neither. A menu is what stands at one moment and is decided once; an idea that comes later takes nothing from it.
+- **One asset, one entry.** While an entry of an asset is open or held, neither programme enters it again (`ENTRY_ALREADY_OPEN`, `ASSET_ALREADY_HELD`). An uncertain row only enters; a standard
+  row or the settlement ends a position.
+- **The day's loss** counts realized results only. The price of open ideas is already limited as if all of it were lost. The theme limit counts open ideas, so after a loss only the day's limit
+  holds back a new idea of the same theme.
+- **An end without a winner** is no end: the native engine waits for a winner, and so does the idea.
+- **Nothing is bypassed.** After these limits the unchanged decision, native risk, fill, fee and settlement follow. An unknown fee, a stale book or a source that was not known before the
+  decision gives no trade.
+- **Learning.** `--choices` reads the probability map that the research ledger has in use. It changes the estimate, never a limit. It is the map of today, also for an idea with an earlier decision time, so a late run may use a map that such an idea could not know; the
+  ledger names map and probability. The report lists every idea with its later end, also those that
+  were not traded, and the simulated net of each programme. Its label is `SIMULATED_NOT_EVIDENCE_OF_PROFIT`; none of it qualifies a strategy.
+- `verify` works shares, results and ideas out again from the native journal and refuses `EXPLORATION_SHARE_BROKEN` and `PROGRAMME_RECONCILIATION_BLOCKED`. Both sides round to 28 digits in another
+  order, so a difference up to 1e-12 is no break.
 
 ## Ledger, funnel and restart
 
@@ -137,6 +169,11 @@ The report also carries the funnel counts and as-of order counts; the realized, 
 - No authentic settlement witness beyond the WP169 path.
 - No recurring operation.
 - Market source kind is fixed per run directory.
-- One WP169 read per invocation is capped by `--max-market-events`, with a native maximum of 10000.
+- The WP169 store is read whole, in passes of at most 10000 rows. `--max-market-events` (1000, at most 5000000) limits the events that this run did not apply before; more than that refuses with `WP169_READ_INCOMPLETE`
+  before any decision. A store whose receive times go back refuses with `WP169_TIMES_GO_BACK`; the way out is a new plan over a new store.
+- The native engine accepts no book with an empty side and none that is crossed or locked, also not for a moment inside one frame. Such a book ends the run with `MARKET_EVENT_INVALID`, and each later run over that store
+  too; each of them also uses up one decision as `INTERRUPTED_OR_UNKNOWN`. A real paper run waits for an accepted treatment (D009) and then starts with a new run directory.
+- One run at a time writes a run directory. A second one ends at once with `RUN_DIRECTORY_BUSY` and changes nothing, also a tick beside a long run by hand; the next tick goes on.
+- The cost of a run grows with its whole journal. Measure it on the host; when a tick no longer ends in its 900 seconds, freeze a new plan over a new store.
 
 See `docs/deferred_items_log.md`, section S10-PAPER-FORWARD-01. The successor S10-PAPER-FORWARD-RUN-01 needs separate owner authority.

@@ -6,12 +6,15 @@ Every market, price, resolution, candidate and lifecycle record here is invented
 from __future__ import annotations
 
 import ast
+from contextlib import closing
 from datetime import datetime, timezone
 from decimal import Decimal
+from fractions import Fraction
 import hashlib
 import json
 from pathlib import Path
 import socket
+import sqlite3
 import subprocess
 import sys
 
@@ -653,7 +656,7 @@ def test_finite_offline_cli_no_network_no_daemon(tmp_path, capsys, monkeypatch) 
     many = tmp_path / "market_truth_many.sqlite3"
     with MarketTruthStore(many) as source:
         for seq in (0, 1):
-            raw = _book_raw(seq)
+            raw = _book_raw(seq, str(1720000000000 + seq))
             source.append(raw, mt.normalize_websocket_message(raw, book_readiness={}))
     truncated = Case(tmp_path, "r009-truncated", json.loads(wp169.plan.read_bytes()))
     code, out = cli(capsys, "run", "--plan", str(truncated.plan), "--candidates", str(candidates), "--run-dir",
@@ -661,6 +664,36 @@ def test_finite_offline_cli_no_network_no_daemon(tmp_path, capsys, monkeypatch) 
                     "--max-market-events", "1")
     assert (code, out["reason_code"]) == (1, "WP169_READ_INCOMPLETE")
     assert kinds(truncated.ledger()) == ["PLAN_FROZEN"]
+    # One pass reads at most 10000 rows. The store is read in passes, and the limit counts only what was not applied before.
+    read, sizes = forward.Wp169ReadOnlyTail.read_new, []
+    monkeypatch.setattr(forward.Wp169ReadOnlyTail, "read_new", lambda self, *, limit: (sizes.append(limit), read(self, limit=1))[1])
+    args = forward._parser().parse_args(["run", "--plan", "p", "--candidates", "c", "--run-dir", "r", "--max-decisions", "1", "--market-truth-store", str(many), "--max-market-events", "20000"])
+    monkeypatch.setattr(forward, "_processed_lineages", lambda store: [])
+    events, _source, lineages = forward.market_events(args, None)
+    assert sizes == [10000, 10000] and {e.lineage for e in events} == lineages and len(events) == len(lineages) == 2
+    monkeypatch.setattr(forward, "_processed_lineages", lambda store: [events[0].lineage])
+    args.max_market_events = 1
+    left, _source, seen = forward.market_events(args, None)
+    assert [e.lineage for e in left] == [events[1].lineage] and seen == lineages
+    assert forward._in_order(many)
+    back = tmp_path / "back.sqlite3"
+    back.write_bytes(many.read_bytes())
+    with closing(sqlite3.connect(back)) as db:  # the second row was received before the first one
+        for name, in db.execute("SELECT name FROM sqlite_master WHERE type='trigger'").fetchall():
+            db.execute(f"DROP TRIGGER {name}")
+        db.execute("UPDATE normalized_occurrences SET received_at='2024-07-03T09:46:39.000000Z' WHERE archive_sequence=(SELECT MAX(archive_sequence) FROM normalized_occurrences)")
+        db.commit()
+    assert not forward._in_order(back)
+    args.market_truth_store = back
+    for limit in (1, 2, 1000):  # also a store that fits in one pass, because the native reader may give its last rows twice
+        args.max_market_events = limit
+        with pytest.raises(forward.ForwardStop, match="WP169_TIMES_GO_BACK"):
+            forward.market_events(args, None)
+    for wrong in (0, forward.MAX_NEW_EVENTS + 1):
+        args.max_market_events = wrong
+        with pytest.raises(forward.ForwardStop, match="WP169_INPUT_INVALID"):
+            forward.market_events(args, None)
+    monkeypatch.undo()
     argv = [sys.executable, "-B", str(TOOL), "run", "--plan", str(wp169.plan), "--candidates", str(candidates),
             "--run-dir", str(wp169.run_dir), "--max-decisions", "5", "--market-truth-store", str(market)]
     for _attempt in range(2):
@@ -700,3 +733,398 @@ def test_report_labels_and_no_overclaim(tmp_path, capsys) -> None:
                                         exact_venue_fee=False)
         assert report["authority"] == dict(research_paper_only=True, real_capital_usd="0", simulated_paper_only=True,
                                            live=False, execution_authority=False, hermes_authority=False)
+
+
+# ------------------------------------------------ version 2: one bounded programme of uncertain ideas
+
+LIMITS = dict(schema_id=forward.EXPLORATION_SCHEMA, target_percent=20, upper_percent=20, window=100, standard_first=4, thesis_percent="1", aggregate_percent="5",
+              daily_loss_percent="2", comparator_percent=20, min_edge="0.02", seed="SYNTHETIC-SEED")
+
+
+def plan_2(binding=None, limits=None, **changes) -> dict:
+    risk = dict(plan()["risk_limits"], initial_cash="1000", max_single_order_notional="100", max_per_market_gross_exposure="100", max_total_gross_exposure="600", max_open_orders=20)
+    return plan(binding, schema=forward.PLAN_SCHEMA_V2, risk_limits=risk, exploration={**LIMITS, **(limits or {})}, **changes)
+
+
+def idea(menu="menu:1", theme="rates", low="0.30", high="0.90", known=None, **changes) -> dict:
+    return dict(programme="EXPLORE", menu_id=menu, hypothesis={**dict(claim="Synthetic claim.", rationale="Synthetic reason.", theme=theme, p_low=low, p_high=high, supports=["one fact"], contradicts=["another fact"],
+                sources=[dict(receipt_id="source-receipt:sha256:" + h("r"), known_since_ns=T0 if known is None else known)], exit_rule="Hold until the resolution.", holding_until_ns=T0 + 7200 * S, alternative="NO_TRADE",
+                said=[dict(role="FORECASTER", prediction="0.6"), dict(role="SCOUT", prediction=1), dict(role="FALSIFIER", prediction=True)]), **changes})
+
+
+def second(row: dict, tag: dict | None = None) -> dict:
+    return dict(row, **(tag or dict(programme="STANDARD", menu_id=None, hypothesis=None)))
+
+
+class Case2(Case):
+    def files(self, candidates, events, label="SYNTHETIC_TEST_ONLY"):
+        cpath, rpath = super().files(candidates, events, label)
+        cpath.write_bytes(json.dumps(dict(schema=forward.CANDIDATES_SCHEMA_V2, candidates=candidates)).encode())
+        return cpath, rpath
+
+
+MARKETS = [f"market:synthetic-{n:02d}" for n in range(40)]
+
+
+def wide(limits=None, **changes) -> dict:
+    return plan_2(binding_args(subject_refs=MARKETS, allowed_market_ids=MARKETS), limits, **changes)
+
+
+def tape(tags: str, *, themes=None, known=None, over=None) -> tuple[list, list]:
+    """One filled entry in a market of its own for each letter: S standard, E uncertain (its own menu and theme). The native risk
+    check wants a fresh book of every held position, so each earlier market that is not over yet is quoted again."""
+    rows, events = [], []
+    for n, tag in enumerate(tags):
+        market, t = MARKETS[n], 10 + 10 * n
+        events += [*(book(m, t - 1, "0.40", "0.42") for i, m in enumerate(MARKETS[:n + 1]) if t < (over or {}).get(i, 10 ** 6)), book(market, t + 0.1, "0.40", "0.42")]
+        rows.append(second(cand(f"o{n}", market, t, "0.60"), idea(f"menu:{n}", (themes or {}).get(n, f"theme-{n}"), known=known) if tag == "E" else None))
+    return rows, events
+
+
+def test_exploration_is_a_share_of_filled_entries_and_never_a_duty(tmp_path, capsys, monkeypatch) -> None:
+    case = Case2(tmp_path, "share", wide())
+    rows, events = tape("EESSSSEESSSSEE")
+    events.append(resolution(MARKETS[6], 400, yes(MARKETS[6])))
+    code, out = case.run(capsys, rows, events, "--finish-time-ns", str(at(500)))
+    assert code == 0, out
+    got, ends = out["report"]["programmes"], terminals(case.ledger())
+    state = [ends[r["occurrence_id"]].get("reason") or ends[r["occurrence_id"]]["terminal_class"] for r in rows]
+    # Nothing before four standard fills; then never more than one in five, in every order of the fills.
+    assert [s for s, r in zip(state, rows) if r["programme"] == "EXPLORE"] == ["EXPLORATION_SHARE_USED"] * 2 + ["ATTEMPTED_INTENT", "EXPLORATION_SHARE_USED", "ATTEMPTED_INTENT", "EXPLORATION_SHARE_USED"]
+    assert (got["entries"], got["explore_entries"], got["explore_share"], got["shortfall"]) == (10, 2, 0.2, 0) and got["left_out"] == {"EXPLORATION_SHARE_USED": 4}
+    assert out["report"]["schema"] == forward.REPORT_SCHEMA_V2 and got["no_trade_result"] == "0" and got["results"] == "SIMULATED_NOT_EVIDENCE_OF_PROFIT"
+    ended = {i["case"]: i for i in got["ideas"]}
+    won = ended["occurrence:o6"]
+    assert won["label"] is True and won["selected"] and Decimal(won["net"]) > 0 and won["cost"] == 0.0084 and got["closed"] == dict(STANDARD=0, EXPLORE=1) and Decimal(got["net"]["EXPLORE"]) == Decimal(won["net"])
+    assert ended["occurrence:o0"]["label"] is None and ended["occurrence:o0"]["selected"] is False and ended["occurrence:o0"]["cost"] is None  # an idea that was left out keeps its row
+    assert won["said"][0] == dict(role="FORECASTER", prediction=0.6)
+    assert_reconciled(out["report"])
+    # The report checks the share and the money again from the journal, whatever the decision said before.
+    with monkeypatch.context() as m:
+        m.setattr(forward, "share_held", lambda tags, limits: False)
+        assert case.verify(capsys)[1]["reason_code"] == "EXPLORATION_SHARE_BROKEN"
+    with monkeypatch.context() as m:
+        real = forward.episodes
+        m.setattr(forward, "episodes", lambda *a: [dict(e, net=e["net"] + 1) for e in real(*a)])
+        assert case.verify(capsys)[1]["reason_code"] == "PROGRAMME_RECONCILIATION_BLOCKED"
+    # The same report from the files alone; the same rows again change nothing.
+    code, cold = case.verify(capsys)
+    assert code == 0 and cold["report"] == out["report"]
+    code, again = case.run(capsys, rows, events, "--finish-time-ns", str(at(500)))
+    assert code == 0 and again["report"]["programmes"] == got
+
+
+def test_the_share_counts_every_order_that_may_still_fill() -> None:
+    allows = lambda tags, waiting=0, **k: forward.share_allows([{"S": "STANDARD", "E": "EXPLORE"}[t] for t in tags], waiting, dict(LIMITS, **k))  # noqa: E731
+    assert not allows("SSS") and not allows("SSS", standard_first=4, target_percent=100) and allows("SSSS") and not allows("SSSS", 1) and not allows("SSSSE") and allows("SSSSESSSS") and not allows("SSSSESSSS", 1)
+    assert not allows("SSSS", target_percent=10) and allows("S" * 9, target_percent=10) and not allows("S" * 9 + "E", target_percent=10)
+    # The window alone refuses when the whole run would allow, and the other way round.
+    assert not allows("S" * 60 + "SSSSESSSSESSSSE" + "SSSE", window=20) and allows("S" * 60 + "E" + "S" * 19, window=20) and not allows("E" * 5 + "S" * 19, window=20)
+    held = lambda tags, **k: forward.share_held([{"S": "STANDARD", "E": "EXPLORE"}[t] for t in tags], dict(LIMITS, **k))  # noqa: E731
+    assert held("SSSSE") and not held("SSSE") and not held("SSSSEE") and held("") and held("S" * 60 + "SSE" * 4, window=20) and not held("S" * 60 + "SSE" * 5, window=20)
+    # Whatever fills later in whatever order, an entry that was allowed keeps the hard limit.
+    import random
+    chance = random.Random(7)
+    for _ in range(300):
+        tags, waiting = [], 0
+        for _step in range(60):
+            if chance.random() < 0.5 and forward.share_allows(tags, waiting, dict(LIMITS, window=20)):
+                waiting += 1
+            elif chance.random() < 0.4 and waiting:
+                tags, waiting = [*tags, "EXPLORE"], waiting - (chance.random() < 2)
+            elif chance.random() < 0.5:
+                tags = [*tags, "STANDARD"]
+            assert forward.share_held(tags, dict(LIMITS, window=20)), tags
+
+
+def test_the_loss_limits_of_the_uncertain_programme(tmp_path, capsys) -> None:
+    """One theme risks at most 1% and all ideas together at most 5% of the smaller of start capital and book value."""
+    rows, events = tape("SSSSE" + "SSSSE" * 2, themes={4: "same", 9: "same", 14: "other"})
+    case = Case2(tmp_path, "thesis", wide())
+    code, out = case.run(capsys, rows, events)
+    ends = terminals(case.ledger())
+    assert code == 0 and ends["occurrence:o4"]["quantity"] == "9"  # 9 pieces cost at most 9.18 of the 10 that one theme may lose
+    assert ends["occurrence:o14"]["terminal_class"] == "ATTEMPTED_INTENT"
+    # The native engine knows no book in which nobody sells. The run stops there each time and reports nothing (D009).
+    bare = Case2(tmp_path, "no-seller", wide())
+    for _attempt in range(2):
+        assert bare.run(capsys, rows, [*events, dict(book(MARKETS[20], 899, "0.40", "0.42"), asks=[])]) == (1, {"status": "REJECTED", "reason_code": "MARKET_EVENT_INVALID"})
+    assert "RUN_FINISHED" not in kinds(bare.ledger())
+    small = Case2(tmp_path, "thesis-used", wide(dict(thesis_percent="0.12")))
+    code, _out = small.run(capsys, rows, events)
+    ends = terminals(small.ledger())
+    assert code == 0 and ends["occurrence:o4"]["quantity"] == "1" and ends["occurrence:o9"]["reason"] == "EXPLORATION_LOSS_LIMIT" and ends["occurrence:o14"]["quantity"] == "1"
+    total = Case2(tmp_path, "aggregate", wide(dict(aggregate_percent="0.15")))
+    code, _out = total.run(capsys, rows, events)
+    assert code == 0 and terminals(total.ledger())["occurrence:o9"]["quantity"] == "1" and terminals(total.ledger())["occurrence:o14"]["reason"] == "EXPLORATION_LOSS_LIMIT"
+    # A lost idea stops the programme for the rest of that day and never the standard one.
+    lost, (rows, events) = Case2(tmp_path, "day", wide(dict(daily_loss_percent="0.3"))), tape("SSSSE" * 3, over={4: 55})
+    code, out = lost.run(capsys, rows, sorted([*events, resolution(MARKETS[4], 55, MARKETS[4] + "-no")], key=lambda e: e["receive_time_ns"]))
+    ends = terminals(lost.ledger())
+    assert code == 0, out
+    assert ends["occurrence:o9"]["reason"] == ends["occurrence:o14"]["reason"] == "EXPLORATION_DAILY_LOSS_REACHED" and ends["occurrence:o13"]["terminal_class"] == "ATTEMPTED_INTENT"
+    assert Decimal(out["report"]["programmes"]["worst_result"]["EXPLORE"]) < 0 and {i["case"]: i["label"] for i in out["report"]["programmes"]["ideas"]}["occurrence:o4"] is False
+
+
+def test_one_idea_of_a_menu_and_its_logged_chance(tmp_path, capsys) -> None:
+    rows, events = tape("SSSS")
+    menu = [second(cand(f"m{n}", MARKETS[10 + n], 60, "0.60"), idea("menu:x", f"t{n}", low, high)) for n, (low, high) in enumerate((("0.5", "0.7"), ("0.1", "0.9"), ("0.4", "0.8")))]
+    events += [book(m, 59, "0.40", "0.42") for m in MARKETS[:4]]
+    for n in range(3):
+        events += [book(MARKETS[10 + n], 59, "0.40", "0.42"), book(MARKETS[10 + n], 60.1, "0.40", "0.42")]
+    events.sort(key=lambda e: e["receive_time_ns"])
+    picked = forward.choose(menu, LIMITS)
+    chances = {k: Fraction(v) for k, v in picked["propensity"].items()}
+    assert sum(chances.values()) == 1 and chances["occurrence:m1"] == Fraction(13, 15) and chances["occurrence:m0"] == Fraction(1, 15)
+    arms = [forward.choose([dict(r, menu_id=f"menu:{n}") for r in menu], LIMITS) for n in range(1000)]
+    draws = [int(forward._sha_bytes(forward.canonical([LIMITS["seed"], f"menu:{n}"])), 16) % 100 for n in range(1000)]
+    assert [a["arm"] == "SEEDED_COMPARATOR" for a in arms] == [d < 20 for d in draws] and 20 in draws  # exactly the logged share
+    assert 150 < sum(a["arm"] == "SEEDED_COMPARATOR" for a in arms) < 250 and {a["occurrence_id"] for a in arms} == {r["occurrence_id"] for r in menu}
+    assert all(a["occurrence_id"] == "occurrence:m1" for a in arms if a["arm"] == "WIDEST_RANGE") and forward.choose(menu[::-1], LIMITS) == picked
+    case = Case2(tmp_path, "menu", wide())
+    code, out = case.run(capsys, [*rows, *menu], events)
+    ends = {k: v for k, v in terminals(case.ledger()).items() if k.startswith("occurrence:m")}
+    assert code == 0, out
+    assert [k for k, v in ends.items() if v["terminal_class"] == "ATTEMPTED_INTENT"] == [picked["occurrence_id"]] and {v["arm"] for v in ends.values()} == {picked["arm"]}
+    assert out["report"]["programmes"]["left_out"] == {"ANOTHER_IDEA_OF_THE_MENU_WAS_CHOSEN": 2}
+    # Sixteen ideas are the most that one menu may hold.
+    for n, code in ((16, 0), (17, 1)):
+        many = Case2(tmp_path, f"menu-{n}", wide())
+        got, out = many.run(capsys, [second(cand(f"w{i:02d}", MARKETS[i], 60, "0.60"), idea("menu:w", f"t{i}")) for i in range(n)], [])
+        assert got == code and (n == 16 or out["reason_code"] == "CANDIDATES_INVALID"), out
+    # The same menu in another file is not a second draw.
+    late = second(cand("m9", MARKETS[20], 70, "0.60"), idea("menu:x", "t9", "0.0", "1.0"))
+    code, out = case.run(capsys, [*rows, *menu, late], [*events, book(MARKETS[20], 69, "0.40", "0.42")])
+    assert code == 0 and terminals(case.ledger())["occurrence:m9"]["reason"] == "MENU_ALREADY_DECIDED"
+    twin = second(cand("m8", MARKETS[21], 60, "0.60"), idea("menu:x", "t8", "0.0", "1.0"))  # also with the very same moment
+    code, out = case.run(capsys, [*rows, *menu, twin, late], [*events, book(MARKETS[20], 69, "0.40", "0.42")])
+    assert code == 0 and terminals(case.ledger())["occurrence:m8"]["reason"] == "MENU_ALREADY_DECIDED", out
+
+
+def test_an_idea_is_whole_and_known_before_it_is_decided(tmp_path, capsys) -> None:
+    good = second(cand("i1", MARKETS[0], 10, "0.60"), idea())
+    case = Case2(tmp_path, "whole", wide())
+
+    def refused(row) -> str:
+        return case.run(capsys, [row], [])[1].get("reason_code")
+    whole = good["hypothesis"]
+    for bad in ({k: v for k, v in good.items() if k != "menu_id"}, dict(good, menu_id=None), dict(good, programme="FREE"), dict(good, hypothesis=None), dict(good, programme="STANDARD"),
+                *(dict(good, hypothesis=dict(whole, **c)) for c in (dict(contradicts=[]), dict(supports=[]), dict(sources=[]), dict(alternative="BUY"), dict(p_low="0.7"), dict(p_high="0.5"), dict(p_low="0.6", p_high="0.6"),
+                  dict(theme=""), dict(claim="a\nb"), dict(holding_until_ns=at(1)), dict(said=[dict(role="OWNER", prediction=True)]), dict(said=[dict(role="SCOUT", prediction=0)]), dict(said=[dict(role="FORECASTER", prediction="1.2")]), dict(extra=1),
+                  dict(sources=[dict(receipt_id="x")])))):
+        assert refused(bad) == "CANDIDATES_INVALID", bad
+    rows, events = tape("SSSSE", known=at(50))  # known exactly when it is decided is too late
+    late = Case2(tmp_path, "late", wide())
+    code, _out = late.run(capsys, rows, events)
+    end = terminals(late.ledger())["occurrence:o4"]
+    assert code == 0 and (end["terminal_class"], end["reason"]) == ("SOURCE_FUTURE", "SOURCE_NOT_KNOWN_BEFORE_DECISION")
+    unknown = Case2(tmp_path, "unknown-fee", wide(fee=dict(basis="UNKNOWN", fee_rate=None, fee_exponent=None, maker_rebate_bps=None)))
+    rows, events = tape("SSSSE")
+    code, _out = unknown.run(capsys, rows, events)
+    assert code == 0 and "ATTEMPTED_INTENT" not in {t["terminal_class"] for t in terminals(unknown.ledger()).values()}
+
+
+def test_the_limits_of_a_plan_can_only_be_tighter(tmp_path, capsys) -> None:
+    for n, bad in enumerate((dict(target_percent=21), dict(target_percent=4), dict(upper_percent=21), dict(target_percent=15, upper_percent=10), dict(standard_first=3), dict(thesis_percent="1.1"), dict(aggregate_percent="5.1"),
+                             dict(daily_loss_percent="2.1"), dict(thesis_percent="0"), dict(thesis_percent=1), dict(comparator_percent=9), dict(window=19), dict(window=True), dict(seed="x"), dict(min_edge="-0.1"), dict(extra=1))):
+        code, out = Case2(tmp_path, f"bad-{n}", wide(bad)).run(capsys, [], [])
+        assert (code, out["reason_code"]) == (1, "PLAN_INVALID"), bad
+    first = plan(exploration=LIMITS)
+    assert Case(tmp_path, "first", first).run(capsys, [], [])[1]["reason_code"] == "PLAN_INVALID"  # version 1 knows no programme
+    assert Case(tmp_path, "mixed", wide()).run(capsys, [cand("a1", MARKETS[0], 10, "0.60")], [])[1]["reason_code"] == "CANDIDATES_INVALID"
+
+
+def test_every_part_of_a_plan_and_of_a_file_of_ideas_is_checked(tmp_path) -> None:
+    """One wrong part at a time, against files that are right without it."""
+    path = tmp_path / "x.json"
+
+    def loads(call, value) -> str | None:
+        path.write_text(json.dumps(value))
+        try:
+            call(path)
+        except forward.ForwardStop as stop:
+            return str(stop)
+        return None
+    assert loads(forward.load_plan, wide()) is None and loads(forward.load_plan, wide(dict(min_edge="0", comparator_percent=50, seed="s" * 128), session_label="x", strategy_version_id="v")) is None
+    for bad in (dict(frozen_at_ns="1"), dict(frozen_at_ns=True), dict(session_label=""), dict(session_label=["x"]), dict(outcome_handling="MINE"), dict(strategy_version_id=5),
+                dict(exploration=None), dict(exploration=[]), dict(exploration=dict(LIMITS, schema_id="x")), dict(exploration=dict(LIMITS, target_percent=10.0)), dict(exploration=dict(LIMITS, seed=["a"] * 9)), dict(exploration=dict(LIMITS, seed="s" * 129))):
+        assert loads(forward.load_plan, {**wide(), **bad}) == "PLAN_INVALID", bad
+    assert loads(forward.load_plan, plan(schema="x")) == "PLAN_INVALID"
+    maker = wide()
+    maker["binding"].update(execution_mode="PASSIVE_MAKER", order_ttl_ns=60 * S)
+    assert loads(forward.load_plan, maker) == "PLAN_INVALID" and loads(forward.load_plan, {k: v for k, v in dict(maker, schema=forward.PLAN_SCHEMA).items() if k != "exploration"}) is None
+    good = second(cand("i1", MARKETS[0], 10, "0.60"), idea())
+    whole, file = good["hypothesis"], lambda *rows, **k: {**dict(schema=forward.CANDIDATES_SCHEMA_V2, candidates=list(rows)), **k}
+    load = lambda p: forward.load_candidates(p, T0 - S, True)  # noqa: E731
+    roles = [dict(role=r, prediction={"RANK": 1, "PROBABILITY": "0.5", "COST": "0.5"}.get(k, True)) for r, k in forward.learned.ROLE_KINDS.items()]
+    assert loads(load, file(good, dict(good, hypothesis=dict(whole, said=roles)), dict(good, hypothesis=dict(whole, said=[])))) is None
+    for bad in (file(good, schema="x"), file(good, more=1), file(good, candidates={}), file(good, candidates=None), file([]), file(None), *(file(dict(good, **c)) for c in (
+            dict(occurrence_id=""), dict(market_id=1), dict(asset_id=None), dict(source_time_ns="1"), dict(decision_time_ns="1"), dict(source_time_ns=1.5), dict(extra=1),
+            dict(programme="STANDARD", hypothesis=None), dict(programme="STANDARD", menu_id=None), *(dict(hypothesis=dict(whole, **c)) for c in (
+                dict(supports="ab"), dict(contradicts=[""]), dict(supports=["a", 5]), dict(said={}), dict(said=[1]), dict(said=[dict(role="SCOUT", prediction=1, more=1)]), dict(said=[*roles, roles[0]]), dict(sources=[1]),
+                dict(sources=[dict(receipt_id="", known_since_ns=T0)]), dict(sources=[dict(receipt_id="x" * 129, known_since_ns=T0)]), dict(sources=[dict(receipt_id="x", known_since_ns="1")]),
+                dict(holding_until_ns=at(10)), dict(holding_until_ns="9"), dict(holding_until_ns=float(at(99)))))))):
+        assert loads(load, bad) == "CANDIDATES_INVALID", bad
+
+
+def test_a_file_that_is_too_deep_is_refused_with_a_code(tmp_path) -> None:
+    assert forward._exploration_ok(LIMITS) and not forward._exploration_ok(dict(LIMITS, window="20"))  # nor does a number as text end in a crash
+    path = tmp_path / "deep.json"
+    path.write_bytes(b"[" * 100000)
+    with pytest.raises(forward.ForwardStop, match="CANDIDATES_INVALID"):
+        forward._load_json(path, "CANDIDATES_INVALID")
+
+
+def test_a_position_is_left_by_the_standard_rule_and_entered_again_only_within_the_limits(tmp_path, capsys) -> None:
+    """An uncertain row only enters. A standard row ends an uncertain position, and then the same asset is a new entry with every limit."""
+    rows, events = tape("SSSSE")
+    m = MARKETS[4]
+    quotes = lambda t, bid="0.40", ask="0.42": [book(x, t, *((bid, ask) if x == m else ("0.40", "0.42"))) for x in MARKETS[:5]]  # noqa: E731
+    rows += [second(cand("held", m, 59.5, "0.10"), idea("menu:held", "theme-4", "0.05", "0.9")), second(cand("other", MARKETS[0], 59.7, "0.10"), idea("menu:other", "x", "0.05", "0.9")), second(cand("out", m, 60, "0.10")), second(cand("again", m, 70, "0.60"), idea("menu:again", "theme-4")), second(cand("plain", m, 80, "0.43"))]
+    events += [*quotes(59), *quotes(60.1), *quotes(69), *quotes(70.1), *quotes(79)]
+    case = Case2(tmp_path, "out", wide())
+    code, out = case.run(capsys, rows, events)
+    ends = terminals(case.ledger())
+    assert code == 0, out
+    assert [(ends[f"occurrence:{n}"]["reason"], ends[f"occurrence:{n}"]["arm"], ends[f"occurrence:{n}"]["propensity"]) for n in ("held", "other")] == [("ASSET_ALREADY_HELD", "WIDEST_RANGE", "1")] * 2  # neither its own nor a standard position is sold by an idea
+    assert ends["occurrence:out"]["terminal_class"] == "ATTEMPTED_INTENT" and "menu_id" not in ends["occurrence:out"] and ends["occurrence:again"]["reason"] == "EXPLORATION_SHARE_USED"
+    told = out["report"]["programmes"]
+    assert ends["occurrence:plain"]["reason"] == "EDGE_BELOW_MIN" and told["left_out"] == {"ASSET_ALREADY_HELD": 2, "EXPLORATION_SHARE_USED": 1}  # what a standard row did is not counted here
+    assert {i["case"]: i["net"] is None for i in told["ideas"]} == {"occurrence:o4": False, "occurrence:held": True, "occurrence:other": True, "occurrence:again": True}
+
+
+def test_partial_exits_reconcile_although_both_sides_round(tmp_path, capsys) -> None:
+    """A basis over two ask levels and sales in thirds never end as decimals; the native sum rounds in another order than the programme."""
+    m = MARKETS[0]
+
+    def quote(t, bid, ask, bid_size="1") -> dict:
+        made = book(m, t, bid, ask, size="50", bid_size=bid_size)
+        return dict(made, asks=[[ask, "3"], [format(Decimal(ask) + Decimal("0.01"), "f"), "50"]])
+    events, rows = [quote(9, "0.40", "0.42", "50"), quote(10.1, "0.40", "0.42", "50")], [second(cand("b", m, 10, "0.60"))]
+    for n, bid in enumerate(("0.71", "0.73", "0.70")):
+        t = 20 + 10 * n
+        events += [quote(t - 1, bid, "0.80"), quote(t + 0.1, bid, "0.80")]
+        rows.append(second(cand(f"s{n}", m, t, "0.10")))
+    events.append(resolution(m, 90, yes(m)))
+    case = Case2(tmp_path, "thirds", wide(rule=dict(name=forward.RULE, min_edge="0.02", max_quantity="7")))
+    code, out = case.run(capsys, rows, events, "--finish-time-ns", str(at(100)))
+    assert code == 0, out
+    assert cli(capsys, "verify", "--plan", str(case.plan), "--run-dir", str(case.run_dir))[1]["status"] == "VERIFIED"
+    net = out["report"]["programmes"]["net"]["STANDARD"]
+    assert len(net.partition(".")[2]) > 20  # the case that ended the programme for good before
+
+
+def test_a_later_idea_takes_nothing_from_an_earlier_one_of_its_menu(tmp_path, capsys) -> None:
+    """A wider idea that is decided later was unknown before. The menu of the earlier moment stands, and there is no second draw."""
+    rows, events = tape("SSSSEE")
+    for row in rows[4:]:
+        row["menu_id"] = "menu:same"
+    rows[5]["hypothesis"].update(p_low="0.01", p_high="0.99")
+    case = Case2(tmp_path, "two-moments", wide())
+    code, out = case.run(capsys, rows, events)
+    ends = terminals(case.ledger())
+    assert code == 0, out
+    assert (ends["occurrence:o4"]["terminal_class"], ends["occurrence:o4"]["propensity"]) == ("ATTEMPTED_INTENT", "1") and ends["occurrence:o5"]["reason"] == "MENU_ALREADY_DECIDED"
+
+
+def test_an_order_that_waits_and_the_quote_of_its_own_asset(tmp_path, capsys) -> None:
+    rows, events = tape("S" * 9)
+    m = MARKETS[9]
+    rows += [second(cand(f"w{n}", m, t, "0.60"), idea(f"menu:w{n}", f"w{n}")) for n, t in enumerate((100, "100.05"))]
+    events += [*(book(x, 99, "0.40", "0.42") for x in MARKETS[:9]), book(m, 99, "0.39", "0.41"), book(m, 100.1, "0.39", "0.41")]
+    case = Case2(tmp_path, "waits", wide())
+    code, out = case.run(capsys, rows, events)
+    ends = terminals(case.ledger())
+    assert code == 0, out
+    assert (ends["occurrence:w0"]["terminal_class"], ends["occurrence:w0"]["quoted_ask"], ends["occurrence:w1"]["reason"]) == ("ATTEMPTED_INTENT", "0.41", "ENTRY_ALREADY_OPEN")
+    assert {i["case"]: i["net"] for i in out["report"]["programmes"]["ideas"]} == {"occurrence:w0": None, "occurrence:w1": None}  # an open position has no result yet
+    # Nor may a standard order join the open uncertain one: its fill would be booked to the wrong programme.
+    rows[-1] = second(cand("w1", m, "100.05", "0.60"))
+    joined = Case2(tmp_path, "joined", wide())
+    code, out = joined.run(capsys, rows, events)
+    assert code == 0 and terminals(joined.ledger())["occurrence:w1"]["reason"] == "ENTRY_ALREADY_OPEN" and out["report"]["programmes"]["explore_entries"] == 1 and out["report"]["programmes"]["left_out"] == {}, out
+    # The same reason of a standard row is not counted among the ideas left out.
+    rows += [second(cand("w2", m, "100.07", "0.60"), idea("menu:w2", "w2"))]
+    both = Case2(tmp_path, "both", wide())
+    code, out = both.run(capsys, rows, events)
+    assert code == 0 and terminals(both.ledger())["occurrence:w2"]["reason"] == "ENTRY_ALREADY_OPEN" and out["report"]["programmes"]["left_out"] == {"ENTRY_ALREADY_OPEN": 1}, out
+    # An exit that waits is no entry: the next exit has nothing left to sell.
+    rows, events = tape("SSSS")
+    rows += [second(cand(n, MARKETS[3], t, "0.10")) for n, t in (("sell", "60.2"), ("sold", "60.3"))]
+    events += [*(book(x, 59, "0.40", "0.42") for x in MARKETS[:4]), book(MARKETS[3], 61, "0.40", "0.42")]
+    exits = Case2(tmp_path, "exits", wide())
+    code, out = exits.run(capsys, rows, events)
+    ends = terminals(exits.ledger())
+    assert code == 0 and ends["occurrence:sell"]["terminal_class"] == "ATTEMPTED_INTENT" and ends["occurrence:sold"]["reason"] == "NO_FREE_POSITION", (ends, out)
+    # The size of a menu limits ideas and never the standard rows.
+    many = Case2(tmp_path, "many", wide())
+    assert many.run(capsys, [second(cand(f"s{i:02d}", MARKETS[i], 60, "0.60")) for i in range(17)], [])[0] == 0
+
+
+def test_a_crash_loses_no_choice(tmp_path, capsys, monkeypatch) -> None:
+    """The arm and the chance stand in the ledger before anything is sent, so a recovered entry can still be weighed."""
+    rows, events = tape("SSSSE")
+    submit = PaperEngine.submit
+    for name, after in (("RECOVERED", True), ("INTERRUPTED_OR_UNKNOWN", False)):
+        case = Case2(tmp_path, name, wide())
+
+        def dies(self, intent):
+            if intent.asset_id != yes(MARKETS[4]):
+                return submit(self, intent)
+            if after:
+                submit(self, intent)
+            raise RuntimeError("SIMULATED_CRASH")
+        with monkeypatch.context() as m:
+            m.setattr(PaperEngine, "submit", dies)
+            with pytest.raises(RuntimeError):
+                forward.run(forward._parser().parse_args(case.argv(rows, events)))
+        code, out = case.run(capsys, rows, events)
+        end = terminals(case.ledger())["occurrence:o4"]
+        assert code == 0 and end["terminal_class"] == name and {k: end[k] for k in ("programme", "menu_id", "arm", "propensity", "probability_used")} == dict(
+            programme="EXPLORE", menu_id="menu:4", arm=forward.choose([rows[4]], LIMITS)["arm"], propensity="1", probability_used="0.6"), out
+        assert out["report"]["programmes"]["explore_entries"] == after and case.verify(capsys)[0] == 0
+
+
+def test_an_end_without_a_winner_is_still_open(tmp_path, capsys) -> None:
+    """The engine waits for a winner after such an event, so the idea waits too. The first winner is the end."""
+    rows, events = tape("SSSSE")
+    m = MARKETS[4]
+    case, labels = Case2(tmp_path, "pending", wide()), []
+    for more in ([], [resolution(m, 200, yes(m))]):
+        events = [*events, *([resolution(m, 100, None)] if not more else more)]
+        code, out = case.run(capsys, rows, events)
+        assert code == 0, out
+        labels.append(out["report"]["programmes"]["ideas"][0]["label"])
+    assert labels == [None, True]
+
+
+def test_two_runs_never_write_one_ledger(tmp_path, capsys) -> None:
+    """A run by hand and one of the tick may meet. One is refused at once and changes nothing; afterwards everything goes on."""
+    rows, events = tape("SS")
+    case = Case2(tmp_path, "busy", wide())
+    with forward._alone(case.run_dir):
+        assert case.run(capsys, rows, events)[1]["reason_code"] == "RUN_DIRECTORY_BUSY" and not (case.run_dir / forward.LEDGER).exists()
+    argv = [sys.executable, "-B", str(TOOL), *case.argv(rows, events)]
+    said = [json.loads(p.communicate(timeout=120)[0].splitlines()[-1]) for p in [subprocess.Popen(argv, cwd=ROOT, stdout=subprocess.PIPE) for _ in range(3)]]
+    assert "COMPLETED" in [s["status"] for s in said] and all(s["status"] == "COMPLETED" or s["reason_code"] == "RUN_DIRECTORY_BUSY" for s in said), said
+    assert case.run(capsys, rows, events)[0] == 0 and [e["seq"] for e in case.ledger()] == list(range(len(case.ledger())))
+
+
+def test_the_learned_map_reaches_the_next_idea(tmp_path, capsys) -> None:
+    """The version that the research ledger has in use changes the probability of an idea and nothing of a standard row."""
+    rows, events = tape("SSSSE")
+    path = tmp_path / "choices.json"
+    used = {}
+    for name, labels in (("AS_ESTIMATED", [0, 0]), ("HALF_WAY_TO_EVEN", [0, 0]), (forward.learned.MAPS[2], [1, 18])):
+        path.write_text(json.dumps(dict(schema_id=forward.CHOICES_SCHEMA, idea_map=name, idea_labels=labels)))
+        case = Case2(tmp_path, f"map-{name}", wide())
+        code, _out = case.run(capsys, rows, events, "--choices", str(path))
+        assert code == 0 and [e for e in case.ledger() if e["kind"] == "RUN_INVOKED"][0]["body"]["choices"]["map"] == name
+        ends = terminals(case.ledger())
+        used[name] = (Decimal(ends["occurrence:o4"]["probability_used"]), ends["occurrence:o4"]["terminal_class"], ends["occurrence:o3"]["terminal_class"])
+    assert used["AS_ESTIMATED"] == (Decimal("0.6"), "ATTEMPTED_INTENT", "ATTEMPTED_INTENT") and used["HALF_WAY_TO_EVEN"][0] == Decimal("0.55")
+    assert used[forward.learned.MAPS[2]] == (Decimal("0.1"), "ABSTAINED_NO_TRADE", "ATTEMPTED_INTENT")
+    assert Case2(tmp_path, "no-file", wide()).run(capsys, rows, events, "--choices", str(tmp_path / "missing.json"))[0] == 0  # before the first tick wrote one
+    for bad in (dict(idea_map="MINE", idea_labels=[0, 0]), dict(idea_map="AS_ESTIMATED", idea_labels=[2, 1]), dict(idea_map="AS_ESTIMATED", idea_labels=[0]), dict(idea_map="AS_ESTIMATED", idea_labels=[True, 1]), dict(idea_map="AS_ESTIMATED", idea_labels=None), dict(idea_map="AS_ESTIMATED", idea_labels=[0, 0], schema_id="x")):
+        path.write_text(json.dumps({"schema_id": forward.CHOICES_SCHEMA, **bad}))
+        assert Case2(tmp_path, f"bad-{h(str(bad))[:8]}", wide()).run(capsys, rows, events, "--choices", str(path))[1]["reason_code"] == "CHOICES_INVALID"

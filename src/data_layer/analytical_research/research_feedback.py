@@ -17,6 +17,7 @@ from src.data_layer.analytical_research import learning_feedback as LF
 from src.data_layer.analytical_research import mechanism_evaluators as ME
 from src.data_layer.analytical_research import research_calibration as CAL
 from src.data_layer.analytical_research import research_optimization as RO
+from src.data_layer.analytical_research.research_optimization import _require
 
 # ------------------------------------------------------------------ rejection waterfall
 
@@ -147,6 +148,58 @@ def report(rows: list[dict]) -> dict:
 
 
 # ------------------------------------------------------------------ the next decision
+
+# ------------------------------------------------------------------ was a role right
+
+ROLE_KINDS = {"SCOUT": "RANK", "RESEARCHER": "CLAIM", "FORECASTER": "PROBABILITY", "FALSIFIER": "OBJECTION", "RELATIONS": "RELATION", "WALLET": "READING",
+              "EXECUTION": "COST", "LEARNING": "DIAGNOSIS", "IMPROVEMENT": "LESSON", "IMPROVEMENT_REVIEWER": "VERDICT"}
+MIN_ROLE_THEMES = 6  # before that many independent themes ended, a figure is told but no quality is claimed
+
+
+def prediction_ok(role: object, prediction: object) -> bool:
+    """The one typed form of what a role said about one idea. Its native acceptance is something else and is not asked here."""
+    kind = ROLE_KINDS.get(role) if type(role) is str else None
+    if kind == "RANK":
+        return type(prediction) is int and 1 <= prediction <= 16
+    if kind in ("PROBABILITY", "COST"):
+        return type(prediction) is float and math.isfinite(prediction) and 0 <= prediction <= 1
+    return kind is not None and type(prediction) is bool
+
+
+def role_scores(rows: list[dict]) -> dict[str, dict]:
+    """Whether what each role said came true, from later outcomes alone. ``rows``: {role, case, theme, prediction, label};
+    label: True or False, a cost for EXECUTION, "CENSORED" when the outcome can never be known, None while it is open. The
+    first row of a case counts. Every theme weighs the same, so many legs of one event are one test. It ranks nothing by itself."""
+    out = {}
+    for role, kind in ROLE_KINDS.items():
+        first: dict[str, dict] = {}
+        for r in rows:
+            if r["role"] == role:
+                _require(prediction_ok(role, r["prediction"]), "ROLE_OUTCOME_INVALID")
+                first.setdefault(r["case"], r)
+        known = [r for r in first.values() if (type(r["label"]) is float if kind == "COST" else type(r["label"]) is bool)]
+        themes: dict[str, list[dict]] = {}
+        for r in known:
+            themes.setdefault(r["theme"], []).append(r)
+        figures = {}
+        if kind == "RANK":  # of two ranked ideas of one theme with different ends the better place should have won
+            pairs = {t: [(a["prediction"] < b["prediction"]) + 0.5 * (a["prediction"] == b["prediction"]) for a in g for b in g if a["label"] and not b["label"]] for t, g in themes.items()}
+            themes = {t: themes[t] for t, p in pairs.items() if p}
+            figures = {"better_place_won": [sum(p) / len(p) for p in pairs.values() if p], "by_chance": 0.5}
+        elif kind == "PROBABILITY":
+            clip = lambda p: min(max(p, 1e-6), 1 - 1e-6)  # noqa: E731
+            figures = {"brier": [sum(_score(r["prediction"], r["label"]) for r in g) / len(g) for g in themes.values()],
+                       "log_loss": [sum(-math.log(clip(r["prediction"]) if r["label"] else 1 - clip(r["prediction"])) for r in g) / len(g) for g in themes.values()], "by_chance": 0.25}
+        elif kind == "COST":
+            figures = {"absolute_error": [sum(abs(r["prediction"] - r["label"]) for r in g) / len(g) for g in themes.values()], "error": [sum(r["prediction"] - r["label"] for r in g) / len(g) for g in themes.values()]}
+        else:
+            figures = {"came_true": [sum(r["prediction"] == r["label"] for r in g) / len(g) for g in themes.values()]}
+        figures = {k: v if type(v) is float else round(sum(v) / len(v), 6) if v else None for k, v in figures.items()}
+        count = len(themes)
+        out[role] = {"kind": kind, "said": len(first), "known": len(known), "open": sum(r["label"] is None for r in first.values()), "censored": sum(r["label"] == "CENSORED" for r in first.values()),
+                     "themes": count, **figures, "state": "NOTHING_SAID" if not first else "TOO_FEW_KNOWN_THEMES" if count < MIN_ROLE_THEMES else "MEASURED"}
+    return out
+
 
 def entropy(p: float) -> float:
     return 0.0 if p <= 0 or p >= 1 else -(p * math.log2(p) + (1 - p) * math.log2(1 - p))

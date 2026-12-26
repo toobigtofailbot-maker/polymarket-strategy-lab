@@ -453,7 +453,8 @@ role works, never what counts as a fact or as proof. Earlier cases, contexts, pl
 - A closed catalog in `research_adaptation.py`, one text for each of 14 refusal codes. Two adapt the idea of a reviewed skill and name its commit, digest and license.
 - Contract `role-output-p5-v5`: p5-v4 with the field `lesson`, `null` or `{role, trigger, text, evidence_ids}`. It rests on a supplied fact of one closed form: id
   `failure:ROLE:CODE`, text `ROLE was refused with CODE in N cases`, N from 2 to 999. Task texts are 1474 / 851 bytes. The proposer cannot name itself or its reviewer. The
-  reviewer sees neither proposal nor lesson, and its `BLOCKER` holds the lesson back; a review that was itself refused does not.
+  reviewer sees neither proposal nor lesson, and its `BLOCKER` holds the lesson back. Under the first policy a review that was itself refused does not. Under the second policy of
+  a version 6 record only `NO_OBJECTION` counts, and the owner must have read the lesson.
 
 ### 13.3 How a lesson is tested
 
@@ -479,3 +480,27 @@ the budget are in the [runtime contract](research_platform_runtime_baseline_cont
 
 Order of proposals: an answer that contradicts or supports a plan moves the proposal of that plan in the queue. Three roles answer without such an effect.
 All of it is `CONTROLLED_FIXTURE` until a real set is read. Until then `status` says `NO_REAL_SET_WAS_READ` for each of the eight roles.
+
+### 13.5 Whether a role was right (S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01)
+
+An idea of the paper programme carries what each role said before the decision, in one typed form. Its later end is the label. Acceptance of the answer is something else and is never used here.
+
+| Role | Form | Right when |
+|---|---|---|
+| SCOUT | rank 1 to 16 | the better place won against another idea of the same theme |
+| RESEARCHER, RELATIONS, WALLET | yes or no | the idea ended that way |
+| FORECASTER | probability | Brier score and log loss |
+| FALSIFIER | objection yes or no | the idea failed |
+| EXECUTION | cost of one piece above the quoted price | error against the simulated fill |
+| LEARNING | yes or no | stays open: no later record names the true cause of a failure |
+| IMPROVEMENT | its lesson | the matched pairs of real sets adopted it and it was not taken back later |
+| IMPROVEMENT_REVIEWER | verdict | the same decision agrees with it |
+
+One theme is one test. Before six themes ended the state is `TOO_FEW_KNOWN_THEMES`; an end that can never be known is `CENSORED`; the paper programme never
+claims that by itself, because a market without a winner may still get one. No figure ranks a role or changes a route. Today every role
+says `NOTHING_SAID`.
+
+### 13.6 Facts from the source broker
+
+`run_source_broker.py supply` puts the settled fields of one verified receipt into a role case as supplied facts, with the receipt as their source and the time from which they were known. A
+receipt that is younger than the cutoff of the case is refused. The role gets text of at most 300 characters and no tool, address or raw page.

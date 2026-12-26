@@ -189,7 +189,8 @@ run_or_fail HOST_SETUP_FAILED install -d -o root -g root -m 0755 /etc/polymarket
 run_or_fail HOST_SETUP_FAILED install -d -o polymarket -g polymarket -m 0750 \
   /var/lib/polymarket/research_ops \
   /var/lib/polymarket/local_data/research_memory \
-  /var/lib/polymarket/local_data/research_sources
+  /var/lib/polymarket/local_data/research_sources \
+  /var/lib/polymarket/local_data/source_receipts
 run_or_fail HOST_SETUP_FAILED install -d -o root -g root -m 0755 /etc/polymarket/research-pilot
 
 target_release="/opt/polymarket/releases/$expected_sha"
@@ -237,6 +238,8 @@ for unit in \
   polymarket-host-telemetry.timer \
   polymarket-research-cycle.service \
   polymarket-research-cycle.timer \
+  polymarket-source-broker.service \
+  polymarket-source-broker.timer \
   polymarket-research.target; do
   run_or_fail SYSTEMD_INSTALL_FAILED install -o root -g root -m 0644 \
     "$target_release/tools/deployment/systemd/$unit" \
@@ -252,6 +255,8 @@ run_or_fail SYSTEMD_VERIFY_FAILED systemd-analyze verify \
   /etc/systemd/system/polymarket-host-telemetry.timer \
   /etc/systemd/system/polymarket-research-cycle.service \
   /etc/systemd/system/polymarket-research-cycle.timer \
+  /etc/systemd/system/polymarket-source-broker.service \
+  /etc/systemd/system/polymarket-source-broker.timer \
   /etc/systemd/system/polymarket-research.target
 cleanup_staged_current
 

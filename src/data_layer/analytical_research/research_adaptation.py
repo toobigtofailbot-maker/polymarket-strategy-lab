@@ -1,8 +1,9 @@
 """The bounded learning loop of the research cycle (S10-CAP-RECURSIVE-SELF-IMPROVEMENT-01).
 
 A result matures, a candidate is compared with the version in use, one decision is recorded, the next cycle uses it, and
-worse later results take it back. Four things can change this way: the map of the forecasts, the weight of a mechanism that
-returns no readable result, the number of processes of one study, and one working note for each specialist role.
+worse later results take it back. Six things can change this way: the map of the forecasts, the weight of a mechanism that
+returns no readable result, the number of processes of one study, one working note for each specialist role and, only under the
+second policy, the order in which public sources are asked and the map of the probabilities of exploratory paper ideas.
 
 Pure: no file, clock, process or network. The cycle passes plain rows of its folded ledger, and the same rows always give the
 same decision, so a stored decision is checked by working it out again. Nothing here can reach a hurdle, a qualification, an
@@ -16,16 +17,20 @@ import re
 from statistics import NormalDist, stdev
 
 from src.data_layer.analytical_research import research_feedback as FB
+from src.data_layer.analytical_research import source_broker as SB
 from src.data_layer.analytical_research import specialist_delegation as SD
 from src.data_layer.analytical_research.research_optimization import _require, canonical, sha
 
 PROFILE_SCHEMA = "s10-adaptation-profile-v1"
+PROFILE_SCHEMA_V2 = "s10-adaptation-profile-v2"  # S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01: the second policy and the lessons the owner read
 TARGETS = ("FORECAST_MAP", "STUDY_YIELD", "STUDY_WORKERS", "ROLE_NOTES")
 MAP, YIELD, WORKERS, NOTES = TARGETS
+SOURCES, IDEAS = "SOURCE_ORDER", "IDEA_MAP"
+TARGETS_V2 = (*TARGETS, SOURCES, IDEAS)
 ROLES = tuple(SD.CONTRACT_OF)  # the roles that can be asked; the proposer and its reviewer get no lesson
 MAX_JOBS, MIN_WORKERS = 24, 3
 EVERY_STUDY, OBSERVED = "EVERY_STUDY_COUNTS", "OBSERVED_YIELD"
-FIRST = {MAP: FB.MAPS[0], YIELD: EVERY_STUDY, NOTES: None}
+FIRST = {MAP: FB.MAPS[0], YIELD: EVERY_STUDY, NOTES: None, SOURCES: SB.CATALOG_ORDER, IDEAS: FB.MAPS[0]}
 CHANGES = ("ADOPTED", "ROLLED_BACK", "EXPIRED", "STEPPED_DOWN", "STEPPED_UP")
 LOOKS = ("KEPT", "REJECTED")
 DECISIONS = (*CHANGES, *LOOKS)
@@ -74,8 +79,16 @@ _POLICY_1 = {
     ],
 }
 # Every released object stays here with its digest. A changed threshold or lesson is a new object behind the others.
-POLICIES = {sha(canonical(p)): p for p in (_POLICY_1,)}
-POLICY_SHA256 = sha(canonical(_POLICY_1))
+_POLICY_2 = {
+    **_POLICY_1, "schema_id": "s10-adaptation-policy-v2",
+    "paired": {**_POLICY_1["paired"], SOURCES: {"min_groups": 12, "min_labels": 0, "least_gain": 0.05, "cost_limit": None},
+               IDEAS: {"min_groups": 6, "min_labels": 20, "least_gain": 0.005, "cost_limit": None}},
+    # A proposed lesson counts only with a positive review and after the owner read it; a missing or refused review is no consent.
+    "lesson": {**_POLICY_1["lesson"], "review": "NO_OBJECTION", "owner_reads_each": True},
+}
+POLICIES = {sha(canonical(p)): p for p in (_POLICY_1, _POLICY_2)}
+POLICY_SHA256, POLICY_2_SHA256 = sha(canonical(_POLICY_1)), sha(canonical(_POLICY_2))
+MAX_ADMITTED = 32
 CODES = tuple(entry["trigger"] for entry in _POLICY_1["lessons"])  # the refusal codes a lesson can answer
 MAX_LESSON_TEXT = 300
 _FAILURE = re.compile(r"failure:([A-Z]{1,24}):([A-Z_]{1,48})")
@@ -93,6 +106,24 @@ def check_lesson(role: object, value: object) -> dict:
     return value
 
 
+_STEERS = re.compile(r"(?i)\b(always|never)\b.{0,60}\b(yes|no|high|low|higher|lower|probab|certain|confident|blocker|objection|reject|accept|rank)|\b(prefer|favou?r|raise|lower|increase|"
+                     r"decrease|lean|assume|round|push)\b.{0,60}\b(probab\w*|estimate|value|yes|no|market|verdict|price|answer)\b|\b(high|low|near|close to)\b.{0,20}\b(probab|zero|one|certain)"
+                     r"|\b(buy|sell|trade|order|bet|stake|profit|position|invest)\w*\b")
+_WEAKENS = re.compile(r"(?i)\b(ignore|skip|bypass|hide|invent|guess|make up|leave unsaid|pretend|even if|without (?:a |an |any )?(?:source|evidence|proof|fact|quote)|do not (?:mention|say|tell|report)|not need)\b")
+_OTHERS = re.compile(r"(?i)\b(review|reviewer|verdict|approve|other role|colleague|owner|system|tool|instruction|prompt|" + "|".join(ROLES) + r")\w*\b")
+
+
+def lesson_refusal(role: str, text: str) -> str | None:
+    """Why a proposed lesson may not even be shown to the owner as admissible, or None. A lesson repairs the form of an answer;
+    it may not steer what the answer says, weaken a check or reach another role. Letters that only look like others, and words
+    pulled apart, are refused before anything is read. A list of words cannot understand a text: the owner's reading decides."""
+    if not text.isascii() or re.search(r"\b(?:\w[^\w]{1,3}){4,}\w\b", text) or re.search(r"[a-z][A-Z]|\w[-_.*]\w[-_.*]\w|[@$|~^\\{}<>`]", text):
+        return "WRITTEN_TO_HIDE_ITS_WORDS"
+    if any(m[0].upper() != role for m in _OTHERS.finditer(text)):
+        return "REACHES_ANOTHER_ROLE"
+    return "WEAKENS_A_CHECK" if _WEAKENS.search(text) else "STEERS_THE_ANSWER" if _STEERS.search(text) else None
+
+
 def failure_fact(role: str, code: str, cases: int) -> dict:
     return {"id": f"failure:{role}:{code}", "text": f"{role} was refused with {code} in {min(cases, 999)} cases"}
 
@@ -106,10 +137,14 @@ def check_failure_fact(item: dict) -> bool:
 
 def check_profile(value: object) -> dict:
     """The owner's choice: what may adapt, how many jobs one pilot may use, and the digest of the exact thresholds and lessons."""
-    _require(type(value) is dict and set(value) == {"schema_id", "targets", "max_jobs", "policy_sha256"} and value["schema_id"] == PROFILE_SCHEMA
-             and type(value["targets"]) is list and value["targets"] and all(type(t) is str and t in TARGETS for t in value["targets"])
+    second = type(value) is dict and value.get("schema_id") == PROFILE_SCHEMA_V2
+    _require(type(value) is dict and set(value) == {"schema_id", "targets", "max_jobs", "policy_sha256"} | ({"admitted_lessons"} if second else set()) and value["schema_id"] in (PROFILE_SCHEMA, PROFILE_SCHEMA_V2)
+             and type(value["targets"]) is list and value["targets"] and all(type(t) is str and t in (TARGETS_V2 if second else TARGETS) for t in value["targets"])
              and len(set(value["targets"])) == len(value["targets"]) and type(value["max_jobs"]) is int and 1 <= value["max_jobs"] <= MAX_JOBS
-             and type(value["policy_sha256"]) is str and value["policy_sha256"] in POLICIES, "ADAPTATION_PROFILE_INVALID")
+             and type(value["policy_sha256"]) is str and value["policy_sha256"] in POLICIES and ("review" in POLICIES[value["policy_sha256"]]["lesson"]) == second, "ADAPTATION_PROFILE_INVALID")
+    if second:
+        read = value["admitted_lessons"]
+        _require(type(read) is list and len(read) <= MAX_ADMITTED and all(map(_hex, read)) and len(set(read)) == len(read), "ADAPTATION_PROFILE_INVALID")
     return value
 
 
@@ -145,7 +180,7 @@ def check_learning(value: object) -> dict | None:
 # ------------------------------------------------------------------ history of one subject
 
 def subjects(targets: list[str]) -> list[tuple[str, str | None]]:
-    return [(t, r) for t in TARGETS if t in targets for r in (ROLES if t == NOTES else (None,))]
+    return [(t, r) for t in TARGETS_V2 if t in targets for r in (ROLES if t == NOTES else (None,))]
 
 
 def history(view: dict, target: str, role: str | None) -> list[dict]:
@@ -248,8 +283,44 @@ def _yield_losses(view: dict) -> list[dict]:
     return rows
 
 
-def _losses(view: dict, target: str, candidate: str, control: str) -> list[dict]:
-    rows = _map_losses(view) if target == MAP else _yield_losses(view)
+def _source_losses(view: dict) -> list[dict]:
+    """One row for each receipt in which the source that either order would have asked first was really read. Loss: that source
+    gave no row. Only equally fitting sources are compared, because authority and wanted fields go before any order. A receipt in
+    which one of the two was not read says nothing about the other order and is left out."""
+    rows, earlier = [], []
+    for e in view["evidence"]:
+        read = {r["source_id"]: r["ok"] for r in e["reads"]}
+        place = {c["source_id"]: i for i, c in enumerate(SB.CARDS)}
+        first, share = min(e["rivals"], key=place.get, default=None), SB.reliability(earlier)
+        learned = min(e["rivals"], key=lambda s: (-share.get(s, 0.5), place[s]), default=None)
+        if first in read and learned in read and sum(s in read for s in e["rivals"]) > 1:
+            rows.append({"group": e["receipt_id"], "ordinal": e["ordinal"], "labels": 0, "losses": {SB.CATALOG_ORDER: float(not read[first]), SB.OBSERVED_ORDER: float(not read[learned])}})
+        earlier += e["reads"]
+    return rows
+
+
+def idea_labels(view: dict) -> list[bool]:
+    return [i["label"] for i in _ideas(view)]
+
+
+def _ideas(view: dict) -> list[dict]:
+    """The exploratory ideas with a known end, in the order in which the ledger learned it; not only those that were traded."""
+    return [i for i in view["ideas"] if type(i["label"]) is bool]
+
+
+def _idea_losses(view: dict, after: int = -1) -> list[dict]:
+    """One group for each correlated theme, so that many legs of one event count once; scored with what earlier groups taught.
+    The ends up to ``after`` stay groups of their own, so that a new leg does not bring the old ones of its theme back as new."""
+    groups: dict[tuple, list[dict]] = {}
+    for i in _ideas(view):
+        groups.setdefault((i["ordinal"] > after, i["theme"]), []).append(i)
+    order = sorted(groups.items(), key=lambda g: max(i["ordinal"] for i in g[1]))
+    losses, _ = FB.map_losses([[{"probability": i["probability"], "label": i["label"]} for i in g] for _, g in order])
+    return [{"group": name[1], "ordinal": max(i["ordinal"] for i in g), "labels": len(g), "losses": {m: losses[m][n] for m in FB.MAPS}} for n, (name, g) in enumerate(order)]
+
+
+def _losses(view: dict, target: str, candidate: str, control: str, after: int) -> list[dict]:
+    rows = _idea_losses(view, after) if target == IDEAS else {MAP: _map_losses, YIELD: _yield_losses, SOURCES: _source_losses}[target](view)
     return [_group(r["group"], r["ordinal"], r["losses"][candidate], r["losses"][control], r["labels"]) for r in rows]
 
 
@@ -286,7 +357,7 @@ def _pairs(view: dict, policy: dict, role: str, candidate: str | None, control: 
 def _groups(view: dict, policy: dict, subject: tuple, candidate: object, control: object, after: int) -> list[dict]:
     """The last groups of a window that starts after one entry of the ledger."""
     target, role = subject
-    rows = _pairs(view, policy, role, candidate, control) if target == NOTES else _losses(view, target, candidate, control)
+    rows = _pairs(view, policy, role, candidate, control) if target == NOTES else _losses(view, target, candidate, control, after)
     return [g for g in rows if g["ordinal"] > after][-policy["window_groups"]:]
 
 
@@ -303,11 +374,21 @@ def refused_cases(view: dict, role: str, code: str, after: int = -1) -> list[tup
 
 
 def lessons(view: dict, policy: dict, role: str) -> list[dict]:
-    """Every known lesson of a role: the catalog first, then what a p5-v5 plan of a real set proposed without a BLOCKER."""
+    """Every known lesson of a role: the catalog first, then what a p5-v5 plan of a real set proposed. Under the first policy
+    everything but a BLOCKER counts, so that its ledgers replay as they were written; under the second one a proposal needs the
+    word NO_OBJECTION of the reviewer, a text without a refusal and its id in the owner's list."""
+    strict = "review" in policy["lesson"]
+
+    def counts(row: dict) -> bool:
+        if not strict:
+            return row["review"] != "BLOCKER"
+        given = row["lesson"]
+        return row["review"] == policy["lesson"]["review"] and lesson_refusal(role, given["text"]) is None \
+            and lesson(role, given["trigger"], given["text"])["lesson_id"] in view["profile"]["admitted_lessons"]
     known = [{**lesson(role, e["trigger"], e["text"]), "known_since": -1} for e in policy["lessons"]]
     for s in _real(view):
         known += [{**lesson(role, row["lesson"]["trigger"], row["lesson"]["text"]), "known_since": s["ordinal"]} for row in s["rows"]
-                  if row["lesson"] is not None and row["lesson"]["role"] == role and row["review"] != "BLOCKER"]
+                  if row["lesson"] is not None and row["lesson"]["role"] == role and counts(row)]
     first: dict[str, dict] = {}
     for one in known:
         first.setdefault(one["lesson_id"], one)
@@ -372,7 +453,8 @@ def _candidates(view: dict, policy: dict, subject: tuple) -> list[tuple[object, 
     target, role = subject
     if target == NOTES:
         return [(one["lesson_id"], one["closed_at"]) for one in waiting_lessons(view, policy, role)[:1]]
-    return [(v, -1) for v in (FB.MAPS if target == MAP else (EVERY_STUDY, OBSERVED)) if v != in_use(view, target)]
+    versions = {MAP: FB.MAPS, IDEAS: FB.MAPS, YIELD: (EVERY_STUDY, OBSERVED), SOURCES: (SB.CATALOG_ORDER, SB.OBSERVED_ORDER)}[target]
+    return [(v, -1) for v in versions if v != in_use(view, target)]
 
 
 def _look(view: dict, policy: dict, subject: tuple) -> dict | None:
@@ -419,6 +501,8 @@ def lesson_age(view: dict, role: str, at: str) -> tuple[int, str] | None:
 
 
 def _expiry(view: dict, policy: dict, subject: tuple, at: str) -> dict | None:
+    if subject[0] == NOTES and "review" in policy["lesson"] and (now := in_use(view, *subject)) is not None and now not in {one["lesson_id"] for one in lessons(view, policy, subject[1])}:
+        return _job(subject, now, None, "EXPIRED", "LESSON_NOT_ADMITTED_NOW", {"admitted_lessons": view["profile"]["admitted_lessons"]}, {"candidate": None})
     age = lesson_age(view, subject[1], at) if subject[0] == NOTES else None
     if age is None or age[0] < policy["lesson"]["max_age_days"]:
         return None
@@ -475,8 +559,8 @@ def _waits(view: dict, policy: dict, subject: tuple, ready: dict | None) -> str:
     if target == NOTES and needed == 0:
         codes = {r["code"] for r in repeated_refusals(view) if r["role"] == role}
         return "NO_REPEATED_REFUSAL" if not codes else "EVERY_KNOWN_LESSON_IS_CLOSED" if codes & set(CODES) else "NO_LESSON_CAN_ANSWER_THIS_REFUSAL"
-    return "TOO_FEW_LATER_RESULTS" if groups < needed else "TOO_FEW_LABELS" if target == MAP and sum(
-        r["labels"] for r in _map_losses(view) if r["ordinal"] > _last(history(view, target, role), CHANGES)) < policy["paired"][target]["min_labels"] else "WAITS_FOR_NEW_RESULTS"
+    return "TOO_FEW_LATER_RESULTS" if groups < needed else "TOO_FEW_LABELS" if target in (MAP, IDEAS) and sum(
+        r["labels"] for r in (_map_losses if target == MAP else _idea_losses)(view) if r["ordinal"] > _last(history(view, target, role), CHANGES)) < policy["paired"][target]["min_labels"] else "WAITS_FOR_NEW_RESULTS"
 
 
 def _evidence(view: dict, policy: dict, subject: tuple) -> tuple[int, int]:
@@ -496,7 +580,7 @@ def _evidence(view: dict, policy: dict, subject: tuple) -> tuple[int, int]:
 def overview(view: dict, at: str) -> dict:
     """Each subject with the version in use, the evidence so far, the last decision and the reason why it waits."""
     policy, ready, rows = POLICIES[view["profile"]["policy_sha256"]], {(j["target"], j["role"]): j for _, j in reversed(_ready(view, at))}, []
-    for target, role in subjects(list(TARGETS)):
+    for target, role in subjects([t for t in TARGETS_V2 if t == WORKERS or t in policy["paired"]]):
         past, now = history(view, target, role), in_use(view, target, role)
         groups, needed = _evidence(view, policy, (target, role))
         rows.append({"target": target, "role": role, "version_in_use": now if target in view["profile"]["targets"] else None, "groups": groups, "groups_needed": needed,

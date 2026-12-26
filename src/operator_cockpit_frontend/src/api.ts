@@ -783,6 +783,43 @@ export type AgentProjection = {
 };
 export type AgentImprovementResponse = { projection: AgentProjection; projection_sha256: string; label: string };
 
+// S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01: what the last tick of the local research cycle recorded (closed fields only).
+export type ResearchLoopResponse = {
+  status: {
+    as_of: string;
+    pilot_id: string;
+    rules: string;
+    tick: { status: string; code: string | null };
+    ledger_head: { ordinal: number; sha256: string };
+    starts_used: number;
+    max_starts: number;
+    valid_until: string;
+    next_tick_utc: string;
+    versions: {
+      target: string;
+      role: string | null;
+      version: string | null;
+      last_decision: string | null;
+      waits_because: string | null;
+    }[];
+    sources: { source_id: string; reads: number; gave_a_row: number }[];
+    gaps: number;
+    tool_candidates: number;
+    paper: {
+      at: string;
+      entries: number;
+      explore_entries: number;
+      shortfall: number;
+      net: { STANDARD: string; EXPLORE: string };
+    } | null;
+    ideas: { seen: number; ended: number };
+    roles: { role: string; known: number; themes: number; state: string }[];
+    open_gates: string[];
+  };
+  condition: "RUNNING" | "STALE" | "STOPPED" | "BLOCKED" | "PAUSED" | "ENDED";
+  label: string;
+};
+
 // Closed error vocabulary: the four backend codes plus two frontend transport codes. Nothing
 // else (URL, path, body, stack, exception text) is ever surfaced to the operator.
 const BACKEND_ERROR_CODES = ["INVALID_INPUT", "NOT_FOUND", "SOURCE_UNAVAILABLE", "INTERNAL_ERROR"] as const;
@@ -939,6 +976,11 @@ export const opsPaperRiskQuery = queryOptions({
 export const opsAgentImprovementQuery = queryOptions({
   queryKey: ["cc", "ops", "agent-improvement"] as const,
   queryFn: ({ signal }) => getJson<AgentImprovementResponse>("/ops/agent-improvement", signal),
+});
+// 404 means the operator did not configure the status file; 503 means its bytes or its closed schema were refused.
+export const opsResearchLoopQuery = queryOptions({
+  queryKey: ["cc", "ops", "research-loop"] as const,
+  queryFn: ({ signal }) => getJson<ResearchLoopResponse>("/ops/research-loop", signal),
 });
 export const paperSummaryQuery = queryOptions({
   queryKey: [...familyKey("paper"), "summary"],

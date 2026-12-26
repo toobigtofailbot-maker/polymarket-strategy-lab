@@ -1,0 +1,31 @@
+[Unit]
+Description=Bounded public source reads for the research cycle (S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=polymarket
+Group=polymarket
+Slice=polymarket-research.slice
+ExecStart=/opt/polymarket/current/.venv/bin/python -B /opt/polymarket/current/tools/alpha/run_source_broker.py cycle --needs /etc/polymarket/research-pilot/source_needs.json --store /var/lib/polymarket/local_data/source_receipts --choices /var/lib/polymarket/research_ops/research_choices.json
+Environment=PYTHONDONTWRITEBYTECODE=1
+KillMode=control-group
+TimeoutStartSec=15min
+RuntimeMaxSec=15min
+MemoryMax=512M
+NoNewPrivileges=true
+CapabilityBoundingSet=
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/polymarket/local_data/source_receipts
+InaccessiblePaths=-/var/lib/polymarket/controlled_research -/var/lib/polymarket/backups -/var/lib/polymarket/restore_drills -/var/lib/polymarket/execution_host -/var/lib/polymarket/local_data/research_memory -/var/lib/polymarket/local_data/research_sources
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=169.254.0.0/16 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 fe80::/10 fc00::/7 multicast
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true

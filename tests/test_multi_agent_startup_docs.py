@@ -350,3 +350,38 @@ def test_activation_steps_name_owner_and_trigger():
     assert where("unchanged kit bb02524") < where("exact merged release") < where("Owner record of version 4 or 5") < where("First specialist set")
     assert where("Written rights") < where("Register that source") < where("Registered comparison") and rows[where("Register that source")][1] == "a separate package"
     assert "Codex" in " ".join(names) and "never registered in general or ahead of time" in " ".join(part.split())
+
+
+REGISTER = ROOT / "docs" / "research_technology_register.md"
+
+
+def test_evidence_and_paper_rules_are_documented_as_they_run():
+    """The second policy, the limits of the uncertain programme and the units stand in the contracts with the numbers of the code."""
+    import sys
+    sys.path.insert(0, str(ROOT))
+    from src.data_layer.analytical_research import research_adaptation as RA, research_feedback as FB, source_broker as SB
+    from tools.alpha import run_paper_forward as PF, run_source_broker as SR
+    part = _read(RUNTIME).split("## Sealed Evidence, Rule Set 6 And The Paper Programme")[1].split("\n### ")[0]
+    rows = {r[0].strip("`"): r for r in _table(part, "Target of the second policy")}
+    assert set(rows) == {RA.SOURCES, RA.IDEAS} == set(RA.TARGETS_V2) - set(RA.TARGETS) and RA.POLICY_2_SHA256 in part
+    for name, row in rows.items():
+        rule = RA.POLICIES[RA.POLICY_2_SHA256]["paired"][name]
+        assert f"`{RA.FIRST[name]}`" in row[1] and row[4].startswith(str(rule["min_groups"])) and str(rule["least_gain"]) in row[4], name
+    assert f"at most {SR.MAX_STANDING} standing needs" in part and all(state in part for state in SB.FIELD_STATES) and "no consent" in part and "The ledger is no signature" in part
+    paper = _read(ROOT / "docs" / "research_paper_forward_contract.md").split("## The programme of uncertain ideas")[1].split("\n## ")[0]
+    named = " ".join(r[0] for r in _table(paper, "Limit in `exploration`"))
+    assert {k for k in PF._EXPLORATION_KEYS if k != "schema_id"} == {w.strip("`") for w in named.replace(",", " ").split()} and "a limit and no duty" in paper
+    right = " ".join(r[0] for r in _table(_read(SPECIALISTS).split("### 13.5 ")[1].split("\n### ")[0], "Role"))
+    assert all(role in right for role in FB.ROLE_KINDS)
+
+
+def test_every_reviewed_candidate_has_one_disposition_and_a_trigger():
+    text = _read(REGISTER)
+    table = lambda title, head: _table(text.split(f"\n## {title}")[1].split("\n## ")[0], head)  # noqa: E731
+    tables = (("Repositories", "#", 3, [str(n) for n in range(1, 59)]), ("Data sources", "Id", 2, [f"D{n:02d}" for n in range(1, 43)]), ("Routes to a tool or a page", "Route", 1, None),
+              ("Hypotheses", "Id", 2, [f"Q{n:02d}" for n in range(1, 21)]), ("Open items of earlier packages", "Item", 1, None))
+    for title, head, at, names in tables:
+        rows = table(title, head)
+        assert rows and names in (None, [r[0] for r in rows]), title
+        assert all(all(cell.strip() for cell in r) and r[at] in ("`KEEP`", "`ADOPT`", "`ADAPT`", "`DEFER`", "`REJECT`") for r in rows), title
+    assert "no row allows an installation, an account, a payment or a trade" in " ".join(text.split()) and "register" in _read(CONTEXT_MAP)
