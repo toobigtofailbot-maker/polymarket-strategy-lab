@@ -134,9 +134,9 @@ def _provider_client(base, custody, request: dict, seen: dict):
     """The genuine SDK client of the pin for Hermes; its transport is ``send`` below and holds no credential."""
     import platform
 
-    import httpx
     import openai
 
+    httpx = sys.modules["httpx"]  # the exact module object the installed SDK itself loaded
     route, fixed, _ = custody.parts
     base.CUSTODY_BOUNDS = CHAT_BOUNDS  # this process only: the reader of the answer uses the limits of this lane
     if {"python": platform.python_version(), "openai": openai.__version__, "httpx": httpx.__version__} != base.PROVIDER_SDK:

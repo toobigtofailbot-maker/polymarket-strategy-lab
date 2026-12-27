@@ -808,7 +808,7 @@ def test_control_center_modules_are_exact_and_bounded() -> None:
               "src/operator_cockpit_chat.py": {"write", "replace", "unlink", "mkdir"},
               "src/research_runtime/hermes_controlled_runtime/conversation.py": {"write_bytes", "replace", "touch"}}
     foreign = {"src/research_runtime/hermes_controlled_runtime/conversation.py": {
-        "agent", "httpx", "openai", "openai.types.chat", "run_agent"}}  # only inside the worker, from the pinned checkout
+        "agent", "openai", "openai.types.chat", "run_agent"}}  # only inside the worker, from the pinned checkout
     for scope, (standard, own) in exact.items():
         assert any(scope == s or scope.startswith(s + "/") for s in APPROVED_SRC_SCOPES)
         source = (ROOT / scope).read_text(encoding="utf-8")
@@ -818,14 +818,14 @@ def test_control_center_modules_are_exact_and_bounded() -> None:
         assert modules == standard | own | foreign.get(scope, set()), scope
         for forbidden in ("tools.", "execution_gateway", "live_pilot", "strategy_lifecycle", "SecureClient", "getenv", "environ",
                           "import socket", "import subprocess", "Popen", "os.system", "urllib", "httpx", "requests.", "http.client", "auth.json"):
-            assert forbidden not in source or forbidden == "httpx" in foreign.get(scope, ()), (scope, forbidden)
+            assert forbidden not in source or (forbidden, scope) == ("httpx", next(iter(foreign))), (scope, forbidden)
         called = {node.func.attr for node in ast.walk(tree) if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)}
         assert called & {"write", "write_text", "write_bytes", "writelines", "replace", "rename", "unlink", "rmdir", "rmtree",
                          "mkdir", "makedirs", "touch", "chmod"} <= writes[scope], scope
     worker = (ROOT / list(exact)[3]).read_text(encoding="utf-8")
     client = worker[worker.index("def _provider_client("):]
     client = client[:client.index("\n\n\n")]
-    assert worker.count("import httpx") == client.count("import httpx") == 1 and worker.count("httpx.") == client.count("httpx.")
+    assert "import httpx" not in worker and worker.count('httpx = sys.modules["httpx"]') == client.count('httpx = sys.modules["httpx"]') == 1 and worker.count("httpx.") == client.count("httpx.")
     assert client.count("transport=httpx.MockTransport(") == 1 and "HTTPTransport" not in worker and "oauth_plan_stage_b" not in worker
     command = (ROOT / "tools/alpha/run_control_center_chat.py").read_text(encoding="utf-8")
     tree = ast.parse(command)
