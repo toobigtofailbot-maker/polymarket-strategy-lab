@@ -10,12 +10,14 @@ in-memory provider; every socket is denied. They prove the way, and no answer in
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+import ast
 import copy
 import hashlib
 import io
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import signal
 import subprocess
@@ -706,6 +708,19 @@ def test_the_request_gate_is_exact() -> None:
         assert gate(dict(instructions=change)) == "SYSTEM_TEXT_CHANGED", change[:30]
     for leak in ("cwd /home/somebody/x", "cwd \\home\\somebody", "on host-9"):
         assert gate(dict(instructions=rules + leak)) == "PROVIDER_PRIVATE_CONTEXT_VISIBLE", leak
+
+
+def test_a_secret_is_found_under_every_layer_of_escapes() -> None:
+    node = next(n for n in ast.parse(SIWC._CHILD_SOURCE).body if getattr(n, "name", "") == "shows_secret")
+    scope = {"re": re}
+    exec(compile(ast.Module([node], []), "custody", "exec"), scope)  # noqa: S102 - the custody source is one text for a child
+    written = lambda text: "".join(f"\\u{ord(x):04x}" for x in text)  # noqa: E731
+    again = lambda text, times: text if times == 0 else again(text.replace("\\", "\\u005c"), times - 1)  # noqa: E731
+    key = "u0041-tes+t/key"  # after a backslash its own first letters are an escape
+    shown = lambda *texts: scope["shows_secret"](texts, {key.encode()})  # noqa: E731
+    assert all(shown("safe", f"a {again(written(key), n)} b") for n in range(12)) and shown(key) and shown(key.replace("/", "\\/"))
+    assert shown(written("\\" + key))  # complete in one layer only
+    assert not shown("safe", 'a \\u0041 \\"b\\" \\\\n c', "\\" * 1_000_000 + "x", written(key[:-1]), again(written("plain"), 6))
 
 
 # ------------------------------------------------------------------ R009

@@ -264,16 +264,28 @@ export function contextOf(view: string | null, id: string | null): ChatContext |
   return { view: known, id: single && id !== null && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$/.test(id) ? id : null };
 }
 
-/** One more read of a state. It is kept only if no other read brought a newer one meanwhile; a failure is noted for the state it leaves on the page. */
-export async function readAgain<T>(read: () => Promise<T>, stamp: () => number, keep: (now: T) => void, lost: (since: number) => void): Promise<void> {
-  const since = stamp();
-  try {
-    const now = await read();
-    if (stamp() === since) keep(now);
-  } catch {
-    lost(since);
-  }
+/** Reads of one state that land in the order in which they began: a late older answer gives way to the newer one. Each has a time limit. */
+export function inOrder<T>(read: (signal: AbortSignal) => Promise<T>, limit = READ_MS): (signal?: AbortSignal) => Promise<T> {
+  let begun = 0;
+  let newest: { turn: number; value: T } | null = null;
+  return async (signal) => {
+    const turn = ++begun;
+    const stop = new AbortController();
+    const end = () => stop.abort();
+    void pause(limit).then(end); // after the answer it stops nothing
+    signal?.addEventListener("abort", end);
+    if (signal?.aborted) end();
+    try {
+      const value = await read(stop.signal);
+      if (newest === null || turn > newest.turn) newest = { turn, value };
+      return newest.value;
+    } finally {
+      signal?.removeEventListener("abort", end);
+    }
+  };
 }
+
+export const readStatus = inOrder(chatStatus);
 
 /** What to say when a window opened or ended, whichever read brought it; null is a state without an owner. */
 export const windowNote = (before: boolean | null, now: boolean | null): string =>

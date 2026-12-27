@@ -15,15 +15,13 @@ import {
   type ChatMode,
   type ChatRecord,
   type ChatSession,
-  chatStatus,
   type ChatStatus,
   contextOf,
   fateUnknown,
   followRequest,
   nextAttempt,
   profileWords,
-  READ_MS,
-  readAgain,
+  readStatus,
   repeats,
   sendQuestion,
   signIn,
@@ -62,7 +60,7 @@ import { HermesView } from "./research";
 
 export const chatStatusQuery = queryOptions({
   queryKey: ["cc", "hermes", "conversation", "status"] as const,
-  queryFn: ({ signal }) => chatStatus(signal),
+  queryFn: ({ signal }) => readStatus(signal),
   // Without this read the page knows no session and could not sign out by itself.
   retry: (count, error) => count < 2 && codeOf(error) === "NO_ANSWER",
 });
@@ -627,20 +625,21 @@ function ConversationTab() {
   const [seen, setSeen] = useState({ open: windowOpen, note: "" });
   if (seen.open !== windowOpen) setSeen({ open: windowOpen, note: windowNote(seen.open, windowOpen) });
   const [lostSince, setLostSince] = useState<number | null>(null);
-  const lost = signedIn && lostSince === status.dataUpdatedAt;
+  const lost = signedIn && (status.isError || lostSince === status.dataUpdatedAt);
   useEffect(() => {
     if (!signedIn) return;
     const left = new AbortController();
     const { queryKey } = chatStatusQuery;
     // A quiet read: it does not lock the Refresh button, and the next one waits for its end.
-    void whileAsked(left.signal, () =>
-      readAgain(
-        () => chatStatus(AbortSignal.any([left.signal, AbortSignal.timeout(READ_MS)])),
-        () => queryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0,
-        (now) => void (left.signal.aborted || queryClient.setQueryData(queryKey, now)),
-        setLostSince,
-      ),
-    );
+    void whileAsked(left.signal, async () => {
+      const since = queryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0;
+      try {
+        const now = await readStatus(left.signal);
+        if (!left.signal.aborted) queryClient.setQueryData(queryKey, now);
+      } catch {
+        setLostSince(since);
+      }
+    });
     return () => left.abort();
   }, [signedIn, queryClient]);
   const reread = () => void queryClient.invalidateQueries({ queryKey: ["cc", "hermes", "conversation"] });

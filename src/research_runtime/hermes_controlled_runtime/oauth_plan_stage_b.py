@@ -1909,6 +1909,16 @@ def secret_patterns(values):
             body = base64.b64encode(b"x"*offset+raw)[4 if offset else 0:-4]
             if len(body) >= 8: found |= {body, body.translate(bytes.maketrans(b"+/",b"-_"))}
     return found
+def shows_secret(texts, patterns):
+    """True when a text holds a secret under any number of JSON escapes. More than eight layers count as one."""
+    for text in texts:
+        for _ in range(9):  # every layer is searched; each run of backslashes is read once, so the time grows only with the length
+            if any(p in text.encode("utf-8","replace") for p in patterns): return True
+            before, text = text, re.sub(r"(?<!\\)\\+(?:u([0-9a-fA-F]{4})|/)",lambda m: chr(int(m[1],16)) if m[1] else "/",text)
+            if text == before: break
+        else: return True
+    return False
+
 def custody_forwarder(url, bounds, bearer, patterns, exposed, count, labels):
     """(forward, egress) of one lane: the only place that attaches the bearer. ``labels`` gives the closed answer words."""
     def forward(index, body, headers):
@@ -2089,14 +2099,7 @@ def phase_chat(report):
             if effects["reserved"]: raise SIWCBlocked("CALL_COUNT")
             effects["reserved"] = 1
     def leaks(data, text):
-        """True when the stream or its joined answer holds a token that the raw bytes did not show, at any depth of JSON escapes. More than eight layers count as one."""
-        found = False
-        for form in (data.decode("utf-8","replace"),text):
-            for _ in range(9):  # each run of backslashes is read once, so the time grows only with the length
-                before, form = form, re.sub(r"(?<!\\)\\+(?:u([0-9a-fA-F]{4})|/)",lambda m: chr(int(m[1],16)) if m[1] else "/",form)
-                if form == before: break
-            else: found = True
-            found = found or any(p in form.encode("utf-8","replace") for p in patterns)
+        found = shows_secret((data.decode("utf-8","replace"),text),patterns)
         if found: exposed.append("chat")
         return found
     forward, egress = custody_forwarder(base.PROVIDER_URL,bounds,record["access_token"],patterns,exposed,count,base)

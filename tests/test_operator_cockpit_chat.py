@@ -898,23 +898,25 @@ const run = async (leaveAt) => {
   return asked;
 };
 const out = { open: await run(-1), left: await run(30000) };
-const again = async (other, fails) => {
-  let stamp = 1; const told = [];
-  await readAgain(async () => { stamp += other; if (fails) throw new Error("x"); return "now"; }, () => stamp, (now) => told.push(now), (since) => told.push(since === stamp));
-  return told;
-};
-out.again = { kept: await again(0, false), older: await again(1, false), lost: await again(0, true), other: await again(1, true) };
+const later = (ms, value) => new Promise((done) => setTimeout(() => done(value), ms));
+const both = async (first, second) => { const read = inOrder((_, n = turns.shift()) => later(n[0], n[1]), 200); const turns = [first, second]; return Promise.all([read(), read()]); };
+out.older = await both([60, "old"], [10, "new"]);
+out.newer = await both([10, "old"], [60, "new"]);
+const hangs = inOrder((signal) => new Promise((_, no) => { if (signal.aborted) no(new Error("x")); signal.addEventListener("abort", () => no(new Error("x"))); }), 30);
+out.hangs = await hangs().catch(() => "failed");
+const gone = new AbortController(); gone.abort(); out.gone = await hangs(gone.signal).catch(() => "failed");
 out.notes = [[null, true], [false, true], [true, false], [true, true], [true, null]].map(([before, now]) => windowNote(before, now));
 """)
     assert out["open"] == [15000, 30000, 45000, 60000] and out["left"] == [15000]  # nothing is asked after the page left
-    # An answer that another read overtook is dropped, and a failure counts only while nothing newer stands on the page.
-    assert out["again"] == {"kept": ["now"], "older": [], "lost": [True], "other": [False]}
+    # The read that began last wins in both orders of arrival; one that hangs or was given up fails.
+    assert out["older"] == ["new", "new"] and out["newer"] == ["old", "new"] and out["hangs"] == out["gone"] == "failed"
     assert out["notes"] == ["", "A window for questions is open now.", "The window for questions has ended.", "", ""]
     page = (FRONTEND / "views/chat.tsx").read_text(encoding="utf-8")
     tab = page[page.index("function ConversationTab("):page.index("function Roles(")]
     # The server alone decides: the page reads its state again and works out no time by itself. A state that cannot be read takes no question.
     assert "if (!signedIn) return;" in tab and "return () => left.abort();" in tab and "canAsk={ASKS.includes(data.state) && !lost}" in tab
-    assert "AbortSignal.any([left.signal, AbortSignal.timeout(READ_MS)])" in tab and "lostSince === status.dataUpdatedAt" in tab
+    assert "now = await readStatus(left.signal);" in tab and "queryFn: ({ signal }) => readStatus(signal)" in page
+    assert "status.isError || lostSince === status.dataUpdatedAt" in tab
     assert "windowNote(seen.open, windowOpen)" in tab and 'role="status"' in tab and "This is the last known state." in tab
 
 
