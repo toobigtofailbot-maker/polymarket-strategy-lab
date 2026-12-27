@@ -99,6 +99,12 @@ condition: `RUNNING`, `STALE` (a tick was due more than 100 minutes ago and wrot
 never an empty success. The panel says that the figures were recorded by the cycle and are not verified here, that versions are research choices, and that paper results are simulated. It has no
 command.
 
+## Pages, owner access and conversation (S10-CAP-FINAL-CONTROL-CENTER-01)
+
+The page now has nine routes in five groups with tabs in the address. `docs/control_center_chat_contract.md` owns the page rules, the source of each key fact, the owner access, the conversation with Hermes and the runbook.
+What stands above about four views describes the first version. The routes of this contract keep their content; new are `GET /api/paper/performance` and seven routes below `/api/chat`. The conversation routes hold the
+only POST that is no command, and none of them can change the bot. Reads that open a store run outside the event loop, and an unchanged paper store is checked in full once in 300 seconds.
+
 ## Evidence and successor
 
 The committed WP prompt/spec/certificate, focused tests, lockfile, dependency audits,

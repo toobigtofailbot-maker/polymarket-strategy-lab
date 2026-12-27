@@ -924,7 +924,7 @@ def test_w12_readside_and_protected_interfaces(tmp_path, request):
                                      "link": "SEPARATELY_PROVEN_NOT_CONNECTED_TO_THE_RESEARCH_CHAIN"})
     # the read side, unpinned: no configuration means no route; an invalid pin is the closed 503
     default = OPST._agent_app(None, None)
-    assert OPST._get(default, OPST.AGENT_ROUTE)[0] == 404 and len(OPST._domain(default)) == 31
+    assert OPST._get(default, OPST.AGENT_ROUTE)[0] == 404 and len(OPST._domain(default)) == 38
     bogus, digest = OPST._agent_file(tmp_path, "bogus.json", b"{}")
     assert OPST._get(OPST._agent_app(bogus, digest), OPST.AGENT_ROUTE) == OPST.UNAVAILABLE
     c = chain(request)

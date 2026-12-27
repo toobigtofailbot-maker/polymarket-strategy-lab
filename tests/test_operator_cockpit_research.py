@@ -52,7 +52,7 @@ from tests.data_layer.analytical_research.test_alpha_discovery import (
 from tests.data_layer.analytical_research.test_alpha_factory_records import (
     candidate_input, episode_input, family_input, source_input,
 )
-from tests.test_operator_cockpit import _asgi_call, _get
+from tests.test_operator_cockpit import _asgi_call, _get, page_source
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -597,7 +597,7 @@ def test_r12_research_routes_are_get_only(world: World) -> None:
         for route in app.routes
         if route.path.startswith("/api/")
     }
-    assert len(domain) == 31  # S10-CC-CMD-01 adds exactly the four command routes
+    assert len(domain) == 38  # S10-CC-CMD-01 adds four command routes, S10-CAP-FINAL-CONTROL-CENTER-01 one paper and six chat paths
     for route in RESEARCH_ROUTES + ALPHA_ROUTES:
         assert domain[route] == {"GET"}
     targets = (
@@ -725,7 +725,7 @@ def test_r17_existing_cockpit_contract_preserved(world: World) -> None:
 
 
 def test_frontend_research_surface_is_read_only_and_bounded() -> None:
-    app_source = (FRONTEND / "app.tsx").read_text(encoding="utf-8")
+    app_source = page_source()
     api_source = (FRONTEND / "api.ts").read_text(encoding="utf-8")
     stories = (FRONTEND / "foundation.stories.tsx").read_text(encoding="utf-8")
     for route in ("/overview", "/markets", "/experiments", "/strategies", "/hermes", "/paper", "/audit"):
@@ -1047,6 +1047,9 @@ def test_a03_research_module_alpha_boundary() -> None:
         ("post", '"/api/commands/session"'),
         ("post", '"/api/commands/session/revoke"'),
         ("post", '"/api/commands/execute"'),
+        # S10-CAP-FINAL-CONTROL-CENTER-01: exactly four conversation POST routes.
+        ("post", '"/api/chat/session"'), ("post", '"/api/chat/session/revoke"'),
+        ("post", '"/api/chat/requests"'), ("post", '"/api/chat/requests/{request_id}/cancel"'),
     ]
     # The cockpit reaches Alpha state only through the research projection module.
     cockpit_imports = {
@@ -1494,7 +1497,7 @@ def test_a28_store_bytes_unchanged(tmp_path: Path) -> None:
 def test_a29_a30_alpha_routes_get_only_total_24(alpha_world: AlphaWorld) -> None:
     app = alpha_world.app()
     domain = {route.path: set(route.methods or ()) for route in app.routes if route.path.startswith("/api/")}
-    assert len(domain) == 31  # S10-CC-CMD-01 adds exactly the four command routes
+    assert len(domain) == 38  # S10-CC-CMD-01 adds four command routes, S10-CAP-FINAL-CONTROL-CENTER-01 one paper and six chat paths
     for route in ALPHA_ROUTES:
         assert domain[route] == {"GET"}
     for target in _alpha_targets(alpha_world):
@@ -1571,7 +1574,7 @@ def test_a34_alpha_dto_sanitization(alpha_world: AlphaWorld) -> None:
 
 
 def test_a35_to_a39_frontend_alpha_surface() -> None:
-    app_source = (FRONTEND / "app.tsx").read_text(encoding="utf-8")
+    app_source = page_source()
     api_source = (FRONTEND / "api.ts").read_text(encoding="utf-8")
     stories = (FRONTEND / "foundation.stories.tsx").read_text(encoding="utf-8")
     # A35: /alpha is the only new primary route, in the frozen navigation order.

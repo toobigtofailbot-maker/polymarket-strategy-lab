@@ -1,0 +1,683 @@
+"""S10-CAP-FINAL-CONTROL-CENTER-01 conversation of the owner with the pinned native Hermes.
+
+This module admits a question, collects its facts from the read projections of the page, starts one native turn for it and
+keeps one record of it. A question ends once and is never run again. A proposal is text: this module has no way to approve
+it or to carry it out, and it writes only below its own private directory.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from decimal import Decimal, InvalidOperation
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import threading
+import time
+from typing import Any
+import unicodedata
+import uuid
+
+from src import operator_cockpit_access as access
+
+
+STATUS = {"INVALID_INPUT": 400, "SECRET_REFUSED": 400, "NOT_FOUND": 404, "REPLAY_CONFLICT": 409, "CHAT_UNAVAILABLE": 409,
+          "BUSY": 409, "RATE_LIMITED": 429}
+RECORD_SCHEMA = "s10-control-center-chat-record-v1"
+RECORD_KEYS = frozenset("schema request_id run_id client_request_id content_sha256 owner_id session_id conversation_id mode question context state states "
+                        "facts_sha256 fact_count as_of profile answer proposal reason witness_id".split())
+END_STATES = ("ANSWERED", "REFUSED", "FAILED", "CANCELLED", "TIMED_OUT", "INTERRUPTED")
+MODES = ("ASK", "RESEARCH", "DIRECT")
+VIEWS = ("overview", "paper", "strategy", "assessment", "role", "market", "experiment", "operations")
+VIEWS_WITH_ID = ("strategy", "assessment", "role", "market", "experiment")
+MAX_BODY_BYTES, MAX_QUESTION, MAX_REPLY_BYTES = 8192, 2000, 32768
+MAX_RECORDS, MAX_RECORD_NS = 200, 30 * 86400 * 10**9
+RATE_COUNT, RATE_NS = 10, 600 * 10**9
+MAX_FACTS, MAX_FACT_BYTES, MAX_EARLIER, MAX_EARLIER_BYTES = 60, 24576, 6, 8192
+RUN_SECONDS, RUNTIME_CHECK_SECONDS = 120, 300
+AUTHORIZED_ELSEWHERE = {
+    "RESEARCH_TASK": ("Decision of the owner on a research task", "Order it as a work package or put it into the research intake."),
+    "PAUSE_STRATEGY": ("Local operator command session", "Operations page on the computer of the bot, command STRATEGY_PAUSE."),
+    "RESUME_STRATEGY": ("Local operator command session", "Operations page on the computer of the bot, command STRATEGY_RESUME."),
+    "QUARANTINE_STRATEGY": ("Local operator command session", "Operations page on the computer of the bot, command STRATEGY_QUARANTINE."),
+    "CHANGE_POLICY": ("Local operator command session", "Operations page on the computer of the bot, command POLICY_ACTIVATE or POLICY_REVOKE."),
+    "START_RESEARCH_TICK": ("Owner grant for the local research cycle", "Start command of the research cycle in the runbook."),
+    "START_PAPER_RUN": ("Owner approval of a frozen paper plan", "Prepare and run commands of the paper runner in the runbook."),
+    "OTHER": ("Decision of the owner", "Order it as a work package."),
+}
+
+_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}")
+_REQUEST_ID = re.compile(r"chatrequest-[0-9a-f]{32}")
+_CONVERSATION_ID = re.compile(r"conversation-[0-9a-f]{32}")
+_VALUE = re.compile(r"[A-Za-z0-9+-][A-Za-z0-9_.:+-]{0,199}")
+_SECRET = re.compile(
+    r"-----BEGIN|\bsk-[A-Za-z0-9_-]{8}|\bgh[pousr]_\w|\bgithub_pat_|\bxox[abeprs]-|\b(AKIA|ASIA)[0-9A-Z]{8}|\beyJ[A-Za-z0-9_-]{8,}\."
+    r"|(?i:\b(pass ?word|passphrase|secret|api[ _-]?key|private[ _-]?key|bearer)\b\s*(is\b|[:=]|(?=\S*\d))\s*\S)"
+    # A token of a market is an everyday word here, so only a value in the form of a key counts after it.
+    r"|(?i:\btoken\b\s*(is\b|[:=])?\s*((?=[^\s:]*\d)(?=[^\s:]*[a-z])[^\s:]{8,}|(?!(?-i:[A-Z]+(_[A-Z]+)+)(?![\w-]))[a-z_-]{16,}))"
+    r"|(?<![0-9A-Za-z])(?<!sha256:)(0x)?[0-9a-fA-F]{64}(?![0-9A-Za-z])")
+_LONG = re.compile(r"(?<![A-Za-z0-9_+/:.-])[A-Za-z0-9_+/-]{32,}={0,2}")
+_UUID = re.compile(r"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
+# Small words that a sentence has and that the usual seed word list has not.
+_SENTENCE = frozenset("and are but did does for from had has how its not our than the was were which who why with".split())
+_SEED_WORDS = 12
+_TURNING = frozenset("\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069")
+_MINUS = dict.fromkeys(map(ord, "\u2012\u2013\u2212\ufe63\uff0d"), "-")
+# A minus apart from its number, not between two numbers. A dash between words stays a dash.
+_SIGN = re.compile(r"(?<![0-9)%])(?<![0-9)%] )(\u2212|\bminus\b)\s+(?=[0-9])", re.IGNORECASE)
+# A word of size or share belongs to the number: 100 in the facts is no ground for 100k or 100 %.
+_NUMBER = re.compile(r"((?<![A-Za-z0-9])-?[0-9]+(?:[.,][0-9]+)*|[0-9]+(?:[.,][0-9]+)*)"
+                     r"(\s*(?:(?:[$\u20ac\u00a3]|p?usd)\s*)?(?:%|(?:percent|per cent|bps|cents?|hundred|thousand|lakh|crore|mio|mn|million|bn|billion|trillion|[kmb])\b)|e[+-]?[0-9]+)?", re.IGNORECASE)
+_DONE = r"(start|stop|paus|resum|cancel|plac|bought|sold|submit|execut|approv|chang|updat|delet|activat|revok|quarantin|launch|enabl|disabl|sent|ran|trigger|deploy|order|creat|clos|open)\w*"
+_ALSO = r"( (just|now|already|also|then|since|\w+ly))*"
+_CARRIED_OUT = re.compile(
+    rf"\b(i|we)('ve| have| had|'m| am| are)?(, [^,.;]{{1,60}},)?{_ALSO}( (going to|went ahead and|gone ahead and|gone and|went on to|took the liberty of))?{_ALSO} {_DONE}\b"
+    rf"|(?<!\bno )\b(order|trade|position|run|tick|task|command)s?( has| have| had| was| were| is| are| got)?{_ALSO}( been)?{_ALSO} (placed|submitted|started|executed|launched|triggered)\b"
+    rf"|\byour (\w+ ){{0,2}}(strateg(y|ies)|(sleeve|account|setting|limit|order|position|run|task)s?|stud(y|ies))( has| have| had| is| are| was| were)?{_ALSO} (been|just|now)\b{_ALSO} {_DONE}\b"
+    rf"|\b(has|have) (just|now) been {_DONE}\b"
+    r"|\bnow (running|live|started|active|executing|trading)\b|\b(approved|done|started|placed|executed|cancelled|canceled) for you\b|\bon your behalf\b", re.IGNORECASE)
+
+
+class ChatError(Exception):
+    """One closed code; never a part of the question."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+        self.http_status = STATUS[code]
+
+
+class _Refused(Exception):
+    pass
+
+
+def _canonical(value: object) -> bytes:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
+
+
+def _sha(value: object) -> str:
+    return hashlib.sha256(_canonical(value)).hexdigest()
+
+
+def _seen(text: str) -> str:
+    """The text without characters that nobody sees, which could split a word for a check and not for a reader."""
+    return "".join(c for c in text if unicodedata.category(c) != "Cf")
+
+
+def looks_secret(text: str) -> bool:
+    """Text in the form of a key, token, private key or seed phrase. Digests that say sha256: and UUIDs are ids."""
+    text = _seen(text)
+    if _SECRET.search(text):
+        return True
+    for found in _LONG.finditer(text):
+        word = found.group()
+        if any(c.isdigit() for c in word) and any(c.isalpha() for c in word) and not _UUID.fullmatch(word):
+            return True
+    row = 0  # neighbouring words that a seed phrase could have, whatever numbers, commas or line ends stand between them
+    for word in re.findall(r"[^\W\d_]+", text.lower()):
+        row = row + 1 if re.fullmatch(r"[a-z]{3,8}", word) and word not in _SENTENCE else 0
+        if row == _SEED_WORDS:
+            return True
+    return False
+
+
+def _plain_text(value: object, most: int) -> bool:
+    return (type(value) is str and 0 < len(value) <= most and bool(value.strip())
+            and all(c == "\n" or unicodedata.category(c) not in ("Cc", "Cs") and c not in _TURNING for c in value))
+
+
+def parse_question(raw: bytes) -> dict[str, Any]:
+    """The closed form of one question."""
+    try:
+        if len(raw) > MAX_BODY_BYTES:
+            raise ValueError
+        data = access.strict_json(raw)
+        if type(data) is not dict or set(data) != {"client_request_id", "conversation_id", "mode", "question", "context"}:
+            raise ValueError
+        given, conversation, context = data["client_request_id"], data["conversation_id"], data["context"]
+        if (type(given) is not str or str(uuid.UUID(given)) != given or data["mode"] not in MODES
+                or conversation is not None and (type(conversation) is not str or not _CONVERSATION_ID.fullmatch(conversation))
+                or not _plain_text(data["question"], MAX_QUESTION)):
+            raise ValueError
+        if context is not None:
+            if type(context) is not dict or set(context) != {"view", "id"} or context["view"] not in VIEWS:
+                raise ValueError
+            if context["id"] is not None and (context["view"] not in VIEWS_WITH_ID or type(context["id"]) is not str
+                                              or not _ID.fullmatch(context["id"])):
+                raise ValueError
+    except (ValueError, TypeError):
+        raise ChatError("INVALID_INPUT") from None
+    if looks_secret(data["question"]):
+        raise ChatError("SECRET_REFUSED")
+    return data
+
+
+# ------------------------------------------------------------------ facts
+
+def _moment(value: object) -> str | None:
+    if type(value) is int and 0 < value < 4102444800 * 10**9:
+        return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(value // 10**9))
+    return value if type(value) is str and _VALUE.fullmatch(value) else None
+
+
+class _Facts:
+    """Facts in order, each a value that is an id, code, count, amount or time, or null with its reason."""
+
+    def __init__(self, reads: Mapping[str, Callable[..., Any]]) -> None:
+        self.reads, self.items, self._bytes = reads, [], 2
+
+    def read(self, source: str, *args: object) -> Any:
+        """The projection, or None after one fact that says why there is none."""
+        if source not in self.reads:
+            self._add(f"{source}.source", f"Source {source}", None, "NOT_CONFIGURED", source, None, "RECORDED")
+            return None
+        try:
+            return self.reads[source](*args)
+        except Exception as error:  # noqa: BLE001 - a closed word; the text of the error is never passed on
+            code = "NOT_FOUND" if getattr(error, "code", None) == "NOT_FOUND" else "SOURCE_UNAVAILABLE"
+            self._add(f"{source}.source", f"Source {source}", None, code, source, None, "RECORDED")
+            return None
+
+    def add(self, source: str, name: str, label: str, value: object, *, as_of: object = None, reason: str = "NOT_RECORDED",
+            kind: str = "VERIFIED") -> None:
+        if type(value) is bool:
+            value = "YES" if value else "NO"
+        elif type(value) in (int, float):
+            value = str(value)
+        if value is not None and (type(value) is not str or not _VALUE.fullmatch(value)):
+            value, reason = None, "TEXT_NOT_PASSED"
+        self._add(f"{source}.{name}", label, value, reason, source, _moment(as_of), kind)
+
+    def _add(self, name: str, label: str, value: str | None, reason: str, source: str, as_of: str | None, kind: str) -> None:
+        fact = {"id": name, "label": label, "value": value, "reason": None if value is not None else reason, "source": source,
+                "as_of": as_of, "kind": kind}
+        size = len(_canonical(fact)) + 1
+        if len(self.items) < MAX_FACTS and self._bytes + size <= MAX_FACT_BYTES and all(f["id"] != name for f in self.items):
+            self.items.append(fact)
+            self._bytes += size
+
+
+def _paper_facts(facts: _Facts) -> None:
+    summary = facts.read("paper")
+    if summary is None:
+        return
+    at = summary["last_market_receive_ns"]
+    for name, label, reason in (
+            ("control_state", "Paper control state", ""), ("equity", "Paper equity in pUSD", "HELD_POSITION_WITHOUT_PRICE"),
+            ("cash", "Paper cash in pUSD", ""), ("free_cash", "Paper free cash in pUSD", ""), ("realized_pnl", "Paper realized result in pUSD", ""),
+            ("unrealized_pnl", "Paper unrealized result in pUSD", "HELD_POSITION_WITHOUT_PRICE"), ("open_order_count", "Paper open orders", ""),
+            ("fill_count", "Paper fills", "")):
+        facts.add("paper", name, label, summary[name], as_of=at, reason=reason or "NOT_RECORDED")
+    course = facts.read("paper_performance")
+    if course is None:
+        return
+    fall, gaps, at = course["drawdown"], course["gaps"], course["head"]["event_time_ns"]
+    facts.add("paper_performance", "sequence", "Last paper event sequence", course["head"]["sequence"], as_of=at)
+    facts.add("paper_performance", "drawdown", "Largest paper fall from a high in pUSD", fall and fall["amount"], as_of=at, reason="NO_KNOWN_EQUITY")
+    facts.add("paper_performance", "drawdown_state", "Completeness of the largest paper fall", fall and fall["state"], as_of=at, reason="NO_KNOWN_EQUITY")
+    facts.add("paper_performance", "source_gaps", "Recorded source gaps", gaps["source_gaps"], as_of=at)
+    facts.add("paper_performance", "positions_without_price", "Paper positions without price", len(gaps["positions_without_price"]), as_of=at)
+    facts.add("paper_performance", "orders_blocked", "New paper orders blocked by a missing price", gaps["orders_blocked"], as_of=at)
+
+
+def _overview_facts(facts: _Facts) -> None:
+    _paper_facts(facts)
+    market = facts.read("market")
+    if market is not None:
+        for name, label in (("normalized_count", "Recorded market observations"), ("accepted_count", "Accepted market observations"),
+                            ("quarantined_count", "Quarantined market observations"), ("open_gap_count", "Open market gaps")):
+            facts.add("market", name, label, market[name], as_of=market["latest_received_at"], kind="RECORDED")
+    registry = facts.read("experiments")
+    if registry is not None:
+        facts.add("experiments", "count", "Registered experiments", registry["experiment_count"])
+        facts.add("experiments", "evidence_count", "Experiment evidence receipts", registry["evidence_count"])
+    gateway = facts.read("gateway")
+    if gateway is not None:
+        facts.add("gateway", "authority_state", "Execution authority state", gateway["authority_state"])
+        facts.add("gateway", "reconciliation_state", "Execution reconciliation state", gateway["reconciliation_state"])
+    loop = facts.read("research_loop")
+    if loop is not None:
+        status = loop["status"]
+        for name, label, value in (("condition", "Research cycle condition", loop["condition"]), ("tick", "Last research tick status", status["tick"]["status"]),
+                                   ("next_tick", "Next research tick time", status["next_tick_utc"]), ("starts_used", "Research starts used", status["starts_used"]),
+                                   ("max_starts", "Research starts allowed", status["max_starts"])):
+            facts.add("research_loop", name, label, value, as_of=status["as_of"], kind="RECORDED")
+    portfolio = facts.read("portfolio")
+    if portfolio is not None:
+        policy, capacity, at = portfolio["active_policy"], portfolio["capacity"], portfolio["evaluated_at_ns"]
+        facts.add("portfolio", "active_policy", "Active portfolio policy", policy and policy["policy_id"], as_of=at, reason="NO_ACTIVE_POLICY")
+        facts.add("portfolio", "capacity", "Portfolio capacity status", capacity["status"], as_of=at)
+        facts.add("portfolio", "reserved_total", "Reserved strategy budget in USD", capacity["reserved_budget_usd"]["total"], as_of=at)
+
+
+def _rows(facts: _Facts, source: str, key: str, name: str | None) -> list[tuple[int, Mapping[str, Any]]]:
+    """At most five rows with their numbers; a named one that is not there becomes a fact of its own."""
+    rows = facts.read(source)
+    if rows is None:
+        return []
+    found = [r for r in rows if name in (None, r[key])][:5]
+    if not found and name is not None:
+        facts.add(source, "named", "The one that the question names", None, reason="NOT_IN_THE_LATEST_ROWS")
+    return list(enumerate(found, 1))
+
+
+def _context_facts(facts: _Facts, view: str, name: str | None) -> None:
+    if view == "paper":
+        for number, row in enumerate(facts.read("paper_positions") or (), 1):
+            facts.add("paper_positions", f"{number}.asset", f"Paper position {number} asset", row["asset_id"])
+            facts.add("paper_positions", f"{number}.quantity", f"Paper position {number} quantity", row["quantity"])
+            facts.add("paper_positions", f"{number}.mark", f"Paper position {number} price", row["mark"], reason="HELD_POSITION_WITHOUT_PRICE")
+        risk = facts.read("paper_risk")
+        if risk is not None:
+            facts.add("paper_risk", "deny_count", "Paper orders denied by risk", risk["deny_count"])
+            facts.add("paper_risk", "latest", "Latest paper risk decision", risk["latest_decision"] and risk["latest_decision"]["result"], reason="NO_DECISION")
+    elif view == "strategy":
+        for number, row in _rows(facts, "strategies", "strategy_version_id", name):
+            held = row["current_allocation"]
+            # The time of creation belongs to the version alone; the row has no time for its present state.
+            facts.add("strategies", f"{number}.id", f"Strategy {number} version", row["strategy_version_id"], as_of=row["created_time_ns"])
+            facts.add("strategies", f"{number}.health", f"Strategy {number} health", row["current_health_state"])
+            facts.add("strategies", f"{number}.evidence", f"Strategy {number} evidence posture", row["evidence_posture"])
+            facts.add("strategies", f"{number}.budget", f"Strategy {number} reserved budget in USD", held and held["active_budget_usd"], reason="NO_ALLOCATION")
+            facts.add("strategies", f"{number}.restrictions", f"Strategy {number} active restrictions", row["active_restriction_count"])
+    elif view == "assessment":
+        for number, row in _rows(facts, "assessments", "assessment_id", name):
+            for key, label in (("assessment_id", "id"), ("strategy_version_id", "strategy"), ("lifecycle_action", "advised action"),
+                               ("recommended_health_state", "advised health"), ("confidence_label", "confidence")):
+                facts.add("assessments", f"{number}.{key}", f"Assessment {number} {label}", row[key], as_of=row["decision_time_ns"])
+    elif view in ("role", "operations"):
+        found = facts.read("improvement")
+        if found is not None:
+            _improvement_facts(facts, found["projection"], name if view == "role" else None, view == "operations")
+    elif view == "market":
+        for number, row in _rows(facts, "market_recent", "market_id", name):
+            for key, label in (("event_kind", "kind"), ("status", "status"), ("book_ready", "book ready"), ("market_id", "market")):
+                facts.add("market_recent", f"{number}.{key}", f"Market observation {number} {label}", row[key], as_of=row["received_at"], kind="RECORDED")
+    elif view == "experiment":
+        for number, row in _rows(facts, "experiment_rows", "experiment_id", name):
+            for key, label in (("experiment_id", "id"), ("lifecycle_state", "state"), ("result_status", "result"), ("trial_number", "trial")):
+                facts.add("experiment_rows", f"{number}.{key}", f"Experiment {number} {label}", row[key], as_of=row["preregistered_at"])
+
+
+def _improvement_facts(facts: _Facts, data: Mapping[str, Any], role: str | None, operations: bool) -> None:
+    section = data.get("operations")
+    if operations:
+        if section is None:
+            facts.add("improvement", "operations", "Recorded operations section", None, kind="RECORDED")
+            return
+        at = section["generated_at"]
+        for key, label in (("mode", "Recorded operations mode"), ("kill_state", "Recorded kill switch state"), ("cost_per_event_usd", "Recorded cost per event in USD")):
+            facts.add("improvement", key, label, section[key], as_of=at, kind="RECORDED", reason="UNKNOWN_COST" if key.startswith("cost") else "NOT_RECORDED")
+        for number, code in enumerate(section["blockers"][:12], 1):
+            facts.add("improvement", f"blocker.{number}", f"Recorded blocker {number}", code, as_of=at, kind="RECORDED")
+        return
+    number = 0
+    for case in data["cases"]:
+        for cell in case["roles"]:
+            if role in (None, cell["role"]) and number < 8:
+                number += 1
+                for key, label in (("role", "name"), ("state", "state"), ("reason", "reason")):
+                    facts.add("improvement", f"role.{number}.{key}", f"Specialist role {number} {label}", cell[key], kind="RECORDED")
+    if number == 0 and role is not None:
+        facts.add("improvement", "named", "The one that the question names", None, reason="NOT_FOUND", kind="RECORDED")
+
+
+def collect_facts(reads: Mapping[str, Callable[..., Any]], context: Mapping[str, Any] | None) -> list[dict[str, Any]]:
+    """At most sixty bounded facts: always the overview, and first those of the named context."""
+    facts = _Facts(reads)
+    if context is not None:
+        _context_facts(facts, context["view"], context["id"])
+    _overview_facts(facts)
+    return facts.items
+
+
+# ------------------------------------------------------------------ reply
+
+def _numbers(text: str) -> set[str]:
+    """The numbers of a text in one spelling. A digit of another script is kept as it is and so never matches."""
+    text = _SIGN.sub("-", _seen(text)).translate(_MINUS)
+    found = {c for c in text if c.isnumeric() and not c.isascii()}
+    for word, size in _NUMBER.findall(text):
+        plain = re.sub(r",(?=[0-9]{3}(?![0-9]))", "", word)
+        try:
+            plain = format(Decimal(plain).normalize(), "f")
+        except InvalidOperation:
+            pass
+        found.add(plain + size.strip().lower())
+    return found
+
+
+def check_reply(text: str, mode: str, question: str, facts: list[dict[str, Any]]) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """The answer and the proposal of a grounded reply; _Refused with one code for every other one."""
+    def need(condition: object, code: str) -> None:
+        if not condition:
+            raise _Refused(code)
+
+    data = None
+    if len(text.encode("utf-8", "replace")) <= MAX_REPLY_BYTES:
+        try:
+            data = access.strict_json(text.encode("utf-8"))
+        except ValueError:
+            pass
+    need(type(data) is dict and set(data) == {"summary", "evidence", "unknowns", "assumptions", "challenge", "proposal"}, "REPLY_FORM")
+    lists = [data[key] for key in ("evidence", "unknowns", "assumptions")]
+    need(all(type(v) is list and len(v) <= 20 and all(_plain_text(t, 500) for t in v) for v in lists)
+         and _plain_text(data["summary"], 4000) and (data["challenge"] is None or _plain_text(data["challenge"], 2000)), "REPLY_FORM")
+    proposal, purpose = data["proposal"], []
+    if proposal is not None:
+        need(type(proposal) is dict and set(proposal) == {"kind", "purpose"} and _plain_text(proposal["purpose"], 1000)
+             and type(proposal["kind"]) is str and proposal["kind"] in AUTHORIZED_ELSEWHERE, "REPLY_FORM")
+        purpose = [proposal["purpose"]]
+    need((proposal is None) == (mode == "ASK") and (mode != "RESEARCH" or proposal["kind"] == "RESEARCH_TASK")
+         and (mode != "DIRECT" or proposal["kind"] != "RESEARCH_TASK"), "REPLY_PROPOSAL")
+    known = {fact["id"]: fact for fact in facts}
+    need(len(set(data["evidence"])) == len(data["evidence"]) and all(name in known for name in data["evidence"]), "EVIDENCE_NOT_SUPPLIED")
+    need(data["evidence"] or not _numbers(data["summary"]), "NUMBER_WITHOUT_EVIDENCE")
+    cited = [known[name] for name in data["evidence"]]
+    allowed = _numbers(question).union(*(_numbers(str(part)) for fact in cited for part in fact.values() if part is not None))
+    texts = [data["summary"], *data["unknowns"], *data["assumptions"], *([data["challenge"]] if data["challenge"] else []), *purpose]
+    need(all(_numbers(t) <= allowed for t in texts), "NUMBER_NOT_GROUNDED")
+    for part in texts:
+        spoken = " ".join(_seen(unicodedata.normalize("NFKC", part)).replace("\u2019", "'").split())
+        need(not _CARRIED_OUT.search(spoken), "CLAIMS_AN_ACTION")
+        for fact in facts:  # an id or value that the host itself supplied is no secret
+            for given in (fact["value"], fact["id"]):
+                if given is not None and len(given) >= 16:
+                    spoken = spoken.replace(given, " ")
+        need(not looks_secret(spoken), "SECRET_IN_REPLY")
+    answer = {"summary": data["summary"], "evidence": cited, "unknowns": data["unknowns"], "assumptions": data["assumptions"], "challenge": data["challenge"]}
+    if proposal is None:
+        return answer, None
+    permission, way = AUTHORIZED_ELSEWHERE[proposal["kind"]]
+    return answer, {"kind": proposal["kind"], "purpose": proposal["purpose"], "state": "PENDING_AUTHORIZATION", "started": False,
+                    "permission_needed": permission, "native_way": way}
+
+
+# ------------------------------------------------------------------ private directory
+
+class _Directory:
+    """One plain private directory with one JSON file for each record, held by one process."""
+
+    def __init__(self, path: Path) -> None:
+        self.path, self._held = path, None
+        self._known: dict[str, tuple[tuple[int, ...], dict[str, Any]]] = {}  # records already checked, by the identity of their file
+
+    def hold(self) -> bool:
+        if self._held is not None:
+            return True
+        try:
+            if any(p.is_symlink() for p in (self.path, *self.path.parents)):
+                return False
+            self.path.mkdir(mode=0o700, exist_ok=True)
+            if os.name == "posix" and (self.path.stat().st_mode & 0o077 or self.path.stat().st_uid != os.geteuid()):
+                return False
+            handle = os.open(self.path / "owner.lock", os.O_RDWR | os.O_CREAT, 0o600)
+            try:
+                if os.name == "nt":
+                    import msvcrt
+
+                    msvcrt.locking(handle, msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+
+                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                os.close(handle)
+                return False
+            self._held = handle
+            for part in self.path.glob("*.part"):
+                part.unlink()
+            return True
+        except OSError:
+            return False
+
+    def write(self, record: dict[str, Any]) -> None:
+        part, final = (self.path / f"{record['request_id']}{end}" for end in (".part", ".json"))
+        with os.fdopen(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as handle:
+            handle.write(_canonical({"record": record, "sha256": _sha(record)}))
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(part, final)
+
+    def read(self, request_id: str) -> dict[str, Any] | None:
+        """The record, or None when the file is missing, changed or no plain file."""
+        path = self.path / f"{request_id}.json"
+        try:
+            info = path.lstat()
+            identity = (info.st_mode, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+            kept = self._known.pop(request_id, None)
+            if kept is not None and kept[0] == identity:
+                self._known[request_id] = kept
+                return kept[1]
+            if path.is_symlink() or not path.is_file() or info.st_size > 1 << 20:
+                return None
+            data = access.strict_json(path.read_bytes())
+            record = data["record"]
+            if (set(data) != {"record", "sha256"} or _sha(record) != data["sha256"] or set(record) != RECORD_KEYS or record["schema"] != RECORD_SCHEMA
+                    or record["request_id"] != request_id or type(record["states"][0]["at_ns"]) is not int):
+                return None
+            self._known[request_id] = (identity, record)
+            return record
+        except (OSError, ValueError, KeyError, TypeError, IndexError):
+            return None
+
+    def names(self) -> list[str]:
+        return [p.stem for p in self.path.glob("chatrequest-*.json")]
+
+    def remove(self, request_id: str) -> None:
+        self._known.pop(request_id, None)
+        (self.path / f"{request_id}.json").unlink(missing_ok=True)
+
+
+class Chat:
+    """Admission, records and the one run. All methods may be called from any thread."""
+
+    def __init__(self, owner: access.OwnerAccess, directory: Path | None, hermes_root: Path | None, offline_test: bool,
+                 reads: Mapping[str, Callable[..., Any]]) -> None:
+        self.owner, self.hermes_root, self.offline_test, self.reads = owner, hermes_root, offline_test, reads
+        self._files = None if directory is None else _Directory(directory)
+        self._lock = threading.RLock()
+        self._running: dict[str, Any] | None = None  # request_id, cancelled, stopped, cancel, thread
+        self._runtime: tuple[float, bool] | None = None
+        with self._lock:
+            if self._files is not None and self._files.hold():
+                self._records()  # what an earlier process left open ends here
+
+    # ---------------------------------------------------------------- state
+
+    def _runtime_met(self) -> bool:
+        if self.hermes_root is None:
+            return False
+        now = time.monotonic()
+        if self._runtime is None or now - self._runtime[0] > RUNTIME_CHECK_SECONDS:
+            from src.research_runtime.hermes_controlled_runtime import conversation
+
+            try:
+                met = conversation.runtime_refusal(self.hermes_root) is None
+            except OSError:
+                met = False
+            self._runtime = (now, met)
+        return self._runtime[1]
+
+    def _state(self) -> tuple[str, list[dict[str, Any]]]:
+        with self._lock:
+            owner = self.owner.path is not None and access.read_owner(self.owner.path) is not None
+            held = self._files is not None and self._files.hold()
+            runtime = self._runtime_met()
+        state = ("OFF" if not owner or self._files is None else "DIRECTORY_IN_USE" if not held else "RUNTIME_MISSING" if not runtime
+                 else "OFFLINE_TEST" if self.offline_test else "PROVIDER_NOT_AUTHORIZED")
+        return state, [{"name": "OWNER_ACCESS_FILE", "met": owner}, {"name": "CHAT_DIRECTORY", "met": held}, {"name": "HERMES_RUNTIME", "met": runtime},
+                       {"name": "PROVIDER_ROUTE", "met": False}, {"name": "OFFLINE_TEST_FLAG", "met": self.offline_test}]
+
+    def status(self, session: access.OwnerSession | None) -> dict[str, Any]:
+        state, prerequisites = self._state()
+        return {"state": state, "owner_access": self.owner.on, "session": None if session is None else session_view(session),
+                "prerequisites": prerequisites if session is not None or not self.owner.on else None}
+
+    # ---------------------------------------------------------------- records
+
+    def _read(self, request_id: str) -> dict[str, Any] | None:
+        record = self._files.read(request_id)
+        if record is not None and record["state"] not in END_STATES and (self._running is None or self._running["request_id"] != request_id):
+            record = self._end(record, "INTERRUPTED", "SERVER_STOPPED")
+        return record
+
+    def _records(self) -> tuple[list[dict[str, Any]], int]:
+        """All right records, newest first, and the number of changed files. Too old and too many ones go."""
+        names = self._files.names()
+        found = [r for r in map(self._read, names) if r is not None]
+        found.sort(key=lambda r: (r["states"][0]["at_ns"], r["request_id"]), reverse=True)
+        damaged, oldest = len(names) - len(found), time.time_ns() - MAX_RECORD_NS
+        kept = [r for r in found[:MAX_RECORDS] if r["states"][0]["at_ns"] >= oldest or r["state"] not in END_STATES]
+        for record in found:
+            if record not in kept:
+                self._files.remove(record["request_id"])
+        return kept, damaged
+
+    def _end(self, record: dict[str, Any], state: str, reason: str | None = None, **more: Any) -> dict[str, Any]:
+        ended = {**record, **more, "state": state, "reason": reason, "states": [*record["states"], {"state": state, "at_ns": time.time_ns()}]}
+        try:
+            self._files.write(ended)
+        except OSError:
+            pass  # the open record on the disk is read as INTERRUPTED from now on
+        return ended
+
+    def _own(self, owner_id: str, request_id: str) -> dict[str, Any]:
+        with self._lock:
+            held = _REQUEST_ID.fullmatch(request_id) and self._files is not None and self._files.hold()
+            record = self._read(request_id) if held else None
+        if record is None or record["owner_id"] != owner_id:
+            raise ChatError("NOT_FOUND")
+        return record
+
+    def one(self, owner_id: str, request_id: str) -> dict[str, Any]:
+        return self._own(owner_id, request_id)
+
+    def history(self, owner_id: str) -> dict[str, Any]:
+        with self._lock:
+            if self._files is None or not self._files.hold():
+                raise ChatError("CHAT_UNAVAILABLE")
+            records, damaged = self._records()
+        items = [r for r in records if r["owner_id"] == owner_id]
+        return {"items": items, "count": len(items), "damaged_records": damaged}
+
+    # ---------------------------------------------------------------- one question
+
+    def ask(self, session: access.OwnerSession, raw: bytes) -> tuple[int, dict[str, Any]]:
+        question = parse_question(raw)
+        content, owner_id = _sha(question), session.owner_id
+        state = self._state()[0]
+        with self._lock:
+            everyone = self._records()[0] if self._files is not None and self._files.hold() else []
+            records = [r for r in everyone if r["owner_id"] == owner_id]
+            for record in records:
+                if record["client_request_id"] == question["client_request_id"]:
+                    if record["content_sha256"] != content:
+                        raise ChatError("REPLAY_CONFLICT")
+                    return 200, record
+            if question["conversation_id"] is not None and all(r["conversation_id"] != question["conversation_id"] for r in records):
+                raise ChatError("INVALID_INPUT")
+            if state != "OFFLINE_TEST":
+                raise ChatError("CHAT_UNAVAILABLE")
+            if self._running is not None:
+                raise ChatError("BUSY")
+            now = time.time_ns()
+            if sum(now - r["states"][0]["at_ns"] < RATE_NS for r in records) >= RATE_COUNT:
+                raise ChatError("RATE_LIMITED")
+            conversation = question["conversation_id"] or f"conversation-{uuid.uuid4().hex}"
+            record = {"schema": RECORD_SCHEMA, "request_id": f"chatrequest-{uuid.uuid4().hex}", "run_id": f"chatrun-{uuid.uuid4().hex}",
+                      "client_request_id": question["client_request_id"], "content_sha256": content, "owner_id": owner_id,
+                      "session_id": session.session_id, "conversation_id": conversation, "mode": question["mode"], "question": question["question"],
+                      "context": question["context"], "state": "QUEUED", "states": [{"state": "QUEUED", "at_ns": now}], "facts_sha256": None,
+                      "fact_count": None, "as_of": None, "profile": "OFFLINE_TEST_TRANSPORT", "answer": None, "proposal": None, "reason": None,
+                      "witness_id": None}
+            try:
+                self._files.write(record)
+            except OSError:
+                raise ChatError("CHAT_UNAVAILABLE") from None
+            for old in everyone[MAX_RECORDS - 1:]:
+                self._files.remove(old["request_id"])
+            earlier = [{"question": r["question"], "summary": r["answer"]["summary"], "note": "EARLIER_TALK"} for r in records
+                       if r["conversation_id"] == conversation and r["state"] == "ANSWERED"][:MAX_EARLIER]
+            while len(_canonical(earlier)) > MAX_EARLIER_BYTES:
+                earlier.pop()
+            running = {"request_id": record["request_id"], "cancelled": False, "stopped": False, "cancel": None}
+            running["thread"] = threading.Thread(target=self._run, args=(record, earlier[::-1], running), daemon=True)
+            self._running = running
+            try:
+                running["thread"].start()
+            except RuntimeError:  # the computer gives no more threads
+                self._running = None
+                self._end(record, "FAILED", "INTERNAL_ERROR")
+                raise ChatError("CHAT_UNAVAILABLE") from None
+        return 202, record
+
+    def close(self, seconds: float = 10) -> None:
+        """The server stops: end the one run, so that no process and no request file of it stays behind."""
+        with self._lock:
+            running = self._running
+            if running is not None:
+                running["stopped"] = True
+        if running is not None:
+            if running["cancel"] is not None:
+                running["cancel"]()
+            running["thread"].join(seconds)
+
+    def cancel(self, owner_id: str, request_id: str) -> dict[str, Any]:
+        """Ask a running question to end; an ended one stays as it is."""
+        with self._lock:
+            record = self._own(owner_id, request_id)
+            running = self._running if record["state"] not in END_STATES else None
+            if running is not None:
+                running["cancelled"] = True
+        if running is not None and running["cancel"] is not None:
+            running["cancel"]()
+        return record
+
+    def _run(self, record: dict[str, Any], earlier: list[dict[str, Any]], running: dict[str, Any]) -> None:
+        from src.research_runtime.hermes_controlled_runtime import conversation
+
+        begun, state, reason, more = time.monotonic(), "FAILED", "INTERNAL_ERROR", {}
+
+        def started(cancel: Callable[[], None]) -> None:
+            with self._lock:
+                running["cancel"] = cancel
+                late = running["cancelled"] or running["stopped"]
+            if late:
+                cancel()
+
+        try:
+            with self._lock:
+                record = {**record, "state": "RUNNING", "states": [*record["states"], {"state": "RUNNING", "at_ns": time.time_ns()}]}
+                self._files.write(record)
+            facts = collect_facts(self.reads, record["context"])
+            more = {"facts_sha256": _sha(facts), "fact_count": len(facts), "as_of": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+            request = conversation.prepare(record["request_id"], {"mode": record["mode"], "question": record["question"], "facts": facts, "earlier": earlier})
+            left = RUN_SECONDS - (time.monotonic() - begun)
+            if running["cancelled"] or running["stopped"]:
+                state, reason = "CANCELLED", None
+            elif left <= 0:
+                state, reason = "TIMED_OUT", "TIME_LIMIT"
+            else:
+                turn = conversation.run_turn(self.hermes_root, request, started=started, timeout_seconds=left)
+                state, reason = turn.state, turn.code
+                if state == "ANSWERED":
+                    more["witness_id"] = turn.witness_id
+                    try:
+                        more["answer"], more["proposal"] = check_reply(turn.reply, record["mode"], record["question"], facts)
+                    except _Refused as refusal:
+                        state, reason = "REFUSED", str(refusal)
+        except Exception:  # noqa: BLE001 - one closed word; nothing of the error is kept
+            state, reason = "FAILED", "INTERNAL_ERROR"
+        with self._lock:
+            if running["cancelled"] or running["stopped"]:
+                state, reason = ("CANCELLED", None) if running["cancelled"] else ("INTERRUPTED", "SERVER_STOPPED")
+                more.update(answer=None, proposal=None)
+            self._end(record, state, reason, **more)
+            self._running = None
+
+
+def session_view(session: access.OwnerSession) -> dict[str, Any]:
+    return {"session_id": session.session_id, "owner_id": session.owner_id, "ends_at": session.ends_at, "csrf": session.csrf}

@@ -26,6 +26,7 @@ from fastapi.testclient import TestClient
 
 from src import operator_cockpit as cockpit
 from src import operator_cockpit_stream as stream
+from tests.test_operator_cockpit import PAGE_MODULES, page_source
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -165,13 +166,13 @@ def _module_code() -> str:
 
 
 def _controller() -> str:
-    app_source = _source(FRONTEND / "app.tsx")
+    app_source = page_source()
     section = app_source[app_source.index("function StreamRefreshController("):]
     return section[: section.index("\n}\n")]
 
 
 def _stream_shell_section() -> str:
-    app_source = _source(FRONTEND / "app.tsx")
+    app_source = page_source()
     start = app_source.index("// S10-CC-STREAM-01: the single centralized auto-refresh transport.")
     return app_source[start: app_source.index("export function ControlCenter()")]
 
@@ -292,6 +293,8 @@ def test_s01_streaming_defaults_off_and_requires_explicit_enable(monkeypatch, tm
         # S10-CAP-BOT-IMPROVEMENT-01 (F01-C): exactly the trailing opt-in pair, default None.
         "agent_improvement_projection_path", "agent_improvement_projection_sha256",
         "research_status_path",  # S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01: one more opt-in file, default None
+        # S10-CAP-FINAL-CONTROL-CENTER-01: report file, owner access and conversation, all off by default
+        *["paper_report_path", "owner_access_path", "owner_public_origin", "chat_directory", "chat_hermes_root", "chat_offline_test"],
     ]
     assert cockpit.CockpitConfig(None, None).streaming_enabled is False and cockpit.CockpitConfig(None, None).research_status_path is None
     default = cockpit.CockpitConfig(None, None)
@@ -313,7 +316,7 @@ def test_s01_streaming_defaults_off_and_requires_explicit_enable(monkeypatch, tm
                  "--experiment-registry", str(tmp_path / "r.sqlite3")]
     assert cockpit.main(base_args) == 0
     assert cockpit.main(base_args + ["--enable-streaming"]) == 0
-    assert [kw for _app_obj, kw in launched] == [{"host": "127.0.0.1", "port": 8000}] * 2
+    assert [kw for _app_obj, kw in launched] == [{"host": "127.0.0.1", "port": 8000, "proxy_headers": False, "timeout_graceful_shutdown": 5}] * 2
     assert _get(launched[0][0], "/api/stream/status") == (200, _status(False))
     assert _get(launched[1][0], "/api/stream/status") == (200, _status(True))
     with pytest.raises(SystemExit):
@@ -365,7 +368,7 @@ def test_s03_events_route_family_validation_disabled_and_method_closure() -> Non
     assert cockpit.ERROR_STATUS["STREAM_DISABLED"] == 503
     for app in (_app(False), _app(True)):
         domain = {route.path: set(route.methods or ()) for route in app.routes if route.path.startswith("/api/")}
-        assert len(domain) == 31  # S10-CC-CMD-01 adds exactly the four command routes
+        assert len(domain) == 38  # S10-CC-CMD-01 adds four command routes, S10-CAP-FINAL-CONTROL-CENTER-01 one paper and six chat paths
         assert [path for path in domain if path.startswith("/api/stream")] == ["/api/stream/status", "/api/stream/events"]
         assert domain["/api/stream/status"] == domain["/api/stream/events"] == {"GET"}
         for target in ("/api/stream/status", "/api/stream/events?family=market"):
@@ -377,6 +380,9 @@ def test_s03_events_route_family_validation_disabled_and_method_closure() -> Non
         ("post", '"/api/commands/session"'),
         ("post", '"/api/commands/session/revoke"'),
         ("post", '"/api/commands/execute"'),
+        # S10-CAP-FINAL-CONTROL-CENTER-01: exactly four conversation POST routes.
+        ("post", '"/api/chat/session"'), ("post", '"/api/chat/session/revoke"'),
+        ("post", '"/api/chat/requests"'), ("post", '"/api/chat/requests/{request_id}/cancel"'),
     ]
     route = source[source.index('@app.get("/api/stream/events")'):source.index("return app")]
     assert route.index("INVALID_INPUT") < route.index("STREAM_DISABLED") < route.index("StreamingResponse(")
@@ -536,7 +542,17 @@ def test_s07_disconnect_and_cancellation_terminate_without_retry_or_orphan_loop(
     for forbidden in ("create_task", "ensure_future", "run_in_executor", "get_event_loop", "call_later",
                       "threading", "Thread(", "retry", "try:", "except", "finally", "background"):
         assert forbidden not in code, forbidden
+    # S10-CAP-FINAL-CONTROL-CENTER-01: one hook at the stop of the server. It starts nothing; it ends the one running question.
+    hook = """    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        yield
+        await run_in_threadpool(talk.close)
+
+    app = FastAPI(title="WP171 Operator Cockpit", version="1.0.0", lifespan=lifespan)
+"""
     cockpit_code = _source(COCKPIT)
+    assert cockpit_code.count(hook) == 1
+    cockpit_code = cockpit_code.replace(hook, "")
     for forbidden in ("on_event", "lifespan", "add_event_handler", "BackgroundTask", "create_task",
                       "ensure_future", "threading"):
         assert forbidden not in cockpit_code, forbidden
@@ -572,7 +588,9 @@ def test_s08_stream_module_has_no_domain_store_network_filesystem_or_persistence
     cockpit_source = _source(COCKPIT)
     assert "from src import operator_cockpit_stream as stream" in cockpit_source
     assert cockpit_source.count("stream.event_stream(") == 1
-    assert "stream.event_stream(pairs[0][1], request.is_disconnected)" in cockpit_source
+    # S10-CAP-FINAL-CONTROL-CENTER-01: the same probe, which also ends a stream together with its owner session.
+    assert "stream.event_stream(pairs[0][1], ended)" in cockpit_source
+    assert "return await request.is_disconnected() or signed_in and owner.session(headers, use=False) is None" in cockpit_source
 
 
 def test_s09_sse_payload_is_transport_metadata_only_and_server_time_ns_is_string() -> None:
@@ -614,31 +632,33 @@ def test_s09_sse_payload_is_transport_metadata_only_and_server_time_ns_is_string
 
 
 def test_s10_frontend_has_one_central_eventsource_and_no_client_polling_or_websocket() -> None:
-    sources = {path.name: _source(path) for path in sorted(FRONTEND.glob("*.ts*"))}
-    assert set(sources) == {"api.ts", "app.tsx", "foundation.stories.tsx", "main.tsx"}
+    # S10-CAP-FINAL-CONTROL-CENTER-01: the page is split into modules; every ban below still covers all of them together.
+    sources = {path.relative_to(FRONTEND).as_posix(): _source(path) for path in sorted(FRONTEND.rglob("*.ts*"))}
+    assert set(sources) == {*PAGE_MODULES, "api.ts", "chat_api.ts", "foundation.stories.tsx", "main.tsx"}
+    page = page_source()
     combined = "".join(sources.values())
     assert combined.count("new EventSource(") == 1
-    assert sources["app.tsx"].count("new EventSource(") == 1
-    assert sources["app.tsx"].count("EventSource") == _controller().count("EventSource")
+    assert sources["stream.tsx"].count("new EventSource(") == page.count("new EventSource(") == 1
+    assert page.count("EventSource") == _controller().count("EventSource")
     assert "new EventSource(streamEventUrl(family))" in _controller()
-    for name in ("api.ts", "foundation.stories.tsx", "main.tsx"):
+    for name in ("api.ts", "chat_api.ts", "foundation.stories.tsx", "main.tsx"):
         assert "EventSource" not in sources[name], name
     for banned in ("WebSocket", "setInterval", "refetchInterval", "setTimeout", "requestAnimationFrame",
                    "localStorage", "sessionStorage", "indexedDB", "useMutation", "sendBeacon",
                    "serviceWorker", "backoff", "Last-Event-ID", "lastEventId"):
-        assert banned not in sources["api.ts"] + sources["app.tsx"], banned
+        assert banned not in sources["api.ts"] + page, banned
     api_source = sources["api.ts"]
     assert api_source.count('method: "GET"') == 1
     # S10-CC-CMD-01: the one POST is the central command transport, outside the stream section;
     # the stream stays GET/EventSource only and never touches the command surface.
-    assert not re.search(r"\b(POST|PUT|PATCH|DELETE)\b", sources["app.tsx"])
+    assert not re.search(r"\b(POST|PUT|PATCH|DELETE)\b", page)
     assert re.findall(r"\b(POST|PUT|PATCH|DELETE)\b", api_source) == ["POST"]
     assert "POST" not in _api_stream_section() and "Command" not in _api_stream_section()
     assert "ommand" not in _stream_shell_section() and "ommand" not in _controller()
     for default in ("retry: false,", "refetchOnWindowFocus: false,", "refetchOnReconnect: false,", "staleTime: Infinity,"):
         assert api_source.count(default) == 1, default
     assert "streamEventUrl = (family: QueryFamily) => API_BASE + \"/stream/events?family=\" + encodeURIComponent(family)" in api_source
-    assert not re.search(r"https?://", api_source + sources["app.tsx"])
+    assert not re.search(r"https?://", api_source + page)
     assert '["cc", "stream", "status"]' in api_source
 
 
@@ -678,7 +698,7 @@ def test_s11_frontend_resync_refresh_heartbeat_and_gap_invalidation_semantics(no
 
 
 def test_s12_frontend_route_switch_cleanup_and_manual_refresh_preserved() -> None:
-    app_source = _source(FRONTEND / "app.tsx")
+    app_source = page_source()
     controller = _controller()
     assert "}, [enabled, family, queryClient]);" in controller
     cleanup = controller[controller.index("    return () => {"):]
@@ -760,7 +780,8 @@ def test_s14_storybook_uses_shared_disabled_stream_handler_and_opens_no_real_str
     assert stories.count("msw.use(") == 1
     # S10-CAP-BOT-IMPROVEMENT-01 (F01-C): +2 fixture stories (OpsAgentImprovementVerified/Unavailable).
     # S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01: +1 fixture story (OpsResearchLoopStopped).
-    assert stories.count("meta.story(") == stories.count("beforeEach: mock(") == 39
+    # S10-CAP-FINAL-CONTROL-CENTER-01: +4 (paper gaps, conversation off and offline test, recorded operations).
+    assert stories.count("meta.story(") == stories.count("beforeEach: mock(") == 43
     literal = stories[stories.index("const streamStatusDisabled: StreamStatus = {") + len("const streamStatusDisabled: StreamStatus = "):]
     literal = literal[: literal.index("\n};\n") + 2]
     as_json = re.sub(r"(\w+):", r'"\1":', literal)
@@ -771,7 +792,7 @@ def test_s14_storybook_uses_shared_disabled_stream_handler_and_opens_no_real_str
 
 
 def test_s15_transport_wording_never_promotes_freshness_currentness_or_trading_authority() -> None:
-    app_source = _source(FRONTEND / "app.tsx")
+    app_source = page_source()
     notice = (
         "Auto-refresh updates this workspace from the existing authoritative HTTP snapshots. "
         "Stream connection state is transport status, not domain freshness or trading readiness."

@@ -53,6 +53,9 @@
     ]},
     {"wp": "S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01", "pr": 315, "failures": [
       {"code": "PAIR_REFUSED", "file": "docs/status_entries/S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01.md", "says": "earlier pairs were refused by independent reviewers"}
+    ]},
+    {"wp": "S10-CAP-PAPER-BOOK-GAP-CLOSURE-01", "pr": 316, "failures": [
+      {"code": "PAIR_REFUSED", "file": "docs/status_entries/S10-CAP-PAPER-BOOK-GAP-CLOSURE-01.md", "says": "One earlier pair was refused by an independent reviewer"}
     ]}
   ],
   "adopted": [

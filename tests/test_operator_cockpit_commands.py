@@ -46,6 +46,7 @@ from src.strategy_lifecycle import (
 )
 from src.strategy_lifecycle import models as M
 from src.strategy_lifecycle import store as S
+from tests.test_operator_cockpit import page_source
 from tests.test_operator_cockpit_research import BOUNDS, LIMITS, STRATEGY_SPEC
 
 
@@ -488,7 +489,8 @@ def test_c01_commands_default_off_and_tty_secret_bootstrap_is_closed(
     # Default-off configuration and routes.
     names = [field.name for field in dataclasses.fields(cockpit.CockpitConfig)]
     # S10-CAP-BOT-IMPROVEMENT-01 (F01-C): the original suffix at the same positions, then exactly the opt-in pair.
-    assert names[-6:] == ["streaming_enabled", "command_auth", "frontend_dist",
+    assert names[-6:] == ["paper_report_path", "owner_access_path", "owner_public_origin", "chat_directory", "chat_hermes_root", "chat_offline_test"]  # S10-CAP-FINAL-CONTROL-CENTER-01
+    assert names[-12:-6] == ["streaming_enabled", "command_auth", "frontend_dist",
                           "agent_improvement_projection_path", "agent_improvement_projection_sha256", "research_status_path"]
     assert cockpit.CockpitConfig(None, None).command_auth is None
     legacy = cockpit.CockpitConfig(None, None, None, None, lab.path, None, None, None, False)
@@ -576,7 +578,7 @@ def test_c01_commands_default_off_and_tty_secret_bootstrap_is_closed(
         assert SENTINEL not in capsys.readouterr().err, echoed
     assert cockpit.main(base + ["--enable-commands", "--operator-id", OPERATOR]) == 0
     assert prompts == ["Control Center command secret: "]
-    assert [kw for _app, kw in launched] == [{"host": "127.0.0.1", "port": 8000}] * 2
+    assert [kw for _app, kw in launched] == [{"host": "127.0.0.1", "port": 8000, "proxy_headers": False, "timeout_graceful_shutdown": 5}] * 2
     disabled_app, enabled_app = launched[0][0], launched[1][0]
     disabled = TestClient(disabled_app)
     assert disabled.get("/api/commands/status").json()["commands_enabled"] is False
@@ -733,10 +735,12 @@ def test_c02_auth_session_token_ttl_single_session_revoke_and_lockout(lab, clock
 def test_c03_cors_and_exact_31_route_surface(lab, clock) -> None:
     c = _cockpit(lab, _auth())
     domain = {route.path: set(route.methods or ()) for route in c.app.routes if route.path.startswith("/api/")}
-    assert len(domain) == 31
+    assert len(domain) == 38  # the 31 of S10-CC-CMD-01 and seven of S10-CAP-FINAL-CONTROL-CENTER-01
     assert {path: methods for path, methods in domain.items() if path.startswith("/api/commands")} == COMMAND_ROUTES
     assert [path for path, methods in domain.items() if methods != {"GET"}] == [
         "/api/commands/session", "/api/commands/session/revoke", "/api/commands/execute",
+        # S10-CAP-FINAL-CONTROL-CENTER-01: questions of the owner, never a command
+        "/api/chat/session", "/api/chat/session/revoke", "/api/chat/requests", "/api/chat/requests/{request_id}/cancel",
     ]
     (cors,) = [item for item in c.app.user_middleware if item.cls.__name__ == "CORSMiddleware"]
     assert cors.kwargs == {
@@ -772,8 +776,12 @@ def test_c03_cors_and_exact_31_route_surface(lab, clock) -> None:
         "no_product_network": True, "no_account_access": True, "no_order_authority": True,
         "no_gate_c_authority": True, "no_live_authority": True,
     }
-    # No cookie or ambient browser auth anywhere in the backend.
-    for text in (_source(COCKPIT), _module_code()):
+    # No cookie or ambient browser auth anywhere in the backend but in the two answers of the owner sign-in for the
+    # conversation (S10-CAP-FINAL-CONTROL-CENTER-01), which opens no command.
+    cockpit_text = _source(COCKPIT)
+    start, end = cockpit_text.index('@app.post("/api/chat/session")'), cockpit_text.index('@app.get("/api/chat/requests")')
+    assert cockpit_text[start:end].count('"Set-Cookie": cookie') == 2 and "_COMMAND" not in cockpit_text[start:end]
+    for text in (cockpit_text[:start] + cockpit_text[end:], _module_code()):
         for banned in ("set_cookie", "Set-Cookie", "request.cookies", "allow_credentials", "SessionMiddleware",
                        'allow_origins=["*"]', "allow_origin_regex", "csrf"):
             assert banned not in text, banned
@@ -1423,7 +1431,7 @@ def test_frontend_pending_response_cannot_cross_session_epoch(tmp_path) -> None:
     node = shutil.which("node")
     if node is None or not (FRONTEND_ROOT / "node_modules" / "@tanstack" / "react-query").is_dir():
         pytest.skip("locked frontend Node environment unavailable")
-    provider = _function(_source(FRONTEND / "app.tsx"), "CommandSessionProvider") + "\n}\n"
+    provider = _function(page_source(), "CommandSessionProvider") + "\n}\n"
     provider = provider.replace(
         "return <CommandContext.Provider value={controller}>{children}</CommandContext.Provider>;",
         "return controller;",
@@ -1493,14 +1501,14 @@ console.log(JSON.stringify(out));
 
 
 def _app_command_section() -> str:
-    app_source = _source(FRONTEND / "app.tsx")
+    app_source = page_source()
     start = app_source.index("// S10-CC-CMD-01 protected command surface.")
     return app_source[start: app_source.index("// S10-CC-STREAM-01: the single centralized auto-refresh transport.")]
 
 
 def test_c14_frontend_command_token_is_memory_only_and_mutations_never_auto_retry(node_behavior) -> None:
     api_source = _source(FRONTEND / "api.ts")
-    app_source = _source(FRONTEND / "app.tsx")
+    app_source = page_source()
     combined = api_source + app_source
     for banned in ("localStorage", "sessionStorage", "indexedDB", "document.cookie", "cookie", "Cookie",
                    "useMutation", "setTimeout", "setInterval", "retry: true", "setQueryData", "sendBeacon",
@@ -1572,7 +1580,7 @@ def test_c14_frontend_command_token_is_memory_only_and_mutations_never_auto_retr
 
 def test_c15_frontend_controls_are_exact_and_no_execution_live_or_hermes_actions_exist(node_behavior) -> None:
     api_source = _source(FRONTEND / "api.ts")
-    app_source = _source(FRONTEND / "app.tsx")
+    app_source = page_source()
     section = _app_command_section()
     assert re.findall(r'COMMAND_KINDS = \[\s*"([A-Z_]+)",\s*"([A-Z_]+)",\s*"([A-Z_]+)",\s*"([A-Z_]+)",\s*"([A-Z_]+)",\s*\]',
                       api_source) == [KINDS]
@@ -1645,7 +1653,7 @@ def test_c16_storybook_command_states_are_synthetic_and_network_closed(node_beha
     assert 'http.all("/api/*"' in preview and '{ error: { code: "INTERNAL_ERROR" } }, { status: 500 }' in preview
     assert "print.error()" in preview
     # A missing command-status mock leaves commands unavailable with no mutation affordance.
-    provider = _function(_source(FRONTEND / "app.tsx"), "CommandSessionProvider")
+    provider = _function(page_source(), "CommandSessionProvider")
     assert "const available = status.data?.commands_enabled === true;" in provider
     assert "if (!available) return COMMANDS_UNAVAILABLE;" in provider
     section = _app_command_section()

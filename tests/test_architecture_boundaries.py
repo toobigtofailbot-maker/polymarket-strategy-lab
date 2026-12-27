@@ -200,6 +200,12 @@ APPROVED_SRC_SCOPES = (
     # write, network, credential, scheduler, paper, execution or live authority. It is not a
     # src/operator_cockpit* wildcard approval.
     "src/operator_cockpit_agent_ops.py",
+    # S10-CAP-FINAL-CONTROL-CENTER-01 (PROTECTED, risk 4) approves exactly three modules: the verified read-only view
+    # of one paper store, the default-off owner sign-in, and the default-off broker of the tool-free conversation. They
+    # have no provider, credential, order, command, scheduler or live authority. It is no src/operator_cockpit* wildcard.
+    "src/operator_cockpit_access.py",
+    "src/operator_cockpit_chat.py",
+    "src/operator_cockpit_paper.py",
     "src/operator_cockpit_frontend",
     # S10-STRAT-LIFE-01 approves exactly the stdlib-only src/strategy_lifecycle family:
     # local/offline strategy lifecycle and global portfolio-policy state only. It has no
@@ -322,6 +328,9 @@ def test_no_executable_files_exist_under_src_except_approved_scope():
     S10-CAP-BOT-IMPROVEMENT-01 permits src/operator_cockpit_agent_ops.py for the stdlib-only
     digest-pinned read-only A9 operations projection loader only (no native runner, write,
     network, credential, scheduler, paper, execution or live authority).
+    S10-CAP-FINAL-CONTROL-CENTER-01 permits src/operator_cockpit_paper.py, src/operator_cockpit_access.py and
+    src/operator_cockpit_chat.py for the paper view, the owner sign-in and the tool-free conversation only (default off;
+    no provider, order, command, scheduler or live authority).
     All other src/ subdirectories must remain README-only.
     """
     src = ROOT / "src"
@@ -776,3 +785,47 @@ def test_agent_improvement_loader_is_exact_stdlib_read_only_module() -> None:
     cockpit = (ROOT / "src" / "operator_cockpit.py").read_text(encoding="utf-8")
     assert "from src import operator_cockpit_agent_ops as agent_ops" in cockpit
     assert "tools." not in cockpit and "bot_improvement" not in cockpit
+
+
+def test_control_center_modules_are_exact_and_bounded() -> None:
+    """S10-CAP-FINAL-CONTROL-CENTER-01 (R019, D5): exact names and imports; writes only in the private chat directory and
+    the one new access file; no socket, no process start outside the pinned runner, no provider and no key lookup."""
+    import ast
+
+    std = {"__future__", "collections.abc", "dataclasses", "hashlib", "json", "os", "pathlib", "re", "threading", "time", "typing"}
+    exact = {
+        "src/operator_cockpit_paper.py": (std - {"collections.abc"} | {"decimal", "sqlite3", "types"}, {
+            "src", "src.paper_trading.accounting", "src.paper_trading.engine", "src.paper_trading.models", "src.paper_trading.store"}),
+        "src/operator_cockpit_access.py": (std - {"typing"} | {"argparse", "calendar", "hmac", "secrets", "stat", "sys"}, set()),
+        "src/operator_cockpit_chat.py": (std - {"dataclasses"} | {"decimal", "fcntl", "msvcrt", "unicodedata", "uuid"}, {
+            "src", "src.research_runtime.hermes_controlled_runtime"}),
+        "src/research_runtime/hermes_controlled_runtime/conversation.py": (std - {"hashlib", "typing"} | {"importlib.util", "secrets", "sys"}, {
+            "src.research_runtime.hermes_controlled_runtime", "src.research_runtime.hermes_controlled_runtime.runner"}),
+    }
+    writes = {"src/operator_cockpit_paper.py": set(), "src/operator_cockpit_access.py": {"write"},
+              "src/operator_cockpit_chat.py": {"write", "replace", "unlink", "mkdir"},
+              "src/research_runtime/hermes_controlled_runtime/conversation.py": {"write_bytes", "replace", "touch"}}
+    foreign = {"src/research_runtime/hermes_controlled_runtime/conversation.py": {
+        "agent", "openai.types.chat", "run_agent"}}  # only inside the worker, from the pinned checkout
+    for scope, (standard, own) in exact.items():
+        assert any(scope == s or scope.startswith(s + "/") for s in APPROVED_SRC_SCOPES)
+        source = (ROOT / scope).read_text(encoding="utf-8")
+        tree = ast.parse(source)
+        modules = {node.module if isinstance(node, ast.ImportFrom) else alias.name for node in ast.walk(tree)
+                   if isinstance(node, (ast.Import, ast.ImportFrom)) for alias in node.names}
+        assert modules == standard | own | foreign.get(scope, set()), scope
+        for forbidden in ("tools.", "execution_gateway", "live_pilot", "strategy_lifecycle", "SecureClient", "getenv", "environ",
+                          "import socket", "import subprocess", "Popen", "os.system", "urllib", "httpx", "requests.", "http.client", "auth.json"):
+            assert forbidden not in source, (scope, forbidden)
+        called = {node.func.attr for node in ast.walk(tree) if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)}
+        assert called & {"write", "write_text", "write_bytes", "writelines", "replace", "rename", "unlink", "rmdir", "rmtree",
+                         "mkdir", "makedirs", "touch", "chmod"} <= writes[scope], scope
+    for scope in list(exact)[:3]:
+        assert APPROVED_SRC_SCOPES.count(scope) == 1
+        assert not any(s in {"src/operator_cockpit", "src/operator_cockpit*"} for s in APPROVED_SRC_SCOPES)
+    paper = (ROOT / "src/operator_cockpit_paper.py").read_text(encoding="utf-8")
+    assert "?mode=ro" in paper and "PRAGMA query_only=ON" in paper
+    for writer in ("append(self", "create_paper", "INSERT", "UPDATE ", "DELETE", "process_market_event", "resume", ".submit("):
+        assert writer not in paper.split('"""', 2)[2], writer
+    chat = (ROOT / "src/operator_cockpit_chat.py").read_text(encoding="utf-8")
+    assert "operator_cockpit_commands" not in chat and "execute_command" not in chat

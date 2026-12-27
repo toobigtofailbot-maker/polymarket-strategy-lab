@@ -1,0 +1,206 @@
+# Control Center: Page, Owner Access And Conversation (S10-CAP-FINAL-CONTROL-CENTER-01)
+
+This is the one home of the page rules, the owner access, the conversation with Hermes, their start and their limits. The backend routes of earlier packages stay in their own contracts.
+
+## 1. Posture
+
+The Control Center reads and shows. Paper results are simulated and recorded. LIVE DISABLED: the live tab shows what the gateway recorded and has no control. The conversation gives text. It has no way to a command, an
+order, a risk limit, a paper run or a research tick, and no way to approve or carry out what it proposes. All protected commands keep their own local secret and stay off by default.
+
+## 2. Page
+
+Nine routes in five groups; a tab stands in the address as `?tab=NAME`. An unknown tab shows the first one, an unknown route the overview.
+
+| Group | Route | Tabs |
+|---|---|---|
+| Overview | `/overview` | none |
+| Trading | `/paper` | performance, orders, positions, live |
+| Trading | `/strategies` | none |
+| Markets | `/markets` | none |
+| Intelligence | `/hermes` | conversation, assessments, roles |
+| Intelligence | `/alpha` | as before |
+| Intelligence | `/experiments` | none |
+| Operations | `/ops` | authority, operations, improvement |
+| Operations | `/audit` | none |
+
+- A value that the source does not know is a dash with its reason. Zero is shown only when the source gives zero.
+- A source that is not configured names the flag that supplies it: the 503 answer then carries the header `X-Control-Center-Needs`, and an optional route without its flag answers 404. A source that fails says so. After a
+  failed refresh the last loaded data stays with a notice.
+- "Page read" in the bar is the time of the oldest answer that the page shows. The age of market data is counted from the time of the answer of the server, never from the clock of the browser.
+- Money keeps its sign and unit; at most four decimals are shown and the full text of the source is the title of the value. Red marks only a result below zero, and the sign stands there too.
+- A line of a chart breaks at a point without a value, and that stretch is shaded. Every chart has a unit, a UTC range, a summary in words, reading by keyboard and the same numbers as a table.
+- Results of the native account, of the programmes of a paper run and of the research cycle are never added.
+- The page keeps nothing in browser storage and nothing but route, tab, view and id in the address.
+
+## 3. Where each key fact comes from
+
+| Key fact | Page | Projection | Field | Unit | When it is not known |
+|---|---|---|---|---|---|
+| Equity | /overview, /paper | GET /api/paper/summary | `equity` | pUSD | dash: a held position has no price; the last known value stands below with its time |
+| Realized result | /overview, /paper | GET /api/paper/summary | `realized_pnl` | pUSD | dash: not recorded |
+| Unrealized result | /overview, /paper | GET /api/paper/summary | `unrealized_pnl` | pUSD | dash: a held position has no price |
+| Free and reserved cash | /overview, /paper | GET /api/paper/summary | `free_cash`, `reserved_cash` | pUSD | dash: not recorded |
+| Largest fall from a high | /overview, /paper | GET /api/paper/performance | `drawdown` | pUSD | dash without one known equity; "at least" while points have no price |
+| Equity over time | /overview, /paper | GET /api/paper/performance | `points` | pUSD | the line breaks |
+| Gaps and blocked orders | /overview, /paper | GET /api/paper/performance | `gaps` | count | the panel says that the source failed |
+| Programmes and exploration share | /paper | GET /api/paper/performance | `run_report` | count, percent of filled entries, pUSD | names `--paper-report`, or that the report belongs to another store |
+| Paid for open positions | /overview, /paper | GET /api/paper/positions | `cost_basis` | pUSD | the panel says that the source failed |
+| Age of the paper market data | /overview, /paper | GET /api/paper/summary | `last_market_receive_ns`, `read_at_ns` | time | "None recorded" |
+| Risk limits and latest decision | /overview, /paper | GET /api/paper/risk | `limits`, `latest_decision`, `deny_count` | count, pUSD | dash: none recorded |
+| Orders, fills and their costs | /paper | GET /api/paper/orders and /api/paper/fills | `filled_quantity`, `spread_cost` | shares, pUSD | dash: not recorded |
+| Positions | /paper | GET /api/paper/positions | `mark`, `marked_value` | shares, pUSD | dash: no price now |
+| Recorded gateway state | /paper, /ops | GET /api/gateway/status | `authority_state` | code | the source says that it is unavailable |
+| Research cycle | /overview, /ops | GET /api/ops/research-loop | `condition`, `tick` | code, count | names `--research-status` |
+| Recorded operations | /ops | GET /api/ops/agent-improvement | `operations`, `kill_state` | code, USD | names `--agent-improvement-projection`, or that this file has no such section |
+| Specialist roles | /hermes, /ops | GET /api/ops/agent-improvement | `roles` | count | names `--agent-improvement-projection` |
+| Market observations | /markets | GET /api/overview | `market_truth` | count | the source says that it is unavailable |
+
+The gaps in the store equal the native gap report of the paper runner. One field can differ: the store does not carry the name of the gap rule, so `rule` is null until the journal holds an added event. A report file is
+tied to the store by its head only. `python -B tools/alpha/run_paper_forward.py verify` checks its contents.
+
+## 4. Requirements of the owner
+
+DONE means software with a test on made data. PENDING needs what the last column names, and nothing here counts it as passed.
+
+| Requirement | Disposition | State | Where, or what is missing |
+|---|---|---|---|
+| CC-01 baseline and dispositions | ADAPT | DONE | this section and section 5 |
+| CC-02 shell, routes, links, phone, accessibility | ADAPT | DONE | `src/operator_cockpit_frontend/src/app.tsx`, `ui.tsx` |
+| CC-03 data truth of each figure | ADAPT | DONE | section 3; `src/operator_cockpit_paper.py` |
+| CC-04 Hermes events and roles | ADAPT | PENDING | Recorded roles and conversations are shown. Real role runs need the grants of S10-CAP-INTEGRATED-LIVE-OPS-01-D003 |
+| CC-05 source and adoption life cycle, exploration | ADAPT | PENDING | Shown from recorded files. Real paper runs and known outcomes do not exist yet |
+| CC-06 transport and age of data apart | KEEP | DONE | `stream.tsx`, `docs/control_center_streaming_contract.md` |
+| CC-07 no authority, refusals, redaction | ADAPT | DONE | section 6; `src/operator_cockpit_access.py` |
+| CC-08 build, speed and use of resources | ADAPT | PENDING | Measured on a workstation with made data. The numbers of the target host are missing |
+| CC-09 pictures before and after, independent critique | ADOPT | DONE | return ZIP of the package |
+| CC-10 full tests, hosted checks, rollback | KEEP | DONE | PR body for the exact head; section 9 |
+| CC-11 one return ZIP | ADOPT | DONE | return ZIP of the package |
+| CHAT-01 page states, modes, links from pages | ADOPT | DONE | `views/chat.tsx` |
+| CHAT-02 native pinned worker, provenance | ADAPT | DONE | `src/research_runtime/hermes_controlled_runtime/conversation.py`, offline test transport |
+| CHAT-03 session, boundary, limits | ADOPT | DONE | sections 6 and 7 |
+| CHAT-04 context from the read models | ADAPT | DONE | `src/operator_cockpit_chat.py`, section 7 |
+| CHAT-05 proposals without a start | ADOPT | DONE | section 7; no permitted job route exists, so nothing can be started |
+| CHAT-06 history, limits, no second run | ADOPT | DONE | section 7 |
+| CHAT-07 activation, provenance, rollback | ADOPT | PENDING | Runbook in section 8. Model, account and host proof need a later package and grant |
+
+## 5. Pages that the owner asked for
+
+| Page | Disposition | State | Where, or what is missing |
+|---|---|---|---|
+| Overview | ADAPT | DONE | `/overview` |
+| Paper portfolio | ADAPT | DONE | `/paper?tab=performance`. The store has no deposits or withdrawals, so none are drawn |
+| Orders and fills | ADAPT | DONE | `/paper?tab=orders`; estimated costs side by side, never added |
+| Positions | ADAPT | DONE | `/paper?tab=positions`. Correlation has no recorded model |
+| Live | KEEP | DONE | `/paper?tab=live`, recorded state without any control. Balances need an authorized account |
+| Strategies | KEEP | DONE | `/strategies`. No record ties a paper result to one strategy version, so no comparison of results is shown |
+| Exploratory paper | ADAPT | DONE | Programmes in `/paper?tab=performance` from the run report |
+| Calibration | DEFER | PENDING | Only counts of known outcomes exist (`/ops?tab=operations`). A curve needs resolved forecasts |
+| Markets | KEEP | DONE | `/markets`; the page names what has no source: prices over time, depth, volume, names |
+| Market relationships | DEFER | PENDING | No recorded relation names two markets in a form that a page may read |
+| Wallet intelligence | DEFER | PENDING | Role A6 shows its recorded counts. No cohort results are exported |
+| News and data | ADAPT | DONE | Reads and useful rows of each source in `/ops?tab=operations` |
+| Hermes | ADAPT | DONE | `/hermes`. Roles stand in a list, because no record names a link between two of them |
+| Specialist detail | ADAPT | DONE | `/hermes?tab=roles`, `/ops?tab=improvement` |
+| Alpha research | KEEP | DONE | `/alpha` |
+| Experiments | KEEP | DONE | `/experiments` |
+| Learning and self-improvement | ADAPT | DONE | `/ops?tab=operations` and `/ops?tab=improvement` |
+| Memory, skills and discovery | KEEP | DONE | Research memory in `/alpha`. Skill use of a coding session is no runtime record and is not shown |
+| Risk and portfolio | KEEP | DONE | `/ops`, `/paper?tab=positions`; reserved budget and paper exposure stay apart |
+| Operations and system | DEFER | PENDING | Processor, memory and disk of the host are not recorded over time |
+| Integration reliability | ADAPT | DONE | Source reads in `/ops?tab=operations`, readable stores in `/audit` |
+| Audit and settings | KEEP | DONE | `/audit`; commands stay local, off and unchanged |
+
+## 6. Owner access
+
+`src/operator_cockpit_access.py`. Off until `--owner-access-file` names an owner file. The file holds the digest of one random secret, an owner id and an end at most 90 days ahead. It must be a plain private file.
+
+- **Session.** One cookie (`HttpOnly`, `SameSite=Strict`, `Path=/api`) and one CSRF value, in memory only. It ends 30 minutes after the last request that carried it, at the latest after 8 hours, at sign-out, at a restart
+  and when the owner file is changed, missing or expired. At most four sessions; the oldest ends first.
+- **Sign-in.** Five wrong secrets in a row close it for five minutes, for everyone. The digests are compared in constant time.
+- **Boundary.** Rules look at Host, forwarding headers, Origin and session, in this order. No header gives an identity. A forwarded request with a loopback Host is refused. Every command route is refused for the public
+  host and for every forwarded request, also while owner access is off.
+
+The answers are `HOST_REFUSED` 421, `PROXY_REFUSED` 403, `OWNER_SESSION_REQUIRED` 401, `COMMANDS_LOCAL_ONLY` 403, `ORIGIN_REFUSED` 403 and `CSRF_REFUSED` 403.
+
+**Limits.** A proxy that sends a loopback Host and no forwarding header looks like a local reader; do not use one. Through `--owner-public-origin` only the conversation works: the other pages read without a cookie, so the
+server refuses them there with 401. Use the SSH tunnel of section 8 for the whole page.
+
+## 7. Conversation
+
+`src/operator_cockpit_chat.py` admits, `conversation.py` runs one native turn, the page shows the record.
+
+| Route | Work |
+|---|---|
+| `GET /api/chat/status` | state, session, and for the owner the list of prerequisites |
+| `POST /api/chat/session` | sign in |
+| `POST /api/chat/session/revoke` | sign out |
+| `GET /api/chat/requests` | own records |
+| `POST /api/chat/requests` | one question |
+| `GET /api/chat/requests/{request_id}` | one record |
+| `POST /api/chat/requests/{request_id}/cancel` | ask the run to end |
+
+| State | Meaning |
+|---|---|
+| `OFF` | no owner file or no `--chat-directory` |
+| `DIRECTORY_IN_USE` | another Control Center holds the folder, or it is not private |
+| `RUNTIME_MISSING` | the pinned Hermes is missing or not the exact version |
+| `PROVIDER_NOT_AUTHORIZED` | everything is there but a model; no question is accepted |
+| `OFFLINE_TEST` | with `--chat-offline-test`: the pinned Hermes runs, and a fixed test transport answers in place of a model |
+
+**One question.** At most 2000 characters; text like a key, token or seed phrase is refused and not stored. The same id with the same content gives the stored record and never a second run.
+When no answer came, the page keeps the text and the id and offers to send the same question again. One question runs at a time, at
+most ten in ten minutes, each at most 120 seconds. There is no queue, no repeat and no timer that starts work.
+
+**Facts.** The server collects at most 60 facts from the read projections of the page: always the overview, and first the named context. A fact has an id, value or reason, source and time. Texts of agents, sources and
+markets are not passed; only ids, codes, counts, amounts and times are. Up to six earlier answers of the same conversation go along as marked earlier talk.
+
+**Turn.** One native `AIAgent` of the pinned Hermes `345cd2b057a452236de401d3534b8502a7465e8d` without any tool, in a private folder that is removed, with network and subprocesses denied. The host accepts the run only if worker,
+pin, files, nonce, question, facts, reply and the count of calls are as expected.
+
+**Reply.** It names the facts that it rests on. It is refused when it names an unknown fact, gives a number that is in none of its facts or the question, says that something was carried out, or looks like it holds a secret.
+A proposal is stored as `PENDING_AUTHORIZATION` with the permission and the place that it needs. Nothing starts.
+
+**Records.** One file for each question in `--chat-directory`, at most 200 and 30 days, with a digest. A changed file is left out and counted. A question that is open when the server stops, or was open
+when it broke off, ends as `INTERRUPTED`. A stop waits at most five seconds for an open page first; after a forced exit the next start sets that state. A new question removes the oldest record above the limit.
+Research, learning and roles never read these files.
+
+**Limits.** The offline transport proves the way of question, facts and answer. It is no model, and the page says so at each answer. Numbers written as words and claims of an action in another language than English are not
+recognized. A size word belongs to its number: "5 k" is not covered by a fact of 5. Twelve words of three to eight letters in a row without a common small word are taken for a seed phrase and refused, also with numbers,
+commas or line ends between them. So a plain list of twelve such words needs one common word between them. A phrase with such a word between all its words is not found. A general sentence such as "the order was placed"
+is refused in a reply even when it only tells what is recorded: the check prefers to lose a good answer. Invisible characters are removed before every such check.
+
+## 8. Runbook
+
+Everything below is for the owner. This package started no service and touched no host.
+
+1. **Local reading.** `python -m src.operator_cockpit --market-truth-store FILE --experiment-registry FILE --frontend-dist DIR` and the optional sources: `--paper-store`, `--paper-report`, `--gateway-store`,
+   `--strategy-lifecycle-store`, `--hermes-strategy-manager-store`, `--alpha-factory-registry`, `--alpha-discovery-registry`, `--research-status`, `--agent-improvement-projection` with its SHA-256, `--enable-streaming`.
+2. **Owner file.** In a real terminal: `python -m src.operator_cockpit_access --new FILE --owner-id ID --days 30`. The secret is shown once. Keep it in a password manager.
+3. **Conversation, offline test.** Add `--owner-access-file FILE --chat-directory DIR --chat-hermes-root DIR --chat-offline-test`. DIR of the records must be private and used by one process.
+4. **From another device.** `ssh -N -L 8000:127.0.0.1:8000 USER@HOST`, then open `http://127.0.0.1:8000`. The host keeps no public port. This way is the first choice and shows every page.
+5. **Private HTTPS name.** Tailscale Serve is a candidate, not proven: `--owner-public-origin https://NAME` exactly as the browser shows it. See the limit in section 6.
+
+**Before a real answer.** All of these are open: a package that adds an approved provider route for one conversation; an account that is entitled to it; the owner's grant with limits for calls and cost. No option of
+this software turns a model on.
+
+**On the target host, not proven.** The committed unit is unchanged and has none of the new flags. A drop-in of the owner would need the flags, one writable private folder for the records (`ReadWritePaths`, because the
+unit makes the file system read-only), an owner file that belongs to the service user, and a readable pinned Hermes. To check there: file rights, start and stop, one offline question, time and memory of the turn beside
+the research tick, reading over the tunnel, refusal through a proxy.
+
+## 9. Measured, and rollback
+
+One Windows workstation, made stores with 653 paper events, production build, before and after:
+
+| Measure | Before | After | Limit |
+|---|---|---|---|
+| First figures on `/overview`, first read of the store included | 29.0 s | 2.7 s | none set |
+| First figures on `/paper` | 16.3 s | 0.3 s | none set |
+| Read of the paper summary, 95 of 100 | 3.9 s | 0.02 s | 0.5 s |
+| Change of page, slowest of 20 | not measured | 0.04 s | 0.2 s |
+| Two readers with the stream: processor | not measured | 0.04 vCPU | 0.5 vCPU |
+| Memory of the server | not measured | 286 MB | 512 MiB |
+| Script, packed | 114 kB | 131 kB | none set |
+
+A paper store is checked in full once and again after every change, and at the latest after 300 seconds. That one check still takes seconds on a long journal, but it no longer holds up other reads.
+
+**Rollback.** Start the earlier release and its page. No store is changed by this package. The records and the owner file can stay or be deleted by the owner; an earlier release does not read them.

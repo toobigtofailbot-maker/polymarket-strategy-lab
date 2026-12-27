@@ -1,0 +1,1044 @@
+{
+  "schema_id": "polymarket-work-package-spec",
+  "schema_version": "1.0.0",
+  "identity": {
+    "wp_id": "S10-CAP-FINAL-CONTROL-CENTER-01",
+    "title": "One Control Center for paper, research and operations, with a private native Hermes conversation",
+    "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
+    "package_class": "CONTROL_CENTER_RUNTIME",
+    "package_size_class": "XL",
+    "risk_level": 4,
+    "base_branch": "main",
+    "suggested_branch": "claude/s10-cap-final-control-center-01",
+    "required_predecessor": {
+      "pr_number": 316,
+      "head_sha": "1e69bb8356f1fd08700ebc9e02d3ced0fc15370c",
+      "merge_sha": "d5abdbbe279e3769fcdd7737c2aa5654009120ab"
+    },
+    "objective": "The existing read-only cockpit becomes one clear Control Center: verified paper performance with its gaps, risk, research, specialists and operations on nine kept routes, each value with source and time, and nothing unknown shown as zero. The owner can ask Hermes about recorded facts through a private, default-off session; one tool-free turn of the pinned native Hermes answers from supplied facts only and any instruction ends as a proposal that starts nothing. No provider call, order, risk, strategy, paper engine, dependency, host or capital change.",
+    "capital_at_risk_usd": 0,
+    "xl_explicit_authorization": true,
+    "xl_authorization_basis": "Karl on 2026-12-26 ordered the package SIDE27_FINAL_CONTROL_CENTER_XL_HERMES_CHAT_WP: one cohesive XL work package with a plan of at most 50 exact changed paths, one pull request, one evidence ZIP."
+  },
+  "scope": {
+    "required_changed_files": [
+      "docs/ai/codex/wp_outcomes.json",
+      "docs/control_center_chat_contract.md",
+      "docs/control_center_production_contract.md",
+      "docs/control_center_streaming_contract.md",
+      "docs/deferred_items_log.md",
+      "docs/interactive_operator_cockpit_contract.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/status_entries/S10-CAP-FINAL-CONTROL-CENTER-01.md",
+      "docs/wp_specs/S10-CAP-FINAL-CONTROL-CENTER-01/draftability_certificate.json",
+      "docs/wp_specs/S10-CAP-FINAL-CONTROL-CENTER-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-FINAL-CONTROL-CENTER-01/wp_spec.json",
+      "src/operator_cockpit.py",
+      "src/operator_cockpit_access.py",
+      "src/operator_cockpit_chat.py",
+      "src/operator_cockpit_frontend/index.html",
+      "src/operator_cockpit_frontend/src/api.ts",
+      "src/operator_cockpit_frontend/src/app.tsx",
+      "src/operator_cockpit_frontend/src/charts.tsx",
+      "src/operator_cockpit_frontend/src/chat_api.ts",
+      "src/operator_cockpit_frontend/src/commands.tsx",
+      "src/operator_cockpit_frontend/src/foundation.stories.tsx",
+      "src/operator_cockpit_frontend/src/stream.tsx",
+      "src/operator_cockpit_frontend/src/styles.css",
+      "src/operator_cockpit_frontend/src/ui.tsx",
+      "src/operator_cockpit_frontend/src/views/chat.tsx",
+      "src/operator_cockpit_frontend/src/views/markets.tsx",
+      "src/operator_cockpit_frontend/src/views/ops.tsx",
+      "src/operator_cockpit_frontend/src/views/overview.tsx",
+      "src/operator_cockpit_frontend/src/views/paper.tsx",
+      "src/operator_cockpit_frontend/src/views/research.tsx",
+      "src/operator_cockpit_paper.py",
+      "src/research_runtime/hermes_controlled_runtime/conversation.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_autonomous_feedback.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_conversation.py",
+      "tests/research_runtime/test_autonomous_opportunity_cycle.py",
+      "tests/test_architecture_boundaries.py",
+      "tests/test_hermes_advisory_foundation_architecture_docs.py",
+      "tests/test_hermes_input_output_contracts_and_validator_requirements_docs.py",
+      "tests/test_operator_cockpit.py",
+      "tests/test_operator_cockpit_access.py",
+      "tests/test_operator_cockpit_chat.py",
+      "tests/test_operator_cockpit_commands.py",
+      "tests/test_operator_cockpit_ops.py",
+      "tests/test_operator_cockpit_paper.py",
+      "tests/test_operator_cockpit_research.py",
+      "tests/test_operator_cockpit_stream.py",
+      "tests/tools/alpha/test_full_system_integration_acceptance.py",
+      "tests/tools/validation/test_check_skill_registry.py"
+    ],
+    "allowed_changed_files": [
+      "docs/ai/codex/wp_outcomes.json",
+      "docs/control_center_chat_contract.md",
+      "docs/control_center_production_contract.md",
+      "docs/control_center_streaming_contract.md",
+      "docs/deferred_items_log.md",
+      "docs/interactive_operator_cockpit_contract.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/status_entries/S10-CAP-FINAL-CONTROL-CENTER-01.md",
+      "docs/wp_specs/S10-CAP-FINAL-CONTROL-CENTER-01/draftability_certificate.json",
+      "docs/wp_specs/S10-CAP-FINAL-CONTROL-CENTER-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-FINAL-CONTROL-CENTER-01/wp_spec.json",
+      "src/operator_cockpit.py",
+      "src/operator_cockpit_access.py",
+      "src/operator_cockpit_chat.py",
+      "src/operator_cockpit_frontend/index.html",
+      "src/operator_cockpit_frontend/src/api.ts",
+      "src/operator_cockpit_frontend/src/app.tsx",
+      "src/operator_cockpit_frontend/src/charts.tsx",
+      "src/operator_cockpit_frontend/src/chat_api.ts",
+      "src/operator_cockpit_frontend/src/commands.tsx",
+      "src/operator_cockpit_frontend/src/foundation.stories.tsx",
+      "src/operator_cockpit_frontend/src/stream.tsx",
+      "src/operator_cockpit_frontend/src/styles.css",
+      "src/operator_cockpit_frontend/src/ui.tsx",
+      "src/operator_cockpit_frontend/src/views/chat.tsx",
+      "src/operator_cockpit_frontend/src/views/markets.tsx",
+      "src/operator_cockpit_frontend/src/views/ops.tsx",
+      "src/operator_cockpit_frontend/src/views/overview.tsx",
+      "src/operator_cockpit_frontend/src/views/paper.tsx",
+      "src/operator_cockpit_frontend/src/views/research.tsx",
+      "src/operator_cockpit_paper.py",
+      "src/research_runtime/hermes_controlled_runtime/conversation.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_autonomous_feedback.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_conversation.py",
+      "tests/research_runtime/test_autonomous_opportunity_cycle.py",
+      "tests/test_architecture_boundaries.py",
+      "tests/test_hermes_advisory_foundation_architecture_docs.py",
+      "tests/test_hermes_input_output_contracts_and_validator_requirements_docs.py",
+      "tests/test_operator_cockpit.py",
+      "tests/test_operator_cockpit_access.py",
+      "tests/test_operator_cockpit_chat.py",
+      "tests/test_operator_cockpit_commands.py",
+      "tests/test_operator_cockpit_ops.py",
+      "tests/test_operator_cockpit_paper.py",
+      "tests/test_operator_cockpit_research.py",
+      "tests/test_operator_cockpit_stream.py",
+      "tests/tools/alpha/test_full_system_integration_acceptance.py",
+      "tests/tools/validation/test_check_skill_registry.py"
+    ],
+    "forbidden_prefixes": [
+      ".agents/",
+      ".claude/",
+      ".github/",
+      "agent_memory/",
+      "agent_runtime/",
+      "config/",
+      "credentials/",
+      "local_data/",
+      "secrets/",
+      "src/data_layer/",
+      "src/execution_gateway/",
+      "src/live_pilot/",
+      "src/paper_trading/",
+      "src/risk_engine/",
+      "src/strategy_lifecycle/",
+      "tools/",
+      "tools/hermes/"
+    ],
+    "max_changed_files": 49,
+    "exact_scope_required": true,
+    "historical_compatibility_edits": [],
+    "rollback_surface": "Revert the pull request. No canonical store is written or changed by this package, so nothing has to be migrated back. The new conversation is off without its flags; its private directory can be kept or removed by the owner. An installed cockpit goes back by selecting the earlier release and its earlier built assets.",
+    "mode_boundaries": [
+      {
+        "boundary": "workflow_governance",
+        "crossed": true
+      },
+      {
+        "boundary": "local_offline_tooling",
+        "crossed": true
+      },
+      {
+        "boundary": "canonical_evidence_policy",
+        "crossed": true
+      },
+      {
+        "boundary": "docs",
+        "crossed": true
+      },
+      {
+        "boundary": "tests",
+        "crossed": true
+      },
+      {
+        "boundary": "source_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "workflow_files",
+        "crossed": false
+      },
+      {
+        "boundary": "dependencies",
+        "crossed": false
+      },
+      {
+        "boundary": "network",
+        "crossed": false
+      },
+      {
+        "boundary": "credentials",
+        "crossed": true
+      },
+      {
+        "boundary": "scheduler",
+        "crossed": true
+      },
+      {
+        "boundary": "hermes_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "strategy",
+        "crossed": false
+      },
+      {
+        "boundary": "paper",
+        "crossed": false
+      },
+      {
+        "boundary": "execution",
+        "crossed": false
+      },
+      {
+        "boundary": "live",
+        "crossed": false
+      }
+    ]
+  },
+  "authority": {
+    "workflow_governance": true,
+    "local_offline_tooling": true,
+    "canonical_evidence_policy": true,
+    "docs": true,
+    "tests": true,
+    "source_runtime": true,
+    "workflow_files": false,
+    "dependencies": false,
+    "network": false,
+    "credentials": true,
+    "scheduler": true,
+    "hermes_runtime": true,
+    "strategy": false,
+    "paper": false,
+    "execution": false,
+    "live": false
+  },
+  "api_matrix": {
+    "applicable": true,
+    "reason": "Scoped surfaces; older schemas and evidence keep their meaning through explicit versions.",
+    "items": [
+      {
+        "surface": "baseline_and_disposition",
+        "before": "No such table",
+        "after": "Two tables, checked against the routes",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "shell_and_routes",
+        "before": "Nine routes in flat pages, no tab address",
+        "after": "Grouped workspace with tabs in the address",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "paper_snapshot",
+        "before": "Each paper route checks the whole journal again",
+        "after": "One shared check",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "paper_performance",
+        "before": "Only the latest state",
+        "after": "A series with honest breaks",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "gaps_and_run_report",
+        "before": "Gap state and programmes are not visible",
+        "after": "Visible with their relation to the store",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "reads_do_not_block",
+        "before": "A paper read stops the event loop for seconds",
+        "after": "Reads run apart",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "truth_of_display",
+        "before": "Dashes without reasons, no series",
+        "after": "One set of functions with cases",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "recorded_operations",
+        "before": "The section is in the file and not in the page",
+        "after": "Shown",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "owner_access",
+        "before": "No owner session exists",
+        "after": "A default-off session apart from commands",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "remote_boundary",
+        "before": "Loopback is the only guard",
+        "after": "A closed table of refusals",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "chat_admission",
+        "before": "No conversation exists",
+        "after": "A bounded broker",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "chat_facts",
+        "before": "None",
+        "after": "Typed facts with ids",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "chat_reply",
+        "before": "None",
+        "after": "Refused or grounded",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "chat_history",
+        "before": "None",
+        "after": "Private bounded history",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "native_turn",
+        "before": "Only two-child delegation and one research call exist",
+        "after": "One tool-free native turn",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "native_provenance",
+        "before": "None",
+        "after": "Closed refusals",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "chat_page",
+        "before": "None",
+        "after": "One bounded transport",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "closed_surface",
+        "before": "31 paths",
+        "after": "38 paths, all named",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "module_boundaries",
+        "before": "Five approved cockpit modules",
+        "after": "Three more and one Hermes module",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "repo_truth",
+        "before": "PR316 is the last package",
+        "after": "Its row is there, this one judges not itself",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      }
+    ]
+  },
+  "semantic_fields": {
+    "applicable": true,
+    "reason": "One invariant per required evidence node.",
+    "items": [
+      {
+        "path": "requirements.r001",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The contract holds one table that gives every requirement CC-01 to CC-11 and CHAT-01 to CHAT-07 and every page of the owner's page list a disposition with its place in the software or its named blocker, and one table that names for every shown key fact its projection, field, unit and unknown case. Items that need a host, a provider or real records are called PENDING and never PASS.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The contract holds one table that gives every requirement CC-01 to CC-11 and CHAT-01 to CHAT-07 and every page of the owner's page list a disposition with its place in the software or its named blocker, and one table that names for every shown key fact its projection, field, unit and unknown case. Items that need a host, a provider or real records are called PENDING and never PASS.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r002",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Screen: nine routes, five groups, the tabs and their address rule, the context bar. The page works at 1440x900, 1280x800, 1920x1080 and 390x844 without sideways scrolling, with the keyboard alone and with reduced motion; on 1280x800 key facts and the equity chart are visible without scrolling.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Screen: nine routes, five groups, the tabs and their address rule, the context bar. The page works at 1440x900, 1280x800, 1920x1080 and 390x844 without sideways scrolling, with the keyboard alone and with reduced motion; on 1280x800 key facts and the equity chart are visible without scrolling.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r003",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Paper projection, first part: an unchanged store is checked in full once, a changed, exchanged, damaged or old one again, a failure is never hidden by an earlier result, and requests at the same time share one check. The six existing paper answers keep their exact content.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Paper projection, first part: an unchanged store is checked in full once, a changed, exchanged, damaged or old one again, a failure is never hidden by an earlier result, and requests at the same time share one check. The six existing paper answers keep their exact content.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r004",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Paper projection, points and drawdown: every point equals an independent replay with the native accounting; an equity without a price for a held position is null with its reason; thinning never hides a point without a value; drawdown says whether it is complete.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Paper projection, points and drawdown: every point equals an independent replay with the native accounting; an equity without a price for a held position is null with its reason; thinning never hides a point without a value; drawdown says whether it is complete.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r005",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Paper projection, gaps and run_report: gap counts equal the native gap_report; a report is shown only as far as it belongs to the store; configured and realized exploration share stay apart.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Paper projection, gaps and run_report: gap counts equal the native gap_report; a report is shown only as far as it belongs to the store; configured and realized exploration share stay apart.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r006",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "A slow store check does not delay another read: while one is held, the stream status and a market read answer. No read opens a store for writing and store bytes stay the same.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "A slow store check does not delay another read: while one is held, the stream status and a market read answer. No read opens a store for writing and store bytes stay the same.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r007",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Screen, rules 1 to 7, in the pure functions and in the pages: null, missing, UNKNOWN, zero, negative zero, very small, very large and not numeric inputs; one broken line for each gap; the reason next to each dash.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Screen, rules 1 to 7, in the pure functions and in the pages: null, missing, UNKNOWN, zero, negative zero, very small, very large and not numeric inputs; one broken line for each gap; the reason next to each dash.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r008",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The page shows the recorded operations section of the agent projection with time, mode, cost, blockers and kill state, and roles only as recorded. This closes S10-CAP-INTEGRATED-LIVE-OPS-01-D010. A source that is not configured is a state with its flag.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The page shows the recorded operations section of the agent projection with time, mode, cost, blockers and kill state, and roles only as recorded. This closes S10-CAP-INTEGRATED-LIVE-OPS-01-D010. A source that is not configured is a state with its flag.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r009",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Owner access: off by default, file and secret rules, constant-time comparison, lock after five wrong secrets, both time limits, four sessions, revoke, changed or expired file, end of a stream. No secret in answers, errors, log or repr.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Owner access: off by default, file and secret rules, constant-time comparison, lock after five wrong secrets, both time limits, four sessions, revoke, changed or expired file, end of a stream. No secret in answers, errors, log or repr.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r010",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Owner access, table: each row, its order and its negative cases, with direct, proxied, forged and duplicate headers; a command with the public host or a forwarding header is refused in every configuration; without the access file a direct local reader sees no difference.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Owner access, table: each row, its order and its negative cases, with direct, proxied, forged and duplicate headers; a command with the public host or a forwarding header is refused in every configuration; without the access file a direct local reader sees no difference.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r011",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Conversation, states and admission order: each code, one running request, the same id once, other content with the same id, limits, cancel before, during and after the end, time limit, and no start of work without a new accepted request.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Conversation, states and admission order: each code, one running request, the same id once, other content with the same id, limits, cancel before, during and after the end, time limit, and no start of work without a new accepted request.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r012",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Conversation, facts: collected by the server from the read projections, with source and time, unknown stays unknown, bounded; instructions inside ids, codes or earlier talk change nothing; text of agents or markets is not passed.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Conversation, facts: collected by the server from the read projections, with source and time, unknown stays unknown, bounded; instructions inside ids, codes or earlier talk change nothing; text of agents or markets is not passed.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r013",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Conversation, reply form: each refusal; every proposal is PENDING_AUTHORIZATION, not started, with permission and native way from the host; no store, file of the bot or command changes in any mode.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Conversation, reply form: each refusal; every proposal is PENDING_AUTHORIZATION, not started, with permission and native way from the host; no store, file of the bot or command changes in any mode.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r014",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Conversation, record: whole files, digest, changed file left out, INTERRUPTED after a restart and no second run, retention, one process, no other session's secret or CSRF value inside.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Conversation, record: whole files, digest, changed file left out, INTERRUPTED after a restart and no second run, retention, one process, no other session's secret or CSRF value inside.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r015",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Conversation, worker: on the approved pin the real native AIAgent answers two different questions from different facts through the offline transport, with other answers when the facts change; system text, question and facts arrive at the client as sent by Hermes; cancel and time limit end the process; nothing of it stays on the disk.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Conversation, worker: on the approved pin the real native AIAgent answers two different questions from different facts through the offline transport, with other answers when the facts change; system text, question and facts arrive at the client as sent by Hermes; cancel and time limit end the process; nothing of it stays on the disk.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r016",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Conversation, host check: another pin, changed file, other nonce, request, question, facts or reply, a tool, a second call, a foreign network attempt, a missing or damaged witness and a second claim refuse, each with its code.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Conversation, host check: another pin, changed file, other nonce, request, question, facts or reply, a tool, a second call, a foreign network attempt, a missing or damaged witness and a second claim refuse, each with its code.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r017",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "D8 and D9 and the states of the page: off, runtime missing, provider not authorized, offline test, signed out, running, each end state; no secret in browser storage or address; no second send; the test transport is named at each answer; every command and read transport keeps its bans.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "D8 and D9 and the states of the page: off, runtime missing, provider not authorized, offline test, signed out, running, each end state; no secret in browser storage or address; no second send; the test transport is named at each answer; every command and read transport keeps its bans.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r018",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The routes are exactly the 31 of before and GET /api/paper/performance, GET /api/chat/status, POST /api/chat/session, POST /api/chat/session/revoke, GET and POST /api/chat/requests, GET /api/chat/requests/{request_id} and POST /api/chat/requests/{request_id}/cancel. Static answers carry the policy of D6. Existing answers, errors and limits stay.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The routes are exactly the 31 of before and GET /api/paper/performance, GET /api/chat/status, POST /api/chat/session, POST /api/chat/session/revoke, GET and POST /api/chat/requests, GET /api/chat/requests/{request_id} and POST /api/chat/requests/{request_id}/cancel. Static answers carry the policy of D6. Existing answers, errors and limits stay.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r019",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "D5: exact module names, exact imports, no write call outside the private chat directory and the one new access file, no socket, no subprocess outside the existing pinned runner, no provider name or key lookup.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "D5: exact module names, exact imports, no write call outside the private chat directory and the one new access file, no socket, no subprocess outside the existing pinned runner, no provider name or key lookup.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r020",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Contracts, runbook, deferred items, status files and the outcome row of the merged predecessor say what is now true. Open and named: provider route, host proof, real records, service unit flags.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Contracts, runbook, deferred items, status files and the outcome row of the merged predecessor say what is now true. Open and named: provider route, host proof, real records, service unit flags.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.screen",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'Screen' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: f3d2a62b1af224fce8c4eb30f37deceaeaa131b5c40f9d7aa9ce77fd63c96e80",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'Screen' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: f3d2a62b1af224fce8c4eb30f37deceaeaa131b5c40f9d7aa9ce77fd63c96e80",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.paper_projection",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'Paper projection' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: c2e89c3f8a04c9027ee16e290f3230389ff762794b73fe61b9f00d2529853c2c",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'Paper projection' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: c2e89c3f8a04c9027ee16e290f3230389ff762794b73fe61b9f00d2529853c2c",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.owner_access",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'Owner access' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: bae7bb030aaadcd0a560231bc604845a374de11c0a52bd4c787970899cf303f6",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'Owner access' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: bae7bb030aaadcd0a560231bc604845a374de11c0a52bd4c787970899cf303f6",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.conversation",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'Conversation' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: b53164d737fb78fc70d63075ac5ac3d5bc5704fd7767c755559e327f34c3379a",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'Conversation' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: b53164d737fb78fc70d63075ac5ac3d5bc5704fd7767c755559e327f34c3379a",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.frozen_design_decisions",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'Frozen design decisions' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 3f8dcacb159b8ed90e2f2d683f30bc4e080a835f1981205765df76368c3aa1da",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'Frozen design decisions' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 3f8dcacb159b8ed90e2f2d683f30bc4e080a835f1981205765df76368c3aa1da",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      }
+    ]
+  },
+  "identity_derivations": {
+    "applicable": true,
+    "reason": "The example digest uses exact canonical bytes; native identities keep their derivations.",
+    "items": [
+      {
+        "rule_id": "chat_example_id",
+        "target_path": "chat_example_id",
+        "algorithm": "SHA256_CANONICAL_JSON",
+        "source_paths": [
+          "chat_example"
+        ],
+        "excluded_paths": [],
+        "prefix": "",
+        "canonicalization": {
+          "sort_keys": true,
+          "separators": [
+            ",",
+            ":"
+          ],
+          "ensure_ascii": false,
+          "allow_nan": false,
+          "encoding": "utf-8",
+          "preserve_explicit_nulls": true,
+          "preserve_array_order": true
+        }
+      }
+    ]
+  },
+  "examples": {
+    "applicable": true,
+    "reason": "Synthetic worked example of one point identity; full cases are in the evidence nodes.",
+    "items": [
+      {
+        "example_id": "first_question",
+        "input": {
+          "chat_example": {
+            "mode": "ASK",
+            "client_request_id": "00000000-0000-4000-8000-000000000001",
+            "conversation_id": null,
+            "context": null
+          },
+          "chat_example_id": "c4a15acc444ca0178793aee61a832264ca13b4431332b85248f4e0af06c7dc4c"
+        },
+        "expected_valid": true,
+        "expected_error_codes": [],
+        "intended_fault_count": 0,
+        "derivation_rule_ids": [
+          "chat_example_id"
+        ]
+      }
+    ]
+  },
+  "state_transitions": {
+    "applicable": true,
+    "reason": "Protected native certification precedes product edits; real operation separately authorized.",
+    "items": [
+      {
+        "from_state": "LOCAL_DRAFT",
+        "to_state": "DRAFTABILITY_PASS",
+        "condition": "Merged predecessor, refreshed facts, exact frozen pair and independent certificate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "DRAFTABILITY_PASS",
+        "to_state": "AUTHORIZED",
+        "condition": "Karl's order of 2026-12-26 for this Control Center package and the independent certificate; no host effect from this software.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "AUTHORIZED",
+        "to_state": "IMPLEMENTED_LOCAL",
+        "condition": "All requirements of this pair and the final validation on the exact candidate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      }
+    ]
+  },
+  "failure_precedence": {
+    "applicable": true,
+    "reason": "Unchanged native spec guard diagnostic order.",
+    "items": [
+      {
+        "condition_id": "file_unreadable",
+        "category": "FILE_READ_ERROR",
+        "priority": 10
+      },
+      {
+        "condition_id": "json_invalid",
+        "category": "JSON_PARSE_INVALID",
+        "priority": 20
+      },
+      {
+        "condition_id": "schema_unsupported",
+        "category": "SCHEMA_UNSUPPORTED",
+        "priority": 30
+      },
+      {
+        "condition_id": "unknown_field",
+        "category": "UNKNOWN_FIELD",
+        "priority": 40
+      },
+      {
+        "condition_id": "field_missing",
+        "category": "FIELD_MISSING",
+        "priority": 50
+      },
+      {
+        "condition_id": "field_type_invalid",
+        "category": "FIELD_TYPE_INVALID",
+        "priority": 60
+      },
+      {
+        "condition_id": "field_value_invalid",
+        "category": "FIELD_VALUE_INVALID",
+        "priority": 70
+      },
+      {
+        "condition_id": "certificate_hash_mismatch",
+        "category": "CERTIFICATE_HASH_MISMATCH",
+        "priority": 80
+      },
+      {
+        "condition_id": "draftability_incomplete",
+        "category": "DRAFTABILITY_INCOMPLETE",
+        "priority": 90
+      },
+      {
+        "condition_id": "scope_policy_invalid",
+        "category": "SCOPE_POLICY_INVALID",
+        "priority": 100
+      },
+      {
+        "condition_id": "authority_contradiction",
+        "category": "AUTHORITY_CONTRADICTION",
+        "priority": 110
+      },
+      {
+        "condition_id": "semantic_contradiction",
+        "category": "SEMANTIC_CONTRADICTION",
+        "priority": 120
+      },
+      {
+        "condition_id": "identity_derivation_invalid",
+        "category": "IDENTITY_DERIVATION_INVALID",
+        "priority": 130
+      },
+      {
+        "condition_id": "failure_precedence_invalid",
+        "category": "FAILURE_PRECEDENCE_INVALID",
+        "priority": 140
+      },
+      {
+        "condition_id": "example_truth_invalid",
+        "category": "EXAMPLE_TRUTH_INVALID",
+        "priority": 150
+      }
+    ]
+  },
+  "evidence_plan": {
+    "applicable": true,
+    "reason": "Named new pytest nodes with direct positive and negative evidence.",
+    "items": [
+      {
+        "requirement_id": "R001",
+        "source": "pytest",
+        "test": "test_contract_status_and_repo_truth_are_consistent",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit.py::test_contract_status_and_repo_truth_are_consistent",
+        "expected_result": "The contract holds one table that gives every requirement CC-01 to CC-11 and CHAT-01 to CHAT-07 and every page of the owner's page list a disposition with its place in the software or its named blocker, and one table that names for every shown key fact its projection, field, unit and unknown case. Items that need a host, a provider or real records are called PENDING and never PASS."
+      },
+      {
+        "requirement_id": "R002",
+        "source": "pytest",
+        "test": "test_frontend_modules_routes_groups_and_tabs_are_exact",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit.py::test_frontend_modules_routes_groups_and_tabs_are_exact",
+        "expected_result": "Section Screen: nine routes, five groups, the tabs and their address rule, the context bar. The page works at 1440x900, 1280x800, 1920x1080 and 390x844 without sideways scrolling, with the keyboard alone and with reduced motion; on 1280x800 key facts and the equity chart are visible without scrolling."
+      },
+      {
+        "requirement_id": "R003",
+        "source": "pytest",
+        "test": "test_an_unchanged_store_is_checked_once_and_every_other_one_again",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_paper.py::test_an_unchanged_store_is_checked_once_and_every_other_one_again",
+        "expected_result": "Section Paper projection, first part: an unchanged store is checked in full once, a changed, exchanged, damaged or old one again, a failure is never hidden by an earlier result, and requests at the same time share one check. The six existing paper answers keep their exact content."
+      },
+      {
+        "requirement_id": "R004",
+        "source": "pytest",
+        "test": "test_performance_equals_an_independent_replay_and_keeps_its_gaps",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_paper.py::test_performance_equals_an_independent_replay_and_keeps_its_gaps",
+        "expected_result": "Section Paper projection, points and drawdown: every point equals an independent replay with the native accounting; an equity without a price for a held position is null with its reason; thinning never hides a point without a value; drawdown says whether it is complete."
+      },
+      {
+        "requirement_id": "R005",
+        "source": "pytest",
+        "test": "test_gaps_and_report_agree_with_the_native_runner",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_paper.py::test_gaps_and_report_agree_with_the_native_runner",
+        "expected_result": "Section Paper projection, gaps and run_report: gap counts equal the native gap_report; a report is shown only as far as it belongs to the store; configured and realized exploration share stay apart."
+      },
+      {
+        "requirement_id": "R006",
+        "source": "pytest",
+        "test": "test_a_slow_check_does_not_hold_other_reads",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_paper.py::test_a_slow_check_does_not_hold_other_reads",
+        "expected_result": "A slow store check does not delay another read: while one is held, the stream status and a market read answer. No read opens a store for writing and store bytes stay the same."
+      },
+      {
+        "requirement_id": "R007",
+        "source": "pytest",
+        "test": "test_display_functions_never_turn_unknown_into_a_number",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit.py::test_display_functions_never_turn_unknown_into_a_number",
+        "expected_result": "Section Screen, rules 1 to 7, in the pure functions and in the pages: null, missing, UNKNOWN, zero, negative zero, very small, very large and not numeric inputs; one broken line for each gap; the reason next to each dash."
+      },
+      {
+        "requirement_id": "R008",
+        "source": "pytest",
+        "test": "test_the_page_shows_the_recorded_operations_section",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_ops.py::test_the_page_shows_the_recorded_operations_section",
+        "expected_result": "The page shows the recorded operations section of the agent projection with time, mode, cost, blockers and kill state, and roles only as recorded. This closes S10-CAP-INTEGRATED-LIVE-OPS-01-D010. A source that is not configured is a state with its flag."
+      },
+      {
+        "requirement_id": "R009",
+        "source": "pytest",
+        "test": "test_owner_access_is_off_by_default_and_fails_closed",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_access.py::test_owner_access_is_off_by_default_and_fails_closed",
+        "expected_result": "Section Owner access: off by default, file and secret rules, constant-time comparison, lock after five wrong secrets, both time limits, four sessions, revoke, changed or expired file, end of a stream. No secret in answers, errors, log or repr."
+      },
+      {
+        "requirement_id": "R010",
+        "source": "pytest",
+        "test": "test_hosts_proxies_origins_and_commands_follow_the_table",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_access.py::test_hosts_proxies_origins_and_commands_follow_the_table",
+        "expected_result": "Section Owner access, table: each row, its order and its negative cases, with direct, proxied, forged and duplicate headers; a command with the public host or a forwarding header is refused in every configuration; without the access file a direct local reader sees no difference."
+      },
+      {
+        "requirement_id": "R011",
+        "source": "pytest",
+        "test": "test_a_question_is_admitted_once_and_ends_once",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_chat.py::test_a_question_is_admitted_once_and_ends_once",
+        "expected_result": "Section Conversation, states and admission order: each code, one running request, the same id once, other content with the same id, limits, cancel before, during and after the end, time limit, and no start of work without a new accepted request."
+      },
+      {
+        "requirement_id": "R012",
+        "source": "pytest",
+        "test": "test_facts_come_from_the_read_projections_and_stay_data",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_chat.py::test_facts_come_from_the_read_projections_and_stay_data",
+        "expected_result": "Section Conversation, facts: collected by the server from the read projections, with source and time, unknown stays unknown, bounded; instructions inside ids, codes or earlier talk change nothing; text of agents or markets is not passed."
+      },
+      {
+        "requirement_id": "R013",
+        "source": "pytest",
+        "test": "test_a_reply_is_grounded_and_a_proposal_starts_nothing",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_chat.py::test_a_reply_is_grounded_and_a_proposal_starts_nothing",
+        "expected_result": "Section Conversation, reply form: each refusal; every proposal is PENDING_AUTHORIZATION, not started, with permission and native way from the host; no store, file of the bot or command changes in any mode."
+      },
+      {
+        "requirement_id": "R014",
+        "source": "pytest",
+        "test": "test_history_survives_a_restart_and_never_runs_again",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_chat.py::test_history_survives_a_restart_and_never_runs_again",
+        "expected_result": "Section Conversation, record: whole files, digest, changed file left out, INTERRUPTED after a restart and no second run, retention, one process, no other session's secret or CSRF value inside."
+      },
+      {
+        "requirement_id": "R015",
+        "source": "pytest",
+        "test": "test_the_pinned_parent_answers_from_the_facts_it_got",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/research_runtime/hermes_controlled_runtime/test_conversation.py::test_the_pinned_parent_answers_from_the_facts_it_got",
+        "expected_result": "Section Conversation, worker: on the approved pin the real native AIAgent answers two different questions from different facts through the offline transport, with other answers when the facts change; system text, question and facts arrive at the client as sent by Hermes; cancel and time limit end the process; nothing of it stays on the disk."
+      },
+      {
+        "requirement_id": "R016",
+        "source": "pytest",
+        "test": "test_wrong_provenance_refuses",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/research_runtime/hermes_controlled_runtime/test_conversation.py::test_wrong_provenance_refuses",
+        "expected_result": "Section Conversation, host check: another pin, changed file, other nonce, request, question, facts or reply, a tool, a second call, a foreign network attempt, a missing or damaged witness and a second claim refuse, each with its code."
+      },
+      {
+        "requirement_id": "R017",
+        "source": "pytest",
+        "test": "test_the_chat_transport_keeps_no_secret_and_never_sends_twice",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_chat.py::test_the_chat_transport_keeps_no_secret_and_never_sends_twice",
+        "expected_result": "D8 and D9 and the states of the page: off, runtime missing, provider not authorized, offline test, signed out, running, each end state; no secret in browser storage or address; no second send; the test transport is named at each answer; every command and read transport keeps its bans."
+      },
+      {
+        "requirement_id": "R018",
+        "source": "pytest",
+        "test": "test_exact_routes_limits_errors_and_no_mutation_routes",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit.py::test_exact_routes_limits_errors_and_no_mutation_routes",
+        "expected_result": "The routes are exactly the 31 of before and GET /api/paper/performance, GET /api/chat/status, POST /api/chat/session, POST /api/chat/session/revoke, GET and POST /api/chat/requests, GET /api/chat/requests/{request_id} and POST /api/chat/requests/{request_id}/cancel. Static answers carry the policy of D6. Existing answers, errors and limits stay."
+      },
+      {
+        "requirement_id": "R019",
+        "source": "pytest",
+        "test": "test_control_center_modules_are_exact_and_bounded",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_architecture_boundaries.py::test_control_center_modules_are_exact_and_bounded",
+        "expected_result": "D5: exact module names, exact imports, no write call outside the private chat directory and the one new access file, no socket, no subprocess outside the existing pinned runner, no provider name or key lookup."
+      },
+      {
+        "requirement_id": "R020",
+        "source": "pytest",
+        "test": "test_package_lessons_need_two_failures_and_a_review",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/validation/test_check_skill_registry.py::test_package_lessons_need_two_failures_and_a_review",
+        "expected_result": "Contracts, runbook, deferred items, status files and the outcome row of the merged predecessor say what is now true. Open and named: provider route, host proof, real records, service unit flags."
+      }
+    ]
+  },
+  "successor_boundary": {
+    "next_wp": "S10-CAP-FINAL-CONTROL-CENTER-01-HOST",
+    "next_title": "Private installation on the host with its proof, then a separately granted provider route for the conversation",
+    "separately_gated": true,
+    "feature_validator_moved_to": "S10-CAP-FINAL-CONTROL-CENTER-01",
+    "forbidden_in_this_wp": [
+      "No host deployment, provider or account network, provider credential, billing, real conversation with a model, paper run, order, live capital, or change of authority. No Codex run or review until Karl confirms it.",
+      "No change to paper engine, risk, gateway, recorder, source broker, research tick, strategy lifecycle rules, command semantics, delegated specialists, dependencies, lock files, workflow files, the service unit or PR268."
+    ]
+  }
+}

@@ -1,0 +1,916 @@
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
+import {
+  type AgentImprovementResponse,
+  type AgentProjection,
+  auditRecentQuery,
+  type CapacityStatus,
+  type EconomicFigure,
+  type EconomicReview,
+  type GatewayAuditItem,
+  type GatewayStatus,
+  healthQuery,
+  type ListResponse,
+  type OpsActivePolicy,
+  opsAgentImprovementQuery,
+  opsGatewayAuditQuery,
+  opsGatewayStatusQuery,
+  opsPaperRiskQuery,
+  opsPaperSummaryQuery,
+  type OpsPolicyLimits,
+  type OpsPortfolio,
+  opsPortfolioQuery,
+  opsResearchLoopQuery,
+  type OpsStrategyReservation,
+  type PaperRisk,
+  type PaperSummary,
+  type ResearchLoopResponse,
+  toSafeErrorCode,
+} from "../api";
+import { PolicyCommands } from "../commands";
+import {
+  AskHermes,
+  DataTable,
+  decimal,
+  DetailList,
+  isEmptyList,
+  Metric,
+  MetricGrid,
+  notConfigured,
+  NotConfigured,
+  Notice,
+  Panel,
+  percent,
+  QueryState,
+  Moment,
+  ReasonCodes,
+  Source,
+  StateSurface,
+  StatusPill,
+  Tabs,
+  Token,
+  type Tone,
+  unknownValue,
+  useTab,
+  utc,
+  Value,
+  word,
+  yesNo,
+} from "../ui";
+import { OrderCheck } from "./paper";
+
+export function AuditView() {
+  const health = useQuery(healthQuery);
+  const audit = useQuery(auditRecentQuery);
+  return (
+    <>
+      <QueryState query={health} label="health">
+        {(data) => (
+          <MetricGrid>
+            <Metric
+              label="Overall health"
+              value={<StatusPill tone={data.status === "OK" ? "success" : "warning"}>{data.status}</StatusPill>}
+            />
+            <Metric label="Market-truth store readable" value={yesNo(data.wp169.readable)} />
+            <Metric label="Experiment registry readable" value={yesNo(data.wp170.readable)} />
+            <Metric label="Paper store readable" value={yesNo(data.paper.readable)} />
+          </MetricGrid>
+        )}
+      </QueryState>
+      <QueryState query={audit} label="audit records" isEmpty={isEmptyList}>
+        {(data) => (
+          <Panel title="Recent audit records">
+            <DataTable label="Recent audit records" headers={["Time", "Source", "Kind", "Status", "Evidence ID"]}>
+              {data.items.map((item, index) => (
+                <tr key={(item.record_id || item.source) + index}>
+                  <td className="mono">{item.occurred_at}</td>
+                  <td>{item.source}</td>
+                  <td>{item.kind}</td>
+                  <td>
+                    <StatusPill>{item.status}</StatusPill>
+                  </td>
+                  <td>
+                    <Token>{item.record_id || "—"}</Token>
+                  </td>
+                </tr>
+              ))}
+            </DataTable>
+          </Panel>
+        )}
+      </QueryState>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// S10-CC-OPS-01 operations view: portfolio policy / budget reservations, recorded gateway
+// state and simulated paper risk. Read only. Each source loads and fails independently, and
+// no value from one source is combined with another. Capacity comes only from the backend's
+// canonical evaluator at the backend evaluation time; the browser clock is never used.
+// ---------------------------------------------------------------------------
+
+const CAPACITY_TONE: Record<CapacityStatus, Tone> = {
+  PORTFOLIO_CAPACITY_VALID: "success",
+  PORTFOLIO_CAPACITY_REJECTED: "warning",
+};
+
+function CapacityPill({ status }: { status: CapacityStatus }) {
+  return <StatusPill tone={CAPACITY_TONE[status]}>{status}</StatusPill>;
+}
+
+const POLICY_LIMIT_LABELS: [keyof OpsPolicyLimits, string][] = [
+  ["global_capital_at_risk_max_usd", "Global capital-at-risk ceiling (USD)"],
+  ["global_gross_exposure_max_usd", "Global gross exposure ceiling (USD)"],
+  ["global_daily_loss_max_usd", "Global daily loss ceiling (USD)"],
+  ["global_drawdown_max_usd", "Global drawdown ceiling (USD)"],
+  ["global_cumulative_loss_max_usd", "Global cumulative loss ceiling (USD)"],
+  ["exploratory_pool_max_usd", "Exploratory pool ceiling (USD)"],
+  ["validated_pool_max_usd", "Validated pool ceiling (USD)"],
+  ["mature_pool_max_usd", "Mature pool ceiling (USD)"],
+  ["max_exploratory_per_strategy_usd", "Exploratory per-strategy ceiling (USD)"],
+  ["max_validated_per_strategy_usd", "Validated per-strategy ceiling (USD)"],
+  ["max_mature_per_strategy_usd", "Mature per-strategy ceiling (USD)"],
+  ["max_per_market_usd", "Per-market ceiling (USD)"],
+  ["max_order_notional_usd", "Order notional ceiling (USD)"],
+  ["max_active_strategies", "Max active strategies"],
+  ["max_active_markets", "Max active markets"],
+  ["max_simultaneous_open_orders", "Max simultaneous open orders"],
+  ["max_mutations_per_minute", "Max mutations per minute"],
+];
+
+function ActivePolicy({ policy }: { policy: OpsActivePolicy | null }) {
+  if (!policy) {
+    return (
+      <p className="muted">
+        No active portfolio policy in the verified lifecycle store. Capacity below is the canonical evaluator result for
+        that state.
+      </p>
+    );
+  }
+  return (
+    <>
+      <DetailList
+        items={[
+          ["Policy", policy.policy_label],
+          ["Policy ID", <Token>{policy.policy_id}</Token>],
+          ["Predecessor policy", <Token>{policy.predecessor_policy_id ?? "None"}</Token>],
+          ["Venue scope", policy.venue_scope.join(", ")],
+          ["Account scope ref", <Token>{policy.account_scope_ref}</Token>],
+          ["Effective from", <Moment ns={policy.effective_from_ns} />],
+          ["Expires at", <Moment ns={policy.expires_at_ns} none="No expiry" />],
+          ["Allowed order styles", policy.allowed_order_styles.join(", ")],
+          ["Created", <Moment ns={policy.created_time_ns} />],
+        ]}
+      />
+      <details>
+        <summary>Policy ceilings (limits, not utilization)</summary>
+        <dl className="coverage-grid">
+          {POLICY_LIMIT_LABELS.map(([key, label]) => (
+            <div key={key}>
+              <dt>{label}</dt>
+              <dd>{policy.limits[key]}</dd>
+            </div>
+          ))}
+        </dl>
+      </details>
+    </>
+  );
+}
+
+function PortfolioAuthorityPanel({ portfolio }: { portfolio: UseQueryResult<OpsPortfolio> }) {
+  return (
+    <Panel title="Portfolio Authority">
+      <Notice>
+        <strong>Budget reservations — not actual account exposure.</strong> Orders, fills, PnL and account balances are
+        not measured here. Nothing here implies Gate-C eligibility, execution or live authority.
+      </Notice>
+      <QueryState query={portfolio} label="portfolio authority">
+        {(data) => (
+          <div className="detail-stack">
+            <DetailList
+              items={[
+                ["Canonical capacity", <CapacityPill status={data.capacity.status} />],
+                ["Capacity reasons", <ReasonCodes codes={data.capacity.reason_codes} />],
+                ["Backend evaluation time", <Moment ns={data.evaluated_at_ns} />],
+                ["Lifecycle store head", <Token>{data.lifecycle_store_head_entry_hash ?? "Empty store"}</Token>],
+              ]}
+            />
+            <MetricGrid>
+              <Metric label="Exploratory reserved (USD)" value={data.capacity.reserved_budget_usd.exploratory} />
+              <Metric label="Validated reserved (USD)" value={data.capacity.reserved_budget_usd.validated} />
+              <Metric label="Mature reserved (USD)" value={data.capacity.reserved_budget_usd.mature} />
+              <Metric label="Total reserved (USD)" value={data.capacity.reserved_budget_usd.total} />
+              <Metric label="Strategies holding reservations" value={data.capacity.active_real_risk_strategy_count} />
+            </MetricGrid>
+            <section className="evidence-section">
+              <h3>Active portfolio policy</h3>
+              <ActivePolicy policy={data.active_policy} />
+            </section>
+            <PolicyCommands portfolio={data} />
+          </div>
+        )}
+      </QueryState>
+    </Panel>
+  );
+}
+
+export function RecordedGatewayPanel({ status }: { status: UseQueryResult<GatewayStatus> }) {
+  return (
+    <Panel title="Recorded Runtime / Gateway">
+      <Notice>
+        <strong>Recorded gateway state — not a fresh account, host or network check.</strong> Persisted gateway evidence;
+        not a fresh account, host or network eligibility check.
+      </Notice>
+      <QueryState query={status} label="recorded gateway state">
+        {(data) => (
+          <div className="detail-stack">
+            <DetailList
+              items={[
+                ["Recorded gateway state", <StatusPill>{data.authority_state}</StatusPill>],
+                ["Recorded disable reason", data.disable_reason ?? "None recorded"],
+                ["Recorded gateway access state", <StatusPill>{data.access_state}</StatusPill>],
+                ["Recorded reconciliation", data.reconciliation_state],
+                ["Recorded heartbeat", data.heartbeat_state],
+                ["Recorded user stream", data.user_stream_state],
+                ["Recorded open order count", data.open_order_count],
+                ["Recorded prepared / mutation attempts", `${data.prepared_order_count} / ${data.mutation_attempt_count}`],
+              ]}
+            />
+            <section className="evidence-section">
+              <h3>Recorded restricted-live summary</h3>
+              <DetailList
+                items={[
+                  ["Restricted-live recorded", yesNo(data.restricted_live_available)],
+                  ["Recorded armed / halted", `${yesNo(data.restricted_live.armed)} / ${yesNo(data.restricted_live.halted)}`],
+                  ["Recorded create attempts", data.restricted_live.create_attempt_count],
+                  ["Recorded capital at risk (pUSD)", data.restricted_live.capital_at_risk_pusd],
+                  ["Recorded capital committed (pUSD)", data.restricted_live.capital_committed_pusd],
+                  ["Recorded restricted-live reconciliation", data.restricted_live.reconciliation_state],
+                ]}
+              />
+            </section>
+          </div>
+        )}
+      </QueryState>
+    </Panel>
+  );
+}
+
+function SimulatedPaperPanel({
+  summary,
+  risk,
+}: {
+  summary: UseQueryResult<PaperSummary>;
+  risk: UseQueryResult<PaperRisk>;
+}) {
+  return (
+    <Panel title="Simulated Paper Risk">
+      <Notice>
+        <strong>SIMULATED PAPER ONLY.</strong> Paper cash and PnL are never combined with portfolio budget reservations or
+        recorded gateway state. Detailed orders, fills and positions stay on Paper Operations.
+      </Notice>
+      <QueryState query={summary} label="simulated paper summary">
+        {(data) => (
+          <MetricGrid>
+            <Metric label="Paper control" value={data.control_state} />
+            <Metric label="Paper reconciliation" value={data.reconciliation_state} />
+            <Metric label="Paper free cash" value={<Value shown={decimal(data.free_cash, "not recorded")} />} />
+            <Metric label="Paper equity" value={<Value shown={decimal(data.equity, "a held position has no price")} />} />
+            <Metric label="Paper realized PnL" value={<Value shown={decimal(data.realized_pnl, "not recorded", { plus: true })} />} />
+            <Metric label="Paper unrealized PnL" value={<Value shown={decimal(data.unrealized_pnl, "a held position has no price", { plus: true })} />} />
+          </MetricGrid>
+        )}
+      </QueryState>
+      <QueryState query={risk} label="simulated paper risk">
+        {(data) => (
+          <DetailList
+            items={[
+              ["Paper open orders", `${data.utilization.open_orders} / ${data.utilization.max_open_orders}`],
+              ["Paper reserved cash", data.utilization.reserved_cash],
+              ["Paper risk denials", data.deny_count],
+              ["Last recorded order check", <OrderCheck risk={data} />],
+              ["Paper resolution pending", data.resolution_pending.join(", ") || "None"],
+            ]}
+          />
+        )}
+      </QueryState>
+    </Panel>
+  );
+}
+
+function ReservationWindow({ item }: { item: OpsStrategyReservation }) {
+  return (
+    <>
+      <Moment ns={item.valid_from_ns} /> → <Moment ns={item.valid_until_ns} none="open" />
+      <br />
+      <StatusPill tone={item.active_at_evaluation ? "neutral" : "warning"}>
+        {item.active_at_evaluation ? "Inside window at evaluation" : "Outside window at evaluation"}
+      </StatusPill>
+    </>
+  );
+}
+
+function StrategyReservationsPanel({ portfolio }: { portfolio: UseQueryResult<OpsPortfolio> }) {
+  return (
+    <Panel title="Strategy Reservations">
+      <p className="muted">
+        A reservation window only says whether the allocation window covers the backend evaluation time. It is not
+        policy, capacity, Gate-C or live eligibility.
+      </p>
+      <QueryState
+        query={portfolio}
+        label="strategy reservations"
+        isEmpty={(data) => data.strategy_reservations.length === 0}
+      >
+        {(data) => (
+          <DataTable
+            label="Strategy reservations"
+            headers={["Strategy", "Reserved budget", "Window", "Health", "Canonical capacity", "Active restrictions"]}
+          >
+            {data.strategy_reservations.map((item) => (
+              <tr key={item.allocation_id}>
+                <td>
+                  {item.strategy_label}
+                  <br />
+                  <Token>{item.strategy_version_id}</Token>
+                </td>
+                <td>
+                  {item.risk_band} · {item.active_budget_usd} USD
+                  <br />
+                  <span className="muted">{item.allocation_basis}</span>
+                </td>
+                <td>
+                  <ReservationWindow item={item} />
+                </td>
+                <td>
+                  <StatusPill>{item.health_state ?? "Unknown"}</StatusPill>
+                </td>
+                <td>
+                  {item.capacity_status ? (
+                    <>
+                      <CapacityPill status={item.capacity_status} />
+                      <br />
+                      <ReasonCodes codes={item.capacity_reason_codes} />
+                    </>
+                  ) : (
+                    <span className="muted">No per-strategy result from the canonical evaluator</span>
+                  )}
+                </td>
+                <td>
+                  {item.active_restrictions.length === 0 ? (
+                    <span className="muted">None</span>
+                  ) : (
+                    <ul className="ref-list">
+                      {item.active_restrictions.map((restriction) => (
+                        <li key={restriction.restriction_receipt_id}>
+                          <StatusPill tone="warning">{restriction.restriction_kind}</StatusPill>{" "}
+                          <Token>{restriction.restriction_key}</Token>
+                          {restriction.max_active_budget_usd !== null && (
+                            <> · cap {restriction.max_active_budget_usd} USD</>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </DataTable>
+        )}
+      </QueryState>
+    </Panel>
+  );
+}
+
+export function RecordedGatewayEventsPanel({ audit }: { audit: UseQueryResult<ListResponse<GatewayAuditItem>> }) {
+  return (
+    <Panel title="Recent Recorded Gateway Events">
+      <p className="muted">Persisted gateway audit metadata in recorded sequence order.</p>
+      <QueryState query={audit} label="recorded gateway events" isEmpty={isEmptyList}>
+        {(data) => (
+          <DataTable
+            label="Recent recorded gateway events"
+            headers={["Sequence", "Event type", "Event time", "Event ID", "Event hash"]}
+          >
+            {data.items.map((item) => (
+              <tr key={item.event_id}>
+                <td className="num">{item.sequence}</td>
+                <td>{item.event_type}</td>
+                <td className="num">
+                  <Moment ns={item.event_time_ns} />
+                </td>
+                <td>
+                  <Token>{item.event_id}</Token>
+                </td>
+                <td>
+                  <Token>{item.event_hash}</Token>
+                </td>
+              </tr>
+            ))}
+          </DataTable>
+        )}
+      </QueryState>
+    </Panel>
+  );
+}
+
+// S10-CAP-BOT-IMPROVEMENT-01: opt-in recorded offline A9 improvement / recovery evidence. Read only:
+// the backend serves one operator-pinned file whose bytes it re-checks on every request. 404 is
+// "not configured", any refusal is a safe code; a valid projection is still recorded evidence.
+const ROLE_STATE_TONE: Record<string, Tone> = {
+  CONSUMED: "success",
+  REFUSED: "warning",
+  FAILED: "danger",
+  QUARANTINED: "danger",
+  SKIPPED: "neutral",
+  UNKNOWN: "warning",
+};
+
+// A figure is shown only when it is known; every other state keeps its status and code, never a zero.
+function Figure({ figure, currency }: { figure: EconomicFigure; currency: string | null }) {
+  return figure.amount !== null ? (
+    <span className="num">
+      {figure.amount} {currency}
+    </span>
+  ) : (
+    <StatusPill tone="warning">
+      {figure.status}
+      {figure.code !== null ? ` · ${figure.code}` : ""}
+    </StatusPill>
+  );
+}
+
+function EconomicReviewSection({ review }: { review: EconomicReview }) {
+  const real = review.evidence_class === "DEVELOPMENT_STUDY";
+  return (
+    <section className="evidence-section">
+      <h3>Economic review (advice to the owner)</h3>
+      {!real && (
+        <Notice>
+          <strong>{review.evidence_class}: test or simulated evidence.</strong> It shows how the review works, never a real
+          result.
+        </Notice>
+      )}
+      <p>{review.mission.text}</p>
+      <DetailList
+        items={[
+          ["Mission", <Token>{`${review.mission.version} · ${review.mission.sha256}`}</Token>],
+          ["Recommendation", <StatusPill tone="warning">{review.recommendation}</StatusPill>],
+          ["Reasons", <ReasonCodes codes={review.codes} />],
+          ["Stage", <StatusPill>{review.stage}</StatusPill>],
+          ["Evidence class", <StatusPill tone={real ? "neutral" : "warning"}>{review.evidence_class}</StatusPill>],
+          ["Review as of / last outcome", `${review.as_of} / ${review.last_outcome_at ?? "None"}`],
+          ["Incumbent", review.incumbent],
+          [
+            "Closest challenger: gap to break-even before fees",
+            review.challenger === null
+              ? "None measured"
+              : `${review.challenger.gap_cents} cents per share (${review.challenger.evidence_label})`,
+          ],
+          [
+            "Studies / exploratory / cumulative nominal level",
+            `${review.attempts.trials} / ${review.attempts.exploratory} / ${review.attempts.cumulative_nominal}`,
+          ],
+          ["Owner decisions required", <ReasonCodes codes={review.owner_decisions_required} />],
+          ["Policy record", <Token>{review.owner_records.policy.sha256 ?? review.owner_records.policy.code}</Token>],
+          ["Cost record", <Token>{review.owner_records.cost.sha256 ?? review.owner_records.cost.code}</Token>],
+        ]}
+      />
+      <DataTable label="Economic review windows" headers={["Window", "Real net", "Operating cost", "Real events", "Decision", "Reasons"]}>
+        {review.windows.map((window) => (
+          <tr key={window.days}>
+            <td className="num">{window.days} days</td>
+            <td>
+              <Figure figure={window.net} currency={window.currency} />
+            </td>
+            <td>
+              <Figure figure={window.costs} currency={window.currency} />
+            </td>
+            <td className="num">{window.independent_events}</td>
+            <td>
+              <StatusPill tone="warning">{window.decision}</StatusPill>
+            </td>
+            <td>
+              <ReasonCodes codes={window.reasons} />
+            </td>
+          </tr>
+        ))}
+      </DataTable>
+      <p className="muted">
+        Rejected studies:{" "}
+        {review.rejections.length === 0 ? "none" : review.rejections.map((row) => `${row.code} × ${row.count}`).join(", ")}
+      </p>
+    </section>
+  );
+}
+
+function AgentImprovementBody({ response }: { response: AgentImprovementResponse }) {
+  const data: AgentProjection = response.projection;
+  const roles = Object.entries(data.roles);
+  return (
+    <div className="detail-stack">
+      <DetailList
+        items={[
+          ["Projection ID", <Token>{data.projection_id}</Token>],
+          ["Pinned SHA-256", <Token>{response.projection_sha256}</Token>],
+          ["Release head", <Token>{data.release_head_sha}</Token>],
+          ["Evidence as of (recorded)", data.evidence_as_of ?? "Unknown"],
+          ["Verification basis", <StatusPill>{data.verification_basis}</StatusPill>],
+          ["Currentness", <StatusPill tone="warning">{data.currentness}</StatusPill>],
+          ["Authorship", <StatusPill tone="warning">{data.authorship}</StatusPill>],
+          ["Economic value", <StatusPill tone="warning">{data.economics.status}</StatusPill>],
+          ["B4 receipts", <ReasonCodes codes={data.lineage.b4_receipt_ids} />],
+          ["B5-A receipt (A8 successor)", <Token>{data.lineage.b5a_receipt_id ?? "Not supplied"}</Token>],
+          ["A9 receipt (W10 successor)", <Token>{data.lineage.a9_receipt_id ?? "Not supplied"}</Token>],
+          ["Review intake", <Token>{data.lineage.intake_id ?? "Not supplied"}</Token>],
+        ]}
+      />
+      {data.economic_review !== undefined && <EconomicReviewSection review={data.economic_review} />}
+      <section className="evidence-section">
+        <h3>Nine-role denominators (all original B4 cases)</h3>
+        <DataTable
+          label="Nine-role denominators"
+          headers={[
+            "Role",
+            "Slots",
+            "Requested",
+            "Consumed",
+            "Refused",
+            "Failed",
+            "Quarantined",
+            "Skipped",
+            "Unknown",
+            "Usage recorded / unknown",
+            "Latency unknown",
+          ]}
+        >
+          {roles.map(([role, row]) => (
+            <tr key={role}>
+              <td>
+                {role}
+                <br />
+                <span className="muted">{row.name}</span>
+              </td>
+              <td className="num">{row.slots}</td>
+              <td className="num">{row.requested}</td>
+              <td className="num">{row.consumed}</td>
+              <td className="num">{row.refused}</td>
+              <td className="num">{row.failed}</td>
+              <td className="num">{row.quarantined}</td>
+              <td className="num">{row.skipped}</td>
+              <td className="num">{row.unknown}</td>
+              <td className="num">
+                {row.usage_observed} / {row.usage_unknown}
+              </td>
+              <td className="num">{row.latency_unknown}</td>
+            </tr>
+          ))}
+        </DataTable>
+        <p className="muted">Unknown usage, cost and latency stay unknown; they are never counted as zero.</p>
+      </section>
+      <section className="evidence-section">
+        <h3>Original B4 cases with successor overlays</h3>
+        <DataTable label="Original B4 cases" headers={["Case", "Source / route", "Case verify", "Role states"]}>
+          {data.cases.map((item) => (
+            <tr key={item.case_id}>
+              <td>
+                {item.slot}
+                <br />
+                <Token>{item.case_id}</Token>
+              </td>
+              <td>
+                {item.source_kind} · {item.route}
+              </td>
+              <td>
+                <StatusPill>{item.verify_status}</StatusPill>
+                {item.verify_reason !== null && <Token>{item.verify_reason}</Token>}
+              </td>
+              <td>
+                <span className="tag-row">
+                  {item.roles.map((cell) => (
+                    <StatusPill key={cell.role} tone={ROLE_STATE_TONE[cell.state] ?? "warning"}>
+                      {cell.role} {cell.state}
+                      {cell.reason !== null ? ` · ${cell.reason}` : ""}
+                      {cell.overlay.kind !== "NONE" ? ` · ${cell.overlay.kind}` : ""}
+                    </StatusPill>
+                  ))}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </DataTable>
+      </section>
+      <section className="evidence-section">
+        <h3>A9 proposal (pending independent review)</h3>
+        {data.proposal === null ? (
+          <p className="muted">No A9 receipt in this projection.</p>
+        ) : (
+          <DetailList
+            items={[
+              ["Proposal kind", <StatusPill>{data.proposal.proposal_kind}</StatusPill>],
+              ["Proposal ID", <Token>{data.proposal.proposal_id}</Token>],
+              ["Candidate", data.proposal.candidate_kind ?? "None (non-proposal)"],
+              ["Candidate lane", data.proposal.candidate_lane ?? "None"],
+              ["Findings", data.proposal.findings],
+              ["Review status", <StatusPill tone="warning">{data.proposal.status}</StatusPill>],
+              ["Intake status", <StatusPill tone="warning">{data.proposal.intake_status}</StatusPill>],
+              [
+                "Lane outcomes",
+                <span className="tag-row">
+                  {Object.entries(data.proposal.lane_outcomes).map(([lane, outcome]) => (
+                    <Token key={lane}>
+                      {lane}: {outcome}
+                    </Token>
+                  ))}
+                </span>,
+              ],
+            ]}
+          />
+        )}
+      </section>
+      <section className="evidence-section">
+        <h3>Recovery inspections</h3>
+        {data.recovery.length === 0 ? (
+          <p className="muted">No recovery inspection recorded in this projection.</p>
+        ) : (
+          <DataTable label="Recovery inspections" headers={["Inspection", "Kind", "Classification", "Allowed next step"]}>
+            {data.recovery.map((item) => (
+              <tr key={item.inspection_id}>
+                <td>
+                  <Token>{item.inspection_id}</Token>
+                </td>
+                <td>{item.kind}</td>
+                <td>
+                  <StatusPill tone={item.lock_present ? "warning" : "neutral"}>{item.classification}</StatusPill>
+                </td>
+                <td>{item.allowed_next}</td>
+              </tr>
+            ))}
+          </DataTable>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function AgentImprovementPanel({ projection }: { projection: UseQueryResult<AgentImprovementResponse> }) {
+  const unconfigured =
+    projection.data === undefined && projection.error !== null && toSafeErrorCode(projection.error) === "NOT_FOUND";
+  return (
+    <Panel title="Agent Improvement and Recovery Evidence">
+      <Notice>
+        <strong>Recorded offline verified projection — not a fresh host, provider or account check.</strong> The pinned
+        digest binds these bytes; it does not authenticate who produced them. Diagnostic and review evidence only: no
+        economic, execution, provider, Alpha or approval authority.
+      </Notice>
+      {unconfigured ? (
+        <StateSurface kind="empty">
+          Agent improvement projection not configured for this cockpit (opt-in, operator-pinned file). The start options{" "}
+          <code>--agent-improvement-projection</code> and its expected digest supply it.
+        </StateSurface>
+      ) : (
+        <QueryState query={projection} label="agent improvement projection">
+          {(data) => <AgentImprovementBody response={data} />}
+        </QueryState>
+      )}
+    </Panel>
+  );
+}
+
+// S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01: the recorded research cycle. Only the word RUNNING may look healthy; an empty
+// list says so instead of showing nothing.
+function ResearchLoopBody({ response }: { response: ResearchLoopResponse }) {
+  const { status, condition } = response;
+  return (
+    <div className="stack">
+      <MetricGrid>
+        <Metric label="Condition" value={<strong>{condition}</strong>} />
+        <Metric label="Starts" value={`${status.starts_used} of ${status.max_starts}`} />
+        <Metric label="Open source questions" value={status.gaps} />
+        <Metric label="Quarantined tool leads" value={status.tool_candidates} />
+        <Metric label="Ideas with a known end" value={`${status.ideas.ended} of ${status.ideas.seen}`} />
+        <Metric
+          label="Exploratory share of filled entries"
+          value={
+                      <>
+                        <Value shown={percent(status.paper?.explore_entries, status.paper?.entries, "no filled entry")} />
+                        {status.paper !== null && ` of ${status.paper.entries}`}
+                      </>
+                    }
+        />
+        <Metric
+          label="Simulated net, standard / exploratory"
+          value={status.paper ? `${status.paper.net.STANDARD} / ${status.paper.net.EXPLORE}` : "NO_PAPER_PROGRAMME"}
+        />
+      </MetricGrid>
+      <p>
+        <strong>Last tick:</strong> {status.tick.status}
+        {status.tick.code ? ` · ${status.tick.code}` : ""}, recorded at {status.as_of}. <strong>Next tick due:</strong>{" "}
+        {condition === "RUNNING" ? `${utc(status.next_tick_utc) ?? status.next_tick_utc}; one tick may take 95 minutes` : "UNKNOWN"}
+      </p>
+      <p>
+        <strong>Open gates:</strong> {status.open_gates.length ? status.open_gates.join(", ") : "none recorded"}
+      </p>
+      <h3>Active research versions</h3>
+      <DataTable
+        label="Active research versions"
+        headers={["Choice", "Role", "Version in use", "Last decision", "Waits because"]}
+      >
+        {status.versions.map((row) => (
+          <tr key={`${row.target}:${row.role ?? ""}`}>
+            <td>{row.target}</td>
+            <td>{row.role ?? "all"}</td>
+            <td className="mono">{row.version ?? "NONE"}</td>
+            <td>{row.last_decision ?? "NONE_YET"}</td>
+            <td>{row.waits_because ?? "NOTHING"}</td>
+          </tr>
+        ))}
+      </DataTable>
+      <h3>Source health</h3>
+      {status.sources.length === 0 ? (
+        <StateSurface kind="empty">No source receipt was taken in yet.</StateSurface>
+      ) : (
+        <DataTable label="Source health" headers={["Source", "Reads", "Gave a row"]}>
+          {status.sources.map((row) => (
+            <tr key={row.source_id}>
+              <td>{row.source_id}</td>
+              <td>{row.reads}</td>
+              <td>{row.gave_a_row}</td>
+            </tr>
+          ))}
+        </DataTable>
+      )}
+      <h3>Role outcomes</h3>
+      <DataTable label="Role outcomes" headers={["Role", "Known outcomes", "Independent themes", "State"]}>
+        {status.roles.map((row) => (
+          <tr key={row.role}>
+            <td>{row.role}</td>
+            <td>{row.known}</td>
+            <td>{row.themes}</td>
+            <td>{row.state}</td>
+          </tr>
+        ))}
+      </DataTable>
+    </div>
+  );
+}
+
+function ResearchLoopPanel({ loop }: { loop: UseQueryResult<ResearchLoopResponse> }) {
+  const unconfigured = loop.data === undefined && loop.error !== null && toSafeErrorCode(loop.error) === "NOT_FOUND";
+  return (
+    <Panel title="Research Cycle">
+      <Notice>
+        <strong>Recorded by the local research cycle and not verified here.</strong> Versions are research choices only.
+        Paper results are simulated and no evidence of profit.
+      </Notice>
+      {unconfigured ? (
+        <NotConfigured what="The research cycle" flag="--research-status" />
+      ) : (
+        <QueryState query={loop} label="research cycle status">
+          {(data) => <ResearchLoopBody response={data} />}
+        </QueryState>
+      )}
+    </Panel>
+  );
+}
+
+// S10-CAP-FINAL-CONTROL-CENTER-01: the operations section that the projection file has carried since the package
+// S10-CAP-INTEGRATED-LIVE-OPS-01. Every word of it is what the file says; none is a state of this moment.
+export function RecordedOperationsPanel({ projection }: { projection: UseQueryResult<AgentImprovementResponse> }) {
+  return (
+    <Panel title="Recorded operations">
+      {notConfigured(projection) ? (
+        <NotConfigured what="The recorded operations section" flag="--agent-improvement-projection" />
+      ) : (
+        <QueryState query={projection} label="recorded operations section">
+          {({ projection: { operations } }) =>
+            operations === undefined ? (
+              <StateSurface kind="empty">This projection file has no operations section. It was written before the section existed.</StateSurface>
+            ) : (
+              <>
+                <dl className="facts facts-wide">
+                  <div>
+                    <dt>Recorded at</dt>
+                    <dd>{utc(operations.generated_at)}</dd>
+                  </div>
+                  <div>
+                    <dt>Mode</dt>
+                    <dd>
+                      <StatusPill>{operations.mode}</StatusPill>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Kill switch at that time</dt>
+                    <dd>
+                      {operations.kill_state === "UNKNOWN" ? (
+                        <Value shown={unknownValue("the file does not know it")} />
+                      ) : (
+                        <StatusPill tone={operations.kill_state === "ENGAGED" ? "danger" : "neutral"}>{operations.kill_state}</StatusPill>
+                      )}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Cost for each independent event</dt>
+                    <dd>
+                      <Value shown={decimal(operations.cost_per_event_usd, "the cost is not known")} unit="USD" />
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Origin of the evidence</dt>
+                    <dd>
+                      <Token>{operations.evidence_origin}</Token>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Most it can show</dt>
+                    <dd>
+                      <Token>{operations.evidence_ceiling}</Token>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Live orders and capital</dt>
+                    <dd>
+                      {operations.live_orders} orders, {operations.capital_usd} USD
+                    </dd>
+                  </div>
+                </dl>
+                <h3 className="subsection-title">What still blocks ({operations.blockers.length})</h3>
+                <ReasonCodes codes={operations.blockers} />
+                <h3 className="subsection-title">Receipts behind this section</h3>
+                <DataTable label="Receipts of the operations section" headers={["Kind", "Receipt", "Recorded at"]}>
+                  {operations.receipts.map((receipt) => (
+                    <tr key={receipt.kind}>
+                      <td>{receipt.kind}</td>
+                      <td>
+                        <Token>{receipt.receipt_id}</Token>
+                      </td>
+                      <td>
+                        <Value shown={word(utc(receipt.recorded_at), "the receipt has no time")} />
+                      </td>
+                    </tr>
+                  ))}
+                </DataTable>
+                <Source name="projection file of the improvement command, checked against its digest" last={utc(operations.generated_at)} />
+              </>
+            )
+          }
+        </QueryState>
+      )}
+    </Panel>
+  );
+}
+
+function AuthorityTab() {
+  const portfolio = useQuery(opsPortfolioQuery);
+  const gatewayStatus = useQuery(opsGatewayStatusQuery);
+  const gatewayAudit = useQuery(opsGatewayAuditQuery);
+  const paperSummary = useQuery(opsPaperSummaryQuery);
+  const paperRisk = useQuery(opsPaperRiskQuery);
+  return (
+    <>
+      <Notice>
+        <strong>Separate sources, separate meanings.</strong> Portfolio policy and budget reservations, simulated paper
+        state and recorded gateway state are shown side by side, never combined. None of them is current authenticated
+        account risk, host or network eligibility, Gate-C eligibility or execution / live authority.
+      </Notice>
+      <div className="ops-grid">
+        <PortfolioAuthorityPanel portfolio={portfolio} />
+        <RecordedGatewayPanel status={gatewayStatus} />
+        <SimulatedPaperPanel summary={paperSummary} risk={paperRisk} />
+      </div>
+      <StrategyReservationsPanel portfolio={portfolio} />
+      <RecordedGatewayEventsPanel audit={gatewayAudit} />
+    </>
+  );
+}
+
+function RecordsTab({ part }: { part: "operations" | "improvement" }) {
+  const agentImprovement = useQuery(opsAgentImprovementQuery);
+  const researchLoop = useQuery({ ...opsResearchLoopQuery, enabled: part === "operations" });
+  return part === "operations" ? (
+    <>
+      <ResearchLoopPanel loop={researchLoop} />
+      <RecordedOperationsPanel projection={agentImprovement} />
+    </>
+  ) : (
+    <AgentImprovementPanel projection={agentImprovement} />
+  );
+}
+
+const OPS_TABS = [
+  ["authority", "Policy and capacity"],
+  ["operations", "Recorded operations"],
+  ["improvement", "Agent improvement"],
+] as const;
+
+export function OpsView() {
+  const tab = useTab(OPS_TABS.map(([name]) => name));
+  return (
+    <>
+      <Tabs label="Parts of operations" tabs={OPS_TABS} active={tab} />
+      {tab === "authority" ? <AuthorityTab /> : <RecordsTab part={tab} />}
+      <p className="page-foot">
+        <AskHermes view="operations">Ask Hermes about operations</AskHermes>
+      </p>
+    </>
+  );
+}

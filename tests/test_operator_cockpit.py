@@ -8,7 +8,9 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import shutil
 import sqlite3
+import subprocess
 import tomllib
 from urllib.parse import urlsplit
 
@@ -54,6 +56,44 @@ BASE_SHA = "434af62f0891959d145b631a77b472b3e80915d3"
 PREDECESSOR_HEAD = "8e5d83f695d2f2ef38c9f30e3a8e95eb271718da"
 
 
+FRONTEND = ROOT / "src/operator_cockpit_frontend/src"
+PAGE_MODULES = ("ui.tsx", "charts.tsx", "views/chat.tsx", "views/overview.tsx", "views/markets.tsx", "views/paper.tsx",
+                "views/research.tsx", "views/ops.tsx", "commands.tsx", "stream.tsx", "app.tsx")
+
+
+def page_source() -> str:
+    """All modules of the page as one text without their imports, in the order the page was written in before the split."""
+    part = {name: re.sub(r"^import .*?;\n", "", (FRONTEND / name).read_text(encoding="utf-8"), flags=re.M | re.S) for name in PAGE_MODULES}
+    before, mark, shell = part.pop("app.tsx").partition("export function ControlCenter()")
+    late = part.pop("commands.tsx") + part.pop("stream.tsx")
+    return "".join(part.values()) + before + late + mark + shell
+
+
+def run_page_code(tmp_path: Path, code: str, script: str) -> object:
+    """Runs types-only TypeScript of the page with Node; the script leaves its answer in `out`."""
+    node = shutil.which("node")
+    # The locked frontend version is 24; the function that removes the types is missing in old versions.
+    if node is None or int(subprocess.run([node, "-p", "process.versions.node.split('.')[0]"], capture_output=True, text=True, check=True).stdout) < 24:
+        pytest.skip("Node 24 is not installed")
+    (tmp_path / "page.ts").write_text(code, encoding="utf-8")
+    (tmp_path / "run.mjs").write_text(
+        'import fs from "node:fs";\nimport { stripTypeScriptTypes } from "node:module";\n'
+        'const source = stripTypeScriptTypes(fs.readFileSync(process.argv[2], "utf8")).replace(/^export /gm, "");\n'
+        "const AsyncFunction = (async () => {}).constructor;\n"
+        "const out = await new AsyncFunction(source + fs.readFileSync(process.argv[3], 'utf8') + '; return out;')();\n"
+        "console.log(JSON.stringify(out));\n", encoding="utf-8")
+    (tmp_path / "script.js").write_text(script, encoding="utf-8")
+    done = subprocess.run([node, "--no-warnings", str(tmp_path / "run.mjs"), str(tmp_path / "page.ts"), str(tmp_path / "script.js")],
+                          capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
+    assert done.returncode == 0, done.stderr[-2000:]
+    return json.loads(done.stdout)
+
+
+def display_functions() -> str:
+    text = (FRONTEND / "ui.tsx").read_text(encoding="utf-8")
+    return text[text.index("export type Shown"):text.index("// End of the pure display functions.")]
+
+
 def _prod_dist(tmp_path: Path) -> Path:
     dist = tmp_path / "dist"
     (dist / "assets").mkdir(parents=True)
@@ -80,6 +120,9 @@ def test_prod01_static_spa_known_routes_and_assets(tmp_path: Path) -> None:
             assert response.headers["cache-control"] == "no-store"
             assert response.headers["x-content-type-options"] == "nosniff"
             assert response.headers["referrer-policy"] == "no-referrer"
+            policy = dict(part.split(" ", 1) for part in response.headers["content-security-policy"].split("; "))
+            assert policy == {"default-src": "'none'", "script-src": "'self'", "style-src": "'self'", "connect-src": "'self'", "font-src": "'self'",
+                              "img-src": "'self' data:", "base-uri": "'none'", "form-action": "'none'", "frame-ancestors": "'none'"}
         assert client.post(path).status_code == 405
 
 
@@ -175,7 +218,7 @@ def test_prod01_default_off_api_and_command_compatibility(tmp_path: Path, monkey
     legacy = cockpit.create_app(cockpit.CockpitConfig(None, None))
     prod = cockpit.create_app(cockpit.CockpitConfig(None, None, frontend_dist=dist))
     routes = lambda app: {r.path: set(r.methods or ()) for r in app.routes if r.path.startswith("/api/")}
-    assert routes(prod) == routes(legacy) and len(routes(prod)) == 31
+    assert routes(prod) == routes(legacy) and len(routes(prod)) == 38
     old, new = TestClient(legacy), TestClient(prod)
     for path, methods in routes(legacy).items():
         if path == "/api/stream/events":
@@ -190,7 +233,7 @@ def test_prod01_default_off_api_and_command_compatibility(tmp_path: Path, monkey
     monkeypatch.setattr(uvicorn, "run", lambda app, **kwargs: calls.append((app, kwargs)))
     assert cockpit.main(["--market-truth-store", "missing-market", "--experiment-registry", "missing-experiments",
                          "--frontend-dist", str(dist)]) == 0
-    assert calls[0][1] == {"host": "127.0.0.1", "port": 8000}
+    assert calls[0][1] == {"host": "127.0.0.1", "port": 8000, "proxy_headers": False, "timeout_graceful_shutdown": 5}
     assert TestClient(calls[0][0]).get("/").status_code == 200
 
 
@@ -502,11 +545,10 @@ def test_exact_routes_limits_errors_and_no_mutation_routes(
     market = _market_store(tmp_path)
     registry = _experiment_store(tmp_path)
     app = cockpit.create_app(cockpit.CockpitConfig(market, registry))
-    domain = {
-        route.path: set(route.methods or ())
-        for route in app.routes
-        if route.path.startswith("/api/")
-    }
+    domain: dict[str, set[str]] = {}
+    for route in app.routes:
+        if route.path.startswith("/api/"):
+            domain.setdefault(route.path, set()).update(route.methods or ())
     assert domain == {
         "/api/health": {"GET"},
         "/api/overview": {"GET"},
@@ -515,6 +557,7 @@ def test_exact_routes_limits_errors_and_no_mutation_routes(
         "/api/experiments/{experiment_id}": {"GET"},
         "/api/audit/recent": {"GET"},
         "/api/paper/summary": {"GET"},
+        "/api/paper/performance": {"GET"},
         "/api/paper/orders": {"GET"},
         "/api/paper/fills": {"GET"},
         "/api/paper/positions": {"GET"},
@@ -540,8 +583,15 @@ def test_exact_routes_limits_errors_and_no_mutation_routes(
         "/api/commands/session": {"POST"},
         "/api/commands/session/revoke": {"POST"},
         "/api/commands/execute": {"POST"},
+        # S10-CAP-FINAL-CONTROL-CENTER-01: the default-off conversation, seven routes on six paths.
+        "/api/chat/status": {"GET"},
+        "/api/chat/session": {"POST"},
+        "/api/chat/session/revoke": {"POST"},
+        "/api/chat/requests": {"GET", "POST"},
+        "/api/chat/requests/{request_id}": {"GET"},
+        "/api/chat/requests/{request_id}/cancel": {"POST"},
     }
-    assert len(domain) == 31
+    assert len(domain) == 38
     assert _get(app, "/api/market-truth/recent")[1]["limit"] == 50
     for accepted in ("1", "100"):
         status, body = _get(app, f"/api/experiments?limit={accepted}")
@@ -748,6 +798,7 @@ def test_paper_routes_are_get_only_bounded_sanitized_and_read_only(
     }
     assert domain == {
         "/api/paper/summary": {"GET"},
+        "/api/paper/performance": {"GET"},
         "/api/paper/orders": {"GET"},
         "/api/paper/fills": {"GET"},
         "/api/paper/positions": {"GET"},
@@ -1054,9 +1105,7 @@ def test_contract_status_and_repo_truth_are_consistent() -> None:
     status = (ROOT / "docs/project_status.md").read_text(encoding="utf-8")
     index = (ROOT / "docs/repo_truth_index.md").read_text(encoding="utf-8")
     deferred = (ROOT / "docs/deferred_items_log.md").read_text(encoding="utf-8")
-    frontend = (ROOT / "src/operator_cockpit_frontend/src/app.tsx").read_text(
-        encoding="utf-8"
-    )
+    frontend = page_source()
     workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     assert "WP171 — Interactive Operator Cockpit MVP" in contract
     assert "WP171" in status and "Ready for review: YES" in status
@@ -1068,3 +1117,170 @@ def test_contract_status_and_repo_truth_are_consistent() -> None:
     assert frontend.count('"Overview"') >= 1
     assert 'node-version: "24.18.0"' in workflow
     assert "npm ci" in workflow and "npm run build" in workflow
+    # R001 of S10-CAP-FINAL-CONTROL-CENTER-01: every requirement and page has one disposition, and every key fact its source.
+    chat = (ROOT / "docs/control_center_chat_contract.md").read_text(encoding="utf-8")
+
+    def table(title: str) -> list[list[str]]:
+        part = chat.split(f"\n## {title}\n")[1].split("\n## ")[0]
+        return [[cell.strip() for cell in line.strip("|").split("|")] for line in part.splitlines() if line.startswith("|")][2:]
+
+    needs, pages, facts = table("4. Requirements of the owner"), table("5. Pages that the owner asked for"), table("3. Where each key fact comes from")
+    assert [row[0].split()[0] for row in needs] == [f"CC-{n:02d}" for n in range(1, 12)] + [f"CHAT-{n:02d}" for n in range(1, 8)]
+    assert len(pages) == len({row[0] for row in pages}) == 22
+    for row in needs + pages:
+        assert len(row) == 4 and row[1] in ("KEEP", "ADOPT", "ADAPT", "DEFER", "REJECT") and row[2] in ("DONE", "PENDING") and row[3], row
+        assert row[1] != "DEFER" or row[2] == "PENDING", row
+    # What needs a host, a model or real records is never called done.
+    assert {row[0].split()[0] for row in needs if row[2] == "PENDING"} == {"CC-04", "CC-05", "CC-08", "CHAT-07"}
+    assert {row[0] for row in pages if row[2] == "PENDING"} == {"Calibration", "Market relationships", "Wallet intelligence", "Operations and system"}
+    assert "PASS" not in chat
+    api, source = (FRONTEND / "api.ts").read_text(encoding="utf-8"), (ROOT / "src/operator_cockpit.py").read_text(encoding="utf-8")
+    served = set(re.findall(r'@app\.get\("(/api/[a-z/-]+)"', source))
+    for name, where, projection, fields, unit, unknown in facts:
+        assert all(path in cockpit._SPA_PATHS for path in where.split(", ")) and unit and unknown, name
+        assert set(re.findall(r"/api/[a-z/-]+", projection)) <= served, name
+        found = re.findall(r"`([a-z_]+)`", fields)
+        assert found and all(re.search(rf"^\s+{field}\??:|[{{;] {field}\??:", api, re.M) and re.search(rf"\b{field}\b", frontend) for field in found), (name, found)
+    tabs = {(path, tab) for path, names in (("/paper", ("performance", "orders", "positions", "live")), ("/hermes", ("conversation", "assessments", "roles")),
+                                            ("/ops", ("authority", "operations", "improvement"))) for tab in names}
+    assert set(re.findall(r"`(/[a-z]+)\?tab=([a-z]+)`", chat)) <= tabs
+    for item in ("D001", "D002", "D003", "D004", "D005", "D006"):
+        assert deferred.count(f"| S10-CAP-FINAL-CONTROL-CENTER-01-{item} |") == 1
+    assert "D010 | The cockpit page does not show the new `operations` section | RESOLVED" in deferred
+    for text in (status, index):
+        assert text.count("## S10-CAP-FINAL-CONTROL-CENTER-01") == 1
+    for flag in ("--paper-report", "--owner-access-file", "--owner-public-origin", "--chat-directory", "--chat-hermes-root", "--chat-offline-test", "--research-status"):
+        assert flag in chat and f'"{flag}"' in source, flag
+
+
+def test_frontend_modules_routes_groups_and_tabs_are_exact(tmp_path) -> None:
+    """R002: nine routes in five groups, the tabs of three of them in the address, one context bar for all."""
+    app = (FRONTEND / "app.tsx").read_text(encoding="utf-8")
+    page = page_source()
+    routes = re.findall(r'\{ path: "(/[a-z]+)"', app)
+    assert sorted(routes) == sorted(path for path in cockpit._SPA_PATHS if path != "/") and len(routes) == 9
+    groups = {name: re.findall(r'"(/[a-z]+)"', paths) for name, paths in re.findall(r'\["([A-Z][a-z]+)", at\(([^)]*)\)\]', app)}
+    assert groups == {"Overview": ["/overview"], "Trading": ["/paper", "/strategies"], "Markets": ["/markets"],
+                      "Intelligence": ["/hermes", "/alpha", "/experiments"], "Operations": ["/ops", "/audit"]}
+    tabs = {name: re.findall(r'\["([a-z]+)", "', body) for name, body in re.findall(r"const ([A-Z]+)_TABS = \[(.*?)\n\] as const;", page, re.S)}
+    assert tabs == {"PAPER": ["performance", "orders", "positions", "live"], "HERMES": ["conversation", "assessments", "roles"],
+                    "OPS": ["authority", "operations", "improvement"]}
+    # The address is the only place of the tab: a copied link, reload, back and forward show the same one.
+    assert 'return oneOf(names, query.get("tab"));' in page and "to={`?tab=${name}`}" in page
+    assert 'aria-current={name === active ? "page" : undefined}' in page
+    shell = app[app.index("export function ControlCenter()"):]
+    for part in ("SIMULATED PAPER", "LIVE READ ONLY", "<StreamRefreshController family={active.family} />", "<ReadTime family={active.family} />",
+                 'aria-expanded={menu} aria-controls="navigation"', 'href="#content"'):
+        assert shell.count(part) == 1, part
+    assert shell.count("to=\"/overview\" replace") == 2  # the start and every unknown route
+    # No link of the page sends a question: it names a view and at most one id.
+    assert "to={`/hermes?tab=conversation&${context}`}" in page and page.count("<AskHermes") >= 8
+    assert run_page_code(tmp_path, display_functions(), """
+const names = ["performance", "orders", "positions", "live"];
+const out = ["orders", "live", "nothing", "", null, undefined, "ORDERS", "constructor"].map((value) => oneOf(names, value));
+""") == ["orders", "live"] + ["performance"] * 6
+
+
+def test_a_source_that_nobody_gave_names_its_start_option(tmp_path) -> None:
+    """The answer keeps its code; a header beside it names the option. A source that was given and fails has no such header."""
+    from fastapi.testclient import TestClient
+
+    routes = {"/api/market-truth/recent": "--market-truth-store", "/api/experiments": "--experiment-registry", "/api/paper/summary": "--paper-store", "/api/paper/performance": "--paper-store",
+              "/api/gateway/status": "--gateway-store", "/api/strategies": "--strategy-lifecycle-store", "/api/ops/portfolio": "--strategy-lifecycle-store",
+              "/api/hermes/assessments": "--hermes-strategy-manager-store", "/api/alpha/memory": "--alpha-factory-registry", "/api/alpha/candidates": "--alpha-factory-registry",
+              "/api/alpha/discovery/queue": "--alpha-discovery-registry"}
+    none, gone = cockpit.CockpitConfig(None, None), tmp_path / "gone.sqlite3"
+    broken = cockpit.CockpitConfig(gone, gone, gone, gone, gone, gone, gone, gone)
+    for config, named in ((none, True), (broken, False)):
+        client = TestClient(cockpit.create_app(config))
+        for route, flag in routes.items():
+            answer = client.get(route)
+            assert (answer.status_code, answer.json()) == (503, {"error": {"code": "SOURCE_UNAVAILABLE"}}), route
+            assert answer.headers.get(cockpit.NEEDS_HEADER) == (flag if named else None), route
+    source = Path(cockpit.__file__).read_text(encoding="utf-8")
+    assert all(f'parser.add_argument("{flag}"' in source for flag in routes.values())
+    api = (FRONTEND / "api.ts").read_text(encoding="utf-8")
+    code = 'const API_BASE = "/api";\n' + api[api.index("const BACKEND_ERROR_CODES"):api.index("// Query keys are grouped")]
+    out = run_page_code(tmp_path, code, """
+const out = [];
+for (const [status, body, needs] of ANSWERS) {
+  globalThis.fetch = async () => ({ ok: status < 400, status, headers: new Headers(needs === null ? {} : { "x-control-center-needs": needs }), json: async () => body });
+  try { out.push(await getJson("/x")); } catch (error) { out.push([error.code, error.needs]); }
+}
+""".replace("ANSWERS", json.dumps([[503, {"error": {"code": "SOURCE_UNAVAILABLE"}}, "--paper-store"], [503, {"error": {"code": "SOURCE_UNAVAILABLE"}}, None],
+                                   [404, TestClient(cockpit.create_app(none)).get("/api/ops/research-loop").json(), None], [404, {"error": {"code": "NOT_FOUND"}}, None],
+                                   [500, {"detail": "x"}, "--not <b>one"], [200, {"a": 1}, None]])))
+    assert out == [["SOURCE_UNAVAILABLE", "--paper-store"], ["SOURCE_UNAVAILABLE", None], ["NOT_FOUND", None], ["NOT_FOUND", None], ["INTERNAL_ERROR", None], {"a": 1}]
+    assert "error.needs !== null) return <NotConfigured" in page_source()
+
+
+def test_display_functions_never_turn_unknown_into_a_number(tmp_path) -> None:
+    """R007: what is not known stays a dash with its reason, and no rounding invents a zero, a sign or a line."""
+    from decimal import ROUND_HALF_UP, Decimal
+    import random
+
+    draw = random.Random(20261226)
+    numbers = [f"{draw.choice(['', '-'])}{draw.randrange(10 ** draw.randrange(1, 16))}.{draw.randrange(10 ** 9):09d}" for _ in range(300)]
+    numbers += ["0.00005", "0.00004999", "-0.00005", "9.99995", "999.99995", "1e3", "1.5e-7", "12E+2", "1000", "999999999999999999999.12345"]
+    script = """
+const none = [null, undefined, "", " ", "UNKNOWN", "NaN", "Infinity", "-", "1.2.3", "0x10", "1,5", "abc", {}, [], true, NaN, Infinity, -Infinity];
+const point = (value, sequence) => ({ sequence, time_ns: 1_720_000_000_000_000_000 + sequence * 1_000_000_000, value });
+const row = (values) => values.map(point);
+const gap = row(["10", null, "12", "9", null, null, "11"]);
+const out = {
+  none: none.map((value) => [decimal(value, "why"), percent(value, "5", "why"), percent("5", value, "why")].map((shown) => [shown.text, shown.reason, shown.sign])),
+  words: [null, undefined, "", "  ", "UNKNOWN", {}, "ALLOW", 0, 7].map((value) => word(value, "why").text),
+  zero: ["0", "0.0000", "-0", "-0.00", 0, -0, "0e5"].map((value) => [decimal(value, "", { plus: true }).text, decimal(value, "").sign]),
+  tiny: ["0.00001", "-0.00001"].map((value) => decimal(value, "", { plus: true }).text),
+  signs: ["2.5", "-2.5"].map((value) => [decimal(value, "", { plus: true }).text, decimal(value, "").text, decimal(value, "").sign]),
+  numbers: NUMBERS.map((value) => [decimal(value, "").text, decimal(value, "").full]),
+  percent: [["2", 10], ["1", 3], ["-1", 4], ["5", 0], ["5", "-1"], ["0", 8]].map(([a, b]) => percent(a, b, "why").text),
+  utc: [1788221215090000000, "2026-04-10T00:00:00Z", "2024-07-03T09:47:00.123456Z", 0, -5, null, "", "soon", 1.5, NaN].map(utc),
+  age: [[1e18, 1e18 + 119e9], [1e18, 1e18 + 3 * 86400e9], [1e18, 1e18 + 7200e9], [2e18, 1e18], [null, 1e18], [1e18, undefined], [0, 1e18]].map(([a, b]) => age(a, b)),
+  runs: [gap, row([null, null]), row([]), row(["1"]), row(["UNKNOWN", "1", ""])].map((points) => segments(points).map((run) => run.map((p) => p.sequence))),
+  falls: falls(gap).map((p) => p.value),
+  scale: [row([null]), row([]), row(["0", "0"]), row(["5"]), row(["-1", "3"])].map((points) => { const s = scale(points); return s && [s.low, s.high, s.marks]; }),
+  few: [percent("1", "100000000", "why").text, percent("-0.00001", 1, "why").text, percent("0.004", 100, "why").text],
+  total: [["1.10", "2.205", "-0.3"], [], ["1", null], ["UNKNOWN"], ["9007199254740993", "0.1"]].map(total),
+  oldest: [[], [0, 0], [0, 7, 5, 9]].map(oldestRead),
+  drawn: describe(gap, "pUSD", "drawn points"),
+  words_of: [gap, row([null, null]), row([]), row(["1"])].map((points) => describe(points, "pUSD")),
+};
+""".replace("NUMBERS", json.dumps(numbers))
+    out = run_page_code(tmp_path, display_functions(), script)
+    assert all(shown == ["—", "why", None] for shown in sum(out["none"], []))
+    assert out["words"] == ["—"] * 6 + ["ALLOW", "0", "7"]
+    assert out["zero"] == [["0", "zero"]] * 7  # a zero of the source is a zero, without a sign
+    assert out["tiny"] == ["+<0.0001", "−<0.0001"]
+    assert out["signs"] == [["+2.5", "2.5", "plus"], ["−2.5", "−2.5", "minus"]]
+    for value, (text, full) in zip(numbers, out["numbers"]):
+        exact = Decimal(value)
+        rounded = abs(exact).quantize(Decimal("0.0001"), ROUND_HALF_UP) if abs(exact) < 10 ** 20 else None
+        assert full == value
+        if rounded is not None and rounded:
+            assert text == ("−" if exact < 0 else "") + (f"{rounded:,f}".rstrip("0").rstrip(".")), value
+        elif rounded is not None and exact:
+            assert "<0.0001" in text, value
+    assert out["numbers"][-1][0] == "999,999,999,999,999,999,999.1235"
+    assert out["percent"] == ["20 %", "33.33 %", "−25 %", "—", "—", "0 %"]
+    assert out["few"] == ["<0.01 %", "−<0.01 %", "<0.01 %"]  # a share that is there is never shown as none
+    assert out["total"] == ["3.005", "0", None, None, "9007199254740993.1"]
+    assert out["oldest"] == [None, None, 5] and "3 of 7 drawn points have no value" in out["drawn"]
+    assert 'type: "active"' in (FRONTEND / "app.tsx").read_text(encoding="utf-8")  # a page that is not open does not make this one newer
+    assert out["utc"] == ["2026-09-01 00:06:55 UTC", "2026-04-10 00:00:00 UTC", "2024-07-03 09:47:00 UTC"] + [None] * 7
+    assert out["age"] == ["119 seconds", "3 days", "2 hours", None, None, None, None]
+    assert out["runs"] == [[[0], [2, 3], [6]], [], [], [[0]], [[1]]]
+    assert out["falls"] == ["0", None, "0", "-3", None, None, "-1"]
+    assert out["scale"][:2] == [None, None]
+    for low, high, marks in out["scale"][2:]:
+        assert low < high and 2 <= len(marks) <= 6 and all(low <= mark <= high for mark in marks)
+    assert "3 of 7 points have no value; the line is broken there." in out["words_of"][0] and "lowest 9 pUSD, highest 12 pUSD" in out["words_of"][0]
+    assert out["words_of"][1].endswith("No point has a value.") and out["words_of"][2] == "No point is recorded."
+    # The pages use these functions, and no page of the new layout puts a number in the place of a missing one.
+    for name in ("views/overview.tsx", "views/paper.tsx", "views/markets.tsx", "views/chat.tsx", "charts.tsx"):
+        text = (FRONTEND / name).read_text(encoding="utf-8")
+        assert not re.search(r"(\?\?|\|\|) *0\b(?! *\) *>)", text) and "parseFloat" not in text, name
+    chart = (FRONTEND / "charts.tsx").read_text(encoding="utf-8")
+    chart = chart[chart.index("export function TimeChart("):]
+    for part in ("segments(points)", "describe(points, unit, ", "<DataTable", 'aria-pressed={asTable}', "aria-valuetext", 'className="plot-gap"'):
+        assert part in chart, part

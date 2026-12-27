@@ -1,5 +1,16 @@
 # Deferred Items Log
 
+## S10-CAP-FINAL-CONTROL-CENTER-01 deferred items
+
+| ID | Issue | Status | Priority | Required closure | Evidence/containment |
+|---|---|---|---|---|---|
+| S10-CAP-FINAL-CONTROL-CENTER-01-D001 | No model answers in the conversation, because no provider route for it is approved | SEPARATELY_GATED | P1 | A package with one approved provider route, an entitled account and the owner's grant with limits for calls and cost | The state is `PROVIDER_NOT_AUTHORIZED`; only the marked offline test accepts a question. No option turns a model on |
+| S10-CAP-FINAL-CONTROL-CENTER-01-D002 | The new flags, the owner file, the folder of the records and the Hermes turn are not proven on the target host, and the committed unit has none of the flags | SEPARATELY_GATED | P1 | Owner grant for the host, a drop-in as described in the runbook, and the checks named there | Software proof on a workstation only. The unit is unchanged |
+| S10-CAP-FINAL-CONTROL-CENTER-01-D003 | `tools/ci/risk_tier.py` names the command module as protected, but not the new access, conversation and Hermes modules, so a later change of them alone could get a smaller hosted check | DEFERRED | P1 | One line in the next package that owns `tools/ci`; before any change of these modules | The frozen scope forbids a change of the hosted checks. This package itself runs the full tier |
+| S10-CAP-FINAL-CONTROL-CENTER-01-D004 | Through a private HTTPS name only the conversation works. The other pages read without a cookie and are refused with 401 | RECORDED_LIMITATION | P2 | A package that lets the page reads carry the owner session, if the owner wants more than the SSH tunnel | Fails closed. The SSH tunnel shows every page |
+| S10-CAP-FINAL-CONTROL-CENTER-01-D005 | Speed and use of resources are measured with made stores on one Windows workstation. The host, a long real journal and a turn beside the research tick are not measured | OPEN_EVIDENCE_DEPENDENCY | P2 | Measure with the first real paper store on the host | The first full check of a store takes seconds and grows with the journal |
+| S10-CAP-FINAL-CONTROL-CENTER-01-D006 | Calibration curves, market relations, wallet cohorts and host load over time have no recorded source, so no page draws them | OPEN_EVIDENCE_DEPENDENCY | P3 | A recorded export for each, with its denominator and times | The contract names each page as PENDING |
+
 ## S10-CAP-PAPER-BOOK-GAP-CLOSURE-01 deferred items
 
 | ID | Issue | Status | Priority | Required closure | Evidence/containment |
@@ -160,7 +171,7 @@
 | S10-CAP-INTEGRATED-LIVE-OPS-01-D007 | Paper operation, attended canary, supervised and unattended leases | SEPARATELY_GATED | P0 | Separate records, host, account, limits and capital decisions by Karl | LIVE DISABLED; no default amount exists |
 | S10-CAP-INTEGRATED-LIVE-OPS-01-D008 | The Oracle3 rule confirmation for related markets is absent on real data, so A5 abstains | OPEN_SOURCE_DEPENDENCY | P2 | An approved resolver source | A6 and A7 continue and record the abstention; one-market economics does not need a relation |
 | S10-CAP-INTEGRATED-LIVE-OPS-01-D009 | S10-CAP-BOT-IMPROVEMENT-01-D002: the network-quarantine rule was guarded only by a pinned test | RESOLVED_IN_THIS_WP | P2 | None | `test_network_quarantine_is_accepted_without_the_pin` runs on every profile |
-| S10-CAP-INTEGRATED-LIVE-OPS-01-D010 | The cockpit page does not show the new `operations` section | DEFERRED | P2 | A small frontend change in the next package that owns `src/operator_cockpit_frontend` | The projection file and its closed validator contain it |
+| S10-CAP-INTEGRATED-LIVE-OPS-01-D010 | The cockpit page does not show the new `operations` section | RESOLVED_BY_S10-CAP-FINAL-CONTROL-CENTER-01 | P2 | None | `/ops?tab=operations`; `tests/test_operator_cockpit_ops.py::test_the_page_shows_the_recorded_operations_section` |
 | S10-CAP-INTEGRATED-LIVE-OPS-01-D011 | A fixed WP170 text and list limit allows one cohort sample per role, and operator state roots and omitted `--prior` receipts cannot be detected | RECORDED_LIMITATION | P3 | None here | Stated in the contract, section 9 |
 | S10-CAP-INTEGRATED-LIVE-OPS-01-D012 | Hosted CI has no pinned Hermes runtime, and the Windows host blocks one native replay library | RECORDED_PROFILE_LIMITATION | P2 | None here | R002, R003, R004, R006 and R007 run to the end on the approved Linux profile and skip elsewhere with the reason. On hosted Windows R009 checks the accounting on constructed receipts only; the native receipt chain and its export need Linux |
 | S10-CAP-INTEGRATED-LIVE-OPS-01-D013 | Hunter cannot be a study producer: the one-shot pilot seals no per-decision forecast receipt | SUCCESSOR_ENGINEERING | P1 | `hunter_cycle` writes a sealed forecast receipt (market, condition, token, rule digest, p_yes, method and pipeline digests, cutoff, decided_at, book baseline) with a cold verifier, and the study accepts it as a third producer kind | The study accepts only `RESEARCH` and `DECLARED`; `DECLARED` never qualifies; no Hunter study is claimed |

@@ -176,7 +176,7 @@ market-data gap, and no attempt is made to replay canonical domain events.
   `streamEventUrl(family)` helper, the strict `parseStreamEvent` validator and the
   `advanceStreamBaseline` gap/resync rule. Malformed input never becomes query data and is never
   rendered.
-- `app.tsx` adds one centralized `StreamRefreshController` in the shell. It is the only browser
+- `stream.tsx` (moved out of `app.tsx` without a change by S10-CAP-FINAL-CONTROL-CENTER-01) holds one centralized `StreamRefreshController` for the shell. It is the only browser
   stream construction site in the frontend. If the status is not enabled (including while it is
   loading or unavailable), no stream is opened and the shell shows `Auto-refresh: Disabled`. When
   enabled it opens one stream for the active family. Its effect cleanup closes the stream on family
@@ -194,11 +194,14 @@ market-data gap, and no attempt is made to replay canonical domain events.
   says auto-refresh/transport, never system or domain health. The shell shows this notice:
   "Auto-refresh updates this workspace from the existing authoritative HTTP snapshots. Stream
   connection state is transport status, not domain freshness or trading readiness."
-- The last signal is labelled "Server refresh-signal time". It is converted from the decimal
+- The last signal is the title of the state, with the words "Server refresh-signal time". It is converted from the decimal
   nanosecond string with `BigInt`, never through an unsafe JavaScript number. No browser clock drives
   domain freshness.
 - Storybook answers `/api/stream/status` with the exact `enabled=false` DTO through the shared
   `mock(...)` helper for every story, so no story opens a stream. The preview catch-all stays closed.
+
+The conversation of `docs/control_center_chat_contract.md` does not use this stream. While one question runs, `chat_api.ts` asks for its record every two seconds and stops at its end, on leaving the page and after
+150 seconds. That is the only timer of the page. The shell shows the time of the oldest answer on the page apart from the state of the transport.
 
 ## Domain freshness stays domain-owned
 
@@ -215,10 +218,10 @@ changed, canonical event stream, or any incident/alert state.
 
 ## Operational note
 
-uvicorn's default graceful shutdown waits for open responses. While a browser stream is open, the
-first interrupt of a locally launched cockpit may wait for that stream, and a second interrupt
-forces the exit. Closing the browser tab ends the stream at the next base tick. This is standard
-uvicorn behavior and is not a background task.
+The server waits at most five seconds for open responses when it stops, then ends them; uvicorn may log an
+error for a stream that it ended this way. So an open page cannot hold back the stop. A second interrupt
+may still wait these five seconds and skips the orderly end of an open question; the next start marks that
+question as interrupted.
 
 The local Vite dev proxy (`vite.config.ts`, unchanged by this WP) does not end the browser side of an
 already-started stream when the loopback backend process is killed. A direct loopback connection does
