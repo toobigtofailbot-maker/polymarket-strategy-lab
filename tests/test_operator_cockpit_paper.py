@@ -202,16 +202,26 @@ def test_requests_that_wait_for_a_failing_check_take_its_failure(tmp_path, monke
             said.append("UNAVAILABLE")
 
     monkeypatch.setattr(paper, "_full_check", broken)
-    came, clock = [], paper._monotonic
-    monkeypatch.setattr(paper, "_monotonic", lambda: came.append(1) or clock())
+    came, lock = [], threading.Lock()
+
+    class Door:
+        def __enter__(self) -> None:
+            came.append(1)
+            lock.acquire()
+
+        def __exit__(self, *_error) -> None:
+            lock.release()
+
+    monkeypatch.setattr(paper, "_LOCK", Door())
+    monkeypatch.setattr(paper, "_monotonic", lambda: 5.0)  # a coarse clock gives the same time to many requests
     threads = [threading.Thread(target=ask) for _ in range(6)]
     threads[0].start()
     assert begun.wait(20)
     for thread in threads[1:]:
         thread.start()
-    until = clock() + 20
-    while len(came) < 7 and clock() < until:  # the first request reads the clock twice before its check, each other one once
-        pass
+    until = time.monotonic() + 20
+    while len(came) < 6 and time.monotonic() < until:
+        time.sleep(0.001)
     go_on.set()
     for thread in threads:
         thread.join()

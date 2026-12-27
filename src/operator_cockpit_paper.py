@@ -93,7 +93,7 @@ class _Kept:
 
 _LOCK = threading.Lock()
 _kept: _Kept | None = None
-_failed: tuple[Path, tuple, float] | None = None  # path, identity and end of the last failed check
+_failed: tuple[Path, tuple | None] | None = None  # path and identity of the last failed check, a new object each time
 _monotonic = time.monotonic
 
 
@@ -177,14 +177,14 @@ def _full_check(connection: sqlite3.Connection) -> PaperSnapshot:
 def verified_paper(path: Path) -> PaperSnapshot:
     """The checked state of the store at ``path``. Requests at the same time wait for one check."""
     global _kept, _failed
-    came, before = _monotonic(), None
+    seen, before = _failed, None  # the last failure that was known when this request came; clocks can be too coarse
     with _LOCK:
         kept, _kept = _kept, None  # whatever fails below leaves nothing behind
         connection: sqlite3.Connection | None = None
         try:
             before = _identity(path)
             # Who waited for a check that failed takes its answer; a request that came after it checks again.
-            _need(_failed is None or _failed[:2] != (path, before) or came >= _failed[2])
+            _need(_failed is seen or _failed != (path, before))
             connection = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, isolation_level=None)
             connection.row_factory = sqlite3.Row
             connection.execute("PRAGMA query_only=ON")
@@ -198,12 +198,12 @@ def verified_paper(path: Path) -> PaperSnapshot:
                 _kept = kept
             return kept.snapshot
         except PaperUnavailable:
-            if _failed is None or came >= _failed[2]:
-                _failed = (path, before, _monotonic())
+            if _failed is seen:
+                _failed = (path, before)
             raise
         except (OSError, sqlite3.Error, ValueError, KeyError, TypeError, IndexError, AttributeError, ArithmeticError,
                 RecursionError, PaperTradingError):
-            _failed = (path, before, _monotonic())
+            _failed = (path, before)
             raise PaperUnavailable() from None
         finally:
             if connection is not None:
