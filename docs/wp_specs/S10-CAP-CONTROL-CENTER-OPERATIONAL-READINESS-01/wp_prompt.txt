@@ -1,0 +1,277 @@
+Package Identity:
+  WP ID: S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01
+  Title: The Control Center made ready to operate: protected CI, private owner access to every page, and the owner conversation over the approved provider route
+  Repository: toobigtofailbot-maker/polymarket-strategy-lab
+  Base branch: main
+  Required predecessor: PR317 accepted head 8a16f49fe5a464705a3f5e6fbfbea37d19ae2f71; merge 4f342d82de0979c47b2d9c0331b22b4692fcaae6
+  Suggested branch: claude/s10-cap-control-center-operational-readiness-01
+  Package class: CONTROL_CENTER_RUNTIME
+  Package size class: XL (38 exact paths, at most 50 authorized by the owner)
+  Evidence mode expected: PUBLIC_VERIFIER_PASS
+  Governance track expected: PROTECTED
+  Product impact: the Control Center page, its conversation, one attended owner command and one optional drop-in
+  Runtime impact: none on a host in this package; every new part is off by default
+  Network impact: the software gets one new use of the existing provider route, reachable only with an owner grant and an attended command; NONE is used here; Git, CI and PR workflow only
+  Credential impact: the existing protected custody gets a second, separate operation; no credential is read, made or moved in this package
+  Dependency impact: NONE
+  Trading impact: zero; read only
+Recommended Claude/Codex Mode:
+  Model/reasoning: Opus 5.6, medium
+  Reason: known code and one protected module with an existing pattern; Ponytail LITE first
+  Escalate to higher reasoning or STOP if: a hard stop below applies
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 4
+workflow_governance: true
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: true
+workflow_files: false
+dependencies: false
+network: true
+credentials: true
+scheduler: true
+hermes_runtime: true
+strategy: false
+paper: false
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+## Exact changed-file scope
+- docs/ai/codex/wp_outcomes.json
+- docs/control_center_chat_contract.md
+- docs/control_center_production_contract.md
+- docs/control_center_streaming_contract.md
+- docs/deferred_items_log.md
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/status_entries/S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01.md
+- docs/wp_specs/S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01/draftability_certificate.json
+- docs/wp_specs/S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01/wp_prompt.txt
+- docs/wp_specs/S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01/wp_spec.json
+- src/operator_cockpit.py
+- src/operator_cockpit_chat.py
+- src/operator_cockpit_frontend/src/api.ts
+- src/operator_cockpit_frontend/src/app.tsx
+- src/operator_cockpit_frontend/src/chat_api.ts
+- src/operator_cockpit_frontend/src/foundation.stories.tsx
+- src/operator_cockpit_frontend/src/stream.tsx
+- src/operator_cockpit_frontend/src/styles.css
+- src/operator_cockpit_frontend/src/views/chat.tsx
+- src/research_runtime/hermes_controlled_runtime/conversation.py
+- src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py
+- tests/deployment/test_runtime_baseline.py
+- tests/research_runtime/hermes_controlled_runtime/test_conversation.py
+- tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py
+- tests/research_runtime/test_autonomous_opportunity_cycle.py
+- tests/test_architecture_boundaries.py
+- tests/test_operator_cockpit.py
+- tests/test_operator_cockpit_access.py
+- tests/test_operator_cockpit_chat.py
+- tests/test_operator_cockpit_commands.py
+- tests/test_operator_cockpit_stream.py
+- tests/tools/ci/test_risk_tier.py
+- tests/tools/validation/test_check_skill_registry.py
+- tools/alpha/run_control_center_chat.py
+- tools/ci/risk_tier.py
+- tools/deployment/README.md
+- tools/deployment/systemd/polymarket-control-center-owner.conf
+
+## Objective and ADOPT LOOP
+Karl ordered on 2026-12-26 with the package SIDE27_CONTROL_CENTER_OPERATIONAL_READINESS_WP one cohesive software package that closes what the merged Control Center left open before the host work. Asked on the same day for the size, Karl chose: Yes, XL, max 50 files.
+Need: CI does not treat the new boundaries as protected (D003); the page sends no cookie, so on the private origin only the conversation works (D004); the conversation has no model route (D001); the unit has no staged way to use the new flags (D002).
+KEEP: access module, stream, command surface, base unit, pinned Hermes, worker file and contract of the specialists, SSH way in. ADAPT: the custody forwarder for a second lane, the conversation worker, the reply check, the page shell. ADOPT as a candidate, documents now and proof later: Tailscale Serve. REJECT: provider call from the web server, an API key route, a second client library, a consumer page automation, an identity from proxy headers, a public listener, a queue. DEFER: real answer quality, host proof, calibration charts. Find Skills found nothing that fits better; nothing was installed.
+
+## Authority / Non-Authority Posture
+Reference docs/ai/codex/PROTECTED_PATHS.md Centralized Boundary Group Reference. Authorized and only so far: credentials, only the new chat operation inside the existing custody module, with synthetic files in tests; provider network, only the existing route behind the new grant, never used here; Hermes surface, only the conversation module; background worker, only one child for one counted turn inside an attended command of at most 900 seconds; dashboard, as the existing cockpit; deployment, only one drop-in template and the runbook; workflow governance, only the CI list of tools/ci/risk_tier.py and the outcome row of the merged predecessor with their tests; canonical evidence policy, only this package's own frozen files. All other groups stay untouched: orders and cancel, execution gateway, risk engine, src/paper_trading, market truth recorder and store, source broker, research tick, live pilot, strategy lifecycle, workflow files, dependencies and locks, base unit files.
+
+Implementation authority: the exact scope above, after the independent certificate.
+Report/export authority: pages, status and review texts that authorize nothing.
+Canonical evidence authority: read only; no canonical store is written.
+Paper authority: NONE. Execution authority: NONE. Live authority: NONE. Dependency-change authority: NONE.
+Credential authority: software that a later owner grant can use; none is used, read or stored here.
+Runtime/scheduler authority: one bounded attended loop; no timer, no service, no host effect.
+Network authority: Git, CI and PR workflow only. The earlier approval of the specialist route is no approval of this conversation, and no entitlement of an account is in evidence.
+
+## Pre-draft facts (one pass, before this freeze)
+- PR317 is merged; its merge tree equals the accepted head tree. PR268 is open, older and untouched.
+- tools/ci/risk_tier.py gives tier 2 for the access, chat, conversation and custody modules and for the page files with their transports. tests/tools/ci/test_risk_tier.py pins tier 2 for src/operator_cockpit.py, frontend app.tsx and hermes_controlled_runtime/runner.py on purpose; R001 changes these three pins on purpose, because all three now carry a boundary.
+- getJson in api.ts sends credentials omit. With the public host every read therefore answers 401 OWNER_SESSION_REQUIRED, also after a sign-in. The server side needs no new rule. An EventSource closes for good on 401.
+- The base unit denies every address but localhost, so the web server cannot reach a provider.
+- The custody module already gives: private slot, owner record of at most 900 seconds, native preflight with catalogue check, one bearer read, one send for each role, exact address, limits, echo check, in-memory mock mode. Its specialist grant, plan and journal are for two roles and are no conversation authority.
+- siwc_slot_usable at commit bb025244573bf73e762fc426d3c697072ea5cfa5 refuses unknown file names in the slot and accepts preflight-used names for any alias of its form.
+- check_reply judges the whole reply as one text: a number of one fact can stand at another, a claim in another language passes, an amount as a word passes.
+- The pinned profile for the provider path exists on Linux only; on Windows the custody tests of the shared rules run and the native ones are skipped by their existing markers.
+- Tailscale documents: Serve is private to the tailnet, proxies to a loopback port and strips forged identity headers. It does not document the Host header, the forwarding headers or a long stream to the backend. They stay host questions.
+- A scope probe that touched 33 paths, all of this scope but docs/ai/codex/wp_outcomes.json, docs/control_center_streaming_contract.md, tests/test_operator_cockpit.py, tests/test_operator_cockpit_stream.py, test_oauth_plan_stage_b.py and test_check_skill_registry.py, and besides delegated_specialists.py, which is not in this scope, ran the complete suite before this freeze: 15582 passed, 8 failed, 127 skipped. Six failures were older scope guards, because the probe had no valid pair of this package and an older origin/main; two were the guard that compares tests/test_architecture_boundaries.py with its history, because the probe added a comment there. Run again over the exact 38 paths with this pair and the right main, the scope guards pass and only the added comment is refused, as intended. So a change of approved blocks in that file needs its matching edit in test_autonomous_opportunity_cycle.py, which is in this scope.
+
+## Private dashboard
+The server rules of S10-CAP-FINAL-CONTROL-CENTER-01 for hosts, proxies, origins, sessions, CSRF and commands stay as they are, in src/operator_cockpit_access.py, which this package does not change. They already let a signed-in owner read every GET route and the stream with the public host and refuse everybody else. This package makes the page use that.
+
+1. Every read of the page sends the cookie to its own origin only (credentials same-origin); the command transport keeps credentials omit. The origin of a read is always the one of the page. No header, address, log or browser storage holds secret, cookie or CSRF value.
+2. The page knows the closed answers OWNER_SESSION_REQUIRED, HOST_REFUSED and PROXY_REFUSED of a read. After the first of them the shell takes all pages away, drops every answer it still holds in memory and shows one of three states: sign in (no session yet in this page), session ended (there was one), or address refused (with the ways in that the runbook names). It never shows an old value behind such a state. The address stays, so the page of a deep link or a reload opens after the sign-in.
+3. After a sign-in the shell reads all again and opens the stream again. A stream that the server ended for its session makes the page ask for the stream status once; a 401 there leads to state session ended. There is no timer for it and no repeat of a refused read.
+4. A signed-in owner sees the owner name, the latest end of the session and Sign out on every page, at 390 pixels width too. Sign out revokes on the server first, then drops all answers in memory; when no answer comes, the page says that the session may still be open.
+5. A local reader over the loopback address or an SSH tunnel with owner access off sees no difference. With owner access on, that reader still reads without a session, as before, and only the conversation asks for one.
+6. The offer of commands stays as it is: off by default, and refused by the server through the public origin.
+
+## Owner chat lane
+Two processes, one private directory between them. The web server never holds a credential, a grant or a network right. An attended command of the owner in a terminal, tools/alpha/run_control_center_chat.py serve, holds them for one window of at most 900 seconds.
+
+Lane of its own. The custody module gets one new operation and one new child phase, both named chat-dispatch, beside specialist-dispatch. The code that attaches the bearer, sends, limits, times out, reads the answer and looks for an echoed token is moved into one shared function that both phases use; the specialist phase keeps every check, journal name, order and report field. The lines of the child source that tests/tools/alpha/test_hermes_provider_specialists.py and the custody test replace by exact text stay byte for byte. A specialist plan, grant or record never opens the chat phase and a chat grant or record never opens a specialist phase: schema, operation and alias (cc- instead of sp-) differ and are checked in host and child. Both chat aliases come from the grant: cc-, the first 32 hex digits of the SHA-256 of the exact grant bytes, and -p for the preflight or -g for the turns. The chat child itself writes nothing into the credential slot. The unchanged native preflight writes there what it writes today for every lane: its marker preflight-used with the alias, and in the case of a refresh the new credential with its mutation records. All these names are known, so the pilot of commit bb025244573bf73e762fc426d3c697072ea5cfa5 still finds a slot that it knows. A crash in the middle of a refresh leaves the slot pending for every lane; the runbook says so.
+
+Chat grant: one private file of the owner, schema s10-hermes-chat-grant-v1, exactly these fields: schema_id, grant_id, purpose OWNER_CHAT, approved_by, owner_id (the id in the access file), valid_from_ns and valid_until_ns (at most 900 seconds), source_commit, runtime_profile_sha256, worker_sha256 (over both worker files), selection_sha256, mode, model and effort (one pair of the closed table REASONING_EFFORTS), max_turns (1 to 10), entitlement_confirmed true, accepts_unknown_subscription_cost true. The provider gives no cost per answer on this route. So cost is UNKNOWN, and a grant that does not accept that is refused with CHAT_COST_UNKNOWN before anything is read. A grant names no entitlement by itself: the native preflight must find the exact model in the catalogue of the account in the same window.
+
+The turns of a chat window are not in the quota ledger of the specialists, and the account quota is one for both. The runbook says so; the owner grants the two lanes at different times.
+
+Order in a window: host checks (Linux, exact clean release, approved profile, both owner records, grant, selection, worker digest); one native preflight with at most one refresh and one catalogue request, whose marker in the slot carries the digest of the grant and can be written only once; so a grant opens one window ever, whatever hand-over directory is named; then the directory of this window as its journal, made only if it does not exist; then turns. For each turn: a file for its request id, made only if it does not exist and counted before anything is started; then one child process; in it the slot is locked, grant, record, selection and worker digest are checked again, the slot must be the one the preflight saw, the bearer is read once and must live at least 180 seconds more, and one request leaves. There is no refresh, second request, other model, fallback or retry in a turn. One turn at a time. A turn starts only when at least 120 seconds of the window are left.
+
+A turn whose child does not end with an answer that custody and the native witness accept closes the window for all later turns. Two cases do not: a turn ended by its cancel mark, whoever set it, the owner or a web server that stops; and an answer that only the reply check of the web server refuses later. Its count stays spent in every case, and a lost child is reported as UNKNOWN and never started again. The window also ends with its time, its number of turns, Ctrl-C or the end of the command. A second start with the same grant is refused with CHAT_WINDOW_CONSUMED, before a child starts when the journal is there. Without the journal the unchanged native preflight finds its marker and answers PUBLICATION_AMBIGUOUS, the same code as for a failed write; the command shows that code with the words that this grant may be used up and that a new one is needed.
+
+The native turn: the unchanged pinned AIAgent, no tool, one iteration, one run_conversation, now with the route, body and home settings that provider_parts of the delegated specialists gives. The provider client of Hermes is the genuine SDK client with a placeholder key and an in-memory transport. The gate before the send wants: POST to the exact Responses address; at most 98304 bytes; exactly the fixed body fields with their values, so no tool field; input exactly the one message; the rules of this request exactly once in instructions; no host-private string. The answer is read by custody_response with the limits of this lane: 1048576 bytes, 8192 events, 6000 output and 48000 total tokens, 32768 bytes of text, 75 seconds for the send, 105 seconds for the child, so it ends before the 120 seconds after which the web server gives up. Hermes' final text must equal the text of the provider. The only allowed connection is the one of the reserved send to the host of the provider.
+
+Hand-over in the directory of --chat-provider-directory, private to one system user, files written whole with a digest, a changed one is refused: window (id, owner, mode, model, effort, end, turns allowed and used, worker digest), ask, cancel mark, answer. The command holds a lock on the directory as long as it runs. The web server says that a provider is ready only while that lock is held, the window belongs to the owner of the session and the same worker digest, and time and turns are left. The command takes an ask only of its window, not older than ten seconds, with a request that the native check accepts. So nothing that a stopped web server left behind is ever sent later. The web server gives up after its limit, checks request id, nonce, message digest and reply digest of the answer, and then checks the reply itself like every other.
+
+States: the five of before, PROVIDER_READY, and PROVIDER_TEST for a window in synthetic mode, which only a Python caller of the tests can open. --chat-offline-test together with --chat-provider-directory is refused at the start. A record names its profile: OFFLINE_TEST_TRANSPORT, PROVIDER_TEST:model:effort or PROVIDER:model:effort, and the page says for the first two at every answer that no model answered. describe prints the values a grant must name and opens, reads and permits nothing else; no command writes a grant.
+
+## Reply check
+The rules must make Hermes give, and the host checks, one JSON object with exactly: summary (1 to 12 statements, each exactly fact and text), unknowns, assumptions, challenge and proposal. A statement names one supplied fact id, or null.
+
+A statement is PROVEN only by its structure, and only when it names one supplied fact, that fact has a value, and the whole text has this one form, in this order and with nothing else: optional the; the complete label of the fact as it stands; one of a colon, is, are, was, were; the value as it stands; optional as of or at, then the exact time text of the fact; optional from or in, then the exact source text of the fact; optional point at the end. Upper and lower case of the words and runs of spaces do not count, the value counts exactly. A value .5 is not 5 with a point before it, and 100k is not 100. The label carries its own unit. A label that is cut, put in another order, joined with another word or given another number, a word before the label or around the value that turns it, a text in another language, a judgment or an action therefore stays unproven. The rules to Hermes give this form with an example.
+
+All other statements are kept apart as Hermes' own words, never mixed with the proven ones. The page heads the first group Backed by records, with the fact, its source and time from the server beside it, and the second Hermes' own words, not proven. Assumptions and challenge are in the second group too.
+
+The whole reply is REFUSED, and no text of it is kept or shown, when: the form is wrong; an id was not supplied; a number in any text is neither in a fact that the reply names nor in the question; a text writes an amount as a word (closed list, from two to billion, half, double, dozen, percent); a text holds a letter outside basic Latin that is in no fact the reply names; a text claims an action of the conversation; a text looks like a secret; the proposal does not fit the mode; or nothing in it is proven and it names no unknown (NOTHING_PROVEN). When nothing is proven and it names an unknown, the end state is still ANSWERED but the page heads it No recorded answer.
+
+At every answer the server, not Hermes, states effects NONE: this conversation has started, changed and ordered nothing. That is true by construction, because neither process has a way to do it. Earlier answers go along as earlier talk with their proven statements only.
+
+The stored answer keeps summary (the statements joined in their order), evidence, unknowns, assumptions and challenge as before and gets statements (each with text, fact and proven) and effects. A stored answer without statements is shown as not proven.
+
+## Host staging
+One drop-in, tools/deployment/systemd/polymarket-control-center-owner.conf, for the unchanged base unit. It clears ExecStart and gives the same one again with five flags more: --owner-access-file, --owner-public-origin and --chat-hermes-root from the environment file, and --chat-directory and --chat-provider-directory as literal paths, because systemd puts no environment value into its path settings. One ReadWritePaths line names exactly these two literal paths. One InaccessiblePaths line names the literal private root of the owner that holds credential slot, selection file, grant and owner records, because the attended command runs as the same system user as the web server and could otherwise only be kept apart by the code; the runbook puts these files there and nowhere else, and the owner access file outside of it. The runbook calls this an added barrier and no complete separation, and says that the unit does not start while the hidden path is missing. It adds no user, capability, network address, port, timer, start dependency, secret, model or grant. Without the attended command the state of the conversation is PROVIDER_NOT_AUTHORIZED, so the file gives no authority. Neither bootstrap nor any target names it.
+
+The runbook in tools/deployment/README.md names in this order, each step with its check, its stop and its way back, and marks every one of them as not done here: backup and a restore test; exact accepted merge commit, tag, build and digest of the page; paths, users and rights; the owner secret made at a terminal and never in a shell history, file or log; read-only start first; SSH tunnel; then Tailscale Serve to the loopback port as a candidate, never Funnel, with the open questions (Host header, forwarding headers, stream) as tests with their expected answers; the drop-in; health and stop; rollback; then the order of the owner: at least 6 processors, 15000 MiB memory, 70 GiB free, slice 400 percent and 8 GB; the pinned pilot of commit bb025244573bf73e762fc426d3c697072ea5cfa5 with its two real ticks first, where existing valid evidence is checked and not repeated; the new release; mobile and SSH access, restart, stop, disk load, real store beside the research tick, 3, 4 and 5 workers; and only at the end one granted real chat turn with entitlement, budget and quota shown by the owner.
+
+## Frozen design decisions
+D1 No new dependency, service, store, framework or page. All nine routes and 38 paths stay.
+D2 The provider turn runs outside the web server, because its unit has no network and must not hold a credential. A directory with whole files is enough for one turn at a time; a socket or queue would be a new surface.
+D3 One forwarder in the custody module for both lanes instead of a copy. delegated_specialists.py is not edited, because plans bind its digest. The chat worker sets its own limits in its private loaded copy of that module.
+D4 The journal of a window lies in the hand-over directory, not in the credential slot, because the pilot refuses unknown names there. The mark that makes a grant single-use is the preflight marker in the slot, a name that the pilot knows.
+D5 The CI list names whole directories where every file is a boundary (src/research_runtime/hermes_controlled_runtime/, tools/deployment/systemd/) and exact files elsewhere. The base version of the classifier judges a pull request, so the new list protects from the next pull request on; this one is protected already because it changes tools/ci/.
+D6 The page keeps its module list: the owner state stands in api.ts, the sign-in form in views/chat.tsx, the gate in app.tsx. A signed-out page renders none of its workspaces.
+D7 A provider window in synthetic mode uses the same code, child, slot, gate and files as a real one; only the last transport is in memory and every socket is denied. The tests use synthetic owner files made for the test.
+D8 Three things are called by different names everywhere: offline test (no provider path), provider test (the whole path with an in-memory provider) and provider (a real model). The third is not run in this package.
+D9 The HTTPS proxy of the tests is a small threaded TLS proxy in the test file with a certificate made by the openssl command for the test. It copies the behaviour that is documented for a private proxy: it keeps the Host, adds forwarding headers and passes a stream on.
+
+## Requirements
+- R001 ci_protection: D5. An isolated change of any of these runs tier 3: src/operator_cockpit.py, _access.py, _chat.py, _commands.py, _stream.py; every file below src/research_runtime/hermes_controlled_runtime/; frontend api.ts, chat_api.ts, app.tsx, stream.tsx, commands.tsx, views/chat.tsx and main.tsx; tools/alpha/run_control_center_chat.py and run_hermes_provider_specialists.py; tools/deployment/systemd/; and the tests of the access, chat and custody modules. Files that were tier 3 stay tier 3, other research and page files stay tier 2, no check is removed. This is the first product commit after the certificate.
+  Evidence: tests/tools/ci/test_risk_tier.py::test_risk_tier_protected_boundaries_force_tier_three
+- R002 private_reads: Section Private dashboard, 1 and 6: through a local HTTPS proxy with the public host every existing GET route, the deep links of the page, the stream and the conversation work with an owner session and answer 401, 421 or 403 without one, with an expired or revoked one, with a foreign host or origin, with a forged identity header and with a loopback host; command routes stay refused; no wildcard origin, no permission for foreign origins on that host, cookie Secure, HttpOnly and SameSite Strict.
+  Evidence: tests/test_operator_cockpit_access.py::test_the_whole_dashboard_works_through_a_private_https_proxy
+- R003 owner_gate: Section Private dashboard, 2 to 5: the three states, no value behind them, the address kept, memory dropped at end and at sign-out, sign-out on each page, local readers unchanged; checked in the pure functions and in the source, and in a real browser for the return ZIP.
+  Evidence: tests/test_operator_cockpit_access.py::test_the_page_takes_everything_away_without_a_session
+- R004 stream_follows_session: Section Private dashboard, 3: sign-out, revoked, changed file and expiry end an open stream; the page asks once, never repeats by timer, and opens it again after a sign-in with a resync first. docs/control_center_streaming_contract.md says so.
+  Evidence: tests/test_operator_cockpit_stream.py::test_a_stream_ends_with_its_session_and_opens_again_after_a_sign_in
+- R005 chat_grant: Section Owner chat lane, chat grant: every field, wrong type, extra or missing key, time, purpose, owner, model pair, turn number, unknown cost not accepted, other commit, profile, worker or selection refuses with its closed code before a slot is opened, in host and child alike.
+  Evidence: tests/research_runtime/hermes_controlled_runtime/test_conversation.py::test_a_chat_grant_is_exact_and_fails_closed
+- R006 lanes_apart: Section Owner chat lane, first part: neither lane's grant, plan, record or alias opens the other; the specialist phase gives the same report, journal and refusals as before the move of the shared function; the slot holds no new name that the pilot release refuses.
+  Evidence: tests/research_runtime/hermes_controlled_runtime/test_conversation.py::test_the_chat_lane_and_the_specialist_lane_never_open_each_other
+- R007 window_budget: Section Owner chat lane, order in a window: one window for a grant ever, also after a kill; the count before the start; the same request id once; no turn past the number, past the time, beside a running one or after a failed one; a lost child is UNKNOWN and not repeated; no call without a new ask.
+  Evidence: tests/research_runtime/hermes_controlled_runtime/test_conversation.py::test_a_window_counts_every_turn_and_never_repeats_one
+- R008 provider_turn: Section Owner chat lane, native turn: on the approved pin the genuine AIAgent and SDK answer two different questions from different facts through custody with an in-memory provider; exactly one request for each turn, with the exact body; no bearer, private string or credential in worker, files, output, answer or record.
+  Evidence: tests/research_runtime/hermes_controlled_runtime/test_conversation.py::test_the_pinned_parent_answers_through_custody_with_an_in_memory_provider
+- R009 provider_failures: The same path refuses with a closed code, no answer text and no second request for: malformed, cut, failed and too large streams, wrong model, tool call, provider error 401, 429 and 500, usage limit, send timeout, expired or nearly expired token, missing credential, busy slot, changed body, changed final text, echoed bearer, cancel before and during the send, and a disabled or missing provider.
+  Evidence: tests/research_runtime/hermes_controlled_runtime/test_conversation.py::test_every_provider_failure_refuses_once
+- R010 hand_over: Section Owner chat lane, hand-over: ready only with lock, owner, worker digest, time and turns; old, changed, foreign, doubled or unknown files are never run; a restart of either process repeats nothing; an answer of another request is refused; the web server imports no custody module and opens no connection.
+  Evidence: tests/test_operator_cockpit_chat.py::test_a_provider_is_ready_only_while_its_window_is_held
+- R011 attended_command: tools/alpha/run_control_center_chat.py: serve needs a terminal, names every owner file by option, has no option for synthetic mode, prints codes, times and counts only and never a question, answer, path, subject or credential; describe grants nothing; off Linux both refuse with a code.
+  Evidence: tests/research_runtime/hermes_controlled_runtime/test_conversation.py::test_the_attended_command_shows_no_secret_and_grants_nothing
+- R012 proven_reply: Section Reply check: each proof rule and each refusal, with cases for a label word left out, label words in another order, a small word that turns the meaning (value of, time of, at, by or from before the value), a value with a point before it, a label number swapped with the value, a second label, swapped values, negation, comparison, cause, number words, sizes, other languages and scripts, joined claims, instructions inside facts and earlier talk, and false actions; honest unknown stays possible; every proposal stays PENDING_AUTHORIZATION and starts nothing.
+  Evidence: tests/test_operator_cockpit_chat.py::test_only_what_one_record_proves_is_called_proven
+- R013 chat_page: The page shows the two groups, the server's effect line, profile, window end and turns left, and for each refusal words that never look like success; PROVIDER_TEST and OFFLINE_TEST say at each answer that no model answered; a stored answer of the earlier form is still shown, as not proven.
+  Evidence: tests/test_operator_cockpit_chat.py::test_the_page_keeps_proven_and_own_words_apart
+- R014 host_staging: Section Host staging: the drop-in read together with the base unit gives exactly the named start line, the two writable paths, the one hidden path and nothing else; bootstrap and targets do not name it; no secret, model, grant, public address or port in it; every flag exists in the server; each runbook step has check, stop and way back and says pending.
+  Evidence: tests/deployment/test_runtime_baseline.py::test_the_owner_drop_in_adds_private_access_and_no_authority
+- R015 module_boundaries: The conversation module, the chat module and the command have exact imports and writes; the web modules still name no custody module, socket, subprocess, environment, key or provider address.
+  Evidence: tests/test_architecture_boundaries.py::test_control_center_modules_are_exact_and_bounded
+- R016 repo_truth: Contracts, runbook, status files, deferred items and the outcome row of the merged predecessor say what is now true. D003 is closed; D001, D002 and D004 are closed in software and stay open for real proof with exactly what is missing; D005 and D006 stay open.
+  Evidence: tests/tools/validation/test_check_skill_registry.py::test_package_lessons_need_two_failures_and_a_review
+
+## Prior deferred items
+S10-CAP-FINAL-CONTROL-CENTER-01-D003 is closed by this package. D001, D002 and D004 are closed in software; what is left of each is named with its owner action: a real chat grant, an entitled account and one controlled turn; installation and measurement on the host; the private origin on the real tailnet. D005 (calibration) and D006 (later layout work) stay as they are. Other items keep their trigger.
+
+## Skills
+Ponytail LITE first, Spec Kit second on an external scratch projection, Find Skills third, proven by the receipt; then wp-predraft-inspector, hermes-alpha-reuse-check, wp-minimum-test-plan, prompt-optimizer, doc-coauthoring, wp-one-shot-review and wp-readiness-preflight before the certificate; systematic-debugging, runtime-authority-boundary-review, canonical-evidence-audit, financial-invariant-check, ui-data-truth-check, spec-to-code-compliance, sentry-security-review, mutation-testing, playwright-cli, an accessibility review and ponytail-review with the code; verification-before-completion, pr-evidence-reconcile and session-handoff-compact at the end. Record what was really invoked; a startup skill that cannot be invoked blocks the package.
+
+## Context Budget
+Read first: the startup files, then this package's sections. Read for this package: the scoped files, src/operator_cockpit_access.py, delegated_specialists.py, the specialist tests with their synthetic slot, the base unit. Read only if blocked: frozen files of earlier packages. Do not read or touch: real owner files, credentials, home profiles, execution, live, workflow and lock files, sealed data and unrelated history.
+
+## Compatibility / Impossibility Check
+Earlier flags, routes, answers and records keep their meaning; a stored answer of the earlier form stays readable. The in-memory provider proves the path, the limits and the refusals. It proves no entitlement, no price, no provider behaviour and no quality of an answer. A local TLS proxy proves the rules of this server, not the behaviour of Tailscale. Text rules can prove that a statement repeats a record; they cannot prove a judgment true, so a judgment is never called proven.
+
+## Hard stops
+- STOP if main drifted, the tree is dirty or the predecessor is missing, because the certificate binds the base commit.
+- STOP before any product edit without an independent certificate over these exact bytes, because this package is PROTECTED. No prototype before it.
+- STOP if a real provider, account, host or credential would be needed to go on, because only the owner can grant it.
+- STOP if the specialist lane would change its plan, grant, journal, refusals or worker file, because its evidence and the pilot depend on them.
+- STOP if the web server would need a credential, a network right or a custody import, because the boundary lies there.
+- STOP if a command, order or change of the bot could be reached from the conversation or through a proxy, because the page is read only.
+- STOP if a changed file, dependency or lock file lies outside the exact scope, because scope changes need a new certificate.
+- STOP as blocked if a required final test, security check or hosted check cannot run, because an unverified head is not reviewable.
+
+## Evidence plan
+Red first for the classifier, for a page read through the proxy, and for each reply that passes today and must not. Negative-test matrix, in code:
+- R001: each new path alone; an unrelated page file and research file stay tier 2; earlier tier 3 paths
+- R002: no cookie, two cookies, revoked, expired, foreign Host, loopback Host with forwarding header, forged Tailscale-User header, foreign Origin, Sec-Fetch-Site cross-site, missing CSRF, command read and write
+- R003: refused first read, session that ends between two reads, sign-out without answer, refused address, unknown code
+- R004: revoke, changed access file, idle end, late end, stream asked without a session, second 401
+- R005: each field missing, extra, wrong type, at and past its limit; duplicate key; NaN; past and future times; cost not accepted; grant of the specialists
+- R006: chat grant in specialist phase and the reverse, each alias in the other phase, legacy preflight with a chat alias
+- R007: second start, second start with another and with an emptied hand-over directory, two owner records with other aliases, kill after the count, same id twice, turn after the last, turn after a failure, too little time left, two asks at once
+- R008: changed facts, two questions, private string in a fact, tool field, second message, rules twice or missing
+- R009: each named failure alone, with the number of requests that left
+- R010: lock free, foreign owner, other worker digest, ended, no turns, ask older than ten seconds, broken digest, answer with other nonce or id, both transport flags
+- R011: no terminal, unknown option, synthetic option, existing grant window, other platform, private words in the output
+- R012: each named case alone, and each again as a joined sentence; for every label that collect_facts can give: one word left out, two words swapped, label number and value swapped, value of or time of before it, at, by or from before the value
+- R013: refused, unknown only, own words only, earlier record form, each profile
+- R014: extra directive, missing reset of ExecStart, wildcard address, timer, wanted-by line, flag that does not exist
+- R015: extra import, write call, custody name in a web module
+- R016: outcome without a proof, this package in its own list
+
+## Validation
+Focused tests while editing; targeted mutation of the classifier, the grant check, the window count, the gate before the send, the hand-over check and the proof rule; type check, build and the page in a real browser over local HTTPS at four sizes with keyboard, reduced motion and an accessibility scan; the custody and native tests on the approved Linux profile. One full local suite on the stable candidate; diff, artifact, secret, dependency and scope checks; readiness with the certificate and with --check-diff; independent final reviews of code and security and of the pictures; exact-head hosted CI; posted evidence verification. Counts and results are reported as observed.
+
+## Successor boundary
+After the owner merge, separately and each with its own authorization: the host steps of the runbook in their order, the pilot first; the private origin; an owner chat grant and one controlled real turn. Until then nothing is called production ready and no real model answer is claimed.
+
+## Report-back
+One ZIP with the decision, PR URL, exact base, head and tree, first certificate commit, frozen pair and certificate hashes, independent reviews, table from R001 to R016 to D001 to D006 and to the CC and CHAT requirements, negative matrix, pictures with their data mode, proof of the synthetic provider path, skill and adoption ledger, local and hosted results, rollback, runbook, open owner steps and a manifest. No credentials, sealed data or large logs.
+
+## Identity example
+In wp_spec.json the example digest is SHA-256 over canonical JSON of the projected object {"chat_example": value}, UTF-8, sorted keys, compact separators, no NaN, explicit nulls preserved. It is synthetic. Native ids are separate.
+
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|control_center|ci_protection|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r001|R001
+NR002|control_center|private_reads|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r002|R002
+NR003|control_center|owner_gate|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r003|R003
+NR004|control_center|stream_follows_session|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r004|R004
+NR005|control_center|chat_grant|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r005|R005
+NR006|control_center|lanes_apart|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r006|R006
+NR007|control_center|window_budget|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r007|R007
+NR008|control_center|provider_turn|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r008|R008
+NR009|control_center|provider_failures|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r009|R009
+NR010|control_center|hand_over|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r010|R010
+NR011|control_center|attended_command|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r011|R011
+NR012|control_center|proven_reply|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r012|R012
+NR013|control_center|chat_page|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r013|R013
+NR014|control_center|host_staging|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r014|R014
+NR015|control_center|module_boundaries|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r015|R015
+NR016|control_center|repo_truth|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r016|R016
+END_NORMATIVE_RULE_MATRIX_V1
+
+## Hard merge gate
+Before the branch: git fetch origin --prune; git pull --ff-only origin main on a clean main; git rev-parse main origin/main; git log -1 --oneline; git status --short --branch. Record that PR317 is merged with the head and merge commit above and that no newer pull request conflicts. Independent certificate on the exact frozen prompt and spec before product edits. Run the native wp_readiness_gate with --wp, --spec, --certificate and --format json; at the end with --check-diff --base origin/main --head HEAD. Native exact scope, required tests, hosted CI and posted evidence verification must pass on the exact head. Karl alone merges.
