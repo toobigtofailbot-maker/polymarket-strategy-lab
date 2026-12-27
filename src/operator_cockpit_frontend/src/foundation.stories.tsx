@@ -7,6 +7,7 @@ import {
   createQueryClient,
   familyKey,
   overviewQuery,
+  ownerEvent,
   type AlphaCandidateDetail,
   type AlphaCandidateSummary,
   type AlphaEpisodeDetail,
@@ -299,6 +300,10 @@ function StoryHost({
     return queryClient;
   });
   useEffect(() => {
+    ownerEvent("TRY_AGAIN"); // the gate of one story never closes the page of the next one
+    return () => ownerEvent("TRY_AGAIN");
+  }, []);
+  useEffect(() => {
     // Mirrors the Refresh control: invalidate only the active family.
     if (refreshOnMount) void client.invalidateQueries({ queryKey: familyKey("overview") });
   }, [client, refreshOnMount]);
@@ -406,6 +411,7 @@ const chatOff: ChatStatus = {
   state: "OFF",
   owner_access: false,
   session: null,
+  window: null,
   prerequisites: ["OWNER_ACCESS_FILE", "CHAT_DIRECTORY", "HERMES_RUNTIME", "PROVIDER_ROUTE", "OFFLINE_TEST_FLAG"].map((name) => ({ name, met: false })),
 };
 const chatTest: ChatStatus = {
@@ -470,6 +476,72 @@ export const HermesConversationOfflineTest = meta.story({
   play: async ({ canvas }) => {
     await canvas.findByText("Offline test: no model answered");
     await canvas.findByText("Nothing was started. This page cannot approve a proposal or carry it out.");
+  },
+});
+
+const chatProviderTest: ChatStatus = {
+  ...chatTest,
+  state: "PROVIDER_TEST",
+  window: { model: "gpt-6.2-sol", effort: "medium", turns_left: 2, ends_at: "2024-07-03T10:15:00Z" },
+};
+const provenHistory: ChatHistory = {
+  ...chatHistory,
+  items: [
+    {
+      ...chatHistory.items[0],
+      mode: "ASK",
+      question: "How large is the equity?",
+      profile: "PROVIDER_TEST:gpt-6.2-sol:medium",
+      answer: {
+        summary: "Paper equity in pUSD: 9985.50 It may fall while one book is missing.",
+        evidence: [
+          { id: "paper.equity", label: "Paper equity in pUSD", value: "9985.50", reason: null, source: "paper", as_of: "2024-07-03T10:00:00Z", kind: "VERIFIED" },
+        ],
+        unknowns: [],
+        assumptions: ["The last price still holds."],
+        challenge: "One book has a gap.",
+        statements: [
+          { text: "Paper equity in pUSD: 9985.50", fact: "paper.equity", proven: true },
+          { text: "It may fall while one book is missing.", fact: null, proven: false },
+        ],
+        effects: "NONE",
+      },
+      proposal: null,
+    },
+  ],
+};
+
+export const HermesConversationKeepsOwnWordsApart = meta.story({
+  args: { path: "/hermes?tab=conversation" },
+  beforeEach: mock(
+    http.get("/api/chat/status", () => HttpResponse.json(chatProviderTest)),
+    http.get("/api/chat/requests", () => HttpResponse.json(provenHistory)),
+  ),
+  play: async ({ canvas }) => {
+    await canvas.findByText("Backed by records");
+    await canvas.findByText("Hermes\u2019 own words, not proven");
+    await canvas.findByText("Provider test: no model answered");
+  },
+});
+
+const signedOut = [
+  http.get("/api/chat/status", () => HttpResponse.json({ ...chatTest, session: null, prerequisites: null })),
+  http.get("/api/*", () => closedError("OWNER_SESSION_REQUIRED", 401)),
+];
+
+export const PrivatePageAsksForTheOwner = meta.story({
+  args: { path: "/paper?tab=positions" },
+  beforeEach: mock(signedOut),
+  play: async ({ canvas }) => {
+    await canvas.findByRole("heading", { name: "Sign in" });
+  },
+});
+
+export const PrivatePageRefusesAnotherAddress = meta.story({
+  args: { path: "/overview" },
+  beforeEach: mock(http.get("/api/*", () => closedError("HOST_REFUSED", 421))),
+  play: async ({ canvas }) => {
+    await canvas.findByRole("heading", { name: "Address refused" });
   },
 });
 

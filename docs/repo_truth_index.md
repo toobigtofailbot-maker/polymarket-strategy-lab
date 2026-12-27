@@ -2729,3 +2729,10 @@ Exact 49-path PROTECTED/Risk 4 package on PR #316 merge `d5abdbbe279e3769fcdd773
 `src/operator_cockpit_chat.py` with the native turn `src/research_runtime/hermes_controlled_runtime/conversation.py`, page `src/operator_cockpit_frontend/`.
 Contract: `docs/control_center_chat_contract.md`. Tests: `tests/test_operator_cockpit*.py`, `tests/research_runtime/hermes_controlled_runtime/test_conversation.py`.
 Frozen pair and certificate: `docs/wp_specs/S10-CAP-FINAL-CONTROL-CENTER-01/`. Stable evidence: `docs/status_entries/S10-CAP-FINAL-CONTROL-CENTER-01.md`. No product network, account, provider, order or capital. LIVE DISABLED.
+
+## S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01
+
+Exact 38-path PROTECTED/Risk 4 package on PR #317 merge `4f342d82de0979c47b2d9c0331b22b4692fcaae6`. Chat lane of the custody module `src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py`, attended command
+`tools/alpha/run_control_center_chat.py`, hand-over and reply check `src/operator_cockpit_chat.py`, page gate `src/operator_cockpit_frontend/src/app.tsx`, drop-in `tools/deployment/systemd/polymarket-control-center-owner.conf`.
+Contracts: `docs/control_center_chat_contract.md`, `docs/control_center_streaming_contract.md`, `docs/control_center_production_contract.md`; runbook `tools/deployment/README.md` (Owner steps).
+Frozen pair and certificate: `docs/wp_specs/S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01/`. Stable evidence: `docs/status_entries/S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01.md`. No product network, account, provider, order or capital. LIVE DISABLED.

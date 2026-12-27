@@ -489,8 +489,8 @@ def test_c01_commands_default_off_and_tty_secret_bootstrap_is_closed(
     # Default-off configuration and routes.
     names = [field.name for field in dataclasses.fields(cockpit.CockpitConfig)]
     # S10-CAP-BOT-IMPROVEMENT-01 (F01-C): the original suffix at the same positions, then exactly the opt-in pair.
-    assert names[-6:] == ["paper_report_path", "owner_access_path", "owner_public_origin", "chat_directory", "chat_hermes_root", "chat_offline_test"]  # S10-CAP-FINAL-CONTROL-CENTER-01
-    assert names[-12:-6] == ["streaming_enabled", "command_auth", "frontend_dist",
+    assert names[-7:] == ["paper_report_path", "owner_access_path", "owner_public_origin", "chat_directory", "chat_hermes_root", "chat_offline_test", "chat_provider_directory"]  # S10-CAP-FINAL-CONTROL-CENTER-01
+    assert names[-13:-7] == ["streaming_enabled", "command_auth", "frontend_dist",
                           "agent_improvement_projection_path", "agent_improvement_projection_sha256", "research_status_path"]
     assert cockpit.CockpitConfig(None, None).command_auth is None
     legacy = cockpit.CockpitConfig(None, None, None, None, lab.path, None, None, None, False)
@@ -1517,7 +1517,8 @@ def test_c14_frontend_command_token_is_memory_only_and_mutations_never_auto_retr
         assert banned not in combined, banned
     assert api_source.count("retry: false,") == 1  # the unchanged conservative query default
     assert "export const COMMAND_MUTATION_RETRY = false;" in api_source
-    assert api_source.count('credentials: "omit"') == 2
+    # S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01: a read belongs to the owner session; a command still sends nothing.
+    assert api_source.count('credentials: "omit"') == 1 and 'credentials: "omit"' in _function(api_source, "postCommand")
     transport = _function(api_source, "postCommand")
     assert transport.count("fetch(") == 1 and 'method: "POST"' in transport and 'cache: "no-store"' in transport
     for loop in ("for (", "while (", ".then(", "retry"):

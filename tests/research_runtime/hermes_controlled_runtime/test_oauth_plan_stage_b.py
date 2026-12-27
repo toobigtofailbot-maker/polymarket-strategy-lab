@@ -1277,7 +1277,7 @@ def test_siwc_typed_initial_identity_and_phase_matrix():
             if admitted: assert validate(proposed) == proposed
             else:
                 with pytest.raises(h["SIWCBlocked"]): validate(proposed)
-        if operation in {"source-login","source-export","dispatch","specialist-dispatch"}:
+        if operation in {"source-login","source-export","dispatch","specialist-dispatch","chat-dispatch"}:
             with pytest.raises(h["SIWCBlocked"]): validate(dict(value,refresh_allowed=True))
     with pytest.raises(h["SIWCBlocked"],match="^RECEIPT_INVALID$"):
         h["siwc_offline_receipt"](operation="dispatch",alias="synthetic-01",source_commit="a"*40,
@@ -1992,8 +1992,9 @@ FULL_GENERATION = dict.fromkeys(NO_GENERATION, 2)
 
 def test_w14bc_protected_custody(monkeypatch, tmp_path):
     h = siwc_helpers()
-    # One new operation: refresh-forbidden, receipt-free, Linux only, isolated from every other operation's records.
-    assert "specialist-dispatch" in h["_SIWC_OPERATIONS"] - h["_SIWC_RECEIPT_OPERATIONS"]
+    # Two forwarding operations, the specialists' and the owner chat's (S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01):
+    # refresh-forbidden, receipt-free, Linux only, isolated from every other operation's records and from each other.
+    assert h["_SIWC_OPERATIONS"] - h["_SIWC_RECEIPT_OPERATIONS"] == {"dispatch", "specialist-dispatch", "chat-dispatch"}
     # The shared validator: exact plan, selection and grant, or one closed code. Pure, so it runs on every platform.
     selection = dict(schema_id="s10-hermes-specialist-selection-v1", salt="1" * 64, selected_client_id="synthetic-client",
                      selected_subject="synthetic-subject", destination_host_id="synthetic-destination",

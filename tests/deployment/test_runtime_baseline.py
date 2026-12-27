@@ -7,6 +7,7 @@ import math
 import json
 import os
 import pathlib
+import re
 import shutil
 import sqlite3
 import stat
@@ -42,6 +43,42 @@ def test_prod01_systemd_unit_is_disabled_nonroot_readonly_loopback() -> None:
     )
     for forbidden in ("--enable-commands", "--operator-id", "ReadWritePaths=", "ExecStartPre=", "/bin/sh", "/bin/bash"):
         assert forbidden not in text
+
+
+def test_the_owner_drop_in_adds_private_access_and_no_authority() -> None:
+    """S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01 R014: read together with the base unit, and the runbook that goes with it."""
+    name, base = "polymarket-control-center-owner.conf", _unit("polymarket-control-center.service")
+    text = _unit(name)
+    chat, provider, hidden = ("/var/lib/polymarket/" + part for part in ("control_center/chat", "control_center/chat_provider", "owner_private"))
+    lines = [line for line in text.splitlines() if line and not line.startswith("#")]
+    (start,) = [line for line in base.splitlines() if line.startswith("ExecStart=")]
+    added = (" --owner-access-file ${PM_CC_OWNER_ACCESS_FILE} --owner-public-origin ${PM_CC_OWNER_PUBLIC_ORIGIN} --chat-hermes-root ${PM_CC_CHAT_HERMES_ROOT}"
+             f" --chat-directory {chat} --chat-provider-directory {provider}")
+    # The empty ExecStart clears the one of the base unit: without it systemd would refuse two of them. Nothing else is in the file.
+    assert lines == ["[Service]", "ExecStart=", start + added, f"ReadWritePaths={chat} {provider}", f"InaccessiblePaths={hidden}"]
+    assert not chat.startswith(hidden) and not hidden.startswith("/var/lib/polymarket/control_center")
+    cockpit = (ROOT / "src/operator_cockpit.py").read_text(encoding="utf-8")
+    flags = [word for word in (start + added).split() if word.startswith("--")]
+    assert len(flags) == len(set(flags)) == 10 and all(f'"{flag}"' in cockpit for flag in flags)
+    for forbidden in ("0.0.0.0", "http", "ts.net", "WantedBy", "Requires=", "User=", "IPAddress", "Environment", "OnCalendar", "gpt", "--enable-commands", "--chat-offline-test", "443"):
+        assert forbidden not in text, forbidden
+    folder = ROOT / "tools/deployment"
+    named = [path.name for path in folder.rglob("*") if path.is_file() and path.suffix not in (".md", ".pyc") and "control-center-owner" in path.read_text(encoding="utf-8")]
+    assert named == []  # no bootstrap, target, timer or program names it
+
+    runbook = (folder / "README.md").read_text(encoding="utf-8").split("## Owner steps for the private Control Center")[1]
+    steps = [[cell.strip() for cell in line.strip("|").split("|")] for line in runbook.splitlines() if re.match(r"\| [0-9]+ ", line)]
+    assert [int(step[0].split()[0]) for step in steps] == list(range(1, 16))
+    assert all(len(step) == 5 and all(step) and step[0].endswith("(PENDING)") for step in steps)  # do, check, stop, way back
+    order = ["Backup", "Exact release", "Paths and rights", "Owner secret", "Read-only start", "SSH tunnel", "Private HTTPS", "Drop-in", "Health and stop",
+             "Rollback drill", "Size of the host", "Pinned pilot", "New release", "Under load", "One real answer"]
+    assert [re.sub(r"^[0-9]+ | \(PENDING\)$", "", step[0]) for step in steps] == order
+    for part in (chat, provider, hidden, "bb025244573bf73e762fc426d3c697072ea5cfa5", "at least 6 processors, 15000 MiB", "70 GiB", "slice 400 percent and 8 GB", "Never Funnel",
+                 "added barrier and no complete separation", "does not start while that folder is missing", "3, 4 and 5 workers", "PUBLICATION_AMBIGUOUS", "Which Host", "forwarding headers", "Does the stream"):
+        assert part in runbook, part
+    assert "CPUQuota=400%" in _unit("polymarket-research.slice") and "MemoryMax=8G" in _unit("polymarket-research.slice")
+    for variable in re.findall(r"\$\{(PM_CC_[A-Z_]+)\}", added):
+        assert runbook.count(variable + "=") == 1, variable
 
 
 def test_prod01_base_bootstrap_and_ssh_only_baseline_unchanged() -> None:

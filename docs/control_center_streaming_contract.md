@@ -200,6 +200,10 @@ market-data gap, and no attempt is made to replay canonical domain events.
 - Storybook answers `/api/stream/status` with the exact `enabled=false` DTO through the shared
   `mock(...)` helper for every story, so no story opens a stream. The preview catch-all stays closed.
 
+**With an owner session** (S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01). Through the private HTTPS name a stream belongs to one owner session. Sign-out, expiry and a changed or missing owner file end it at the next base
+tick. The browser then tries again by itself and gets 401, which closes the stream for good. Only then the page asks for the stream status once; the 401 of that read shows "Session ended" and takes all pages away. There is
+no timer and no repeat for it. After the next sign-in the page opens a new stream, and its first event is `RESYNC_REQUIRED` as always. A reader over the loopback address needs no session and sees no change.
+
 The conversation of `docs/control_center_chat_contract.md` does not use this stream. While one question runs, `chat_api.ts` asks for its record every two seconds and stops at its end, on leaving the page and after
 150 seconds. That is the only timer of the page. The shell shows the time of the oldest answer on the page apart from the state of the transport.
 

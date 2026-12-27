@@ -2,7 +2,10 @@
 
 This module admits a question, collects its facts from the read projections of the page, starts one native turn for it and
 keeps one record of it. A question ends once and is never run again. A proposal is text: this module has no way to approve
-it or to carry it out, and it writes only below its own private directory.
+it or to carry it out, and it writes only below its own private directories.
+
+A provider turn runs outside of this process: an attended command of the owner holds one window and answers through the
+files of ``HandOver``. This module holds no credential, no grant and no way to a provider.
 """
 
 from __future__ import annotations
@@ -37,6 +40,11 @@ MAX_RECORDS, MAX_RECORD_NS = 200, 30 * 86400 * 10**9
 RATE_COUNT, RATE_NS = 10, 600 * 10**9
 MAX_FACTS, MAX_FACT_BYTES, MAX_EARLIER, MAX_EARLIER_BYTES = 60, 24576, 6, 8192
 RUN_SECONDS, RUNTIME_CHECK_SECONDS = 120, 300
+WINDOW_SCHEMA, ASK_SCHEMA, ANSWER_SCHEMA = (f"s10-control-center-chat-{name}-v1" for name in ("window", "ask", "answer"))
+WINDOW_KEYS = frozenset("schema window_id owner_id mode model effort ends_at_ns turns_allowed turns_used worker_sha256 closed".split())
+ANSWER_KEYS = frozenset("schema window_id request_id nonce message_sha256 state code reply reply_sha256 witness_id".split())
+WINDOW_MODES = {"PROTECTED_CUSTODY_REAL": ("PROVIDER_READY", "PROVIDER"), "PROTECTED_CUSTODY_SYNTHETIC": ("PROVIDER_TEST", "PROVIDER_TEST")}
+MAX_ASK_NS, MIN_WINDOW_NS, MAX_FILE_BYTES = 10 * 10**9, 120 * 10**9, 1 << 20
 AUTHORIZED_ELSEWHERE = {
     "RESEARCH_TASK": ("Decision of the owner on a research task", "Order it as a work package or put it into the research intake."),
     "PAUSE_STRATEGY": ("Local operator command session", "Operations page on the computer of the bot, command STRATEGY_PAUSE."),
@@ -79,6 +87,10 @@ _CARRIED_OUT = re.compile(
     rf"|\b(has|have) (just|now) been {_DONE}\b"
     r"|\bnow (running|live|started|active|executing|trading)\b|\b(approved|done|started|placed|executed|cancelled|canceled) for you\b|\bon your behalf\b", re.IGNORECASE)
 
+# An amount written as a word would pass every check of numbers.
+_AMOUNT_WORD = re.compile(
+    r"\b(two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(thir|four|fif|six|seven|eigh|nine)teen|(twen|thir|for|fif|six|seven|eigh|nine)ty|"
+    r"(hundred|thousand|million|billion|dozen|double|half)s?|halves|doubled|percent)\b", re.IGNORECASE)
 
 class ChatError(Exception):
     """One closed code; never a part of the question."""
@@ -298,7 +310,8 @@ def _context_facts(facts: _Facts, view: str, name: str | None) -> None:
     elif view == "experiment":
         for number, row in _rows(facts, "experiment_rows", "experiment_id", name):
             for key, label in (("experiment_id", "id"), ("lifecycle_state", "state"), ("result_status", "result"), ("trial_number", "trial")):
-                facts.add("experiment_rows", f"{number}.{key}", f"Experiment {number} {label}", row[key], as_of=row["preregistered_at"])
+                facts.add("experiment_rows", f"{number}.{key}", f"Experiment {number} {label}", row[key],
+                          as_of=row["preregistered_at"] if key == "experiment_id" else None)  # its state and result came later
 
 
 def _improvement_facts(facts: _Facts, data: Mapping[str, Any], role: str | None, operations: bool) -> None:
@@ -349,8 +362,19 @@ def _numbers(text: str) -> set[str]:
     return found
 
 
+def proves(text: str, fact: Mapping[str, Any]) -> bool:
+    """True when the whole text only repeats one fact: [the] label, one of : is are was were, value [as of time] [from source] [.]
+
+    No other word may stand anywhere, because even a small one before the label or the value can turn the meaning."""
+    if fact["value"] is None:
+        return False
+    label, value, source = (re.escape(fact[key]) for key in ("label", "value", "source"))
+    at = "" if fact["as_of"] is None else rf"( (?i:as of|at) {re.escape(fact['as_of'])})?"
+    return re.fullmatch(rf"(?i:the )?(?i:{label})( ?: ?| (?i:is|are|was|were) ){value}{at}( (?i:from|in) {source})?\.?", " ".join(text.split())) is not None
+
+
 def check_reply(text: str, mode: str, question: str, facts: list[dict[str, Any]]) -> tuple[dict[str, Any], dict[str, Any] | None]:
-    """The answer and the proposal of a grounded reply; _Refused with one code for every other one."""
+    """The answer and the proposal of a reply, each statement marked as proven or not; _Refused with one code for a refused one."""
     def need(condition: object, code: str) -> None:
         if not condition:
             raise _Refused(code)
@@ -361,10 +385,12 @@ def check_reply(text: str, mode: str, question: str, facts: list[dict[str, Any]]
             data = access.strict_json(text.encode("utf-8"))
         except ValueError:
             pass
-    need(type(data) is dict and set(data) == {"summary", "evidence", "unknowns", "assumptions", "challenge", "proposal"}, "REPLY_FORM")
-    lists = [data[key] for key in ("evidence", "unknowns", "assumptions")]
+    need(type(data) is dict and set(data) == {"summary", "unknowns", "assumptions", "challenge", "proposal"}, "REPLY_FORM")
+    lists = [data[key] for key in ("unknowns", "assumptions")]
     need(all(type(v) is list and len(v) <= 20 and all(_plain_text(t, 500) for t in v) for v in lists)
-         and _plain_text(data["summary"], 4000) and (data["challenge"] is None or _plain_text(data["challenge"], 2000)), "REPLY_FORM")
+         and type(data["summary"]) is list and 1 <= len(data["summary"]) <= 12
+         and all(type(s) is dict and set(s) == {"fact", "text"} and (s["fact"] is None or type(s["fact"]) is str) and _plain_text(s["text"], 1000) for s in data["summary"])
+         and (data["challenge"] is None or _plain_text(data["challenge"], 2000)), "REPLY_FORM")
     proposal, purpose = data["proposal"], []
     if proposal is not None:
         need(type(proposal) is dict and set(proposal) == {"kind", "purpose"} and _plain_text(proposal["purpose"], 1000)
@@ -373,12 +399,15 @@ def check_reply(text: str, mode: str, question: str, facts: list[dict[str, Any]]
     need((proposal is None) == (mode == "ASK") and (mode != "RESEARCH" or proposal["kind"] == "RESEARCH_TASK")
          and (mode != "DIRECT" or proposal["kind"] != "RESEARCH_TASK"), "REPLY_PROPOSAL")
     known = {fact["id"]: fact for fact in facts}
-    need(len(set(data["evidence"])) == len(data["evidence"]) and all(name in known for name in data["evidence"]), "EVIDENCE_NOT_SUPPLIED")
-    need(data["evidence"] or not _numbers(data["summary"]), "NUMBER_WITHOUT_EVIDENCE")
-    cited = [known[name] for name in data["evidence"]]
-    allowed = _numbers(question).union(*(_numbers(str(part)) for fact in cited for part in fact.values() if part is not None))
-    texts = [data["summary"], *data["unknowns"], *data["assumptions"], *([data["challenge"]] if data["challenge"] else []), *purpose]
+    names = list(dict.fromkeys(s["fact"] for s in data["summary"] if s["fact"] is not None))
+    need(all(name in known for name in names), "EVIDENCE_NOT_SUPPLIED")
+    cited = [known[name] for name in names]
+    given_text = " ".join(str(part) for fact in cited for part in fact.values() if part is not None)
+    allowed = _numbers(question) | _numbers(given_text)
+    texts = [*(s["text"] for s in data["summary"]), *data["unknowns"], *data["assumptions"], *([data["challenge"]] if data["challenge"] else []), *purpose]
     need(all(_numbers(t) <= allowed for t in texts), "NUMBER_NOT_GROUNDED")
+    need(not any(_AMOUNT_WORD.search(_seen(unicodedata.normalize("NFKC", t))) for t in texts), "AMOUNT_AS_WORD")
+    need(all(c.isascii() or not c.isalpha() or c in given_text for t in texts for c in t), "OTHER_SCRIPT")
     for part in texts:
         spoken = " ".join(_seen(unicodedata.normalize("NFKC", part)).replace("\u2019", "'").split())
         need(not _CARRIED_OUT.search(spoken), "CLAIMS_AN_ACTION")
@@ -387,7 +416,11 @@ def check_reply(text: str, mode: str, question: str, facts: list[dict[str, Any]]
                 if given is not None and len(given) >= 16:
                     spoken = spoken.replace(given, " ")
         need(not looks_secret(spoken), "SECRET_IN_REPLY")
-    answer = {"summary": data["summary"], "evidence": cited, "unknowns": data["unknowns"], "assumptions": data["assumptions"], "challenge": data["challenge"]}
+    statements = [{**s, "proven": s["fact"] is not None and proves(s["text"], known[s["fact"]])} for s in data["summary"]]
+    need(data["unknowns"] or any(s["proven"] for s in statements), "NOTHING_PROVEN")
+    # summary and evidence stay for a reader of the earlier form. effects is a word of this module and never of the reply.
+    answer = {"summary": " ".join(s["text"] for s in statements), "evidence": cited, "unknowns": data["unknowns"], "assumptions": data["assumptions"],
+              "challenge": data["challenge"], "statements": statements, "effects": "NONE"}
     if proposal is None:
         return answer, None
     permission, way = AUTHORIZED_ELSEWHERE[proposal["kind"]]
@@ -401,7 +434,7 @@ class _Directory:
     """One plain private directory with one JSON file for each record, held by one process."""
 
     def __init__(self, path: Path) -> None:
-        self.path, self._held = path, None
+        self.path, self._held, self.locked = path, None, False  # locked: another process holds it
         self._known: dict[str, tuple[tuple[int, ...], dict[str, Any]]] = {}  # records already checked, by the identity of their file
 
     def hold(self) -> bool:
@@ -425,6 +458,7 @@ class _Directory:
                     fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except OSError:
                 os.close(handle)
+                self.locked = True
                 return False
             self._held = handle
             for part in self.path.glob("*.part"):
@@ -433,13 +467,21 @@ class _Directory:
         except OSError:
             return False
 
-    def write(self, record: dict[str, Any]) -> None:
-        part, final = (self.path / f"{record['request_id']}{end}" for end in (".part", ".json"))
+    def release(self) -> None:
+        if self._held is not None:
+            os.close(self._held)
+            self._held = None
+
+    def put(self, name: str, record: dict[str, Any]) -> None:
+        part, final = (self.path / f"{name}{end}" for end in (".part", ".json"))
         with os.fdopen(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as handle:
             handle.write(_canonical({"record": record, "sha256": _sha(record)}))
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(part, final)
+
+    def write(self, record: dict[str, Any]) -> None:
+        self.put(record["request_id"], record)
 
     def read(self, request_id: str) -> dict[str, Any] | None:
         """The record, or None when the file is missing, changed or no plain file."""
@@ -471,13 +513,63 @@ class _Directory:
         (self.path / f"{request_id}.json").unlink(missing_ok=True)
 
 
+class HandOver:
+    """The private directory between the web server and the attended command that holds a provider window.
+
+    The command keeps the lock of the directory as long as it runs. Every file is written whole with its digest, and a
+    damaged or changed one counts as none."""
+
+    def __init__(self, path: Path) -> None:
+        self.directory = _Directory(path)
+
+    def held(self) -> bool:
+        """Another process holds the directory now."""
+        probe = _Directory(self.directory.path)
+        if not probe.path.is_dir() or probe.hold():
+            probe.release()
+            return False
+        return probe.locked
+
+    def put(self, name: str, record: dict[str, Any]) -> None:
+        self.directory.put(name, record)
+
+    def get(self, name: str) -> dict[str, Any] | None:
+        path = self.directory.path / f"{name}.json"
+        try:
+            if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_FILE_BYTES:
+                return None
+            data = access.strict_json(path.read_bytes())
+            if type(data) is not dict or set(data) != {"record", "sha256"} or type(data["record"]) is not dict or _sha(data["record"]) != data["sha256"]:
+                return None
+            return data["record"]
+        except (OSError, ValueError):
+            return None
+
+    def drop(self, *names: str) -> None:
+        for name in names:
+            try:
+                (self.directory.path / f"{name}.json").unlink(missing_ok=True)
+            except OSError:
+                pass  # a file that stays is refused by its request id or its age
+
+    def mark_cancelled(self, request_id: str) -> None:
+        try:
+            self.put(f"cancel-{request_id}", {"request_id": request_id})
+        except OSError:
+            pass  # the turn then ends at its own limit
+
+    def cancelled(self, request_id: str) -> bool:
+        return self.get(f"cancel-{request_id}") == {"request_id": request_id}
+
+
 class Chat:
     """Admission, records and the one run. All methods may be called from any thread."""
 
     def __init__(self, owner: access.OwnerAccess, directory: Path | None, hermes_root: Path | None, offline_test: bool,
-                 reads: Mapping[str, Callable[..., Any]]) -> None:
+                 reads: Mapping[str, Callable[..., Any]], provider_directory: Path | None = None) -> None:
         self.owner, self.hermes_root, self.offline_test, self.reads = owner, hermes_root, offline_test, reads
         self._files = None if directory is None else _Directory(directory)
+        self._hand = None if provider_directory is None else HandOver(provider_directory)
         self._lock = threading.RLock()
         self._running: dict[str, Any] | None = None  # request_id, cancelled, stopped, cancel, thread
         self._runtime: tuple[float, bool] | None = None
@@ -501,19 +593,39 @@ class Chat:
             self._runtime = (now, met)
         return self._runtime[1]
 
-    def _state(self) -> tuple[str, list[dict[str, Any]]]:
+    def _window(self, owner_id: str) -> dict[str, Any] | None:
+        """The provider window that an attended command holds open for this owner now, or None."""
+        if self._hand is None or self.offline_test:
+            return None
+        window = self._hand.get("window")
+        if window is None or set(window) != WINDOW_KEYS or window["schema"] != WINDOW_SCHEMA or window["owner_id"] != owner_id:
+            return None
+        from src.research_runtime.hermes_controlled_runtime import conversation
+
+        numbers = [window[key] for key in ("ends_at_ns", "turns_allowed", "turns_used")]
+        if (any(type(n) is not int for n in numbers) or any(type(window[key]) is not str for key in ("window_id", "mode", "model", "effort"))
+                or window["mode"] not in WINDOW_MODES or window["closed"] is not None or window["worker_sha256"] != conversation.worker_digest()
+                or numbers[0] - time.time_ns() < MIN_WINDOW_NS or not 0 <= numbers[2] < numbers[1] or not self._hand.held()):
+            return None
+        return window
+
+    def _state(self) -> tuple[str, list[dict[str, Any]], dict[str, Any] | None]:
         with self._lock:
-            owner = self.owner.path is not None and access.read_owner(self.owner.path) is not None
+            owner = None if self.owner.path is None else access.read_owner(self.owner.path)
             held = self._files is not None and self._files.hold()
             runtime = self._runtime_met()
-        state = ("OFF" if not owner or self._files is None else "DIRECTORY_IN_USE" if not held else "RUNTIME_MISSING" if not runtime
-                 else "OFFLINE_TEST" if self.offline_test else "PROVIDER_NOT_AUTHORIZED")
-        return state, [{"name": "OWNER_ACCESS_FILE", "met": owner}, {"name": "CHAT_DIRECTORY", "met": held}, {"name": "HERMES_RUNTIME", "met": runtime},
-                       {"name": "PROVIDER_ROUTE", "met": False}, {"name": "OFFLINE_TEST_FLAG", "met": self.offline_test}]
+        window = self._window(owner.owner_id) if owner is not None and held and runtime else None
+        state = ("OFF" if owner is None or self._files is None else "DIRECTORY_IN_USE" if not held else "RUNTIME_MISSING" if not runtime
+                 else "OFFLINE_TEST" if self.offline_test else "PROVIDER_NOT_AUTHORIZED" if window is None else WINDOW_MODES[window["mode"]][0])
+        return state, [{"name": "OWNER_ACCESS_FILE", "met": owner is not None}, {"name": "CHAT_DIRECTORY", "met": held}, {"name": "HERMES_RUNTIME", "met": runtime},
+                       {"name": "PROVIDER_ROUTE", "met": window is not None}, {"name": "OFFLINE_TEST_FLAG", "met": self.offline_test}], window
 
     def status(self, session: access.OwnerSession | None) -> dict[str, Any]:
-        state, prerequisites = self._state()
-        return {"state": state, "owner_access": self.owner.on, "session": None if session is None else session_view(session),
+        state, prerequisites, window = self._state()
+        shown = None if session is None or window is None else {
+            "model": window["model"], "effort": window["effort"], "turns_left": window["turns_allowed"] - window["turns_used"],
+            "ends_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(window["ends_at_ns"] // 10**9))}
+        return {"state": state, "owner_access": self.owner.on, "session": None if session is None else session_view(session), "window": shown,
                 "prerequisites": prerequisites if session is not None or not self.owner.on else None}
 
     # ---------------------------------------------------------------- records
@@ -568,7 +680,7 @@ class Chat:
     def ask(self, session: access.OwnerSession, raw: bytes) -> tuple[int, dict[str, Any]]:
         question = parse_question(raw)
         content, owner_id = _sha(question), session.owner_id
-        state = self._state()[0]
+        state, _, window = self._state()
         with self._lock:
             everyone = self._records()[0] if self._files is not None and self._files.hold() else []
             records = [r for r in everyone if r["owner_id"] == owner_id]
@@ -579,7 +691,7 @@ class Chat:
                     return 200, record
             if question["conversation_id"] is not None and all(r["conversation_id"] != question["conversation_id"] for r in records):
                 raise ChatError("INVALID_INPUT")
-            if state != "OFFLINE_TEST":
+            if state != "OFFLINE_TEST" and window is None:
                 raise ChatError("CHAT_UNAVAILABLE")
             if self._running is not None:
                 raise ChatError("BUSY")
@@ -591,20 +703,20 @@ class Chat:
                       "client_request_id": question["client_request_id"], "content_sha256": content, "owner_id": owner_id,
                       "session_id": session.session_id, "conversation_id": conversation, "mode": question["mode"], "question": question["question"],
                       "context": question["context"], "state": "QUEUED", "states": [{"state": "QUEUED", "at_ns": now}], "facts_sha256": None,
-                      "fact_count": None, "as_of": None, "profile": "OFFLINE_TEST_TRANSPORT", "answer": None, "proposal": None, "reason": None,
-                      "witness_id": None}
+                      "fact_count": None, "as_of": None, "answer": None, "proposal": None, "reason": None,
+                      "witness_id": None, "profile": "OFFLINE_TEST_TRANSPORT" if window is None else ":".join((WINDOW_MODES[window["mode"]][1], window["model"], window["effort"]))}
             try:
                 self._files.write(record)
             except OSError:
                 raise ChatError("CHAT_UNAVAILABLE") from None
             for old in everyone[MAX_RECORDS - 1:]:
                 self._files.remove(old["request_id"])
-            earlier = [{"question": r["question"], "summary": r["answer"]["summary"], "note": "EARLIER_TALK"} for r in records
+            earlier = [{"question": r["question"], "summary": " ".join(s["text"] for s in r["answer"].get("statements", ()) if s["proven"]) or "No proven statement.", "note": "EARLIER_TALK"} for r in records
                        if r["conversation_id"] == conversation and r["state"] == "ANSWERED"][:MAX_EARLIER]
             while len(_canonical(earlier)) > MAX_EARLIER_BYTES:
                 earlier.pop()
             running = {"request_id": record["request_id"], "cancelled": False, "stopped": False, "cancel": None}
-            running["thread"] = threading.Thread(target=self._run, args=(record, earlier[::-1], running), daemon=True)
+            running["thread"] = threading.Thread(target=self._run, args=(record, earlier[::-1], running, window), daemon=True)
             self._running = running
             try:
                 running["thread"].start()
@@ -636,7 +748,39 @@ class Chat:
             running["cancel"]()
         return record
 
-    def _run(self, record: dict[str, Any], earlier: list[dict[str, Any]], running: dict[str, Any]) -> None:
+    def _through(self, window: dict[str, Any], request: dict[str, Any], running: dict[str, Any], started: Callable[..., None],
+                 seconds: float) -> tuple[str, str | None, str | None, str | None]:
+        """Ask the attended command once and wait for its answer to exactly this request: (state, code, reply, witness id)."""
+        hand, request_id, end = self._hand, request["request_id"], time.monotonic() + seconds
+        digest = hashlib.sha256(request["message"].encode("utf-8")).hexdigest()
+        hand.drop("answer")
+        hand.put("ask", {"schema": ASK_SCHEMA, "window_id": window["window_id"], "request": request, "message_sha256": digest, "asked_at_ns": time.time_ns()})
+        started(lambda: hand.mark_cancelled(request_id))
+        try:
+            while True:
+                held = hand.held()  # asked before the look at the answer: the command writes it before it ends
+                answer = hand.get("answer")
+                if answer is not None:
+                    reply = answer.get("reply")
+                    right = (set(answer) == ANSWER_KEYS and answer["schema"] == ANSWER_SCHEMA and answer["window_id"] == window["window_id"]
+                             and (answer["request_id"], answer["nonce"], answer["message_sha256"]) == (request_id, request["nonce"], digest)
+                             and answer["state"] in ("ANSWERED", "FAILED", "CANCELLED", "TIMED_OUT")
+                             and (answer["code"] is None or type(answer["code"]) is str and re.fullmatch(r"[A-Z][A-Z0-9_]{2,95}", answer["code"]))
+                             and (type(reply) is str and hashlib.sha256(reply.encode("utf-8", "replace")).hexdigest() == answer["reply_sha256"]
+                                  and type(answer["witness_id"]) is str if answer["state"] == "ANSWERED" else reply is None))
+                    return (answer["state"], answer["code"], reply, answer["witness_id"]) if right else ("FAILED", "ANSWER_FOREIGN", None, None)
+                if running["cancelled"] or running["stopped"]:
+                    end = min(end, time.monotonic() + 5)
+                if not held:
+                    return "FAILED", "PROVIDER_WINDOW_ENDED", None, None
+                if time.monotonic() >= end:
+                    hand.mark_cancelled(request_id)
+                    return "TIMED_OUT", "TIME_LIMIT", None, None
+                time.sleep(0.1)
+        finally:
+            hand.drop("ask")
+
+    def _run(self, record: dict[str, Any], earlier: list[dict[str, Any]], running: dict[str, Any], window: dict[str, Any] | None) -> None:
         from src.research_runtime.hermes_controlled_runtime import conversation
 
         begun, state, reason, more = time.monotonic(), "FAILED", "INTERNAL_ERROR", {}
@@ -661,7 +805,8 @@ class Chat:
             elif left <= 0:
                 state, reason = "TIMED_OUT", "TIME_LIMIT"
             else:
-                turn = conversation.run_turn(self.hermes_root, request, started=started, timeout_seconds=left)
+                turn = (conversation.run_turn(self.hermes_root, request, started=started, timeout_seconds=left) if window is None
+                        else conversation.Turn(*self._through(window, request, running, started, left)))
                 state, reason = turn.state, turn.code
                 if state == "ANSWERED":
                     more["witness_id"] = turn.witness_id

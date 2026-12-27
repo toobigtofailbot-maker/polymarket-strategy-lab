@@ -92,3 +92,70 @@ Private Tailscale Serve, narrow grants/ACL, allowed-versus-denied access, GET/AP
 restart/reboot and rollback are Karl-only post-merge operator gates. Never Funnel,
 public ingress, command enablement or economic authority. See the production
 contract for exact build/config and separately gated activation procedure.
+
+## Owner steps for the private Control Center (S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01)
+
+Every step below is PENDING: this package touched no host, account, provider or private network. A step starts only after
+the one before it has passed and the owner has allowed it. A failed check stops the order; use the way back of that step.
+Never type a secret into an address, a command line, a log or a chat.
+
+Fixed places, all of the user `polymarket`, folders 0700 and files 0600:
+
+| Place | Holds |
+|---|---|
+| `/var/lib/polymarket/control_center/owner/access.json` | digest, id and end of the owner sign-in; the server reads it |
+| `/var/lib/polymarket/control_center/chat` | records of the conversation |
+| `/var/lib/polymarket/control_center/chat_provider` | hand-over between the server and the attended command, and the journal of each window |
+| `/var/lib/polymarket/owner_private` | credential slot, selection file, chat grant and the two operator records; nothing else and nowhere else |
+
+The server and the attended command run as the same system user. The drop-in hides `/var/lib/polymarket/owner_private` from
+the server. That is an added barrier and no complete separation. The unit does not start while that folder is missing.
+
+| Step | Do | Check | Stop | Way back |
+|---|---|---|---|---|
+| 1 Backup (PENDING) | Make a backup with `runtime_baseline.py` and restore it into a drill folder | The restored files have the same digests | Any difference | None needed; the active state is not touched |
+| 2 Exact release (PENDING) | Take the accepted merge commit, tag it, build the release and the page from this one commit | `verify-release` passes, and the page digests equal the inventory | Another commit, an extra file or another digest | Keep `/opt/polymarket/current` on the earlier release |
+| 3 Paths and rights (PENDING) | Make the folders of the table above | Owner `polymarket`, 0700; no link in the path | Any other owner, mode or link | Remove only the new empty folders |
+| 4 Owner secret (PENDING) | In a real terminal: `python -m src.operator_cockpit_access --new FILE --owner-id ID --days 30` | The file has mode 0600; the secret is in the password manager and in no history, file or log | The command refuses, or the secret was shown elsewhere | Delete the file and make a new one; every session ends |
+| 5 Read-only start (PENDING) | Install and start the base unit alone, without the drop-in | Listens only on `127.0.0.1:8000`; pages load; commands disabled; `systemd-analyze verify` is clean | A public listener, a write, or no IP filter in the kernel | `systemctl stop` and `disable` |
+| 6 SSH tunnel (PENDING) | `ssh -N -L 8000:127.0.0.1:8000 USER@HOST`, open `http://127.0.0.1:8000` | Every page and the refresh stream work, also on the phone | Any page fails | End the tunnel; this way stays the first choice |
+| 7 Private HTTPS (PENDING) | Candidate: `tailscale serve --bg 8000` with HTTPS certificates of the tailnet. Never Funnel | Only a device of the tailnet reaches the name, and before step 8 every read there answers 421 `HOST_REFUSED` | Any page shows data, or a foreign device gets an answer | `tailscale serve --https=443 127.0.0.1:8000 off` |
+| 8 Drop-in (PENDING) | Add the three values below to the environment file and install `polymarket-control-center-owner.conf` as a drop-in | `systemctl cat` shows one start line; `systemd-analyze verify` is clean; the open questions below have their expected answers | One other answer | Remove the drop-in, `daemon-reload`, restart |
+| 9 Health and stop (PENDING) | Restart, stop and start once more; read `systemctl status` and the journal | Sessions are gone after a restart, a stop ends within about five seconds, no secret in the journal | A hanging stop or a secret in a log | Stop the unit |
+| 10 Rollback drill (PENDING) | Point back to the earlier release and page, then forward again | Both starts are clean, stores are unchanged | A changed store | Restore from step 1 |
+| 11 Size of the host (PENDING) | Before any research work: at least 6 processors, 15000 MiB of memory, 70 GiB free, slice 400 percent and 8 GB | Read them on the host | One value below | No research work on this host |
+| 12 Pinned pilot (PENDING) | The kit of commit `bb025244573bf73e762fc426d3c697072ea5cfa5` with its two real ticks comes first | Existing valid evidence is checked, not made again or reset | A failed tick or a damaged record | The stop of that kit |
+| 13 New release (PENDING) | Switch the research release only after step 12 | `execution-host-currentness` passes | Any mismatch | `current` back to the earlier release |
+| 14 Under load (PENDING) | Phone and SSH, restart, stop, disk load, one real store beside the research tick, then 3, 4 and 5 workers | Page reads and the critical probe keep their limits; write down the times | Swap, a missed probe or a late tick | Fewer workers, or stop the Control Center |
+| 15 One real answer (PENDING) | Only at the end: the owner shows entitlement, budget and quota, and grants one window with one turn, as below | One `TURN` with state `ANSWERED`, one request, and the page names the model | Any other end; nothing is repeated | End the command; the state is again `PROVIDER_NOT_AUTHORIZED` |
+
+Values for step 8 in `/etc/polymarket/deployment/control-center.env`, no secret among them:
+
+```text
+PM_CC_OWNER_ACCESS_FILE=/var/lib/polymarket/control_center/owner/access.json
+PM_CC_OWNER_PUBLIC_ORIGIN=https://NAME-EXACTLY-AS-THE-BROWSER-SHOWS-IT
+PM_CC_CHAT_HERMES_ROOT=/absolute/path/of/the/pinned/hermes
+```
+
+The documents of Tailscale Serve do not say how it passes three things on. These questions are open until step 8, and each
+other answer stops it:
+
+| Open question | Test | Expected |
+|---|---|---|
+| Which Host reaches the server | read a page before the sign-in | 401 `OWNER_SESSION_REQUIRED`. 421 `HOST_REFUSED` or 403 `PROXY_REFUSED` means that the proxy changes the Host: do not use it |
+| Are forwarding headers added | sign in, then look at the command area | reads work, commands answer 403 `COMMANDS_LOCAL_ONLY` |
+| Does the stream pass without a delay | open a page and wait 20 seconds; then sign out | auto-refresh says Connected, and it ends with the session |
+
+**One window for real answers (step 15).** `python -B tools/alpha/run_control_center_chat.py describe --pin-root DIR --selection FILE`
+prints the values that the grant must name; with `--grant FILE` it also prints the two aliases for the operator records. It
+grants nothing. The owner writes grant and records. `serve` runs in a terminal of the owner, as the user `polymarket`, for at
+most 900 seconds; `--directory` is the folder `chat_provider`, `--work-root` a private folder outside the release and outside
+the hidden one. Know before you start it:
+
+- Cost per answer is UNKNOWN on this route. A grant that does not accept that is refused.
+- The turns of a chat window are not in the quota ledger of the specialists, but the account has one quota for both. Do not grant
+  both at the same time.
+- One grant opens one window. `CHAT_WINDOW_CONSUMED` says that it is used. `PUBLICATION_AMBIGUOUS` can mean the same, or a failed write:
+  use a new grant.
+- A crash in the middle of a credential refresh leaves the slot pending for every lane, the pilot too. Repair the slot first.
+- The first failed turn ends the window. Nothing is sent again.

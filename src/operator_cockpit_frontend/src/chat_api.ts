@@ -31,7 +31,16 @@ export type ChatRecord = {
   fact_count: number | null;
   as_of: string | null;
   profile: string;
-  answer: { summary: string; evidence: ChatFact[]; unknowns: string[]; assumptions: string[]; challenge: string | null } | null;
+  answer: {
+    summary: string;
+    evidence: ChatFact[];
+    unknowns: string[];
+    assumptions: string[];
+    challenge: string | null;
+    // Not in an answer that an earlier version stored.
+    statements?: { text: string; fact: string | null; proven: boolean }[];
+    effects?: "NONE";
+  } | null;
   proposal: {
     kind: string;
     purpose: string;
@@ -44,12 +53,34 @@ export type ChatRecord = {
 };
 export type ChatSession = { session_id: string; owner_id: string; ends_at: string; csrf: string };
 export type ChatStatus = {
-  state: "OFF" | "DIRECTORY_IN_USE" | "RUNTIME_MISSING" | "PROVIDER_NOT_AUTHORIZED" | "OFFLINE_TEST";
+  state: "OFF" | "DIRECTORY_IN_USE" | "RUNTIME_MISSING" | "PROVIDER_NOT_AUTHORIZED" | "OFFLINE_TEST" | "PROVIDER_TEST" | "PROVIDER_READY";
   owner_access: boolean;
   session: ChatSession | null;
+  window: { model: string; effort: string; turns_left: number; ends_at: string } | null;
   prerequisites: { name: string; met: boolean }[] | null;
 };
 export type ChatHistory = { items: ChatRecord[]; count: number; damaged_records: number };
+
+/** What records back and what only Hermes says, never mixed. An answer without statements proves nothing. */
+export function answerParts(answer: NonNullable<ChatRecord["answer"]>): { backed: { text: string; fact: ChatFact }[]; own: string[] } {
+  const backed: { text: string; fact: ChatFact }[] = [];
+  const own: string[] = [];
+  for (const said of answer.statements ?? [{ text: answer.summary, fact: null, proven: false }]) {
+    const fact = answer.evidence.find((known) => known.id === said.fact);
+    if (said.proven === true && fact !== undefined) backed.push({ text: said.text, fact });
+    else own.push(said.text);
+  }
+  return { backed, own };
+}
+
+/** Who answered, in words. Everything but the exact form of a real provider says that no model did. */
+export function profileWords(profile: string): string {
+  const [route, model, effort, ...more] = profile.split(":");
+  if (route === "PROVIDER" && model && effort && more.length === 0) return `Model ${model}, effort ${effort}`;
+  if (profile === "OFFLINE_TEST_TRANSPORT") return "Offline test: no model answered";
+  if (route === "PROVIDER_TEST") return "Provider test: no model answered";
+  return "Unknown test: no model answered";
+}
 
 const CHAT_ERROR_CODES = [
   "INVALID_INPUT",

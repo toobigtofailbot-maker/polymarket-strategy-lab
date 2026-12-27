@@ -1,11 +1,11 @@
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from "react";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { Navigate, Route, Routes, useLocation } from "react-router";
-import { familyKey, type QueryFamily } from "./api";
+import { familyKey, type OwnerGate, ownerEvent, ownerGate, type QueryFamily, watchOwner } from "./api";
 import { CommandPosture, CommandSessionProvider } from "./commands";
 import { STREAM_NOTICE, StreamRefreshController } from "./stream";
 import { Button, NavItem, oldestRead } from "./ui";
-import { HermesWorkspace } from "./views/chat";
+import { HermesWorkspace, OwnerLine, SignIn } from "./views/chat";
 import { MarketView } from "./views/markets";
 import { AuditView, OpsView } from "./views/ops";
 import { OverviewView } from "./views/overview";
@@ -74,7 +74,39 @@ function ReadTime({ family }: { family: QueryFamily }) {
   return <span>{last === null ? "Nothing read yet" : `Page read ${new Date(last).toISOString().slice(11, 19)} UTC`}</span>;
 }
 
+const GATE_WORDS: Record<Exclude<OwnerGate, "OPEN">, [string, string]> = {
+  SIGN_IN: ["Sign in", "This address shows the Control Center to its owner only."],
+  ENDED: ["Session ended", "You signed out, or the session ended or was withdrawn. Sign in to go on at the same page."],
+  REFUSED: [
+    "Address refused",
+    "The server does not answer under this address or by this way. Use the private address of the runbook, or an SSH tunnel to the loopback port of the server.",
+  ],
+};
+
+/** Takes the place of all pages. When it shows, the pages are gone, and it drops what they had read from memory. */
+function ClosedPage({ gate }: { gate: Exclude<OwnerGate, "OPEN"> }) {
+  const queryClient = useQueryClient();
+  const [name, words] = GATE_WORDS[gate];
+  useEffect(() => {
+    document.title = `${name} | Control Center`;
+    queryClient.clear();
+  }, [name, queryClient]);
+  return (
+    <main className="closed-page" id="content">
+      <p className="brand-name">Obsidian Research, Control Center</p>
+      <h1>{name}</h1>
+      <p role="status">{words}</p>
+      {gate === "REFUSED" ? <Button onClick={() => ownerEvent("TRY_AGAIN")}>Try again</Button> : <SignIn onDone={() => ownerEvent("TRY_AGAIN")} />}
+    </main>
+  );
+}
+
 export function ControlCenter() {
+  const gate = useSyncExternalStore(watchOwner, ownerGate);
+  return gate === "OPEN" ? <Workspaces /> : <ClosedPage gate={gate} />;
+}
+
+function Workspaces() {
   const { pathname } = useLocation();
   const [menu, setMenu] = useState(false);
   const active = VIEWS.find((view) => view.path === pathname) ?? VIEWS[0];
@@ -126,6 +158,7 @@ export function ControlCenter() {
             <span className="mode">LIVE READ ONLY</span>
             <StreamRefreshController family={active.family} />
             <ReadTime family={active.family} />
+            <OwnerLine />
           </div>
           <header className="page-header">
             <div className="page-heading">

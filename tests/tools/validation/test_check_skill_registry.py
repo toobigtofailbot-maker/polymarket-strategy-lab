@@ -358,14 +358,14 @@ def test_package_lessons_need_two_failures_and_a_review(tmp_path, capsys):
                         (outcomes(["ADVISORY"], ["ADVISORY"], adopted=[("ADVISORY", "WP-2", "WP-1")]), "OUTCOMES_INVALID"), (outcomes(["MISSED"], ["MISSED"], adopted=[("MISSED", "WP-2", "WP-9")]), "OUTCOMES_INVALID"), (outcomes(), "OUTCOMES_INVALID")):
         with pytest.raises(SK.OutcomesStop, match=reason):
             SK.lessons(bad, tmp_path)
-    # The list of this repository: every proof stands where it says, two rules are adopted, and reading changes nothing.
+    # The list of this repository: every proof stands where it says, two rules are adopted but did not hold in package 317, and reading changes nothing.
     before = SK.OUTCOMES.read_bytes()
     assert SK.main(["lessons"]) == 0 and SK.OUTCOMES.read_bytes() == before
     told = json.loads(capsys.readouterr().out)
     states = {e["code"]: e["state"] for e in told["lessons"]}
-    assert (states["SCOPE_PATH_MISSED"], states["FOCUSED_TESTS_MISSED_IT"], states["HOSTED_ADVISORY"]) == ("ADOPTED", "ADOPTED", "EXTERNAL_CAUSE_IS_NO_LESSON") and told["changes"] == "NOTHING"
+    assert (states["SCOPE_PATH_MISSED"], states["FOCUSED_TESTS_MISSED_IT"], states["HOSTED_ADVISORY"]) == ("CONTRADICTED", "CONTRADICTED", "EXTERNAL_CAUSE_IS_NO_LESSON") and told["changes"] == "NOTHING"
     pulls = [p["pr"] for p in json.loads(before)["packages"]]
-    assert pulls == sorted(pulls) and "S10-CAP-FINAL-CONTROL-CENTER-01" not in [p["wp"] for p in json.loads(before)["packages"]]  # no package judges itself
+    assert pulls == sorted(pulls) and pulls[-1] == 317 and "S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01" not in [p["wp"] for p in json.loads(before)["packages"]]  # no package judges itself
     machine = (ROOT / "docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md").read_text(encoding="utf-8")
     first, freeze = machine.split("## Phase 1 — Startup Read")[1].split("\n## ")[0], machine.split("## Phase 4 — Scoped Implementation")[1].split("\n## ")[0]
     assert "check_skill_registry.py lessons" in first and "wp_outcomes.json" in first and freeze.index("Scope probe, before the first certificate") < freeze.index("Freeze the pair")

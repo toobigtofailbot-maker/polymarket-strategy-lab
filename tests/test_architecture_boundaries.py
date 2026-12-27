@@ -789,7 +789,9 @@ def test_agent_improvement_loader_is_exact_stdlib_read_only_module() -> None:
 
 def test_control_center_modules_are_exact_and_bounded() -> None:
     """S10-CAP-FINAL-CONTROL-CENTER-01 (R019, D5): exact names and imports; writes only in the private chat directory and
-    the one new access file; no socket, no process start outside the pinned runner, no provider and no key lookup."""
+    the one new access file; no socket, no process start outside the pinned runner, no provider and no key lookup.
+    S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01 (R015): the worker builds the provider client of Hermes over a transport in
+    memory only, and the attended command is the one place that joins the hand-over directory with the custody module."""
     import ast
 
     std = {"__future__", "collections.abc", "dataclasses", "hashlib", "json", "os", "pathlib", "re", "threading", "time", "typing"}
@@ -799,14 +801,14 @@ def test_control_center_modules_are_exact_and_bounded() -> None:
         "src/operator_cockpit_access.py": (std - {"typing"} | {"argparse", "calendar", "hmac", "secrets", "stat", "sys"}, set()),
         "src/operator_cockpit_chat.py": (std - {"dataclasses"} | {"decimal", "fcntl", "msvcrt", "unicodedata", "uuid"}, {
             "src", "src.research_runtime.hermes_controlled_runtime"}),
-        "src/research_runtime/hermes_controlled_runtime/conversation.py": (std - {"hashlib", "typing"} | {"importlib.util", "secrets", "sys"}, {
+        "src/research_runtime/hermes_controlled_runtime/conversation.py": (std - {"hashlib", "typing"} | {"importlib.util", "platform", "secrets", "sys"}, {
             "src.research_runtime.hermes_controlled_runtime", "src.research_runtime.hermes_controlled_runtime.runner"}),
     }
     writes = {"src/operator_cockpit_paper.py": set(), "src/operator_cockpit_access.py": {"write"},
               "src/operator_cockpit_chat.py": {"write", "replace", "unlink", "mkdir"},
               "src/research_runtime/hermes_controlled_runtime/conversation.py": {"write_bytes", "replace", "touch"}}
     foreign = {"src/research_runtime/hermes_controlled_runtime/conversation.py": {
-        "agent", "openai.types.chat", "run_agent"}}  # only inside the worker, from the pinned checkout
+        "agent", "httpx", "openai", "openai.types.chat", "run_agent"}}  # only inside the worker, from the pinned checkout
     for scope, (standard, own) in exact.items():
         assert any(scope == s or scope.startswith(s + "/") for s in APPROVED_SRC_SCOPES)
         source = (ROOT / scope).read_text(encoding="utf-8")
@@ -816,10 +818,30 @@ def test_control_center_modules_are_exact_and_bounded() -> None:
         assert modules == standard | own | foreign.get(scope, set()), scope
         for forbidden in ("tools.", "execution_gateway", "live_pilot", "strategy_lifecycle", "SecureClient", "getenv", "environ",
                           "import socket", "import subprocess", "Popen", "os.system", "urllib", "httpx", "requests.", "http.client", "auth.json"):
-            assert forbidden not in source, (scope, forbidden)
+            assert forbidden not in source or forbidden == "httpx" in foreign.get(scope, ()), (scope, forbidden)
         called = {node.func.attr for node in ast.walk(tree) if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)}
         assert called & {"write", "write_text", "write_bytes", "writelines", "replace", "rename", "unlink", "rmdir", "rmtree",
                          "mkdir", "makedirs", "touch", "chmod"} <= writes[scope], scope
+    worker = (ROOT / list(exact)[3]).read_text(encoding="utf-8")
+    client = worker[worker.index("def _provider_client("):]
+    client = client[:client.index("\n\n\n")]
+    assert worker.count("import httpx") == client.count("import httpx") == 1 and worker.count("httpx.") == client.count("httpx.")
+    assert client.count("transport=httpx.MockTransport(") == 1 and "HTTPTransport" not in worker and "oauth_plan_stage_b" not in worker
+    command = (ROOT / "tools/alpha/run_control_center_chat.py").read_text(encoding="utf-8")
+    tree = ast.parse(command)
+    names = {(node.module, alias.name) if isinstance(node, ast.ImportFrom) else (None, alias.name) for node in ast.walk(tree)
+             if isinstance(node, (ast.Import, ast.ImportFrom)) for alias in node.names}
+    runtime = "src.research_runtime.hermes_controlled_runtime"
+    assert names == {("__future__", "annotations"), ("collections.abc", "Callable"), ("pathlib", "Path"),
+                     *((None, name) for name in ("argparse", "hashlib", "json", "re", "sys", "threading", "time")),
+                     ("src", "operator_cockpit_access"), ("src", "operator_cockpit_chat"), (runtime, "conversation"),
+                     (runtime, "delegated_specialists"), (runtime, "oauth_plan_stage_b")}
+    called = [node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "") for node in ast.walk(tree) if isinstance(node, ast.Call)]
+    assert sorted(set(called) & {"open", "write", "write_text", "write_bytes", "replace", "unlink", "mkdir", "touch", "chmod", "rmtree", "eval", "exec", "system", "run"}) == [
+        "mkdir", "open", "write", "write_text"]  # the journal of the window and nothing else
+    for forbidden in ("execution_gateway", "live_pilot", "strategy_lifecycle", "SecureClient", "environ", "getenv", "socket", "subprocess", "httpx", "openai", "auth.json",
+                      "access_token", "refresh_token", "mock"):
+        assert forbidden not in command, forbidden
     for scope in list(exact)[:3]:
         assert APPROVED_SRC_SCOPES.count(scope) == 1
         assert not any(s in {"src/operator_cockpit", "src/operator_cockpit*"} for s in APPROVED_SRC_SCOPES)
