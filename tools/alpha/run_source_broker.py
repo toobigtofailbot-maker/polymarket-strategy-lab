@@ -104,40 +104,52 @@ def _retry_after(value: str | None, now: datetime) -> int:
 
 def request(url: str, host: str, seconds: float | None = None, **how) -> tuple[int, dict, bytes]:
     """One request with checked redirects. (status, lower-case headers, body); every other end is a ReadStop. The whole question
-    ends after TOTAL_SECONDS, also when the name lookup, the connection or the headers hang: the work runs in a thread of its own,
-    and a late answer of it is thrown away unread."""
+    ends after TOTAL_SECONDS, also when the name lookup, the connection or the headers hang: the work runs in a thread of its own.
+    The end is final: after it no lookup, connection or request is admitted and no answer is taken. A lookup or connection that
+    was admitted before may still finish, within its own limit; every open socket is cut before the caller goes on, so no request begins then."""
     seconds = TOTAL_SECONDS if seconds is None else seconds
-    end, done, live = time.monotonic() + seconds, queue.SimpleQueue(), []
+    end, ended, done, live = time.monotonic() + seconds, threading.Event(), queue.SimpleQueue(), []
+
+    def admit() -> None:
+        # The event is asked last, after the work has put its socket into ``live``: so either this refuses or the end below finds that socket.
+        if time.monotonic() >= end or ended.is_set():
+            raise ReadStop("NETWORK_FAILED")
 
     def work() -> None:
         try:
-            done.put((True, _request(url, host, end, live, **how)))
+            answer = _request(url, host, admit, live, **how)
+            admit()
+            done.put((True, answer))
         except BaseException as stop:  # noqa: BLE001 - it is raised again by the thread that waits
             done.put((False, stop))
-    threading.Thread(target=work, daemon=True).start()
     try:
+        threading.Thread(target=work, daemon=True).start()
         good, value = done.get(timeout=seconds)
     except queue.Empty:
-        for connection in live:
-            try:
-                connection.sock.shutdown(socket.SHUT_RDWR)
-            except (AttributeError, OSError):
-                pass
         raise ReadStop("NETWORK_FAILED") from None
+    finally:  # also when the waiting itself is interrupted
+        ended.set()
+        for sock in live:
+            try:
+                socket.socket.shutdown(sock, socket.SHUT_RDWR)  # not the method of SSLSocket: it leaves TLS first, and a send in that moment would go out unencrypted
+            except OSError:
+                pass
     if good:
         return value
     raise value
 
 
-def _request(url: str, host: str, end: float, live: list, *, form: str, media: list[str], max_bytes: int, body: bytes | None = None, extra: dict | None = None) -> tuple[int, dict, bytes]:
+def _request(url: str, host: str, admit, live: list, *, form: str, media: list[str], max_bytes: int, body: bytes | None = None, extra: dict | None = None) -> tuple[int, dict, bytes]:
     for _ in range(MAX_REDIRECTS + 1):
         if not (SB.allowed_url(url, host) and re.fullmatch(form, url.replace(f"{host}:443/", f"{host}/", 1), re.A)):
             raise ReadStop("REDIRECT_REFUSED")
+        admit()
         connection = _Pinned(host, resolve(host))
-        live[:] = [connection]
         try:
-            if time.monotonic() > end:
-                raise ReadStop("NETWORK_FAILED")
+            admit()
+            connection.connect()
+            live.append(connection.sock)  # the socket itself: http.client forgets it when the host announces its close, long before the body is read
+            admit()
             parts = urlsplit(url)
             connection.request("GET" if body is None else "POST", parts.path + (f"?{parts.query}" if parts.query else ""), body, {
                 "User-Agent": USER_AGENT, "Accept": ", ".join(media), "Accept-Encoding": "identity", "Connection": "close", **(extra or {})})
@@ -162,8 +174,7 @@ def _request(url: str, host: str, end: float, live: list, *, form: str, media: l
                 data += chunk
                 if len(data) > max_bytes:
                     raise ReadStop("TOO_LARGE", DENIED_WAIT)
-                if time.monotonic() > end:
-                    raise ReadStop("NETWORK_FAILED")
+                admit()
             if not answer.chunked and answer.length != 0:  # fewer bytes than announced, or no way to know the end
                 raise ReadStop("NETWORK_FAILED")
             return answer.status, headers, bytes(data)

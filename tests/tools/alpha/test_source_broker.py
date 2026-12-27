@@ -5,8 +5,11 @@ from datetime import datetime, timedelta, timezone
 import http.client
 import io
 import json
+import queue
+import socket
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -264,8 +267,14 @@ class Wire:
         monkeypatch.setattr(R.socket, "getaddrinfo", lambda host, *a, **k: [(0, 0, 0, "", ({"pypi.org": "151.101.0.223"}.get(host, "10.0.0.9"), 443))])
 
         class Pinned:
+            sock = socket.socket()
+            sock.close()
+
             def __init__(self, host, address):
                 wire.to.append((host, address))
+
+            def connect(self):
+                pass
 
             def request(self, method, target, body, headers):
                 wire.sent.append((method, target, headers))
@@ -347,7 +356,7 @@ def test_the_wire(monkeypatch):
         assert stop.value.wait == 172800
 
 
-@pytest.mark.parametrize("part", ["name", "connection", "headers", "body", "trickle"])
+@pytest.mark.parametrize("part", ["name", "connection", "request", "headers", "body", "trickle"])
 def test_one_question_ends_in_time_wherever_it_hangs(monkeypatch, part):
     """The limit holds for the whole question. The hanging part is let go at the end of the test."""
     go, closed = threading.Event(), []
@@ -355,17 +364,19 @@ def test_one_question_ends_in_time_wherever_it_hangs(monkeypatch, part):
     hang = lambda here: go.wait(20) if here == part else None  # noqa: E731
     monkeypatch.setattr(R, "resolve", lambda host: hang("name") or "151.101.0.223")
 
-    class Sock:
-        def shutdown(self, how):
-            closed.append(how)
-
     class Slow:
         def __init__(self, host, address):
-            self.sock = Sock()
+            self.sock = None
+
+        def connect(self):
+            hang("connection")
+            self.sock, peer = socket.socketpair()
+            peer.settimeout(20)
+            closed.append(peer)
 
         def request(self, *a):
             sent.append(a)
-            hang("connection")
+            hang("request")
 
         def getresponse(self):
             hang("headers")
@@ -378,11 +389,286 @@ def test_one_question_ends_in_time_wherever_it_hangs(monkeypatch, part):
     began = time.monotonic()
     with pytest.raises(R.ReadStop, match="NETWORK_FAILED"):
         ask()
-    assert time.monotonic() - began < 5 and bool(closed) == (part in ("connection", "headers", "body")) or part == "trickle"
+    assert time.monotonic() - began < 5
+    cut = [peer.recv(1) for peer in closed]  # an open socket is cut before the caller goes on
+    assert cut == ([] if part in ("name", "connection") else [b""])
     go.set()
-    if part == "name":  # a name that answers after the end sends nothing
-        time.sleep(0.2)
-        assert not sent
+
+
+class Question:
+    """One question whose clock stands still and whose waiting side gives up exactly when the work has reached ``gate``, a step and
+    its hop. The work goes on only after the caller has its refusal, so no result here depends on the speed of a machine."""
+
+    def __init__(self, monkeypatch, gate=None, answers=((200, b"<a/>"),), ends=queue.Empty, clock=None) -> None:
+        self.steps, self.offered, self.now, self.peers, self.socks = [], [], 0.0, [], []
+        self.reached, self.go, self.over, q = threading.Event(), threading.Event(), threading.Event(), self
+        answers = iter(answers)
+
+        def step(name: str) -> None:
+            q.steps.append(name)
+            if clock and clock[0] == name:
+                q.now = clock[1]
+            if gate == (name, q.steps.count(name)):
+                q.reached.set()
+                assert q.go.wait(20)
+
+        class Waiting:
+            def put(self, item):
+                q.offered.append(item)
+                q.over.set()
+
+            def get(self, timeout):
+                assert (q.reached if gate else q.over).wait(20)
+                if gate:
+                    raise ends
+                return q.offered[0]
+
+        class Tls(socket.socket):
+            def shutdown(self, how):  # what an SSLSocket does here: it leaves TLS first, and then a send would go out in the clear
+                q.steps.append("left tls")
+
+        class Pinned:
+            def __init__(self, host, address):
+                self.sock = None
+
+            def connect(self):
+                step("connect")
+                one, peer = socket.socketpair()
+                self.sock = Tls(one.family, one.type, one.proto, one.detach())
+                q.socks.append(self.sock)
+                peer.settimeout(20)
+                q.peers.append(peer)
+                step("connected")
+
+            def request(self, method, target, body, headers):
+                if self.sock is None:  # as http.client does
+                    self.connect()
+                step("request")
+                self.sock.sendall(b"x")
+
+            def getresponse(self):
+                step("answer")
+                status, data = next(answers)
+                chunks = [data[:1], data[1:], b""]
+
+                def read1(n):
+                    step("body")
+                    return chunks.pop(0)
+                return SimpleNamespace(status=status, chunked=False, length=0, read1=read1, getheaders=lambda: [("Content-Type", "text/xml"), ("Location", "/other")])
+
+            def close(self):
+                if self.sock is not None:
+                    self.sock.close()
+        monkeypatch.setattr(R, "time", SimpleNamespace(monotonic=lambda: q.now, sleep=time.sleep))
+        monkeypatch.setattr(R, "queue", SimpleNamespace(SimpleQueue=Waiting, Empty=queue.Empty))
+        monkeypatch.setattr(R, "resolve", lambda host: step("name") or "151.101.0.223")
+        monkeypatch.setattr(R, "_Pinned", Pinned)
+
+    def late(self) -> list[str]:
+        """What the work still did after the caller had its answer."""
+        before = len(self.steps)
+        self.go.set()
+        assert self.over.wait(20)
+        return self.steps[before:]
+
+
+HOP = [(302, b""), (200, b"<a/>")]
+
+
+@pytest.mark.parametrize("ends", [queue.Empty, KeyboardInterrupt])
+@pytest.mark.parametrize("gate", [("name", 1), ("connect", 1), ("connected", 1), ("answer", 1), ("name", 2), ("connect", 2), ("connected", 2), ("body", 1), ("body", 3)])
+def test_nothing_new_is_admitted_after_the_end(monkeypatch, gate, ends):
+    """The clock never reaches the deadline; only the end that the caller has set can stop the work."""
+    q = Question(monkeypatch, gate, HOP, ends)
+    with pytest.raises(KeyboardInterrupt if ends is KeyboardInterrupt else R.ReadStop, match=None if ends is KeyboardInterrupt else "NETWORK_FAILED"):
+        ask()
+    late = q.late()
+    assert late == (["connected"] if gate[0] == "connect" else []), late  # a connection under way may finish; it carries no request
+    assert [(good, str(stop)) for good, stop in q.offered] == [(False, "NETWORK_FAILED")]  # nothing late is offered as an answer
+    assert all(s.fileno() == -1 for s in q.socks)
+
+
+def test_the_deadline_itself_is_too_late(monkeypatch):
+    """A step at exactly the deadline is refused, one just before it is admitted, and an answer that is complete only then is none."""
+    whole = ["name", "connect", "connected", "request", "answer", "body", "body", "body"]
+    for part, kept in (("name", 1), ("connect", 3), ("connected", 3), ("answer", 6), ("body", 6)):
+        for moment in (R.TOTAL_SECONDS, R.TOTAL_SECONDS + 1):
+            q = Question(monkeypatch, clock=(part, moment))
+            with pytest.raises(R.ReadStop, match="NETWORK_FAILED"):
+                ask()
+            assert q.steps == whole[:kept], part
+        q = Question(monkeypatch, clock=(part, R.TOTAL_SECONDS - 0.001))
+        assert ask()[2] == b"<a/>" and q.steps == whole, part
+    empty = Question(monkeypatch, answers=[(200, b"")], clock=("body", R.TOTAL_SECONDS))  # nothing is read any more, but the time is over
+    with pytest.raises(R.ReadStop, match="NETWORK_FAILED"):
+        ask()
+    assert empty.steps == whole[:6]
+    unchanged = Question(monkeypatch, answers=[(304, b"")], clock=("answer", R.TOTAL_SECONDS))
+    with pytest.raises(R.ReadStop, match="NETWORK_FAILED"):
+        ask()
+    assert unchanged.steps == whole[:5]
+
+
+def test_what_was_admitted_is_cut_off_and_stays_in_tls(monkeypatch):
+    """The end falls between the last admission and the first byte: the socket is closed for both ways before the caller goes on, so
+    nothing is sent. The socket itself is never told to leave TLS, because a send in that moment would go out unencrypted."""
+    for gate, sent, after in ((("request", 1), b"", []), (("answer", 1), b"x", ["body"])):  # one look at the closed socket
+        q = Question(monkeypatch, gate)
+        with pytest.raises(R.ReadStop, match="NETWORK_FAILED"):
+            ask()
+        got = b""
+        while piece := q.peers[0].recv(9):  # ends at once, although the work still waits at its gate
+            got += piece
+        assert got == sent and q.late() == after and "left tls" not in q.steps and q.offered[0][0] is False, gate
+    # The narrowest moment: the last admission before the request has just said yes when the whole end happens.
+    q, asked = Question(monkeypatch, ("never", 1)), []
+
+    class Narrow(threading.Event):
+        def is_set(self):
+            found = super().is_set()
+            asked.append(found)
+            if len(asked) == 3:
+                q.reached.set()
+                assert q.go.wait(20)
+            return found
+    monkeypatch.setattr(R, "threading", SimpleNamespace(Event=Narrow, Thread=threading.Thread))
+    with pytest.raises(R.ReadStop, match="NETWORK_FAILED"):
+        ask()
+    assert q.late() == ["request"] and asked[:3] == [False] * 3 and q.peers[0].recv(9) == b"" and q.offered[0][0] is False
+
+
+@pytest.mark.parametrize("close", ["", "Connection: close\r\n"])
+@pytest.mark.parametrize("part", ["Content-Length: 9\r\n\r\nabc", "Transfer-Encoding: chunked\r\n\r\n00"])
+def test_a_body_that_hangs_is_cut_off_too(monkeypatch, close, part):
+    """With the real classes of http.client: after an announced close the connection has no socket any more while its body is still read."""
+    peers, sockets = [], []
+
+    class Plain(http.client.HTTPConnection):
+        def __init__(self, host, address):
+            super().__init__(host)
+
+        def connect(self):
+            self.sock, peer = socket.socketpair()
+            self.sock.settimeout(20)
+            peer.settimeout(5)
+            peer.sendall(f"HTTP/1.1 200 OK\r\nContent-Type: text/xml\r\n{close}{part}".encode())
+            peers.append(peer)
+
+        def getresponse(self):
+            answer = super().getresponse()
+            sockets.append(self.sock)
+            return answer
+    monkeypatch.setattr(R, "resolve", lambda host: "151.101.0.223")
+    monkeypatch.setattr(R, "_Pinned", Plain)
+    with pytest.raises(R.ReadStop, match="NETWORK_FAILED"):
+        R.request("https://pypi.org/rss/updates.xml", "pypi.org", 0.5, form=".*", media=["text/xml"], max_bytes=1000)
+    got = b""
+    while piece := peers[0].recv(999):  # without the cut this waits and fails
+        got += piece
+    assert got.startswith(b"GET /rss/updates.xml ") and got.count(b"GET ") == 1 and (sockets == [None]) == bool(close)
+
+
+def test_no_request_begins_after_the_caller_has_its_answer(monkeypatch):
+    """Two real threads meet at the end in any order. A send that begins after the caller went on never succeeds."""
+    # The two worst orders, made on purpose. The connection is finished directly after the end was set: it is refused. It is finished and
+    # its request sent directly before: the waiting side finds its socket, although there was none when the wait gave up.
+    for before in (False, True):
+        q, sent, seen = Question(monkeypatch, ("connect", 1)), threading.Event(), threading.Event()
+
+        class Order(threading.Event):
+            def set(self):
+                if before:
+                    q.go.set()
+                    assert sent.wait(20)
+                super().set()
+                if not before:
+                    q.go.set()
+                    assert q.over.wait(20)
+
+        class Waits(R._Pinned):
+            def getresponse(self):
+                sent.set()
+                assert seen.wait(20)
+                raise OSError
+        monkeypatch.setattr(R, "_Pinned", Waits)
+        monkeypatch.setattr(R, "threading", SimpleNamespace(Event=Order, Thread=threading.Thread))
+        with pytest.raises(R.ReadStop, match="NETWORK_FAILED"):
+            ask()
+        assert (q.peers[0].recv(9), q.peers[0].recv(9)) == ((b"x", b"") if before else (b"", b""))  # while the work still holds its socket
+        seen.set()
+        assert q.over.wait(20)
+        assert q.steps == ["name", "connect", "connected", "request"][:4 if before else 3] and [good for good, _ in q.offered] == [False]
+        monkeypatch.setattr(R, "threading", threading)
+    begun_late, outcomes = [], {True: 0, False: 0}
+    for turn in range(120):
+        q = Question(monkeypatch)
+        meet, gone = threading.Barrier(2), threading.Event()
+
+        class Meets(R.queue.SimpleQueue):
+            def get(self, timeout):
+                meet.wait(20)
+                for _ in range(turn % 30):
+                    time.sleep(0)
+                raise queue.Empty
+
+        class Counted(R._Pinned):
+            def connect(self):
+                super().connect()
+                meet.wait(20)
+
+            def request(self, *a):
+                late = gone.is_set()
+                try:
+                    super().request(*a)
+                    begun_late.extend([turn] * late)
+                    outcomes[True] += 1
+                except OSError:
+                    outcomes[False] += 1
+                    raise
+        monkeypatch.setattr(R.queue, "SimpleQueue", Meets)
+        monkeypatch.setattr(R, "_Pinned", Counted)
+        with pytest.raises(R.ReadStop, match="NETWORK_FAILED"):
+            ask()
+        gone.set()
+        assert q.over.wait(20)
+        for peer in q.peers:
+            peer.close()
+    assert begun_late == []
+
+
+def test_a_message_session_ends_with_its_first_timeout(monkeypatch):
+    """All messages of one session share one time. After a time-out no later message is sent, also while the clock stands still."""
+    card = next(c for c in SB.CARDS if c["method"] == "MCP")
+    asked = need(topic="RESEARCH_PAPER", params={"words": "a b"}, fields=["paper_title"], min_origins=1)
+    hello = json.dumps({"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": card["tool"]["protocol"]}}).encode()
+    for hop in (1, 2, 3):
+        q = Question(monkeypatch, ("name", hop), [(200, hello), (202, b""), (200, b"")])
+        waits = []
+
+        class Patient(R.queue.SimpleQueue):
+            def get(self, timeout):
+                waits.append(timeout)
+                if len(waits) < hop:
+                    assert q.over.wait(20)
+                    q.over.clear()
+                    q.now += 5
+                    return q.offered[-1]
+                return super().get(timeout)
+        monkeypatch.setattr(R.queue, "SimpleQueue", Patient)
+        with pytest.raises(R.ReadStop, match="NETWORK_FAILED"):
+            R.call_tool({**card, "media": ["text/xml"]}, asked)
+        assert q.late() == [] and q.steps.count("name") == hop and q.steps.count("request") == hop - 1
+        assert waits == [R.TOTAL_SECONDS - 5 * n for n in range(hop)]
+    # The time that is over exactly between two messages is over.
+    sent = []
+
+    def send(*a, **k):
+        sent.append(k["seconds"])
+        q.now += R.TOTAL_SECONDS
+        return 200, {}, hello
+    with pytest.raises(R.ReadStop, match="NETWORK_FAILED"):
+        R.call_tool(card, asked, send)
+    assert sent == [R.TOTAL_SECONDS]
 
 
 def test_the_checked_address_is_the_one_connected(monkeypatch):

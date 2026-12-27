@@ -62,6 +62,10 @@
       {"code": "SCOPE_PATH_MISSED", "file": "docs/status_entries/S10-CAP-FINAL-CONTROL-CENTER-01.md", "says": "its file was outside the scope"},
       {"code": "FOCUSED_TESTS_MISSED_IT", "file": "docs/status_entries/S10-CAP-FINAL-CONTROL-CENTER-01.md", "says": "The complete suite then failed in three tests."},
       {"code": "PRODUCT_BEFORE_CERTIFICATE", "file": "docs/status_entries/S10-CAP-FINAL-CONTROL-CENTER-01.md", "says": "The other product code is older than this second certificate"}
+    ]},
+    {"wp": "S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01", "pr": 318, "failures": [
+      {"code": "PAIR_REFUSED", "file": "docs/status_entries/S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01.md", "says": "Two earlier pairs were refused by the independent reviewer"},
+      {"code": "CLAIM_COUNTED_AS_EVIDENCE", "file": "docs/status_entries/S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01.md", "says": "word of the terminal alone, although the page can still refuse that answer"}
     ]}
   ],
   "adopted": [

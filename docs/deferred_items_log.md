@@ -1,5 +1,13 @@
 # Deferred Items Log
 
+## S10-CAP-SOURCE-BROKER-TIMEOUT-CLOSURE-01 deferred items
+
+| ID | Issue | Status | Priority | Required closure | Evidence/containment |
+|---|---|---|---|---|---|
+| S10-CAP-SOURCE-BROKER-TIMEOUT-CLOSURE-01-D001 | The first hosted attempt of PR #318 (run 52138053695, Windows, Python 3.14) failed in `test_one_question_ends_in_time_wherever_it_hangs[name]`: the reader sent a request after the caller already had its refusal. The second attempt passed | RESOLVED | P1 | None. The end of a question is now one state that the work asks before each step | `tests/tools/alpha/test_source_broker.py::test_nothing_new_is_admitted_after_the_end` fails on the code of PR #318. Why that machine did so is plausible and not established. The reader was never switched on |
+| S10-CAP-SOURCE-BROKER-TIMEOUT-CLOSURE-01-D002 | A name lookup that began before the end of its question cannot be stopped from Python and may finish later | RECORDED_LIMITATION | P3 | An own limit for the lookup, only if real runs show hanging lookups | No connection and no request follow it; its thread ends with the process, which the unit ends after 900 seconds |
+| S10-CAP-SOURCE-BROKER-TIMEOUT-CLOSURE-01-D003 | `acquire` in `src/data_layer/analytical_research/official_sdk_public_probe.py` gives up its worker after its wall time without telling it, so its one request could still leave after `TIME_BUDGET_EXCEEDED` | DEFERRED_ON_DEMAND | P3 | The same end for that worker before anybody pins a new owner record for it | It is an older tool for one attempt, counts that attempt as spent, never repeats it, and runs only with a pinned owner record inside its time window. The source reader does not use it |
+
 ## S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01 deferred items
 
 | ID | Issue | Status | Priority | Required closure | Evidence/containment |
