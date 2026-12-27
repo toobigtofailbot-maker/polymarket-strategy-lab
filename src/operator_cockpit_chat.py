@@ -351,6 +351,7 @@ def collect_facts(reads: Mapping[str, Callable[..., Any]], context: Mapping[str,
 def _numbers(text: str) -> set[str]:
     """The numbers of a text in one spelling. A digit of another script is kept as it is and so never matches."""
     text = _SIGN.sub("-", _seen(text)).translate(_MINUS)
+    text = re.sub(r"(?<![0-9])[.,](?=[0-9])", "0.", text)  # .5 is a half, not a five
     found = {c for c in text if c.isnumeric() and not c.isascii()}
     for word, size in _NUMBER.findall(text):
         plain = re.sub(r",(?=[0-9]{3}(?![0-9]))", "", word)

@@ -243,14 +243,14 @@ export async function untilIdle(
 }
 
 /** Asks again every fifteen seconds until the page left: a window of the owner can end without any act on this page. */
-export async function whileOpen(
+export async function whileAsked(
   left: AbortSignal,
-  again: () => void,
+  again: () => Promise<void>,
   wait: (ms: number) => Promise<void> = pause,
 ): Promise<void> {
   while (!left.aborted) {
     await wait(7.5 * POLL_MS);
-    if (!left.aborted) again();
+    if (!left.aborted) await again();
   }
 }
 

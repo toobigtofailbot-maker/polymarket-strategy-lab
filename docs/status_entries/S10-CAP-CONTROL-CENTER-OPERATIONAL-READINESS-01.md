@@ -49,8 +49,9 @@ time; a refused read of the conversation; the list of routes; `no-store` on ever
 
 The owner then allowed Codex. Its read-only review of commit 9f44024 (model gpt-6.2-sol, no network, clean copy) said FAIL with three points. All are repaired with a test each: step 15 of the runbook took the
 word of the terminal alone, although the page can still refuse that answer; and an open page kept offering a model window that had ended, although the server refused the question; and a credential
-that the provider sends back could reach Hermes. Cut over parts of the stream it was already refused, because the last event repeats the whole text. Written with escaped characters it reached Hermes and was refused only
-after that; custody now also looks at the decoded text before Hermes gets it.
+that the provider sends back could reach Hermes. A real stream repeats the whole text at its end, so a credential cut over its pieces was refused before. Written with escaped characters, or never in one
+piece, it reached Hermes; custody now looks at the decoded stream and at the joined answer first. The first form of this repair looked at the answer text only; the native reviewer and a second look by Codex (at aee74c4, again FAIL) found the summary of the
+thoughts and the response id open. Both are covered now, and so are the two other points of that second look: the conversation tab did not notice a window that opened later, and `.5` was read as 5, so that a fact of 5 covered it.
 
 ## Negative test matrix
 
@@ -64,8 +65,8 @@ after that; custody now also looks at the decoded text before Hermes gets it.
 | R006 | plan, grant and record of one lane in the other, wrong alias | refused, bounded, or shown as unknown |
 | R007 | lost terminal, stop signal, second start of a grant, lost journal, eleventh turn, lost child, old, foreign and changed question | refused, bounded, or shown as unknown |
 | R008 | a host that passes on a wrong digest, text, marker or report; real exits denied, one call, exact body, no bearer or private path outside the child | refused, bounded, or shown as unknown |
-| R009 | malformed, cut, empty, failed and too large stream, 401, 429, 500, redirect, no connection, timeout, other model, tool call, echoed bearer (whole, in two parts, escaped in the stream or in the answer), cancel, busy and changed slot | refused, bounded, or shown as unknown |
-| R010 | no command, each wrong field, damaged file, foreign answer, cancel, time limit, end of command and server, both flags, a window that ends while the page is open | refused, bounded, or shown as unknown |
+| R009 | malformed, cut, empty, failed and too large stream, 401, 429, 500, redirect, no connection, timeout, other model, tool call, echoed bearer (whole, in two parts, escaped in the stream, the answer, the thoughts or the response id), cancel, busy and changed slot | refused, bounded, or shown as unknown |
+| R010 | no command, each wrong field, damaged file, foreign answer, cancel, time limit, end of command and server, both flags, a window that opens or ends while the page is open | refused, bounded, or shown as unknown |
 | R011 | no terminal, other platform, missing file, Ctrl-C | refused, bounded, or shown as unknown |
 | R012 | cut or reordered label, negation, other unit, joined statement, other language, amount as a word, nothing proven | refused, bounded, or shown as unknown |
 | R013 | unknown fact, answer of an earlier form, unknown profile | refused, bounded, or shown as unknown |

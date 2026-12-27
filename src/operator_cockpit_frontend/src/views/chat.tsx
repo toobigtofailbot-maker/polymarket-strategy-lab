@@ -29,7 +29,7 @@ import {
   stopRequest,
   untilIdle,
   watchUse,
-  whileOpen,
+  whileAsked,
 } from "../chat_api";
 import {
   AskHermes,
@@ -619,13 +619,26 @@ function ConversationTab() {
   useEffect(() => {
     if (signedOut) setTyped(kept);
   }, [signedOut]);
-  const windowOpen = status.data?.window != null;
+  const signedIn = status.data?.session != null;
+  const [note, setNote] = useState<"OPENED" | "ENDED" | "OLD" | null>(null);
   useEffect(() => {
-    if (!windowOpen) return;
+    if (!signedIn) return;
+    setNote(null);
     const left = new AbortController();
-    void whileOpen(left.signal, () => void queryClient.refetchQueries({ queryKey: chatStatusQuery.queryKey }));
+    // A quiet read: it does not lock the Refresh button, and the next one waits for its end.
+    void whileAsked(left.signal, async () => {
+      try {
+        const now = await chatStatus(left.signal);
+        if (left.signal.aborted) return;
+        const before = queryClient.getQueryData<ChatStatus>(chatStatusQuery.queryKey)?.window ?? null;
+        queryClient.setQueryData(chatStatusQuery.queryKey, now);
+        setNote((was) => ((before === null) === (now.window === null) ? (was === "OLD" ? null : was) : now.window === null ? "ENDED" : "OPENED"));
+      } catch {
+        if (!left.signal.aborted) setNote("OLD");
+      }
+    });
     return () => left.abort();
-  }, [windowOpen, queryClient]);
+  }, [signedIn, queryClient]);
   const reread = () => void queryClient.invalidateQueries({ queryKey: ["cc", "hermes", "conversation"] });
   if (status.data === undefined) {
     return status.isError ? <Failure code={codeOf(status.error)} /> : <StateSurface kind="loading">Loading the conversation…</StateSurface>;
@@ -634,12 +647,17 @@ function ConversationTab() {
   return (
     <>
       <StatePanel status={data} />
+      <p className="muted" role="status">
+        {signedIn && note === "ENDED" && "The model window has ended."}
+        {signedIn && note === "OPENED" && "A model window is open now."}
+        {signedIn && note === "OLD" && "The state could not be read again. This is the last known state."}
+      </p>
       {data.owner_access && data.session === null && <SignIn onDone={reread} />}
       {data.session !== null && data.state !== "OFF" && data.state !== "DIRECTORY_IN_USE" && (
         <Conversation
           key={data.session.session_id}
           session={data.session}
-          canAsk={ASKS.includes(data.state)}
+          canAsk={ASKS.includes(data.state) && note !== "OLD"}
           context={context}
           typed={typed}
           setTyped={setTyped}

@@ -174,7 +174,7 @@ def _provider_client(base, custody, request: dict, seen: dict):
                 except base.DelegationRefusal as refusal:
                     code = refusal.code
                 else:
-                    if custody.leaks(answer["text"]):  # before the SDK and Hermes see one character of it
+                    if custody.leaks(data, answer["text"]):  # before the SDK and Hermes see one character of it
                         code = "BEARER_EXPOSED"
             if code is not None:
                 raise refuse(code)

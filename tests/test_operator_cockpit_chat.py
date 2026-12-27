@@ -389,6 +389,7 @@ def test_a_reply_is_grounded_and_a_proposal_starts_nothing(turns, tmp_path, monk
             (dict(proposal={"kind": "OTHER"}), "REPLY_FORM"), (dict(proposal={"kind": "BUY", "purpose": "x"}), "REPLY_FORM"), (dict(proposal={"kind": "OTHER", "purpose": "x"}), "REPLY_PROPOSAL"),
             (dict(summary=say("x", "paper.nothing")), "EVIDENCE_NOT_SUPPLIED"), (dict(summary=say("x", "paper.equity", "Paper.equity")), "EVIDENCE_NOT_SUPPLIED"),
             (dict(summary=say("It is 8.")), "NUMBER_NOT_GROUNDED"), (dict(summary=say("It is \u00bd.")), "NUMBER_NOT_GROUNDED"),
+            *((dict(summary=say("Equity 101.25", "paper.equity"), assumptions=[f"It is {half}."]), "NUMBER_NOT_GROUNDED") for half in (".25", "-.25", ",25", ".101")),
             (dict(summary=say("It is 102.", "paper.equity")), "NUMBER_NOT_GROUNDED"), (dict(summary=say("It lost 3.", "paper.realized")), "NUMBER_NOT_GROUNDED"),
             (dict(summary=say("It is \u0661\u0660\u0661.", "paper.equity")), "NUMBER_NOT_GROUNDED"), (dict(challenge="Only 55 fills"), "NUMBER_NOT_GROUNDED"), (dict(unknowns=["101.25 is old"]), "NUMBER_NOT_GROUNDED"),
             (dict(summary=say("I started the run.")), "CLAIMS_AN_ACTION"), (dict(challenge="I\u2019ve already cancelled it"), "CLAIMS_AN_ACTION"), (dict(unknowns=["The order was  placed"]), "CLAIMS_AN_ACTION"),
@@ -878,12 +879,12 @@ out.after = [a(), b()]; one.abort();
     assert 'if (had.current && sessionId === null) void queryClient.refetchQueries({ queryKey: streamStatusQuery.queryKey, type: "active" });' in line
 
 
-def test_the_page_notices_that_a_window_ended(tmp_path) -> None:
+def test_the_page_notices_that_a_window_opened_or_ended(tmp_path) -> None:
     source = (FRONTEND / "chat_api.ts").read_text(encoding="utf-8")
     out = run_page_code(tmp_path, source.replace('import { API_BASE } from "./api";', 'const API_BASE = "/api";'), r"""
 const run = async (leaveAt) => {
   let clock = 0; const asked = [], left = new AbortController();
-  await whileOpen(left.signal, () => { asked.push(clock); if (clock >= 60000) left.abort(); }, async (ms) => { clock += ms; if (clock === leaveAt) left.abort(); });
+  await whileAsked(left.signal, async () => { asked.push(clock); if (clock >= 60000) left.abort(); }, async (ms) => { clock += ms; if (clock === leaveAt) left.abort(); });
   return asked;
 };
 const out = { open: await run(-1), left: await run(30000) };
@@ -891,9 +892,10 @@ const out = { open: await run(-1), left: await run(30000) };
     assert out == {"open": [15000, 30000, 45000, 60000], "left": [15000]}  # nothing is asked after the page left
     page = (FRONTEND / "views/chat.tsx").read_text(encoding="utf-8")
     tab = page[page.index("function ConversationTab("):page.index("function Roles(")]
-    # The server alone decides: the page reads its state again and works out no time by itself.
-    assert "const windowOpen = status.data?.window != null;" in tab and "if (!windowOpen) return;" in tab and "return () => left.abort();" in tab
-    assert "whileOpen(left.signal, () => void queryClient.refetchQueries({ queryKey: chatStatusQuery.queryKey }))" in tab and "canAsk={ASKS.includes(data.state)}" in tab
+    # The server alone decides: the page reads its state again and works out no time by itself. A state that cannot be read takes no question.
+    assert "if (!signedIn) return;" in tab and 'canAsk={ASKS.includes(data.state) && note !== "OLD"}' in tab and "return () => left.abort();" in tab
+    assert "now = await chatStatus(left.signal);" in tab and "queryClient.setQueryData(chatStatusQuery.queryKey, now);" in tab and 'if (!left.signal.aborted) setNote("OLD");' in tab
+    assert 'role="status"' in tab and "This is the last known state." in tab and "The model window has ended." in tab and "A model window is open now." in tab
 
 
 def test_the_page_keeps_proven_and_own_words_apart(tmp_path) -> None:
