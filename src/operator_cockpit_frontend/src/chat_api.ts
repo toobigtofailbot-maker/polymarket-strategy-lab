@@ -31,7 +31,16 @@ export type ChatRecord = {
   fact_count: number | null;
   as_of: string | null;
   profile: string;
-  answer: { summary: string; evidence: ChatFact[]; unknowns: string[]; assumptions: string[]; challenge: string | null } | null;
+  answer: {
+    summary: string;
+    evidence: ChatFact[];
+    unknowns: string[];
+    assumptions: string[];
+    challenge: string | null;
+    // Not in an answer that an earlier version stored.
+    statements?: { text: string; fact: string | null; proven: boolean }[];
+    effects?: "NONE";
+  } | null;
   proposal: {
     kind: string;
     purpose: string;
@@ -44,12 +53,37 @@ export type ChatRecord = {
 };
 export type ChatSession = { session_id: string; owner_id: string; ends_at: string; csrf: string };
 export type ChatStatus = {
-  state: "OFF" | "DIRECTORY_IN_USE" | "RUNTIME_MISSING" | "PROVIDER_NOT_AUTHORIZED" | "OFFLINE_TEST";
+  state: "OFF" | "DIRECTORY_IN_USE" | "RUNTIME_MISSING" | "PROVIDER_NOT_AUTHORIZED" | "OFFLINE_TEST" | "PROVIDER_TEST" | "PROVIDER_READY";
   owner_access: boolean;
   session: ChatSession | null;
+  window: { model: string; effort: string; turns_left: number; ends_at: string } | null;
   prerequisites: { name: string; met: boolean }[] | null;
 };
 export type ChatHistory = { items: ChatRecord[]; count: number; damaged_records: number };
+
+/** What records back and what only Hermes says, never mixed. An answer without statements proves nothing. */
+export function answerParts(answer: NonNullable<ChatRecord["answer"]>): { backed: { text: string; fact: ChatFact }[]; own: string[] } {
+  const backed: { text: string; fact: ChatFact }[] = [];
+  const own: string[] = [];
+  for (const said of answer.statements ?? [{ text: answer.summary, fact: null, proven: false }]) {
+    const fact = answer.evidence.find((known) => known.id === said.fact);
+    if (said.proven === true && fact !== undefined) backed.push({ text: said.text, fact });
+    else own.push(said.text);
+  }
+  return { backed, own };
+}
+
+/** Only the exact form of a real provider names a model; everything else is a test. */
+export const byModel = (profile: string) => /^PROVIDER:[^:]+:[^:]+$/.test(profile);
+
+/** Who answered, in words. Everything but the exact form of a real provider says that no model did. */
+export function profileWords(profile: string): string {
+  const [route, model, effort] = profile.split(":");
+  if (byModel(profile)) return `Model ${model}, effort ${effort}`;
+  if (profile === "OFFLINE_TEST_TRANSPORT") return "Offline test: no model answered";
+  if (route === "PROVIDER_TEST") return "Provider test: no model answered";
+  return "Unknown test: no model answered";
+}
 
 const CHAT_ERROR_CODES = [
   "INVALID_INPUT",
@@ -144,6 +178,8 @@ export const sendQuestion = (attempt: ChatAttempt, csrf: string) =>
   call<ChatRecord>("/requests", { body: { client_request_id: attempt.client_request_id, ...attempt.draft }, csrf });
 
 export const POLL_MS = 2000;
+/** A read that takes longer counts as failed. */
+export const READ_MS = 5 * POLL_MS;
 export const POLL_LIMIT_MS = 150_000;
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -173,6 +209,53 @@ export async function followRequest(
   return "GAVE_UP";
 }
 
+export const IDLE_MS = 30 * 60_000;
+
+/** Notes when somebody last touched this page or another tab of it, until the page leaves. The tabs share one session. */
+export function watchUse(left: AbortSignal): () => number {
+  let last = Date.now();
+  const tabs = new BroadcastChannel("control-center-use");
+  tabs.onmessage = () => {
+    last = Date.now();
+  };
+  left.addEventListener("abort", () => tabs.close());
+  const used = () => {
+    last = Date.now();
+    tabs.postMessage("USED");
+  };
+  for (const name of ["pointerdown", "keydown", "wheel"]) document.addEventListener(name, used, { signal: left, passive: true });
+  return () => last;
+}
+
+/**
+ * Ends with true once nobody touched the page for thirty minutes, and with false when the page left. The refresh of an open
+ * page keeps the session of the server alive, so the page itself has to notice that nobody is there.
+ */
+export async function untilIdle(
+  left: AbortSignal,
+  lastUse: () => number,
+  wait: (ms: number) => Promise<void> = pause,
+  now: () => number = Date.now,
+): Promise<boolean> {
+  while (!left.aborted) {
+    await wait(15 * POLL_MS);
+    if (!left.aborted && now() - lastUse() >= IDLE_MS) return true;
+  }
+  return false;
+}
+
+/** Asks again every fifteen seconds until the page left: a window of the owner can end without any act on this page. */
+export async function whileAsked(
+  left: AbortSignal,
+  again: () => Promise<void>,
+  wait: (ms: number) => Promise<void> = pause,
+): Promise<void> {
+  while (!left.aborted) {
+    await wait(7.5 * POLL_MS);
+    if (!left.aborted) await again();
+  }
+}
+
 /** The context in an address: a known view, and an id only in the form of one. Everything else is no context. */
 export function contextOf(view: string | null, id: string | null): ChatContext | null {
   const known = CHAT_VIEWS.find((name) => name === view);
@@ -180,3 +263,30 @@ export function contextOf(view: string | null, id: string | null): ChatContext |
   const single = known !== "overview" && known !== "paper" && known !== "operations";
   return { view: known, id: single && id !== null && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$/.test(id) ? id : null };
 }
+
+/** Reads of one state that land in the order in which they began: a late older answer gives way to the newer one. Each has a time limit. */
+export function inOrder<T>(read: (signal: AbortSignal) => Promise<T>, limit = READ_MS): (signal?: AbortSignal) => Promise<T> {
+  let begun = 0;
+  let newest: { turn: number; value: T } | null = null;
+  return async (signal) => {
+    const turn = ++begun;
+    const stop = new AbortController();
+    const end = () => stop.abort();
+    void pause(limit).then(end); // after the answer it stops nothing
+    signal?.addEventListener("abort", end);
+    if (signal?.aborted) end();
+    try {
+      const value = await read(stop.signal);
+      if (newest === null || turn > newest.turn) newest = { turn, value };
+      return newest.value;
+    } finally {
+      signal?.removeEventListener("abort", end);
+    }
+  };
+}
+
+export const readStatus = inOrder(chatStatus);
+
+/** What to say when a window opened or ended, whichever read brought it; null is a state without an owner. */
+export const windowNote = (before: boolean | null, now: boolean | null): string =>
+  before === null || now === null || before === now ? "" : now ? "A window for questions is open now." : "The window for questions has ended.";

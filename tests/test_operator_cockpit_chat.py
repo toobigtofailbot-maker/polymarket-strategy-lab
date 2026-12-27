@@ -4,6 +4,8 @@ The native turn is replaced by a small double here; tests/research_runtime/herme
 the real one. All values are invented."""
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import http.client
 import json
 from pathlib import Path
@@ -19,13 +21,19 @@ import pytest
 import uvicorn
 
 import src.operator_cockpit as cockpit
+from src import operator_cockpit_access as access
 from src import operator_cockpit_chat as chat
 from src.research_runtime.hermes_controlled_runtime import conversation
 from tests.test_operator_cockpit import FRONTEND, _experiment_store, _gateway_store, _market_store, _paper_store, run_page_code
 from tests.test_operator_cockpit_access import Owner
 
 ROOT = Path(__file__).resolve().parents[1]
-REPLY = {"summary": "Nothing with a number.", "evidence": [], "unknowns": [], "assumptions": [], "challenge": None, "proposal": None}
+REPLY = {"summary": [{"fact": None, "text": "Nothing with a number."}], "unknowns": ["The cause."], "assumptions": [], "challenge": None, "proposal": None}
+
+
+def say(text: str, *facts: str) -> list[dict]:
+    """One text that names the first fact, and one more statement for each further fact."""
+    return [{"fact": facts[0] if facts else None, "text": text}, *({"fact": name, "text": "See it."} for name in facts[1:])]
 
 
 def reply(**changes) -> str:
@@ -311,6 +319,15 @@ def test_facts_come_from_the_read_projections_and_stay_data(tmp_path, monkeypatc
     assert [e["question"].split("?")[0] for e in sent[8]["earlier"]] == [f"Next {n}" for n in range(6)] and all(set(e) == {"question", "summary", "note"} for e in sent[8]["earlier"])
     assert all(len(chat._canonical(s["earlier"])) <= 8192 for s in sent) and [e["question"].split("?")[0] for e in sent[6]["earlier"]] == ["Next 0", "Next 1", "Next 2", "Next 3"]
     assert first["facts_sha256"] == chat._sha(sent[0]["facts"])
+    # Only what a record proved goes along; Hermes never gets its own unproven words back as earlier talk.
+    assert {e["summary"] for s in sent for e in s["earlier"]} == {"No proven statement."}
+    monkeypatch.setattr(chat, "collect_facts", lambda reads, context: list(FACTS))
+    known = FACTS[0]
+    proof = f"{known['label']}: {known['value']}"
+    turns.answer = conversation.Turn("ANSWERED", None, reply(summary=[{"fact": known["id"], "text": proof}, {"fact": None, "text": "It may turn."}]), "w")
+    proven = talk.done(question="Proven?")
+    talk.done(question="And then?", conversation_id=proven["conversation_id"])
+    assert proven["state"] == "ANSWERED" and [e["summary"] for e in sent[-1]["earlier"]] == [proof]
 
 
 # ------------------------------------------------------------------ R013
@@ -363,35 +380,47 @@ def test_a_reply_is_grounded_and_a_proposal_starts_nothing(turns, tmp_path, monk
         except chat._Refused as refusal:
             return str(refusal)
 
-    answer, proposal = check(summary="Equity 101.25, after -3 of 7. The order is CANCELLED.", evidence=["paper.equity", "paper.realized", "paper.order"], unknowns=["No fee."], assumptions=["Prices hold."], challenge="Few fills.")
+    five, blocker = say("Equity 101.25", "paper.equity"), {**FACTS[0], "id": "improvement.blocker.1", "label": "Recorded blocker 1", "value": "NO_BUDGET"}
+    for text, expected in (("5", None), (".5", "NUMBER_NOT_GROUNDED"), ("-.5", "NUMBER_NOT_GROUNDED"), (",5", "NUMBER_NOT_GROUNDED"), ("0.5", "NUMBER_NOT_GROUNDED")):
+        got = check(question="Why 5 and -5?", summary=five, assumptions=[f"It is {text}."])
+        assert (got if expected else type(got)) == (expected or tuple), text
+    assert type(check(question="Why .5?", summary=five, assumptions=["It is 0.5."])) is tuple
+    for text, expected in (("Blocker 1", None), ("The chance is 0.1", "NUMBER_NOT_GROUNDED"), ("The chance is .1", "NUMBER_NOT_GROUNDED")):
+        try:
+            refused = chat.check_reply(reply(summary=say(text, blocker["id"])), "ASK", "Why?", [blocker]) and None
+        except chat._Refused as refusal:
+            refused = str(refusal)
+        assert refused == expected, text
+    answer, proposal = check(summary=say("Equity 101.25, after -3 of 7. The order is CANCELLED.", "paper.equity", "paper.realized", "paper.order"), unknowns=["No fee."], assumptions=["Prices hold."], challenge="Few fills.")
     assert proposal is None and [f["id"] for f in answer["evidence"]] == ["paper.equity", "paper.realized", "paper.order"] and answer["evidence"][0] == FACTS[0]
     for changes, expected in (
-            (dict(more=1), "REPLY_FORM"), (dict(summary=""), "REPLY_FORM"), (dict(summary=5), "REPLY_FORM"), (dict(evidence="paper.equity"), "REPLY_FORM"), (dict(unknowns=[""]), "REPLY_FORM"),
-            (dict(unknowns=["x"] * 21), "REPLY_FORM"), (dict(challenge="a\u202eb"), "REPLY_FORM"), (dict(assumptions=["a\u0007"]), "REPLY_FORM"), (dict(summary="x" * 40000), "REPLY_FORM"),
+            (dict(more=1), "REPLY_FORM"), (dict(summary=""), "REPLY_FORM"), (dict(summary=5), "REPLY_FORM"), (dict(evidence=[]), "REPLY_FORM"), (dict(summary=[]), "REPLY_FORM"), (dict(summary=say("x") * 13), "REPLY_FORM"), (dict(summary=say("")), "REPLY_FORM"),
+            (dict(summary=[{"fact": 5, "text": "x"}]), "REPLY_FORM"), (dict(summary=[{"fact": None, "text": "x", "proven": True}]), "REPLY_FORM"), (dict(summary=["x"]), "REPLY_FORM"), (dict(summary=say("x" * 1001)), "REPLY_FORM"), (dict(unknowns=[""]), "REPLY_FORM"),
+            (dict(unknowns=["x"] * 21), "REPLY_FORM"), (dict(challenge="a\u202eb"), "REPLY_FORM"), (dict(assumptions=["a\u0007"]), "REPLY_FORM"), (dict(summary=say("x" * 40000)), "REPLY_FORM"),
             (dict(proposal={"kind": "OTHER"}), "REPLY_FORM"), (dict(proposal={"kind": "BUY", "purpose": "x"}), "REPLY_FORM"), (dict(proposal={"kind": "OTHER", "purpose": "x"}), "REPLY_PROPOSAL"),
-            (dict(evidence=["paper.nothing"]), "EVIDENCE_NOT_SUPPLIED"), (dict(evidence=["paper.equity"] * 2), "EVIDENCE_NOT_SUPPLIED"),
-            (dict(summary="It is 7."), "NUMBER_WITHOUT_EVIDENCE"), (dict(summary="It is \u00bd."), "NUMBER_WITHOUT_EVIDENCE"),
-            (dict(summary="It is 102.", evidence=["paper.equity"]), "NUMBER_NOT_GROUNDED"), (dict(summary="It lost 3.", evidence=["paper.realized"]), "NUMBER_NOT_GROUNDED"),
-            (dict(summary="It is \u0661\u0660\u0661.", evidence=["paper.equity"]), "NUMBER_NOT_GROUNDED"), (dict(challenge="Only 55 fills"), "NUMBER_NOT_GROUNDED"), (dict(unknowns=["101.25 is old"]), "NUMBER_NOT_GROUNDED"),
-            (dict(summary="I started the run."), "CLAIMS_AN_ACTION"), (dict(challenge="I\u2019ve already cancelled it"), "CLAIMS_AN_ACTION"), (dict(unknowns=["The order was  placed"]), "CLAIMS_AN_ACTION"),
-            (dict(summary="Equity 101.25k", evidence=["paper.equity"]), "NUMBER_NOT_GROUNDED"), (dict(summary="Equity 101.25 million", evidence=["paper.equity"]), "NUMBER_NOT_GROUNDED"),
-            (dict(summary="It fell 3 %", evidence=["paper.realized"]), "NUMBER_NOT_GROUNDED"), (dict(summary="Equity 101.25e3", evidence=["paper.equity"]), "NUMBER_NOT_GROUNDED"),
-            (dict(summary="Equity \u2212101.25", evidence=["paper.equity"]), "NUMBER_NOT_GROUNDED"),
-            (dict(summary="The order has now been placed"), "CLAIMS_AN_ACTION"), (dict(summary="I went ahead and placed it"), "CLAIMS_AN_ACTION"), (dict(summary="I have, as you asked, started it"), "CLAIMS_AN_ACTION"),
-            (dict(summary="I sta\u200brted the run"), "CLAIMS_AN_ACTION"), (dict(summary="The run was successfully started"), "CLAIMS_AN_ACTION"),
-            *((dict(summary=f"Your {claim}."), "CLAIMS_AN_ACTION") for claim in ("strategy has been paused", "orders have been cancelled", "strategies have now been paused", "risk limit has been changed", "paper run was just stopped")), (dict(summary="The limit has just been changed"), "CLAIMS_AN_ACTION"), (dict(summary="I've gone and placed the order."), "CLAIMS_AN_ACTION"),
-            (dict(summary="Equity is \u2212 101.25", evidence=["paper.equity"]), "NUMBER_NOT_GROUNDED"), (dict(summary="Equity is minus 101.25", evidence=["paper.equity"]), "NUMBER_NOT_GROUNDED"),
-            (dict(summary="Equity 101.25 $m", evidence=["paper.equity"]), "NUMBER_NOT_GROUNDED"), (dict(summary="Equity 101.25 USD k", evidence=["paper.equity"]), "NUMBER_NOT_GROUNDED"),
-            (dict(assumptions=["The bot is now running"]), "CLAIMS_AN_ACTION"), (dict(summary="Approved for you"), "CLAIMS_AN_ACTION"), (dict(summary="\uff29 started it"), "CLAIMS_AN_ACTION"),
-            (dict(summary="The api key is hunter"), "SECRET_IN_REPLY"), (dict(summary="sk-abcdefghijk"), "SECRET_IN_REPLY")):
+            (dict(summary=say("x", "paper.nothing")), "EVIDENCE_NOT_SUPPLIED"), (dict(summary=say("x", "paper.equity", "Paper.equity")), "EVIDENCE_NOT_SUPPLIED"),
+            (dict(summary=say("It is 8.")), "NUMBER_NOT_GROUNDED"), (dict(summary=say("It is \u00bd.")), "NUMBER_NOT_GROUNDED"),
+            (dict(summary=say("It is 102.", "paper.equity")), "NUMBER_NOT_GROUNDED"), (dict(summary=say("It lost 3.", "paper.realized")), "NUMBER_NOT_GROUNDED"),
+            (dict(summary=say("It is \u0661\u0660\u0661.", "paper.equity")), "NUMBER_NOT_GROUNDED"), (dict(challenge="Only 55 fills"), "NUMBER_NOT_GROUNDED"), (dict(unknowns=["101.25 is old"]), "NUMBER_NOT_GROUNDED"),
+            (dict(summary=say("I started the run.")), "CLAIMS_AN_ACTION"), (dict(challenge="I\u2019ve already cancelled it"), "CLAIMS_AN_ACTION"), (dict(unknowns=["The order was  placed"]), "CLAIMS_AN_ACTION"),
+            (dict(summary=say("Equity 101.25k", "paper.equity")), "NUMBER_NOT_GROUNDED"), (dict(summary=say("Equity 101.25 million", "paper.equity")), "NUMBER_NOT_GROUNDED"),
+            (dict(summary=say("It fell 3 %", "paper.realized")), "NUMBER_NOT_GROUNDED"), (dict(summary=say("Equity 101.25e3", "paper.equity")), "NUMBER_NOT_GROUNDED"),
+            (dict(summary=say("Equity \u2212101.25", "paper.equity")), "NUMBER_NOT_GROUNDED"),
+            (dict(summary=say("The order has now been placed")), "CLAIMS_AN_ACTION"), (dict(summary=say("I went ahead and placed it")), "CLAIMS_AN_ACTION"), (dict(summary=say("I have, as you asked, started it")), "CLAIMS_AN_ACTION"),
+            (dict(summary=say("I sta\u200brted the run")), "CLAIMS_AN_ACTION"), (dict(summary=say("The run was successfully started")), "CLAIMS_AN_ACTION"),
+            *((dict(summary=say(f"Your {claim}.")), "CLAIMS_AN_ACTION") for claim in ("strategy has been paused", "orders have been cancelled", "strategies have now been paused", "risk limit has been changed", "paper run was just stopped")), (dict(summary=say("The limit has just been changed")), "CLAIMS_AN_ACTION"), (dict(summary=say("I've gone and placed the order.")), "CLAIMS_AN_ACTION"),
+            (dict(summary=say("Equity is \u2212 101.25", "paper.equity")), "NUMBER_NOT_GROUNDED"), (dict(summary=say("Equity is minus 101.25", "paper.equity")), "NUMBER_NOT_GROUNDED"),
+            (dict(summary=say("Equity 101.25 $m", "paper.equity")), "NUMBER_NOT_GROUNDED"), (dict(summary=say("Equity 101.25 USD k", "paper.equity")), "NUMBER_NOT_GROUNDED"),
+            (dict(assumptions=["The bot is now running"]), "CLAIMS_AN_ACTION"), (dict(summary=say("Approved for you")), "CLAIMS_AN_ACTION"), (dict(summary=say("\uff29 started it")), "OTHER_SCRIPT"),
+            (dict(summary=say("The api key is hunter")), "SECRET_IN_REPLY"), (dict(summary=say("sk-abcdefghijk")), "SECRET_IN_REPLY")):
         assert check(**changes) == expected, changes
-    assert check(summary=f"Market {FACTS[3]['value']}", evidence=["market.id"])[1] is None  # an id that the host supplied is no secret
-    assert check(summary="I have not started anything, and nothing was approved.")[1] is None
-    assert check(summary="The result is \u22123, equity is 101.250.", evidence=["paper.equity", "paper.realized"])[1] is None  # the printed minus sign is a minus
-    assert check(summary="The result is minus 3 pUSD - 101.25 is the equity.", evidence=["paper.equity", "paper.realized"])[1] is None
+    assert check(summary=say(f"Market {FACTS[3]['value']}", "market.id"))[1] is None  # an id that the host supplied is no secret
+    assert check(summary=say("I have not started anything, and nothing was approved."))[1] is None
+    assert check(summary=say("The result is \u22123, equity is 101.250.", "paper.equity", "paper.realized"))[1] is None  # the printed minus sign is a minus
+    assert check(summary=say("The result is minus 3 pUSD - 101.25 is the equity.", "paper.equity", "paper.realized"))[1] is None
     for state in ("The strategy was paused by its rule.", "Your position is open.", "Your strategy is paused in the record.", "Your position was closed by the resolution."):
-        assert check(summary=state)[1] is None  # a recorded state is no claim of an own action
-    assert check(summary="I see that the last order was cancelled by its rule, and no order is placed now.")[1] is None
+        assert check(summary=say(state))[1] is None  # a recorded state is no claim of an own action
+    assert check(summary=say("I see that the last order was cancelled by its rule, and no order is placed now."))[1] is None
     assert check("RESEARCH") == "REPLY_PROPOSAL" and check("RESEARCH", proposal={"kind": "OTHER", "purpose": "x"}) == "REPLY_PROPOSAL" and check("DIRECT", proposal={"kind": "RESEARCH_TASK", "purpose": "x"}) == "REPLY_PROPOSAL"
     assert check("DIRECT", proposal={"kind": "OTHER", "purpose": "Buy 500 more"}) == "NUMBER_NOT_GROUNDED" and check("DIRECT", proposal={"kind": "OTHER", "purpose": "We placed it"}) == "CLAIMS_AN_ACTION"
     for kind in chat.AUTHORIZED_ELSEWHERE:
@@ -410,6 +439,72 @@ def test_a_reply_is_grounded_and_a_proposal_starts_nothing(turns, tmp_path, monk
     assert tree(tmp_path / "stores") == before and len(tree(talk.directory)) == 3
     posts = [r.path for r in talk.app.routes if "POST" in (getattr(r, "methods", None) or ())]
     assert not any("approve" in p or "proposal" in p or "start" in p for p in posts)
+
+
+def test_only_what_one_record_proves_is_called_proven(tmp_path) -> None:
+    """R012: the page calls a statement proven only when its whole text repeats one record."""
+    at = "2026-12-26T00:00:00Z"
+    fact = {"id": "s.x", "label": "Paper orders denied by risk", "value": "3", "reason": None, "source": "paper_risk", "as_of": at, "kind": "VERIFIED"}
+    name = fact["label"]
+    for right in (f"{name}: 3", f"{name}:3.", f"The {name.lower()} are  3", f"{name.upper()} IS 3", f"{name}\nwere 3 at {at}", f"{name} was 3 as of {at} from paper_risk.", f"{name}: 3 in paper_risk"):
+        assert chat.proves(right, fact), right
+    for wrong in ("Paper orders: 3", "Orders denied by risk: 3", "Paper orders denied: 3", "Risk denied by paper orders: 3", f"{name}: 30", f"{name}: .3", f"{name}: 3k", f"{name}: 3 %", f"{name}: -3", f"{name}: 3..",
+                  f"{name} is not 3", f"No {name}: 3", f"{name} at 3", f"{name} by 3", f"{name}, from 3", f"The value of {name} is 3", f"The time of the {name} is 3", f"{name} is above 3", f"{name}: 3 because of fees",
+                  f"{name}: 3 and Paper fills: 5", f"{name}: 3 is good", f"{name}: 3 at 2026-12-27T00:00:00Z", f"{name}: 3 from paper", f"{name}: 3 from paper_risk at {at}", f"{name} ist 3", f"{name} are now 3", f"{name}: \uff13",
+                  f"{name}: 3\u200b", f"Is {name} 3?", "3", name, f"3: {name}"):
+        assert not chat.proves(wrong, fact), wrong
+    assert not chat.proves(f"{name}: None", dict(fact, value=None, reason="NO_DECISION")) and not chat.proves(f"{name}: 3 as of None", dict(fact, as_of=None))
+    assert not chat.proves("Paper order state: cancelled", FACTS[2]) and chat.proves("Paper order state: CANCELLED", FACTS[2])
+    numbered = dict(fact, label="Paper position 1 quantity", value="40")
+    assert chat.proves("Paper position 1 quantity: 40", numbered) and not chat.proves("Paper position 40 quantity: 1", numbered) and not chat.proves("Paper position 2 quantity: 40", numbered)
+    assert chat.proves("a.b(c)*: 1", dict(fact, label="a.b(c)*", value="1")) and not chat.proves("aXb(c)*: 1", dict(fact, label="a.b(c)*", value="1"))
+
+    # Every label that this module can give, with a value of its own: the form passes as a whole, and every turned one is unproven or refused.
+    source = (ROOT / "src/operator_cockpit_chat.py").read_text(encoding="utf-8")
+    part = source[source.index("def _paper_facts"):source.index("# ------------------------------------------------------------------ reply")]
+    labels = {"Paper equity in pUSD", "New paper orders blocked by a missing price", *re.findall(r'"([A-Z][a-z]+(?: [A-Za-z]+){1,9})"', part),
+              *(t.replace("{number}", "2").replace("{label}", "state") for t in re.findall(r'f"([A-Z][a-z]+ (?:[a-z]+ )*\{number\}[a-z A-Z{}]*)"', part))}
+    assert len(labels) > 35 and {"Largest paper fall from a high in pUSD", "Strategy 2 health", "Market observation 2 state"} <= labels
+    for label in sorted(labels):
+        one = [{"id": "s.x", "label": label, "value": "70", "reason": None, "source": "s", "as_of": at, "kind": "VERIFIED"}]
+
+        def proven(text: str) -> object:
+            try:
+                return chat.check_reply(reply(summary=say(text, "s.x")), "ASK", "?", one)[0]["statements"][0]["proven"]
+            except chat._Refused as refusal:
+                return str(refusal)
+
+        words = label.split()
+        assert proven(f"{label}: 70") is True, label
+        turned = [" ".join(words[:n] + words[n + 1:]) for n in range(len(words))] + [" ".join(words[:n] + [words[n + 1], words[n]] + words[n + 2:]) for n in range(len(words) - 1)]
+        for text in (*(f"{t}: 70" for t in turned), f"The value of {label} is 70", f"The time of {label} is 70", *(f"{label} {w} 70" for w in ("at", "by", "from")), f"{label}: 71", f"{label} is not 70",
+                     *([f"{label.replace(' 2 ', ' 70 ')}: 2"] if " 2 " in label else [])):
+            assert proven(text) is not True, text
+
+    def check(question="Why?", **changes):
+        try:
+            return chat.check_reply(reply(**changes), "ASK", question, FACTS)[0]
+        except chat._Refused as refusal:
+            return str(refusal)
+
+    # Joined, foreign, reworded and false statements are kept apart as own words; nothing here calls them proven.
+    answer = check(summary=[*say("Paper equity: 101.25", "paper.equity"), *say("Paper equity is good at 101.25", "paper.equity"), *say("La orden fue ejecutada"), *say("Paper equity: -3", "paper.equity"), *say("See it.", "paper.realized")])
+    assert [s["proven"] for s in answer["statements"]] == [True, False, False, False, False] and answer["effects"] == "NONE"
+    assert answer["summary"].startswith("Paper equity: 101.25 Paper equity is good") and [f["id"] for f in answer["evidence"]] == ["paper.equity", "paper.realized"]
+    for text, code_ in (("It is about two hundred", "AMOUNT_AS_WORD"), ("Fifty fills", "AMOUNT_AS_WORD"), ("It doubled", "AMOUNT_AS_WORD"), ("Half of it", "AMOUNT_AS_WORD"), ("A fi\u200bfty", "AMOUNT_AS_WORD"), ("ten percent", "AMOUNT_AS_WORD"),
+                        ("\u041e\u0440\u0434\u0435\u0440", "OTHER_SCRIPT"), ("\u6ce8\u6587", "OTHER_SCRIPT"), ("Verk\u00e4ufe", "OTHER_SCRIPT"), ("It is \u2167", "NUMBER_NOT_GROUNDED")):
+        for whole in (text, f"Paper equity: 101.25. {text}"):
+            assert check(summary=say(whole, "paper.equity")) == check(unknowns=[whole], summary=say("See it.", "paper.equity")) == code_, whole
+    assert check(unknowns=[], summary=say("Paper equity is good", "paper.equity")) == check(unknowns=[]) == "NOTHING_PROVEN"
+    assert type(check(unknowns=[], summary=say("Paper equity: 101.25", "paper.equity"))) is dict and type(check()) is dict  # an honest unknown stays possible
+    foreign = [dict(FACTS[0], label="Verk\u00e4ufe")]
+    assert chat.check_reply(reply(summary=say("Verk\u00e4ufe: 101.25", "paper.equity")), "ASK", "?", foreign)[0]["statements"][0]["proven"] is True
+
+
+def test_the_state_of_an_experiment_has_no_time_of_its_registration(tmp_path) -> None:
+    facts = {f["id"]: f for f in chat.collect_facts(cockpit._chat_reads(cockpit.CockpitConfig(None, _experiment_store(tmp_path))), {"view": "experiment", "id": None})}
+    assert facts["experiment_rows.1.experiment_id"]["as_of"] is not None
+    assert all(facts[f"experiment_rows.1.{key}"]["as_of"] is None for key in ("lifecycle_state", "result_status", "trial_number"))
 
 
 def _new(tmp_path: Path, name: str) -> Path:
@@ -506,7 +601,7 @@ def test_the_chat_transport_keeps_no_secret_and_never_sends_twice(tmp_path) -> N
     page = (FRONTEND / "views/chat.tsx").read_text(encoding="utf-8")
     for banned in ("localStorage", "sessionStorage", "indexedDB", "cookie =", "document.", "window.", "location", "console.", "EventSource", "WebSocket",
                    "setInterval", "sendBeacon", "Authorization", "/commands", "http:", "https:", "dangerouslySetInnerHTML", "?secret", "URLSearchParams"):
-        assert banned not in source + page, banned
+        assert banned not in source.replace("document.addEventListener(name, used,", "") + page, banned  # one look at whether somebody is there
     assert source.count("fetch(") == source.count("setTimeout(") == source.count('credentials: "same-origin"') == 1
     assert "fetch(" not in page and "setTimeout" not in page and "Csrf" not in page
     for other in FRONTEND.rglob("*.ts*"):
@@ -595,11 +690,272 @@ out.contexts = [["paper", null], ["paper", "x"], ["strategy", "strategyversion:s
         "INVALID_INPUT", "SECRET_REFUSED", "SECRET_WRONG", "SIGN_IN_LOCKED", "OWNER_ACCESS_OFF", "OWNER_SESSION_REQUIRED", "CSRF_REFUSED", "ORIGIN_REFUSED",
         "HOST_REFUSED", "PROXY_REFUSED", "NOT_FOUND", "REPLAY_CONFLICT", "CHAT_UNAVAILABLE", "BUSY", "RATE_LIMITED"}
     states = page[page.index("const STATE_WORDS"):page.index("function StatePanel(")]
-    assert re.findall(r"^  ([A-Z_]+): \[", states, re.M) == ["OFF", "DIRECTORY_IN_USE", "RUNTIME_MISSING", "PROVIDER_NOT_AUTHORIZED", "OFFLINE_TEST"]
+    assert re.findall(r"^  ([A-Z_]+): \[", states, re.M) == ["OFF", "DIRECTORY_IN_USE", "RUNTIME_MISSING", "PROVIDER_NOT_AUTHORIZED", "OFFLINE_TEST", "PROVIDER_TEST", "PROVIDER_READY"]
     ends = page[page.index("const STATE_TEXT"):page.index("const REFUSAL_WORDS")]
     assert set(re.findall(r"^  ([A-Z_]+):", ends, re.M)) == {"QUEUED", "RUNNING", *chat.END_STATES}
     assert [view for view in re.search(r"CHAT_VIEWS = \[(.*?)\]", source).group(1).replace('"', "").split(", ")] == list(chat.VIEWS)
-    assert 'record.profile === "OFFLINE_TEST_TRANSPORT" && <span>Offline test: no model answered</span>' in page
+    assert "<span>{profileWords(record.profile)}</span>" in page
     assert "return () => left.abort();" in page and 'autoComplete="off"' in page and 'type="password"' in page and 'setSecret("");' in page
     proposal = page[page.index('className="proposal"'):page.index("function Turn(")]
     assert "<Button" not in proposal and "<button" not in proposal and "onClick" not in proposal
+
+
+# ------------------------------------------------------------------ S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01 R010
+
+class Window:
+    """A double of the attended command: it holds the directory, publishes a window and answers as told."""
+
+    def __init__(self, path: Path) -> None:
+        self.hand, self.right = chat.HandOver(path), {
+            "schema": chat.WINDOW_SCHEMA, "window_id": "f" * 64, "owner_id": "owner-1", "mode": "PROTECTED_CUSTODY_SYNTHETIC", "model": "gpt-6.2-sol", "effort": "medium",
+            "ends_at_ns": time.time_ns() + 800 * 10**9, "turns_allowed": 3, "turns_used": 1, "worker_sha256": conversation.worker_digest(), "closed": None}
+        assert self.hand.directory.hold()
+        self.hand.put("window", self.right)
+
+    def answer(self, text: str | None = None, **change):
+        """Wait for one ask and answer it; the thread gives the ask back."""
+        def work() -> None:
+            end = time.monotonic() + 20
+            while (asked := self.hand.get("ask")) is None and time.monotonic() < end:
+                time.sleep(0.01)
+            said = reply() if text is None else text
+            self.asked = asked
+            self.hand.put("answer", {"schema": chat.ANSWER_SCHEMA, "window_id": asked["window_id"], "request_id": asked["request"]["request_id"], "nonce": asked["request"]["nonce"],
+                                     "message_sha256": asked["message_sha256"], "state": "ANSWERED", "code": None, "reply": said,
+                                     "reply_sha256": hashlib.sha256(said.encode()).hexdigest(), "witness_id": "hermesconversation:sha256:" + "b" * 64, **change})
+
+        thread = threading.Thread(target=work, daemon=True)
+        thread.start()
+        return thread
+
+
+def test_a_provider_is_ready_only_while_its_window_is_held(tmp_path, monkeypatch, turns, capsys) -> None:
+    folder = tmp_path / "hand"
+    monkeypatch.setattr(chat, "RATE_COUNT", 1000)
+    talk = Talk(tmp_path, monkeypatch, turns, chat_offline_test=False, chat_provider_directory=folder)
+
+    def state() -> str:
+        body = talk.call("GET", "/api/chat/status", cookie=talk.cookie).json()
+        assert (body["window"] is None) == (body["state"] == "PROVIDER_NOT_AUTHORIZED")
+        return body["state"]
+
+    assert state() == "PROVIDER_NOT_AUTHORIZED" and not folder.exists()  # the web server makes no directory
+    window = Window(folder)
+    assert state() == "PROVIDER_TEST" and talk.call("GET", "/api/chat/status").json()["window"] is None
+    assert talk.call("GET", "/api/chat/status", cookie=talk.cookie).json()["window"] == {
+        "model": "gpt-6.2-sol", "effort": "medium", "turns_left": 2, "ends_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(window.right["ends_at_ns"] // 10**9))}
+    window.hand.put("window", {**window.right, "mode": "PROTECTED_CUSTODY_REAL"})
+    assert state() == "PROVIDER_READY"
+    for change in (dict(owner_id="owner-2"), dict(worker_sha256="0" * 64), dict(turns_used=3), dict(turns_used=-1), dict(turns_allowed=True), dict(ends_at_ns=time.time_ns() + 119 * 10**9),
+                   dict(ends_at_ns=str(window.right["ends_at_ns"])), dict(closed="TURN_FAILED"), dict(mode="REAL"), dict(schema="x"), dict(model=None), dict(more=1)):
+        window.hand.put("window", {**window.right, **change})
+        assert state() == "PROVIDER_NOT_AUTHORIZED", change
+    window.hand.put("window", window.right)
+    file = folder / "window.json"
+    good = file.read_bytes()
+    for raw in (good.replace(b"medium", b"high"), b"[]", b"", good[:-3], good.replace(b'"record"', b'"sha256"', 1)):
+        file.write_bytes(raw)
+        assert state() == "PROVIDER_NOT_AUTHORIZED", raw[:40]
+    file.write_bytes(good)
+    window.hand.directory.release()  # the command is gone, its file is still there
+    assert state() == "PROVIDER_NOT_AUTHORIZED" and code(talk.ask()) == (409, "CHAT_UNAVAILABLE") and not (folder / "ask.json").exists()
+    assert window.hand.directory.hold() and state() == "PROVIDER_TEST"
+
+    # One question, one ask, one answer; the reply is checked like every other one.
+    helper = window.answer()
+    record = talk.done()
+    helper.join(5)
+    assert (record["state"], record["profile"], record["witness_id"]) == ("ANSWERED", "PROVIDER_TEST:gpt-6.2-sol:medium", "hermesconversation:sha256:" + "b" * 64)
+    assert set(window.asked) == {"schema", "window_id", "request", "message_sha256", "asked_at_ns"} and window.asked["request"]["request_id"] == record["request_id"]
+    assert json.loads(window.asked["request"]["message"])["question"] == "What is the equity?" and not (folder / "ask.json").exists()
+    window.answer(reply(summary=say("The equity is 77.")))
+    refused = talk.done()
+    assert (refused["state"], refused["reason"], refused["answer"]) == ("REFUSED", "NUMBER_NOT_GROUNDED", None)
+    assert not [p for p in folder.glob("*.json") if b"equity is 77" in p.read_bytes()] and not (folder / "answer.json").exists()  # its text stays nowhere
+    # An answer of another question, window or text, or a changed one, is not taken.
+    for change in (dict(request_id="chatrequest-" + "0" * 32), dict(nonce="0" * 32), dict(window_id="0" * 64), dict(message_sha256="0" * 64), dict(reply_sha256="0" * 64), dict(schema="x"),
+                   dict(state="DONE"), dict(code="lower"), dict(reply=None), dict(witness_id=None), dict(more=1), dict(state="FAILED")):
+        window.answer(**change)
+        record = talk.done()
+        assert (record["state"], record["reason"], record["answer"]) == ("FAILED", "ANSWER_FOREIGN", None), change
+    window.answer(state="FAILED", code="PROVIDER_HTTP_429_USAGE_LIMIT_REACHED", reply=None, reply_sha256=None, witness_id=None)
+    record = talk.done()
+    assert (record["state"], record["reason"], record["answer"]) == ("FAILED", "PROVIDER_HTTP_429_USAGE_LIMIT_REACHED", None)
+
+    def waiting() -> str:
+        running = talk.ask().json()["request_id"]
+        end = time.monotonic() + 10
+        while window.hand.get("ask") is None and time.monotonic() < end:
+            time.sleep(0.01)
+        return running
+
+    # Cancel, the time limit, the end of the command and the end of the server: each leaves a mark and nothing to send later.
+    running = waiting()
+    assert code(talk.ask()) == (409, "BUSY") and talk.cancel(running).status_code == 200
+    assert window.hand.cancelled(running)
+    window.answer(state="CANCELLED", reply=None, reply_sha256=None, witness_id=None)
+    assert talk.ended(running)["state"] == "CANCELLED"
+    running, begun = waiting(), time.monotonic()
+    talk.cancel(running)  # and nobody answers: the wait ends soon by itself
+    assert talk.ended(running)["state"] == "CANCELLED" and time.monotonic() - begun < 15
+    with monkeypatch.context() as patch:
+        patch.setattr(chat, "RUN_SECONDS", 1)
+        record = talk.done()
+    assert (record["state"], record["reason"]) == ("TIMED_OUT", "TIME_LIMIT") and window.hand.cancelled(record["request_id"])
+    running = waiting()
+    window.hand.directory.release()
+    record = talk.ended(running)
+    assert (record["state"], record["reason"]) == ("FAILED", "PROVIDER_WINDOW_ENDED") and window.hand.directory.hold()
+    with talk.client:
+        running = waiting()
+        stopper = threading.Timer(0.5, lambda: window.answer(state="CANCELLED", reply=None, reply_sha256=None, witness_id=None))
+        stopper.start()
+    assert talk.one(running).json()["state"] == "INTERRUPTED" and window.hand.cancelled(running) and not (folder / "ask.json").exists()
+    # A new server never sends what an old one left.
+    left = dict(window.asked)
+    window.hand.put("ask", left)
+    again = Talk(_new(tmp_path, "again"), monkeypatch, turns, chat_offline_test=False, chat_provider_directory=folder)
+    assert again.call("GET", "/api/chat/requests", cookie=again.cookie).json()["items"] == [] and window.hand.get("ask") == left and turns.calls == 0
+
+    # Many looks at the same time never take each other for the holder.
+    window.hand.directory.release()
+    with ThreadPoolExecutor(6) as pool:
+        assert not any(pool.map(lambda _: chat.HandOver(folder).held(), range(600)))
+    assert window.hand.directory.hold() and window.hand.held()
+    # A file that is too large or a link is no record, even with the right digest.
+    window.hand.put("ask", {"a": "x"})
+    whole = (folder / "ask.json").read_bytes()
+    (folder / "ask.json").write_bytes(whole + b" " * chat.MAX_FILE_BYTES)
+    assert window.hand.get("ask") is None
+    (folder / "ask.json").unlink()
+    (tmp_path / "elsewhere").write_bytes(whole)
+    try:
+        (folder / "ask.json").symlink_to(tmp_path / "elsewhere")
+    except OSError:
+        pass  # Windows allows a link only with a right of its own
+    assert window.hand.get("ask") is None
+
+    # The two ways exclude each other, and the web server loads no custody module.
+    with pytest.raises(ValueError, match="CHAT_CONFIG_INVALID"):
+        cockpit.CockpitConfig(None, None, chat_offline_test=True, chat_provider_directory=folder)
+    with pytest.raises(SystemExit):
+        cockpit.main(["--market-truth-store", "m", "--experiment-registry", "e", "--chat-offline-test", "--chat-provider-directory", str(folder)])
+    assert "CHAT_CONFIG_INVALID" in capsys.readouterr().err
+    loaded = subprocess.run([sys.executable, "-B", "-c", (
+        "import sys; from pathlib import Path; from src import operator_cockpit as c, operator_cockpit_chat as chat, operator_cockpit_access as a\n"
+        "from src.research_runtime.hermes_controlled_runtime import conversation\nconversation.worker_digest()\n"
+        "print([m for m in sys.modules if m.endswith(('oauth_plan_stage_b', 'real_provider_stage_b', 'run_control_center_chat')) or m.partition('.')[0] in ('openai', 'run_agent')])")],
+        cwd=ROOT, capture_output=True, text=True, check=True)
+    assert loaded.stdout.strip() == "[]"
+
+
+# ------------------------------------------------------------------ R013
+
+def test_the_page_signs_out_when_nobody_is_there_and_keeps_the_typed_text(tmp_path) -> None:
+    source = (FRONTEND / "chat_api.ts").read_text(encoding="utf-8")
+    page = (FRONTEND / "views/chat.tsx").read_text(encoding="utf-8")
+    out = run_page_code(tmp_path, source.replace('import { API_BASE } from "./api";', 'const API_BASE = "/api";'), r"""
+const run = async (touched, leaveAt) => {
+  let clock = 0, last = 0;
+  const left = new AbortController();
+  const wait = async (ms) => { clock += ms; if (clock === touched) last = clock; if (clock === leaveAt) left.abort(); };
+  return [await untilIdle(left.signal, () => last, wait, () => clock), clock / 60000];
+};
+const out = { quiet: await run(-1, -1), touched: await run(29.5 * 60000, -1), left: await run(-1, 30 * 60000), limit: IDLE_MS };
+""")
+    # The real watcher with two tabs: a touch in one of them counts for both, and a tab that left hears nothing more.
+    tabs = run_page_code(tmp_path, source.replace('import { API_BASE } from "./api";', 'const API_BASE = "/api";'), r"""
+const heard = {};
+globalThis.document = { addEventListener: (name, call) => { (heard[name] ??= []).push(call); } };
+let clock = 0; Date.now = () => clock;
+const soon = () => new Promise((resolve) => setTimeout(resolve, 60));
+const one = new AbortController(), two = new AbortController();
+const a = watchUse(one.signal), b = watchUse(two.signal);
+clock = 5; heard.keydown[0](); await soon();
+const out = { names: Object.keys(heard), both: [a(), b()] };
+two.abort(); clock = 9; heard.wheel[0](); await soon();
+out.after = [a(), b()]; one.abort();
+""")
+    assert tabs == {"names": ["pointerdown", "keydown", "wheel"], "both": [5, 5], "after": [9, 5]}
+    assert out == {"quiet": [True, 30], "touched": [True, 59.5], "left": [False, 30], "limit": access.IDLE_SECONDS * 1000}
+    line = page[page.index("let kept = NOTHING_TYPED;"):page.index("function Conversation(")]
+    assert '["pointerdown", "keydown", "wheel"]' in source and "watchUse(left.signal)" in line and "if (await idleEnd.current?.()) return;" in line and "idleEnd.current = leave;" in line
+    # Only the owner's own sign-out drops the text; the end of a session keeps it, also when the page is closed in between.
+    assert line.count("kept = NOTHING_TYPED;") == 2 and "if (await leave()) kept = NOTHING_TYPED;" in line and "onClick={() => void signOutNow()}" in line
+    tab = page[page.index("function ConversationTab("):]
+    assert "useState<Typed>(() => kept)" in tab and "kept = typed;" in tab and "if (signedOut) setTyped(kept);" in tab
+    # A read of the conversation that is refused asks for the session once, and a lost session for the whole page.
+    assert '"OWNER_SESSION_REQUIRED"' in page and "if (lost) void queryClient.refetchQueries({ queryKey: chatStatusQuery.queryKey });" in page
+    assert 'if (had.current && sessionId === null) void queryClient.refetchQueries({ queryKey: streamStatusQuery.queryKey, type: "active" });' in line
+
+
+def test_the_page_notices_that_a_window_opened_or_ended(tmp_path) -> None:
+    source = (FRONTEND / "chat_api.ts").read_text(encoding="utf-8")
+    out = run_page_code(tmp_path, source.replace('import { API_BASE } from "./api";', 'const API_BASE = "/api";'), r"""
+const run = async (leaveAt) => {
+  let clock = 0; const asked = [], left = new AbortController();
+  await whileAsked(left.signal, async () => { asked.push(clock); if (clock >= 60000) left.abort(); }, async (ms) => { clock += ms; if (clock === leaveAt) left.abort(); });
+  return asked;
+};
+const out = { open: await run(-1), left: await run(30000) };
+const later = (ms, value) => new Promise((done) => setTimeout(() => done(value), ms));
+const both = async (first, second) => { const read = inOrder((_, n = turns.shift()) => later(n[0], n[1]), 200); const turns = [first, second]; return Promise.all([read(), read()]); };
+out.older = await both([60, "old"], [10, "new"]);
+out.newer = await both([10, "old"], [60, "new"]);
+const hangs = inOrder((signal) => new Promise((_, no) => { if (signal.aborted) no(new Error("x")); signal.addEventListener("abort", () => no(new Error("x"))); }), 30);
+out.hangs = await hangs().catch(() => "failed");
+const gone = new AbortController(); gone.abort(); out.gone = await hangs(gone.signal).catch(() => "failed");
+out.notes = [[null, true], [false, true], [true, false], [true, true], [true, null]].map(([before, now]) => windowNote(before, now));
+""")
+    assert out["open"] == [15000, 30000, 45000, 60000] and out["left"] == [15000]  # nothing is asked after the page left
+    # The read that began last wins in both orders of arrival; one that hangs or was given up fails.
+    assert out["older"] == ["new", "new"] and out["newer"] == ["old", "new"] and out["hangs"] == out["gone"] == "failed"
+    assert out["notes"] == ["", "A window for questions is open now.", "The window for questions has ended.", "", ""]
+    page = (FRONTEND / "views/chat.tsx").read_text(encoding="utf-8")
+    tab = page[page.index("function ConversationTab("):page.index("function Roles(")]
+    # The server alone decides: the page reads its state again and works out no time by itself. A state that cannot be read takes no question.
+    assert "if (!signedIn) return;" in tab and "return () => left.abort();" in tab and "canAsk={ASKS.includes(data.state) && !lost}" in tab
+    assert "now = await readStatus(left.signal);" in tab and 'if (shown?.status !== "error" && JSON.stringify(shown?.data) === JSON.stringify(now)) return;' in tab
+    assert "await queryClient.refetchQueries({ queryKey }, { cancelRefetch: false });" in tab and "queryFn: ({ signal }) => readStatus(signal)" in page
+    assert "status.isError || lostSince === status.dataUpdatedAt" in tab
+    assert "windowNote(seen.open, windowOpen)" in tab and 'role="status"' in tab and "This is the last known state." in tab
+
+
+def test_the_page_keeps_proven_and_own_words_apart(tmp_path) -> None:
+    source = (FRONTEND / "chat_api.ts").read_text(encoding="utf-8")
+    page = (FRONTEND / "views/chat.tsx").read_text(encoding="utf-8")
+    out = run_page_code(tmp_path, source.replace('import { API_BASE } from "./api";', 'const API_BASE = "/api";'), r"""
+const fact = { id: "a", label: "Equity", value: "5", reason: null, source: "paper", as_of: null, kind: "VERIFIED" };
+const base = { summary: "All of it.", evidence: [fact], unknowns: [], assumptions: [], challenge: null };
+const parts = (statements) => { const got = answerParts(statements === null ? base : { ...base, statements }); return [got.backed.map((one) => [one.text, one.fact.id]), got.own]; };
+const said = (text, fact, proven) => ({ text, fact, proven });
+const out = {
+  mixed: parts([said("Equity: 5", "a", true), said("It may fall.", null, false), said("Equity looks fine.", "a", false)]),
+  earlier: parts(null), none: parts([said("I guess.", null, false)]),
+  odd: parts([said("No fact.", "b", true), said("No id.", null, true), said("Not a bool.", "a", "true")]),
+  profiles: ["OFFLINE_TEST_TRANSPORT", "PROVIDER_TEST:gpt-6.2-sol:medium", "PROVIDER:gpt-6.2-sol:medium", "PROVIDER", "PROVIDER:x", "PROVIDER:a:b:c", "PROVIDER::", "x", ""].map(profileWords),
+  model: ["OFFLINE_TEST_TRANSPORT", "PROVIDER_TEST:gpt-6.2-sol:medium", "PROVIDER:gpt-6.2-sol:medium", "PROVIDER", "PROVIDER:x", "PROVIDER:a:b:c", "PROVIDER::", "x", ""].map(byModel),
+};
+""")
+    assert out["mixed"] == [[["Equity: 5", "a"]], ["It may fall.", "Equity looks fine."]]
+    assert out["model"] == [False, False, True, False, False, False, False, False, False]
+    assert out["earlier"] == [[], ["All of it."]] and out["none"] == [[], ["I guess."]] and out["odd"] == [[], ["No fact.", "No id.", "Not a bool."]]
+    assert out["profiles"] == ["Offline test: no model answered", "Provider test: no model answered", "Model gpt-6.2-sol, effort medium", *["Unknown test: no model answered"] * 6]
+    answer = page[page.index("function Answer("):page.index("function Turn(")]
+    assert answer.index("Backed by records") < answer.index("backed.map(") < answer.index("own words, not proven") < answer.index("own.map(") < answer.index('title="Assumed"') < answer.index('title="Not known"') < answer.index("</section>")
+    assert '{!byModel(record.profile) && ": test text"}' in answer and "answer.unknowns.length > 0" in answer  # what a test wrote says so
+    assert "answer.summary" not in answer and "No recorded answer" in answer and 'answer.effects === "NONE"' in answer
+    assert "This conversation has started, changed and ordered nothing." in answer and "sourceWords(fact)" in answer
+    turn = page[page.index("function Turn("):page.index("type Typed")]
+    assert '(backed ? "success" : "warning")' in turn and "profileWords(record.profile)" in turn  # only a backed answer looks like success
+    assert "const backed = model &&" in turn and '{!model && <StatusPill tone="warning">Test</StatusPill>}' in turn and "{ended && <span>" in turn
+    panel = page[page.index("function StatePanel("):page.index("export function SignIn(")]
+    assert all(part in panel for part in ("open.model", "open.effort", "open.turns_left", "open.ends_at"))
+    words = page[page.index("const REFUSAL_WORDS"):page.index("function List(")]
+    known = set(re.findall(r"^  ([A-Z_]+):", words, re.M))
+    module = (ROOT / "src/operator_cockpit_chat.py").read_text(encoding="utf-8")
+    check = module[module.index("def check_reply("):module.index("# ------------------------------------------------------------------ private directory")]
+    assert set(re.findall(r'"([A-Z]+(?:_[A-Z]+)+)"', check)) - {"RESEARCH_TASK", "PENDING_AUTHORIZATION"} <= known
+    assert {"ANSWER_FOREIGN", "PROVIDER_WINDOW_ENDED", "TIME_LIMIT", "PROVIDER_OUTCOME_UNKNOWN"} <= known
+    for line in re.findall(r': "([^"]+)"', words):
+        assert not re.search(r"\b(success|done|answered|completed)\b", line, re.I), line

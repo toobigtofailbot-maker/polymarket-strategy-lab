@@ -1,7 +1,8 @@
 import { QueryClient, queryOptions } from "@tanstack/react-query";
 
 // Same-origin only. Local development reaches the loopback backend through the Vite dev proxy;
-// the application never names a host, reads an environment URL or sends credentials.
+// the application never names a host or reads an environment URL. The browser adds the owner session
+// to a read of its own origin only, and to no command.
 export const API_BASE = "/api";
 
 export type ListResponse<T> = { items: T[]; count: number; limit: number };
@@ -892,11 +893,13 @@ export type ResearchLoopResponse = {
   label: string;
 };
 
-// Closed error vocabulary: the four backend codes plus two frontend transport codes. Nothing
+// Closed error vocabulary: the four backend codes, the three owner refusals and two frontend transport codes. Nothing
 // else (URL, path, body, stack, exception text) is ever surfaced to the operator.
 const BACKEND_ERROR_CODES = ["INVALID_INPUT", "NOT_FOUND", "SOURCE_UNAVAILABLE", "INTERNAL_ERROR"] as const;
+const OWNER_REFUSALS = ["OWNER_SESSION_REQUIRED", "HOST_REFUSED", "PROXY_REFUSED"] as const;
 export type SafeErrorCode =
   | (typeof BACKEND_ERROR_CODES)[number]
+  | (typeof OWNER_REFUSALS)[number]
   | "NETWORK_UNAVAILABLE"
   | "MALFORMED_RESPONSE";
 
@@ -919,11 +922,39 @@ export function toSafeErrorCode(error: unknown): SafeErrorCode {
 function backendErrorCode(body: unknown, status: number): SafeErrorCode {
   if (typeof body === "object" && body !== null && "error" in body) {
     const code = (body as { error?: { code?: unknown } }).error?.code;
-    const known = BACKEND_ERROR_CODES.find((candidate) => candidate === code);
+    const known = [...BACKEND_ERROR_CODES, ...OWNER_REFUSALS].find((candidate) => candidate === code);
     if (known) return known;
   }
   // A route that the server has only with its start option answers 404 without a code.
   return status === 404 ? "NOT_FOUND" : "INTERNAL_ERROR";
+}
+
+// Whether this page may show anything. After the first refusal of a read the shell takes every page away; only a sign-in or
+// the owner's own new try opens it again. This is the memory of the page and no right: the server checks each request itself.
+export type OwnerGate = "OPEN" | "SIGN_IN" | "ENDED" | "REFUSED";
+export type OwnerState = { gate: OwnerGate; hadSession: boolean };
+export type OwnerEvent = (typeof OWNER_REFUSALS)[number] | "SESSION_SEEN" | "TRY_AGAIN";
+
+export function ownerStep(now: OwnerState, event: OwnerEvent): OwnerState {
+  if (event === "SESSION_SEEN") return now.hadSession ? now : { ...now, hadSession: true };
+  if (event === "TRY_AGAIN") return { ...now, gate: "OPEN" };
+  if (now.gate !== "OPEN") return now;
+  if (event === "OWNER_SESSION_REQUIRED") return { ...now, gate: now.hadSession ? "ENDED" : "SIGN_IN" };
+  return { ...now, gate: "REFUSED" };
+}
+
+let ownerState: OwnerState = { gate: "OPEN", hadSession: false };
+const ownerListeners = new Set<() => void>();
+export const ownerGate = () => ownerState.gate;
+export function watchOwner(listener: () => void): () => void {
+  ownerListeners.add(listener);
+  return () => void ownerListeners.delete(listener);
+}
+export function ownerEvent(event: OwnerEvent): void {
+  const next = ownerStep(ownerState, event);
+  if (next === ownerState) return;
+  ownerState = next;
+  for (const listener of ownerListeners) listener();
 }
 
 async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
@@ -932,7 +963,7 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
     response = await fetch(API_BASE + path, {
       method: "GET",
       headers: { Accept: "application/json" },
-      credentials: "omit",
+      credentials: "same-origin",
       signal,
     });
   } catch (cause) {
@@ -945,7 +976,12 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
   } catch {
     throw new SafeApiError(response.ok ? "MALFORMED_RESPONSE" : "INTERNAL_ERROR");
   }
-  if (!response.ok) throw new SafeApiError(backendErrorCode(body, response.status), response.headers.get("X-Control-Center-Needs"));
+  if (!response.ok) {
+    const code = backendErrorCode(body, response.status);
+    const refusal = OWNER_REFUSALS.find((known) => known === code);
+    if (refusal !== undefined) ownerEvent(refusal);
+    throw new SafeApiError(code, response.headers.get("X-Control-Center-Needs"));
+  }
   if (typeof body !== "object" || body === null) throw new SafeApiError("MALFORMED_RESPONSE");
   return body as T;
 }

@@ -4,14 +4,23 @@ Every secret here is made in the test; none of them opens anything."""
 from __future__ import annotations
 
 import asyncio
+import http.client
 import json
 import logging
 import os
+from pathlib import Path
 import re
+import shutil
+import socket
+import socketserver
+import ssl
+import subprocess
+import threading
 import time
 
 from fastapi.testclient import TestClient
 import pytest
+import uvicorn
 
 import src.operator_cockpit as cockpit
 from src import operator_cockpit_access as access
@@ -246,6 +255,17 @@ def test_hosts_proxies_origins_and_commands_follow_the_table(owner) -> None:
     assert owner.code("POST", "/api/chat/requests", body={}, **signed) == (400, "INVALID_INPUT")
 
 
+def test_no_answer_is_kept_and_no_stranger_sees_the_routes(owner) -> None:
+    cookie, _csrf = owner.sign_in()
+    for path in ("/api/stream/status", "/api/health", "/api/ops/portfolio", "/api/unknown", "/api/commands/status", "/api/chat/status"):
+        answer = owner.call("GET", path, cookie=cookie)
+        assert [v for k, v in answer.headers.multi_items() if k == "cache-control"] == ["no-store"], (path, answer.status_code)
+    for path in ("/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"):
+        assert owner.call("GET", path).status_code == 404, path
+    plain = TestClient(cockpit.create_app(cockpit.CockpitConfig(None, None)))
+    assert plain.get("/openapi.json").status_code == 200 and plain.get("/api/health").headers["cache-control"] == "no-store"
+
+
 def test_the_cookie_is_narrow_and_only_secure_over_https(owner) -> None:
     for host, secure in ((LOCAL, False), (PUBLIC, True)):
         answer = owner.call("POST", "/api/chat/session", host, body={"secret": owner.secret})
@@ -305,3 +325,220 @@ def test_the_boundary_looks_before_the_routes(owner) -> None:
     scope = {"type": "http", "method": "GET", "path": "/api/health", "headers": [(b"host", b"evil.example")]}
     asyncio.run(layer(scope, None, send))
     assert sent[0]["status"] == 421 and json.loads(sent[1]["body"]) == {"error": {"code": "HOST_REFUSED"}}
+
+
+# ------------------------------------------------------------------ S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01 R002
+
+class PrivateProxy(socketserver.ThreadingTCPServer):
+    """A small HTTPS proxy in the way that is documented for a private one: it keeps the Host, adds forwarding headers and
+    passes everything on as it comes, a stream too. It proves the rules of this server and nothing about Tailscale."""
+
+    daemon_threads = True
+    allow_reuse_address = True
+    request_queue_size = 64  # a page opens many connections at once
+
+    def __init__(self, directory: Path, target: int) -> None:
+        tool = shutil.which("openssl")
+        if tool is None:
+            pytest.skip("openssl is not installed: no certificate for the local HTTPS proxy")
+        self.key, self.cert, self.target, self.added = directory / "proxy.key", directory / "proxy.pem", target, b""
+        subprocess.run([tool, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", f"/CN={PUBLIC}", "-addext", f"subjectAltName=DNS:{PUBLIC}",
+                        "-keyout", str(self.key), "-out", str(self.cert)], check=True, capture_output=True, env={**os.environ, "MSYS_NO_PATHCONV": "1"})
+        self.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        self.tls.load_cert_chain(self.cert, self.key)
+        super().__init__(("127.0.0.1", 0), self.Way)
+        threading.Thread(target=self.serve_forever, daemon=True).start()
+
+    class Way(socketserver.BaseRequestHandler):
+        def handle(self) -> None:
+            try:
+                with self.server.tls.wrap_socket(self.request, server_side=True) as page, socket.create_connection(("127.0.0.1", self.server.target)) as server:
+                    asked = b""
+                    while b"\r\n\r\n" not in asked:
+                        part = page.recv(65536)
+                        if not part:
+                            return
+                        asked += part
+                    head, body = asked.split(b"\r\n\r\n", 1)
+                    lines = [line for line in head.split(b"\r\n") if not line.lower().startswith((b"connection:", b"tailscale-user-"))]
+                    length = next((int(line.split(b":")[1]) for line in lines if line.lower().startswith(b"content-length:")), 0)
+                    while len(body) < length:
+                        body += page.recv(65536)
+                    lines += [b"X-Forwarded-For: 203.0.113.5", b"X-Forwarded-Proto: https", b"X-Forwarded-Host: " + PUBLIC.encode(), b"Connection: close"]
+                    server.sendall(b"\r\n".join(lines) + self.server.added + b"\r\n\r\n" + body)
+                    while part := server.recv(65536):
+                        page.sendall(part)
+            except OSError:
+                pass  # one side left
+
+
+class PrivatePage:
+    """A browser of the owner: HTTPS to the public name, and only its cookie."""
+
+    def __init__(self, proxy: PrivateProxy) -> None:
+        self.proxy, self.trust = proxy, ssl.create_default_context(cafile=proxy.cert)
+
+    def open(self, method: str, path: str, headers=(), body: bytes | None = None, host: str = PUBLIC) -> http.client.HTTPResponse:
+        link = self.trust.wrap_socket(socket.create_connection(("127.0.0.1", self.proxy.server_address[1]), timeout=20), server_hostname=PUBLIC)
+        call = http.client.HTTPSConnection(PUBLIC, timeout=20)
+        call.sock = link
+        call.putrequest(method, path, skip_host=True, skip_accept_encoding=True)
+        for name, value in [("Host", host), *headers, *([("Content-Length", str(len(body)))] if body is not None else [])]:
+            call.putheader(name, value)
+        call.endheaders(body)
+        answer = call.getresponse()
+        answer.link = call  # kept open as long as the answer is
+        return answer
+
+    def code(self, *args, **more) -> tuple[int, str | None]:
+        answer = self.open(*args, **more)
+        body = answer.read()
+        return answer.status, json.loads(body)["error"]["code"] if answer.status >= 400 else None
+
+
+def test_the_whole_dashboard_works_through_a_private_https_proxy(tmp_path, monkeypatch) -> None:
+    from tests.test_operator_cockpit import _prod_dist
+
+    owner = Owner(tmp_path, monkeypatch, streaming_enabled=True, frontend_dist=_prod_dist(tmp_path), chat_directory=tmp_path / "chat")
+    monkeypatch.setattr(stream, "BASE_TICK_SECONDS", 1)
+    server = uvicorn.Server(uvicorn.Config(owner.app, host="127.0.0.1", port=0, proxy_headers=False, timeout_graceful_shutdown=5, log_level="critical"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    while not server.started:
+        time.sleep(0.01)
+    proxy = PrivateProxy(tmp_path, server.servers[0].sockets[0].getsockname()[1])
+    page = PrivatePage(proxy)
+    try:
+        reads = sorted(re.sub(r"\{[^}]+\}", "x", route.path) for route in owner.app.routes if route.path.startswith("/api/") and "GET" in (route.methods or ()))
+        reads = [path + ("?family=paper" if path.endswith("/stream/events") else "") for path in reads if not path.startswith("/api/commands")]
+        assert len(reads) >= 25 and "/api/chat/requests" in reads and "/api/paper/summary" in reads
+        # Signed out: the page itself loads, also under a deep link, and says nothing; every read refuses.
+        for path in ("/", "/overview", "/hermes", "/paper?tab=risk", "/assets/app-123.js"):
+            assert page.open("GET", path).status == 200, path
+        refused = (401, "OWNER_SESSION_REQUIRED")
+        for path in reads:
+            if path != "/api/chat/status":
+                assert page.code("GET", path) == refused, path
+        # Sign-in from the origin of the page only; the cookie stays on this one name and only over HTTPS.
+        secret = json.dumps({"secret": owner.secret}).encode()
+        kind = ("Content-Type", "application/json")
+        for origin in ("https://evil.example", "http://" + PUBLIC, "null"):
+            assert page.code("POST", "/api/chat/session", [kind, ("Origin", origin)], secret) == (403, "ORIGIN_REFUSED")
+        assert page.code("POST", "/api/chat/session", [kind, ("Origin", ORIGIN), ("Sec-Fetch-Site", "cross-site")], secret) == (403, "ORIGIN_REFUSED")
+
+        def sign_in() -> tuple[tuple[str, str], str]:
+            answer = page.open("POST", "/api/chat/session", [kind, ("Origin", ORIGIN), ("Sec-Fetch-Site", "same-origin")], secret)
+            line = answer.headers["Set-Cookie"]
+            assert answer.status == 200 and line.split("; ")[1:] == ["Max-Age=28800", "Path=/api", "HttpOnly", "SameSite=Strict", "Secure"]
+            return ("Cookie", line.split(";")[0]), json.loads(answer.read())["csrf"]
+
+        cookie, csrf = sign_in()
+        for path in reads:
+            answer = page.open("GET", path, [cookie])
+            # A route without its store, or with this id that is none, answers in its own words, never with a refusal of the owner.
+            assert answer.status in (200, 400, 404, 409, 503), (path, answer.status)
+            assert answer.headers["Access-Control-Allow-Origin"] is None and answer.headers["Set-Cookie"] is None, path
+            if path.startswith("/api/stream/events"):
+                assert b"event: resync" in answer.readline() + answer.readline() + answer.readline()
+            answer.link.close()
+        for path in ("/api/paper/summary", "/api/chat/status", "/overview"):  # a foreign page gets no permission to read
+            for origin in ("https://evil.example", "http://localhost:5173", "http://127.0.0.1:5173"):
+                assert page.open("GET", path, [cookie, ("Origin", origin)]).headers["Access-Control-Allow-Origin"] is None, (path, origin)
+        # The conversation: its session, and the CSRF value for each change.
+        assert json.loads(page.open("GET", "/api/chat/status", [cookie]).read())["session"]["owner_id"] == "owner-1"
+        asked = json.dumps({"client_request_id": "00000000-0000-4000-8000-000000000001", "conversation_id": None, "mode": "ASK", "question": "Why?", "context": None}).encode()
+        way = [cookie, kind, ("Origin", ORIGIN)]
+        assert page.code("POST", "/api/chat/requests", way, asked) == (403, "CSRF_REFUSED")
+        assert page.code("POST", "/api/chat/requests", [*way, ("X-Control-Center-Csrf", csrf)], asked) == (409, "CHAT_UNAVAILABLE")  # no Hermes here
+        # Commands stay closed, with and without a session.
+        for method, path in (("GET", "/api/commands/status"), ("POST", "/api/commands/session"), ("POST", "/api/commands/execute")):
+            assert page.code(method, path, way, b"{}") == (403, "COMMANDS_LOCAL_ONLY") and page.code(method, path, way[1:], b"{}") == refused, path
+        # Two cookies, another name, the loopback name, forged identity: none is a way in.
+        assert page.code("GET", reads[0], [cookie, cookie]) == refused
+        for host in ("evil.example", PUBLIC + ":8443", "127.0.0.1"):
+            assert page.code("GET", reads[0], [cookie], host=host) == (421, "HOST_REFUSED"), host
+        assert page.code("GET", reads[0], [cookie], host=LOCAL) == (403, "PROXY_REFUSED")
+        for forged in (b"\r\nTailscale-User-Login: owner@example.net", b"\r\nX-Forwarded-User: owner-1\r\nAuthorization: Bearer x"):
+            proxy.added = forged
+            assert page.code("GET", reads[0]) == refused
+        proxy.added = b""
+        # Revoked, then expired: every read is closed again, and a new sign-in opens it.
+        assert page.open("POST", "/api/chat/session/revoke", [*way, ("X-Control-Center-Csrf", csrf)], b"").status == 200
+        assert all(page.code("GET", path, [cookie]) == refused for path in reads if path != "/api/chat/status")
+        cookie, csrf = sign_in()
+        assert page.open("GET", reads[0], [cookie]).status in (200, 503)
+        owner.now += access.IDLE_SECONDS
+        assert page.code("GET", reads[0], [cookie]) == refused
+    finally:
+        proxy.shutdown()
+        proxy.server_close()
+        server.should_exit = True
+        thread.join(15)
+    assert not thread.is_alive()
+
+
+# ------------------------------------------------------------------ R003
+
+def test_the_page_takes_everything_away_without_a_session(tmp_path) -> None:
+    from tests.test_operator_cockpit import FRONTEND, run_page_code
+
+    api = (FRONTEND / "api.ts").read_text(encoding="utf-8")
+    app = (FRONTEND / "app.tsx").read_text(encoding="utf-8")
+    page = (FRONTEND / "views/chat.tsx").read_text(encoding="utf-8")
+    commands = (FRONTEND / "commands.tsx").read_text(encoding="utf-8")
+    # The real transport and the real state of the page, without the query library.
+    code = api[api.index("export const API_BASE"):api.index("export type ListResponse")] + api[api.index("const BACKEND_ERROR_CODES"):api.index("// Query keys are grouped")]
+    out = run_page_code(tmp_path, code, r"""
+const sent = [];
+let next = null;
+globalThis.fetch = async (url, options) => {
+  sent.push([url, options.method, options.credentials, Object.keys(options.headers).join()]);
+  if (next === "LOST") throw new TypeError("network");
+  const [status, body] = next;
+  return { ok: status < 400, status, headers: { get: () => null }, json: async () => body };
+};
+let told = 0;
+const forget = watchOwner(() => { told += 1; });
+const read = async (answer) => { next = answer; try { await getJson("/x"); return ["OK", ownerGate()]; } catch (error) { return [error.code, ownerGate()]; } };
+const no = (status, code) => [status, { error: { code, detail: "private" } }];
+const out = { steps: [] };
+const step = async (name, answer) => out.steps.push([name, ...(await read(answer))]);
+await step("plain", [200, {}]);
+await step("lost", "LOST");
+await step("unknown code", no(401, "SOMETHING_NEW"));
+await step("source", no(503, "SOURCE_UNAVAILABLE"));
+await step("first refusal", no(401, "OWNER_SESSION_REQUIRED"));
+await step("a later one changes nothing", no(421, "HOST_REFUSED"));
+ownerEvent("SESSION_SEEN"); ownerEvent("TRY_AGAIN");
+await step("signed in", [200, {}]);
+await step("between two reads", no(401, "OWNER_SESSION_REQUIRED"));
+ownerEvent("TRY_AGAIN");
+await step("host", no(421, "HOST_REFUSED"));
+ownerEvent("TRY_AGAIN");
+await step("proxy", no(403, "PROXY_REFUSED"));
+out.told = told; forget(); ownerEvent("TRY_AGAIN"); out.after = told;
+out.sent = [...new Set(sent.map((one) => one.join(" ")))];
+""")
+    assert out["steps"] == [
+        ["plain", "OK", "OPEN"], ["lost", "NETWORK_UNAVAILABLE", "OPEN"], ["unknown code", "INTERNAL_ERROR", "OPEN"], ["source", "SOURCE_UNAVAILABLE", "OPEN"],
+        ["first refusal", "OWNER_SESSION_REQUIRED", "SIGN_IN"], ["a later one changes nothing", "HOST_REFUSED", "SIGN_IN"], ["signed in", "OK", "OPEN"],
+        ["between two reads", "OWNER_SESSION_REQUIRED", "ENDED"], ["host", "HOST_REFUSED", "REFUSED"], ["proxy", "PROXY_REFUSED", "REFUSED"]]
+    assert out["after"] == out["told"] == 8 and out["sent"] == ["/api/x GET same-origin Accept"]
+    # One gate around everything: a closed page renders no workspace, navigation, stream or command area, and clears the memory.
+    gate = app[app.index("function ClosedPage("):app.index("function Workspaces(")]
+    assert 'return gate === "OPEN" ? <Workspaces /> : <ClosedPage gate={gate} />;' in gate and "queryClient.clear();" in gate
+    assert "useSyncExternalStore(watchOwner, ownerGate)" in gate and all(part not in gate for part in ("Route", "NavItem", "Stream", "Command", "navigate", "useQuery("))
+    assert app.count("<Workspaces />") == 1 and "<OwnerLine />" in app[app.index("function Workspaces("):] and app.count("<SignIn ") == 1
+    for words in ("Sign in", "Session ended", "Address refused", "SSH tunnel"):
+        assert words in app
+    # Sign-out: the server first, then the memory; without an answer the page says that the session may still be open.
+    line = page[page.index("export function OwnerLine("):page.index("function Conversation(")]
+    assert line.index("await signOut(session.csrf);") < line.index("queryClient.removeQueries(") < line.index("queryClient.resetQueries()")
+    assert "The session may still be open; press Sign out once more." in line and "The session could not be read." in line and line.index("status.isError ?") < line.index("queryKey: chatStatusQuery.queryKey") < line.index(") : null;")
+    assert line.index("return false;\n      }") < line.index("queryClient.removeQueries(")  # nothing is dropped as if it had worked
+    # Commands send no cookie, and nothing of the owner goes to an address, a log or a storage of the browser.
+    post = api[api.index("async function postCommand("):]
+    assert api.count('credentials: "same-origin"') == 1 and post.count('credentials: "omit"') == 1 and api.count("credentials:") == 2
+    for banned in ("localStorage", "sessionStorage", "document.cookie", "console."):
+        assert banned not in api + app + page + commands, banned
+    assert "Authorization" not in app + page

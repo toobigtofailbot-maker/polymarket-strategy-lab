@@ -294,7 +294,7 @@ def test_s01_streaming_defaults_off_and_requires_explicit_enable(monkeypatch, tm
         "agent_improvement_projection_path", "agent_improvement_projection_sha256",
         "research_status_path",  # S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01: one more opt-in file, default None
         # S10-CAP-FINAL-CONTROL-CENTER-01: report file, owner access and conversation, all off by default
-        *["paper_report_path", "owner_access_path", "owner_public_origin", "chat_directory", "chat_hermes_root", "chat_offline_test"],
+        *["paper_report_path", "owner_access_path", "owner_public_origin", "chat_directory", "chat_hermes_root", "chat_offline_test", "chat_provider_directory"],
     ]
     assert cockpit.CockpitConfig(None, None).streaming_enabled is False and cockpit.CockpitConfig(None, None).research_status_path is None
     default = cockpit.CockpitConfig(None, None)
@@ -548,7 +548,7 @@ def test_s07_disconnect_and_cancellation_terminate_without_retry_or_orphan_loop(
         yield
         await run_in_threadpool(talk.close)
 
-    app = FastAPI(title="WP171 Operator Cockpit", version="1.0.0", lifespan=lifespan)
+    app = FastAPI(title="WP171 Operator Cockpit", version="1.0.0", lifespan=lifespan, **documents)
 """
     cockpit_code = _source(COCKPIT)
     assert cockpit_code.count(hook) == 1
@@ -700,7 +700,7 @@ def test_s11_frontend_resync_refresh_heartbeat_and_gap_invalidation_semantics(no
 def test_s12_frontend_route_switch_cleanup_and_manual_refresh_preserved() -> None:
     app_source = page_source()
     controller = _controller()
-    assert "}, [enabled, family, queryClient]);" in controller
+    assert "}, [enabled, family, queryClient, askOnce]);" in controller
     cleanup = controller[controller.index("    return () => {"):]
     for step in ("open = false;", "source.removeEventListener(name, listener);", "source.onerror = null;", "source.close();"):
         assert step in cleanup, step
@@ -722,12 +722,62 @@ def test_s12_frontend_route_switch_cleanup_and_manual_refresh_preserved() -> Non
         "    </Button>\n"
         "  );"
     )
-    shell = _function(app_source, "ControlCenter")
+    shell = _function(app_source, "Workspaces")
     assert shell.count("<RefreshControl family={active.family} />") == 1
     assert shell.count("<StreamRefreshController family={active.family} />") == 1
     assert "enabled" not in shell
     paths = re.findall(r'\{ path: "(/[a-z]+)"', app_source)
     assert paths == ["/overview", "/markets", "/experiments", "/strategies", "/hermes", "/alpha", "/ops", "/paper", "/audit"]
+
+
+def test_a_stream_ends_with_its_session_and_opens_again_after_a_sign_in(tmp_path, monkeypatch) -> None:
+    """S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01 R004: every end of a session ends an open stream; the page then asks once."""
+    from src import operator_cockpit_access as access
+    from tests.test_operator_cockpit_access import PUBLIC, Owner
+
+    owner = Owner(tmp_path, monkeypatch, streaming_enabled=True)
+    good = owner.file.read_text(encoding="utf-8")
+    ids = iter(f"ccstream:{number:032x}" for number in range(9))
+    monkeypatch.setattr(stream, "_new_connection_id", lambda: next(ids))
+    kept: dict[str, str] = {}
+
+    def revoke() -> None:
+        assert owner.call("POST", "/api/chat/session/revoke", PUBLIC, **kept).status_code == 200
+
+    def idle() -> None:
+        owner.now += access.IDLE_SECONDS
+
+    seen = []
+    for end in (revoke, idle, lambda: owner.file.write_text(good + " ", encoding="utf-8"), owner.file.unlink):
+        owner.file.write_text(good, encoding="utf-8")
+        kept["cookie"], kept["csrf"] = owner.sign_in(PUBLIC)
+        ticks = []
+
+        async def tick(_seconds) -> None:
+            ticks.append(1)
+            if len(ticks) == 2:
+                end()
+            assert len(ticks) < 5, "the stream outlived its session"
+
+        monkeypatch.setattr(stream, "_sleep", tick)
+        answer = owner.call("GET", "/api/stream/events?family=paper", PUBLIC, cookie=kept["cookie"])
+        frames = _parse_frames(answer.content)
+        assert answer.status_code == 200 and len(ticks) == 2 and len(frames) == 2
+        # A browser that comes back with the old session gets no stream and no status; the page asks only for the status.
+        for path in ("/api/stream/events?family=paper", "/api/stream/status"):
+            assert owner.code("GET", path, PUBLIC, cookie=kept["cookie"]) == (401, "OWNER_SESSION_REQUIRED")
+        seen.append(frames[0]["envelope"])
+    # Each new sign-in opens a new stream that begins with a resync, so the page reads everything again.
+    assert [(one["sequence"], one["kind"]) for one in seen] == [(1, "RESYNC_REQUIRED")] * 4 and len({one["connection_id"] for one in seen}) == 4
+
+    controller = _controller()
+    onerror = controller[controller.index("source.onerror = () => {"):controller.index("return () => {")]
+    assert "if (source.readyState === EventSource.CLOSED) void askOnce();" in onerror  # only when the browser gave up, and once
+    assert controller.count("askOnce") == 3 and "const { refetch: askOnce } = status;" in controller and "useQuery(streamStatusQuery)" in controller
+    app = _source(FRONTEND / "app.tsx")
+    assert "<StreamRefreshController" in _function(app, "Workspaces") and "Stream" not in _function(app, "ClosedPage")
+    contract = (ROOT / "docs/control_center_streaming_contract.md").read_text(encoding="utf-8")
+    assert "owner session" in contract and "asks for the stream status once" in contract
 
 
 def test_s13_frontend_parser_fails_closed_on_wrong_family_sequence_or_shape(node_behavior) -> None:
@@ -781,7 +831,7 @@ def test_s14_storybook_uses_shared_disabled_stream_handler_and_opens_no_real_str
     # S10-CAP-BOT-IMPROVEMENT-01 (F01-C): +2 fixture stories (OpsAgentImprovementVerified/Unavailable).
     # S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01: +1 fixture story (OpsResearchLoopStopped).
     # S10-CAP-FINAL-CONTROL-CENTER-01: +4 (paper gaps, conversation off and offline test, recorded operations).
-    assert stories.count("meta.story(") == stories.count("beforeEach: mock(") == 43
+    assert stories.count("meta.story(") == stories.count("beforeEach: mock(") == 46
     literal = stories[stories.index("const streamStatusDisabled: StreamStatus = {") + len("const streamStatusDisabled: StreamStatus = "):]
     literal = literal[: literal.index("\n};\n") + 2]
     as_json = re.sub(r"(\w+):", r'"\1":', literal)

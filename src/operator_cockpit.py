@@ -127,6 +127,7 @@ class CockpitConfig:
     chat_directory: Path | None = None
     chat_hermes_root: Path | None = None
     chat_offline_test: bool = False
+    chat_provider_directory: Path | None = None  # hand-over to the attended chat command; alone it permits nothing
 
     def __post_init__(self) -> None:
         agent_ops.check_config(
@@ -134,6 +135,8 @@ class CockpitConfig:
         )
         if type(self.streaming_enabled) is not bool or type(self.chat_offline_test) is not bool:
             raise TypeError("streaming_enabled and chat_offline_test must be bool")
+        if self.chat_offline_test and self.chat_provider_directory is not None:
+            raise ValueError("CHAT_CONFIG_INVALID")
         if self.command_auth is not None and not isinstance(
             self.command_auth, commands.CommandAuth
         ):
@@ -152,6 +155,7 @@ class CockpitConfig:
             self.owner_access_path,
             self.chat_directory,
             self.chat_hermes_root,
+            self.chat_provider_directory,
         ):
             if value is not None and not isinstance(value, Path):
                 raise TypeError("cockpit paths must be pathlib.Path or None")
@@ -883,24 +887,45 @@ def _frontend_response(root: Path, relative: str) -> FileResponse:
         raise CockpitError("NOT_FOUND") from None
 
 
+class _NoStore:
+    """ASGI layer: no answer below /api is kept by a browser or a proxy."""
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        async def fresh(message: Any) -> None:
+            if message["type"] == "http.response.start" and all(name.lower() != b"cache-control" for name, _ in message["headers"]):
+                message = {**message, "headers": [*message["headers"], (b"cache-control", b"no-store")]}
+            await send(message)
+
+        below = scope["type"] == "http" and scope["path"].startswith("/api/")
+        await self.app(scope, receive, fresh if below else send)
+
+
 def create_app(config: CockpitConfig) -> FastAPI:
     """Create the import-safe, manually launched read-only cockpit application."""
     frontend = _frontend_root(config.frontend_dist) if config.frontend_dist is not None else None
     owner = access.OwnerAccess(config.owner_access_path, config.owner_public_origin)
-    talk = chat.Chat(owner, config.chat_directory, config.chat_hermes_root, config.chat_offline_test, _chat_reads(config))
+    talk = chat.Chat(owner, config.chat_directory, config.chat_hermes_root, config.chat_offline_test, _chat_reads(config),
+                     config.chat_provider_directory)
+
+    documents = {"docs_url": None, "redoc_url": None, "openapi_url": None} if owner.on else {}  # the list of routes is for no stranger
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         yield
         await run_in_threadpool(talk.close)
 
-    app = FastAPI(title="WP171 Operator Cockpit", version="1.0.0", lifespan=lifespan)
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
-        allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type", "Authorization"],
-    )
+    app = FastAPI(title="WP171 Operator Cockpit", version="1.0.0", lifespan=lifespan, **documents)
+    if config.owner_public_origin is None:  # the development page is a foreign origin for a server with a private public name
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=["http://127.0.0.1:5173", "http://localhost:5173"],
+            allow_methods=["GET", "POST"],
+            allow_headers=["Content-Type", "Authorization"],
+        )
+    app.add_middleware(_NoStore)
     app.add_middleware(access.OwnerBoundary, access=owner)  # added last, so its rules run before everything else
 
     @app.exception_handler(CockpitError)
@@ -1366,6 +1391,7 @@ class _CockpitArgumentParser(argparse.ArgumentParser):
         safe_messages = {
             "--port must be between 1 and 65535",
             "OWNER_ACCESS_CONFIG_INVALID",
+            "CHAT_CONFIG_INVALID",
             "AGENT_IMPROVEMENT_PROJECTION_CONFIG_INVALID",
             "--operator-id requires --enable-commands",
             "--enable-commands bootstrap failed: OPERATOR_ID_INVALID",
@@ -1401,6 +1427,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--chat-directory", type=Path)
     parser.add_argument("--chat-hermes-root", type=Path)
     parser.add_argument("--chat-offline-test", action="store_true", default=False)
+    parser.add_argument("--chat-provider-directory", type=Path)
     args = parser.parse_args(argv)
     try:
         agent_ops.check_config(
@@ -1412,6 +1439,8 @@ def main(argv: list[str] | None = None) -> int:
         access.OwnerAccess(args.owner_access_file, args.owner_public_origin)
     except ValueError:
         parser.error("OWNER_ACCESS_CONFIG_INVALID")
+    if args.chat_offline_test and args.chat_provider_directory is not None:
+        parser.error("CHAT_CONFIG_INVALID")
     if args.frontend_dist is not None:
         try:
             _frontend_root(args.frontend_dist)
@@ -1453,6 +1482,7 @@ def main(argv: list[str] | None = None) -> int:
                 chat_directory=args.chat_directory,
                 chat_hermes_root=args.chat_hermes_root,
                 chat_offline_test=args.chat_offline_test,
+                chat_provider_directory=args.chat_provider_directory,
             )
         ),
         host="127.0.0.1",

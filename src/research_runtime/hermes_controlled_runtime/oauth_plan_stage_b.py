@@ -25,6 +25,10 @@ sent; the 16 KiB output and 45 s stream limits are client-side, not provider quo
 phase: the pinned W14B delegation worker runs inside the custody child under the slot lock, and
 the bearer is attached only to the final request object in this module. ``SpecialistCustody`` is
 its only entry; the single-dispatch journal above is neither used nor reachable from it.
+
+``chat-dispatch`` (S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01) is a second lane beside it for the conversation of the
+owner: its own grant, operation and alias, the same forwarder, one request for one counted turn. ``ChatCustody`` is its only
+entry. Neither lane's grant, record or alias opens the other one, and a chat turn writes nothing into the credential slot.
 """
 from __future__ import annotations
 
@@ -181,8 +185,8 @@ def siwc_overlap(left, right):
     return left == right or left in right.parents or right in left.parents
 
 _SIWC_OPERATIONS = frozenset(("prepare-vm-host", "import-selected", "preflight-only", "source-export",
-                              "source-login", "dispatch", "specialist-dispatch"))
-_SIWC_RECEIPT_OPERATIONS = _SIWC_OPERATIONS - {"dispatch", "specialist-dispatch"}
+                              "source-login", "dispatch", "specialist-dispatch", "chat-dispatch"))
+_SIWC_RECEIPT_OPERATIONS = _SIWC_OPERATIONS - {"dispatch", "specialist-dispatch", "chat-dispatch"}
 _SIWC_OPERATOR_KEYS = frozenset(("schema_id", "schema_version", "operation", "operation_alias",
     "selected_client_id", "selected_subject", "approved_storage_root", "excluded_roots",
     "destination_host_id", "expected_source_commit", "expected_runtime_profile_sha256",
@@ -209,7 +213,7 @@ def siwc_operator(raw, *, operation, now_ns, source_commit, profile, windows=Fal
         if operation != "source-login": raise SIWCBlocked("OPERATOR_BINDING_INVALID")
     elif (not all(siwc_text(v) for v in selected) or selected[0] == unbound[0] or selected[1] == unbound[1]):
         raise SIWCBlocked("OPERATOR_BINDING_INVALID")
-    if operation in {"source-login","source-export","dispatch","specialist-dispatch"} and record["refresh_allowed"]:
+    if operation in {"source-login","source-export","dispatch","specialist-dispatch","chat-dispatch"} and record["refresh_allowed"]:
         raise SIWCBlocked("OPERATOR_BINDING_INVALID")
     for key, expected, size in (("expected_source_commit", source_commit, 40),
                                  ("expected_runtime_profile_sha256", profile, 64)):
@@ -1211,6 +1215,39 @@ def siwc_specialist_operator(raw, plan, selection, plan_sha256, *, operation, no
         raise SIWCBlocked("SPECIALIST_BINDING_INVALID")
     return record
 
+_CHAT_GRANT_KEYS = frozenset(("schema_id","grant_id","purpose","approved_by","owner_id","valid_from_ns","valid_until_ns",
+    "source_commit","runtime_profile_sha256","worker_sha256","selection_sha256","mode","model","effort","max_turns",
+    "entitlement_confirmed","accepts_unknown_subscription_cost"))
+
+def siwc_chat_documents(grant_raw, selection_raw, *, now_ns, source_commit, profile, mode, worker_sha256, owner_id):
+    """One validator for host and child: the chat grant is exact and names this release, worker and selection."""
+    grant = siwc_json(grant_raw,16384)
+    # The provider names no cost on this route, so a grant that does not accept that is no grant for it.
+    if grant.get("schema_id") == "s10-hermes-chat-grant-v1" and grant.get("accepts_unknown_subscription_cost") is not True:
+        raise SIWCBlocked("CHAT_COST_UNKNOWN")
+    start, end, turns = grant.get("valid_from_ns"), grant.get("valid_until_ns"), grant.get("max_turns")
+    if (set(grant) != _CHAT_GRANT_KEYS or grant["schema_id"] != "s10-hermes-chat-grant-v1" or grant["purpose"] != "OWNER_CHAT"
+            or type(grant["grant_id"]) is not str or not re.fullmatch("[a-z0-9-]{8,64}",grant["grant_id"])
+            or not all(siwc_text(grant[k],128) for k in ("approved_by","owner_id","model","effort"))
+            or type(start) is not int or type(end) is not int or start <= 0 or not 0 < end-start <= 900000000000
+            or type(turns) is not int or not 1 <= turns <= 10 or grant["entitlement_confirmed"] is not True
+            or not siwc_hex(grant["worker_sha256"]) or not siwc_hex(grant["selection_sha256"]) or grant["mode"] != mode):
+        raise SIWCBlocked("CHAT_GRANT_INVALID")
+    if not start <= now_ns <= end: raise SIWCBlocked("CHAT_GRANT_EXPIRED")
+    if grant["owner_id"] != owner_id: raise SIWCBlocked("CHAT_OWNER_MISMATCH")
+    if (grant["source_commit"],grant["runtime_profile_sha256"],grant["worker_sha256"]) != (source_commit,profile,worker_sha256):
+        raise SIWCBlocked("CHAT_RELEASE_MISMATCH")
+    selection = siwc_specialist_selection(selection_raw)
+    if hashlib.sha256(selection_raw).hexdigest() != grant["selection_sha256"]: raise SIWCBlocked("CHAT_SELECTION_MISMATCH")
+    return grant, selection
+
+def siwc_chat_operator(raw, selection, grant_sha256, *, operation, now_ns, source_commit, profile):
+    record = siwc_operator(raw,operation=operation,now_ns=now_ns,source_commit=source_commit,profile=profile)
+    if (record["operation_alias"] != "cc-%s-%s" % (grant_sha256[:32],"p" if operation == "preflight-only" else "g")
+            or any(record[k] != selection[k] for k in _SPECIALIST_SELECTION)):
+        raise SIWCBlocked("CHAT_BINDING_INVALID")
+    return record
+
 def siwc_specialist_private(path, approved_root, slot_path, excluded, limit):
     """A private owner file under the approved root and outside the slot, read by the existing reader."""
     target = siwc_path(path)
@@ -1395,11 +1432,13 @@ if PHASE != "login":
             raise OSError("process denied")
     sys.addaudithook(deny_process)
 attempts, calls, allowed_hosts, allowed_ips, loopback = [], [], set(), set(), [None]
-# specialist-dispatch only: the connection right belongs to the thread that is forwarding one reserved send.
+# The two forwarding phases only: the connection right belongs to the thread that is forwarding one reserved send.
+FORWARDING = ("specialist-dispatch","chat-dispatch")
+LANE = spec.get("specialist_admission") or spec.get("chat_admission")
 window = threading.local()
 def window_closed():
     link = getattr(window,"link",None)
-    return PHASE == "specialist-dispatch" and (link is None or link["expired"])
+    return PHASE in FORWARDING and (link is None or link["expired"])
 _getaddrinfo, _connect = socket.getaddrinfo, socket.socket.connect
 def _deny(host, port):
     attempts.append([str(host)[:64], port if type(port) is int else str(port)[:16], False])
@@ -1417,7 +1456,7 @@ def guarded_getaddrinfo(host, port, *a, **k):
 def guarded_connect(self, address, *a, **k):
     host, port = tuple(address)[:2] if isinstance(address, tuple) else (address, None)
     if window_closed(): _deny(host, port)
-    if PHASE == "specialist-dispatch" and host in allowed_ips and port == 443:
+    if PHASE in FORWARDING and host in allowed_ips and port == 443:
         window.link["peer"] = self.dup()  # same connection: the send deadline can shut it down under a blocked read
     if (MODE == "mock" and host == "127.0.0.1" and port == loopback[0]) or (host in allowed_ips and port == 443):
         return _connect(self, address, *a, **k)
@@ -1458,6 +1497,25 @@ def specialist_admission(raw):
         raise SIWCBlocked("SPECIALIST_BINDING_INVALID")
     spec.update(plan_document=plan,private_values=[v for k,v in selection.items() if k != "schema_id"])
 
+def chat_admission(raw):
+    """Binds the bytes this child just read to the grant the host validated; every other lane is untouched."""
+    need, alias = spec.get("chat_admission"), binding["operation_alias"]
+    if need is None and PHASE != "chat-dispatch" and not re.fullmatch("cc-[0-9a-f]{32}-[pg]",alias): return
+    operation = {"preflight":"preflight-only","chat-dispatch":"chat-dispatch"}.get(PHASE)
+    if (type(need) is not dict or set(need) != {"grant_sha256","operator_record_sha256","worker_sha256","owner_id"} or operation is None
+            or spec.get("specialist_admission") is not None or hashlib.sha256(raw).hexdigest() != need["operator_record_sha256"]):
+        raise SIWCBlocked("CHAT_BINDING_INVALID")
+    private = lambda name: siwc_specialist_private(spec[name],binding["approved_storage_root"],CRED,spec["excluded_roots"],16384)
+    selection_raw, grant_raw = private("selection_path"), private("grant_path")
+    if hashlib.sha256(grant_raw).hexdigest() != need["grant_sha256"]: raise SIWCBlocked("CHAT_BINDING_INVALID")
+    release = dict(now_ns=time.time_ns(),source_commit=spec["source_commit"],profile=spec["runtime_profile_sha256"])
+    grant, selection = siwc_chat_documents(grant_raw,selection_raw,mode=spec["plan_mode"],worker_sha256=need["worker_sha256"],
+                                           owner_id=need["owner_id"],**release)
+    siwc_chat_operator(raw,selection,need["grant_sha256"],operation=operation,**release)
+    if selection["credential_slot_path"] != CRED or spec["route"]["model"] != grant["model"]:
+        raise SIWCBlocked("CHAT_BINDING_INVALID")
+    spec.update(chat_grant=grant,private_values=[v for k,v in selection.items() if k != "schema_id"])
+
 def admit_credential(credential):
     """The registration, destination host and issued access token agree with the admitted operator record."""
     registration = read("registration.json")
@@ -1480,7 +1538,7 @@ def admit_slot():
     global slot, binding
     operation = {"login":"source-login","preflight":"preflight-only","dispatch":"dispatch",
                  "prepare-vm-host":"prepare-vm-host","import-selected":"import-selected",
-                 "source-export":"source-export","specialist-dispatch":"specialist-dispatch"}.get(PHASE)
+                 "source-export":"source-export","specialist-dispatch":"specialist-dispatch","chat-dispatch":"chat-dispatch"}.get(PHASE)
     if not operation or not spec.get("operator_record_path"):
         raise SIWCBlocked("OPERATOR_BINDING_INVALID")
     excluded = spec["excluded_roots"]
@@ -1488,6 +1546,7 @@ def admit_slot():
     binding = siwc_operator(raw,operation=operation,now_ns=time.time_ns(),
         source_commit=spec["source_commit"],profile=spec["runtime_profile_sha256"],windows=sys.platform == "win32")
     specialist_admission(raw)
+    chat_admission(raw)
     operator_path = siwc_path(spec["operator_record_path"],windows=sys.platform == "win32")
     approved = siwc_path(binding["approved_storage_root"],windows=sys.platform == "win32")
     if approved not in operator_path.parents: raise SIWCBlocked("STORAGE_UNSAFE")
@@ -1502,7 +1561,7 @@ def admit_slot():
         siwc_login_selection(slot,binding)
     elif PHASE not in {"prepare-vm-host","import-selected"}:
         siwc_slot_usable(slot)
-        if PHASE != "specialist-dispatch":  # that phase admits its campaign before it reads the credential
+        if PHASE not in FORWARDING:  # those phases make their own checks before they read the credential
             siwc_generation(slot)
             admit_credential(load_credential())
     if PHASE == "dispatch" and not spec.get("dispatch_admission"):
@@ -1632,8 +1691,8 @@ def mock_handler(request):
     if host == C["api_host"] and path == C["models_path"]:
         models = mock.get("models", {"status": 200, "body": {"models": []}})
         return httpx.Response(models["status"], json=models["body"])
-    if PHASE == "specialist-dispatch" and (host, path) == (C["api_host"], C["responses_path"]):
-        scenario = mock["specialist"][window.link["role"]]
+    if PHASE in FORWARDING and (host, path) == (C["api_host"], C["responses_path"]):
+        scenario = mock[PHASE.partition("-")[0]][window.link["role"]]
         if "raise" in scenario:
             raise getattr(httpx, scenario["raise"])("mock transport error", request=request)
         time.sleep(scenario.get("seconds", 0))
@@ -1850,6 +1909,94 @@ def secret_patterns(values):
             body = base64.b64encode(b"x"*offset+raw)[4 if offset else 0:-4]
             if len(body) >= 8: found |= {body, body.translate(bytes.maketrans(b"+/",b"-_"))}
     return found
+def shows_secret(texts, patterns):
+    """True when a text holds a secret under any number of JSON escapes. More than eight layers count as one."""
+    for text in texts:
+        for _ in range(9):  # every layer is searched; each run of backslashes is read once, so the time grows only with the length
+            if any(p in text.encode("utf-8","replace") for p in patterns): return True
+            before, text = text, re.sub(r"(?<!\\)\\+(?:u([0-9a-fA-F]{4})|/)",lambda m: chr(int(m[1],16)) if m[1] else "/",text)
+            if text == before: break
+        else: return True
+    return False
+
+def custody_forwarder(url, bounds, bearer, patterns, exposed, count, labels):
+    """(forward, egress) of one lane: the only place that attaches the bearer. ``labels`` gives the closed answer words."""
+    def forward(index, body, headers):
+        """(HTTP status or None, captured bytes, closed code or None, provider request-id digest or None)."""
+        link = dict(role=index,expired=False,peer=None)
+        def expire():
+            link["expired"] = True
+            if link["peer"] is not None:
+                try: link["peer"].shutdown(socket.SHUT_RDWR)
+                except OSError: pass
+        def check(request):
+            if (request.method != "POST" or str(request.url) != url or request.content != body
+                    or request.headers.get_list("authorization") != ["Bearer "+bearer]):
+                raise SIWCBlocked("PRESEND_WIRE_REJECTED")
+        timer = threading.Timer(bounds["send_seconds"],expire)
+        timer.daemon = True
+        status, data, code, request_id, events = None, bytearray(), None, None, 0
+        ends = lambda raw: raw.count(b"\n\n")+raw.count(b"\r\n\r\n")
+        http = client(bounds["send_seconds"],[check])
+        try:
+            window.link = link
+            if MODE == "real": allowed_hosts.add(C["api_host"])
+            request = httpx.Request("POST",url,content=body,headers={**headers,
+                "Authorization":"Bearer "+bearer,"Content-Type":"application/json",
+                "Accept":"text/event-stream","Accept-Encoding":"identity"})
+            timer.start()
+            try:
+                response = http.send(request,stream=True)
+            except (httpx.ConnectError,httpx.ConnectTimeout):
+                return None, b"", "PROVIDER_CONNECT_FAILED", None
+            except httpx.HTTPError:
+                count(sent=1)  # handed to the transport; whether the provider processed it is unknown
+                raise
+            count(sent=1,answered=1)
+            status = response.status_code
+            if response.headers.get("x-request-id"): request_id = sha(response.headers["x-request-id"].encode("utf-8"))
+            if response.headers.get("content-encoding","identity") != "identity": code = "PROVIDER_ENCODING_INVALID"
+            for chunk in response.iter_raw() if code is None else ():
+                if len(data)+len(chunk) > bounds["max_response_bytes"]: code = "WIRE_RESPONSE_OVERSIZE"
+                else:
+                    tail = bytes(data[-3:])
+                    data += chunk
+                    events += ends(tail+chunk)-ends(tail)
+                    if events > bounds["max_sse_events"]: code = "PROVIDER_STREAM_EVENT_CAP"
+                if code or link["expired"]: break
+            if link["expired"]: code = "PROVIDER_SEND_TIMEOUT"
+            elif code is None and status != 200: code = "PROVIDER_HTTP_ERROR"
+            elif code is None and not response.headers.get("content-type","").startswith("text/event-stream"):
+                code = "PROVIDER_CONTENT_TYPE_INVALID"
+        except Exception:
+            code = "PROVIDER_SEND_TIMEOUT" if link["expired"] else "PROVIDER_TRANSPORT_FAILED"
+        finally:
+            timer.cancel()
+            window.link = None
+            http.close()
+            if link["peer"] is not None: link["peer"].close()
+        if labels is not None:  # closed facts for the quota terminal: status, allowlisted error code and reported token counts only
+            limited = code == "PROVIDER_HTTP_ERROR"
+            failed = None if limited or code else labels.custody_failure_label(bytes(data))
+            report["provider_answers"].append([status,labels.custody_error_label(bytes(data)) if limited else failed])
+            report["provider_tokens"].append(labels.custody_tokens(bytes(data)) if code is None else {})
+        if any(p in data for p in patterns):  # an echoed token never leaves this function, so it never reaches a file
+            exposed.append(index)
+            return status, b"", "SPECIALIST_BEARER_EXPOSED", request_id
+        return status, bytes(data), code, request_id
+    def egress(event, args):
+        link = getattr(window,"link",None)
+        if MODE != "real" or link is None or link["expired"]: return False
+        if event == "socket.getaddrinfo": return args[:2] == (C["api_host"],443)
+        return event == "socket.connect" and args[1][0] in allowed_ips and args[1][1] == 443
+    return forward, egress
+def scrub(roots, patterns, exposed):
+    """Remove every file below ``roots`` that holds a token."""
+    for path in {p.resolve() for root in roots for p in root.rglob("*") if p.is_file() and not p.is_symlink()}:
+        raw = path.read_bytes()
+        if any(p in raw for p in patterns):
+            exposed.append(-1)
+            path.unlink()
 def phase_specialist(report):
     """One pinned delegation batch in this process; the slot lock is held from admission to the terminal record."""
     import pathlib, types
@@ -1898,74 +2045,7 @@ def phase_specialist(report):
         if any(v in body for v in private): raise SIWCBlocked("PROVIDER_PRIVATE_CONTEXT_VISIBLE")
         journal("send-%d" % index,role=index,request_sha256=sha(body))
         count(reserved=1)
-    def forward(index, body, headers):
-        """(HTTP status or None, captured bytes, closed code or None, provider request-id digest or None)."""
-        link = dict(role=index,expired=False,peer=None)
-        def expire():
-            link["expired"] = True
-            if link["peer"] is not None:
-                try: link["peer"].shutdown(socket.SHUT_RDWR)
-                except OSError: pass
-        def check(request):
-            if (request.method != "POST" or str(request.url) != plan["url"] or request.content != body
-                    or request.headers.get_list("authorization") != ["Bearer "+record["access_token"]]):
-                raise SIWCBlocked("PRESEND_WIRE_REJECTED")
-        timer = threading.Timer(bounds["send_seconds"],expire)
-        timer.daemon = True
-        status, data, code, request_id, events = None, bytearray(), None, None, 0
-        ends = lambda raw: raw.count(b"\n\n")+raw.count(b"\r\n\r\n")
-        http = client(bounds["send_seconds"],[check])
-        try:
-            window.link = link
-            if MODE == "real": allowed_hosts.add(C["api_host"])
-            request = httpx.Request("POST",plan["url"],content=body,headers={**headers,
-                "Authorization":"Bearer "+record["access_token"],"Content-Type":"application/json",
-                "Accept":"text/event-stream","Accept-Encoding":"identity"})
-            timer.start()
-            try:
-                response = http.send(request,stream=True)
-            except (httpx.ConnectError,httpx.ConnectTimeout):
-                return None, b"", "PROVIDER_CONNECT_FAILED", None
-            except httpx.HTTPError:
-                count(sent=1)  # handed to the transport; whether the provider processed it is unknown
-                raise
-            count(sent=1,answered=1)
-            status = response.status_code
-            if response.headers.get("x-request-id"): request_id = sha(response.headers["x-request-id"].encode("utf-8"))
-            if response.headers.get("content-encoding","identity") != "identity": code = "PROVIDER_ENCODING_INVALID"
-            for chunk in response.iter_raw() if code is None else ():
-                if len(data)+len(chunk) > bounds["max_response_bytes"]: code = "WIRE_RESPONSE_OVERSIZE"
-                else:
-                    tail = bytes(data[-3:])
-                    data += chunk
-                    events += ends(tail+chunk)-ends(tail)
-                    if events > bounds["max_sse_events"]: code = "PROVIDER_STREAM_EVENT_CAP"
-                if code or link["expired"]: break
-            if link["expired"]: code = "PROVIDER_SEND_TIMEOUT"
-            elif code is None and status != 200: code = "PROVIDER_HTTP_ERROR"
-            elif code is None and not response.headers.get("content-type","").startswith("text/event-stream"):
-                code = "PROVIDER_CONTENT_TYPE_INVALID"
-        except Exception:
-            code = "PROVIDER_SEND_TIMEOUT" if link["expired"] else "PROVIDER_TRANSPORT_FAILED"
-        finally:
-            timer.cancel()
-            window.link = None
-            http.close()
-            if link["peer"] is not None: link["peer"].close()
-        if second:  # closed facts for the quota terminal: status, allowlisted error code and reported token counts only
-            limited = code == "PROVIDER_HTTP_ERROR"
-            failed = None if limited or code else worker.custody_failure_label(bytes(data))
-            report["provider_answers"].append([status,worker.custody_error_label(bytes(data)) if limited else failed])
-            report["provider_tokens"].append(worker.custody_tokens(bytes(data)) if code is None else {})
-        if any(p in data for p in patterns):  # an echoed token never leaves this function, so it never reaches a file
-            exposed.append(index)
-            return status, b"", "SPECIALIST_BEARER_EXPOSED", request_id
-        return status, bytes(data), code, request_id
-    def egress(event, args):
-        link = getattr(window,"link",None)
-        if MODE != "real" or link is None or link["expired"]: return False
-        if event == "socket.getaddrinfo": return args[:2] == (C["api_host"],443)
-        return event == "socket.connect" and args[1][0] in allowed_ips and args[1][1] == 443
+    forward, egress = custody_forwarder(plan["url"],bounds,record["access_token"],patterns,exposed,count,worker if second else None)
     request_path = pathlib.Path(spec["worker_request"])
     evidence, outcome = pathlib.Path(json.loads(request_path.read_bytes())["wire"]["dir"]), "WORKER_EXCEPTION"
     try:
@@ -1974,18 +2054,64 @@ def phase_specialist(report):
         outcome = "COMPLETED" if code == 0 and effects["completed"] == 2 else "NOT_COMPLETED"
         report["worker_code"] = code
     finally:
-        for path in {p.resolve() for root in (evidence,request_path.parent) for p in root.rglob("*") if p.is_file() and not p.is_symlink()}:
-            raw = path.read_bytes()
-            if any(p in raw for p in patterns):
-                exposed.append(-1)
-                path.unlink()
+        scrub((evidence,request_path.parent),patterns,exposed)
         if exposed: outcome = "SPECIALIST_BEARER_EXPOSED"
         report["campaign_seconds"] = round(time.monotonic()-started,3)
         journal("terminal",outcome=outcome,**{k:effects[k] for k in ("reserved","sent","answered","completed")})
         watchdog.cancel()
         if exposed: raise SIWCBlocked(outcome)
+def phase_chat(report):
+    """One counted turn of the owner conversation: one bearer read, one request. It writes nothing into the slot."""
+    import pathlib, types
+    grant, alias = spec["chat_grant"], "cc-%s-p" % spec["chat_admission"]["grant_sha256"][:32]
+    if slot.read("preflight-used-%s.json" % alias,16384) != siwc_bytes(dict(schema_id="siwc-preflight-consumed",
+                                                                            operation_alias=alias)):
+        raise SIWCBlocked("CHAT_PREFLIGHT_NOT_CONSUMED")
+    sources = spec["chat_sources"]
+    digests = {name:sha(text.encode("utf-8")) for name,text in sources.items()}
+    if sha(siwc_bytes(digests)) != grant["worker_sha256"]: raise SIWCBlocked("CHAT_RELEASE_MISMATCH")
+    loaded = []
+    for name, module in (("delegated_specialists.py","s10_delegated"),("conversation.py","s10_conversation")):
+        loaded.append(types.ModuleType(module))
+        sys.modules[module] = loaded[-1]
+        exec(compile(sources[name],module,"exec"),loaded[-1].__dict__)
+    base, worker = loaded
+    bounds = worker.CHAT_BOUNDS
+    try: parts = base.provider_parts(base.reasoning_profile(grant["model"],grant["effort"]))
+    except base.DelegationRefusal: raise SIWCBlocked("CHAT_GRANT_INVALID") from None
+    if parts[0] != spec["route"] or sha(parts[2]) != spec["home_config_sha256"]: raise SIWCBlocked("CHAT_BINDING_INVALID")
+    observation, raw = observe_slot()  # the one bearer read
+    if observation != spec["slot_observation"]: raise SIWCBlocked("CHAT_SLOT_CHANGED")
+    record = load_credential(raw)
+    admit_credential(record)
+    if record["expires_at"]-time.time() < spec["min_token_seconds"]: raise Blocked("TOKEN_NEAR_EXPIRY")
+    tokens = [record[k] for k in ("access_token","refresh_token","id_token")]
+    patterns, exposed = secret_patterns(tokens), []
+    private = [v.encode("utf-8") for v in tokens+spec["private_values"] if len(v) >= 8]
+    effects, counting = dict.fromkeys(("attempted","admitted","reserved","sent","answered","completed"),0), threading.Lock()
+    report.update(effects=effects,provider_answers=[],provider_tokens=[])
+    def count(**more):
+        with counting:
+            for k,v in more.items(): effects[k] += v
+    def reserve(body):
+        if any(v in body for v in private): raise SIWCBlocked("PROVIDER_PRIVATE_CONTEXT_VISIBLE")
+        with counting:
+            if effects["reserved"]: raise SIWCBlocked("CALL_COUNT")
+            effects["reserved"] = 1
+    def leaks(data, text):
+        found = shows_secret((data.decode("utf-8","replace"),text),patterns)
+        if found: exposed.append("chat")
+        return found
+    forward, egress = custody_forwarder(base.PROVIDER_URL,bounds,record["access_token"],patterns,exposed,count,base)
+    request_path = pathlib.Path(spec["worker_request"])
+    try:
+        report["worker_code"] = worker._worker(spec["worker_pin_root"],str(request_path),types.SimpleNamespace(base=base,parts=parts,
+            digests=digests,effort=grant["effort"],count=count,reserve=reserve,forward=forward,egress=egress,leaks=leaks))
+    finally:
+        scrub((request_path.parent,),patterns,exposed)
+        if exposed: raise SIWCBlocked("BEARER_EXPOSED")
 def load_credential(raw=None):
-    if spec.get("specialist_admission"): report["credential_read"] = True
+    if LANE: report["credential_read"] = True
     record = read("credential.json") if raw is None else siwc_json(raw,262144)
     if (type(record) is not dict or set(record) != {"issuer","subject","client_id","id_token","ext_agent_host_id",
             "access_token","refresh_token","token_type","expires_at","scopes","saved_at"}
@@ -2063,7 +2189,7 @@ def phase_preflight(report):
         target = [m for m in models if type(m) is dict and m.get("slug") == spec["model"]]
         report.update(models_count=len(models), target_listed=len(target) == 1,
                       target_visibility=label(target[0].get("visibility")) if len(target) == 1 else None)
-    if spec.get("specialist_admission"): report["slot_observation"] = observe_slot()[0]
+    if LANE: report["slot_observation"] = observe_slot()[0]
 def phase_dispatch(report):
     record = load_credential()
     access_facts(report, record)
@@ -2169,7 +2295,7 @@ try:
         receipt_permitted = PHASE in {"prepare-vm-host","import-selected","source-export"} or spec.get("receipt_only") is True
     if not spec.get("receipt_only"):
         {"login": phase_login, "preflight": phase_preflight, "dispatch": phase_dispatch,
-         "specialist-dispatch": phase_specialist,
+         "specialist-dispatch": phase_specialist, "chat-dispatch": phase_chat,
          "prepare-vm-host":phase_prepare_host,"import-selected":phase_import,"source-export":phase_export}[PHASE](report)
     if PHASE in {"prepare-vm-host","import-selected","source-export"} or spec.get("receipt_only"):
         if spec.get("receipt_only"):
@@ -2189,7 +2315,7 @@ finally:
     if output_slot is not None: output_slot.close()
     if slot is not None: slot.close()
 report.update(network_attempts=attempts, http_calls=calls)
-if spec.get("specialist_admission") and PHASE == "preflight":
+if LANE and PHASE == "preflight":
     report["control_requests"] = [preflight_budget.refresh_count, preflight_budget.catalogue_count] if preflight_budget else [0, 0]
 print(json.dumps(report, sort_keys=True))
 '''
@@ -2364,12 +2490,14 @@ class OAuthPlanTransport:
             if launch is None:
                 completed = subprocess.run(argv, cwd=root, env=env, input=payload, capture_output=True,
                                            timeout=timeout_s, check=False)
-            else:  # specialist-dispatch: the delegation worker's own sterile home and neutral cwd, tree kill on timeout
+            else:  # the two forwarding phases: the worker's own sterile home and neutral cwd, tree kill on timeout
                 completed = _run_tree(argv, payload, *launch, timeout_s)
         if stage_b.verify_runtime_profile(root, python_executable=exe) != profile:
             raise ValueError("PROFILE_MISMATCH")
         lines = completed.stdout.decode("utf-8", "replace").strip().splitlines()
         report = json.loads(lines[-1]) if completed.returncode == 0 and lines else {}
+        if phase == "chat-dispatch" and completed.returncode != 0:  # the worker ends itself with its own code after a cancel mark
+            report = {"child_exit": completed.returncode}
         if type(report) is dict and report:
             report["hermes_commit"] = head
             report["runtime_profile_sha256"] = profile
@@ -3052,6 +3180,158 @@ class SpecialistCustody:
         elif report.get("api_key_env_present") is not False:
             self.reason_code = "API_KEY_ENV_PRESENT"
         return outcome(0 if self.reason_code is None and report.get("worker_code") == 0 else 1)
+
+
+# --------------------------------------------------------------------- owner chat window (host side)
+
+
+def chat_worker_sources() -> dict[str, str]:
+    """The two files that carry one chat turn, as the child runs them and as a grant names them."""
+    return {name: Path(__file__).with_name(name).read_bytes().replace(b"\r\n", b"\n").decode("utf-8")
+            for name in ("conversation.py", "delegated_specialists.py")}
+
+
+class ChatCustody:
+    """One chat grant: one admission, one native preflight, then one child for each turn that the caller has counted.
+
+    ``mode="mock"`` is the synthetic lane (in-memory transport, every socket denied); only Python callers can select it.
+    A ``mock["chat"]`` that is a function gets the request of the turn and gives the answers of the in-memory provider.
+    """
+
+    def __init__(self, pin_root: object, *, selection_path: object, grant_path: object, preflight_record: object,
+                 chat_record: object, owner_id: str, mode: str = "real", mock: dict | None = None) -> None:
+        self._pin_root, self._mode, self._mock = Path(str(pin_root)), mode, mock
+        self._paths = {"selection": str(selection_path), "grant": str(grant_path),
+                       "preflight-only": str(preflight_record), "chat-dispatch": str(chat_record)}
+        self._owner_id, self._admission = owner_id, {}
+        self._observation, self._home_config = None, b""
+        self.grant: dict = {}
+        self.grant_sha256, self.ends_at_ns, self.private_root = "", 0, None
+        self.effects = SpecialistCustody.no_effects()
+        self._helpers: dict = {}
+        exec(compile(_SIWC_SOURCE, "siwc-chat-host", "exec"), self._helpers)
+
+    @property
+    def pin_root(self) -> Path:
+        return self._pin_root
+
+    def __repr__(self) -> str:
+        return "<chat custody>"
+
+    def admit(self) -> None:
+        """Every check with the child's own validators; no slot is opened and nothing is consumed."""
+        import subprocess
+        import time
+        h = self._helpers
+        try:
+            release = _specialist_release(self._pin_root)
+            sources, excluded, now = chat_worker_sources(), [str(_REPO_ROOT), str(self._pin_root)], time.time_ns()
+            worker = _sha(h["siwc_bytes"]({name: _sha(text.encode("utf-8")) for name, text in sources.items()}))
+            selection_raw, grant_raw = (h["siwc_read_private_file"](self._paths[k], excluded, 16384) for k in ("selection", "grant"))
+            grant, selection = h["siwc_chat_documents"](grant_raw, selection_raw, now_ns=now, worker_sha256=worker, owner_id=self._owner_id,
+                                                        mode=SPECIALIST_REAL if self._mode == "real" else SPECIALIST_SYNTHETIC, **release)
+            try:
+                route, _, home_config = DS.provider_parts(DS.reasoning_profile(grant["model"], grant["effort"]))
+            except DS.DelegationRefusal:
+                raise SpecialistRefused("CHAT_GRANT_INVALID") from None
+            # All four owner files must be acceptable to the child too: under the approved root, outside the slot.
+            raws = {k: h["siwc_specialist_private"](path, selection["approved_storage_root"], selection["credential_slot_path"],
+                                                    excluded, 65536) for k, path in self._paths.items()}
+            if (raws["selection"], raws["grant"]) != (selection_raw, grant_raw):
+                raise SpecialistRefused("CHAT_BINDING_INVALID")
+            digest, ends, admission = _sha(grant_raw), [grant["valid_until_ns"]], {}
+            for operation in ("preflight-only", "chat-dispatch"):
+                record = h["siwc_chat_operator"](raws[operation], selection, digest, operation=operation, now_ns=now, **release)
+                ends.append(record["valid_until_ns"])
+                admission[operation] = dict(grant_sha256=digest, operator_record_sha256=_sha(raws[operation]), worker_sha256=worker,
+                                            owner_id=self._owner_id)
+            if min(ends) < now + SPECIALIST_MARGIN_S * 10**9:
+                raise SpecialistRefused("CHAT_VALIDITY_TOO_SHORT")
+        except h["SIWCBlocked"] as stop:
+            raise SpecialistRefused(str(stop)) from None
+        except (OSError, ValueError, subprocess.SubprocessError):
+            raise SpecialistRefused("CHAT_HOST_CHECK_FAILED") from None
+        self._profile, self._slot_path, self._admission = release["profile"], selection["credential_slot_path"], admission
+        self._route, self._home_config, self._sources = route, home_config, sources
+        self.grant, self.grant_sha256, self.ends_at_ns = grant, digest, min(ends)
+        self.private_root = selection["approved_storage_root"]
+
+    def _child(self, operation: str, phase: str, extra: dict, timeout_s: float, mock: dict | None, **launch) -> dict:
+        transport = OAuthPlanTransport(self._pin_root, self._slot_path, mode=self._mode, mock=mock,
+                                       operator_record_path=self._paths[operation])
+        return transport._run_child(phase, dict(extra, chat_admission=self._admission[operation], model=self._route["model"],
+                                                route=self._route, selection_path=self._paths["selection"], grant_path=self._paths["grant"],
+                                                runtime_profile_sha256=self._profile), timeout_s, **launch)
+
+    def preflight(self) -> None:
+        """The one native preflight of this grant: its marker in the slot carries the digest and can be written once."""
+        import time
+        if not self._admission or self.effects["preflight_children"]:
+            raise SpecialistRefused("CHAT_ADMISSION_REQUIRED")
+        self.effects.update(preflight_children=1, credential_reads="UNKNOWN", refresh="UNKNOWN", catalogue="UNKNOWN")
+        mock = None if self._mock is None else {k: v for k, v in self._mock.items() if k != "chat"}
+        try:
+            report = self._child("preflight-only", "preflight", {}, 120, mock)
+            refresh, catalogue = report["control_requests"]
+        except Exception:  # noqa: BLE001 - a lost child leaves UNKNOWN counters; no exception text is echoed
+            raise SpecialistRefused("PREFLIGHT_CHILD_LOST") from None
+        self.effects.update(credential_reads=int(report.get("credential_read") is True), refresh=refresh, catalogue=catalogue)
+        if report.get("status") != "DONE":
+            raise SpecialistRefused(str(report.get("reason_code"))[:64])
+        eligibility = evaluate_preflight(report, model=self._route["model"], checked_at_ns=time.time_ns(),
+                                         attestation=dict(_ATTESTATION) if report.get("operator_attestation_checked") is True else None)
+        synthetic = self._mode == "mock" and eligibility.reason_code == "MOCK_TRANSPORT_NOT_ELIGIBLE"
+        if not synthetic and not eligibility_is_witnessed(eligibility):
+            raise SpecialistRefused(str(eligibility.reason_code or PLAN_USAGE_UNVERIFIED))
+        if not self._helpers["siwc_hex"](report.get("slot_observation")):
+            raise SpecialistRefused("CHAT_SLOT_CHANGED")
+        self._observation = report["slot_observation"]
+
+    def turn(self, request: dict, *, work_root: object, timeout_seconds: float, cancelled_exit: int, started):
+        """(closed code or None, worker outcome, raw witness, effects of this turn). One child; the caller has counted it."""
+        import subprocess
+
+        from .runner import PinnedWorkerOutcome
+        if self._observation is None:
+            raise SpecialistRefused("CHAT_ADMISSION_REQUIRED")
+        mock = self._mock
+        if mock is not None and callable(mock.get("chat")):
+            mock = dict(mock, chat=mock["chat"](request))
+        told: dict = {"code": "PROVIDER_OUTCOME_UNKNOWN", "effects": dict.fromkeys(_GENERATION_EFFECTS, "UNKNOWN")}
+
+        def launch(_executable: str, _script: str, args: list, *, env: dict, cwd: str, timeout_seconds: float):
+            def outcome(code: int | None, timed_out: bool = False):
+                return PinnedWorkerOutcome(code, timed_out, False, _sha(b""), _sha(b""), 0, 0)
+            started(Path(args[2]))
+            extra = dict(chat_sources=self._sources, worker_pin_root=args[1], worker_request=args[2], slot_observation=self._observation,
+                         home_config_sha256=_sha(self._home_config))
+            try:
+                report = self._child("chat-dispatch", "chat-dispatch", extra, timeout_seconds, mock, launch=(env, cwd))
+            except subprocess.TimeoutExpired:
+                told["code"] = "TIME_LIMIT"
+                return outcome(None, True)
+            except Exception:  # noqa: BLE001 - lost child: UNKNOWN counters, no exception text
+                return outcome(None)
+            if report.get("child_exit") == cancelled_exit:
+                return outcome(cancelled_exit)
+            if report.get("schema") != _CHILD_SCHEMA:
+                return outcome(None)
+            # The child reports its counters from the moment it can send; without them nothing was attempted.
+            told["effects"] = report.get("effects") or dict.fromkeys(_GENERATION_EFFECTS, 0)
+            attempts, told["code"] = report.get("network_attempts"), None
+            if report.get("status") != "DONE":
+                told["code"] = str(report.get("reason_code"))[:64]
+            elif type(attempts) is not list or len(attempts) > 1 or self._mode != "real" and attempts \
+                    or any(a != [API_HOST, 443, True] for a in attempts):
+                told["code"] = "NETWORK_ATTEMPT"
+            elif report.get("api_key_env_present") is not False:
+                told["code"] = "API_KEY_ENV_PRESENT"
+            return outcome(report.get("worker_code"))
+
+        outcome, raw = DS.execute_worker(None, self._pin_root, request, managed_config_bytes=DS._canonical({"updates": {"check": False}}),
+                                         home_config_bytes=self._home_config, work_root=Path(str(work_root)), timeout_seconds=timeout_seconds,
+                                         launcher=launch)
+        return told["code"], outcome, raw, told["effects"]
 
 
 def main(argv: list[str] | None = None) -> int:

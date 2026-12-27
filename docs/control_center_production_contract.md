@@ -97,8 +97,13 @@ research/critical slice limits, critical probe, backups and SSH-only UFW are unc
 ## Added by S10-CAP-FINAL-CONTROL-CENTER-01
 
 The unit above is unchanged and has none of the new flags. Static answers carry a content policy: own files only, no inline script, no frame, no other connection. Commands are refused for every forwarded request, so they
-work only on the computer itself. The way in from another device is the SSH tunnel first. The flags, the owner file, what a drop-in would need and what is still to be proven stand in the runbook of
-`docs/control_center_chat_contract.md`.
+work only on the computer itself. The way in from another device is the SSH tunnel first. The flags and the owner file stand in `docs/control_center_chat_contract.md`.
+
+## Added by S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01
+
+The unit is still unchanged. `tools/deployment/systemd/polymarket-control-center-owner.conf` is a staged drop-in for it: the same start line with five more flags, two writable folders and one hidden folder. It has no secret,
+model, grant, user, port, timer or start dependency, and neither the bootstrap nor a target names it. With a private public name the server also no longer answers the development origins `localhost:5173`. The steps of the
+owner, each with check, stop and way back, stand in `tools/deployment/README.md` under "Owner steps"; they replace steps 3 to 5 of the gate below where the two differ. Step 4 of that gate alone would open every page without a sign-in: the private name is switched on only after the drop-in runs and a foreign Host is refused. Nothing of it is proven on a host.
 
 ## Karl-only post-merge private operator gate
 

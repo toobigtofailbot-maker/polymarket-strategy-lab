@@ -1,0 +1,912 @@
+{
+  "schema_id": "polymarket-work-package-spec",
+  "schema_version": "1.0.0",
+  "identity": {
+    "wp_id": "S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01",
+    "title": "The Control Center made ready to operate: protected CI, private owner access to every page, and the owner conversation over the approved provider route",
+    "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
+    "package_class": "CONTROL_CENTER_RUNTIME",
+    "package_size_class": "XL",
+    "risk_level": 4,
+    "base_branch": "main",
+    "suggested_branch": "claude/s10-cap-control-center-operational-readiness-01",
+    "required_predecessor": {
+      "pr_number": 317,
+      "head_sha": "8a16f49fe5a464705a3f5e6fbfbea37d19ae2f71",
+      "merge_sha": "4f342d82de0979c47b2d9c0331b22b4692fcaae6"
+    },
+    "objective": "Close the software part of D001 to D004 of the merged Control Center. A change of any access, conversation or Hermes boundary file runs the full protected CI. The signed-in owner reads the whole dashboard, its stream and the conversation through one private HTTPS origin, and nobody else reads anything there. The pinned native Hermes can answer the owner over the existing custody route, only while the owner runs an attended command with an own, short, counted chat grant; without it the conversation stays unavailable. A reply counts as proven only where one recorded fact proves it. Host files and a runbook are staged and tested offline. No provider call, credential, account, host, paper or live action happens in this package.",
+    "capital_at_risk_usd": 0,
+    "xl_explicit_authorization": true,
+    "xl_authorization_basis": "Karl on 2026-12-26 ordered this package as one cohesive package with one pull request and one ZIP (SIDE27_CONTROL_CENTER_OPERATIONAL_READINESS_WP). Asked on the same day in the chat whether this is authorized S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01 as an XL work package, the answer of Karl was: Yes, XL, max 50 files."
+  },
+  "scope": {
+    "required_changed_files": [
+      "docs/ai/codex/wp_outcomes.json",
+      "docs/control_center_chat_contract.md",
+      "docs/control_center_production_contract.md",
+      "docs/control_center_streaming_contract.md",
+      "docs/deferred_items_log.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/status_entries/S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01.md",
+      "docs/wp_specs/S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01/draftability_certificate.json",
+      "docs/wp_specs/S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01/wp_spec.json",
+      "src/operator_cockpit.py",
+      "src/operator_cockpit_chat.py",
+      "src/operator_cockpit_frontend/src/api.ts",
+      "src/operator_cockpit_frontend/src/app.tsx",
+      "src/operator_cockpit_frontend/src/chat_api.ts",
+      "src/operator_cockpit_frontend/src/foundation.stories.tsx",
+      "src/operator_cockpit_frontend/src/stream.tsx",
+      "src/operator_cockpit_frontend/src/styles.css",
+      "src/operator_cockpit_frontend/src/views/chat.tsx",
+      "src/research_runtime/hermes_controlled_runtime/conversation.py",
+      "src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py",
+      "tests/deployment/test_runtime_baseline.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_conversation.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py",
+      "tests/research_runtime/test_autonomous_opportunity_cycle.py",
+      "tests/test_architecture_boundaries.py",
+      "tests/test_operator_cockpit.py",
+      "tests/test_operator_cockpit_access.py",
+      "tests/test_operator_cockpit_chat.py",
+      "tests/test_operator_cockpit_commands.py",
+      "tests/test_operator_cockpit_stream.py",
+      "tests/tools/ci/test_risk_tier.py",
+      "tests/tools/validation/test_check_skill_registry.py",
+      "tools/alpha/run_control_center_chat.py",
+      "tools/ci/risk_tier.py",
+      "tools/deployment/README.md",
+      "tools/deployment/systemd/polymarket-control-center-owner.conf"
+    ],
+    "allowed_changed_files": [
+      "docs/ai/codex/wp_outcomes.json",
+      "docs/control_center_chat_contract.md",
+      "docs/control_center_production_contract.md",
+      "docs/control_center_streaming_contract.md",
+      "docs/deferred_items_log.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/status_entries/S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01.md",
+      "docs/wp_specs/S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01/draftability_certificate.json",
+      "docs/wp_specs/S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01/wp_spec.json",
+      "src/operator_cockpit.py",
+      "src/operator_cockpit_chat.py",
+      "src/operator_cockpit_frontend/src/api.ts",
+      "src/operator_cockpit_frontend/src/app.tsx",
+      "src/operator_cockpit_frontend/src/chat_api.ts",
+      "src/operator_cockpit_frontend/src/foundation.stories.tsx",
+      "src/operator_cockpit_frontend/src/stream.tsx",
+      "src/operator_cockpit_frontend/src/styles.css",
+      "src/operator_cockpit_frontend/src/views/chat.tsx",
+      "src/research_runtime/hermes_controlled_runtime/conversation.py",
+      "src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py",
+      "tests/deployment/test_runtime_baseline.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_conversation.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py",
+      "tests/research_runtime/test_autonomous_opportunity_cycle.py",
+      "tests/test_architecture_boundaries.py",
+      "tests/test_operator_cockpit.py",
+      "tests/test_operator_cockpit_access.py",
+      "tests/test_operator_cockpit_chat.py",
+      "tests/test_operator_cockpit_commands.py",
+      "tests/test_operator_cockpit_stream.py",
+      "tests/tools/ci/test_risk_tier.py",
+      "tests/tools/validation/test_check_skill_registry.py",
+      "tools/alpha/run_control_center_chat.py",
+      "tools/ci/risk_tier.py",
+      "tools/deployment/README.md",
+      "tools/deployment/systemd/polymarket-control-center-owner.conf"
+    ],
+    "forbidden_prefixes": [
+      ".agents/",
+      ".claude/",
+      ".github/",
+      "agent_memory/",
+      "agent_runtime/",
+      "config/",
+      "credentials/",
+      "local_data/",
+      "secrets/",
+      "src/data_layer/",
+      "src/execution_gateway/",
+      "src/live_pilot/",
+      "src/paper_trading/",
+      "src/risk_engine/",
+      "src/strategy_lifecycle/",
+      "tools/git/",
+      "tools/hermes/",
+      "tools/security/",
+      "tools/wp/"
+    ],
+    "max_changed_files": 38,
+    "exact_scope_required": true,
+    "historical_compatibility_edits": [],
+    "rollback_surface": "Revert the pull request. No canonical store changes and nothing is migrated. Stop the attended chat command, remove the drop-in file and reload the unit: the Control Center is then the earlier read-only one. Stored conversation records stay readable for the earlier release, because an answer keeps all its earlier fields and only gets more.",
+    "mode_boundaries": [
+      {
+        "boundary": "workflow_governance",
+        "crossed": true
+      },
+      {
+        "boundary": "local_offline_tooling",
+        "crossed": true
+      },
+      {
+        "boundary": "canonical_evidence_policy",
+        "crossed": true
+      },
+      {
+        "boundary": "docs",
+        "crossed": true
+      },
+      {
+        "boundary": "tests",
+        "crossed": true
+      },
+      {
+        "boundary": "source_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "workflow_files",
+        "crossed": false
+      },
+      {
+        "boundary": "dependencies",
+        "crossed": false
+      },
+      {
+        "boundary": "network",
+        "crossed": true
+      },
+      {
+        "boundary": "credentials",
+        "crossed": true
+      },
+      {
+        "boundary": "scheduler",
+        "crossed": true
+      },
+      {
+        "boundary": "hermes_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "strategy",
+        "crossed": false
+      },
+      {
+        "boundary": "paper",
+        "crossed": false
+      },
+      {
+        "boundary": "execution",
+        "crossed": false
+      },
+      {
+        "boundary": "live",
+        "crossed": false
+      }
+    ]
+  },
+  "authority": {
+    "workflow_governance": true,
+    "local_offline_tooling": true,
+    "canonical_evidence_policy": true,
+    "docs": true,
+    "tests": true,
+    "source_runtime": true,
+    "workflow_files": false,
+    "dependencies": false,
+    "network": true,
+    "credentials": true,
+    "scheduler": true,
+    "hermes_runtime": true,
+    "strategy": false,
+    "paper": false,
+    "execution": false,
+    "live": false
+  },
+  "api_matrix": {
+    "applicable": true,
+    "reason": "Scoped surfaces; older schemas and evidence keep their meaning through explicit versions.",
+    "items": [
+      {
+        "surface": "ci_protection",
+        "before": "Access, conversation and custody changes run tier 2",
+        "after": "They run the full protected tier",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "private_reads",
+        "before": "Only the conversation was proven for the public origin",
+        "after": "Every read is proven through real TLS",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "owner_gate",
+        "before": "Reads send no cookie, so each page fails on the public origin",
+        "after": "One gate for the whole page",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "stream_follows_session",
+        "before": "The page keeps a dead stream",
+        "after": "The stream follows the session",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "chat_grant",
+        "before": "No chat grant exists",
+        "after": "One closed schema",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "lanes_apart",
+        "before": "One custody lane",
+        "after": "Two lanes, one forwarder",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "window_budget",
+        "before": "None",
+        "after": "Bounded, single-use windows",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "provider_turn",
+        "before": "Only the offline transport",
+        "after": "The complete path but the last connection",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "provider_failures",
+        "before": "None",
+        "after": "Closed refusals",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "hand_over",
+        "before": "No provider state but not authorized",
+        "after": "A bounded hand-over",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "attended_command",
+        "before": "None",
+        "after": "One attended command",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "proven_reply",
+        "before": "A reply is checked as one text with a word list",
+        "after": "Each statement is proven or named unproven",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "chat_page",
+        "before": "One text with facts below",
+        "after": "Two groups with their names",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "host_staging",
+        "before": "Only the base unit without owner access",
+        "after": "A tested drop-in and runbook",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "module_boundaries",
+        "before": "Lists of the predecessor",
+        "after": "Lists with the new exact names",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "repo_truth",
+        "before": "PR317 is not in the outcome list",
+        "after": "Its row is there, this one judges not itself",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier flags, routes, answers and store bytes keep their meaning; new surfaces are read only or off by default.",
+        "authority": "READ_ONLY_SOFTWARE"
+      }
+    ]
+  },
+  "semantic_fields": {
+    "applicable": true,
+    "reason": "One invariant per required evidence node.",
+    "items": [
+      {
+        "path": "requirements.r001",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "D5. An isolated change of any of these runs tier 3: src/operator_cockpit.py, _access.py, _chat.py, _commands.py, _stream.py; every file below src/research_runtime/hermes_controlled_runtime/; frontend api.ts, chat_api.ts, app.tsx, stream.tsx, commands.tsx, views/chat.tsx and main.tsx; tools/alpha/run_control_center_chat.py and run_hermes_provider_specialists.py; tools/deployment/systemd/; and the tests of the access, chat and custody modules. Files that were tier 3 stay tier 3, other research and page files stay tier 2, no check is removed. This is the first product commit after the certificate.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "D5. An isolated change of any of these runs tier 3: src/operator_cockpit.py, _access.py, _chat.py, _commands.py, _stream.py; every file below src/research_runtime/hermes_controlled_runtime/; frontend api.ts, chat_api.ts, app.tsx, stream.tsx, commands.tsx, views/chat.tsx and main.tsx; tools/alpha/run_control_center_chat.py and run_hermes_provider_specialists.py; tools/deployment/systemd/; and the tests of the access, chat and custody modules. Files that were tier 3 stay tier 3, other research and page files stay tier 2, no check is removed. This is the first product commit after the certificate.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r002",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Private dashboard, 1 and 6: through a local HTTPS proxy with the public host every existing GET route, the deep links of the page, the stream and the conversation work with an owner session and answer 401, 421 or 403 without one, with an expired or revoked one, with a foreign host or origin, with a forged identity header and with a loopback host; command routes stay refused; no wildcard origin, no permission for foreign origins on that host, cookie Secure, HttpOnly and SameSite Strict.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Private dashboard, 1 and 6: through a local HTTPS proxy with the public host every existing GET route, the deep links of the page, the stream and the conversation work with an owner session and answer 401, 421 or 403 without one, with an expired or revoked one, with a foreign host or origin, with a forged identity header and with a loopback host; command routes stay refused; no wildcard origin, no permission for foreign origins on that host, cookie Secure, HttpOnly and SameSite Strict.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r003",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Private dashboard, 2 to 5: the three states, no value behind them, the address kept, memory dropped at end and at sign-out, sign-out on each page, local readers unchanged; checked in the pure functions and in the source, and in a real browser for the return ZIP.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Private dashboard, 2 to 5: the three states, no value behind them, the address kept, memory dropped at end and at sign-out, sign-out on each page, local readers unchanged; checked in the pure functions and in the source, and in a real browser for the return ZIP.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r004",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Private dashboard, 3: sign-out, revoked, changed file and expiry end an open stream; the page asks once, never repeats by timer, and opens it again after a sign-in with a resync first. docs/control_center_streaming_contract.md says so.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Private dashboard, 3: sign-out, revoked, changed file and expiry end an open stream; the page asks once, never repeats by timer, and opens it again after a sign-in with a resync first. docs/control_center_streaming_contract.md says so.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r005",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Owner chat lane, chat grant: every field, wrong type, extra or missing key, time, purpose, owner, model pair, turn number, unknown cost not accepted, other commit, profile, worker or selection refuses with its closed code before a slot is opened, in host and child alike.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Owner chat lane, chat grant: every field, wrong type, extra or missing key, time, purpose, owner, model pair, turn number, unknown cost not accepted, other commit, profile, worker or selection refuses with its closed code before a slot is opened, in host and child alike.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r006",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Owner chat lane, first part: neither lane's grant, plan, record or alias opens the other; the specialist phase gives the same report, journal and refusals as before the move of the shared function; the slot holds no new name that the pilot release refuses.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Owner chat lane, first part: neither lane's grant, plan, record or alias opens the other; the specialist phase gives the same report, journal and refusals as before the move of the shared function; the slot holds no new name that the pilot release refuses.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r007",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Owner chat lane, order in a window: one window for a grant ever, also after a kill; the count before the start; the same request id once; no turn past the number, past the time, beside a running one or after a failed one; a lost child is UNKNOWN and not repeated; no call without a new ask.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Owner chat lane, order in a window: one window for a grant ever, also after a kill; the count before the start; the same request id once; no turn past the number, past the time, beside a running one or after a failed one; a lost child is UNKNOWN and not repeated; no call without a new ask.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r008",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Owner chat lane, native turn: on the approved pin the genuine AIAgent and SDK answer two different questions from different facts through custody with an in-memory provider; exactly one request for each turn, with the exact body; no bearer, private string or credential in worker, files, output, answer or record.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Owner chat lane, native turn: on the approved pin the genuine AIAgent and SDK answer two different questions from different facts through custody with an in-memory provider; exactly one request for each turn, with the exact body; no bearer, private string or credential in worker, files, output, answer or record.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r009",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The same path refuses with a closed code, no answer text and no second request for: malformed, cut, failed and too large streams, wrong model, tool call, provider error 401, 429 and 500, usage limit, send timeout, expired or nearly expired token, missing credential, busy slot, changed body, changed final text, echoed bearer, cancel before and during the send, and a disabled or missing provider.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The same path refuses with a closed code, no answer text and no second request for: malformed, cut, failed and too large streams, wrong model, tool call, provider error 401, 429 and 500, usage limit, send timeout, expired or nearly expired token, missing credential, busy slot, changed body, changed final text, echoed bearer, cancel before and during the send, and a disabled or missing provider.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r010",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Owner chat lane, hand-over: ready only with lock, owner, worker digest, time and turns; old, changed, foreign, doubled or unknown files are never run; a restart of either process repeats nothing; an answer of another request is refused; the web server imports no custody module and opens no connection.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Owner chat lane, hand-over: ready only with lock, owner, worker digest, time and turns; old, changed, foreign, doubled or unknown files are never run; a restart of either process repeats nothing; an answer of another request is refused; the web server imports no custody module and opens no connection.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r011",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "tools/alpha/run_control_center_chat.py: serve needs a terminal, names every owner file by option, has no option for synthetic mode, prints codes, times and counts only and never a question, answer, path, subject or credential; describe grants nothing; off Linux both refuse with a code.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "tools/alpha/run_control_center_chat.py: serve needs a terminal, names every owner file by option, has no option for synthetic mode, prints codes, times and counts only and never a question, answer, path, subject or credential; describe grants nothing; off Linux both refuse with a code.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r012",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Reply check: each proof rule and each refusal, with cases for a label word left out, label words in another order, a small word that turns the meaning (value of, time of, at, by or from before the value), a value with a point before it, a label number swapped with the value, a second label, swapped values, negation, comparison, cause, number words, sizes, other languages and scripts, joined claims, instructions inside facts and earlier talk, and false actions; honest unknown stays possible; every proposal stays PENDING_AUTHORIZATION and starts nothing.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Reply check: each proof rule and each refusal, with cases for a label word left out, label words in another order, a small word that turns the meaning (value of, time of, at, by or from before the value), a value with a point before it, a label number swapped with the value, a second label, swapped values, negation, comparison, cause, number words, sizes, other languages and scripts, joined claims, instructions inside facts and earlier talk, and false actions; honest unknown stays possible; every proposal stays PENDING_AUTHORIZATION and starts nothing.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r013",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The page shows the two groups, the server's effect line, profile, window end and turns left, and for each refusal words that never look like success; PROVIDER_TEST and OFFLINE_TEST say at each answer that no model answered; a stored answer of the earlier form is still shown, as not proven.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The page shows the two groups, the server's effect line, profile, window end and turns left, and for each refusal words that never look like success; PROVIDER_TEST and OFFLINE_TEST say at each answer that no model answered; a stored answer of the earlier form is still shown, as not proven.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r014",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Host staging: the drop-in read together with the base unit gives exactly the named start line, the two writable paths, the one hidden path and nothing else; bootstrap and targets do not name it; no secret, model, grant, public address or port in it; every flag exists in the server; each runbook step has check, stop and way back and says pending.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Host staging: the drop-in read together with the base unit gives exactly the named start line, the two writable paths, the one hidden path and nothing else; bootstrap and targets do not name it; no secret, model, grant, public address or port in it; every flag exists in the server; each runbook step has check, stop and way back and says pending.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r015",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The conversation module, the chat module and the command have exact imports and writes; the web modules still name no custody module, socket, subprocess, environment, key or provider address.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The conversation module, the chat module and the command have exact imports and writes; the web modules still name no custody module, socket, subprocess, environment, key or provider address.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r016",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Contracts, runbook, status files, deferred items and the outcome row of the merged predecessor say what is now true. D003 is closed; D001, D002 and D004 are closed in software and stay open for real proof with exactly what is missing; D005 and D006 stay open.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Contracts, runbook, status files, deferred items and the outcome row of the merged predecessor say what is now true. D003 is closed; D001, D002 and D004 are closed in software and stay open for real proof with exactly what is missing; D005 and D006 stay open.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.private_dashboard",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'Private dashboard' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 631de059e057e7a52a1eb2263ae7e34e2478be0662007e25c2d990e1ef9c1402",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'Private dashboard' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 631de059e057e7a52a1eb2263ae7e34e2478be0662007e25c2d990e1ef9c1402",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.owner_chat_lane",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'Owner chat lane' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: a145f83335239a4fe3d3a4ded68d53f53979135088ee0836936ef74feec6ca94",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'Owner chat lane' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: a145f83335239a4fe3d3a4ded68d53f53979135088ee0836936ef74feec6ca94",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.reply_check",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'Reply check' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 663798cc797e78a90c48a61d4f55636086615df296517850c5c7e410cc6e50a7",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'Reply check' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 663798cc797e78a90c48a61d4f55636086615df296517850c5c7e410cc6e50a7",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.host_staging",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'Host staging' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 52ddf9300f76be27923d0630a2268af80dbfdc668fd1841d7a96eecc19a25621",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'Host staging' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 52ddf9300f76be27923d0630a2268af80dbfdc668fd1841d7a96eecc19a25621",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.frozen_design_decisions",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'Frozen design decisions' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 0cf7b5b41f44204c382d80cca87fb97d3b6b05c0dcbfc1a1bdd2616bdd691b25",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'Frozen design decisions' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 0cf7b5b41f44204c382d80cca87fb97d3b6b05c0dcbfc1a1bdd2616bdd691b25",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      }
+    ]
+  },
+  "identity_derivations": {
+    "applicable": true,
+    "reason": "The example digest uses exact canonical bytes; native identities keep their derivations.",
+    "items": [
+      {
+        "rule_id": "chat_example_id",
+        "target_path": "chat_example_id",
+        "algorithm": "SHA256_CANONICAL_JSON",
+        "source_paths": [
+          "chat_example"
+        ],
+        "excluded_paths": [],
+        "prefix": "",
+        "canonicalization": {
+          "sort_keys": true,
+          "separators": [
+            ",",
+            ":"
+          ],
+          "ensure_ascii": false,
+          "allow_nan": false,
+          "encoding": "utf-8",
+          "preserve_explicit_nulls": true,
+          "preserve_array_order": true
+        }
+      }
+    ]
+  },
+  "examples": {
+    "applicable": true,
+    "reason": "Synthetic worked example of one point identity; full cases are in the evidence nodes.",
+    "items": [
+      {
+        "example_id": "first_question",
+        "input": {
+          "chat_example": {
+            "mode": "ASK",
+            "client_request_id": "00000000-0000-4000-8000-000000000001",
+            "conversation_id": null,
+            "context": null
+          },
+          "chat_example_id": "c4a15acc444ca0178793aee61a832264ca13b4431332b85248f4e0af06c7dc4c"
+        },
+        "expected_valid": true,
+        "expected_error_codes": [],
+        "intended_fault_count": 0,
+        "derivation_rule_ids": [
+          "chat_example_id"
+        ]
+      }
+    ]
+  },
+  "state_transitions": {
+    "applicable": true,
+    "reason": "Protected native certification precedes product edits; real operation separately authorized.",
+    "items": [
+      {
+        "from_state": "LOCAL_DRAFT",
+        "to_state": "DRAFTABILITY_PASS",
+        "condition": "Merged predecessor, refreshed facts, exact frozen pair and independent certificate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "DRAFTABILITY_PASS",
+        "to_state": "AUTHORIZED",
+        "condition": "Karl's order of 2026-12-26 for this operational readiness package and the independent certificate; no host effect from this software.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "AUTHORIZED",
+        "to_state": "IMPLEMENTED_LOCAL",
+        "condition": "All requirements of this pair and the final validation on the exact candidate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      }
+    ]
+  },
+  "failure_precedence": {
+    "applicable": true,
+    "reason": "Unchanged native spec guard diagnostic order.",
+    "items": [
+      {
+        "condition_id": "file_unreadable",
+        "category": "FILE_READ_ERROR",
+        "priority": 10
+      },
+      {
+        "condition_id": "json_invalid",
+        "category": "JSON_PARSE_INVALID",
+        "priority": 20
+      },
+      {
+        "condition_id": "schema_unsupported",
+        "category": "SCHEMA_UNSUPPORTED",
+        "priority": 30
+      },
+      {
+        "condition_id": "unknown_field",
+        "category": "UNKNOWN_FIELD",
+        "priority": 40
+      },
+      {
+        "condition_id": "field_missing",
+        "category": "FIELD_MISSING",
+        "priority": 50
+      },
+      {
+        "condition_id": "field_type_invalid",
+        "category": "FIELD_TYPE_INVALID",
+        "priority": 60
+      },
+      {
+        "condition_id": "field_value_invalid",
+        "category": "FIELD_VALUE_INVALID",
+        "priority": 70
+      },
+      {
+        "condition_id": "certificate_hash_mismatch",
+        "category": "CERTIFICATE_HASH_MISMATCH",
+        "priority": 80
+      },
+      {
+        "condition_id": "draftability_incomplete",
+        "category": "DRAFTABILITY_INCOMPLETE",
+        "priority": 90
+      },
+      {
+        "condition_id": "scope_policy_invalid",
+        "category": "SCOPE_POLICY_INVALID",
+        "priority": 100
+      },
+      {
+        "condition_id": "authority_contradiction",
+        "category": "AUTHORITY_CONTRADICTION",
+        "priority": 110
+      },
+      {
+        "condition_id": "semantic_contradiction",
+        "category": "SEMANTIC_CONTRADICTION",
+        "priority": 120
+      },
+      {
+        "condition_id": "identity_derivation_invalid",
+        "category": "IDENTITY_DERIVATION_INVALID",
+        "priority": 130
+      },
+      {
+        "condition_id": "failure_precedence_invalid",
+        "category": "FAILURE_PRECEDENCE_INVALID",
+        "priority": 140
+      },
+      {
+        "condition_id": "example_truth_invalid",
+        "category": "EXAMPLE_TRUTH_INVALID",
+        "priority": 150
+      }
+    ]
+  },
+  "evidence_plan": {
+    "applicable": true,
+    "reason": "Named new pytest nodes with direct positive and negative evidence.",
+    "items": [
+      {
+        "requirement_id": "R001",
+        "source": "pytest",
+        "test": "test_risk_tier_protected_boundaries_force_tier_three",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/ci/test_risk_tier.py::test_risk_tier_protected_boundaries_force_tier_three",
+        "expected_result": "D5. An isolated change of any of these runs tier 3: src/operator_cockpit.py, _access.py, _chat.py, _commands.py, _stream.py; every file below src/research_runtime/hermes_controlled_runtime/; frontend api.ts, chat_api.ts, app.tsx, stream.tsx, commands.tsx, views/chat.tsx and main.tsx; tools/alpha/run_control_center_chat.py and run_hermes_provider_specialists.py; tools/deployment/systemd/; and the tests of the access, chat and custody modules. Files that were tier 3 stay tier 3, other research and page files stay tier 2, no check is removed. This is the first product commit after the certificate."
+      },
+      {
+        "requirement_id": "R002",
+        "source": "pytest",
+        "test": "test_the_whole_dashboard_works_through_a_private_https_proxy",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_access.py::test_the_whole_dashboard_works_through_a_private_https_proxy",
+        "expected_result": "Section Private dashboard, 1 and 6: through a local HTTPS proxy with the public host every existing GET route, the deep links of the page, the stream and the conversation work with an owner session and answer 401, 421 or 403 without one, with an expired or revoked one, with a foreign host or origin, with a forged identity header and with a loopback host; command routes stay refused; no wildcard origin, no permission for foreign origins on that host, cookie Secure, HttpOnly and SameSite Strict."
+      },
+      {
+        "requirement_id": "R003",
+        "source": "pytest",
+        "test": "test_the_page_takes_everything_away_without_a_session",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_access.py::test_the_page_takes_everything_away_without_a_session",
+        "expected_result": "Section Private dashboard, 2 to 5: the three states, no value behind them, the address kept, memory dropped at end and at sign-out, sign-out on each page, local readers unchanged; checked in the pure functions and in the source, and in a real browser for the return ZIP."
+      },
+      {
+        "requirement_id": "R004",
+        "source": "pytest",
+        "test": "test_a_stream_ends_with_its_session_and_opens_again_after_a_sign_in",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_stream.py::test_a_stream_ends_with_its_session_and_opens_again_after_a_sign_in",
+        "expected_result": "Section Private dashboard, 3: sign-out, revoked, changed file and expiry end an open stream; the page asks once, never repeats by timer, and opens it again after a sign-in with a resync first. docs/control_center_streaming_contract.md says so."
+      },
+      {
+        "requirement_id": "R005",
+        "source": "pytest",
+        "test": "test_a_chat_grant_is_exact_and_fails_closed",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/research_runtime/hermes_controlled_runtime/test_conversation.py::test_a_chat_grant_is_exact_and_fails_closed",
+        "expected_result": "Section Owner chat lane, chat grant: every field, wrong type, extra or missing key, time, purpose, owner, model pair, turn number, unknown cost not accepted, other commit, profile, worker or selection refuses with its closed code before a slot is opened, in host and child alike."
+      },
+      {
+        "requirement_id": "R006",
+        "source": "pytest",
+        "test": "test_the_chat_lane_and_the_specialist_lane_never_open_each_other",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/research_runtime/hermes_controlled_runtime/test_conversation.py::test_the_chat_lane_and_the_specialist_lane_never_open_each_other",
+        "expected_result": "Section Owner chat lane, first part: neither lane's grant, plan, record or alias opens the other; the specialist phase gives the same report, journal and refusals as before the move of the shared function; the slot holds no new name that the pilot release refuses."
+      },
+      {
+        "requirement_id": "R007",
+        "source": "pytest",
+        "test": "test_a_window_counts_every_turn_and_never_repeats_one",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/research_runtime/hermes_controlled_runtime/test_conversation.py::test_a_window_counts_every_turn_and_never_repeats_one",
+        "expected_result": "Section Owner chat lane, order in a window: one window for a grant ever, also after a kill; the count before the start; the same request id once; no turn past the number, past the time, beside a running one or after a failed one; a lost child is UNKNOWN and not repeated; no call without a new ask."
+      },
+      {
+        "requirement_id": "R008",
+        "source": "pytest",
+        "test": "test_the_pinned_parent_answers_through_custody_with_an_in_memory_provider",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/research_runtime/hermes_controlled_runtime/test_conversation.py::test_the_pinned_parent_answers_through_custody_with_an_in_memory_provider",
+        "expected_result": "Section Owner chat lane, native turn: on the approved pin the genuine AIAgent and SDK answer two different questions from different facts through custody with an in-memory provider; exactly one request for each turn, with the exact body; no bearer, private string or credential in worker, files, output, answer or record."
+      },
+      {
+        "requirement_id": "R009",
+        "source": "pytest",
+        "test": "test_every_provider_failure_refuses_once",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/research_runtime/hermes_controlled_runtime/test_conversation.py::test_every_provider_failure_refuses_once",
+        "expected_result": "The same path refuses with a closed code, no answer text and no second request for: malformed, cut, failed and too large streams, wrong model, tool call, provider error 401, 429 and 500, usage limit, send timeout, expired or nearly expired token, missing credential, busy slot, changed body, changed final text, echoed bearer, cancel before and during the send, and a disabled or missing provider."
+      },
+      {
+        "requirement_id": "R010",
+        "source": "pytest",
+        "test": "test_a_provider_is_ready_only_while_its_window_is_held",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_chat.py::test_a_provider_is_ready_only_while_its_window_is_held",
+        "expected_result": "Section Owner chat lane, hand-over: ready only with lock, owner, worker digest, time and turns; old, changed, foreign, doubled or unknown files are never run; a restart of either process repeats nothing; an answer of another request is refused; the web server imports no custody module and opens no connection."
+      },
+      {
+        "requirement_id": "R011",
+        "source": "pytest",
+        "test": "test_the_attended_command_shows_no_secret_and_grants_nothing",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/research_runtime/hermes_controlled_runtime/test_conversation.py::test_the_attended_command_shows_no_secret_and_grants_nothing",
+        "expected_result": "tools/alpha/run_control_center_chat.py: serve needs a terminal, names every owner file by option, has no option for synthetic mode, prints codes, times and counts only and never a question, answer, path, subject or credential; describe grants nothing; off Linux both refuse with a code."
+      },
+      {
+        "requirement_id": "R012",
+        "source": "pytest",
+        "test": "test_only_what_one_record_proves_is_called_proven",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_chat.py::test_only_what_one_record_proves_is_called_proven",
+        "expected_result": "Section Reply check: each proof rule and each refusal, with cases for a label word left out, label words in another order, a small word that turns the meaning (value of, time of, at, by or from before the value), a value with a point before it, a label number swapped with the value, a second label, swapped values, negation, comparison, cause, number words, sizes, other languages and scripts, joined claims, instructions inside facts and earlier talk, and false actions; honest unknown stays possible; every proposal stays PENDING_AUTHORIZATION and starts nothing."
+      },
+      {
+        "requirement_id": "R013",
+        "source": "pytest",
+        "test": "test_the_page_keeps_proven_and_own_words_apart",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_chat.py::test_the_page_keeps_proven_and_own_words_apart",
+        "expected_result": "The page shows the two groups, the server's effect line, profile, window end and turns left, and for each refusal words that never look like success; PROVIDER_TEST and OFFLINE_TEST say at each answer that no model answered; a stored answer of the earlier form is still shown, as not proven."
+      },
+      {
+        "requirement_id": "R014",
+        "source": "pytest",
+        "test": "test_the_owner_drop_in_adds_private_access_and_no_authority",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_runtime_baseline.py::test_the_owner_drop_in_adds_private_access_and_no_authority",
+        "expected_result": "Section Host staging: the drop-in read together with the base unit gives exactly the named start line, the two writable paths, the one hidden path and nothing else; bootstrap and targets do not name it; no secret, model, grant, public address or port in it; every flag exists in the server; each runbook step has check, stop and way back and says pending."
+      },
+      {
+        "requirement_id": "R015",
+        "source": "pytest",
+        "test": "test_control_center_modules_are_exact_and_bounded",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_architecture_boundaries.py::test_control_center_modules_are_exact_and_bounded",
+        "expected_result": "The conversation module, the chat module and the command have exact imports and writes; the web modules still name no custody module, socket, subprocess, environment, key or provider address."
+      },
+      {
+        "requirement_id": "R016",
+        "source": "pytest",
+        "test": "test_package_lessons_need_two_failures_and_a_review",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/validation/test_check_skill_registry.py::test_package_lessons_need_two_failures_and_a_review",
+        "expected_result": "Contracts, runbook, status files, deferred items and the outcome row of the merged predecessor say what is now true. D003 is closed; D001, D002 and D004 are closed in software and stay open for real proof with exactly what is missing; D005 and D006 stay open."
+      }
+    ]
+  },
+  "successor_boundary": {
+    "next_wp": "S10-CAP-CONTROL-CENTER-HOST-ACTIVATION-01",
+    "next_title": "The pinned pilot first, then the private installation on the host with its proof, then one separately granted real chat turn",
+    "separately_gated": true,
+    "feature_validator_moved_to": "S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01",
+    "forbidden_in_this_wp": [
+      "No provider, account or credential use, no login, refresh, catalogue or generation request, no host, VPN, firewall or service change, no paper run, order or live capital. No Codex run or review until Karl confirms it is free.",
+      "No change to paper engine, risk, gateway, recorder, source broker, research tick, scheduler, strategy lifecycle, command semantics, the worker file and contract of the delegated specialists, their plan, grant or journal, dependencies, lock files, workflow files, the base service unit or PR268."
+    ]
+  }
+}

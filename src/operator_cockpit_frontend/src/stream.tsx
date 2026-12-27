@@ -16,7 +16,8 @@ import { StatusPill, type Tone } from "./ui";
 // S10-CC-STREAM-01: the single centralized auto-refresh transport. It owns the only browser stream,
 // opens it only when the backend reports streaming enabled, and only ever invalidates the active
 // family so the existing HTTP snapshots are re-read. It never writes query data, never retries on
-// its own (native browser reconnect only) and never asserts domain freshness.
+// its own (native browser reconnect only) and never asserts domain freshness. A stream that the browser gave up, for example
+// because its owner session ended, makes it ask for the stream status once; a refusal there closes the whole page.
 type TransportState = "Disabled" | "Connecting" | "Connected" | "Resyncing" | "Disconnected";
 const TRANSPORT_TONE: Record<TransportState, Tone> = {
   Disabled: "neutral",
@@ -35,6 +36,7 @@ const signalTimeUtc = (serverTimeNs: string) => new Date(Number(BigInt(serverTim
 export function StreamRefreshController({ family }: { family: QueryFamily }) {
   const queryClient = useQueryClient();
   const status = useQuery(streamStatusQuery);
+  const { refetch: askOnce } = status;
   const enabled = status.data?.enabled === true;
   const [transport, setTransport] = useState<{ state: TransportState; signalNs: string | null }>({
     state: "Disabled",
@@ -75,6 +77,7 @@ export function StreamRefreshController({ family }: { family: QueryFamily }) {
     source.onerror = () => {
       baseline = null;
       setTransport((current) => ({ ...current, state: "Disconnected" }));
+      if (source.readyState === EventSource.CLOSED) void askOnce();
     };
     return () => {
       open = false;
@@ -82,7 +85,7 @@ export function StreamRefreshController({ family }: { family: QueryFamily }) {
       source.onerror = null;
       source.close();
     };
-  }, [enabled, family, queryClient]);
+  }, [enabled, family, queryClient, askOnce]);
 
   const state: TransportState = enabled ? transport.state : "Disabled";
   return (

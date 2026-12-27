@@ -91,11 +91,10 @@ def test_isolated_helper_rejects_dynamic_matching_test(repo):
 
 @pytest.mark.parametrize("path", [
     "src/data_layer/wallet_intelligence/public_ingest.py",
-    "src/research_runtime/hermes_controlled_runtime/runner.py",
     "src/data_layer/analytical_research/alpha_factory.py",
     "src/research_runtime/alpha_campaign/scheduler.py",
-    "src/operator_cockpit.py", "src/operator_cockpit_research.py",
-    "src/operator_cockpit_frontend/src/app.tsx", "tools/deployment/telemetry.py",
+    "src/operator_cockpit_research.py", "src/operator_cockpit_paper.py",
+    "src/operator_cockpit_frontend/src/views/paper.tsx", "tools/deployment/telemetry.py",
 ])
 def test_risk_tier_runtime_research_stays_tier_two(repo, path):
     plan = change(repo, {path: "# noncritical research change\n"})
@@ -115,9 +114,23 @@ def test_risk_tier_runtime_research_stays_tier_two(repo, path):
     "tests/research_runtime/nautilus_offline/test_replay.py",
     "src/data_layer/analytical_research/nws_ndfd_history.py",
     "tests/data_layer/analytical_research/test_ndfd_grib_dependency_compatibility.py",
+    # S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01 R001: access, conversation and Hermes boundaries
+    "src/operator_cockpit.py", "src/operator_cockpit_access.py", "src/operator_cockpit_chat.py", "src/operator_cockpit_stream.py",
+    "src/research_runtime/hermes_controlled_runtime/conversation.py",
+    "src/research_runtime/hermes_controlled_runtime/delegated_specialists.py",
+    "src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py",
+    "src/research_runtime/hermes_controlled_runtime/runner.py",
+    "src/research_runtime/hermes_controlled_runtime/a_later_provider.py",
+    *(f"src/operator_cockpit_frontend/src/{name}" for name in
+      ("api.ts", "chat_api.ts", "app.tsx", "main.tsx", "stream.tsx", "commands.tsx", "views/chat.tsx")),
+    "tools/alpha/run_control_center_chat.py", "tools/alpha/run_hermes_provider_specialists.py",
+    "tools/deployment/systemd/polymarket-control-center-owner.conf",
+    "tests/test_operator_cockpit_access.py", "tests/test_operator_cockpit_chat.py", "tests/test_operator_cockpit_stream.py",
+    "tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py",
 ])
 def test_risk_tier_protected_boundaries_force_tier_three(repo, path):
-    assert change(repo, {path: "# change\n"})["tier"] == 3
+    plan = change(repo, {path: "# change\n"})
+    assert (plan["tier"], plan["reason_codes"]) == (3, ["PROTECTED"])  # not only because the path is unknown
 
 
 @pytest.mark.parametrize("routing", ["", "false", "TRUE", "malformed"])
@@ -269,7 +282,7 @@ def test_real_default_off_workflow_gate_negative_matrix(tmp_path):
 
 
 def test_actual_sensitive_diff_cannot_hide_under_research_name(repo):
-    plan = change(repo, {"src/operator_cockpit.py": "command_auth = authenticate(request)\n"})
+    plan = change(repo, {"src/operator_cockpit_research.py": "command_auth = authenticate(request)\n"})
     assert plan["tier"] == 3
 
 

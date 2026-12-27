@@ -1146,10 +1146,14 @@ def test_contract_status_and_repo_truth_are_consistent() -> None:
     assert set(re.findall(r"`(/[a-z]+)\?tab=([a-z]+)`", chat)) <= tabs
     for item in ("D001", "D002", "D003", "D004", "D005", "D006"):
         assert deferred.count(f"| S10-CAP-FINAL-CONTROL-CENTER-01-{item} |") == 1
+    # S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01: software closes an item only so far as no real proof is missing.
+    state = dict(re.findall(r"^\| S10-CAP-FINAL-CONTROL-CENTER-01-(D00[1-6]) \|[^|]+\| ([A-Z_]+) \|", deferred, re.M))
+    assert state == {"D001": "SOFTWARE_CLOSED_REAL_PROOF_OPEN", "D002": "SOFTWARE_CLOSED_REAL_PROOF_OPEN", "D003": "RESOLVED",
+                     "D004": "SOFTWARE_CLOSED_REAL_PROOF_OPEN", "D005": "OPEN_EVIDENCE_DEPENDENCY", "D006": "OPEN_EVIDENCE_DEPENDENCY"}
     assert "D010 | The cockpit page does not show the new `operations` section | RESOLVED" in deferred
     for text in (status, index):
-        assert text.count("## S10-CAP-FINAL-CONTROL-CENTER-01") == 1
-    for flag in ("--paper-report", "--owner-access-file", "--owner-public-origin", "--chat-directory", "--chat-hermes-root", "--chat-offline-test", "--research-status"):
+        assert text.count("## S10-CAP-FINAL-CONTROL-CENTER-01") == 1 and text.count("## S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01") == 1
+    for flag in ("--paper-report", "--owner-access-file", "--owner-public-origin", "--chat-directory", "--chat-hermes-root", "--chat-offline-test", "--chat-provider-directory", "--research-status"):
         assert flag in chat and f'"{flag}"' in source, flag
 
 

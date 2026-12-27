@@ -1,28 +1,36 @@
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { type FormEvent, Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { queryOptions, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
-import { type AgentImprovementResponse, hermesRolesQuery } from "../api";
+import { type AgentImprovementResponse, hermesRolesQuery, ownerEvent, streamStatusQuery } from "../api";
 import {
+  answerParts,
+  byModel,
   CHAT_END_STATES,
   ChatApiError,
   type ChatAttempt,
   type ChatContext,
   type ChatErrorCode,
+  type ChatFact,
   chatHistory,
   type ChatMode,
   type ChatRecord,
   type ChatSession,
-  chatStatus,
   type ChatStatus,
   contextOf,
   fateUnknown,
   followRequest,
   nextAttempt,
+  profileWords,
+  readStatus,
   repeats,
   sendQuestion,
   signIn,
   signOut,
   stopRequest,
+  untilIdle,
+  watchUse,
+  whileAsked,
+  windowNote,
 } from "../chat_api";
 import {
   AskHermes,
@@ -50,9 +58,11 @@ import { HermesView } from "./research";
 // typing animation, no guessed progress and no hidden reasoning. A proposal is text and has no button here.
 // ---------------------------------------------------------------------------
 
-const statusQuery = queryOptions({
+export const chatStatusQuery = queryOptions({
   queryKey: ["cc", "hermes", "conversation", "status"] as const,
-  queryFn: ({ signal }) => chatStatus(signal),
+  queryFn: ({ signal }) => readStatus(signal),
+  // Without this read the page knows no session and could not sign out by itself.
+  retry: (count, error) => count < 2 && codeOf(error) === "NO_ANSWER",
 });
 const historyQuery = queryOptions({
   queryKey: ["cc", "hermes", "conversation", "requests"] as const,
@@ -68,6 +78,8 @@ const ERROR_WORDS: Partial<Record<ChatErrorCode, string>> = {
   OWNER_SESSION_REQUIRED: "The owner session has ended. Sign in again; your text stays here.",
   CSRF_REFUSED: "This page no longer fits the session. Reload it and sign in again.",
   ORIGIN_REFUSED: "The server refused the address of this page.",
+  HOST_REFUSED: "The server refused the address of this page.",
+  PROXY_REFUSED: "The server refused the way this page came to it.",
   REPLAY_CONFLICT: "The server already has another question under this id. Change the text to ask a new one.",
   CHAT_UNAVAILABLE: "The conversation is not available now. The state above says why.",
   BUSY: "One question is already running. Wait for its end or stop it.",
@@ -90,25 +102,35 @@ const PREREQUISITES: Record<string, [string, string]> = {
   OWNER_ACCESS_FILE: ["Owner access file", "Make it once in a terminal with python -m src.operator_cockpit_access --new, then start with --owner-access-file."],
   CHAT_DIRECTORY: ["Private folder for the records", "Start with --chat-directory. One Control Center at a time holds the folder."],
   HERMES_RUNTIME: ["The pinned Hermes", "Start with --chat-hermes-root and the exact checked-out version that the contract names."],
-  PROVIDER_ROUTE: ["A model for the conversation", "No package has authorized one. It needs a work package and an order of the owner; no option turns it on."],
+  PROVIDER_ROUTE: ["A model for the conversation", "The owner opens a window of at most 15 minutes: a grant, then tools/alpha/run_control_center_chat.py serve in a terminal. No option of this server turns a model on."],
   OFFLINE_TEST_FLAG: ["Offline test", "Start with --chat-offline-test. The pinned Hermes then runs without a model and answers from a fixed test."],
 };
 const STATE_WORDS: Record<ChatStatus["state"], [string, string]> = {
   OFF: ["Off", "The conversation is not set up on this server."],
   DIRECTORY_IN_USE: ["Folder in use", "Another Control Center holds the folder of the records, or the folder is not private."],
   RUNTIME_MISSING: ["Hermes missing", "The pinned Hermes was not found, or it is not the exact version."],
-  PROVIDER_NOT_AUTHORIZED: ["No model authorized", "Everything is in place but a model. Nobody has authorized one, so no question is accepted."],
+  PROVIDER_NOT_AUTHORIZED: ["No model authorized", "Everything is in place but a model. No window of the owner is open, so no question is accepted."],
   OFFLINE_TEST: ["Offline test", "The pinned Hermes runs, but no model answers. Replies come from a fixed test and repeat facts of this page."],
+  PROVIDER_TEST: ["Provider test", "The whole way to a provider runs, but its last step is a test in memory. No model answers."],
+  PROVIDER_READY: ["Model window open", "The owner has opened a window for a model. Each question is one call to it and counts."],
 };
+const ASKS: readonly ChatStatus["state"][] = ["OFFLINE_TEST", "PROVIDER_TEST", "PROVIDER_READY"];
 
 function StatePanel({ status }: { status: ChatStatus }) {
   const [name, words] = STATE_WORDS[status.state];
+  const { window: open } = status;
   return (
     <section className="chat-state" aria-label="State of the conversation">
       <p>
-        <StatusPill tone="warning">{name}</StatusPill> {words}
+        <StatusPill tone={status.state === "PROVIDER_READY" ? "neutral" : "warning"}>{name}</StatusPill> {words}
       </p>
-      {status.prerequisites !== null && status.state !== "OFFLINE_TEST" && (
+      {open !== null && (
+        <p>
+          {status.state === "PROVIDER_READY" ? "Model" : "Named model"} {open.model}, effort {open.effort}. {open.turns_left}{" "}
+          {open.turns_left === 1 ? "question" : "questions"} left. The window ends at {utc(open.ends_at) ?? open.ends_at} at the latest. Last question: two minutes before the end.
+        </p>
+      )}
+      {status.prerequisites !== null && !ASKS.includes(status.state) && (
         <ul className="checks">
           {status.prerequisites.map((item) => (
             <li key={item.name}>
@@ -122,7 +144,7 @@ function StatePanel({ status }: { status: ChatStatus }) {
   );
 }
 
-function SignIn({ onDone }: { onDone: () => void }) {
+export function SignIn({ onDone }: { onDone: () => void }) {
   const [secret, setSecret] = useState("");
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<ChatErrorCode | null>(null);
@@ -134,6 +156,7 @@ function SignIn({ onDone }: { onDone: () => void }) {
     setFailed(null);
     try {
       await signIn(typed);
+      ownerEvent("SESSION_SEEN");
       onDone();
     } catch (error) {
       setFailed(codeOf(error));
@@ -151,7 +174,7 @@ function SignIn({ onDone }: { onDone: () => void }) {
         </button>
       </form>
       {failed !== null && <Failure code={failed} />}
-      <p className="muted">This sign-in opens the conversation only. It gives no right to any command of the bot.</p>
+      <p className="muted">A session ends after thirty minutes without a click or a key, and after eight hours at the latest. It lets you read here and ask Hermes. It gives no right to any command of the bot.</p>
     </Panel>
   );
 }
@@ -175,11 +198,21 @@ const REFUSAL_WORDS: Record<string, string> = {
   REPLY_FORM: "The reply did not have the agreed form.",
   REPLY_PROPOSAL: "The proposal in the reply did not fit the question.",
   EVIDENCE_NOT_SUPPLIED: "The reply named a fact that it was not given.",
-  NUMBER_WITHOUT_EVIDENCE: "The reply gave a number without naming a fact for it.",
   NUMBER_NOT_GROUNDED: "The reply gave a number that is in none of its facts.",
+  AMOUNT_AS_WORD: "The reply wrote an amount as a word, which cannot be checked.",
+  OTHER_SCRIPT: "The reply used letters that are in none of its facts.",
+  NOTHING_PROVEN: "No record backs anything in the reply, and it did not say what is unknown.",
+  PROVIDER_WINDOW_ENDED: "The window of the owner ended before an answer came. The question may have been counted.",
+  PROVIDER_OUTCOME_UNKNOWN: "Nobody knows whether the model got the question. It is not sent again.",
+  ANSWER_FOREIGN: "The answer belonged to another question and was not taken.",
+  TIME_LIMIT: "No answer came in time. The question is not sent again.",
   CLAIMS_AN_ACTION: "The reply said that something was carried out. Hermes cannot do that.",
   SECRET_IN_REPLY: "The reply held something that looks like a secret.",
 };
+
+const reasonWords = (reason: string) =>
+  REFUSAL_WORDS[reason] ??
+  (reason.startsWith("PROVIDER_") ? "The call to the model gave no usable answer. It is not sent again." : "The run ended without a usable reply.");
 
 function List({ title, items }: { title: string; items: string[] }) {
   return items.length === 0 ? null : (
@@ -194,32 +227,55 @@ function List({ title, items }: { title: string; items: string[] }) {
   );
 }
 
+const missingWords = (reason: string | null) => (reason === "HELD_POSITION_WITHOUT_PRICE" ? "a held position has no price" : (reason ?? "not recorded"));
+const sourceWords = (fact: ChatFact) => `${fact.source}, ${fact.kind === "VERIFIED" ? "verified store" : "recorded, not verified here"}`;
+
 function Answer({ record }: { record: ChatRecord }) {
   const { answer, proposal } = record;
   const time = utc(record.states[record.states.length - 1].at_ns) ?? record.request_id;
   if (answer === null) return null;
+  const { backed, own } = answerParts(answer);
+  const unproven = own.length + answer.assumptions.length + answer.unknowns.length > 0 || answer.challenge !== null;
   return (
     <div className="answer">
-      <p className="answer-text">{answer.summary}</p>
+      <h3>{backed.length > 0 ? "Backed by records" : "No recorded answer"}</h3>
+      {backed.length === 0 && <p className="muted">No record backs anything in this reply.</p>}
+      {backed.map(({ text, fact }, index) => (
+        <Fragment key={index}>
+          <p className="answer-text">{text}</p>
+          <p className="turn-meta">
+            {fact.label}, from {sourceWords(fact)}, {fact.as_of === null ? "no time recorded" : (utc(fact.as_of) ?? fact.as_of)}
+          </p>
+        </Fragment>
+      ))}
+      {unproven && (
+        <section className="own-words">
+          <h3>Hermes&rsquo; own words, not proven{!byModel(record.profile) && ": test text"}</h3>
+          {own.map((text, index) => (
+            <p key={index} className="answer-text">
+              {text}
+            </p>
+          ))}
+          <List title="Assumed" items={answer.assumptions} />
+          <List title="What speaks against it" items={answer.challenge === null ? [] : [answer.challenge]} />
+          <List title="Not known" items={answer.unknowns} />
+        </section>
+      )}
       {answer.evidence.length > 0 && (
-        <DataTable label={`Facts behind the answer of ${time}`} headers={["Fact", "Value", "Source", "Recorded at"]}>
+        <DataTable label={`Facts that the reply of ${time} names`} headers={["Fact", "Value", "Source", "Recorded at"]}>
           {answer.evidence.map((fact) => (
             <tr key={fact.id}>
               <td>{fact.label}</td>
               <td className="num">
-                <Value shown={word(fact.value, fact.reason ?? "not recorded")} />
+                <Value shown={word(fact.value, missingWords(fact.reason))} />
               </td>
-              <td>
-                {fact.source}, {fact.kind === "VERIFIED" ? "verified store" : "recorded, not verified here"}
-              </td>
+              <td>{sourceWords(fact)}</td>
               <td>{fact.as_of === null ? "No time recorded" : (utc(fact.as_of) ?? fact.as_of)}</td>
             </tr>
           ))}
         </DataTable>
       )}
-      <List title="Not known" items={answer.unknowns} />
-      <List title="Assumed" items={answer.assumptions} />
-      <List title="What speaks against it" items={answer.challenge === null ? [] : [answer.challenge]} />
+      {answer.effects === "NONE" && <p className="muted">Effects: none. This conversation has started, changed and ordered nothing.</p>}
       {proposal !== null && (
         <section className="proposal" aria-label={`Proposal of ${time}`}>
           <h3>
@@ -252,6 +308,8 @@ function Answer({ record }: { record: ChatRecord }) {
 function Turn({ record, onStop }: { record: ChatRecord; onStop: (() => void) | null }) {
   const ended = CHAT_END_STATES.some((state) => state === record.state);
   const last = record.states[record.states.length - 1];
+  const model = byModel(record.profile);
+  const backed = model && record.answer !== null && answerParts(record.answer).backed.length > 0;
   return (
     <li className="turn">
       <h2 className="visually-hidden">Question of {utc(record.states[0].at_ns)}</h2>
@@ -270,10 +328,11 @@ function Turn({ record, onStop }: { record: ChatRecord; onStop: (() => void) | n
         )}
       </div>
       <p className="turn-meta" role={ended ? undefined : "status"}>
-        <StatusPill tone={record.state === "ANSWERED" ? "success" : ended ? "warning" : "neutral"}>{STATE_TEXT[record.state]}</StatusPill>
+        <StatusPill tone={ended ? (backed ? "success" : "warning") : "neutral"}>{STATE_TEXT[record.state]}</StatusPill>
+        {!model && <StatusPill tone="warning">Test</StatusPill>}
         <span>{utc(last.at_ns)}</span>
         {record.fact_count !== null && <span>{record.fact_count} facts given</span>}
-        {record.profile === "OFFLINE_TEST_TRANSPORT" && <span>Offline test: no model answered</span>}
+        {ended && <span>{profileWords(record.profile)}</span>}
         {onStop !== null && (
           <Button variant="link" onClick={onStop}>
             Stop this question
@@ -282,7 +341,7 @@ function Turn({ record, onStop }: { record: ChatRecord; onStop: (() => void) | n
       </p>
       {record.reason !== null && record.state !== "INTERRUPTED" && (
         <p className="muted">
-          {REFUSAL_WORDS[record.reason] ?? "The run ended without a usable reply."} <Token>{record.reason}</Token>
+          {reasonWords(record.reason)} <Token>{record.reason}</Token>
         </p>
       )}
       <Answer record={record} />
@@ -291,6 +350,88 @@ function Turn({ record, onStop }: { record: ChatRecord; onStop: (() => void) | n
 }
 
 type Typed = { question: string; mode: ChatMode; attempt: ChatAttempt | null };
+const NOTHING_TYPED: Typed = { question: "", mode: "ASK", attempt: null };
+// The memory of this tab and nothing more. A session that ends closes the page but takes no text with it; "Sign out" does.
+let kept = NOTHING_TYPED;
+
+/** The session on every page: who, until when, and the way out, by the owner or after thirty minutes without a touch. */
+export function OwnerLine() {
+  const queryClient = useQueryClient();
+  const status = useQuery(chatStatusQuery);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<ChatErrorCode | null>(null);
+  const session = status.data?.session ?? null;
+  useEffect(() => {
+    if (session !== null) ownerEvent("SESSION_SEEN");
+  }, [session]);
+  const idleEnd = useRef<() => Promise<boolean>>(null);
+  const sessionId = session?.session_id ?? null;
+  useEffect(() => {
+    if (sessionId === null) return;
+    const left = new AbortController();
+    const lastUse = watchUse(left.signal);
+    void (async () => {
+      // Without an answer to the sign-out the page tries again half a minute later.
+      while (await untilIdle(left.signal, lastUse)) if (await idleEnd.current?.()) return;
+    })();
+    return () => left.abort();
+  }, [sessionId]);
+  const had = useRef(false);
+  useEffect(() => {
+    // The session is gone: one read of the server decides whether this page may stay.
+    if (had.current && sessionId === null) void queryClient.refetchQueries({ queryKey: streamStatusQuery.queryKey, type: "active" });
+    had.current = sessionId !== null;
+  }, [sessionId, queryClient]);
+  if (session === null) {
+    // One lost read must not hide the way out: the session may still be open.
+    return status.isError ? (
+      <span className="owner-line" role="status">
+        The session could not be read.
+        <Button variant="link" onClick={() => void queryClient.refetchQueries({ queryKey: chatStatusQuery.queryKey })}>
+          Try again
+        </Button>
+      </span>
+    ) : null;
+  }
+  /** True when the session is over on the server. */
+  const leave = async (): Promise<boolean> => {
+    setBusy(true);
+    setFailed(null);
+    try {
+      await signOut(session.csrf);
+    } catch (error) {
+      if (codeOf(error) !== "OWNER_SESSION_REQUIRED") {
+        setFailed(codeOf(error));
+        setBusy(false);
+        return false;
+      }
+    }
+    setBusy(false);
+    // Nothing that this session read stays in memory. Where the server needs a session, the first new read closes the page.
+    queryClient.removeQueries({ type: "inactive" });
+    void queryClient.resetQueries();
+    return true;
+  };
+  const signOutNow = async () => {
+    if (await leave()) kept = NOTHING_TYPED;
+  };
+  idleEnd.current = leave;
+  return (
+    <>
+      <span className="owner-line">
+        Signed in as {session.owner_id}. Ends by {utc(session.ends_at) ?? session.ends_at}, or after 30 minutes without use.
+        <Button variant="link" onClick={() => void signOutNow()} disabled={busy}>
+          Sign out
+        </Button>
+      </span>
+      {failed !== null && (
+        <span className="inline-alert" role="alert">
+          {fateUnknown(failed) ? "No answer came to the sign-out. The session may still be open; press Sign out once more." : errorWords(failed)} <code>{failed}</code>
+        </span>
+      )}
+    </>
+  );
+}
 
 function Conversation({
   session,
@@ -315,6 +456,11 @@ function Conversation({
   const [stopLost, setStopLost] = useState(false);
   const [gaveUp, setGaveUp] = useState(false);
   const reread = () => queryClient.invalidateQueries({ queryKey: ["cc", "hermes", "conversation"] });
+
+  const lost = history.isError && codeOf(history.error) === "OWNER_SESSION_REQUIRED";
+  useEffect(() => {
+    if (lost) void queryClient.refetchQueries({ queryKey: chatStatusQuery.queryKey });
+  }, [lost, queryClient]);
 
   const stored = history.data?.items ?? [];
   const records = live === null || stored.some((record) => record.request_id === live.request_id && CHAT_END_STATES.some((s) => s === record.state))
@@ -463,20 +609,44 @@ function Conversation({
 
 function ConversationTab() {
   const queryClient = useQueryClient();
-  const status = useQuery(statusQuery);
+  const status = useQuery(chatStatusQuery);
   const [query] = useSearchParams();
   const context = contextOf(query.get("view"), query.get("id"));
-  const [failed, setFailed] = useState<ChatErrorCode | null>(null);
-  // Held here, so that a session that ends takes no text with it.
-  const [typed, setTyped] = useState<Typed>({ question: "", mode: "ASK", attempt: null });
-  const reread = () => void queryClient.invalidateQueries({ queryKey: ["cc", "hermes", "conversation"] });
-  const leave = (session: ChatSession) => {
-    setFailed(null);
-    signOut(session.csrf).then(reread, (error) => {
-      setFailed(codeOf(error));
-      reread();
+  const [typed, setTyped] = useState<Typed>(() => kept);
+  useEffect(() => {
+    kept = typed;
+  }, [typed]);
+  const signedOut = status.data?.session === null;
+  useEffect(() => {
+    if (signedOut) setTyped(kept);
+  }, [signedOut]);
+  const signedIn = status.data?.session != null;
+  const windowOpen = signedIn ? status.data?.window !== null : null;
+  const [seen, setSeen] = useState({ open: windowOpen, note: "" });
+  if (seen.open !== windowOpen) setSeen({ open: windowOpen, note: windowNote(seen.open, windowOpen) });
+  const [lostSince, setLostSince] = useState<number | null>(null);
+  const lost = signedIn && (status.isError || lostSince === status.dataUpdatedAt);
+  useEffect(() => {
+    if (!signedIn) return;
+    const left = new AbortController();
+    const { queryKey } = chatStatusQuery;
+    // A quiet read: it does not lock the Refresh button. Only when it differs from the page, the page itself reads again.
+    void whileAsked(left.signal, async () => {
+      const since = queryClient.getQueryState(queryKey)?.dataUpdatedAt ?? null;
+      try {
+        const now = await readStatus(left.signal);
+        if (left.signal.aborted) return;
+        setLostSince(null);
+        const shown = queryClient.getQueryState(queryKey);
+        if (shown?.status !== "error" && JSON.stringify(shown?.data) === JSON.stringify(now)) return;
+        await queryClient.refetchQueries({ queryKey }, { cancelRefetch: false });
+      } catch {
+        setLostSince(since);
+      }
     });
-  };
+    return () => left.abort();
+  }, [signedIn, queryClient]);
+  const reread = () => void queryClient.invalidateQueries({ queryKey: ["cc", "hermes", "conversation"] });
   if (status.data === undefined) {
     return status.isError ? <Failure code={codeOf(status.error)} /> : <StateSurface kind="loading">Loading the conversation…</StateSurface>;
   }
@@ -484,27 +654,19 @@ function ConversationTab() {
   return (
     <>
       <StatePanel status={data} />
-      {failed !== null && <Failure code={failed} />}
+      <p className="muted" role="status">
+        {lost ? "The state could not be read again. This is the last known state." : seen.note}
+      </p>
       {data.owner_access && data.session === null && <SignIn onDone={reread} />}
-      {data.session !== null && (
-        <>
-          <p className="session-line">
-            Signed in as {data.session.owner_id}, at the latest until {utc(data.session.ends_at) ?? data.session.ends_at}.{" "}
-            <Button variant="link" onClick={() => data.session !== null && leave(data.session)}>
-              Sign out
-            </Button>
-          </p>
-          {(data.state === "OFFLINE_TEST" || data.state === "PROVIDER_NOT_AUTHORIZED" || data.state === "RUNTIME_MISSING") && (
-            <Conversation
-              key={data.session.session_id}
-              session={data.session}
-              canAsk={data.state === "OFFLINE_TEST"}
-              context={context}
-              typed={typed}
-              setTyped={setTyped}
-            />
-          )}
-        </>
+      {data.session !== null && data.state !== "OFF" && data.state !== "DIRECTORY_IN_USE" && (
+        <Conversation
+          key={data.session.session_id}
+          session={data.session}
+          canAsk={ASKS.includes(data.state) && !lost}
+          context={context}
+          typed={typed}
+          setTyped={setTyped}
+        />
       )}
     </>
   );
