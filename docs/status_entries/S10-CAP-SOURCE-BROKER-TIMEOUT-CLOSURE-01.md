@@ -36,7 +36,7 @@ Everything here is CONTROLLED_FIXTURE. Nothing is AUTHORIZED_REAL_RUN or ECONOMI
 | R001 | Done | No new lookup, connection or request after the end, also with a clock that stands still. `tests/tools/alpha/test_source_broker.py::test_nothing_new_is_admitted_after_the_end`. |
 | R002 | Done | The deadline itself is too late. `tests/tools/alpha/test_source_broker.py::test_the_deadline_itself_is_too_late`. |
 | R003 | Done | Every open connection is cut before the caller goes on, also in a body after an announced close, and stays in TLS; also `test_a_body_that_hangs_is_cut_off_too`. `tests/tools/alpha/test_source_broker.py::test_what_was_admitted_is_cut_off_and_stays_in_tls`. |
-| R004 | Done | A real race of send and end, 120 rounds. `tests/tools/alpha/test_source_broker.py::test_no_request_begins_after_the_caller_has_its_answer`. |
+| R004 | Done | Two orders made on purpose, and a real race of send and end in 120 rounds that stay where it tips over; both ends occur. `tests/tools/alpha/test_source_broker.py::test_no_request_begins_after_the_caller_has_its_answer`. |
 | R005 | Done | A tool session ends with its first time-out. `tests/tools/alpha/test_source_broker.py::test_a_message_session_ends_with_its_first_timeout`. |
 | R006 | Done | Earlier refusals and answers are unchanged. `tests/tools/alpha/test_source_broker.py::test_the_wire`. |
 | R007 | Done | The caller has its refusal in time wherever the work hangs. `tests/tools/alpha/test_source_broker.py::test_one_question_ends_in_time_wherever_it_hangs`. |
@@ -49,10 +49,10 @@ Three tests changed on purpose. `test_the_wire` and `test_one_question_ends_in_t
 
 | Guard | Boundary or negative case | Result |
 |---|---|---|
-| R001 | end at the first lookup, connection, finished handshake and answer; second lookup, connection and handshake after a redirect; first and last piece of a body; each by time-out and by interrupt | refused or bounded |
+| R001 | end at the first lookup, connection, finished handshake and answer; second lookup, connection and handshake after a redirect; first and last piece of a body; each by time-out and by interrupt; interrupt right after the start of the thread | refused or bounded |
 | R002 | clock at the deadline, after it and a millisecond before it in five steps; empty body; unchanged document | refused or bounded |
-| R003 | end between admission and first byte, in the moment in which the last admission says yes, after the request; hanging body with a length and in pieces, with and without an announced close | refused or bounded |
-| R004 | connection finished directly after the end, and with its request directly before it; send and end in any order of two threads | refused or bounded |
+| R003 | end between admission and first byte, in the moment in which the last admission says yes, after the request; hanging body with a length and in pieces, and the address before a redirect, with and without an announced close; both ways closed | refused or bounded |
+| R004 | connection finished directly after the end, and with its request directly before it; 120 rounds of a real race | refused or bounded |
 | R005 | time-out in message one, two and three; time over between two messages | refused or bounded |
 | R006 | redirect, private address, status, media, size, cut length | refused or bounded |
 | R007 | hang in each of six parts | refused or bounded |
@@ -65,7 +65,7 @@ ponytail (lite), Spec Kit and find-skills were invoked first and in this order; 
 ## Not tested empirically
 
 No public host was asked. The behaviour of the real lookup of an operating system under load, and of real hosts that answer slowly, is not known. A lookup or connection that had begun before the end may still finish. On Windows the abandoned thread notices the cut
-only at the 10 seconds of its socket; the host sees it at once.
+only at the 10 seconds of its socket; the host sees it at once. An interrupt in the very moment in which the end is set is not covered.
 
 ## Rollback
 
