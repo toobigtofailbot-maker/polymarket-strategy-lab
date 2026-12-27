@@ -630,12 +630,16 @@ function ConversationTab() {
     if (!signedIn) return;
     const left = new AbortController();
     const { queryKey } = chatStatusQuery;
-    // A quiet read: it does not lock the Refresh button, and the next one waits for its end.
+    // A quiet read: it does not lock the Refresh button. Only when it differs from the page, the page itself reads again.
     void whileAsked(left.signal, async () => {
-      const since = queryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0;
+      const since = queryClient.getQueryState(queryKey)?.dataUpdatedAt ?? null;
       try {
         const now = await readStatus(left.signal);
-        if (!left.signal.aborted) queryClient.setQueryData(queryKey, now);
+        if (left.signal.aborted) return;
+        setLostSince(null);
+        const shown = queryClient.getQueryState(queryKey);
+        if (shown?.status !== "error" && JSON.stringify(shown?.data) === JSON.stringify(now)) return;
+        await queryClient.refetchQueries({ queryKey }, { cancelRefetch: false });
       } catch {
         setLostSince(since);
       }

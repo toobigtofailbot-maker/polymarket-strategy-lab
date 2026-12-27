@@ -915,7 +915,8 @@ out.notes = [[null, true], [false, true], [true, false], [true, true], [true, nu
     tab = page[page.index("function ConversationTab("):page.index("function Roles(")]
     # The server alone decides: the page reads its state again and works out no time by itself. A state that cannot be read takes no question.
     assert "if (!signedIn) return;" in tab and "return () => left.abort();" in tab and "canAsk={ASKS.includes(data.state) && !lost}" in tab
-    assert "now = await readStatus(left.signal);" in tab and "queryFn: ({ signal }) => readStatus(signal)" in page
+    assert "now = await readStatus(left.signal);" in tab and 'if (shown?.status !== "error" && JSON.stringify(shown?.data) === JSON.stringify(now)) return;' in tab
+    assert "await queryClient.refetchQueries({ queryKey }, { cancelRefetch: false });" in tab and "queryFn: ({ signal }) => readStatus(signal)" in page
     assert "status.isError || lostSince === status.dataUpdatedAt" in tab
     assert "windowNote(seen.open, windowOpen)" in tab and 'role="status"' in tab and "This is the last known state." in tab
 
