@@ -79,6 +79,9 @@ def test_the_owner_drop_in_adds_private_access_and_no_authority() -> None:
     assert drop[1].index("drop-in") < drop[1].index("421 `HOST_REFUSED`") < drop[1].index("tailscale serve --bg 8000")
     assert drop[4].index("--https=443 127.0.0.1:8000 off") < drop[4].index("Remove the drop-in") and back[1].startswith("First `tailscale serve --https=443 127.0.0.1:8000 off`")
     assert all("`tailscale serve status` must show no entry" in cell for cell in (drop[4], back[1])) and back[1].index("remove the drop-in") < back[1].index("Point back") < back[1].index("repeat step 8")
+    # The terminal counts a text of the provider; only the page says whether its records back it.
+    assert steps[14][2].index("in the terminal") < steps[14][2].index("on the page the same question says `ANSWERED`") < steps[14][2].index("Backed by records")
+    assert "`REFUSED` or no backed line" in steps[14][3]
     old = (ROOT / "docs/control_center_production_contract.md").read_text(encoding="utf-8")
     assert "Step 4 of that gate alone would open every page without a sign-in" in old
     for part in (chat, provider, hidden, "bb025244573bf73e762fc426d3c697072ea5cfa5", "at least 6 processors, 15000 MiB", "70 GiB", "slice 400 percent and 8 GB", "Never Funnel",

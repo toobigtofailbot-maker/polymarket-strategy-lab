@@ -878,6 +878,24 @@ out.after = [a(), b()]; one.abort();
     assert 'if (had.current && sessionId === null) void queryClient.refetchQueries({ queryKey: streamStatusQuery.queryKey, type: "active" });' in line
 
 
+def test_the_page_notices_that_a_window_ended(tmp_path) -> None:
+    source = (FRONTEND / "chat_api.ts").read_text(encoding="utf-8")
+    out = run_page_code(tmp_path, source.replace('import { API_BASE } from "./api";', 'const API_BASE = "/api";'), r"""
+const run = async (leaveAt) => {
+  let clock = 0; const asked = [], left = new AbortController();
+  await whileOpen(left.signal, () => { asked.push(clock); if (clock >= 60000) left.abort(); }, async (ms) => { clock += ms; if (clock === leaveAt) left.abort(); });
+  return asked;
+};
+const out = { open: await run(-1), left: await run(30000) };
+""")
+    assert out == {"open": [15000, 30000, 45000, 60000], "left": [15000]}  # nothing is asked after the page left
+    page = (FRONTEND / "views/chat.tsx").read_text(encoding="utf-8")
+    tab = page[page.index("function ConversationTab("):page.index("function Roles(")]
+    # The server alone decides: the page reads its state again and works out no time by itself.
+    assert "const windowOpen = status.data?.window != null;" in tab and "if (!windowOpen) return;" in tab and "return () => left.abort();" in tab
+    assert "whileOpen(left.signal, () => void queryClient.refetchQueries({ queryKey: chatStatusQuery.queryKey }))" in tab and "canAsk={ASKS.includes(data.state)}" in tab
+
+
 def test_the_page_keeps_proven_and_own_words_apart(tmp_path) -> None:
     source = (FRONTEND / "chat_api.ts").read_text(encoding="utf-8")
     page = (FRONTEND / "views/chat.tsx").read_text(encoding="utf-8")

@@ -2088,11 +2088,19 @@ def phase_chat(report):
         with counting:
             if effects["reserved"]: raise SIWCBlocked("CALL_COUNT")
             effects["reserved"] = 1
+    def leaks(text):
+        """True when the decoded answer holds a token that the bytes of the stream did not show, also one written with JSON escapes."""
+        forms = [text]
+        try: forms.append(json.dumps(json.loads(text),ensure_ascii=False))
+        except (ValueError,RecursionError): pass
+        found = any(p in form.encode("utf-8","replace") for form in forms for p in patterns)
+        if found: exposed.append("chat")
+        return found
     forward, egress = custody_forwarder(base.PROVIDER_URL,bounds,record["access_token"],patterns,exposed,count,base)
     request_path = pathlib.Path(spec["worker_request"])
     try:
         report["worker_code"] = worker._worker(spec["worker_pin_root"],str(request_path),types.SimpleNamespace(base=base,parts=parts,
-            digests=digests,effort=grant["effort"],count=count,reserve=reserve,forward=forward,egress=egress))
+            digests=digests,effort=grant["effort"],count=count,reserve=reserve,forward=forward,egress=egress,leaks=leaks))
     finally:
         scrub((request_path.parent,),patterns,exposed)
         if exposed: raise SIWCBlocked("BEARER_EXPOSED")

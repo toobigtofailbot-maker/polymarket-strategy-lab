@@ -29,6 +29,7 @@ import {
   stopRequest,
   untilIdle,
   watchUse,
+  whileOpen,
 } from "../chat_api";
 import {
   AskHermes,
@@ -618,6 +619,13 @@ function ConversationTab() {
   useEffect(() => {
     if (signedOut) setTyped(kept);
   }, [signedOut]);
+  const windowOpen = status.data?.window != null;
+  useEffect(() => {
+    if (!windowOpen) return;
+    const left = new AbortController();
+    void whileOpen(left.signal, () => void queryClient.refetchQueries({ queryKey: chatStatusQuery.queryKey }));
+    return () => left.abort();
+  }, [windowOpen, queryClient]);
   const reread = () => void queryClient.invalidateQueries({ queryKey: ["cc", "hermes", "conversation"] });
   if (status.data === undefined) {
     return status.isError ? <Failure code={codeOf(status.error)} /> : <StateSurface kind="loading">Loading the conversation…</StateSurface>;

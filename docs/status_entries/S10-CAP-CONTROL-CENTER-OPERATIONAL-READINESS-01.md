@@ -47,6 +47,11 @@ The independent review of the first code commit refused it. Its main reason was 
 the private name and the drop-in; an unattended page signs out after 30 minutes; the text of a refused reply is removed from the hand-over; a lost terminal or a stop ends a running turn; looks at the window at the same
 time; a refused read of the conversation; the list of routes; `no-store` on every answer below `/api`. Mutation tests added a test for the second line of checks inside the child.
 
+The owner then allowed Codex. Its read-only review of commit 9f44024 (model gpt-6.2-sol, no network, clean copy) said FAIL with three points. All are repaired with a test each: step 15 of the runbook took the
+word of the terminal alone, although the page can still refuse that answer; and an open page kept offering a model window that had ended, although the server refused the question; and a credential
+that the provider sends back could reach Hermes. Cut over parts of the stream it was already refused, because the last event repeats the whole text. Written with escaped characters it reached Hermes and was refused only
+after that; custody now also looks at the decoded text before Hermes gets it.
+
 ## Negative test matrix
 
 | Guard | Boundary or negative case | Result |
@@ -59,12 +64,12 @@ time; a refused read of the conversation; the list of routes; `no-store` on ever
 | R006 | plan, grant and record of one lane in the other, wrong alias | refused, bounded, or shown as unknown |
 | R007 | lost terminal, stop signal, second start of a grant, lost journal, eleventh turn, lost child, old, foreign and changed question | refused, bounded, or shown as unknown |
 | R008 | a host that passes on a wrong digest, text, marker or report; real exits denied, one call, exact body, no bearer or private path outside the child | refused, bounded, or shown as unknown |
-| R009 | malformed, cut, empty, failed and too large stream, 401, 429, 500, redirect, no connection, timeout, other model, tool call, echoed bearer, cancel, busy and changed slot | refused, bounded, or shown as unknown |
-| R010 | no command, each wrong field, damaged file, foreign answer, cancel, time limit, end of command and server, both flags | refused, bounded, or shown as unknown |
+| R009 | malformed, cut, empty, failed and too large stream, 401, 429, 500, redirect, no connection, timeout, other model, tool call, echoed bearer (whole, in two parts, escaped in the stream or in the answer), cancel, busy and changed slot | refused, bounded, or shown as unknown |
+| R010 | no command, each wrong field, damaged file, foreign answer, cancel, time limit, end of command and server, both flags, a window that ends while the page is open | refused, bounded, or shown as unknown |
 | R011 | no terminal, other platform, missing file, Ctrl-C | refused, bounded, or shown as unknown |
 | R012 | cut or reordered label, negation, other unit, joined statement, other language, amount as a word, nothing proven | refused, bounded, or shown as unknown |
 | R013 | unknown fact, answer of an earlier form, unknown profile | refused, bounded, or shown as unknown |
-| R014 | a private name before the drop-in, extra directive, missing reset of the start line, public address, unknown flag | refused, bounded, or shown as unknown |
+| R014 | a private name before the drop-in, extra directive, missing reset of the start line, public address, unknown flag, a sign-off by the terminal alone | refused, bounded, or shown as unknown |
 | R015 | extra import, write call, socket, real transport | refused, bounded, or shown as unknown |
 | R016 | outcome without a proof, this package in its own list | refused, bounded, or shown as unknown |
 
@@ -74,7 +79,7 @@ ponytail (lite), Spec Kit and find-skills were invoked first and in this order; 
 
 ## Not tested empirically
 
-No model, account, credential, provider, host or private network was used. The HTTPS proxy is one of the tests and says nothing about Tailscale Serve. The drop-in was checked as text; `systemd-analyze` was not
+The bot used no model, account, credential, provider, host or private network; Codex was used in development only. The HTTPS proxy is one of the tests and says nothing about Tailscale Serve. The drop-in was checked as text; `systemd-analyze` was not
 available. How well a real model keeps to the form of a proven statement is not known.
 
 ## Rollback

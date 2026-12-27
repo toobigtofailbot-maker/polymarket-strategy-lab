@@ -242,6 +242,18 @@ export async function untilIdle(
   return false;
 }
 
+/** Asks again every fifteen seconds until the page left: a window of the owner can end without any act on this page. */
+export async function whileOpen(
+  left: AbortSignal,
+  again: () => void,
+  wait: (ms: number) => Promise<void> = pause,
+): Promise<void> {
+  while (!left.aborted) {
+    await wait(7.5 * POLL_MS);
+    if (!left.aborted) again();
+  }
+}
+
 /** The context in an address: a known view, and an id only in the form of one. Everything else is no context. */
 export function contextOf(view: string | null, id: string | null): ChatContext | null {
   const known = CHAT_VIEWS.find((name) => name === view);

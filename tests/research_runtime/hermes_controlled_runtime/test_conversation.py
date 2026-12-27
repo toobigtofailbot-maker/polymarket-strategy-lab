@@ -718,6 +718,12 @@ def test_every_provider_failure_refuses_once(lane, monkeypatch) -> None:
     raw = lambda *chunks, **more: lambda request: {"chat": dict(status=200, chunks=list(chunks), **more)}  # noqa: E731
     made = lambda **change: lambda request: answered(request, **change)  # noqa: E731
     fault = lambda status, code: lambda request: {"chat": dict(status=status, chunks=[json.dumps({"error": {"code": code, "message": "private /path"}})])}  # noqa: E731
+    # Two ways in which the bytes of the stream do not show the token in one piece, but the text that the SDK builds does.
+    echo = json.dumps({"x": token})
+    half = echo.index(token) + len(token) // 2
+    parts = [dict(id="m", type="message", status="completed", role="assistant", content=[dict(type="output_text", text=t, annotations=[]) for t in (echo[:half], echo[half:])])]
+    spelled = [c.replace(token[:8], "".join(f"\\u{ord(x):04x}" for x in token[:8])).replace(token[8:], "".join(f"\\u{ord(x):04x}" for x in token[8:])) for c in answered({}, text=echo)["chat"]["chunks"]]
+    escaped = json.dumps({"x": "@"}).replace("@", "".join(f"\\u{ord(x):04x}" for x in token))  # the JSON of the answer itself hides it
     cases = {
         "malformed": (raw("data: [1\n\n"), "PROVIDER_STREAM_MALFORMED"), "cut": (raw(*whole[:-1]), "PROVIDER_STREAM_TERMINAL_INVALID"),
         "cut in an event": (raw("".join(whole)[:-9]), "PROVIDER_STREAM_TRUNCATED"), "empty": (raw(), "PROVIDER_STREAM_TERMINAL_INVALID"),
@@ -730,7 +736,8 @@ def test_every_provider_failure_refuses_once(lane, monkeypatch) -> None:
         "401": (fault(401, "token_expired"), "PROVIDER_HTTP_401_TOKEN_EXPIRED"), "429": (fault(429, "usage_limit_reached"), "PROVIDER_HTTP_429_USAGE_LIMIT_REACHED"),
         "500": (fault(500, "private /path"), "PROVIDER_HTTP_500_OTHER"), "redirect": (raw("x", headers={"location": "https://auth.openai.com/x"}), "PROVIDER_STREAM_TRUNCATED"),
         "no connection": (lambda request: {"chat": {"raise": "ConnectError"}}, "PROVIDER_CONNECT_FAILED"), "broken": (lambda request: {"chat": {"raise": "ReadError"}}, "PROVIDER_TRANSPORT_FAILED"),
-        "echoed bearer": (made(text=json.dumps({"x": token})), "BEARER_EXPOSED"),
+        "echoed bearer": (made(text=echo), "BEARER_EXPOSED"), "echo in two parts": (made(text=echo, items=parts), "BEARER_EXPOSED"),
+        "escaped echo": (raw(*spelled), "BEARER_EXPOSED"), "echo escaped in the answer": (made(text=escaped), "BEARER_EXPOSED"),
     }
     window = lane.window()
     window.open()

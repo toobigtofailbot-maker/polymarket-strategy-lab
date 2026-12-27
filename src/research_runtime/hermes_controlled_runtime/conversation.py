@@ -173,6 +173,9 @@ def _provider_client(base, custody, request: dict, seen: dict):
                     answer = base.custody_response(data, route["model"])
                 except base.DelegationRefusal as refusal:
                     code = refusal.code
+                else:
+                    if custody.leaks(answer["text"]):  # before the SDK and Hermes see one character of it
+                        code = "BEARER_EXPOSED"
             if code is not None:
                 raise refuse(code)
             call.update(reply_sha256=base._sha(answer["text"].encode("utf-8")), response_id=answer["response_id"],
