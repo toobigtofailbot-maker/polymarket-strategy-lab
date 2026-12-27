@@ -172,7 +172,7 @@ pin, files, nonce, question, facts, reply and the count of calls are as expected
   or repeat. The only host is the one of the approved specialist route.
 - Server and command meet in the private folder `--chat-provider-directory`. A question is taken only from the open window and within ten seconds, so nothing that was left behind is ever sent. The server says
   `PROVIDER_READY` only while the command holds the folder and window, owner, worker, time and turns are right. The open conversation tab reads this
-  state again every 15 seconds; in between, the server refuses a late question. While the state cannot be read, the tab says so and takes no question.
+  state again about every 15 seconds; in between, the server refuses a late question. While the state cannot be read, the tab says so and takes no question.
 - The first turn without an accepted answer ends the window. A question that the owner cancels, or an answer that only the reply check refuses, does not; its count stays spent. Ctrl-C, a lost terminal and a stop of the command end a running turn and its child; whether its request was sent is then unknown, and it is not repeated.
 - Limits of one turn: 98304 bytes sent, 1048576 bytes and 8192 events received, 6000 tokens of output, 48000 in all, 75 seconds for the request, 105 for the child, 120 for the question.
 

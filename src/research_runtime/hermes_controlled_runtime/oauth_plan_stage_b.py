@@ -2089,9 +2089,14 @@ def phase_chat(report):
             if effects["reserved"]: raise SIWCBlocked("CALL_COUNT")
             effects["reserved"] = 1
     def leaks(data, text):
-        """True when the stream or its joined answer holds a token that the raw bytes did not show, at any depth of JSON escapes."""
-        plain = lambda s: re.sub(r"\\+(?:u([0-9a-fA-F]{4})|/)",lambda m: chr(int(m[1],16)) if m[1] else "/",s).encode("utf-8","replace")
-        found = any(p in form for form in (plain(data.decode("utf-8","replace")),plain(text)) for p in patterns)
+        """True when the stream or its joined answer holds a token that the raw bytes did not show, at any depth of JSON escapes. More than eight layers count as one."""
+        found = False
+        for form in (data.decode("utf-8","replace"),text):
+            for _ in range(9):  # each run of backslashes is read once, so the time grows only with the length
+                before, form = form, re.sub(r"(?<!\\)\\+(?:u([0-9a-fA-F]{4})|/)",lambda m: chr(int(m[1],16)) if m[1] else "/",form)
+                if form == before: break
+            else: found = True
+            found = found or any(p in form.encode("utf-8","replace") for p in patterns)
         if found: exposed.append("chat")
         return found
     forward, egress = custody_forwarder(base.PROVIDER_URL,bounds,record["access_token"],patterns,exposed,count,base)

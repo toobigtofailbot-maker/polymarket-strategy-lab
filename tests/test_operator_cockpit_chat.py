@@ -380,6 +380,17 @@ def test_a_reply_is_grounded_and_a_proposal_starts_nothing(turns, tmp_path, monk
         except chat._Refused as refusal:
             return str(refusal)
 
+    five, blocker = say("Equity 101.25", "paper.equity"), {**FACTS[0], "id": "improvement.blocker.1", "label": "Recorded blocker 1", "value": "NO_BUDGET"}
+    for text, expected in (("5", None), (".5", "NUMBER_NOT_GROUNDED"), ("-.5", "NUMBER_NOT_GROUNDED"), (",5", "NUMBER_NOT_GROUNDED"), ("0.5", "NUMBER_NOT_GROUNDED")):
+        got = check(question="Why 5 and -5?", summary=five, assumptions=[f"It is {text}."])
+        assert (got if expected else type(got)) == (expected or tuple), text
+    assert type(check(question="Why .5?", summary=five, assumptions=["It is 0.5."])) is tuple
+    for text, expected in (("Blocker 1", None), ("The chance is 0.1", "NUMBER_NOT_GROUNDED"), ("The chance is .1", "NUMBER_NOT_GROUNDED")):
+        try:
+            refused = chat.check_reply(reply(summary=say(text, blocker["id"])), "ASK", "Why?", [blocker]) and None
+        except chat._Refused as refusal:
+            refused = str(refusal)
+        assert refused == expected, text
     answer, proposal = check(summary=say("Equity 101.25, after -3 of 7. The order is CANCELLED.", "paper.equity", "paper.realized", "paper.order"), unknowns=["No fee."], assumptions=["Prices hold."], challenge="Few fills.")
     assert proposal is None and [f["id"] for f in answer["evidence"]] == ["paper.equity", "paper.realized", "paper.order"] and answer["evidence"][0] == FACTS[0]
     for changes, expected in (
@@ -389,7 +400,6 @@ def test_a_reply_is_grounded_and_a_proposal_starts_nothing(turns, tmp_path, monk
             (dict(proposal={"kind": "OTHER"}), "REPLY_FORM"), (dict(proposal={"kind": "BUY", "purpose": "x"}), "REPLY_FORM"), (dict(proposal={"kind": "OTHER", "purpose": "x"}), "REPLY_PROPOSAL"),
             (dict(summary=say("x", "paper.nothing")), "EVIDENCE_NOT_SUPPLIED"), (dict(summary=say("x", "paper.equity", "Paper.equity")), "EVIDENCE_NOT_SUPPLIED"),
             (dict(summary=say("It is 8.")), "NUMBER_NOT_GROUNDED"), (dict(summary=say("It is \u00bd.")), "NUMBER_NOT_GROUNDED"),
-            *((dict(summary=say("Equity 101.25", "paper.equity"), assumptions=[f"It is {half}."]), "NUMBER_NOT_GROUNDED") for half in (".25", "-.25", ",25", ".101")),
             (dict(summary=say("It is 102.", "paper.equity")), "NUMBER_NOT_GROUNDED"), (dict(summary=say("It lost 3.", "paper.realized")), "NUMBER_NOT_GROUNDED"),
             (dict(summary=say("It is \u0661\u0660\u0661.", "paper.equity")), "NUMBER_NOT_GROUNDED"), (dict(challenge="Only 55 fills"), "NUMBER_NOT_GROUNDED"), (dict(unknowns=["101.25 is old"]), "NUMBER_NOT_GROUNDED"),
             (dict(summary=say("I started the run.")), "CLAIMS_AN_ACTION"), (dict(challenge="I\u2019ve already cancelled it"), "CLAIMS_AN_ACTION"), (dict(unknowns=["The order was  placed"]), "CLAIMS_AN_ACTION"),
@@ -888,14 +898,24 @@ const run = async (leaveAt) => {
   return asked;
 };
 const out = { open: await run(-1), left: await run(30000) };
+const again = async (other, fails) => {
+  let stamp = 1; const told = [];
+  await readAgain(async () => { stamp += other; if (fails) throw new Error("x"); return "now"; }, () => stamp, (now) => told.push(now), (since) => told.push(since === stamp));
+  return told;
+};
+out.again = { kept: await again(0, false), older: await again(1, false), lost: await again(0, true), other: await again(1, true) };
+out.notes = [[null, true], [false, true], [true, false], [true, true], [true, null]].map(([before, now]) => windowNote(before, now));
 """)
-    assert out == {"open": [15000, 30000, 45000, 60000], "left": [15000]}  # nothing is asked after the page left
+    assert out["open"] == [15000, 30000, 45000, 60000] and out["left"] == [15000]  # nothing is asked after the page left
+    # An answer that another read overtook is dropped, and a failure counts only while nothing newer stands on the page.
+    assert out["again"] == {"kept": ["now"], "older": [], "lost": [True], "other": [False]}
+    assert out["notes"] == ["", "A window for questions is open now.", "The window for questions has ended.", "", ""]
     page = (FRONTEND / "views/chat.tsx").read_text(encoding="utf-8")
     tab = page[page.index("function ConversationTab("):page.index("function Roles(")]
     # The server alone decides: the page reads its state again and works out no time by itself. A state that cannot be read takes no question.
-    assert "if (!signedIn) return;" in tab and 'canAsk={ASKS.includes(data.state) && note !== "OLD"}' in tab and "return () => left.abort();" in tab
-    assert "now = await chatStatus(left.signal);" in tab and "queryClient.setQueryData(chatStatusQuery.queryKey, now);" in tab and 'if (!left.signal.aborted) setNote("OLD");' in tab
-    assert 'role="status"' in tab and "This is the last known state." in tab and "The model window has ended." in tab and "A model window is open now." in tab
+    assert "if (!signedIn) return;" in tab and "return () => left.abort();" in tab and "canAsk={ASKS.includes(data.state) && !lost}" in tab
+    assert "AbortSignal.any([left.signal, AbortSignal.timeout(READ_MS)])" in tab and "lostSince === status.dataUpdatedAt" in tab
+    assert "windowNote(seen.open, windowOpen)" in tab and 'role="status"' in tab and "This is the last known state." in tab
 
 
 def test_the_page_keeps_proven_and_own_words_apart(tmp_path) -> None:

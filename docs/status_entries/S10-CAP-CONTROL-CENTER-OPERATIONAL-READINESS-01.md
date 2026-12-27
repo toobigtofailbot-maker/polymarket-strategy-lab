@@ -51,7 +51,8 @@ The owner then allowed Codex. Its read-only review of commit 9f44024 (model gpt-
 word of the terminal alone, although the page can still refuse that answer; and an open page kept offering a model window that had ended, although the server refused the question; and a credential
 that the provider sends back could reach Hermes. A real stream repeats the whole text at its end, so a credential cut over its pieces was refused before. Written with escaped characters, or never in one
 piece, it reached Hermes; custody now looks at the decoded stream and at the joined answer first. The first form of this repair looked at the answer text only; the native reviewer and a second look by Codex (at aee74c4, again FAIL) found the summary of the
-thoughts and the response id open. Both are covered now, and so are the two other points of that second look: the conversation tab did not notice a window that opened later, and `.5` was read as 5, so that a fact of 5 covered it.
+thoughts and the response id open. Both are covered now, and so are the two other points of that second look: the conversation tab did not notice a window that opened later, and `.5` was read as 5, so that a fact of 5 covered it. A third look (at ff29418, FAIL) and the native reviewers found small errors of these repairs, all repaired: escapes inside escapes, a search
+that became slow on many backslashes, an older read that replaced a newer one, a notice that stayed too long, and the name of a fact as the ground for a decimal.
 
 ## Negative test matrix
 

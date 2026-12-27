@@ -22,6 +22,8 @@ import {
   followRequest,
   nextAttempt,
   profileWords,
+  READ_MS,
+  readAgain,
   repeats,
   sendQuestion,
   signIn,
@@ -30,6 +32,7 @@ import {
   untilIdle,
   watchUse,
   whileAsked,
+  windowNote,
 } from "../chat_api";
 import {
   AskHermes,
@@ -620,23 +623,24 @@ function ConversationTab() {
     if (signedOut) setTyped(kept);
   }, [signedOut]);
   const signedIn = status.data?.session != null;
-  const [note, setNote] = useState<"OPENED" | "ENDED" | "OLD" | null>(null);
+  const windowOpen = signedIn ? status.data?.window !== null : null;
+  const [seen, setSeen] = useState({ open: windowOpen, note: "" });
+  if (seen.open !== windowOpen) setSeen({ open: windowOpen, note: windowNote(seen.open, windowOpen) });
+  const [lostSince, setLostSince] = useState<number | null>(null);
+  const lost = signedIn && lostSince === status.dataUpdatedAt;
   useEffect(() => {
     if (!signedIn) return;
-    setNote(null);
     const left = new AbortController();
+    const { queryKey } = chatStatusQuery;
     // A quiet read: it does not lock the Refresh button, and the next one waits for its end.
-    void whileAsked(left.signal, async () => {
-      try {
-        const now = await chatStatus(left.signal);
-        if (left.signal.aborted) return;
-        const before = queryClient.getQueryData<ChatStatus>(chatStatusQuery.queryKey)?.window ?? null;
-        queryClient.setQueryData(chatStatusQuery.queryKey, now);
-        setNote((was) => ((before === null) === (now.window === null) ? (was === "OLD" ? null : was) : now.window === null ? "ENDED" : "OPENED"));
-      } catch {
-        if (!left.signal.aborted) setNote("OLD");
-      }
-    });
+    void whileAsked(left.signal, () =>
+      readAgain(
+        () => chatStatus(AbortSignal.any([left.signal, AbortSignal.timeout(READ_MS)])),
+        () => queryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0,
+        (now) => void (left.signal.aborted || queryClient.setQueryData(queryKey, now)),
+        setLostSince,
+      ),
+    );
     return () => left.abort();
   }, [signedIn, queryClient]);
   const reread = () => void queryClient.invalidateQueries({ queryKey: ["cc", "hermes", "conversation"] });
@@ -648,16 +652,14 @@ function ConversationTab() {
     <>
       <StatePanel status={data} />
       <p className="muted" role="status">
-        {signedIn && note === "ENDED" && "The model window has ended."}
-        {signedIn && note === "OPENED" && "A model window is open now."}
-        {signedIn && note === "OLD" && "The state could not be read again. This is the last known state."}
+        {lost ? "The state could not be read again. This is the last known state." : seen.note}
       </p>
       {data.owner_access && data.session === null && <SignIn onDone={reread} />}
       {data.session !== null && data.state !== "OFF" && data.state !== "DIRECTORY_IN_USE" && (
         <Conversation
           key={data.session.session_id}
           session={data.session}
-          canAsk={ASKS.includes(data.state) && note !== "OLD"}
+          canAsk={ASKS.includes(data.state) && !lost}
           context={context}
           typed={typed}
           setTyped={setTyped}

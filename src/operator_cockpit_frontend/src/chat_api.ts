@@ -178,6 +178,8 @@ export const sendQuestion = (attempt: ChatAttempt, csrf: string) =>
   call<ChatRecord>("/requests", { body: { client_request_id: attempt.client_request_id, ...attempt.draft }, csrf });
 
 export const POLL_MS = 2000;
+/** A read that takes longer counts as failed. */
+export const READ_MS = 5 * POLL_MS;
 export const POLL_LIMIT_MS = 150_000;
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -261,3 +263,18 @@ export function contextOf(view: string | null, id: string | null): ChatContext |
   const single = known !== "overview" && known !== "paper" && known !== "operations";
   return { view: known, id: single && id !== null && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$/.test(id) ? id : null };
 }
+
+/** One more read of a state. It is kept only if no other read brought a newer one meanwhile; a failure is noted for the state it leaves on the page. */
+export async function readAgain<T>(read: () => Promise<T>, stamp: () => number, keep: (now: T) => void, lost: (since: number) => void): Promise<void> {
+  const since = stamp();
+  try {
+    const now = await read();
+    if (stamp() === since) keep(now);
+  } catch {
+    lost(since);
+  }
+}
+
+/** What to say when a window opened or ended, whichever read brought it; null is a state without an owner. */
+export const windowNote = (before: boolean | null, now: boolean | null): string =>
+  before === null || now === null || before === now ? "" : now ? "A window for questions is open now." : "The window for questions has ended.";

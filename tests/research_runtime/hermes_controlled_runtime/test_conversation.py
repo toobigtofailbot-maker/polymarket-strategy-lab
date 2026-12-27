@@ -725,12 +725,14 @@ def test_every_provider_failure_refuses_once(lane, monkeypatch) -> None:
     spelled = [c.replace(token[:8], "".join(f"\\u{ord(x):04x}" for x in token[:8])).replace(token[8:], "".join(f"\\u{ord(x):04x}" for x in token[8:])) for c in answered({}, text=echo)["chat"]["chunks"]]
     hidden = "".join(f"\\u{ord(x):04x}" for x in token)
     halves = [c for c in answered({}, text=echo, items=parts)["chat"]["chunks"] if not (c.startswith("event: response.output_item.done") and '"message"' in c)]
-    thought = [c.replace("Weighing both briefings.", hidden) for c in answered({"message": json.dumps(message("What is the equity?"))})["chat"]["chunks"]]
+    deep = hidden.replace("\\", "\\u005c")  # an escape that is escaped itself
+    slow = "\\" * 200_000  # a search that starts again at every backslash would need minutes
+    thought, deeper = ([c.replace("Weighing both briefings.", new) for c in answered({"message": json.dumps(message("What is the equity?"))})["chat"]["chunks"]] for new in (hidden, deep))
     refresh = min(lane.secrets, key=len)  # short enough for a response id
     assert len(refresh) <= 128
     short = "".join(f"\\u{ord(x):04x}" for x in refresh)
     named = [c.replace("resp_synthetic_0", short) for c in answered({"message": json.dumps(message("What is the equity?"))})["chat"]["chunks"]]
-    assert not any(token in "".join(c) or refresh in "".join(c) for c in (halves, spelled, thought, named)) and sum(hidden in c for c in thought) == sum(short in c for c in named) == 2
+    assert not any(token in "".join(c) or refresh in "".join(c) for c in (halves, spelled, thought, deeper, named)) and sum(hidden in c for c in thought) == sum(short in c for c in named) == 2
     cases = {
         "malformed": (raw("data: [1\n\n"), "PROVIDER_STREAM_MALFORMED"), "cut": (raw(*whole[:-1]), "PROVIDER_STREAM_TERMINAL_INVALID"),
         "cut in an event": (raw("".join(whole)[:-9]), "PROVIDER_STREAM_TRUNCATED"), "empty": (raw(), "PROVIDER_STREAM_TERMINAL_INVALID"),
@@ -745,7 +747,7 @@ def test_every_provider_failure_refuses_once(lane, monkeypatch) -> None:
         "no connection": (lambda request: {"chat": {"raise": "ConnectError"}}, "PROVIDER_CONNECT_FAILED"), "broken": (lambda request: {"chat": {"raise": "ReadError"}}, "PROVIDER_TRANSPORT_FAILED"),
         "echoed bearer": (made(text=echo), "BEARER_EXPOSED"), "echo in two parts": (raw(*halves), "BEARER_EXPOSED"),
         "escaped echo": (raw(*spelled), "BEARER_EXPOSED"), "echo escaped in the answer": (made(text=json.dumps({"x": "@"}).replace("@", hidden)), "BEARER_EXPOSED"),
-        "echo after prose": (made(text=f'Here: {{"x": "{hidden}"}}'), "BEARER_EXPOSED"), "echo in the thoughts": (raw(*thought), "BEARER_EXPOSED"), "echo as the response id": (raw(*named), "BEARER_EXPOSED"),
+        "echo after prose": (made(text=f'Here: {{"x": "{hidden}"}}'), "BEARER_EXPOSED"), "echo in the thoughts": (raw(*thought), "BEARER_EXPOSED"), "echo escaped two times": (raw(f": {slow}x\n\n", *deeper), "BEARER_EXPOSED"), "echo as the response id": (raw(*named), "BEARER_EXPOSED"),
     }
     window = lane.window()
     window.open()

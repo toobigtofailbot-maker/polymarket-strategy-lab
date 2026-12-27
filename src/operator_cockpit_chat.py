@@ -404,7 +404,8 @@ def check_reply(text: str, mode: str, question: str, facts: list[dict[str, Any]]
     need(all(name in known for name in names), "EVIDENCE_NOT_SUPPLIED")
     cited = [known[name] for name in names]
     given_text = " ".join(str(part) for fact in cited for part in fact.values() if part is not None)
-    allowed = _numbers(question) | _numbers(given_text)
+    # The name of a fact is no ground: ".1" at its end is no 0.1.
+    allowed = _numbers(question) | _numbers(" ".join(str(part) for fact in cited for key, part in fact.items() if key != "id" and part is not None))
     texts = [*(s["text"] for s in data["summary"]), *data["unknowns"], *data["assumptions"], *([data["challenge"]] if data["challenge"] else []), *purpose]
     need(all(_numbers(t) <= allowed for t in texts), "NUMBER_NOT_GROUNDED")
     need(not any(_AMOUNT_WORD.search(_seen(unicodedata.normalize("NFKC", t))) for t in texts), "AMOUNT_AS_WORD")
