@@ -42,6 +42,15 @@ CRITICAL = (
     "docs/deferred_items_log.md", "tests/tools/ci/", "tests/tools/wp/", "tests/tools/git/",
     "tests/tools/security/", "tests/test_codex_workflow_docs.py",
     "tests/test_architecture_boundaries.py",
+    # Access, conversation and Hermes boundaries of the Control Center. A new file in one of the two directories is protected too.
+    "src/operator_cockpit.py", "src/operator_cockpit_access.py", "src/operator_cockpit_chat.py", "src/operator_cockpit_stream.py",
+    "src/research_runtime/hermes_controlled_runtime/", "tests/research_runtime/hermes_controlled_runtime/",
+    "src/operator_cockpit_frontend/src/api.ts", "src/operator_cockpit_frontend/src/chat_api.ts",
+    "src/operator_cockpit_frontend/src/app.tsx", "src/operator_cockpit_frontend/src/main.tsx",
+    "src/operator_cockpit_frontend/src/stream.tsx", "src/operator_cockpit_frontend/src/commands.tsx",
+    "src/operator_cockpit_frontend/src/views/chat.tsx",
+    "tools/alpha/run_control_center_chat.py", "tools/alpha/run_hermes_provider_specialists.py", "tools/deployment/systemd/",
+    "tests/test_operator_cockpit_access.py", "tests/test_operator_cockpit_chat.py", "tests/test_operator_cockpit_stream.py",
 )
 SENSITIVE = re.compile(r"(?:^|[/_.-])(auth|credential|secret|signing|signer|order|orders|cancel|oms|"
                        r"risk|capital|economic|live|kill|safe_mode|gate_c|privilege|ingress|firewall|"
