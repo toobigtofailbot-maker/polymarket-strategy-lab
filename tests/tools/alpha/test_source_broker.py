@@ -372,7 +372,7 @@ def test_one_question_ends_in_time_wherever_it_hangs(monkeypatch, part):
         def connect(self):
             hang("connection")
             self.sock, peer = socket.socketpair()
-            peer.settimeout(20)
+            peer.settimeout(5)  # shorter than any wait of the work, so that only the cut can end this
             closed.append(peer)
 
         def request(self, *a):
@@ -437,7 +437,7 @@ class Question:
                 one, peer = socket.socketpair()
                 self.sock = Tls(one.family, one.type, one.proto, one.detach())
                 q.socks.append(self.sock)
-                peer.settimeout(20)
+                peer.settimeout(5)  # shorter than any wait of the work, so that only the cut can end this
                 q.peers.append(peer)
                 step("connected")
 
