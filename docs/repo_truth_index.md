@@ -2736,3 +2736,9 @@ Exact 38-path PROTECTED/Risk 4 package on PR #317 merge `4f342d82de0979c47b2d9c0
 `tools/alpha/run_control_center_chat.py`, hand-over and reply check `src/operator_cockpit_chat.py`, page gate `src/operator_cockpit_frontend/src/app.tsx`, drop-in `tools/deployment/systemd/polymarket-control-center-owner.conf`.
 Contracts: `docs/control_center_chat_contract.md`, `docs/control_center_streaming_contract.md`, `docs/control_center_production_contract.md`; runbook `tools/deployment/README.md` (Owner steps).
 Frozen pair and certificate: `docs/wp_specs/S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01/`. Stable evidence: `docs/status_entries/S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01.md`. No product network, account, provider, order or capital. LIVE DISABLED.
+
+## S10-CAP-SOURCE-BROKER-TIMEOUT-CLOSURE-01
+
+Exact 12-path PROTECTED/Risk 4 package on PR #318 merge `06b2a5e63caabe2a0fda4b2d2583d112f02cdd86`. End of a question in `request` and `_request` of `tools/alpha/run_source_broker.py`.
+Contract: `docs/research_platform_runtime_baseline_contract.md` (Sealed Evidence, "The reader"). Tests: `tests/tools/alpha/test_source_broker.py`.
+Frozen pair and certificate: `docs/wp_specs/S10-CAP-SOURCE-BROKER-TIMEOUT-CLOSURE-01/`. Stable evidence: `docs/status_entries/S10-CAP-SOURCE-BROKER-TIMEOUT-CLOSURE-01.md`. No product network, account, provider, order or capital. LIVE DISABLED.
