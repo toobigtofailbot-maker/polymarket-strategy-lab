@@ -19,8 +19,10 @@ synchronization, public skill index, PR publication and CI. Product network: non
 ## Cause and decision
 
 The caller of a question waits on a queue, the work looks at a clock, and nothing told the work that the caller had gone. When the two did not agree, or when the end fell into the connection or the TLS handshake, the work still
-sent its request. The caller never took such an answer. The cut also missed every body whose host had announced `Connection: close`, because `http.client` then forgets the socket; the independent review of the first pair found that,
-that pair was refused, and the socket itself is now kept for the cut. The first hosted attempt of PR #318 showed it; that failure stays on record as D001. Which of the two causes acted on that machine is not established.
+sent its request. The caller never took such an answer. The first hosted attempt of PR #318 showed such a late request; that failure stays on record as D001. Which of the two causes acted on that machine is not established.
+
+The cut had a second gap. When a host announces `Connection: close`, which is the normal answer here, `http.client` forgets the socket before the body is read, so an open body was not cut. The independent review of the first
+pair of this package found it. That pair was refused and is kept in the return ZIP; the second pair keeps the socket itself for the cut and is the certified one.
 
 ADAPT: one `threading.Event` as the end, set before anything is closed or reported, and asked before each step. REJECT: retry, sleep, a margin on the clock, a lock, an executor, another HTTP library. The cut no longer uses the
 method of the TLS socket, because that method leaves TLS first; this was found by reading, no unencrypted byte was ever seen.
