@@ -209,11 +209,17 @@ export async function followRequest(
 
 export const IDLE_MS = 30 * 60_000;
 
-/** Notes when somebody last touched the page, until the page leaves. */
+/** Notes when somebody last touched this page or another tab of it, until the page leaves. The tabs share one session. */
 export function watchUse(left: AbortSignal): () => number {
   let last = Date.now();
+  const tabs = new BroadcastChannel("control-center-use");
+  tabs.onmessage = () => {
+    last = Date.now();
+  };
+  left.addEventListener("abort", () => tabs.close());
   const used = () => {
     last = Date.now();
+    tabs.postMessage("USED");
   };
   for (const name of ["pointerdown", "keydown", "wheel"]) document.addEventListener(name, used, { signal: left, passive: true });
   return () => last;

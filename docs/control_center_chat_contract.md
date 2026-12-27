@@ -124,7 +124,7 @@ The answers are `HOST_REFUSED` 421, `PROXY_REFUSED` 403, `OWNER_SESSION_REQUIRED
 
 **The whole page through a private HTTPS name.** With `--owner-public-origin` every page, the refresh stream and the conversation work after the sign-in. A read of the page sends the cookie to its own origin only; a command sends
 none. At the first refusal of a read the page takes everything away, drops what it holds in memory and shows one of three states: "Sign in", "Session ended" or "Address refused". The address stays, so a copied link opens
-after the sign-in. The refresh of an open page counts as use for the server, so the page itself signs out after 30 minutes without a click, a key or a scroll. A typed question stays in the memory of the tab when a session ends,
+after the sign-in. The refresh of an open page counts as use for the server, so the page itself signs out after 30 minutes without a click, a key or a scroll in any of its tabs. A typed question stays in the memory of the tab when a session ends,
 and is dropped by "Sign out". Every answer below `/api` says `no-store`, and with owner access on the server shows no list of its routes. Owner, latest end of the session and "Sign out" stand on every page. Sign-out ends the session on the server first; without an answer the page says that the session may still be open. A reader over
 the loopback address or an SSH tunnel sees no difference. The server allows no foreign origin; with a private name also not the local development page.
 

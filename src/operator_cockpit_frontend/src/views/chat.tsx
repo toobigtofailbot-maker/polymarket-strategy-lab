@@ -59,6 +59,8 @@ import { HermesView } from "./research";
 export const chatStatusQuery = queryOptions({
   queryKey: ["cc", "hermes", "conversation", "status"] as const,
   queryFn: ({ signal }) => chatStatus(signal),
+  // Without this read the page knows no session and could not sign out by itself.
+  retry: (count, error) => count < 2 && codeOf(error) === "NO_ANSWER",
 });
 const historyQuery = queryOptions({
   queryKey: ["cc", "hermes", "conversation", "requests"] as const,

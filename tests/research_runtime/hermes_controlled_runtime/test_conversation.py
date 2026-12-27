@@ -660,6 +660,13 @@ def test_the_child_trusts_nothing_that_the_host_tells_it(lane, monkeypatch) -> N
             ("other text of the worker", dict(extra=dict(chat_sources={**sources, "conversation.py": sources["conversation.py"] + "# x\n"})), "CHAT_RELEASE_MISMATCH"),
             ("home", dict(extra=dict(home_config_sha256=wrong)), "CHAT_BINDING_INVALID"), ("slot", dict(extra=dict(slot_observation=wrong)), "CHAT_SLOT_CHANGED")):
         assert (turn(**more), lane.counts()[2]) == (code, 0), name
+    # A grant that was exchanged after the host had checked it, and a turn that also claims to be one of the specialists.
+    grant = Path(custody._paths["grant"])
+    whole = grant.read_bytes()
+    grant.write_text(json.dumps({**json.loads(whole), "max_turns": json.loads(whole)["max_turns"] % 10 + 1}))
+    assert (turn(), lane.counts()[2]) == ("CHAT_BINDING_INVALID", 0)
+    grant.write_bytes(whole)
+    assert turn(extra=dict(specialist_admission={})) == "SPECIALIST_BINDING_INVALID" and lane.counts()[2] == 0
     marker.unlink()
     assert (turn(), lane.counts()[2]) == ("CHAT_PREFLIGHT_NOT_CONSUMED", 0)
     marker.write_bytes(kept)

@@ -852,6 +852,20 @@ const run = async (touched, leaveAt) => {
 };
 const out = { quiet: await run(-1, -1), touched: await run(29.5 * 60000, -1), left: await run(-1, 30 * 60000), limit: IDLE_MS };
 """)
+    # The real watcher with two tabs: a touch in one of them counts for both, and a tab that left hears nothing more.
+    tabs = run_page_code(tmp_path, source.replace('import { API_BASE } from "./api";', 'const API_BASE = "/api";'), r"""
+const heard = {};
+globalThis.document = { addEventListener: (name, call) => { (heard[name] ??= []).push(call); } };
+let clock = 0; Date.now = () => clock;
+const soon = () => new Promise((resolve) => setTimeout(resolve, 60));
+const one = new AbortController(), two = new AbortController();
+const a = watchUse(one.signal), b = watchUse(two.signal);
+clock = 5; heard.keydown[0](); await soon();
+const out = { names: Object.keys(heard), both: [a(), b()] };
+two.abort(); clock = 9; heard.wheel[0](); await soon();
+out.after = [a(), b()]; one.abort();
+""")
+    assert tabs == {"names": ["pointerdown", "keydown", "wheel"], "both": [5, 5], "after": [9, 5]}
     assert out == {"quiet": [True, 30], "touched": [True, 59.5], "left": [False, 30], "limit": access.IDLE_SECONDS * 1000}
     line = page[page.index("let kept = NOTHING_TYPED;"):page.index("function Conversation(")]
     assert '["pointerdown", "keydown", "wheel"]' in source and "watchUse(left.signal)" in line and "if (await idleEnd.current?.()) return;" in line and "idleEnd.current = leave;" in line
