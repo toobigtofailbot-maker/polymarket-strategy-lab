@@ -17,6 +17,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import signal
 import subprocess
 import sys
 import tempfile
@@ -627,6 +628,49 @@ def test_the_pinned_parent_answers_through_custody_with_an_in_memory_provider(la
     assert lane.counts() == (0, 1, 2)
 
 
+def test_the_child_trusts_nothing_that_the_host_tells_it(lane, monkeypatch) -> None:
+    """The second line: with a host that passes on something wrong, the child refuses by itself before the send."""
+    window = lane.window()
+    window.open()
+    custody, real = window.custody, SIWC.ChatCustody._child
+    marker = lane.slot / f"preflight-used-cc-{custody.grant_sha256[:32]}-p.json"
+    kept, right = marker.read_bytes(), custody._admission["chat-dispatch"]
+    sources = custody._sources
+
+    def turn(extra: dict = {}, admission: dict = {}, report: dict = {}) -> str:
+        window.closed, window.used = None, 0
+        custody._admission["chat-dispatch"] = {**right, **admission}
+
+        def child(self, operation, phase, given, *rest, **how):
+            done = real(self, operation, phase, {**given, **extra}, *rest, **how)
+            if report:
+                self._mode = "real"  # what the host asks of the report of a real child
+            return {**done, **report}
+
+        with monkeypatch.context() as patch:
+            patch.setattr(SIWC.ChatCustody, "_child", child)
+            answer = through(window)
+        custody._mode = "mock"
+        return answer["code"] or answer["state"]
+
+    wrong = "0" * 64
+    for name, more, code in (
+            ("operator record", dict(admission=dict(operator_record_sha256=wrong)), "CHAT_BINDING_INVALID"), ("grant", dict(admission=dict(grant_sha256=wrong)), "CHAT_BINDING_INVALID"),
+            ("worker", dict(admission=dict(worker_sha256=wrong)), "CHAT_RELEASE_MISMATCH"), ("owner", dict(admission=dict(owner_id="owner-2")), "CHAT_OWNER_MISMATCH"),
+            ("other text of the worker", dict(extra=dict(chat_sources={**sources, "conversation.py": sources["conversation.py"] + "# x\n"})), "CHAT_RELEASE_MISMATCH"),
+            ("home", dict(extra=dict(home_config_sha256=wrong)), "CHAT_BINDING_INVALID"), ("slot", dict(extra=dict(slot_observation=wrong)), "CHAT_SLOT_CHANGED")):
+        assert (turn(**more), lane.counts()[2]) == (code, 0), name
+    marker.unlink()
+    assert (turn(), lane.counts()[2]) == ("CHAT_PREFLIGHT_NOT_CONSUMED", 0)
+    marker.write_bytes(kept)
+    marker.chmod(0o600)
+    # And the host believes no report of a call to another place or of a key in the environment.
+    assert turn(report=dict(network_attempts=[["api.openai.com.evil.test", 443, True]])) == "NETWORK_ATTEMPT"
+    assert turn(report=dict(network_attempts=[["api.openai.com", 443, True]], api_key_env_present=True)) == "API_KEY_ENV_PRESENT"
+    assert turn() == "ANSWERED"
+    window.hand.directory.release()
+
+
 def test_the_request_gate_is_exact() -> None:
     """The last check before the send, over the exact body; the native test sends one that passes."""
     route, fixed, _ = DS.provider_parts(DS.reasoning_profile(MODEL, EFFORT))
@@ -781,6 +825,34 @@ def test_every_provider_failure_refuses_once(lane, monkeypatch) -> None:
 
 # ------------------------------------------------------------------ R011
 
+@pytest.mark.skipif(not hasattr(signal, "SIGHUP"), reason="a lost terminal is a signal of Linux")
+@pytest.mark.parametrize("name", ["SIGHUP", "SIGTERM"])
+def test_a_lost_terminal_ends_the_running_turn(name, tmp_path) -> None:
+    """The real process tree: the command dies by a signal, and neither its child nor the file of the question stays."""
+    code = f"""
+import sys, tempfile, pathlib, os
+sys.path[:0] = [{str(CMD.REPO_ROOT)!r}]
+from tools.alpha import run_control_center_chat as CMD
+from src.research_runtime.hermes_controlled_runtime import oauth_plan_stage_b as SIWC
+place = pathlib.Path({str(tmp_path)!r})
+with CMD.ended_by_signals(), tempfile.TemporaryDirectory(dir=place) as work:
+    (pathlib.Path(work) / "question").write_text("private")
+    child = "import os,pathlib,time; pathlib.Path(%r).write_text(str(os.getpid())); time.sleep(3); pathlib.Path(%r).write_text('sent')" % (str(place / "child"), str(place / "late"))
+    SIWC._run_tree([sys.executable, "-c", child], b"", dict(os.environ), str(place), 60)
+"""
+    command = subprocess.Popen([sys.executable, "-B", "-c", code], stderr=subprocess.DEVNULL)
+    end = time.monotonic() + 60
+    while not ((tmp_path / "child").exists() and (tmp_path / "child").read_text()) and time.monotonic() < end:
+        time.sleep(0.02)
+    child = int((tmp_path / "child").read_text())
+    command.send_signal(getattr(signal, name))
+    assert command.wait(20) != 0
+    time.sleep(3.5)  # longer than the child would have needed
+    assert [p.name for p in tmp_path.iterdir()] == ["child"]
+    with pytest.raises(ProcessLookupError):
+        os.kill(child, 0)
+
+
 def test_the_attended_command_shows_no_secret_and_grants_nothing(tmp_path, monkeypatch, capsys) -> None:
     paths = {name: str(tmp_path / name.strip("-")) for name in ("--pin-root", "--selection", "--grant", "--preflight-record", "--chat-record", "--owner-access-file", "--directory", "--work-root")}
     whole = ["serve", *(part for pair in paths.items() for part in pair)]
@@ -832,6 +904,9 @@ def test_the_attended_command_shows_no_secret_and_grants_nothing(tmp_path, monke
     out = capsys.readouterr().out
     events = [json.loads(line) for line in out.splitlines()]
     assert [e["event"] for e in events] == ["WINDOW_OPEN", "TURN", "WINDOW_CLOSED"] and events[1]["state"] == "ANSWERED" and events[2] == {"event": "WINDOW_CLOSED", "reason": "TURNS_USED", "turns_used": 1}
+    # Nobody took the answer: its text goes with the window, and the signal handlers of the process are as before.
+    assert not {"ask.json", "answer.json"} & {p.name for p in Path(paths["--directory"]).iterdir()}
+    assert signal.getsignal(signal.SIGTERM) == signal.SIG_DFL
     assert not [word for word in ("zebra", "equity", str(tmp_path), tmp_path.name, "synthetic", "private", OWNER) if word in out]
     for refusal, note in (("PUBLICATION_AMBIGUOUS", True), ("PREFLIGHT_CHILD_LOST", False)):
         custody = _Custody(tmp_path)

@@ -255,6 +255,17 @@ def test_hosts_proxies_origins_and_commands_follow_the_table(owner) -> None:
     assert owner.code("POST", "/api/chat/requests", body={}, **signed) == (400, "INVALID_INPUT")
 
 
+def test_no_answer_is_kept_and_no_stranger_sees_the_routes(owner) -> None:
+    cookie, _csrf = owner.sign_in()
+    for path in ("/api/stream/status", "/api/health", "/api/ops/portfolio", "/api/unknown", "/api/commands/status", "/api/chat/status"):
+        answer = owner.call("GET", path, cookie=cookie)
+        assert [v for k, v in answer.headers.multi_items() if k == "cache-control"] == ["no-store"], (path, answer.status_code)
+    for path in ("/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"):
+        assert owner.call("GET", path).status_code == 404, path
+    plain = TestClient(cockpit.create_app(cockpit.CockpitConfig(None, None)))
+    assert plain.get("/openapi.json").status_code == 200 and plain.get("/api/health").headers["cache-control"] == "no-store"
+
+
 def test_the_cookie_is_narrow_and_only_secure_over_https(owner) -> None:
     for host, secure in ((LOCAL, False), (PUBLIC, True)):
         answer = owner.call("POST", "/api/chat/session", host, body={"secret": owner.secret})
@@ -324,6 +335,7 @@ class PrivateProxy(socketserver.ThreadingTCPServer):
 
     daemon_threads = True
     allow_reuse_address = True
+    request_queue_size = 64  # a page opens many connections at once
 
     def __init__(self, directory: Path, target: int) -> None:
         tool = shutil.which("openssl")
@@ -522,8 +534,8 @@ out.sent = [...new Set(sent.map((one) => one.join(" ")))];
     # Sign-out: the server first, then the memory; without an answer the page says that the session may still be open.
     line = page[page.index("export function OwnerLine("):page.index("function Conversation(")]
     assert line.index("await signOut(session.csrf);") < line.index("queryClient.removeQueries(") < line.index("queryClient.resetQueries()")
-    assert "The session may still be open; press Sign out once more." in line and "if (session === null) return null;" in line
-    assert line.index("return;\n      }") < line.index("queryClient.removeQueries(")  # nothing is dropped as if it had worked
+    assert "The session may still be open; press Sign out once more." in line and "The session could not be read." in line and line.index("status.isError ?") < line.index("queryKey: chatStatusQuery.queryKey") < line.index(") : null;")
+    assert line.index("return false;\n      }") < line.index("queryClient.removeQueries(")  # nothing is dropped as if it had worked
     # Commands send no cookie, and nothing of the owner goes to an address, a log or a storage of the browser.
     post = api[api.index("async function postCommand("):]
     assert api.count('credentials: "same-origin"') == 1 and post.count('credentials: "omit"') == 1 and api.count("credentials:") == 2

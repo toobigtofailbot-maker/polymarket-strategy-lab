@@ -887,6 +887,22 @@ def _frontend_response(root: Path, relative: str) -> FileResponse:
         raise CockpitError("NOT_FOUND") from None
 
 
+class _NoStore:
+    """ASGI layer: no answer below /api is kept by a browser or a proxy."""
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        async def fresh(message: Any) -> None:
+            if message["type"] == "http.response.start" and all(name.lower() != b"cache-control" for name, _ in message["headers"]):
+                message = {**message, "headers": [*message["headers"], (b"cache-control", b"no-store")]}
+            await send(message)
+
+        below = scope["type"] == "http" and scope["path"].startswith("/api/")
+        await self.app(scope, receive, fresh if below else send)
+
+
 def create_app(config: CockpitConfig) -> FastAPI:
     """Create the import-safe, manually launched read-only cockpit application."""
     frontend = _frontend_root(config.frontend_dist) if config.frontend_dist is not None else None
@@ -894,12 +910,14 @@ def create_app(config: CockpitConfig) -> FastAPI:
     talk = chat.Chat(owner, config.chat_directory, config.chat_hermes_root, config.chat_offline_test, _chat_reads(config),
                      config.chat_provider_directory)
 
+    documents = {"docs_url": None, "redoc_url": None, "openapi_url": None} if owner.on else {}  # the list of routes is for no stranger
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         yield
         await run_in_threadpool(talk.close)
 
-    app = FastAPI(title="WP171 Operator Cockpit", version="1.0.0", lifespan=lifespan)
+    app = FastAPI(title="WP171 Operator Cockpit", version="1.0.0", lifespan=lifespan, **documents)
     if config.owner_public_origin is None:  # the development page is a foreign origin for a server with a private public name
         app.add_middleware(
             CORSMiddleware,
@@ -907,6 +925,7 @@ def create_app(config: CockpitConfig) -> FastAPI:
             allow_methods=["GET", "POST"],
             allow_headers=["Content-Type", "Authorization"],
         )
+    app.add_middleware(_NoStore)
     app.add_middleware(access.OwnerBoundary, access=owner)  # added last, so its rules run before everything else
 
     @app.exception_handler(CockpitError)

@@ -7,19 +7,21 @@
 ``describe`` prints the values that a chat grant has to name, and with a grant the two aliases for the operator records. It
 grants nothing. ``serve`` runs in a terminal of the owner on the Linux host and holds one window of at most 900 seconds: one
 grant, one native preflight, then one child process for each question of the signed-in owner, one after the other, up to the
-number in the grant. Nothing is repeated. The window ends with its time, its number, the first failed turn, Ctrl-C or the
-end of this command. Only the custody module of the runtime reads the credential; this command never sees it.
+number in the grant. Nothing is repeated. The window ends with its time, its number, the first failed turn, Ctrl-C, a lost
+terminal or the end of this command; a running turn is then stopped. Only the custody module of the runtime reads the credential; this command never sees it.
 
 Output: closed codes, times and counts. Exit codes: 0 done, 1 refused, 2 usage.
 """
 from __future__ import annotations
 
 import argparse
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 import hashlib
 import json
 from pathlib import Path
 import re
+import signal
 import sys
 import threading
 import time
@@ -177,8 +179,32 @@ class ChatWindow:
                     time.sleep(pause)
         finally:
             self.close("COMMAND_ENDED")
-            self.hand.directory.release()
-            self.tell("WINDOW_CLOSED", reason=self.closed, turns_used=self.used)
+            end = time.monotonic() + 2  # the web server takes the last answer; what nobody took is removed
+            try:
+                while self.hand.get("answer") is not None and time.monotonic() < end:
+                    time.sleep(0.05)
+            finally:
+                self.hand.drop("ask", "answer")
+                self.hand.directory.release()
+                self.tell("WINDOW_CLOSED", reason=self.closed, turns_used=self.used)
+
+
+@contextmanager
+def ended_by_signals() -> Iterator[None]:
+    """A lost terminal and a stop of the process end the command like Ctrl-C, so that no child and no file of a turn stays."""
+    signals = [getattr(signal, name) for name in ("SIGHUP", "SIGTERM") if hasattr(signal, name)]
+
+    def stop(*_: object) -> None:
+        for one in signals:
+            signal.signal(one, signal.SIG_IGN)  # a second one does not break the cleaning up
+        raise KeyboardInterrupt
+
+    earlier = [signal.signal(one, stop) for one in signals]
+    try:
+        yield
+    finally:
+        for one, handler in zip(signals, earlier):
+            signal.signal(one, handler)
 
 
 def describe(args: argparse.Namespace) -> dict:
@@ -202,8 +228,9 @@ def serve(args: argparse.Namespace) -> None:
     custody = custody_module.ChatCustody(args.pin_root, selection_path=args.selection, grant_path=args.grant,
                                          preflight_record=args.preflight_record, chat_record=args.chat_record, owner_id=owner.owner_id)
     window = ChatWindow(custody, args.directory, work_root=args.work_root)
-    window.open()
-    window.serve()
+    with ended_by_signals():
+        window.open()
+        window.serve()
 
 
 def main(argv: list[str] | None = None) -> int:

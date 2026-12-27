@@ -832,8 +832,8 @@ def test_control_center_modules_are_exact_and_bounded() -> None:
     names = {(node.module, alias.name) if isinstance(node, ast.ImportFrom) else (None, alias.name) for node in ast.walk(tree)
              if isinstance(node, (ast.Import, ast.ImportFrom)) for alias in node.names}
     runtime = "src.research_runtime.hermes_controlled_runtime"
-    assert names == {("__future__", "annotations"), ("collections.abc", "Callable"), ("pathlib", "Path"),
-                     *((None, name) for name in ("argparse", "hashlib", "json", "re", "sys", "threading", "time")),
+    assert names == {("__future__", "annotations"), ("collections.abc", "Callable"), ("collections.abc", "Iterator"), ("contextlib", "contextmanager"), ("pathlib", "Path"),
+                     *((None, name) for name in ("argparse", "hashlib", "json", "re", "signal", "sys", "threading", "time")),
                      ("src", "operator_cockpit_access"), ("src", "operator_cockpit_chat"), (runtime, "conversation"),
                      (runtime, "delegated_specialists"), (runtime, "oauth_plan_stage_b")}
     called = [node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "") for node in ast.walk(tree) if isinstance(node, ast.Call)]

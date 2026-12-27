@@ -519,16 +519,19 @@ class HandOver:
     The command keeps the lock of the directory as long as it runs. Every file is written whole with its digest, and a
     damaged or changed one counts as none."""
 
+    _probing = threading.Lock()
+
     def __init__(self, path: Path) -> None:
         self.directory = _Directory(path)
 
     def held(self) -> bool:
         """Another process holds the directory now."""
-        probe = _Directory(self.directory.path)
-        if not probe.path.is_dir() or probe.hold():
-            probe.release()
-            return False
-        return probe.locked
+        with self._probing:  # a second look at the same time would take this one for the holder
+            probe = _Directory(self.directory.path)
+            if not probe.path.is_dir() or probe.hold():
+                probe.release()
+                return False
+            return probe.locked
 
     def put(self, name: str, record: dict[str, Any]) -> None:
         self.directory.put(name, record)
@@ -778,7 +781,7 @@ class Chat:
                     return "TIMED_OUT", "TIME_LIMIT", None, None
                 time.sleep(0.1)
         finally:
-            hand.drop("ask")
+            hand.drop("ask", "answer")  # the text of a refused reply stays nowhere
 
     def _run(self, record: dict[str, Any], earlier: list[dict[str, Any]], running: dict[str, Any], window: dict[str, Any] | None) -> None:
         from src.research_runtime.hermes_controlled_runtime import conversation

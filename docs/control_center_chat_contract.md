@@ -124,10 +124,11 @@ The answers are `HOST_REFUSED` 421, `PROXY_REFUSED` 403, `OWNER_SESSION_REQUIRED
 
 **The whole page through a private HTTPS name.** With `--owner-public-origin` every page, the refresh stream and the conversation work after the sign-in. A read of the page sends the cookie to its own origin only; a command sends
 none. At the first refusal of a read the page takes everything away, drops what it holds in memory and shows one of three states: "Sign in", "Session ended" or "Address refused". The address stays, so a copied link opens
-after the sign-in. Owner, latest end of the session and "Sign out" stand on every page. Sign-out ends the session on the server first; without an answer the page says that the session may still be open. A reader over
+after the sign-in. The refresh of an open page counts as use for the server, so the page itself signs out after 30 minutes without a click, a key or a scroll. A typed question stays in the memory of the tab when a session ends,
+and is dropped by "Sign out". Every answer below `/api` says `no-store`, and with owner access on the server shows no list of its routes. Owner, latest end of the session and "Sign out" stand on every page. Sign-out ends the session on the server first; without an answer the page says that the session may still be open. A reader over
 the loopback address or an SSH tunnel sees no difference. The server allows no foreign origin; with a private name also not the local development page.
 
-**Limits.** A proxy that sends a loopback Host and no forwarding header looks like a local reader; do not use one. Proven with a local HTTPS proxy of the tests, not with Tailscale Serve and not on a host.
+**Limits.** The 30 minutes of the page are no protection against somebody who holds the cookie: a program that keeps asking keeps the session until its 8 hours end. A proxy that sends a loopback Host and no forwarding header looks like a local reader; do not use one. Proven with a local HTTPS proxy of the tests, not with Tailscale Serve and not on a host.
 
 ## 7. Conversation
 
@@ -171,13 +172,13 @@ pin, files, nonce, question, facts, reply and the count of calls are as expected
   or repeat. The only host is the one of the approved specialist route.
 - Server and command meet in the private folder `--chat-provider-directory`. A question is taken only from the open window and within ten seconds, so nothing that was left behind is ever sent. The server says
   `PROVIDER_READY` only while the command holds the folder and window, owner, worker, time and turns are right.
-- The first turn without an accepted answer ends the window. A question that the owner cancels, or an answer that only the reply check refuses, does not; its count stays spent.
+- The first turn without an accepted answer ends the window. A question that the owner cancels, or an answer that only the reply check refuses, does not; its count stays spent. Ctrl-C, a lost terminal and a stop of the command end a running turn and its child; whether its request was sent is then unknown, and it is not repeated.
 - Limits of one turn: 98304 bytes sent, 1048576 bytes and 8192 events received, 6000 tokens of output, 48000 in all, 75 seconds for the request, 105 for the child, 120 for the question.
 
-Three names, never mixed: offline test, provider test, provider. The page says at each answer of the first two that no model answered. No real window was opened in this package.
+Three names, never mixed: offline test, provider test, provider. The page marks each question of the first two as "Test" and says at its end that no model answered; their text is called test text. No real window was opened in this package.
 
 **Reply.** One object with 1 to 12 statements, unknowns, assumptions, one challenge and, if asked, one proposal. A statement is proven only by its form: it names one fact and its whole text is label, value and at most the
-time and source of this fact. The page shows these under "Backed by records", with fact, source and time from the server. Everything else stands apart under "Hermes' own words, not proven". The whole reply is refused, and
+time and source of this fact. The page shows these under "Backed by records", with fact, source and time from the server. Everything else stands apart under "Hermes' own words, not proven", also what it calls unknown. The whole reply is refused, and
 no text of it is kept, when: the form is wrong; a fact was not supplied; a number is in no named fact and not in the question; an amount is written as a word; a letter of another script appears that is in no named fact; it
 says that something was carried out; it looks like it holds a secret; the proposal does not fit; or nothing is proven and no unknown is named. With an unknown and nothing proven the page says "No recorded answer".
 A proposal is stored as `PENDING_AUTHORIZATION` with the permission and the place that it needs. Nothing starts, and the server, not Hermes, states at each answer that nothing was started, changed or ordered.

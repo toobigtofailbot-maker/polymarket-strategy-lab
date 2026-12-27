@@ -4,6 +4,7 @@ The native turn is replaced by a small double here; tests/research_runtime/herme
 the real one. All values are invented."""
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import http.client
 import json
@@ -20,6 +21,7 @@ import pytest
 import uvicorn
 
 import src.operator_cockpit as cockpit
+from src import operator_cockpit_access as access
 from src import operator_cockpit_chat as chat
 from src.research_runtime.hermes_controlled_runtime import conversation
 from tests.test_operator_cockpit import FRONTEND, _experiment_store, _gateway_store, _market_store, _paper_store, run_page_code
@@ -317,6 +319,15 @@ def test_facts_come_from_the_read_projections_and_stay_data(tmp_path, monkeypatc
     assert [e["question"].split("?")[0] for e in sent[8]["earlier"]] == [f"Next {n}" for n in range(6)] and all(set(e) == {"question", "summary", "note"} for e in sent[8]["earlier"])
     assert all(len(chat._canonical(s["earlier"])) <= 8192 for s in sent) and [e["question"].split("?")[0] for e in sent[6]["earlier"]] == ["Next 0", "Next 1", "Next 2", "Next 3"]
     assert first["facts_sha256"] == chat._sha(sent[0]["facts"])
+    # Only what a record proved goes along; Hermes never gets its own unproven words back as earlier talk.
+    assert {e["summary"] for s in sent for e in s["earlier"]} == {"No proven statement."}
+    monkeypatch.setattr(chat, "collect_facts", lambda reads, context: list(FACTS))
+    known = FACTS[0]
+    proof = f"{known['label']}: {known['value']}"
+    turns.answer = conversation.Turn("ANSWERED", None, reply(summary=[{"fact": known["id"], "text": proof}, {"fact": None, "text": "It may turn."}]), "w")
+    proven = talk.done(question="Proven?")
+    talk.done(question="And then?", conversation_id=proven["conversation_id"])
+    assert proven["state"] == "ANSWERED" and [e["summary"] for e in sent[-1]["earlier"]] == [proof]
 
 
 # ------------------------------------------------------------------ R013
@@ -579,7 +590,7 @@ def test_the_chat_transport_keeps_no_secret_and_never_sends_twice(tmp_path) -> N
     page = (FRONTEND / "views/chat.tsx").read_text(encoding="utf-8")
     for banned in ("localStorage", "sessionStorage", "indexedDB", "cookie =", "document.", "window.", "location", "console.", "EventSource", "WebSocket",
                    "setInterval", "sendBeacon", "Authorization", "/commands", "http:", "https:", "dangerouslySetInnerHTML", "?secret", "URLSearchParams"):
-        assert banned not in source + page, banned
+        assert banned not in source.replace("document.addEventListener(name, used,", "") + page, banned  # one look at whether somebody is there
     assert source.count("fetch(") == source.count("setTimeout(") == source.count('credentials: "same-origin"') == 1
     assert "fetch(" not in page and "setTimeout" not in page and "Csrf" not in page
     for other in FRONTEND.rglob("*.ts*"):
@@ -749,6 +760,7 @@ def test_a_provider_is_ready_only_while_its_window_is_held(tmp_path, monkeypatch
     window.answer(reply(summary=say("The equity is 77.")))
     refused = talk.done()
     assert (refused["state"], refused["reason"], refused["answer"]) == ("REFUSED", "NUMBER_NOT_GROUNDED", None)
+    assert not [p for p in folder.glob("*.json") if b"equity is 77" in p.read_bytes()] and not (folder / "answer.json").exists()  # its text stays nowhere
     # An answer of another question, window or text, or a changed one, is not taken.
     for change in (dict(request_id="chatrequest-" + "0" * 32), dict(nonce="0" * 32), dict(window_id="0" * 64), dict(message_sha256="0" * 64), dict(reply_sha256="0" * 64), dict(schema="x"),
                    dict(state="DONE"), dict(code="lower"), dict(reply=None), dict(witness_id=None), dict(more=1), dict(state="FAILED")):
@@ -772,6 +784,9 @@ def test_a_provider_is_ready_only_while_its_window_is_held(tmp_path, monkeypatch
     assert window.hand.cancelled(running)
     window.answer(state="CANCELLED", reply=None, reply_sha256=None, witness_id=None)
     assert talk.ended(running)["state"] == "CANCELLED"
+    running, begun = waiting(), time.monotonic()
+    talk.cancel(running)  # and nobody answers: the wait ends soon by itself
+    assert talk.ended(running)["state"] == "CANCELLED" and time.monotonic() - begun < 15
     with monkeypatch.context() as patch:
         patch.setattr(chat, "RUN_SECONDS", 1)
         record = talk.done()
@@ -791,6 +806,24 @@ def test_a_provider_is_ready_only_while_its_window_is_held(tmp_path, monkeypatch
     again = Talk(_new(tmp_path, "again"), monkeypatch, turns, chat_offline_test=False, chat_provider_directory=folder)
     assert again.call("GET", "/api/chat/requests", cookie=again.cookie).json()["items"] == [] and window.hand.get("ask") == left and turns.calls == 0
 
+    # Many looks at the same time never take each other for the holder.
+    window.hand.directory.release()
+    with ThreadPoolExecutor(6) as pool:
+        assert not any(pool.map(lambda _: chat.HandOver(folder).held(), range(600)))
+    assert window.hand.directory.hold() and window.hand.held()
+    # A file that is too large or a link is no record, even with the right digest.
+    window.hand.put("ask", {"a": "x"})
+    whole = (folder / "ask.json").read_bytes()
+    (folder / "ask.json").write_bytes(whole + b" " * chat.MAX_FILE_BYTES)
+    assert window.hand.get("ask") is None
+    (folder / "ask.json").unlink()
+    (tmp_path / "elsewhere").write_bytes(whole)
+    try:
+        (folder / "ask.json").symlink_to(tmp_path / "elsewhere")
+    except OSError:
+        pass  # Windows allows a link only with a right of its own
+    assert window.hand.get("ask") is None
+
     # The two ways exclude each other, and the web server loads no custody module.
     with pytest.raises(ValueError, match="CHAT_CONFIG_INVALID"):
         cockpit.CockpitConfig(None, None, chat_offline_test=True, chat_provider_directory=folder)
@@ -807,6 +840,30 @@ def test_a_provider_is_ready_only_while_its_window_is_held(tmp_path, monkeypatch
 
 # ------------------------------------------------------------------ R013
 
+def test_the_page_signs_out_when_nobody_is_there_and_keeps_the_typed_text(tmp_path) -> None:
+    source = (FRONTEND / "chat_api.ts").read_text(encoding="utf-8")
+    page = (FRONTEND / "views/chat.tsx").read_text(encoding="utf-8")
+    out = run_page_code(tmp_path, source.replace('import { API_BASE } from "./api";', 'const API_BASE = "/api";'), r"""
+const run = async (touched, leaveAt) => {
+  let clock = 0, last = 0;
+  const left = new AbortController();
+  const wait = async (ms) => { clock += ms; if (clock === touched) last = clock; if (clock === leaveAt) left.abort(); };
+  return [await untilIdle(left.signal, () => last, wait, () => clock), clock / 60000];
+};
+const out = { quiet: await run(-1, -1), touched: await run(29.5 * 60000, -1), left: await run(-1, 30 * 60000), limit: IDLE_MS };
+""")
+    assert out == {"quiet": [True, 30], "touched": [True, 59.5], "left": [False, 30], "limit": access.IDLE_SECONDS * 1000}
+    line = page[page.index("let kept = NOTHING_TYPED;"):page.index("function Conversation(")]
+    assert '["pointerdown", "keydown", "wheel"]' in source and "watchUse(left.signal)" in line and "if (await idleEnd.current?.()) return;" in line and "idleEnd.current = leave;" in line
+    # Only the owner's own sign-out drops the text; the end of a session keeps it, also when the page is closed in between.
+    assert line.count("kept = NOTHING_TYPED;") == 2 and "if (await leave()) kept = NOTHING_TYPED;" in line and "onClick={() => void signOutNow()}" in line
+    tab = page[page.index("function ConversationTab("):]
+    assert "useState<Typed>(() => kept)" in tab and "kept = typed;" in tab and "if (signedOut) setTyped(kept);" in tab
+    # A read of the conversation that is refused asks for the session once, and a lost session for the whole page.
+    assert '"OWNER_SESSION_REQUIRED"' in page and "if (lost) void queryClient.refetchQueries({ queryKey: chatStatusQuery.queryKey });" in page
+    assert 'if (had.current && sessionId === null) void queryClient.refetchQueries({ queryKey: streamStatusQuery.queryKey, type: "active" });' in line
+
+
 def test_the_page_keeps_proven_and_own_words_apart(tmp_path) -> None:
     source = (FRONTEND / "chat_api.ts").read_text(encoding="utf-8")
     page = (FRONTEND / "views/chat.tsx").read_text(encoding="utf-8")
@@ -820,17 +877,21 @@ const out = {
   earlier: parts(null), none: parts([said("I guess.", null, false)]),
   odd: parts([said("No fact.", "b", true), said("No id.", null, true), said("Not a bool.", "a", "true")]),
   profiles: ["OFFLINE_TEST_TRANSPORT", "PROVIDER_TEST:gpt-6.2-sol:medium", "PROVIDER:gpt-6.2-sol:medium", "PROVIDER", "PROVIDER:x", "PROVIDER:a:b:c", "PROVIDER::", "x", ""].map(profileWords),
+  model: ["OFFLINE_TEST_TRANSPORT", "PROVIDER_TEST:gpt-6.2-sol:medium", "PROVIDER:gpt-6.2-sol:medium", "PROVIDER", "PROVIDER:x", "PROVIDER:a:b:c", "PROVIDER::", "x", ""].map(byModel),
 };
 """)
     assert out["mixed"] == [[["Equity: 5", "a"]], ["It may fall.", "Equity looks fine."]]
+    assert out["model"] == [False, False, True, False, False, False, False, False, False]
     assert out["earlier"] == [[], ["All of it."]] and out["none"] == [[], ["I guess."]] and out["odd"] == [[], ["No fact.", "No id.", "Not a bool."]]
     assert out["profiles"] == ["Offline test: no model answered", "Provider test: no model answered", "Model gpt-6.2-sol, effort medium", *["Unknown test: no model answered"] * 6]
     answer = page[page.index("function Answer("):page.index("function Turn(")]
-    assert answer.index("Backed by records") < answer.index("backed.map(") < answer.index("own words, not proven") < answer.index("own.map(") < answer.index('title="Assumed"')
+    assert answer.index("Backed by records") < answer.index("backed.map(") < answer.index("own words, not proven") < answer.index("own.map(") < answer.index('title="Assumed"') < answer.index('title="Not known"') < answer.index("</section>")
+    assert '{!byModel(record.profile) && ": test text"}' in answer and "answer.unknowns.length > 0" in answer  # what a test wrote says so
     assert "answer.summary" not in answer and "No recorded answer" in answer and 'answer.effects === "NONE"' in answer
     assert "This conversation has started, changed and ordered nothing." in answer and "sourceWords(fact)" in answer
     turn = page[page.index("function Turn("):page.index("type Typed")]
     assert '(backed ? "success" : "warning")' in turn and "profileWords(record.profile)" in turn  # only a backed answer looks like success
+    assert "const backed = model &&" in turn and '{!model && <StatusPill tone="warning">Test</StatusPill>}' in turn and "{ended && <span>" in turn
     panel = page[page.index("function StatePanel("):page.index("export function SignIn(")]
     assert all(part in panel for part in ("open.model", "open.effort", "open.turns_left", "open.ends_at"))
     words = page[page.index("const REFUSAL_WORDS"):page.index("function List(")]

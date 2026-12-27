@@ -73,6 +73,13 @@ def test_the_owner_drop_in_adds_private_access_and_no_authority() -> None:
     order = ["Backup", "Exact release", "Paths and rights", "Owner secret", "Read-only start", "SSH tunnel", "Private HTTPS", "Drop-in", "Health and stop",
              "Rollback drill", "Size of the host", "Pinned pilot", "New release", "Under load", "One real answer"]
     assert [re.sub(r"^[0-9]+ | \(PENDING\)$", "", step[0]) for step in steps] == order
+    # Without the drop-in the server asks nobody for a session: the private name must not lead to it before.
+    prepare, drop, back = steps[6], steps[7], steps[9]
+    assert "tailscale serve --bg" not in " ".join(prepare) and "Do not run `tailscale serve` yet" in prepare[1]
+    assert drop[1].index("drop-in") < drop[1].index("421 `HOST_REFUSED`") < drop[1].index("tailscale serve --bg 8000")
+    assert drop[4].index("--https=443 127.0.0.1:8000 off") < drop[4].index("Remove the drop-in") and back[1].startswith("First `tailscale serve --https=443 127.0.0.1:8000 off`")
+    old = (ROOT / "docs/control_center_production_contract.md").read_text(encoding="utf-8")
+    assert "Step 4 of that gate alone would open every page without a sign-in" in old
     for part in (chat, provider, hidden, "bb025244573bf73e762fc426d3c697072ea5cfa5", "at least 6 processors, 15000 MiB", "70 GiB", "slice 400 percent and 8 GB", "Never Funnel",
                  "added barrier and no complete separation", "does not start while that folder is missing", "3, 4 and 5 workers", "PUBLICATION_AMBIGUOUS", "Which Host", "forwarding headers", "Does the stream"):
         assert part in runbook, part

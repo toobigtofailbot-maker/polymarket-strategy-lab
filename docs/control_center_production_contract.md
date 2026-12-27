@@ -103,7 +103,7 @@ work only on the computer itself. The way in from another device is the SSH tunn
 
 The unit is still unchanged. `tools/deployment/systemd/polymarket-control-center-owner.conf` is a staged drop-in for it: the same start line with five more flags, two writable folders and one hidden folder. It has no secret,
 model, grant, user, port, timer or start dependency, and neither the bootstrap nor a target names it. With a private public name the server also no longer answers the development origins `localhost:5173`. The steps of the
-owner, each with check, stop and way back, stand in `tools/deployment/README.md` under "Owner steps"; they replace steps 3 to 5 of the gate below where the two differ. Nothing of it is proven on a host.
+owner, each with check, stop and way back, stand in `tools/deployment/README.md` under "Owner steps"; they replace steps 3 to 5 of the gate below where the two differ. Step 4 of that gate alone would open every page without a sign-in: the private name is switched on only after the drop-in runs and a foreign Host is refused. Nothing of it is proven on a host.
 
 ## Karl-only post-merge private operator gate
 

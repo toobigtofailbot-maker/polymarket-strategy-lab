@@ -43,24 +43,28 @@ memory), provider (a real model). The third was not run. R005 to R009 and R011 n
 
 With a private public name the server no longer allows the local development origins. The proxy test showed that they were still allowed there.
 
+The independent review of the first code commit refused it. Its main reason was a runbook step that would have opened every page to the private network before the sign-in was active. Repaired with a test each: the order of
+the private name and the drop-in; an unattended page signs out after 30 minutes; the text of a refused reply is removed from the hand-over; a lost terminal or a stop ends a running turn; looks at the window at the same
+time; a refused read of the conversation; the list of routes; `no-store` on every answer below `/api`. Mutation tests added a test for the second line of checks inside the child.
+
 ## Negative test matrix
 
 | Guard | Boundary or negative case | Result |
 |---|---|---|
 | R001 | a protected path alone, a new file in a named directory, a neighbour that is not named | refused, bounded, or shown as unknown |
-| R002 | no cookie, two cookies, expired, revoked, foreign and loopback Host with forwarding header, forged identity headers, foreign Origin, missing CSRF, command read and write | refused, bounded, or shown as unknown |
+| R002 | nobody at the page for 30 minutes, list of routes, kept answers, no cookie, two cookies, expired, revoked, foreign and loopback Host with forwarding header, forged identity headers, foreign Origin, missing CSRF, command read and write | refused, bounded, or shown as unknown |
 | R003 | first read refused, refused between two reads, unknown code, lost connection, sign-out without an answer | refused, bounded, or shown as unknown |
 | R004 | sign-out, expiry, changed and missing owner file, old cookie | refused, bounded, or shown as unknown |
 | R005 | each field missing, wrong, extra, of the wrong type; too long, expired, too short; UNKNOWN cost not accepted; other owner, release, worker, selection, model | refused, bounded, or shown as unknown |
 | R006 | plan, grant and record of one lane in the other, wrong alias | refused, bounded, or shown as unknown |
-| R007 | second start of a grant, lost journal, eleventh turn, lost child, old, foreign and changed question | refused, bounded, or shown as unknown |
-| R008 | real exits denied, one call, exact body, no bearer or private path outside the child | refused, bounded, or shown as unknown |
+| R007 | lost terminal, stop signal, second start of a grant, lost journal, eleventh turn, lost child, old, foreign and changed question | refused, bounded, or shown as unknown |
+| R008 | a host that passes on a wrong digest, text, marker or report; real exits denied, one call, exact body, no bearer or private path outside the child | refused, bounded, or shown as unknown |
 | R009 | malformed, cut, empty, failed and too large stream, 401, 429, 500, redirect, no connection, timeout, other model, tool call, echoed bearer, cancel, busy and changed slot | refused, bounded, or shown as unknown |
 | R010 | no command, each wrong field, damaged file, foreign answer, cancel, time limit, end of command and server, both flags | refused, bounded, or shown as unknown |
 | R011 | no terminal, other platform, missing file, Ctrl-C | refused, bounded, or shown as unknown |
 | R012 | cut or reordered label, negation, other unit, joined statement, other language, amount as a word, nothing proven | refused, bounded, or shown as unknown |
 | R013 | unknown fact, answer of an earlier form, unknown profile | refused, bounded, or shown as unknown |
-| R014 | extra directive, missing reset of the start line, public address, unknown flag | refused, bounded, or shown as unknown |
+| R014 | a private name before the drop-in, extra directive, missing reset of the start line, public address, unknown flag | refused, bounded, or shown as unknown |
 | R015 | extra import, write call, socket, real transport | refused, bounded, or shown as unknown |
 | R016 | outcome without a proof, this package in its own list | refused, bounded, or shown as unknown |
 

@@ -73,10 +73,13 @@ export function answerParts(answer: NonNullable<ChatRecord["answer"]>): { backed
   return { backed, own };
 }
 
+/** Only the exact form of a real provider names a model; everything else is a test. */
+export const byModel = (profile: string) => /^PROVIDER:[^:]+:[^:]+$/.test(profile);
+
 /** Who answered, in words. Everything but the exact form of a real provider says that no model did. */
 export function profileWords(profile: string): string {
-  const [route, model, effort, ...more] = profile.split(":");
-  if (route === "PROVIDER" && model && effort && more.length === 0) return `Model ${model}, effort ${effort}`;
+  const [route, model, effort] = profile.split(":");
+  if (byModel(profile)) return `Model ${model}, effort ${effort}`;
   if (profile === "OFFLINE_TEST_TRANSPORT") return "Offline test: no model answered";
   if (route === "PROVIDER_TEST") return "Provider test: no model answered";
   return "Unknown test: no model answered";
@@ -202,6 +205,35 @@ export async function followRequest(
     }
   }
   return "GAVE_UP";
+}
+
+export const IDLE_MS = 30 * 60_000;
+
+/** Notes when somebody last touched the page, until the page leaves. */
+export function watchUse(left: AbortSignal): () => number {
+  let last = Date.now();
+  const used = () => {
+    last = Date.now();
+  };
+  for (const name of ["pointerdown", "keydown", "wheel"]) document.addEventListener(name, used, { signal: left, passive: true });
+  return () => last;
+}
+
+/**
+ * Ends with true once nobody touched the page for thirty minutes, and with false when the page left. The refresh of an open
+ * page keeps the session of the server alive, so the page itself has to notice that nobody is there.
+ */
+export async function untilIdle(
+  left: AbortSignal,
+  lastUse: () => number,
+  wait: (ms: number) => Promise<void> = pause,
+  now: () => number = Date.now,
+): Promise<boolean> {
+  while (!left.aborted) {
+    await wait(15 * POLL_MS);
+    if (!left.aborted && now() - lastUse() >= IDLE_MS) return true;
+  }
+  return false;
 }
 
 /** The context in an address: a known view, and an id only in the form of one. Everything else is no context. */

@@ -519,7 +519,7 @@ export const HermesConversationKeepsOwnWordsApart = meta.story({
   ),
   play: async ({ canvas }) => {
     await canvas.findByText("Backed by records");
-    await canvas.findByText("Hermes\u2019 own words, not proven");
+    await canvas.findByText("Hermes\u2019 own words, not proven: test text");
     await canvas.findByText("Provider test: no model answered");
   },
 });

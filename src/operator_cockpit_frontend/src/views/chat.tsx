@@ -1,9 +1,10 @@
-import { type FormEvent, Fragment, type ReactNode, useEffect, useState } from "react";
+import { type FormEvent, Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { queryOptions, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
-import { type AgentImprovementResponse, hermesRolesQuery, ownerEvent } from "../api";
+import { type AgentImprovementResponse, hermesRolesQuery, ownerEvent, streamStatusQuery } from "../api";
 import {
   answerParts,
+  byModel,
   CHAT_END_STATES,
   ChatApiError,
   type ChatAttempt,
@@ -26,6 +27,8 @@ import {
   signIn,
   signOut,
   stopRequest,
+  untilIdle,
+  watchUse,
 } from "../chat_api";
 import {
   AskHermes,
@@ -120,7 +123,7 @@ function StatePanel({ status }: { status: ChatStatus }) {
       {open !== null && (
         <p>
           {status.state === "PROVIDER_READY" ? "Model" : "Named model"} {open.model}, effort {open.effort}. {open.turns_left}{" "}
-          {open.turns_left === 1 ? "question" : "questions"} left. The window ends at {utc(open.ends_at) ?? open.ends_at}, and a question needs two minutes before that.
+          {open.turns_left === 1 ? "question" : "questions"} left. The window ends at {utc(open.ends_at) ?? open.ends_at} at the latest. Last question: two minutes before the end.
         </p>
       )}
       {status.prerequisites !== null && !ASKS.includes(status.state) && (
@@ -167,7 +170,7 @@ export function SignIn({ onDone }: { onDone: () => void }) {
         </button>
       </form>
       {failed !== null && <Failure code={failed} />}
-      <p className="muted">A session lasts at most eight hours, and thirty minutes without use. It lets you read here and ask Hermes. It gives no right to any command of the bot.</p>
+      <p className="muted">A session ends after thirty minutes without a click or a key, and after eight hours at the latest. It lets you read here and ask Hermes. It gives no right to any command of the bot.</p>
     </Panel>
   );
 }
@@ -220,6 +223,7 @@ function List({ title, items }: { title: string; items: string[] }) {
   );
 }
 
+const missingWords = (reason: string | null) => (reason === "HELD_POSITION_WITHOUT_PRICE" ? "a held position has no price" : (reason ?? "not recorded"));
 const sourceWords = (fact: ChatFact) => `${fact.source}, ${fact.kind === "VERIFIED" ? "verified store" : "recorded, not verified here"}`;
 
 function Answer({ record }: { record: ChatRecord }) {
@@ -227,6 +231,7 @@ function Answer({ record }: { record: ChatRecord }) {
   const time = utc(record.states[record.states.length - 1].at_ns) ?? record.request_id;
   if (answer === null) return null;
   const { backed, own } = answerParts(answer);
+  const unproven = own.length + answer.assumptions.length + answer.unknowns.length > 0 || answer.challenge !== null;
   return (
     <div className="answer">
       <h3>{backed.length > 0 ? "Backed by records" : "No recorded answer"}</h3>
@@ -239,9 +244,9 @@ function Answer({ record }: { record: ChatRecord }) {
           </p>
         </Fragment>
       ))}
-      {(own.length > 0 || answer.assumptions.length > 0 || answer.challenge !== null) && (
+      {unproven && (
         <section className="own-words">
-          <h3>Hermes&rsquo; own words, not proven</h3>
+          <h3>Hermes&rsquo; own words, not proven{!byModel(record.profile) && ": test text"}</h3>
           {own.map((text, index) => (
             <p key={index} className="answer-text">
               {text}
@@ -249,16 +254,16 @@ function Answer({ record }: { record: ChatRecord }) {
           ))}
           <List title="Assumed" items={answer.assumptions} />
           <List title="What speaks against it" items={answer.challenge === null ? [] : [answer.challenge]} />
+          <List title="Not known" items={answer.unknowns} />
         </section>
       )}
-      <List title="Not known" items={answer.unknowns} />
       {answer.evidence.length > 0 && (
         <DataTable label={`Facts that the reply of ${time} names`} headers={["Fact", "Value", "Source", "Recorded at"]}>
           {answer.evidence.map((fact) => (
             <tr key={fact.id}>
               <td>{fact.label}</td>
               <td className="num">
-                <Value shown={word(fact.value, fact.reason ?? "not recorded")} />
+                <Value shown={word(fact.value, missingWords(fact.reason))} />
               </td>
               <td>{sourceWords(fact)}</td>
               <td>{fact.as_of === null ? "No time recorded" : (utc(fact.as_of) ?? fact.as_of)}</td>
@@ -299,7 +304,8 @@ function Answer({ record }: { record: ChatRecord }) {
 function Turn({ record, onStop }: { record: ChatRecord; onStop: (() => void) | null }) {
   const ended = CHAT_END_STATES.some((state) => state === record.state);
   const last = record.states[record.states.length - 1];
-  const backed = record.answer !== null && answerParts(record.answer).backed.length > 0;
+  const model = byModel(record.profile);
+  const backed = model && record.answer !== null && answerParts(record.answer).backed.length > 0;
   return (
     <li className="turn">
       <h2 className="visually-hidden">Question of {utc(record.states[0].at_ns)}</h2>
@@ -319,9 +325,10 @@ function Turn({ record, onStop }: { record: ChatRecord; onStop: (() => void) | n
       </div>
       <p className="turn-meta" role={ended ? undefined : "status"}>
         <StatusPill tone={ended ? (backed ? "success" : "warning") : "neutral"}>{STATE_TEXT[record.state]}</StatusPill>
+        {!model && <StatusPill tone="warning">Test</StatusPill>}
         <span>{utc(last.at_ns)}</span>
         {record.fact_count !== null && <span>{record.fact_count} facts given</span>}
-        <span>{profileWords(record.profile)}</span>
+        {ended && <span>{profileWords(record.profile)}</span>}
         {onStop !== null && (
           <Button variant="link" onClick={onStop}>
             Stop this question
@@ -339,8 +346,11 @@ function Turn({ record, onStop }: { record: ChatRecord; onStop: (() => void) | n
 }
 
 type Typed = { question: string; mode: ChatMode; attempt: ChatAttempt | null };
+const NOTHING_TYPED: Typed = { question: "", mode: "ASK", attempt: null };
+// The memory of this tab and nothing more. A session that ends closes the page but takes no text with it; "Sign out" does.
+let kept = NOTHING_TYPED;
 
-/** The session on every page: who, until when at the latest, and the way out. */
+/** The session on every page: who, until when, and the way out, by the owner or after thirty minutes without a touch. */
 export function OwnerLine() {
   const queryClient = useQueryClient();
   const status = useQuery(chatStatusQuery);
@@ -350,8 +360,37 @@ export function OwnerLine() {
   useEffect(() => {
     if (session !== null) ownerEvent("SESSION_SEEN");
   }, [session]);
-  if (session === null) return null;
-  const leave = async () => {
+  const idleEnd = useRef<() => Promise<boolean>>(null);
+  const sessionId = session?.session_id ?? null;
+  useEffect(() => {
+    if (sessionId === null) return;
+    const left = new AbortController();
+    const lastUse = watchUse(left.signal);
+    void (async () => {
+      // Without an answer to the sign-out the page tries again half a minute later.
+      while (await untilIdle(left.signal, lastUse)) if (await idleEnd.current?.()) return;
+    })();
+    return () => left.abort();
+  }, [sessionId]);
+  const had = useRef(false);
+  useEffect(() => {
+    // The session is gone: one read of the server decides whether this page may stay.
+    if (had.current && sessionId === null) void queryClient.refetchQueries({ queryKey: streamStatusQuery.queryKey, type: "active" });
+    had.current = sessionId !== null;
+  }, [sessionId, queryClient]);
+  if (session === null) {
+    // One lost read must not hide the way out: the session may still be open.
+    return status.isError ? (
+      <span className="owner-line" role="status">
+        The session could not be read.
+        <Button variant="link" onClick={() => void queryClient.refetchQueries({ queryKey: chatStatusQuery.queryKey })}>
+          Try again
+        </Button>
+      </span>
+    ) : null;
+  }
+  /** True when the session is over on the server. */
+  const leave = async (): Promise<boolean> => {
     setBusy(true);
     setFailed(null);
     try {
@@ -360,19 +399,24 @@ export function OwnerLine() {
       if (codeOf(error) !== "OWNER_SESSION_REQUIRED") {
         setFailed(codeOf(error));
         setBusy(false);
-        return;
+        return false;
       }
     }
     setBusy(false);
     // Nothing that this session read stays in memory. Where the server needs a session, the first new read closes the page.
     queryClient.removeQueries({ type: "inactive" });
     void queryClient.resetQueries();
+    return true;
   };
+  const signOutNow = async () => {
+    if (await leave()) kept = NOTHING_TYPED;
+  };
+  idleEnd.current = leave;
   return (
     <>
       <span className="owner-line">
-        Signed in as {session.owner_id}, at the latest until {utc(session.ends_at) ?? session.ends_at}
-        <Button variant="link" onClick={() => void leave()} disabled={busy}>
+        Signed in as {session.owner_id}. Ends by {utc(session.ends_at) ?? session.ends_at}, or after 30 minutes without use.
+        <Button variant="link" onClick={() => void signOutNow()} disabled={busy}>
           Sign out
         </Button>
       </span>
@@ -408,6 +452,11 @@ function Conversation({
   const [stopLost, setStopLost] = useState(false);
   const [gaveUp, setGaveUp] = useState(false);
   const reread = () => queryClient.invalidateQueries({ queryKey: ["cc", "hermes", "conversation"] });
+
+  const lost = history.isError && codeOf(history.error) === "OWNER_SESSION_REQUIRED";
+  useEffect(() => {
+    if (lost) void queryClient.refetchQueries({ queryKey: chatStatusQuery.queryKey });
+  }, [lost, queryClient]);
 
   const stored = history.data?.items ?? [];
   const records = live === null || stored.some((record) => record.request_id === live.request_id && CHAT_END_STATES.some((s) => s === record.state))
@@ -559,8 +608,14 @@ function ConversationTab() {
   const status = useQuery(chatStatusQuery);
   const [query] = useSearchParams();
   const context = contextOf(query.get("view"), query.get("id"));
-  // Held here, so that a session that ends takes no text with it.
-  const [typed, setTyped] = useState<Typed>({ question: "", mode: "ASK", attempt: null });
+  const [typed, setTyped] = useState<Typed>(() => kept);
+  useEffect(() => {
+    kept = typed;
+  }, [typed]);
+  const signedOut = status.data?.session === null;
+  useEffect(() => {
+    if (signedOut) setTyped(kept);
+  }, [signedOut]);
   const reread = () => void queryClient.invalidateQueries({ queryKey: ["cc", "hermes", "conversation"] });
   if (status.data === undefined) {
     return status.isError ? <Failure code={codeOf(status.error)} /> : <StateSurface kind="loading">Loading the conversation…</StateSurface>;

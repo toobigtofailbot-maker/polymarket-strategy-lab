@@ -548,7 +548,7 @@ def test_s07_disconnect_and_cancellation_terminate_without_retry_or_orphan_loop(
         yield
         await run_in_threadpool(talk.close)
 
-    app = FastAPI(title="WP171 Operator Cockpit", version="1.0.0", lifespan=lifespan)
+    app = FastAPI(title="WP171 Operator Cockpit", version="1.0.0", lifespan=lifespan, **documents)
 """
     cockpit_code = _source(COCKPIT)
     assert cockpit_code.count(hook) == 1
