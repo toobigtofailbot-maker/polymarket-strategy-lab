@@ -1,0 +1,165 @@
+Package Identity:
+  WP ID: S10-CAP-SOURCE-BROKER-TIMEOUT-CLOSURE-01
+  Title: A question of the source broker that has ended admits nothing more
+  Repository: toobigtofailbot-maker/polymarket-strategy-lab
+  Base branch: main
+  Required predecessor: PR318 accepted head aacc3db9d510d08a6300b49b8c9e336cfce55967; merge 06b2a5e63caabe2a0fda4b2d2583d112f02cdd86
+  Suggested branch: claude/s10-cap-source-broker-timeout-closure-01
+  Package class: SOURCE_BROKER_RUNTIME
+  Package size class: L (12 exact paths; one product file, two test files, nine documents and package files)
+  Evidence mode expected: PUBLIC_VERIFIER_PASS
+  Governance track expected: PROTECTED
+  Product impact: the end of one question in the public source reader
+  Runtime impact: none on a host; the reader stays switched off
+  Network impact: network-capable code is corrected; no product network is used
+  Credential impact: NONE
+  Dependency impact: NONE
+  Trading impact: zero
+Recommended Claude/Codex Mode:
+  Model/reasoning: Opus 5.6, medium
+  Reason: one small correction in known code; Ponytail LITE first
+  Escalate to higher reasoning or STOP if: a hard stop below applies
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 4
+workflow_governance: true
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: false
+workflow_files: false
+dependencies: false
+network: true
+credentials: false
+scheduler: false
+hermes_runtime: false
+strategy: false
+paper: false
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+## Exact changed-file scope
+- docs/ai/codex/wp_outcomes.json
+- docs/deferred_items_log.md
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/research_platform_runtime_baseline_contract.md
+- docs/status_entries/S10-CAP-SOURCE-BROKER-TIMEOUT-CLOSURE-01.md
+- docs/wp_specs/S10-CAP-SOURCE-BROKER-TIMEOUT-CLOSURE-01/draftability_certificate.json
+- docs/wp_specs/S10-CAP-SOURCE-BROKER-TIMEOUT-CLOSURE-01/wp_prompt.txt
+- docs/wp_specs/S10-CAP-SOURCE-BROKER-TIMEOUT-CLOSURE-01/wp_spec.json
+- tests/tools/alpha/test_source_broker.py
+- tests/tools/validation/test_check_skill_registry.py
+- tools/alpha/run_source_broker.py
+
+## Objective and ADOPT LOOP
+Karl ordered on 2026-12-27, through the Side27 owner text, to close the time limit of the source broker before any real public reading. The waiting side gives up by its queue, the work goes on by its clock, and nothing tells the work that the question has ended.
+KEEP: the thread of its own, the cards, address, TLS, size and redirect rules, the closed outcomes, the waiting marks, the shared time of a tool session. ADAPT: threading.Event of the standard library as the one end. REJECT: a retry, a sleep, a margin on the clock, a lock (the same guarantee with more code), an executor framework, another HTTP library. DEFER: an own limit for the name lookup. Find Skills found nothing that fits better; nothing was installed.
+
+## Authority / Non-Authority Posture
+Reference docs/ai/codex/PROTECTED_PATHS.md Centralized Boundary Group Reference. Authorized: network, only as the correction of the end of a question in tools/alpha/run_source_broker.py, without any product request; canonical evidence policy, only for this package's own frozen files; workflow governance, only for the outcome row of the merged predecessor and its test. All other groups stay untouched: source cards and receipts, credentials, authenticated clients, wallet and account behavior, orders and cancel, execution gateway, risk engine, paper trading, market truth, scheduler and units, Hermes surface, dashboard, live pilot, strategy lifecycle, workflow files, dependencies and locks.
+
+Implementation authority: the exact scope above, after the independent certificate.
+Report/export authority: status and review texts that authorize nothing.
+Paper authority: NONE. Execution authority: NONE. Live authority: NONE. Credential authority: NONE. Dependency-change authority: NONE.
+Runtime/scheduler authority: NONE; no host effect, no enabled unit.
+Network authority: Git, CI, public skill index and PR workflow only. Tests use sockets inside the machine.
+
+## Pre-draft facts (one pass, before this freeze)
+- PR318 is merged; its merge tree equals the accepted head tree. PR268 is open, older and untouched.
+- Hosted run 52138053695, first attempt, Windows with Python 3.14, failed in test_one_question_ends_in_time_wherever_it_hangs[name]: the work sent a GET after the caller had its refusal. The second attempt passed. Why that machine did so is plausible (clock and wait differ) and not established.
+- With a clock that stands still the old code goes on after the end at every step: lookup, connection, request, redirect and body, and it offers the late answer. The caller never takes it.
+- http.client connects and sends in one call, so an end during the connection or the TLS handshake was not seen. Against a TLS server inside the machine the old code sent its GET after the end; this was measured before the freeze.
+- SSLSocket.shutdown sets its TLS object to None before it closes the socket; a send in that moment takes the unencrypted way. Found by reading CPython; no such send was observed.
+- http.client forgets the socket of a connection as soon as the host announces Connection: close, which is the normal answer because the reader asks for it; the response keeps the socket open until its body is read. The old cut and a first draft of this package looked at the connection and so cut nothing during a body. An independent review of that first draft found it, the draft was refused and is kept; measured against a TLS server inside the machine, also with the old code.
+- After such a cut the host sees the end at once. On Windows a receive of the own work that already waits is not woken by it and ends only at the limit of its socket, 10 seconds; measured with a socket pair.
+- The only callers of request are _one and call_tool in the same file. Receipts name the hash of the code and verify with the hash they name, so older receipts stay valid.
+- A search for the same mistake elsewhere found one place: acquire in src/data_layer/analytical_research/official_sdk_public_probe.py gives up its worker after its wall time. It allows one attempt for each owner record, counts it as spent and is no part of the reader. The custody forwarder of the Hermes lane closes a copy of the raw socket and asks before each new connection, so it does not have the mistake.
+- A trial of this correction was made in a scratch clone outside the repository before this freeze, as Phase 4 of the state machine allows. It is an input to this text and no implementation; the branch gets its product code only after the certificate.
+
+## Frozen design
+D1 One end. Each call of request has one Event. The thread is started inside the try whose finally block belongs to the waiting side. The waiting side sets the end in that finally block, before it closes a socket and before any result or refusal leaves it, for a time-out, an interrupt and also after an answer. It is never taken back.
+D2 One admission, admit(). It refuses with NETWORK_FAILED when the clock is at or after the deadline or the end is set. The end is asked last. It is called: before each name lookup, before the connection, after the connection with its TLS handshake and before the request, after each piece of a body, and once more before an answer is offered. An answer that is put into the queue in the same moment in which the end is set stays there unread.
+D3 The connection is made by an own call of connect() between two admissions and before request().
+D4 Order that decides the race. After connect() has returned, the work adds the socket itself, not the connection, to the shared list and then asks for admission; the waiting side sets the end and then reads the list. So either the admission refuses, or the waiting side finds the socket. The list only grows during one question, at most one socket for each address of a redirect. An admitted request whose first byte is not sent meets a closed socket. No lock is held anywhere, so none is held during a lookup, connection, handshake, send or read.
+D5 The cut is socket.socket.shutdown for both ways on every socket of the list, also after an answer, and ignores OSError only; a socket that the work has closed already raises it. It does not wait for the work.
+D6 What remains, said in the contract: a lookup or a connection that was admitted before the end may still finish. A connection has 10 seconds and its handshake another 10; the lookup has the limit of the system only. Neither carries a request. The work may notice the cut of its socket only at the limit of 10 seconds of that socket; it sends nothing and nothing of it is taken. The thread is a daemon and ends with the process. An interrupt inside the finally block itself is not covered.
+D7 A refusal of a host that arrives while the caller still waits is kept as before, also in the last moment, so that a host that said no is not asked again too early.
+
+## Requirements
+- R001 nothing_admitted_after_the_end: Once the waiting side has set the end of a question, the work is admitted to no further name lookup, connection or request, on the first address and after a redirect, also when the clock stands still and also when the wait ended by an interrupt. A connection that was under way may finish and is then closed without a request. What the work still brings is never taken by the caller.
+  Evidence: tests/tools/alpha/test_source_broker.py::test_nothing_new_is_admitted_after_the_end
+- R002 deadline_equality: A step at exactly the deadline is refused and a step just before it is admitted. An answer that is complete only at the deadline or later, also an empty or an unchanged one, ends as NETWORK_FAILED.
+  Evidence: tests/tools/alpha/test_source_broker.py::test_the_deadline_itself_is_too_late
+- R003 in_flight_cut: What was admitted before the end is cut: every open socket of the question is closed for both ways before the caller goes on, without waiting for the work. So a request that was admitted but not begun sends nothing, and a host sees the end at once, also in the middle of a body and also when it has announced that it will close the connection. The TLS layer of the socket is not dropped for that.
+  Evidence: tests/tools/alpha/test_source_broker.py::test_what_was_admitted_is_cut_off_and_stays_in_tls
+- R004 race_of_send_and_end: No request that begins after the caller went on succeeds: neither when a connection is finished directly before or directly after the waiting side sets the end, nor when two real threads meet at the end in any order, in 120 bounded rounds.
+  Evidence: tests/tools/alpha/test_source_broker.py::test_no_request_begins_after_the_caller_has_its_answer
+- R005 message_session: The messages of one tool session share one time. After a time-out of any message no later message is sent, and a session whose time is over exactly between two messages sends nothing more.
+  Evidence: tests/tools/alpha/test_source_broker.py::test_a_message_session_ends_with_its_first_timeout
+- R006 limits_and_refusals_unchanged: Answers in time, the closed outcome codes, redirect, address, TLS name, size, media, length, waiting times and the kept refusals of a host are as before.
+  Evidence: tests/tools/alpha/test_source_broker.py::test_the_wire
+- R007 time_limit_everywhere: The caller has its refusal in time wherever the work hangs: name, connection, request, headers, body or a body that comes in drops.
+  Evidence: tests/tools/alpha/test_source_broker.py::test_one_question_ends_in_time_wherever_it_hangs
+- R008 repo_truth: The contract says what ends and what may still finish. The failed first hosted attempt of PR 318 stays recorded with its repair and with what is known of its cause; the lookup without an own limit is a recorded limitation. The outcome row of the merged predecessor is added; this package writes no row of its own.
+  Evidence: tests/tools/validation/test_check_skill_registry.py::test_package_lessons_need_two_failures_and_a_review
+
+## Prior deferred items
+None of the source broker is closed by this package. New entries in docs/deferred_items_log.md: the failed first hosted attempt of PR318, closed by R001; the lookup without an own limit, recorded; and the older one-attempt probe that gives up its worker in the same way, deferred until somebody wants to use it again.
+
+## Skills
+Ponytail LITE first, Spec Kit second on an external scratch projection, Find Skills third, proven by the receipt; then wp-predraft-inspector, wp-minimum-test-plan, prompt-optimizer, doc-coauthoring, wp-one-shot-review and wp-readiness-preflight before the certificate; systematic-debugging, variant-analysis, mutation-testing, runtime-authority-boundary-review, canonical-evidence-audit, spec-to-code-compliance and ponytail-review with the code; verification-before-completion, pr-evidence-reconcile and session-handoff-compact at the end. Record what was really invoked. The ponytail audit, debt and gain views and financial-invariant-check are read-only looks; no money logic changes. Codex is used only if Karl confirms it for this session.
+
+## Context Budget
+Read first: the startup files, then this package's sections. Read for this package: the scoped files and src/data_layer/analytical_research/source_broker.py. Read only if blocked: the frozen files of S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01. Do not read or touch: execution, live, credential and workflow files, sealed data, secrets, home profiles and accounts.
+
+## Compatibility / Impossibility Check
+The signature of request, its outcomes and all stored formats stay. The inner function _request gets admit in place of the deadline; nothing else calls it. Tests that replace _Pinned need a connect method and a real socket in the field sock, because the connection is now an own step and the cut takes only real sockets. Python cannot stop a thread or a system lookup from outside, so D6 is a limit and no defect of this package. Tests prove the order of steps, not why the hosted machine failed.
+
+## Hard stops
+- STOP if main drifted, the tree is dirty or the predecessor is missing, because the certificate binds the base commit.
+- STOP before any product edit on the branch without an independent certificate over these exact bytes, because this package is PROTECTED.
+- STOP if a source card, a limit, a waiting rule or an outcome code must change, because the owner ordered them to stay.
+- STOP if a test needs a request to a public host, because no product network is granted.
+- STOP if a changed file, dependency or lock file lies outside the exact scope, because scope changes need a new certificate.
+- STOP as blocked if a required final test, security check or hosted check cannot run, because an unverified head is not reviewable.
+
+## Evidence plan
+Red first: the new tests fail on the base code before the change and the output is kept. Negative-test matrix, in code:
+- R001: end at the first lookup, connection, finished handshake and answer; redirect with its second lookup, connection and handshake; first and last piece of a body; each by time-out and by interrupt
+- R002: clock at the deadline, after it and one millisecond before it, moved in the lookup, connection, handshake, answer and body; empty body; unchanged document
+- R003: end between admission and first byte, in the moment in which the last admission says yes, and after the request; the peer reads to the end of the stream while the work still waits. In test_a_body_that_hangs_is_cut_off_too, with the real classes of http.client: a body with a length and a body in pieces that hang, each with and without an announced close
+- R004: the connection finished directly after the end was set, and finished with its request sent directly before; 120 rounds of a real race of send and end
+- R005: time-out in the first, second and third message; time over exactly between two messages; the shared time that is left
+- R006: the existing refusals of redirect, address, status, media, size and length
+- R007: a hang in each of six parts
+- R008: outcome without a proof, this package not in its own list; the texts of the contract and of the deferred log are checked by the independent final review
+
+## Validation
+Focused tests while editing; removal of each admission, of the end, of its order and of the TLS rule one at a time, each found by a test; bounded repeats under load on Windows and Linux; real TLS inside the machine, old and new code; one full local suite on the stable candidate; diff, artifact, secret, static and scope checks; readiness with the certificate and with --check-diff; an independent final review of the code; exact-head hosted CI; posted evidence verification. Counts and results are reported as observed.
+
+## Successor boundary
+After the owner merge comes no further product package but the operational sequence of the owner, step by step with own grants: host access and backup, the exact release with a read-only dashboard, the pilot of commit bb02524 with two real ticks, the release with research, the first real answer of Hermes, one case for the specialists, and only then public reading. This package starts none of them.
+
+## Report-back
+One ZIP with the decision, PR URL, exact base, head and tree, first certificate commit, frozen pair and certificate hashes, independent reviews, reproduction before and proof after, requirement-to-test table, negative matrix, mutation and skill ledger, local and hosted results, rollback, open steps outside the software, the inputs that only Karl can give, and a manifest. No credentials, sealed data or large logs.
+
+## Identity example
+In wp_spec.json the example digest is SHA-256 over canonical JSON of the projected object {"end_example": example}, UTF-8, sorted keys, compact separators, no NaN, explicit nulls preserved. It is synthetic.
+
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|source_broker|nothing_admitted_after_the_end|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r001|R001
+NR002|source_broker|deadline_equality|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r002|R002
+NR003|source_broker|in_flight_cut|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r003|R003
+NR004|source_broker|race_of_send_and_end|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r004|R004
+NR005|source_broker|message_session|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r005|R005
+NR006|source_broker|limits_and_refusals_unchanged|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r006|R006
+NR007|source_broker|time_limit_everywhere|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r007|R007
+NR008|source_broker|repo_truth|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r008|R008
+END_NORMATIVE_RULE_MATRIX_V1
+
+## Hard merge gate
+Before the branch: git fetch origin --prune; git pull --ff-only origin main on a clean main; git rev-parse main origin/main; git log -1 --oneline; git status --short --branch. Record that PR318 is merged with the head and merge commit above and that no newer pull request conflicts. Independent certificate on the exact frozen prompt and spec before product edits. Run the native wp_readiness_gate with --wp, --spec, --certificate and --format json; at the end with --check-diff --base origin/main --head HEAD. Native exact scope, required tests, hosted CI and posted evidence verification must pass on the exact head. Karl alone merges.

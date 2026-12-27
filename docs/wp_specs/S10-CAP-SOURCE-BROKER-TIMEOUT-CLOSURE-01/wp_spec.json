@@ -1,0 +1,586 @@
+{
+  "schema_id": "polymarket-work-package-spec",
+  "schema_version": "1.0.0",
+  "identity": {
+    "wp_id": "S10-CAP-SOURCE-BROKER-TIMEOUT-CLOSURE-01",
+    "title": "A question of the source broker that has ended admits nothing more",
+    "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
+    "package_class": "SOURCE_BROKER_RUNTIME",
+    "package_size_class": "L",
+    "risk_level": 4,
+    "base_branch": "main",
+    "suggested_branch": "claude/s10-cap-source-broker-timeout-closure-01",
+    "required_predecessor": {
+      "pr_number": 318,
+      "head_sha": "aacc3db9d510d08a6300b49b8c9e336cfce55967",
+      "merge_sha": "06b2a5e63caabe2a0fda4b2d2583d112f02cdd86"
+    },
+    "objective": "A question of the public source reader ends once and for good. After the caller has its refusal no name lookup, connection or request is admitted, on the first address, after a redirect or in a tool session, also when the clock stands still or stands exactly at the deadline; every open connection is cut without leaving TLS, and nothing late is taken as an answer. Cards, limits, outcomes and stored formats stay. No product network, host, account, order or capital.",
+    "capital_at_risk_usd": 0,
+    "xl_explicit_authorization": false,
+    "xl_authorization_basis": null
+  },
+  "scope": {
+    "required_changed_files": [
+      "docs/ai/codex/wp_outcomes.json",
+      "docs/deferred_items_log.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/research_platform_runtime_baseline_contract.md",
+      "docs/status_entries/S10-CAP-SOURCE-BROKER-TIMEOUT-CLOSURE-01.md",
+      "docs/wp_specs/S10-CAP-SOURCE-BROKER-TIMEOUT-CLOSURE-01/draftability_certificate.json",
+      "docs/wp_specs/S10-CAP-SOURCE-BROKER-TIMEOUT-CLOSURE-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-SOURCE-BROKER-TIMEOUT-CLOSURE-01/wp_spec.json",
+      "tests/tools/alpha/test_source_broker.py",
+      "tests/tools/validation/test_check_skill_registry.py",
+      "tools/alpha/run_source_broker.py"
+    ],
+    "allowed_changed_files": [
+      "docs/ai/codex/wp_outcomes.json",
+      "docs/deferred_items_log.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/research_platform_runtime_baseline_contract.md",
+      "docs/status_entries/S10-CAP-SOURCE-BROKER-TIMEOUT-CLOSURE-01.md",
+      "docs/wp_specs/S10-CAP-SOURCE-BROKER-TIMEOUT-CLOSURE-01/draftability_certificate.json",
+      "docs/wp_specs/S10-CAP-SOURCE-BROKER-TIMEOUT-CLOSURE-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-SOURCE-BROKER-TIMEOUT-CLOSURE-01/wp_spec.json",
+      "tests/tools/alpha/test_source_broker.py",
+      "tests/tools/validation/test_check_skill_registry.py",
+      "tools/alpha/run_source_broker.py"
+    ],
+    "forbidden_prefixes": [
+      ".agents/",
+      ".claude/",
+      ".github/",
+      "agent_memory/",
+      "agent_runtime/",
+      "config/",
+      "credentials/",
+      "local_data/",
+      "secrets/",
+      "src/",
+      "src/live_pilot/",
+      "src/paper_trading/",
+      "src/risk_engine/",
+      "src/strategy_lifecycle/",
+      "tools/ci/",
+      "tools/deployment/",
+      "tools/git/",
+      "tools/hermes/",
+      "tools/security/",
+      "tools/validation/",
+      "tools/wp/"
+    ],
+    "max_changed_files": 12,
+    "exact_scope_required": true,
+    "historical_compatibility_edits": [],
+    "rollback_surface": "Revert the pull request. No stored format changes: receipts, marks and cached answers of either release are read by the other. The reader is switched off; if it runs, stop polymarket-source-broker.timer first.",
+    "mode_boundaries": [
+      {
+        "boundary": "workflow_governance",
+        "crossed": true
+      },
+      {
+        "boundary": "local_offline_tooling",
+        "crossed": true
+      },
+      {
+        "boundary": "canonical_evidence_policy",
+        "crossed": true
+      },
+      {
+        "boundary": "docs",
+        "crossed": true
+      },
+      {
+        "boundary": "tests",
+        "crossed": true
+      },
+      {
+        "boundary": "source_runtime",
+        "crossed": false
+      },
+      {
+        "boundary": "workflow_files",
+        "crossed": false
+      },
+      {
+        "boundary": "dependencies",
+        "crossed": false
+      },
+      {
+        "boundary": "network",
+        "crossed": true
+      },
+      {
+        "boundary": "credentials",
+        "crossed": false
+      },
+      {
+        "boundary": "scheduler",
+        "crossed": false
+      },
+      {
+        "boundary": "hermes_runtime",
+        "crossed": false
+      },
+      {
+        "boundary": "strategy",
+        "crossed": false
+      },
+      {
+        "boundary": "paper",
+        "crossed": false
+      },
+      {
+        "boundary": "execution",
+        "crossed": false
+      },
+      {
+        "boundary": "live",
+        "crossed": false
+      }
+    ]
+  },
+  "authority": {
+    "workflow_governance": true,
+    "local_offline_tooling": true,
+    "canonical_evidence_policy": true,
+    "docs": true,
+    "tests": true,
+    "source_runtime": false,
+    "workflow_files": false,
+    "dependencies": false,
+    "network": true,
+    "credentials": false,
+    "scheduler": false,
+    "hermes_runtime": false,
+    "strategy": false,
+    "paper": false,
+    "execution": false,
+    "live": false
+  },
+  "api_matrix": {
+    "applicable": true,
+    "reason": "Scoped surfaces; older schemas and evidence keep their meaning through explicit versions.",
+    "items": [
+      {
+        "surface": "nothing_admitted_after_the_end",
+        "before": "A stalled clock lets the work send after the caller has NETWORK_FAILED",
+        "after": "The end is one state, asked before every step",
+        "change_authorized": true,
+        "compatibility_requirement": "Signature of request, closed outcomes and stored formats stay.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "deadline_equality",
+        "before": "Equality passes; an answer without a last chunk is not checked",
+        "after": "Equality refuses; every answer is checked once more",
+        "change_authorized": true,
+        "compatibility_requirement": "Signature of request, closed outcomes and stored formats stay.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "in_flight_cut",
+        "before": "The cut leaves TLS first and misses a socket whose host announced its close",
+        "after": "The cut acts on the socket itself, below TLS",
+        "change_authorized": true,
+        "compatibility_requirement": "Signature of request, closed outcomes and stored formats stay.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "race_of_send_and_end",
+        "before": "Not tested",
+        "after": "A bounded race test",
+        "change_authorized": true,
+        "compatibility_requirement": "Signature of request, closed outcomes and stored formats stay.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "message_session",
+        "before": "Shared time without a test at its end",
+        "after": "The same rule, now tested at its end",
+        "change_authorized": true,
+        "compatibility_requirement": "Signature of request, closed outcomes and stored formats stay.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "limits_and_refusals_unchanged",
+        "before": "Closed outcomes",
+        "after": "Unchanged",
+        "change_authorized": true,
+        "compatibility_requirement": "Signature of request, closed outcomes and stored formats stay.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "time_limit_everywhere",
+        "before": "Flaky for a late name on hosted Windows",
+        "after": "Deterministic; late steps are proven by R001",
+        "change_authorized": true,
+        "compatibility_requirement": "Signature of request, closed outcomes and stored formats stay.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "repo_truth",
+        "before": "PR 317 is the last row",
+        "after": "PR 318 is the last row",
+        "change_authorized": true,
+        "compatibility_requirement": "Signature of request, closed outcomes and stored formats stay.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      }
+    ]
+  },
+  "semantic_fields": {
+    "applicable": true,
+    "reason": "One invariant per required evidence node.",
+    "items": [
+      {
+        "path": "requirements.r001",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Once the waiting side has set the end of a question, the work is admitted to no further name lookup, connection or request, on the first address and after a redirect, also when the clock stands still and also when the wait ended by an interrupt. A connection that was under way may finish and is then closed without a request. What the work still brings is never taken by the caller.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Once the waiting side has set the end of a question, the work is admitted to no further name lookup, connection or request, on the first address and after a redirect, also when the clock stands still and also when the wait ended by an interrupt. A connection that was under way may finish and is then closed without a request. What the work still brings is never taken by the caller.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r002",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "A step at exactly the deadline is refused and a step just before it is admitted. An answer that is complete only at the deadline or later, also an empty or an unchanged one, ends as NETWORK_FAILED.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "A step at exactly the deadline is refused and a step just before it is admitted. An answer that is complete only at the deadline or later, also an empty or an unchanged one, ends as NETWORK_FAILED.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r003",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "What was admitted before the end is cut: every open socket of the question is closed for both ways before the caller goes on, without waiting for the work. So a request that was admitted but not begun sends nothing, and a host sees the end at once, also in the middle of a body and also when it has announced that it will close the connection. The TLS layer of the socket is not dropped for that.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "What was admitted before the end is cut: every open socket of the question is closed for both ways before the caller goes on, without waiting for the work. So a request that was admitted but not begun sends nothing, and a host sees the end at once, also in the middle of a body and also when it has announced that it will close the connection. The TLS layer of the socket is not dropped for that.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r004",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "No request that begins after the caller went on succeeds: neither when a connection is finished directly before or directly after the waiting side sets the end, nor when two real threads meet at the end in any order, in 120 bounded rounds.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "No request that begins after the caller went on succeeds: neither when a connection is finished directly before or directly after the waiting side sets the end, nor when two real threads meet at the end in any order, in 120 bounded rounds.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r005",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The messages of one tool session share one time. After a time-out of any message no later message is sent, and a session whose time is over exactly between two messages sends nothing more.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The messages of one tool session share one time. After a time-out of any message no later message is sent, and a session whose time is over exactly between two messages sends nothing more.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r006",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Answers in time, the closed outcome codes, redirect, address, TLS name, size, media, length, waiting times and the kept refusals of a host are as before.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Answers in time, the closed outcome codes, redirect, address, TLS name, size, media, length, waiting times and the kept refusals of a host are as before.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r007",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The caller has its refusal in time wherever the work hangs: name, connection, request, headers, body or a body that comes in drops.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The caller has its refusal in time wherever the work hangs: name, connection, request, headers, body or a body that comes in drops.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r008",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The contract says what ends and what may still finish. The failed first hosted attempt of PR 318 stays recorded with its repair and with what is known of its cause; the lookup without an own limit is a recorded limitation. The outcome row of the merged predecessor is added; this package writes no row of its own.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The contract says what ends and what may still finish. The failed first hosted attempt of PR 318 stays recorded with its repair and with what is known of its cause; the lookup without an own limit is a recorded limitation. The outcome row of the merged predecessor is added; this package writes no row of its own.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.frozen_design",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Frozen design, D1 to D7, of the bound prompt is the normative text of the end, the admission, their order, the cut and what may still finish.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Frozen design, D1 to D7, of the bound prompt is the normative text of the end, the admission, their order, the cut and what may still finish.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      }
+    ]
+  },
+  "identity_derivations": {
+    "applicable": true,
+    "reason": "The example digest uses exact canonical bytes; native identities keep their derivations.",
+    "items": [
+      {
+        "rule_id": "end_example_id",
+        "target_path": "end_example_id",
+        "algorithm": "SHA256_CANONICAL_JSON",
+        "source_paths": [
+          "end_example"
+        ],
+        "excluded_paths": [],
+        "prefix": "",
+        "canonicalization": {
+          "sort_keys": true,
+          "separators": [
+            ",",
+            ":"
+          ],
+          "ensure_ascii": false,
+          "allow_nan": false,
+          "encoding": "utf-8",
+          "preserve_explicit_nulls": true,
+          "preserve_array_order": true
+        }
+      }
+    ]
+  },
+  "examples": {
+    "applicable": true,
+    "reason": "Synthetic worked example of one point identity; full cases are in the evidence nodes.",
+    "items": [
+      {
+        "example_id": "end_before_the_deadline",
+        "input": {
+          "end_example": {
+            "step": "request",
+            "clock_at_deadline": false,
+            "end_is_set": true,
+            "outcome": "NETWORK_FAILED"
+          },
+          "end_example_id": "f9bb747eb6e3118bbcc8453cf94e742ed0c011cedf1b17747e65a995f435cef0"
+        },
+        "expected_valid": true,
+        "expected_error_codes": [],
+        "intended_fault_count": 0,
+        "derivation_rule_ids": [
+          "end_example_id"
+        ]
+      }
+    ]
+  },
+  "state_transitions": {
+    "applicable": true,
+    "reason": "Protected native certification precedes product edits; real operation separately authorized.",
+    "items": [
+      {
+        "from_state": "LOCAL_DRAFT",
+        "to_state": "DRAFTABILITY_PASS",
+        "condition": "Merged predecessor, refreshed facts, exact frozen pair and independent certificate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "DRAFTABILITY_PASS",
+        "to_state": "AUTHORIZED",
+        "condition": "Karl's order of 2026-12-27 to run this package and the independent certificate; no host effect from this software.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "AUTHORIZED",
+        "to_state": "IMPLEMENTED_LOCAL",
+        "condition": "All requirements of this pair and the final validation on the exact candidate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      }
+    ]
+  },
+  "failure_precedence": {
+    "applicable": true,
+    "reason": "Unchanged native spec guard diagnostic order.",
+    "items": [
+      {
+        "condition_id": "file_unreadable",
+        "category": "FILE_READ_ERROR",
+        "priority": 10
+      },
+      {
+        "condition_id": "json_invalid",
+        "category": "JSON_PARSE_INVALID",
+        "priority": 20
+      },
+      {
+        "condition_id": "schema_unsupported",
+        "category": "SCHEMA_UNSUPPORTED",
+        "priority": 30
+      },
+      {
+        "condition_id": "unknown_field",
+        "category": "UNKNOWN_FIELD",
+        "priority": 40
+      },
+      {
+        "condition_id": "field_missing",
+        "category": "FIELD_MISSING",
+        "priority": 50
+      },
+      {
+        "condition_id": "field_type_invalid",
+        "category": "FIELD_TYPE_INVALID",
+        "priority": 60
+      },
+      {
+        "condition_id": "field_value_invalid",
+        "category": "FIELD_VALUE_INVALID",
+        "priority": 70
+      },
+      {
+        "condition_id": "certificate_hash_mismatch",
+        "category": "CERTIFICATE_HASH_MISMATCH",
+        "priority": 80
+      },
+      {
+        "condition_id": "draftability_incomplete",
+        "category": "DRAFTABILITY_INCOMPLETE",
+        "priority": 90
+      },
+      {
+        "condition_id": "scope_policy_invalid",
+        "category": "SCOPE_POLICY_INVALID",
+        "priority": 100
+      },
+      {
+        "condition_id": "authority_contradiction",
+        "category": "AUTHORITY_CONTRADICTION",
+        "priority": 110
+      },
+      {
+        "condition_id": "semantic_contradiction",
+        "category": "SEMANTIC_CONTRADICTION",
+        "priority": 120
+      },
+      {
+        "condition_id": "identity_derivation_invalid",
+        "category": "IDENTITY_DERIVATION_INVALID",
+        "priority": 130
+      },
+      {
+        "condition_id": "failure_precedence_invalid",
+        "category": "FAILURE_PRECEDENCE_INVALID",
+        "priority": 140
+      },
+      {
+        "condition_id": "example_truth_invalid",
+        "category": "EXAMPLE_TRUTH_INVALID",
+        "priority": 150
+      }
+    ]
+  },
+  "evidence_plan": {
+    "applicable": true,
+    "reason": "Named pytest nodes with direct positive and negative evidence.",
+    "items": [
+      {
+        "requirement_id": "R001",
+        "source": "pytest",
+        "test": "test_nothing_new_is_admitted_after_the_end",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_source_broker.py::test_nothing_new_is_admitted_after_the_end",
+        "expected_result": "Once the waiting side has set the end of a question, the work is admitted to no further name lookup, connection or request, on the first address and after a redirect, also when the clock stands still and also when the wait ended by an interrupt. A connection that was under way may finish and is then closed without a request. What the work still brings is never taken by the caller."
+      },
+      {
+        "requirement_id": "R002",
+        "source": "pytest",
+        "test": "test_the_deadline_itself_is_too_late",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_source_broker.py::test_the_deadline_itself_is_too_late",
+        "expected_result": "A step at exactly the deadline is refused and a step just before it is admitted. An answer that is complete only at the deadline or later, also an empty or an unchanged one, ends as NETWORK_FAILED."
+      },
+      {
+        "requirement_id": "R003",
+        "source": "pytest",
+        "test": "test_what_was_admitted_is_cut_off_and_stays_in_tls",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_source_broker.py::test_what_was_admitted_is_cut_off_and_stays_in_tls",
+        "expected_result": "What was admitted before the end is cut: every open socket of the question is closed for both ways before the caller goes on, without waiting for the work. So a request that was admitted but not begun sends nothing, and a host sees the end at once, also in the middle of a body and also when it has announced that it will close the connection. The TLS layer of the socket is not dropped for that."
+      },
+      {
+        "requirement_id": "R004",
+        "source": "pytest",
+        "test": "test_no_request_begins_after_the_caller_has_its_answer",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_source_broker.py::test_no_request_begins_after_the_caller_has_its_answer",
+        "expected_result": "No request that begins after the caller went on succeeds: neither when a connection is finished directly before or directly after the waiting side sets the end, nor when two real threads meet at the end in any order, in 120 bounded rounds."
+      },
+      {
+        "requirement_id": "R005",
+        "source": "pytest",
+        "test": "test_a_message_session_ends_with_its_first_timeout",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_source_broker.py::test_a_message_session_ends_with_its_first_timeout",
+        "expected_result": "The messages of one tool session share one time. After a time-out of any message no later message is sent, and a session whose time is over exactly between two messages sends nothing more."
+      },
+      {
+        "requirement_id": "R006",
+        "source": "pytest",
+        "test": "test_the_wire",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_source_broker.py::test_the_wire",
+        "expected_result": "Answers in time, the closed outcome codes, redirect, address, TLS name, size, media, length, waiting times and the kept refusals of a host are as before."
+      },
+      {
+        "requirement_id": "R007",
+        "source": "pytest",
+        "test": "test_one_question_ends_in_time_wherever_it_hangs",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_source_broker.py::test_one_question_ends_in_time_wherever_it_hangs",
+        "expected_result": "The caller has its refusal in time wherever the work hangs: name, connection, request, headers, body or a body that comes in drops."
+      },
+      {
+        "requirement_id": "R008",
+        "source": "pytest",
+        "test": "test_package_lessons_need_two_failures_and_a_review",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/validation/test_check_skill_registry.py::test_package_lessons_need_two_failures_and_a_review",
+        "expected_result": "The contract says what ends and what may still finish. The failed first hosted attempt of PR 318 stays recorded with its repair and with what is known of its cause; the lookup without an own limit is a recorded limitation. The outcome row of the merged predecessor is added; this package writes no row of its own."
+      }
+    ]
+  },
+  "successor_boundary": {
+    "next_wp": "S10-VPS-ACTIVATION-SEQUENCE",
+    "next_title": "The operational sequence of the owner, step by step with own grants; no further product package",
+    "separately_gated": true,
+    "feature_validator_moved_to": "S10-CAP-SOURCE-BROKER-TIMEOUT-CLOSURE-01",
+    "forbidden_in_this_wp": [
+      "No host deployment, enabled timer, request to a public source, provider or account network, credential operation, billing, paper session, live order or capital. No Codex run or review until Karl confirms it.",
+      "No change to source cards, receipts, limits, waiting rules, outcome codes, the research tick, dashboard, Hermes surface, paper engine, risk, gateway, strategy lifecycle, dependencies, workflow files or PR268."
+    ]
+  }
+}
