@@ -230,7 +230,7 @@ const reasonWords = (reason: string) =>
   REFUSAL_WORDS[reason] ??
   (/^(PAUSED|STOPPED|DEFERRED)_/.test(reason)
     ? "The models service took no question at that time. It is not sent again by itself."
-    : reason.startsWith("PROVIDER_") 
+    : reason.startsWith("PROVIDER_")
       ? "The call to the model gave no usable answer. It is not sent again."
       : "The run ended without a usable reply.");
 
