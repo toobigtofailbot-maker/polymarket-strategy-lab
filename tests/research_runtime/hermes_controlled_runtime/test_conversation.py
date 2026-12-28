@@ -1007,8 +1007,7 @@ def test_the_owner_is_answered_on_demand_under_the_standing_record(paper_layout,
         assert first["state"] == "ANSWERED" and first["witness_id"].startswith("hermesconversation:sha256:") and json.loads(first["reply"]) == C.offline_reply(message("What is the equity?"))
         rows = house.rows()
         assert [(r["kind"], r["lane"], r["turns"], r["claim_ordinal"], r["standing_sha256"]) for r in rows] == [("CLAIMED", "CHAT", 2, 1, house.digest)] and shown()["turns_used"] == 1
-        assert not models.tasks("READY") and turn(gate, models, "What is the profit?")["state"] == "ANSWERED"
-        models(gate.open())
+        assert not models.tasks("READY") and turn(gate, models, "What is the profit?")["state"] == "ANSWERED"  # and the window ends in the same step
         rows = house.rows()
         assert [r["kind"] for r in rows] == ["CLAIMED", "TERMINAL"] and rows[1]["outcome"] == "COMPLETED" and models.window is None and shown()["turns_used"] == 2
         assert house.owner.counts()[2] == 2 and not list(Path(folder).glob("standing-*"))
@@ -1022,7 +1021,7 @@ def test_the_owner_is_answered_on_demand_under_the_standing_record(paper_layout,
         models(gate.open())
         assert shown()["waits"] is None and shown()["turns_used"] == 4  # the claim of two turns was charged, whoever used them
         # A claim that does not fit into the day is refused before a child starts: its reason is the answer and stands on the page.
-        assert turn(gate, models)["state"] == "ANSWERED" and house.rows()[-1]["turns"] == 1
+        assert turn(gate, models)["state"] == "ANSWERED" and house.rows()[-2]["turns"] == 1
         models(gate.open())
         used = house.owner.counts()
         answer = turn(gate, models)

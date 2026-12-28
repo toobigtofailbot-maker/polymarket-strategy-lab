@@ -1280,6 +1280,8 @@ class Models:
                 return False
             self.window.pending = request
         self.window.step()
+        if self.window.used >= self.window.custody.grant["max_turns"]:
+            self.window.close("TURNS_USED")  # its claim ends with its last turn, so that a waiting pair is not held up
         self.publish(found)
         if self.window.closed is not None:
             self.end_window(self.window.closed)

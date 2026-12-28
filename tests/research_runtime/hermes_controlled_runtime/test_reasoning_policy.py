@@ -470,8 +470,12 @@ def _claims(home):
     assert rows(root)[-1]["charge_bp"] == [500, 100] and rows(root)[-1]["lane"] == "CHAT"
     RP.end(root, "2" * 64, "COMPLETED", dict(reserved=20, sent=10, answered=21, completed=0), dict(input=5), NOW + 30 * NS)
     assert rows(root)[-1]["counts"] == dict(reserved=20, sent=10, answered="UNKNOWN", completed=0)
-    for need in (dict(talk, turns=None), dict(talk, turns=11), dict(talk, contract=P5), dict(pair, turns=2), dict(pair, profile_id=PID(SOL_LOW)), dict(pair, lane="X"), dict(pair, extra=1)):
+    for need in (dict(talk, turns=None), dict(talk, turns=11), dict(talk, contract=P5), dict(pair, turns=2), dict(pair, profile_id="x"), dict(pair, lane="X"), dict(pair, extra=1)):
         refuses("CLAIM_INVALID", need)
+    # The custody names the profile of its plan: only the one that the policy selects for the contract is claimed.
+    assert first["profile_id"] != PID(SOL_LOW)
+    refuses("SELECTION_MISMATCH", dict(pair, profile_id=PID(SOL_LOW)))
+    assert RP.claim_view(root, dict(pair, profile_id=first["profile_id"]), bounds(), True, NOW + 5000 * NS) == "ADMISSIBLE_NOW"
     refuses("DEFERRED_PROFILE_NOT_ELIGIBLE", dict(talk, profile_id=PID(ASTRA_LOW)))
     refuses("DEFERRED_ALLOWANCE", b=bounds(allowance_bp=[1699, 6000]))
     refuses("ALLOWANCE_ABOVE_POLICY", b=bounds(allowance_bp=[8501, 8501]))
