@@ -961,45 +961,92 @@ def claims_of(case: dict, *stances) -> list[dict]:
     return [dict(claim_id=f"c{n}", proposition_id="p1", stance=stance, text=f"The committee has published its statement, reading {n}.", citations=[dict(source_label="fed-press-feed", excerpt=FED_FEED)]) for n, stance in enumerate(stances, 1)]
 
 
+def answers(refused=(), against=()):
+    """One lawful answer for each pair, from the ids of its own case. ``refused``: the falsifier breaks its form; ``against``: a carried question is answered against."""
+    def answer(case):
+        contract, items = case["contract"], case["supplied"]
+        one, two = AP.PAIRS[contract]
+        ids = {r: [i["id"] for i in items[r]] for r in items}
+        market = case["question"]["market_id"].rpartition(":")[2]
+        fact = lambda role: max((x for x in ids[role] if not x.startswith("request-")), key=lambda x: x.startswith(("claim:", "diagnosis:", "failure:")))  # noqa: E731
+        told = lambda role, effect="SUPPORTS": [dict(request_id=i, effect=effect, text=NOTE, fact_ids=[fact(role)]) for i in ids[role] if i.startswith("request-")]  # noqa: E731
+        if contract == AP.P1:
+            return (dict(ranking=sorted(i for i in ids[one] if not i.startswith("request-"))[::-1], why=NOTE, responses=told(one)),
+                    dict(claims=claims_of(case, "FOR", "AGAINST"), contradictions=[["c1", "c2"]], responses=told(two)))
+        if contract == AP.P2:
+            doubt = dict(claims=claims_of(case, "AGAINST"), p_low="0.52", p_yes="0.58", p_high="0.64", responses=told(two))
+            return (dict(claims=claims_of(case, "FOR"), p_low="0.55", p_yes="0.60", p_high="0.65", responses=told(one, "CONTRADICTS" if market in against else "SUPPORTS")),
+                    dict(doubt, more=1) if market in refused else doubt)
+        if contract == AP.P3:
+            left, right = [i for i in ids[one] if i.startswith("market-")][:2]
+            return dict(relations=[dict(left=left, right=right, kind="IMPLIES", why=NOTE)], responses=told(one)), dict(reading="INSUFFICIENT", fact_ids=["wallet-facts"], why=NOTE)
+        if contract == AP.P4:
+            return dict(notes=[dict(fact_ids=ids[one][:1], text=NOTE)]), dict(diagnoses=[dict(case_ids=ids[two][:1], cause="CHANCE", text=NOTE)])
+        lesson = next((i.split(":") for i in ids[one] if i.startswith("failure:")), None)
+        ask = [dict(role="RESEARCHER", question="Does the published statement support a cut?", why=NOTE, evidence_ids=ids[one][:1])]
+        return (dict(finding=NOTE, check=NOTE, evidence_ids=ids[one][:1], proposal=None, requests=ask, lesson=lesson and dict(role=lesson[1], trigger=lesson[2], text="Answer with exactly the fields that are asked for.", evidence_ids=[":".join(lesson)])),
+                dict(verdict="NO_OBJECTION", reason=NOTE, evidence_ids=ids[two][:1], requests=[]))
+    return answer
+
+
 def test_nine_roles_hand_over_disagree_and_are_skipped_with_reasons(host, monkeypatch):
     """R014. All five pairs through the pinned runtime; the feed, the pages and the answers are the fixtures."""
     from tests.research_runtime.hermes_controlled_runtime import test_oauth_plan_stage_b as STAGE_B
     with STAGE_B.siwc_posix_root() as folder:
         house = House(folder, monkeypatch, ("sources.topics.0.need.authority", "federalreserve.gov"), ("paper.open_entries.topic", 6))
         end = utc(house.clock.at + 10 * 24 * H)
-        venue = Venue(house.clock, [row(m, endDate=end) for m in (1, 2, 3)] + [row(4, f"Will the Fed cut? {OWN}", endDate=end, description=f"{OWN}. Resolves to Yes on a cut.")])
+        venue = Venue(house.clock, [row(1, endDate=end), row(2, f"Will the Fed cut? {OWN}", endDate=end, description=f"{OWN}. Resolves to Yes on a cut."), row(3, endDate=end), row(4, endDate=end)])
         chain = Full(venue, house, broker=fed_pages(monkeypatch, house.clock, title=OWN))
-        said = dict(against=set(), refuse_scout=1)
+        house.answer, seen = answers(refused={"3", "4"}, against={"1"}), {}
+        chain.each = lambda: [seen.setdefault(c, set()).add(r) for c, r in getattr(chain.step, "skipped", {}).items()]
+        chain.turns(2)
+        book = chain.step.book
+        assert chain.step.refused == {} and [r["status"] for r in book.results.values()] == ["ACCEPTED"] * len(book.results), book.results
+        asked = {o: case for o, case in house.asked}
+        facts = lambda task, role: {i["id"]: i["text"] for i in asked[task["ordinal"]]["supplied"][role]}  # noqa: E731
 
-        def answer(case):
-            contract, items = case["contract"], case["supplied"]
-            one, two = AP.PAIRS[contract]
-            ids = {r: [i["id"] for i in items[r]] for r in items}
-            market = case["question"]["market_id"].rpartition(":")[2]
-            told = lambda role, effect="SUPPORTS": [dict(request_id=i, effect=effect, text=NOTE, fact_ids=[next(x for x in ids[role] if not x.startswith("request-"))]) for i in ids[role] if i.startswith("request-")]  # noqa: E731
-            if contract == AP.P1:
-                scout = dict(ranking=sorted(i for i in ids[one] if not i.startswith("request-"))[::-1], why=NOTE, responses=told(one))
-                if said["refuse_scout"]:
-                    said["refuse_scout"] -= 1
-                    scout["more"] = 1
-                return scout, dict(claims=claims_of(case, "FOR", "AGAINST"), contradictions=[["c1", "c2"]], responses=told(two))
-            if contract == AP.P2:
-                effect = "CONTRADICTS" if market in said["against"] else "SUPPORTS"
-                return (dict(claims=claims_of(case, "FOR"), p_low="0.55", p_yes="0.60", p_high="0.65", responses=told(one, effect)),
-                        dict(claims=claims_of(case, "AGAINST"), p_low="0.52", p_yes="0.58", p_high="0.64", responses=told(two)))
-            if contract == AP.P3:
-                left, right = [i for i in ids[one] if i.startswith("market-")][:2]
-                return dict(relations=[dict(left=left, right=right, kind="IMPLIES", why=NOTE)], responses=told(one)), dict(reading="INSUFFICIENT", fact_ids=["wallet-facts"], why=NOTE)
-            if contract == AP.P4:
-                return dict(notes=[dict(fact_ids=ids[one][:1], text=NOTE)]), dict(diagnoses=[dict(case_ids=ids[two][:1], cause="CHANCE", text=NOTE)])
-            lesson = next((i.split(":") for i in ids[one] if i.startswith("failure:")), None)
-            ask = [dict(role="RESEARCHER", question="Does the published statement support a cut?", why=NOTE, evidence_ids=ids[one][:1])]
-            return (dict(finding=NOTE, check=NOTE, evidence_ids=ids[one][:1], proposal=None, requests=ask, lesson=lesson and dict(role=lesson[1], trigger=lesson[2], text="Answer with exactly the fields that are asked for.", evidence_ids=[":".join(lesson)])),
-                    dict(verdict="NO_OBJECTION", reason=NOTE, evidence_ids=ids[two][:1], requests=[]))
-        house.answer = answer
-        for _ in range(3):
+        # P1: its ranking is the order of the next forecasts, and its two accepted claims become facts and one question.
+        first, second = chain.done(AP.P1)[:2]
+        assert first["roles"]["SCOUT"]["output"]["ranking"] == [f"market-{m}" for m in (4, 3, 2, 1)] and first["why"] == "ORDER_THE_WAITING_MARKETS"
+        forecasts = chain.done(AP.P2)
+        assert [f["market_id"] for f in forecasts] == ["4", "3", "2", "1", "1"] and {f["why"] for f in forecasts} == {"NEW_FORECAST"}
+        question, given = forecasts[3]["carried"][0], facts(forecasts[3], "FORECASTER")
+        assert len(forecasts[3]["carried"]) == 1 and question in given and len([i for i in given if i.startswith("claim:")]) == 2 and not [f for f in forecasts[:3] if f["carried"]]
+        # An answer against the forecast is an abstention; two refused answers are no forecast at all.
+        signals = [(s["market_id"], s["reason"]) for s in book.signals]
+        assert signals[-2:] == [("1", "ANSWER_AGAINST_OR_MISSING"), ("1", None)] and ("2", None) in signals and not {m for m, r in signals if r is None} & {"3", "4"}
+        # P5: the refusal that came twice; its question goes to the role that can answer, and the answer gives one more forecast.
+        improved = chain.done(AP.P5)[0]
+        failure = "failure:FALSIFIER:OUTPUT_KEYS_INVALID"
+        assert failure in facts(improved, "IMPROVEMENT") and improved["roles"]["IMPROVEMENT"]["output"]["lesson"]["role"] == "FALSIFIER"
+        assert second["why"] == "A_ROLE_ASKED" and len(second["carried"]) == 1 and failure in facts(second, "RESEARCHER") and second["result"]["at_ns"] <= forecasts[4]["at_ns"]
+        said = {q["request_id"]: (q["from"], q["role"], q["status"], q["reason"]) for q in book.questions(house.clock.at)}
+        assert said[question] == ("RESEARCHER", "FORECASTER", "ANSWERED", None) and said[second["carried"][0]] == ("IMPROVEMENT", "RESEARCHER", "ANSWERED", None)
+        assert [v for k, v in said.items() if k not in (question, second["carried"][0])] == [("RESEARCHER", "FORECASTER", "REFUSED", "DEPTH_LIMIT")]
+        # The proposal changed no prompt: the lessons of the record are the same empty list.
+        assert house.record["learning"]["admitted_lessons"] == [] and "Answer with exactly" not in json.dumps([c for o, c in house.asked if o > improved["ordinal"]])
+        # P3: two themes are one group from now on, so of two equal signals only one market is entered.
+        linked = chain.done(AP.P3)[0]
+        assert linked["roles"]["WALLET"]["output"]["reading"] == "INSUFFICIENT" and {j["left"] for j in book.joins} | {j["right"] for j in book.joins} == {"event:901", "event:902"}
+        cycle = chain.cycle()
+        assert {r["market_id"][-1] for r in chain.rows() if r["kind"] == "ENTRY"} <= {"1", "2"} and len({e["market_id"] for e in chain.held()}) == 1, (cycle, chain.held())
+        # P4 reads the native result of that cycle, and what it says is a fact of the next P5.
+        while not [t for t in chain.done(AP.P5)[1:]]:
+            house.clock.at += 2 * H
             chain.turns()
-            print(json.dumps(dict(refused=chain.step.refused, skipped=chain.step.skipped, tasks={o: (t["contract"], t["market_id"], t["why"]) for o, t in chain.step.book.tasks.items()},
-                                  results={o: (r["status"], r["reason"], [(x["role"], x["reason"]) for x in r["roles"]]) for o, r in chain.step.book.results.items()}, sources={o: (s["status"], s["reason"]) for o, s in chain.step.book.sources.items()},
-                                  models=json.loads((W.STATE_ROOT / "models/state.json").read_bytes()), cycle=chain.cycle()["reasons"] if chain.step.book.cycles else None)))
-        assert False
+            assert len(house.asked) < 40
+        read = chain.done(AP.P4)[0]
+        number = next(n for n, c in sorted(book.cycles.items()) if c["finished"]["orders"])
+        assert f"cycle:{number}" in facts(read, "EXECUTION") and facts(read, "EXECUTION")[f"cycle:{number}"].startswith(f"Paper cycle {number}: 1 orders, 1 simulated fills")
+        assert f"diagnosis:{read['ordinal']}:0" in facts(chain.done(AP.P5)[1], "IMPROVEMENT")
+        # Every pair was asked and left out, each with its own true reason; every role gave an accepted answer.
+        for contract, reason in ((AP.P1, "NEEDS_TWO_MARKETS_OR_A_CONTRADICTION"), (AP.P2, "NEEDS_AN_ADMITTED_SOURCE"), (AP.P3, "WAITS_AFTER_THE_LAST_ONE"), (AP.P4, "NEEDS_A_NATIVE_RECEIPT"), (AP.P5, "NEEDS_A_FAILED_ITEM")):
+            assert reason in seen[contract], (contract, seen[contract])
+        assert {r for t in book.results.values() for r, x in ((x["role"], x) for x in t["roles"]) if x["status"] == "ACCEPTED"} == {r for pair in AP.PAIRS.values() for r in pair}
+        # Words of a market or a source are data: they stand in no fact of a source, and that market was treated like the other.
+        assert not [1 for _, c in house.asked for items in c["supplied"].values() for i in items if OWN in i["text"] and i["id"].startswith("source:")]
+        two = next(s for s in book.signals if s["market_id"] == "2")
+        assert [two[k] for k in ("p_low", "p_yes", "p_high")] == [book.signals[-1][k] for k in ("p_low", "p_yes", "p_high")]
+        ledger = house.rows()
+        assert [r["kind"] for r in ledger] == ["CLAIMED", "TERMINAL"] * len(house.asked) and {r["outcome"] for r in ledger[1::2]} == {"COMPLETED"} and [r["claim_ordinal"] for r in ledger[::2]] == list(range(1, len(house.asked) + 1))
+        assert house.owner.counts() == (0, len(house.asked), 2 * len(house.asked)) and not list(Path(folder).glob("standing-*"))

@@ -806,12 +806,16 @@ def fresh_source(book: Book, record: dict, market_id: str, now_ns: int) -> dict 
                  and s["known_ns"] > now_ns - topic["need"]["max_age_seconds"] * NS), None)
 
 
-def may_ask_again(book: Book, record: dict, market_id: str, now_ns: int) -> bool:
-    """After a forecast batch the market waits; one more is allowed when another role answered a question about it since."""
+def waited(book: Book, record: dict, market_id: str, now_ns: int) -> bool:
+    """After a forecast batch, whatever its end was, the market waits for the validity of a forecast."""
     last = book.last_end.get(market_id)
-    if last is None or now_ns >= last + valid_minutes(record) * 60 * NS:
-        return True
-    return any(q["status"] == "ANSWERED" and q["answered_by"]["effect"] == "SUPPORTS" and book.tasks[int(q["depends_on"]["set_id"])]["market_id"] == market_id
+    return last is None or now_ns >= last + valid_minutes(record) * 60 * NS
+
+
+def new_answer(book: Book, market_id: str, now_ns: int) -> bool:
+    """Another role answered a question about this market with a fact since the last forecast, so it is forecast once more."""
+    last = book.last_end.get(market_id, 0)
+    return any(q["status"] == "ANSWERED" and q["answered_by"]["effect"] != "CANNOT_ANSWER" and book.tasks[int(q["depends_on"]["set_id"])]["market_id"] == market_id
                and (other := book.results[int(q["answered_by"]["set_id"])])["at_ns"] > last and book.tasks[other["ordinal"]]["contract"] != P2 for q in book.questions(now_ns))
 
 
@@ -829,7 +833,7 @@ def work(book: Book, record: dict, selection: dict | None, now_ns: int, held: li
         signal = book.signal(facts[m]["condition_id"])
         return why_not(book, signal, facts[m]["facts"], now_ns, {}) is not None or m in asking
     ends = {t: sum(book.markets[m]["topic"] == t for m in book.markets if book.markets[m]["condition_id"] in book.ended) for t in {m["topic"] for m in book.markets.values()}}
-    wants = [m for m in facts if stale(m) and may_ask_again(book, record, m, now_ns)]
+    wants = [m for m in facts if stale(m) and waited(book, record, m, now_ns) or m in book.last_end and new_answer(book, m, now_ns)]
     wants.sort(key=lambda m: (facts[m]["condition_id"] not in held, ends[book.markets[m]["topic"]], book.ranking.get(m, 99), book.first_seen[m], m))
     sourced = [m for m in wants if fresh_source(book, record, m, now_ns)]
     waits = {n["market_id"] for o, n in book.needs.items() if o not in book.sources}
@@ -849,8 +853,14 @@ def work(book: Book, record: dict, selection: dict | None, now_ns: int, held: li
     ranked_now = {m for t in open_of[P1] for m in t["markets"]}
     if open_of[P1]:
         skipped[P1] = "ALREADY_ASKED"
-    elif len(unranked) >= 2 or asked[P1] and sourced:
-        batches.append({"contract": P1, "market_id": (unranked or sourced)[0], "markets": (unranked if len(unranked) >= 2 else sourced)[:8], "why": "ORDER_THE_WAITING_MARKETS"})
+    elif about := [m for q in asked[P1] if (m := book.tasks[int(q["depends_on"]["set_id"])]["market_id"]) in facts and fresh_source(book, record, m, now_ns)]:
+        batches.append({"contract": P1, "market_id": about[0], "markets": list(dict.fromkeys(about[:1] + unranked))[:8], "why": "A_ROLE_ASKED"})  # its answer has to come from a case of that market
+        ranked_now |= set(batches[-1]["markets"])
+    elif unranked and (waits or needs):
+        skipped[P1] = "WAITS_FOR_THE_SOURCES"  # one order over all of them; a read that is lost ends its need as well
+        ranked_now |= set(unranked)
+    elif len(unranked) >= 2:
+        batches.append({"contract": P1, "market_id": unranked[0], "markets": unranked[:8], "why": "ORDER_THE_WAITING_MARKETS"})
         ranked_now |= set(batches[-1]["markets"])
     else:
         skipped[P1] = "NEEDS_TWO_MARKETS_OR_A_CONTRADICTION"
@@ -889,7 +899,7 @@ def failures(book: Book, after_ns: int) -> list[dict]:
         for role in r["roles"] if r["at_ns"] > after_ns else ():
             if role["status"] == "REFUSED" and role["role"] in RA.ROLES and role["reason"] in RA.CODES:
                 counts[role["role"], role["reason"]] = counts.get((role["role"], role["reason"]), 0) + 1
-    out = [RA.failure_fact(role, code, n) for (role, code), n in sorted(counts.items())]
+    out = [RA.failure_fact(role, code, n) for (role, code), n in sorted(counts.items()) if n >= 2]  # the native rule takes a refusal that came again
     for o, r in sorted(book.results.items()):
         if r["at_ns"] > after_ns and book.tasks[o]["contract"] == P4:
             for role in r["roles"]:
