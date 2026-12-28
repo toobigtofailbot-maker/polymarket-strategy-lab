@@ -645,11 +645,13 @@ class Chat:
         state, prerequisites, window = self._state()
         shown = None if session is None or window is None else {
             "model": window["model"], "effort": window["effort"], "turns_left": window["turns_allowed"] - window["turns_used"],
-            "ends_at": _day_time(window["ends_at_ns"]), "standing": "waits" in window, "busy": window.get("busy"), "waits": window.get("waits"),
-            "paused_until": _day_time(window["paused_until_ns"]) if window.get("paused_until_ns") else None}
-        with self._lock:
-            waiting = [w["request_id"] for w in self._waiting] if session is not None else []
-        return {"state": state, "waiting": waiting, "owner_access": self.owner.on, "session": None if session is None else session_view(session), "window": shown,
+            "ends_at": _day_time(window["ends_at_ns"])}
+        if shown is not None and "waits" in window:
+            with self._lock:
+                waiting = [w["request_id"] for w in self._waiting]
+            shown["standing"] = {"waits": window["waits"], "busy": window["busy"], "waiting": waiting, "most_waiting": MAX_WAITING,
+                                 "paused_until": _day_time(window["paused_until_ns"]) if window["paused_until_ns"] else None}
+        return {"state": state, "owner_access": self.owner.on, "session": None if session is None else session_view(session), "window": shown,
                 "prerequisites": prerequisites if session is not None or not self.owner.on else None}
 
     # ---------------------------------------------------------------- records

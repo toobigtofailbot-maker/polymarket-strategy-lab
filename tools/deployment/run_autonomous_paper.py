@@ -889,7 +889,8 @@ class Stepper:
             for market in wanted["needs"]:
                 self.need(found, market, now)
             for batch in wanted["batches"]:
-                self.task(found, batch, selection)
+                if not self.task(found, batch, selection):
+                    wanted["skipped"][batch["contract"]] = "NEEDS_FACTS_FOR_BOTH_ROLES"
         else:
             wanted = {"waiting": [], "skipped": dict.fromkeys(AP.PAIRS, "ENTRIES_CLOSED")}
         self.skipped = wanted["skipped"]
@@ -917,18 +918,18 @@ class Stepper:
         need = AP.topic_need(topic, f"need-{ordinal:06d}", AP._line(market["question"]), market_id, market["rule_sha256"], _day_time(now))
         self.add("NEED", {"ordinal": ordinal, "market_id": market_id, "rule_sha256": market["rule_sha256"], "receipt": AP.child(found.record, found.sha256, "SOURCE_NEED", ordinal, {"need": need}, now)})
 
-    def task(self, found: Standing, batch: dict, selection: dict) -> None:
+    def task(self, found: Standing, batch: dict, selection: dict) -> bool:
         """One native case in a folder of its own: exact rule, admitted sources, facts of earlier roles and the questions that go along."""
         book, record, now, ordinal = self.book, found.record, self.world.clock(), len(self.book.tasks) + 1
         facts = {m["market_id"]: m["facts"] for m in selection["markets"] if m["facts"] is not None}
         market = batch["market_id"]
         if market not in facts:
-            return
+            return False
         store = STATE_ROOT / "collect" / "sources"
         receipts = {m: BR.verify_receipt(store / "receipts" / s["receipt"], store) for m in batch["markets"] if (s := AP.fresh_source(book, record, m, now)) is not None}
         items, carried = AP.supplied(book, batch, {m: f["rule"] for m, f in facts.items() if f["rule"]}, {m: r["facts"] for m, r in receipts.items()}, now)
         if not all(items.values()):
-            return
+            return False
         folder = STATE_ROOT / "tasks" / f"{ordinal:06d}"
         if folder.exists():  # begun before a crash and never named in the journal, so nobody was asked
             folder.rename(folder.with_name(f"{folder.name}.unused-{now}"))
@@ -946,6 +947,7 @@ class Stepper:
         RR._write_once(folder / "task.json", canonical(receipt))
         self.add("TASK", {**body, "not_after_ns": receipt["not_after_ns"]})
         RR._write_once(folder / "ready", b"")  # only a task that stands in the journal may begin
+        return True
 
     # -------------------------------------------------------------- the view
 

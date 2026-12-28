@@ -2152,12 +2152,16 @@ def test_a_derived_grant_runs_one_pair_inside_the_standing_record(seeded, tmp_pa
         assert (claimed["kind"], claimed["lane"], claimed["plan_sha256"], claimed["standing_sha256"], claimed["claim_ordinal"]) == \
             ("CLAIMED", "SPECIALIST", SG.sha256_hex(raw), wanted["sha256"], wanted["ordinal"]) and (ended["kind"], ended["outcome"]) == ("TERMINAL", "COMPLETED")
         receipt = json.loads((scratch / "receipt.json").read_bytes())
-        assert receipt["core"]["custody"]["quota_reservation_sha256"] == SG.sha256_hex(rows()[-2].encode()) and OP.verify_real(scratch, campaign.registry, mode=SYNTHETIC)["status"] == "VERIFIED"
+        assert receipt["core"]["custody"]["quota_reservation_sha256"] == SG.sha256_hex(rows()[-2].encode()) and OP.verify_real(scratch, campaign.registry, mode=SYNTHETIC)["status"] == OP.REAL_GRADE
         assert not any(word in b"".join(documents.values()) for word in (b"OPERATOR_ATTESTATION", b"approved_by", b"Fixture Owner"))
         assert world.h["siwc_standing"](wanted, lane="CHAT", now_ns=time.time_ns(), source_commit=world.release[0], mode=SYNTHETIC)[1] == AP.model_bounds(json.loads(right), wanted["sha256"])
         # The same plan, or another plan under a used ordinal, is refused before any child.
         campaign.rows, used = _rows(campaign.registry), world.counts()
-        assert campaign.run(plan, *answers, mock=models, **standing.files(standing.documents(subject=raw)))[0]["reason_code"] == "PLAN_ALREADY_RESERVED"
+        assert campaign.run(plan, *answers, mock=models, **standing.files(standing.documents(subject=raw)))[0]["reason_code"] == "PROVIDER_SOURCE_BINDING_ALREADY_RECORDED"
+        code, _ = admit()
+        assert code == "ADMITTED"
+        with pytest.raises(SIWC.SpecialistRefused, match="^PLAN_ALREADY_RESERVED$"):  # the ledger refuses it as well, on its own
+            _.preflight()
         again = plan_of("ordinal").read_bytes()
         code, _ = admit(plan_raw=again, documents=standing.documents(subject=again, ref=wanted))
         assert code == "ADMITTED"

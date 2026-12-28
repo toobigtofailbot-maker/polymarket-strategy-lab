@@ -918,9 +918,10 @@ def supplied(book: Book, batch: dict, rules: dict, source_facts: dict, now_ns: i
     elif contract == P4:
         cycles = [(n, c["finished"]) for n, c in sorted(book.cycles.items()) if c["finished"] and c["finished"]["orders"]][-FACTS:]
         ended = [i for i in book.ideas if type(i["label"]) is bool][-FACTS:]
-        items = {one: [{"id": f"cycle:{n}", "text": f"Paper cycle {n}: {f['orders']} orders, {f['fills']} simulated fills, {f['risk_denied']} refused by risk, fees so far {f['fees']}, "
-                                                   f"realized so far {f['realized']}, quantity not filled {f['not_filled']}."} for n, f in cycles],
-                 two: [{"id": f"case:{i['case'][:16]}", "text": f"Forecast {i['probability']:.4f} for Yes; the market ended {'Yes' if i['label'] else 'No'}."} for i in ended]}
+        traded = [{"id": f"cycle:{n}", "text": f"Paper cycle {n}: {f['orders']} orders, {f['fills']} simulated fills, {f['risk_denied']} refused by risk, fees so far {f['fees']}, "
+                                                   f"realized so far {f['realized']}, quantity not filled {f['not_filled']}."} for n, f in cycles]
+        # Before the first market has ended there is only the native result of the cycles to learn from.
+        items = {one: traded, two: [{"id": f"case:{i['case'][:16]}", "text": f"Forecast {i['probability']:.4f} for Yes; the market ended {'Yes' if i['label'] else 'No'}."} for i in ended] or traded}
     else:
         items = {one: failures(book, max((t["at_ns"] for t in book.tasks.values() if t["contract"] == P5), default=0)), two: []}
         items[two] = items[one]
