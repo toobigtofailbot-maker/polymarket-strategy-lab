@@ -935,6 +935,16 @@ class Full(Chain):
     def __init__(self, venue: Venue, house: House, **more) -> None:
         super().__init__(venue, custody=house.custody, **more)
         self.house, self.models = house, W.Models(self.gate, self.w)
+        part = self.step.part
+
+        def strict(name, work):
+            def told():
+                try:
+                    work()
+                except OSError as error:
+                    raise AssertionError(name) from error
+            part(name, told)
+        self.step.part = strict
 
     def tick(self) -> None:
         super().tick()

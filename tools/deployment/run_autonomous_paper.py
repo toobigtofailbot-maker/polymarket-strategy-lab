@@ -931,14 +931,13 @@ class Stepper:
         if not all(items.values()):
             return False
         folder = STATE_ROOT / "tasks" / f"{ordinal:06d}"
-        if folder.exists():  # begun before a crash and never named in the journal, so nobody was asked
-            folder.rename(folder.with_name(f"{folder.name}.unused-{now}"))
-        tmp = folder.with_name(f".{folder.name}.{now}")
-        tmp.mkdir()
-        # The native stores keep their own absolute path, so they are made in the folder in which they stay.
+        if folder.exists():  # begun before a crash or a full disk and never named in the journal, so nobody was asked
+            shutil.rmtree(folder)
         folder.mkdir()
-        tmp.rmdir()
-        case_sha256 = build_case(folder, batch["contract"], facts[market], items, receipts[market], store, record, now)
+        try:
+            case_sha256, refused = build_case(folder, batch["contract"], facts[market], items, receipts[market], store, record, now), None
+        except CycleStop as stop:  # a case that the native parts refuse is an ended task: nobody is asked, and the others go on
+            case_sha256, refused = "0" * 64, str(stop)
         source = AP.utc_ns(receipts[market]["known_since"])
         body = {"ordinal": ordinal, "contract": batch["contract"], "market_id": market, "markets": batch["markets"], "condition_id": facts[market]["condition_id"], "rule_sha256": facts[market]["rule_sha256"],
                 "why": batch["why"], "facts": list({i["id"]: i for role in items.values() for i in role}.values()), "facts_of": {r: [i["id"] for i in v] for r, v in items.items()}, "carried": carried,
@@ -946,6 +945,9 @@ class Stepper:
         receipt = AP.child(record, found.sha256, "MODEL_TASK", ordinal, {k: body[k] for k in ("ordinal", "contract", "market_id", "case_sha256", "why")}, now)
         RR._write_once(folder / "task.json", canonical(receipt))
         self.add("TASK", {**body, "not_after_ns": receipt["not_after_ns"]})
+        if refused is not None:
+            self.add("RESULT", self.empty(ordinal, "REFUSED", refused))
+            return True
         RR._write_once(folder / "ready", b"")  # only a task that stands in the journal may begin
         return True
 
@@ -972,7 +974,8 @@ def build_case(folder: Path, contract: str, facts: dict, items: dict, receipt: d
     from tools.alpha import run_hermes_provider_specialists as OP
     from tools.alpha import run_v2_forecast_bridge as VB
     market, now = f"market:polymarket:{facts['market_id']}", _utc_micro(now_ns)
-    told = {"event": {"market": {k: facts[k] for k in ("market_id", "condition_id", "token_ids")}, "labels": ["Yes", "No"], "cutoff": _day_time(facts["end_ns"] or now_ns), "rule_text_sha256": facts["rule_sha256"]},
+    told = {"event": {"market": {k: facts[k] for k in ("market_id", "condition_id", "token_ids")}, "labels": ["Yes", "No"], "cutoff": _day_time(facts["end_ns"] or now_ns), "rule_text_sha256": facts["rule_sha256"],
+                      "question_sha256": sha(facts["question"].encode("utf-8"))},
             "question": facts["question"], "rule": facts["rule"], "received_at": _utc_micro(facts["read_at_ns"]), "page_sha256": facts["page_sha256"], "page_bytes": facts["page_bytes"], "url": facts["url"],
             "category": facts["category"].casefold(), "as_of": now, "market_id": market, "event_id": f"event:polymarket:{facts['event_id']}"}
     entries, rights = [], [record["sources"]["market"]["rights_statement"]]
@@ -981,7 +984,7 @@ def build_case(folder: Path, contract: str, facts: dict, items: dict, receipt: d
         rights.append(basis)
         entries.append({"source_label": read["source_id"], "market_id": market, "file": str(store / "raw" / f"{read['raw_sha256']}.bin"), "url": read["url"], "http_status": 200, "media_type": read["media_type"] or "text/plain",
                         "source_publish_time": None, "public_available_time": None, "local_first_seen_time": read["first_seen_at"], "ingestion_time": read["received_at"], "revision_time": None,
-                        "rights_basis_sha256": sha(basis.encode("utf-8")), "capture_mode": "PROSPECTIVE_LOCAL_CAPTURE", "declared_sha256": read["raw_sha256"]})
+                        "capture_mode": "PROSPECTIVE_LOCAL_CAPTURE", "declared_sha256": read["raw_sha256"]})
     try:
         VB._registry(folder / "alpha.sqlite3", [told])
         VB._case({"plan": {"evidence_origin": PS.FIXTURE if AP.is_fixture(record) else PS.CAPTURED}}, told, entries, " ".join(rights)[:1000], folder, folder / "alpha.sqlite3")
