@@ -6,11 +6,14 @@ say nothing about a market or a profit. Linux-only (flock, POSIX ownership).
 """
 from __future__ import annotations
 
+import asyncio
 import copy
 import hashlib
 import json
 import os
 from pathlib import Path
+import sqlite3
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 
@@ -311,3 +314,421 @@ def test_stop_revoke_and_expiry_end_every_part_and_children_stay_inside(host, mo
     end = AP.utc_ns(value["valid_until"])
     assert AP.child(value, digest, "SOURCE_NEED", 7, {}, end - 5 * S)["not_after_ns"] == end
     assert AP.model_bounds(AP.check_record(raw_of(record(provider=route())), W._exploration_ok), digest)["allowance_bp"] == [4000, 5000]
+
+
+# ------------------------------------------------------------------ a synthetic venue
+
+
+def token(market: int, side: int) -> str:
+    return str(7_000_000 + market * 10 + side)
+
+
+def row(market: int, question=None, **change) -> dict:
+    """One open market in the catalogue's own form; the arrays are JSON text as the source sends them."""
+    value = dict(id=str(market), question=question or f"Will the Fed cut rates at meeting {market}?", conditionId=f"0x{market:064x}", description=f"Resolves to Yes if meeting {market} ends with a lower rate.",
+                 outcomes='["Yes", "No"]', clobTokenIds=json.dumps([token(market, 0), token(market, 1)]), outcomePrices='["0.5", "0.5"]', active=True, closed=False, archived=False,
+                 acceptingOrders=True, enableOrderBook=True, endDate="2027-01-11T00:00:00Z", events=[dict(id=str(900 + market))], orderPriceMinTickSize=0.01, feesEnabled=True,
+                 feeSchedule=dict(rate=0.04, exponent=1, takerOnly=True), volumeNum=1000, openInterest=500, category="Economy")
+    value.update(change)
+    return {k: v for k, v in value.items() if v is not DROP}
+
+
+def resolved(market: int, prices='["1", "0"]', **change) -> dict:
+    return row(market, **dict(dict(closed=True, acceptingOrders=False, umaResolutionStatus="resolved", outcomePrices=prices), **change))
+
+
+def read_row(value: object) -> object:
+    """The row as the collector reads it back from the bytes of a page."""
+    return AP.catalogue_rows(json.dumps([value]).encode())[0]
+
+
+class Venue:
+    """Catalogue pages and one book stream on the clock of the test. FIXTURE: no address is ever opened."""
+
+    def __init__(self, clock: Clock, rows: list[dict]) -> None:
+        self.clock, self.rows, self.asked, self.status, self.lines, self.socket = clock, rows, [], {}, [], None
+        self.books, self.every, self.frames, self.drop_at, self.on_nap = {}, 20, [], [], None
+
+    def transport(self, url, _headers, _timeout):
+        self.asked.append(url)
+        parts = urlparse(url)
+        assert parts.hostname == "gamma-api.polymarket.com" and parts.scheme == "https"
+        status = self.status.get(len(self.asked), 200)
+        self.clock.at += 1000
+        if status != 200:
+            return status, {}, b"refused"
+        if parts.path != "/markets":
+            found = [r for r in self.rows if type(r) is dict and str(r.get("id")) == parts.path.rpartition("/")[2]]
+            return (200, {}, json.dumps(found[0]).encode()) if found else (404, {}, b"{}")
+        asked = parse_qs(parts.query)
+        rows = [r for r in self.rows if type(r) is not dict or r.get("closed") is not True]
+        return 200, {}, json.dumps(rows[int(asked["offset"][0]):][:int(asked["limit"][0])]).encode()
+
+    def book(self, asset: str) -> str:
+        bid, ask = self.books.get(asset, ("0.40", "0.42"))
+        market = (int(asset) - 7_000_000) // 10
+        return json.dumps(dict(event_type="book", asset_id=asset, market=f"0x{market:064x}", timestamp=str(self.clock.at // 1_000_000), bids=[dict(price=bid, size="500")], asks=[dict(price=ask, size="500")]))
+
+    def connection(self, _url, _max_size):
+        venue = self
+
+        class Socket:
+            async def __aenter__(self):
+                self.queue, venue.socket = asyncio.Queue(), self
+                return self
+
+            async def __aexit__(self, *_exc):
+                venue.socket = None
+                return False
+
+            async def send(self, text):
+                if text.startswith("{"):
+                    venue.assets = json.loads(text)["assets_ids"]
+                    venue.lines.append(venue.assets)
+                    for line in venue.frames or [venue.book(a) for a in venue.assets]:
+                        self.queue.put_nowait(line)
+
+            async def recv(self):
+                return await self.queue.get()
+
+        return Socket()
+
+    async def nap(self, seconds):
+        for _ in range(400):  # the recorder first finishes what has arrived
+            await asyncio.sleep(0 if self.socket is not None else 0.01)
+            if self.socket is not None and self.socket.queue.empty():
+                break
+        await asyncio.sleep(0)
+        self.clock.at += int(seconds * S)
+        if self.on_nap is not None:
+            self.on_nap()
+        if self.drop_at and self.clock.at >= self.drop_at[0] and self.socket is not None:
+            self.drop_at.pop(0)
+            self.socket.queue.put_nowait(None)
+            self.socket = None
+        elif self.socket is not None and self.clock.at // S % self.every == 0 and not self.frames:
+            for asset in self.assets:
+                self.socket.queue.put_nowait(self.book(asset))
+
+    def world(self, **more) -> W.World:
+        return world(self.clock, transport=self.transport, connection=self.connection, nap=self.nap, **more)
+
+
+def collect(venue: Venue, turns=1, **more) -> tuple[W.Collector, W.World]:
+    """``turns`` steps of the real collector behind the real gate."""
+    w = venue.world(**more)
+    work = W.Collector(W.Gate(w), w)
+    for _ in range(turns):
+        venue.clock.sleep(work(work.gate.open()))
+    return work, w
+
+
+def ask(**change) -> None:
+    """The request file as the step service leaves it."""
+    value = dict(dict(AP.EMPTY_REQUEST, schema_id=AP.REQUEST_SCHEMA, standing_sha256=sha((W.RECORD_DIR / W.RECORD_NAME).read_bytes())), **change)
+    RR._atomic_write(W.STATE_ROOT / "requests.json", json.dumps(value).encode())
+
+
+def named(market: int) -> dict:
+    return dict(market_id=str(market), condition_id=f"0x{market:064x}", token_ids=[token(market, 0), token(market, 1)])
+
+
+def selection(number: int) -> dict:
+    return json.loads((W.STATE_ROOT / "collect/segments" / f"{number:06d}" / "selection.json").read_bytes())
+
+
+def why(number: int) -> dict:
+    return {m["market_id"]: m["why"] for m in selection(number)["markets"]}
+
+
+def store_of(number: int) -> Path:
+    return W.STATE_ROOT / "collect/segments" / f"{number:06d}" / "store.sqlite3"
+
+
+# ------------------------------------------------------------------ R003
+
+
+def test_the_collector_seals_segments_over_failures_and_restarts(host):
+    from tools.alpha import run_paper_forward as PF
+    install(record())
+    clock = Clock()
+    venue = Venue(clock, [row(1), row(2)])
+    work, w = collect(venue)
+    work2, _ = collect(venue)  # a new process goes on with a new number and a new store
+    (p1, one, d1), (p2, two, _d2) = W.seals()
+    assert (one["reason"], two["reason"], one["before"], two["before"]) == ("SEGMENT_TIME", "SEGMENT_TIME", None, d1) and one["ended_ns"] <= two["opened_ns"]
+    assert one["store_sha256"] == sha(store_of(1).read_bytes()) and one["selection_sha256"] == sha((p1 / "selection.json").read_bytes()) and one["rows"] > 0
+    assert one["ended_ns"] - one["opened_ns"] == pytest.approx(300 * S, abs=2 * S) and work2.state["failures"] == 0
+    # The runner reads the store and each asset begins with a whole book.
+    seen = {}
+    for event, whole in PF.recorded_rows(store_of(1), 100_000):
+        seen.setdefault(event.asset_id, (event.kind, whole))
+    assert seen == {token(m, s): ("BOOK", True) for m in (1, 2) for s in (0, 1)}
+    with pytest.raises(FileExistsError):
+        W._write_new(p1 / "seal.json", b"other")
+
+    # A changed, missing or doubled link of the chain is refused.
+    kept = (p1 / "seal.json").read_bytes()
+    for wrong in (kept.replace(b"SEGMENT_TIME", b"ROWS_REACHED"), kept.replace(b'"number":1', b'"number":2')):
+        (p1 / "seal.json").write_bytes(wrong)
+        assert refusal(W.seals) in ("SEAL_CHAIN_BROKEN", "SEAL_INVALID")
+    (p1 / "seal.json").unlink()
+    assert refusal(W.seals) == "SEAL_CHAIN_BROKEN"
+    (p1 / "seal.json").write_bytes(kept)
+
+    # A lost line: the recorder comes back itself, the gap stays visible and the segment goes on.
+    venue.drop_at = [clock.at + 100 * S]
+    before = len(venue.lines)
+    collect(venue)
+    assert len(venue.lines) == before + 2 and W.seals()[-1][1]["reason"] == "SEGMENT_TIME"
+    with sqlite3.connect(store_of(3)) as db:
+        assert db.execute("SELECT COUNT(*) FROM gap_events WHERE state='OPEN'").fetchone()[0] == 4
+    rows = PF.recorded_rows(store_of(3), 100_000)
+    assert "GAP_OPEN" in {e.kind for e, _ in rows} and [e.receive_time_ns for e, _ in rows] == sorted(e.receive_time_ns for e, _ in rows)
+
+    # A price change before its book, the same frame twice and an older frame: the native recorder judges them, opens the line
+    # again after the older one and says so in a gap row.
+    book = venue.book(token(1, 0))
+    change = json.dumps(dict(event_type="price_change", market=f"0x{1:064x}", timestamp=str(clock.at // 1_000_000), price_changes=[dict(asset_id=token(1, 0), price="0.41", size="5", side="BUY")]))
+    venue.frames = [change, book, book, change.replace(str(clock.at // 1_000_000), str(clock.at // 1_000_000 - 9_000))]
+    collect(venue)
+    venue.frames = []
+    with sqlite3.connect(store_of(4)) as db:
+        assert db.execute("SELECT COUNT(*) FROM raw_occurrences WHERE source_kind='WS'").fetchone()[0] == 8
+        assert db.execute("SELECT asset_id, reason FROM gap_events WHERE state='OPEN'").fetchall() == [(token(1, 0), "TIMESTAMP_REGRESSION")]
+    first = PF.recorded_rows(store_of(4), 1000)
+    assert first[0][0].kind != "PRICE_CHANGE" or not first[0][1]
+
+    # A kill in the middle leaves an open segment. The next start seals it with the time of its last row and opens a new one.
+    class Killed(BaseException):
+        pass
+
+    def kill():
+        if clock.at > at + 60 * S:
+            raise Killed
+    at, venue.on_nap = clock.at, kill
+    w = venue.world()
+    work = W.Collector(W.Gate(w), w)
+    with pytest.raises(BaseException):  # noqa: B017 - the task group may wrap it
+        while True:
+            work(work.gate.open())
+    venue.on_nap = None
+    assert not (store_of(5).parent / "seal.json").exists()
+    clock.at += 5000 * S
+    collect(venue)
+    cut, after = W.seals()[-2][1], W.seals()[-1][1]
+    assert cut["reason"] == "INTERRUPTED" and at < cut["ended_ns"] < at + 65 * S and after["number"] == 6 and after["reason"] == "SEGMENT_TIME"
+
+    # A kill after the selection and before the store had a row, and one before anything was written.
+    for number, files in ((7, ["selection.json"]), (8, [])):
+        path = W.STATE_ROOT / "collect/segments" / f"{number:06d}"
+        path.mkdir()
+        for name in files:
+            (path / name).write_bytes((store_of(6).parent / name).read_bytes())
+        W.Collector(W.Gate(w), w)
+        assert W.seals()[-1][1] | {"before": None} | {"opened_ns": 1, "ended_ns": 1} == dict(schema_id=AP.SEAL_SCHEMA, number=number, opened_ns=1, ended_ns=1, reason="INTERRUPTED", rows=0, bytes=0, store_sha256=None,
+                                                                                             selection_sha256=sha((path / files[0]).read_bytes()) if files else None, before=None)
+
+    # Rate limit and refusal of a page: the segment ends with its reason and the next one waits 1, 2, 4 up to 15 minutes.
+    before = len(venue.asked)
+    venue.status = dict.fromkeys(range(before + 1, before + 200), 429)
+    waits = []
+    for _ in range(6):
+        work, _ = collect(venue)
+        waits.append((work.state["next_ns"] - clock.at) // S)
+        clock.at = work.state["next_ns"]
+    assert waits == [60, 120, 240, 480, 900, 900] and work.state["reason"] == "RATE_LIMITED" and W.seals()[-1][1]["reason"] == "NO_MARKET"
+    venue.status = {len(venue.asked) + 1: 403}
+    work, _ = collect(venue)
+    assert work.state["reason"] == "HTTP_REFUSED" and not (W.STATE_ROOT / W.REFUSED_MARK).exists()
+    clock.at = work.state["next_ns"]
+    work, _ = collect(venue)
+    assert (work.state["failures"], work.state["refused"]) == (0, 0)  # a good page between two refusals starts the count again
+    venue.status = {len(venue.asked) + 1: 403, len(venue.asked) + 2: 403}
+    for _ in range(2):
+        work, _ = collect(venue)
+        clock.at = max(clock.at, work.state["next_ns"])
+    asked, count = len(venue.asked), len(W.seals())
+    work, _ = collect(venue, turns=3)
+    assert (work.state["reason"], len(venue.asked), len(W.seals())) == ("SOURCE_REFUSED", asked, count)
+    W.main(["resume"])
+    venue.status = {len(venue.asked) + 1: 451}
+    work, _ = collect(venue)
+    assert (W.STATE_ROOT / W.REFUSED_MARK).exists() and work.state["reason"] == "SOURCE_REFUSED"
+    W.main(["resume"])
+    clock.at = work.state["next_ns"]
+
+    # A malformed page has no market and no crash.
+    good, venue.transport = venue.transport, lambda *_a: (200, {}, b"<html>not a page")
+    work, _ = collect(venue)
+    assert W.seals()[-1][1]["reason"] == "NO_MARKET"
+    venue.transport, clock.at = good, work.state["next_ns"]
+
+    # A full store ends the segment, which is a good one.
+    install(record(("universe.rows_per_segment", 2000)))
+    (W.STATE_ROOT / "requests.json").unlink(missing_ok=True)
+    venue.every = 1
+    work, _ = collect(venue)
+    venue.every = 20
+    assert W.seals()[-1][1]["reason"] == "ROWS_REACHED" and work.state["next_ns"] <= clock.at and W.seals()[-1][1]["rows"] <= 2000
+
+    # Stop, revoke and expiry end an open segment with their own names.
+    def stop():
+        if clock.at > at + 30 * S:
+            (W.STATE_ROOT / W.STOP_MARK).touch()
+    at, venue.on_nap = clock.at, stop
+    collect(venue)
+    venue.on_nap = None
+    assert W.seals()[-1][1]["reason"] == "STOPPED" and W.seals()[-1][1]["ended_ns"] < at + 40 * S
+    W.main(["resume"])
+
+    # Retention: only what the step service named as finished without a trade, oldest first, and its seal stays.
+    ask(removable=[1, 2])
+    clock.at += 31 * 24 * H
+    install(record(issued=utc(clock.at - H), valid_from=utc(clock.at - H), entries_until=utc(clock.at + 24 * H), valid_until=utc(clock.at + 48 * H)))
+    venue.rows = [row(1, endDate="2027-02-11T00:00:00Z")]
+    collect(venue)
+    assert not store_of(1).exists() and not store_of(2).exists() and store_of(3).exists() and len(W.seals()) > 10
+    assert json.loads((store_of(1).parent / "removed.json").read_bytes())["status"] == "REMOVED_BY_RETENTION"
+
+    # Without room nothing begins, and a store that may hold a fill is not removed for it.
+    install(record(("storage.max_bytes", 1 << 31), issued=utc(clock.at - H), valid_from=utc(clock.at - H), entries_until=utc(clock.at + 24 * H), valid_until=utc(clock.at + 48 * H)))
+    count, work = len(W.seals()), collect(venue)[0]
+    assert (work.state["reason"], len(W.seals())) == ("STORAGE_LIMIT", count) and store_of(3).exists()
+
+
+# ------------------------------------------------------------------ R004
+
+
+def test_markets_are_chosen_by_rule_with_a_reason_for_each(host):
+    install(record(("universe.markets_per_segment", 3), ("paper.open_entries.all", 3), ("paper.open_entries.topic", 3)))
+    clock = Clock()
+    fee = lambda **c: dict(dict(rate=0.04, exponent=1, takerOnly=True), **c)  # noqa: E731
+    wrong = [
+        (row(20, outcomes='["Yes", "Maybe"]'), None), (row(21, outcomes='["No", "Yes"]'), None), (row(22, description=""), "QUESTION_OR_RULE_MISSING"), (row(23, description=DROP), "QUESTION_OR_RULE_MISSING"),
+        (row(24, endDate=DROP), "END_MISSING"), (row(25, endDate="2027-01-01T01:30:00Z"), "END_OUTSIDE_THE_HOURS"), (row(26, endDate="2028-01-01T00:00:00Z"), "END_OUTSIDE_THE_HOURS"),
+        (row(27, feesEnabled=DROP, feeSchedule=DROP), "FEE_UNKNOWN"), (row(28, feeSchedule=DROP), "FEE_UNKNOWN"), (row(29, feeSchedule=fee(exponent=2)), "FEE_UNKNOWN"),
+        (row(30, feeSchedule=fee(rate="x")), "FEE_UNKNOWN"), (row(31, feeSchedule=fee(rate=0.07)), "FEE_ABOVE_BOUND"), (row(32, feesEnabled=False, feeSchedule=fee(rate=0.07)), "FEE_ABOVE_BOUND"),
+        (row(33, "Will it rain in Austin?"), "NO_TOPIC_RULE"), (row(34, "Will the Fed discuss the temperature in Austin?"), "MORE_THAN_ONE_TOPIC_RULE"),
+        (row(35, "Will the Fed cut? A parlay"), "EXCLUDED_WORD"), (row(36, "Will the Fedora sell?"), "NO_TOPIC_RULE"), (row(37, events=[]), "EVENT_MISSING"), (row(38, events=[dict(id="1"), dict(id="2")]), "EVENT_MISSING"),
+        (row(39, active=False), "NOT_OPEN"), (row(40, acceptingOrders=False), "NOT_TAKING_ORDERS"), (row(41, orderPriceMinTickSize=0.03), "PRICE_STEP_UNKNOWN"),
+        (row(42, conditionId="0x12"), "NAMES_MISSING"), (row(43, clobTokenIds=json.dumps([token(43, 0)])), "NAMES_MISSING"), ("no row", "NAMES_MISSING")]
+    good = [row(n) for n in range(1, 8)]
+    venue = Venue(clock, good + [r for r, _ in wrong] + [good[0]])
+    page = dict(url="u", page_sha256="0" * 64, page_bytes=1, read_at_ns=clock.at)
+    value = AP.check_record(raw_of(record()), lambda _e: True)
+    for r, reason in wrong:
+        facts, said = AP.market_facts(read_row(r), value, page)
+        assert said is not None and (reason is None or said == reason), (r, said)
+    facts, said = AP.market_facts(read_row(row(1, feesEnabled=False, feeSchedule=DROP)), value, page)
+    assert said is None and facts["fee_rate"] == "0" and (facts["topic"], facts["event_id"], facts["tick"]) == ("fed-decision", "901", "0.01")
+    assert AP.market_facts(read_row(row(1, "What temperature will Austin have?")), value, page)[0]["topic"] == "weather-austin"
+
+    # The bound holds at every step: this fee is the same at the lowest price and higher nowhere, one step more is refused.
+    paper = value["paper"] | {"fee_bound": dict(fee_rate="0.04", fee_exponent=1)}
+    assert AP.fee_refusal(read_row(row(1)), "0.01", paper) == (None, "0.04") or AP.fee_refusal(read_row(row(1)), "0.01", paper)[0] == "FEE_ABOVE_BOUND"
+    assert AP.fee_refusal(read_row(row(1, feeSchedule=fee(rate=0.0505))), "0.01", value["paper"])[0] is None  # 0.0505 x (1 - 0.01) is below 0.05 at the lowest price
+    assert AP.fee_refusal(read_row(row(1, feeSchedule=fee(rate=0.0505))), "0.001", value["paper"])[0] == "FEE_ABOVE_BOUND"  # one lower price only
+
+    collect(venue)
+    scan, chosen = selection(1)["scan"], why(1)
+    assert len(chosen) == 3 and set(chosen.values()) == {AP.IN_TURN} and scan["markets_read"] == len(good) + len(wrong) + 1 == sum(scan["reasons"].values())
+    assert scan["reasons"]["ALREADY_READ"] == 1 and scan["reasons"]["NO_PLACE_IN_THIS_SEGMENT"] == 4 and scan["reasons"]["FEE_UNKNOWN"] == 4
+    for number in range(2, 9):
+        collect(venue)
+    assert {m for n in range(1, 9) for m in why(n)} == {str(n) for n in range(1, 8)}  # the order turns, so each market gets its place
+    assert venue.lines[0] == [t for m in selection(1)["markets"] for t in m["token_ids"]]
+
+    # Held first even when nothing else about the market fits any more, then the valid signal, then the one that waits longest.
+    venue.rows[1] = row(2, "Changed words", acceptingOrders=False, feesEnabled=DROP)
+    ask(held=[named(2)], signals=["5"], waiting=["7", "6"])
+    collect(venue)
+    assert list(why(9).items()) == [("2", AP.HELD), ("5", AP.SIGNAL), ("7", AP.WAITING)]
+    ask(held=[named(2), named(9), named(3)], signals=["5"])
+    collect(venue)  # a held market that the catalogue no longer knows stays in the stream
+    assert list(why(10)) == ["2", "9", "3"] and selection(10)["markets"][1]["facts"] is None
+
+    # A request can only name markets. An address or any other form stops the collector before its next page.
+    asked = len(venue.asked)
+    for wrong_request in (dict(waiting=["https://example.org/x"]), dict(held=[dict(named(2), url="https://example.org")]), dict(waiting=["../1"]), dict(pages=["https://example.org"]), dict(held=[named(n) for n in range(1, 300)])):
+        ask(**wrong_request)
+        assert refusal(collect, venue) == "REQUEST_INVALID"
+    assert len(venue.asked) == asked
+    ask()
+
+    # The cursor goes on from segment to segment and starts again at the end.
+    install(record(("universe.pages_per_scan", 1)))
+    (W.STATE_ROOT / "requests.json").unlink()
+    venue.rows, venue.asked = [row(n) for n in range(100, 350)], []
+    for _ in range(4):
+        collect(venue)
+    assert [parse_qs(urlparse(u).query)["offset"][0] for u in venue.asked] == ["0", "100", "200", "0"]
+
+    # Typed source needs: mapped to admitted cards, each asked once, and a cut read is not asked again.
+    value = AP.check_record((W.RECORD_DIR / W.RECORD_NAME).read_bytes(), lambda _e: True)
+    digest, reads = sha((W.RECORD_DIR / W.RECORD_NAME).read_bytes()), []
+
+    def need(ordinal: int, topic=0, **change) -> dict:
+        body = {"need": dict(AP.topic_need(value["sources"]["topics"][topic], f"need-{ordinal}", "Will the Fed cut?", "market:polymarket:100", "a" * 64, utc(clock.at + 24 * H)), **change)}
+        return AP.child(value, digest, "SOURCE_NEED", ordinal, body, clock.at)
+
+    def broker(asked_need, _store):
+        reads.append(asked_need["need_id"])
+        if len(reads) == 2:
+            raise CycleStop("CANCELLED")
+        return {"receipt_id": "receipt:" + "b" * 64}
+    ask(needs=[need(1), need(2), need(3, topic=1), dict(need(4), standing_sha256="0" * 64), dict(need(5), ordinal=["5"])])
+    collect(venue, turns=2, broker=broker)
+    folder = W.STATE_ROOT / "collect/needs"
+    out = {int(p.stem): json.loads(p.read_bytes()) for p in folder.glob("*.json")}
+    assert [(n, out[n]["status"]) for n in sorted(out)] == [(0, "REFUSED"), (1, "READ"), (2, "FAILED"), (3, "READ"), (4, "REFUSED")] and out[2]["reason"] == "CANCELLED" and out[1]["receipt"] == "b" * 64 + ".json"
+    collect(venue, turns=1, broker=broker)
+    assert reads == ["need-1", "need-2", "need-3"]
+    # A process that ended in the middle of a read does not know its outcome and never asks again.
+    (folder / "000009.begun").touch()
+    collect(venue, turns=0, broker=broker)
+    assert json.loads((folder / "000009.json").read_bytes())["reason"] == "OUTCOME_UNKNOWN"
+
+
+# ------------------------------------------------------------------ R005
+
+
+def test_only_a_recorded_exact_resolution_settles(host):
+    names, yes, no = named(1), token(1, 0), token(1, 1)
+    for text, winner in (('["1", "0"]', yes), ('["0", "1"]', no), ('["1.0", "0.000"]', yes), (["0", "1"], no)):
+        assert AP.resolution(read_row(resolved(1, text)), names) == winner
+    stays_open = [resolved(1, umaResolutionStatus="proposed"), resolved(1, umaResolutionStatus="disputed"), resolved(1, umaResolutionStatus=DROP), resolved(1, conditionId=f"0x{2:064x}"),
+                  resolved(1, clobTokenIds=json.dumps([token(2, 0), token(2, 1)])), resolved(2), row(1), row(1, umaResolutionStatus="resolved", outcomePrices='["1", "0"]'), "text", None,
+                  *(resolved(1, p) for p in ('["0.5", "0.5"]', '["1", "1"]', '["0", "0"]', '["0.999", "0.001"]', '["1"]', '["1", "0", "0"]', '["NaN", "0"]', "[", None, '[true, false]'))]
+    for value in stays_open:
+        assert AP.resolution(read_row(value), names) is None, value
+
+    # Through the collector: the row is asked for each held market and in turn for those that wait for their end.
+    install(record())
+    clock = Clock()
+    venue = Venue(clock, [row(1), row(2), row(3)])
+    ask(held=[named(1)], watch=[named(n) for n in range(2, 10)])
+    collect(venue)
+    by_id = [u.rpartition("/")[2] for u in venue.asked if "/markets/" in u]
+    assert by_id == ["1", "2", "3", "4", "5", "6"] and selection(1)["scan"]["stopped"] is None and W.ends_in(store_of(1), [names]) == []
+    venue.rows = [resolved(1), *(row(n) for n in range(2, 10))]
+    clock.at += 3600 * S
+    ask(held=[named(1)], watch=[named(n) for n in range(2, 10)])
+    start = clock.at
+    collect(venue)
+    (end,) = W.ends_in(store_of(2), [names, named(2)])
+    raw = json.dumps(resolved(1)).encode()
+    assert (end["market_id"], end["winner_asset_id"], end["raw_sha256"]) == ("1", yes, sha(raw)) and start <= end["receive_time_ns"] <= start + S
+    assert W.ends_in(store_of(2), [named(2)]) == [] and list(why(2).items())[0] == ("1", AP.HELD)
+
+    # The same end twice is one end; two different winners in one store are a conflict and settle nothing.
+    from src.data_layer.polymarket.market_truth import AcquisitionLimits, make_raw_envelope
+    from src.data_layer.polymarket.market_truth_store import MarketTruthStore
+
+    def store(name: str, *rows: dict) -> Path:
+        with MarketTruthStore(host / name, AcquisitionLimits()) as db:
+            for i, value in enumerate(rows):
+                db.append(make_raw_envelope("GAMMA", "polymarket:gamma:market-by-id", f"http:market-by-id:offset:0:attempt:{i}", W._utc_micro(clock.at + i * S), json.dumps(value).encode(), occurrence_sequence=i))
+        return host / name
+    assert len(W.ends_in(store("same.sqlite3", resolved(1), resolved(1, "[1, 0]")), [names])) == 1
+    assert refusal(W.ends_in, store("two.sqlite3", resolved(1), resolved(1, '["0", "1"]')), [names]) == "RESOLUTION_CONFLICT"

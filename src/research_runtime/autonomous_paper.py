@@ -10,13 +10,15 @@ native learning rules read, and the closed status. Everything is research paper:
 from __future__ import annotations
 
 from collections.abc import Callable
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 import json
 import re
 
 from src.data_layer.analytical_research import research_adaptation as RA
 from src.data_layer.analytical_research import source_broker as SB
-from src.data_layer.analytical_research.research_optimization import CycleStop, _require, canonical, sha
+from src.data_layer.analytical_research import v2_prospective_campaign as VC
+from src.data_layer.analytical_research.oracle3 import fees as FEES
+from src.data_layer.analytical_research.research_optimization import CycleStop, _require, sha
 from src.data_layer.analytical_research.source_grounding import SECRET_RE
 
 RECORD_SCHEMA, RECEIPT_SCHEMA = "s10-paper-standing-authorization-v1", "s10-autonomous-paper-receipt-v1"
@@ -129,10 +131,12 @@ def _check_sources(value: object) -> None:
         _require(type(topic["topic_id"]) is str and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", topic["topic_id"], re.A) is not None and _words(topic["words"], 1), "TOPICS_INVALID")
         closed(topic["need"], _KEYS["need"], "TOPICS_INVALID")
         try:
-            topic_need(topic, "need-1", "A question", "market-1", "0" * 64, "2026-01-01T00:00:00Z")
+            need = topic_need(topic, "need-1", "A question", "market-1", "0" * 64, "2026-01-01T00:00:00Z")
         except CycleStop:
             raise CycleStop("TOPICS_INVALID") from None
-        _require(any(known[c]["topic"] == topic["need"]["topic"] for c in found["cards"]), "TOPIC_WITHOUT_ADMITTED_SOURCE")
+        # The broker asks the first cards of its own order, so each of those has to be one that the owner admitted.
+        asked = [c["source_id"] for c in SB.select(need, {})[:need["max_requests"]]]
+        _require(bool(asked) and set(asked) <= set(found["cards"]), "TOPIC_WITHOUT_ADMITTED_SOURCE")
     _require(len({t["topic_id"] for t in topics}) == len(topics), "TOPICS_INVALID")
 
 
@@ -264,3 +268,217 @@ def check_child(receipt: object, record: dict, record_sha256: str, kind: str, us
     _require(found["ordinal"] not in used, "DERIVED_ORDINAL_USED")
     _require(found["made_at_ns"] <= now_ns < found["not_after_ns"], "DERIVED_RECEIPT_EXPIRED")
     return found
+
+
+# ------------------------------------------------------------------ the public catalogue
+
+SELECTION_SCHEMA, SEAL_SCHEMA, REQUEST_SCHEMA = "s10-autonomous-paper-selection-v1", "s10-autonomous-paper-seal-v1", "s10-autonomous-paper-request-v1"
+CHOSEN = HELD, SIGNAL, WAITING, IN_TURN = ("HELD_POSITION", "VALID_SIGNAL", "WAITS_FOR_A_FORECAST", "IN_TURN")
+SEAL_REASONS = ("SEGMENT_TIME", "ROWS_REACHED", "STREAM_LOST", "NO_MARKET", "INTERRUPTED", "STOPPED", "EXPIRED", "REVOKED", "RECORD_CHANGED", "RECORD_DOUBTFUL")
+TICKS = ("0.1", "0.01", "0.005", "0.0025", "0.001", "0.0001")
+MARKET_ID, CONDITION_ID, TOKEN_ID = r"[1-9]\d{0,31}", r"0x[0-9a-f]{64}", r"[1-9]\d{0,95}"
+MAX_WANTED = 200
+
+
+def text_of(value: object, form: str) -> bool:
+    return type(value) is str and re.fullmatch(form, value, re.A) is not None
+
+
+def catalogue_rows(raw: bytes) -> list:
+    """The rows of one catalogue page or one market page. Numbers stay as they are written; a page that is no JSON has no row."""
+    try:
+        value = json.loads(raw.decode("utf-8"), parse_float=Decimal)
+    except (ValueError, RecursionError):
+        return []
+    return value if type(value) is list else [value]
+
+
+def _array(value: object) -> list | None:
+    """The catalogue sends some arrays as JSON text."""
+    if type(value) is str:
+        try:
+            value = json.loads(value, parse_float=Decimal)
+        except (ValueError, RecursionError):
+            return None
+    return value if type(value) is list else None
+
+
+def _number(value: object) -> Decimal | None:
+    try:
+        found = Decimal(value) if type(value) in (str, int, Decimal) else None
+    except InvalidOperation:
+        return None
+    return found if found is not None and found.is_finite() else None
+
+
+def _names(row: object) -> dict | None:
+    """The market, its condition and its two assets, in the order of the source."""
+    if type(row) is not dict:
+        return None
+    tokens = _array(row.get("clobTokenIds"))
+    market = str(row["id"]) if type(row.get("id")) in (str, int) else None
+    if not text_of(market, MARKET_ID) or not text_of(row.get("conditionId"), CONDITION_ID) or tokens is None or len(tokens) != 2 \
+            or not all(text_of(t, TOKEN_ID) for t in tokens) or tokens[0] == tokens[1]:
+        return None
+    return {"market_id": market, "condition_id": row["conditionId"], "token_ids": tokens}
+
+
+def fee_refusal(row: dict, tick: str, paper: dict) -> tuple[str | None, str | None]:
+    """(reason, stated rate). The native schedule of the row against the owner's bound at every price step. A row without a fee
+    statement has no known fee: the default of the native reader is an estimate and is not used."""
+    schedule = row.get("feeSchedule")
+    if type(row.get("feesEnabled")) is not bool or row["feesEnabled"] and type(schedule) is not dict:
+        return "FEE_UNKNOWN", None
+    stated = [{"feesEnabled": False}] if not row["feesEnabled"] else []
+    if schedule is not None:
+        stated.append({"feeSchedule": schedule})
+    try:
+        found = [FEES.PolymarketSchedule.from_gamma_market(s) for s in stated]
+    except (FEES.UnsupportedFeeSchedule, ArithmeticError, TypeError, ValueError):
+        return "FEE_UNKNOWN", None
+    worst = max(found, key=lambda s: s.rate)
+    step, shares, bound = Decimal(tick), Decimal(paper["shares"]), Decimal(paper["fee_bound"]["fee_rate"])
+    for n in range(1, int(1 / step)):
+        price = step * n
+        if worst.fee(price, shares) > bound * price * shares:
+            return "FEE_ABOVE_BOUND", str(worst.rate)
+    return None, str(worst.rate)
+
+
+def topic_of(question: str, topics: list[dict]) -> list[str]:
+    """The topic rules of the record whose words all stand in the question."""
+    said = question.lower()
+    return [t["topic_id"] for t in topics if all(re.search(rf"(?<!\w){re.escape(w)}(?!\w)", said) for w in t["words"])]
+
+
+def market_facts(row: object, record: dict, page: dict) -> tuple[dict | None, str | None]:
+    """(the facts of one catalogue row, why it cannot be chosen). The facts of a held market are kept when it can no longer be
+    chosen for an entry; without its names there are none."""
+    names = _names(row)
+    if names is None:
+        return None, "NAMES_MISSING"
+    question, rule, events, universe = row.get("question"), row.get("description"), row.get("events"), record["universe"]
+    end = row.get("endDate")
+    try:
+        end_ns = utc_ns(re.sub(r"\.\d+Z$", "Z", end)) if type(end) is str else None
+    except CycleStop:
+        end_ns = None
+    tick = next((t for t in TICKS if _number(row.get("orderPriceMinTickSize")) == Decimal(t)), None)
+    event = str(events[0].get("id")) if type(events) is list and len(events) == 1 and type(events[0]) is dict else None
+    readable = type(question) is str and type(rule) is str and bool(question.strip()) and bool(rule.strip())
+    fee = fee_refusal(row, tick, record["paper"]) if tick else ("FEE_UNKNOWN", None)
+    topics = topic_of(question, record["sources"]["topics"]) if readable else []
+    facts = {**names, "question": question if readable else None, "rule": rule if readable else None, "rule_sha256": sha(rule.encode("utf-8")) if readable else None,
+             "event_id": event if text_of(event, MARKET_ID) else None, "topic": topics[0] if len(topics) == 1 else None, "end_ns": end_ns, "tick": tick,
+             "fee_rate": fee[1] if fee[0] is None else None, "category": row["category"] if plain(row.get("category"), 80) else "uncategorized", **page}
+    hours = None if end_ns is None else (end_ns - page["read_at_ns"]) / (3600 * NS)
+    checks = (
+        (row.get("active") is not True or row.get("closed") is not False or row.get("archived") is True, "NOT_OPEN"),
+        (row.get("acceptingOrders") is not True or row.get("enableOrderBook") is False, "NOT_TAKING_ORDERS"),
+        (not readable, "QUESTION_OR_RULE_MISSING"),
+        (readable and (VC.p2_ineligible(_array(row.get("outcomes")) or [], question, rule) or False), None),
+        (facts["event_id"] is None, "EVENT_MISSING"),
+        (end_ns is None, "END_MISSING"),
+        (hours is not None and not universe["min_hours_to_end"] <= hours <= universe["max_hours_to_end"], "END_OUTSIDE_THE_HOURS"),
+        (_too_low(row.get("openInterest"), universe["min_open_interest"]), "OPEN_INTEREST_LOW_OR_UNKNOWN"),
+        (_too_low(row.get("volumeNum", row.get("volume")), universe["min_volume"]), "VOLUME_LOW_OR_UNKNOWN"),
+        (readable and any(re.search(rf"(?<!\w){re.escape(w)}(?!\w)", question.lower()) for w in universe["excluded_words"]), "EXCLUDED_WORD"),
+        (not topics, "NO_TOPIC_RULE"), (len(topics) > 1, "MORE_THAN_ONE_TOPIC_RULE"),
+        (tick is None, "PRICE_STEP_UNKNOWN"), (fee[0] is not None, fee[0]))
+    return facts, next((code or found for found, code in checks if found), None)
+
+
+def _too_low(value: object, least: str) -> bool:
+    found = _number(value)
+    return Decimal(least) > 0 and (found is None or found < Decimal(least))
+
+
+def in_turn(market_id: str, number: int) -> tuple[int, str]:
+    """A fixed order by digest that turns with the number of the segment, so that no market is always first."""
+    return (int(sha(market_id.encode())[:8], 16) + number * 0x9E3779B1) % (1 << 32), market_id
+
+
+def select_markets(read: list[tuple[dict | None, str | None]], request: dict, number: int, places: int) -> tuple[list[dict], dict]:
+    """(markets of this segment, count of every reason). ``read``: facts and refusal of each row in the order of reading."""
+    held = {m["market_id"]: m for m in request["held"]}
+    signals, waiting = ({m: i for i, m in enumerate(request[k])} for k in ("signals", "waiting"))
+    counts, best, able = {}, {}, {}
+    for facts, refused in read:
+        key = None if facts is None else facts["market_id"]
+        if key in best and (key not in held or refused is not None or key in able):
+            counts["ALREADY_READ"] = counts.get("ALREADY_READ", 0) + 1
+            continue
+        if facts is not None:
+            best[key] = facts
+        if refused is None:
+            able[key] = facts
+        elif key not in held:
+            counts[refused] = counts.get(refused, 0) + 1
+    chosen = []
+    for key, names in held.items():
+        facts = best.get(key)
+        same = facts is not None and (facts["condition_id"], facts["token_ids"]) == (names["condition_id"], names["token_ids"])
+        chosen.append({**names, "why": HELD, "facts": facts if same else None})
+    others = sorted((k for k in able if k not in held),
+                    key=lambda k: (0, signals[k], "") if k in signals else (1, waiting[k], "") if k in waiting else (2, *in_turn(k, number)))
+    for key in others:
+        why = SIGNAL if key in signals else WAITING if key in waiting else IN_TURN
+        if len(chosen) < places:
+            chosen.append({**{k: able[key][k] for k in ("market_id", "condition_id", "token_ids")}, "why": why, "facts": able[key]})
+        else:
+            counts["NO_PLACE_IN_THIS_SEGMENT"] = counts.get("NO_PLACE_IN_THIS_SEGMENT", 0) + 1
+    for row in chosen:
+        counts[row["why"]] = counts.get(row["why"], 0) + 1
+    return chosen, counts
+
+
+EMPTY_REQUEST = {"held": [], "signals": [], "waiting": [], "watch": [], "needs": [], "removable": []}
+
+
+def check_request(raw: bytes) -> dict:
+    """What the step service may ask of the collector: names of markets, typed source needs and numbers of old segments."""
+    code = "REQUEST_INVALID"
+    value = closed(strict(raw, code), {"schema_id", "standing_sha256", *EMPTY_REQUEST}, code)
+    named = lambda rows: type(rows) is list and len(rows) <= MAX_WANTED and all(  # noqa: E731
+        type(r) is dict and set(r) == {"market_id", "condition_id", "token_ids"} and text_of(r["market_id"], MARKET_ID) and text_of(r["condition_id"], CONDITION_ID)
+        and type(r["token_ids"]) is list and len(r["token_ids"]) == 2 and all(text_of(t, TOKEN_ID) for t in r["token_ids"]) for r in rows)
+    _require(value["schema_id"] == REQUEST_SCHEMA and hexed(value["standing_sha256"]) and named(value["held"]) and named(value["watch"]) and len(value["held"]) <= MAX_ENTRIES
+             and all(type(value[k]) is list and len(value[k]) <= MAX_WANTED and all(text_of(m, MARKET_ID) for m in value[k]) for k in ("signals", "waiting"))
+             and type(value["needs"]) is list and len(value["needs"]) <= MAX_WANTED and all(type(n) is dict for n in value["needs"])
+             and type(value["removable"]) is list and all(whole(n, 1, 1 << 40) for n in value["removable"]), code)
+    return value
+
+
+def resolution(row: object, names: dict) -> str | None:
+    """The winning asset when this row proves an exact end of this market, else None. Anything short of it stays open."""
+    if type(row) is not dict or _names(row) is None or _names(row)["market_id"] != names["market_id"] or row["conditionId"] != names["condition_id"] \
+            or sorted(_names(row)["token_ids"]) != sorted(names["token_ids"]):
+        return None
+    prices = [_number(p) for p in _array(row.get("outcomePrices")) or []]
+    if row.get("closed") is not True or row.get("umaResolutionStatus") != "resolved" or len(prices) != 2 or None in prices or sorted(prices) != [0, 1]:
+        return None
+    return _names(row)["token_ids"][prices.index(Decimal(1))]
+
+
+# ------------------------------------------------------------------ sealed segments
+
+
+def seal(number: int, opened_ns: int, ended_ns: int, reason: str, rows: int, size: int, store_sha256: str | None, selection_sha256: str | None, before: str | None) -> dict:
+    return check_seal({"schema_id": SEAL_SCHEMA, "number": number, "opened_ns": opened_ns, "ended_ns": ended_ns, "reason": reason, "rows": rows, "bytes": size,
+                       "store_sha256": store_sha256, "selection_sha256": selection_sha256, "before": before}, number, before)
+
+
+def check_seal(value: object, number: int, before: str | None) -> dict:
+    """One link of the chain; ``before`` is the digest of the seal before it, None for the first."""
+    code = "SEAL_INVALID"
+    found = closed(value, {"schema_id", "number", "opened_ns", "ended_ns", "reason", "rows", "bytes", "store_sha256", "selection_sha256", "before"}, code)
+    _require(found["schema_id"] == SEAL_SCHEMA and type(found["number"]) is int and found["number"] == number and whole(found["opened_ns"], 1, 1 << 63)
+             and whole(found["ended_ns"], found["opened_ns"], 1 << 63) and found["reason"] in SEAL_REASONS and whole(found["rows"], 0, 1 << 40) and whole(found["bytes"], 0, 1 << 50)
+             and all(found[k] is None or hexed(found[k]) for k in ("store_sha256", "selection_sha256")), code)
+    _require(found["before"] == before, "SEAL_CHAIN_BROKEN")
+    return found
+
+
+def wait_after(failures: int) -> int:
+    """Seconds to the next segment: at once after a good one, then 1, 2, 4 up to 15 minutes."""
+    return 0 if failures == 0 else min(60 << min(failures - 1, 4), 900)
