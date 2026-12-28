@@ -674,7 +674,8 @@ def forecast_of(roles: dict, task: dict) -> tuple[dict | None, str | None]:
         return None, "ROLE_REFUSED"
     low, mid, high = (Decimal(one[k]) for k in ("p_low", "p_yes", "p_high"))
     said = {"p_yes": one["p_yes"], "p_low": min((one["p_low"], two["p_low"]), key=Decimal), "p_high": max((one["p_high"], two["p_high"]), key=Decimal),
-            "supports": [_line(c["text"]) for c in one["claims"]][:8], "contradicts": [_line(c["text"]) for c in two["claims"]][:8]}
+            "supports": [_line(c["text"]) for c in one["claims"]][:8] or ["The forecaster stated no claim."],
+            "contradicts": [_line(c["text"]) for c in two["claims"]][:8] or ["The falsifier stated no claim."]}
     if any(r["effect"] in ("CANNOT_ANSWER", "CONTRADICTS") for o in (one, two) for r in o["responses"]):
         return said, "ANSWER_AGAINST_OR_MISSING"
     return said, None if low <= Decimal(two["p_yes"]) <= high else "ROLES_DISAGREE"
@@ -765,7 +766,7 @@ def cycle_rows(book: Book, record: dict, selection: dict, opening: dict, cycle: 
                     "claim": _line(f"{side} is worth {b} in: {market['question']}"), "rationale": "The accepted forecast of two blind roles over the exact rule and the admitted sources.",
                     "theme": theme, "p_low": a, "p_high": c, "supports": signal["supports"], "contradicts": signal["contradicts"],
                     "sources": [{"receipt_id": r, "known_since_ns": signal["source_ns"]} for r in signal["receipts"]][:8], "exit_rule": "A valid later signal, the holding time, or the end of the market.",
-                    "holding_until_ns": until, "alternative": "NO_TRADE", "said": [{"role": "FORECASTER", "prediction": float(b)}]})
+                    "holding_until_ns": until, "alternative": "NO_TRADE", "said": [{"role": "FORECASTER", "prediction": b}]})
             rows.append(row)
     return sorted(rows, key=lambda r: (r["kind"] == ENTRY, r["programme"] == EXPLORE, r["occurrence_id"])), assets, reasons
 

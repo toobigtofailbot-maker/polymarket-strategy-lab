@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+from decimal import Decimal
 import hashlib
 import json
 import os
@@ -842,7 +843,7 @@ def test_candidates_come_from_accepted_signals_and_every_position_has_an_exit_ru
     assert [(r["kind"], r["fair_value"], r["signal_sha256"], r["source_time_ns"]) for r in out] == [("HORIZON_REACHED", "0", None, W.seals()[-2][1]["ended_ns"])]
     assert chain.held() == [] and chain.cycle()["finished"]["closed"][0]["occurrence_id"].endswith(token(1, 0))
 
-    # A sale that the native risk check refuses stays open with its reason and is asked again; a stream without the asset is a gap.
+    # A stream without a book of the asset is a gap: the sale is not made, the position stays and is asked for again.
     assert chain.cycle()["finished"]["exits_refused"] == 0
     chain.says(1)
     venue.books[token(1, 0)] = ("0.40", "0.42")
@@ -852,7 +853,7 @@ def test_candidates_come_from_accepted_signals_and_every_position_has_an_exit_ru
     real = venue.book
     venue.book = lambda asset: json.dumps(dict(event_type="tick_size_change", asset_id=asset, market=f"0x{1:064x}", timestamp="1", old_tick_size="0.01", new_tick_size="0.001")) if asset == token(1, 0) else real(asset)
     chain.turns()
-    assert len(chain.held()) == 1 and list(chain.cycle()["finished"]["reasons"].values())[0] == "SOURCE_GAP"
+    assert len(chain.held()) == 1 and list(chain.cycle()["finished"]["reasons"].values())[0] == "NO_BOOK"
     venue.book = real
     chain.turns()
     assert chain.held() == []
