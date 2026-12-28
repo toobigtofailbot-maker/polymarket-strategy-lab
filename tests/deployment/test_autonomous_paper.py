@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import dataclasses
 from decimal import Decimal
 import hashlib
 import json
@@ -16,6 +17,7 @@ from pathlib import Path
 import re
 import sqlite3
 import time
+from types import SimpleNamespace
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -355,7 +357,7 @@ class Venue:
 
     def __init__(self, clock: Clock, rows: list[dict]) -> None:
         self.clock, self.rows, self.asked, self.status, self.lines, self.socket = clock, rows, [], {}, [], None
-        self.books, self.every, self.frames, self.drop_at, self.on_nap = {}, 20, [], [], None
+        self.sizes, self.books, self.every, self.frames, self.drop_at, self.on_nap = {}, {}, 20, [], [], None
 
     def transport(self, url, _headers, _timeout):
         self.asked.append(url)
@@ -375,7 +377,7 @@ class Venue:
     def book(self, asset: str) -> str:
         bid, ask = self.books.get(asset, ("0.40", "0.42"))
         market = (int(asset) - 7_000_000) // 10
-        return json.dumps(dict(event_type="book", asset_id=asset, market=f"0x{market:064x}", timestamp=str(self.clock.at // 1_000_000), bids=[dict(price=bid, size="500")], asks=[dict(price=ask, size="500")]))
+        return json.dumps(dict(event_type="book", asset_id=asset, market=f"0x{market:064x}", timestamp=str(self.clock.at // 1_000_000), bids=[dict(price=bid, size="500")], asks=[dict(price=ask, size=self.sizes.get(asset, "500"))]))
 
     def connection(self, _url, _max_size):
         venue = self
@@ -1538,3 +1540,235 @@ def test_a_killed_model_call_is_never_asked_again(host, monkeypatch):
         assert lost and all(b["status"] == "FAILED" and b["roles"] == [] for b in lost)
         assert [r for r in rows if r["kind"] == "RESULT" and r["body"]["status"] == "ACCEPTED"] and chain.step.refused == {}
         assert W.cmd_verify()["status"] == "VERIFIED"
+
+
+# ------------------------------------------------------------------ R019
+
+
+class Services(Full):
+    """Each turn goes through ``serve``, the entry that a unit starts: the lock, the gate, one step of its work and its pause."""
+
+    KINDS = dict(collect=(W.Collector, "collector"), step=(W.Stepper, "step"), models=(W.Models, "models"))
+
+    class Pause(BaseException):
+        pass
+
+    def __init__(self, *args, **more) -> None:
+        super().__init__(*args, **more)
+        self.restarts = []
+
+    def run(self, part: str, again=False) -> None:
+        """One turn. ``again``: the process before was ended, and a new one begins from the files alone."""
+        kind, name = self.KINDS[part]
+
+        def begin(gate, _world):
+            if again:
+                if part == "models" and self.models.hand is not None:
+                    self.models.hand.directory.release()  # the end of a process does this by itself
+                self.restarts.append((part, self.venue.clock.at))
+                setattr(self, name, kind(gate, self.w))
+            return getattr(self, name)
+
+        def pause(_seconds):
+            raise self.Pause
+        with pytest.raises(self.Pause):
+            W.serve(part, begin, dataclasses.replace(self.w, sleep=pause))
+
+    def tick(self) -> None:
+        self.run("step")
+        if self.step.told_ns != self.shown_ns:
+            self.shown_ns = self.step.told_ns
+            self.page = page_status()
+        self.run("models")
+
+    def turns(self, count=1) -> None:
+        for _ in range(count):
+            self.run("collect")
+            self.tick()
+
+
+def test_many_cycles_run_unattended_from_public_page_to_learned_outcome(host, tmp_path, monkeypatch):
+    """R019. After the first line nobody gives an input: the public pages, the answers of the fixture model and the clock are the world outside."""
+    from src.paper_trading.store import PaperStore
+    from tests.research_runtime.hermes_controlled_runtime import test_conversation as TALK
+    from tests.research_runtime.hermes_controlled_runtime import test_oauth_plan_stage_b as STAGE_B
+    with STAGE_B.siwc_posix_root() as folder:
+        house = House(folder, monkeypatch, *TEACH, ("paper.holding_hours", 5), ("sources.topics.0.need.authority", "federalreserve.gov"), chat_directory=str(tmp_path / "hand"),
+                      chat=dict(model=TALK.MODEL, effort="medium", turns_per_claim=1))
+        house.custody["chat_mock"] = house.owner.mock(models=dict(status=200, body=dict(models=[dict(slug=TALK.MODEL, visibility="list")])), chat=TALK.answered)
+        clock, end = house.clock, utc(house.clock.at + 10 * 24 * H)
+        venue = Venue(clock, [*(row(m, endDate=end) for m in range(1, 8)), row(9, "Will the temperature in Austin pass 30 degrees?", category="Weather", endDate=end)])
+        venue.sizes[token(1, 0)] = "6"
+        chain = Services(venue, house, broker=fed_pages(monkeypatch, clock))
+        lawful, talk = answers(), {}
+
+        def answer(case):
+            if len(house.asked) == 3:  # the owner asks while a campaign runs
+                talk["request"] = TALK.ask_of(SimpleNamespace(custody=SimpleNamespace(grant_sha256=chain.models.offer), hand=chain.models.hand))
+                talk["after"] = len(house.rows())
+            if case["question"]["market_id"].endswith(":8") and "slow" not in talk:
+                talk["slow"] = clock.at
+                clock.at += 400 * S  # longer than a segment
+            return lawful(case)
+        house.answer = answer
+
+        chain.turns(2)
+        book, entry = chain.step.book, chain.cycle()
+        assert chain.step.refused == {} and (entry["finished"]["orders"], entry["finished"]["fills"], entry["finished"]["not_filled"]) == (6, 6, "4")
+        assert {e["market_id"][-1]: e["quantity"] for e in chain.held()} == {"1": "6", "3": "10", "4": "10", "5": "10", "6": "10", "7": "10"}  # 1 in part, 2 is one theme with 1
+        # The question of the owner waited for the end of the running campaign and went before the next one.
+        reply, ledger = chain.models.hand.get("answer"), house.rows()
+        assert (reply["request_id"], reply["state"]) == (talk["request"]["request_id"], "ANSWERED")
+        assert [r["kind"] for r in ledger[talk["after"]:talk["after"] + 4]] == ["CLAIMED", "TERMINAL"] * 2 and [r["lane"] for r in ledger if r["kind"] == "CLAIMED"][3] == "CHAT"
+        assert [r["lane"] for r in ledger if r["kind"] == "CLAIMED"].count("CHAT") == 1
+
+        # Each service dies and begins again from its files; one market changes its rule, one is gone, one is new, five end against the forecast.
+        for part in ("collect", "step", "models"):
+            chain.run(part, again=True)
+        clock.at += H
+        venue.rows = [*(resolved(m, '["0", "1"]') for m in (1, 3, 4, 5, 6)), row(2, endDate=end, description="Another text."), row(7, endDate=end), row(8, endDate=end)]
+        chain.turns(4)
+        book = chain.step.book
+        assert chain.step.refused == {} and len(book.closed) == 5 and all(Decimal(e["net"]) < 0 for e in book.closed) and sorted(book.ended) == [named(m)["condition_id"] for m in (1, 3, 4, 5, 6)]
+        assert "9" in book.markets and named(9)["condition_id"] not in book.ended and "9" not in {m["market_id"] for m in selection(len(W.seals()))["markets"]}
+        reasons = [c["reasons"] for _, c in sorted(book.cycles.items())]
+        print(reasons, [(s["market_id"], s["reason"]) for s in book.signals], book.topics(clock.at), talk, len(house.asked))
+        for part in ("models", "step", "collect"):
+            chain.run(part, again=True)
+        # The position that nobody ended leaves by its longest time; the topic that lost gives no entry any more.
+        clock.at += 5 * H
+        venue.books.update({token(7, 0): ("0.50", "0.52"), token(7, 1): ("0.48", "0.50")})
+        chain.turns(2)
+        book, cycles = chain.step.book, [c for _, c in sorted(chain.step.book.cycles.items())]
+        print([c["reasons"] for c in cycles], [c["finished"]["fills"] for c in cycles], [c["topics"] for c in cycles], book.closed[-1], chain.held(), len(house.asked))
+        print(sqlite3.connect(store_of(entry["segment"])).execute("SELECT source_kind, raw_sha256 FROM raw_occurrences LIMIT 3").fetchall())
+        with PaperStore(W.cycle_dir(entry["cycle"]) / "run" / "paper_store.sqlite3") as store:
+            for e in store.events():
+                if e.event_type != "MARKET_EVENT":
+                    print(e.event_type, json.dumps(e.data, default=str)[:500])
+        print(json.dumps([r["body"] for r in journal() if r["kind"] == "ENDED"][0]), W.cmd_verify())
+        raise AssertionError("LOOK")
+
+
+# ------------------------------------------------------------------ R021: used by tests/test_architecture_boundaries.py
+
+
+SENTINEL = r'''
+"""One run of the paper system in a process where every order, wallet, signing and live function raises. Arguments: folder, step or full."""
+import importlib, os, re, socket, sys, types
+from pathlib import Path
+sys.path.insert(0, os.getcwd())
+LIVE = re.compile(r"src\.(execution_gateway|exploratory_gate_c|live_pilot|operator_cockpit_commands|research_runtime\.live_preflight_bridge)(\.|$)"
+                  r"|tools\.(alpha\.run_hunter_pilot|deployment\.run_autonomous_hunter)$"
+                  r"|(eth_account|eth_keys|eth_keyfile|py_clob_client|py_order_utils|web3)(\.|$)|polymarket\.(auth|session_keys|rfq|transactions|clients\.(async_)?secure|_internal\.(actions|eoa|hmac|l1_auth|rfq|wallet))(\.|$)")
+MARK, state = "sentinel-7f3a", {"in_step": False, "armed": False, "seen": []}
+
+
+def watch(event, args):
+    if not state["armed"]:
+        return
+    if event in ("socket.connect", "socket.getaddrinfo", "socket.gethostbyname", "socket.sendto", "socket.bind") and not (event != "socket.getaddrinfo" and args and isinstance(args[-1], (str, bytes))):
+        raise RuntimeError(f"NETWORK {event}")
+    if state["in_step"] and event.startswith("socket."):
+        raise RuntimeError(f"STEP SOCKET {event}")
+    if event.split(".")[0] in ("open", "os", "subprocess", "shutil", "import", "exec", "compile") and MARK in repr(args[:4]):
+        raise RuntimeError(f"MODEL TEXT IN {event}")
+
+
+def raising(name):
+    def refused(*_a, **_k):
+        raise RuntimeError(f"LIVE CALL {name}")
+    return refused
+
+
+def arm():
+    """Each function of each live module that the services have loaded gives way to one that raises, whoever holds a name of it."""
+    count = 0
+    for name, module in sorted(sys.modules.items()):
+        if LIVE.match(name) and module is not None:
+            for owner in [module, *(v for v in vars(module).values() if isinstance(v, type) and v.__module__ == name)]:
+                for key, value in list(vars(owner).items()):
+                    value = getattr(value, "__func__", value)
+                    if isinstance(value, types.FunctionType) and value.__module__ == name and not value.__code__.co_freevars:
+                        value.__code__ = (lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("LIVE CALL"))).__code__
+                        count += 1
+    return count
+
+
+sys.addaudithook(watch)
+import pytest
+from tests.deployment import test_autonomous_paper as T
+from tools.alpha import run_v2_forecast_bridge  # the merged bridge of the native readers; it names live modules itself
+folder, kind = Path(sys.argv[1]), sys.argv[2]
+early = sorted(m for m in sys.modules if LIVE.match(m))
+patch = pytest.MonkeyPatch()
+T.layout(folder, patch)
+real_step = T.W.Stepper.__call__
+
+
+def step(self, *args):
+    state["in_step"] = True
+    try:
+        return real_step(self, *args)
+    finally:
+        state["in_step"] = False
+
+
+patch.setattr(T.W.Stepper, "__call__", step)
+armed = arm()
+assert armed > 200, armed
+for module, name in (("src.execution_gateway.gateway", "_canonical_decimal"), ("src.exploratory_gate_c.models", None)):
+    held = getattr(sys.modules[module], name) if name else next(v for v in vars(sys.modules[module]).values() if isinstance(v, types.FunctionType) and v.__module__ == module)
+    try:
+        held()
+    except RuntimeError as error:
+        assert "LIVE CALL" in str(error)
+    else:
+        raise AssertionError("the sentinel does not work")
+evil = f"../../{MARK}/$(id);`id` src.execution_gateway.gateway:{MARK}"
+
+
+def finish(chain, venue):
+    hosts = {T.urlparse(u).hostname for u in venue.asked}
+    assert hosts == {"gamma-api.polymarket.com"}, hosts
+    assert sorted(m for m in sys.modules if LIVE.match(m) and m not in early) == [] and not (folder.parent / MARK).exists()
+    print("PASS", kind, armed, len(chain.step.book.cycles), len(chain.step.book.closed))
+
+
+if kind == "step":
+    clock = T.Clock()
+    T.install(T.record(provider=T.route()))
+    venue = T.Venue(clock, [T.row(1), T.row(2)])
+    chain = T.Chain(venue)
+    state["armed"] = True
+    chain.turns(1)
+    tell = chain.step.add
+    def add(kind_, /, body=None, **more):  # the answers of this chain carry the text as well
+        body = dict(body) if body is not None else more
+        if kind_ == "RESULT":
+            body = dict(body, roles=[dict(r, output=dict(r["output"], claims=[dict(r["output"]["claims"][0], text=evil)])) for r in body["roles"]])
+        return tell(kind_, body)
+    chain.step.add = add
+    chain.says(1)
+    chain.step.add = tell
+    chain.turns(1)
+    assert len(chain.held()) == 1, chain.cycle()
+    venue.rows = [T.resolved(1), T.row(2)]
+    chain.turns(2)
+    assert [e["market_id"][-1] for e in chain.step.book.closed] == ["1"]
+    finish(chain, venue)
+else:
+    from tests.research_runtime.hermes_controlled_runtime import test_oauth_plan_stage_b as STAGE_B
+    with STAGE_B.siwc_posix_root() as root:
+        house = T.House(root, patch, *T.TEACH, ("sources.topics.0.need.authority", "federalreserve.gov"))
+        venue = T.Venue(house.clock, [T.row(m, endDate=T.utc(house.clock.at + 10 * 24 * T.H)) for m in (1, 2)])
+        chain = T.Full(venue, house, broker=T.fed_pages(patch, house.clock))
+        lawful = T.answers()
+        T.NOTE = evil
+        house.answer = lawful
+        state["armed"] = True
+        chain.turns(2)
+        said = [r for r in T.journal() if r["kind"] == "RESULT"]
+        assert MARK in T.json.dumps(said) and chain.cycle()["finished"]["fills"], [(r["body"]["status"], r["body"]["reason"]) for r in said]
+        finish(chain, venue)
+'''
