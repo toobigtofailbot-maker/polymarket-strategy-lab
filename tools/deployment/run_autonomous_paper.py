@@ -60,7 +60,7 @@ TRUSTED_OWNER_UID = 0
 REVOKED_SCHEMA = "s10-paper-standing-revocations-v1"
 STOP_MARK, REFUSED_MARK = "stop", "source_refused"
 PARTS = ("collect", "step", "models")
-STOPPED_PAUSE = 10
+STOPPED_PAUSE, LONGEST_WAIT = 10, 900  # seconds; the second one is the longest that wait_after gives
 
 
 @dataclass
@@ -384,6 +384,10 @@ class Collector:
         self.state.update(change)
         RR._atomic_write(self.folder / "state.json", canonical(self.state))
 
+    def _back(self) -> None:
+        self._save(reason="CLOCK_WENT_BACK")
+        raise CycleStop("CLOCK_WENT_BACK")
+
     def _seal(self, path: Path, reason: str, before: str | None) -> dict:
         store, chosen, now = path / "store.sqlite3", path / "selection.json", self.world.clock()
         opened = _load(chosen, "SELECTION_INVALID")["opened_ns"] if chosen.exists() else now
@@ -494,6 +498,8 @@ class Collector:
             self._save(reason="SOURCE_REFUSED")
             return STOPPED_PAUSE
         left = self.state["next_ns"] - self.world.clock()
+        if left > LONGEST_WAIT * AP.NS:
+            self._back()
         if left > 0:
             return min(STOPPED_PAUSE, left / AP.NS)
         record, request, entries = found.record, self.request(found.sha256), found.allows == "ACTIVE"
@@ -505,7 +511,8 @@ class Collector:
             return NOTHING_SOON
         known = seals()
         number, opened, before = len(known) + 1, self.world.clock(), known[-1][2] if known else None
-        _require(not known or opened >= known[-1][1]["ended_ns"], "CLOCK_WENT_BACK")
+        if known and opened < known[-1][1]["ended_ns"]:
+            self._back()
         path = _folder("collect", "segments", f"{number:06d}")
         limits = self._limits(record)
         store = MarketTruthStore(path / "store.sqlite3", limits)
@@ -834,13 +841,15 @@ class Stepper:
         if not (folder / "ends.json").exists():
             _write_new(folder / "ends.json", raw)
         _require((folder / "ends.json").read_bytes() == raw, "CYCLE_FILE_CHANGED")
+        run = folder / "run"
+        if run.exists() and not ((run / PF.LEDGER).exists() and (run / PF.LEDGER).stat().st_size):
+            run.rename(run.with_name(f"run.unused-{self.world.clock()}"))  # killed before its first row, so nothing was decided in it
         shared = run_paths(cycle["cycle"], path / "store.sqlite3")
         report = forward("run", candidates=folder / "candidates.json", opening=folder / "opening.json", choices=folder / "choices.json", max_decisions=100, max_market_events=PF.MAX_NEW_EVENTS,
                          finish_time_ns=max(sealed["ended_ns"], sealed["opened_ns"] + 1), **shared)
         again = forward("verify", **shared)
         _require(canonical(again["report"]) == canonical(report), "CYCLE_NOT_REPRODUCED")
-        if not (folder / "report.json").exists():
-            _write_new(folder / "report.json", canonical(report) + b"\n")
+        RR._atomic_write(folder / "report.json", canonical(report) + b"\n")  # one from before a crash names an earlier end of the same run
         facts = PF.cycle_facts(folder / "run")
         return {**facts, "report_sha256": sha(canonical(report))}
 

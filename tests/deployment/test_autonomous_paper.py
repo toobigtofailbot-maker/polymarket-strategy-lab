@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import sqlite3
 import time
 from urllib.parse import parse_qs, urlparse
@@ -1208,3 +1209,304 @@ def test_a_later_cycle_uses_exactly_what_earlier_outcomes_taught(host, monkeypat
         path.write_bytes(made)
         assert refusal(W.cmd_verify) == code, kind
     path.write_bytes(whole)
+
+
+# ------------------------------------------------------------------ R018
+
+
+class Killed(BaseException):
+    """The death of one process: nothing in the product catches it."""
+
+
+class Killer:
+    """Ends one service at each durable write it makes, before and after it, ``times`` times each.
+
+    A write is an fsync, a rename or a commit of the paper store. A dead service writes nothing more until it is started again."""
+
+    def __init__(self, monkeypatch, root: Path, only: tuple[str, ...], times=2, names=".*") -> None:
+        from src.paper_trading.store import PaperStore
+        self.root, self.only, self.times, self.names, self.who, self.dead, self.count = str(root), only, times, re.compile(names), None, set(), {}
+        sync, once, commit = os.fsync, RR._write_once, PaperStore.commit
+
+        def fsync(fd):
+            path = os.readlink(f"/proc/self/fd/{fd}")
+            self.at("written", path)
+            sync(fd)
+            self.at("synced", path)
+
+        def moved(real):
+            def move(source, target, **how):
+                self.at("moving", str(target))
+                real(source, target, **how)
+                self.at("moved", str(target))
+            return move
+
+        def write_once(path, data):
+            if self.wants("empty", str(path)):
+                path.touch(exist_ok=False)
+                self.at("empty", str(path))
+            once(path, data)
+
+        def commit_event(store, *args, **how):
+            self.at("commit", "paper-store")
+            out = commit(store, *args, **how)
+            self.at("committed", "paper-store")
+            return out
+        for target, name, value in ((os, "fsync", fsync), (os, "replace", moved(os.replace)), (os, "rename", moved(os.rename)), (RR, "_write_once", write_once), (PaperStore, "commit", commit_event)):
+            monkeypatch.setattr(target, name, value)
+
+    def key(self, phase: str, path: str) -> tuple | None:
+        name = re.sub(r"[0-9a-f]{8,}|\d+", "N", path.removeprefix(self.root).removesuffix(" (deleted)"))
+        who = "collect" if "/collect/" in name or name.endswith("/collect") else self.who
+        return None if who not in self.only or not self.names.search(name) else (who, phase, name)
+
+    def wants(self, phase: str, path: str) -> bool:
+        key = self.key(phase, path)
+        return key is not None and key[0] not in self.dead and self.count.get(key, 0) < self.times
+
+    def at(self, phase: str, path: str) -> None:
+        key = self.key(phase, path)
+        if key is None:
+            return
+        if self.wants(phase, path):
+            self.count[key] = self.count.get(key, 0) + 1
+            self.dead.add(key[0])
+        if key[0] in self.dead:
+            raise Killed(key)
+
+
+class Mortal(Chain):
+    """The collector and the step service, each started again by itself after its death."""
+
+    def __init__(self, venue: Venue, killer: Killer, **more) -> None:
+        self.killer = killer
+        super().__init__(venue, **more)
+
+    def again(self, who: str, begin):
+        while True:
+            self.killer.dead.discard(who)
+            try:
+                return begin(self.gate, self.w)
+            except Killed:
+                pass
+
+    def tick(self) -> None:
+        self.killer.who = "step"
+        try:
+            super().tick()
+        except Killed:
+            self.step = self.again("step", W.Stepper)
+        finally:
+            self.killer.who = None
+
+    def turns(self, count=1) -> None:
+        done = len(W.seals()) + count
+        while len(W.seals()) < done:
+            try:
+                self.collector(self.gate.open())
+            except BaseException as error:  # noqa: B902 - the task group of the stream may wrap it
+                if "collect" not in self.killer.dead:
+                    raise
+                assert not isinstance(error, KeyboardInterrupt)
+            if "collect" in self.killer.dead:  # also when only the thread of the sources had met it
+                self.collector.reader.shutdown(wait=True)
+                self.venue.socket = None
+                self.collector = self.again("collect", W.Collector)
+        seen = -1
+        while seen != sum(self.killer.count.values()):
+            seen = sum(self.killer.count.values())
+            self.tick()
+
+
+def verified(monkeypatch) -> dict:
+    """The cold check, with the answers that the test itself put into the journal."""
+    with monkeypatch.context() as patch:
+        patch.setattr(W, "result_row", lambda _book, task: next(r["body"] for r in journal() if r["kind"] == "RESULT" and r["body"]["ordinal"] == task["ordinal"]))
+        patch.setattr(W, "_claims", lambda _rows, _book: None)
+        return W.cmd_verify()
+
+
+def once_only(rows: list[dict]) -> None:
+    """No row of the journal stands there twice, and every simulated order and fill belongs to one cycle."""
+    for kind, name in (("SELECTED", "segment"), ("FROZEN", "cycle"), ("FROZEN", "segment"), ("FINISHED", "cycle"), ("FINISHED", "segment"), ("PASSED", "segment"), ("NEED", "ordinal"), ("SOURCE", "ordinal"),
+                       ("TASK", "ordinal"), ("RESULT", "ordinal"), ("ENDED", "condition_id")):
+        named_ones = [r["body"][name] for r in rows if r["kind"] == kind]
+        assert len(named_ones) == len(set(named_ones)), (kind, name)
+
+
+def test_a_kill_at_every_write_repeats_nothing(host, monkeypatch):
+    """R018. The collector and the step service; the models service has its own test, because it needs the pinned runtime."""
+    install(record(("sources.topics.0.need.authority", "federalreserve.gov"), ("paper.open_entries.topic", 6), ("paper.holding_hours", 720), provider=route()))
+    clock = Clock()
+    venue = Venue(clock, [row(m) for m in range(1, 7)])
+    read, reads = fed_pages(monkeypatch, clock), []
+
+    def broker(need, store):
+        reads.append(need["need_id"])
+        return read(need, store)
+    killer = Killer(monkeypatch, W.STATE_ROOT, ("collect", "step"))
+    chain = Mortal(venue, killer, broker=broker)
+    while len(chain.step.book.markets) < 6:
+        chain.turns()
+    for market in (1, 2, 3):
+        chain.says(market)
+    while len(chain.held()) < 3:
+        chain.turns()
+        assert len(W.seals()) < 40
+    for n in range(80):
+        before = sum(killer.count.values())
+        clock.at += H  # so that a market whose source read was lost is asked for again
+        if n == 1:
+            venue.rows[0] = resolved(1)
+        if n == 2:
+            venue.books.update({token(2, 0): ("0.50", "0.52"), token(2, 1): ("0.50", "0.58")})
+            chain.says(2, "0.40", "0.42", "0.45")
+        if n > 2 and len(chain.held()) == 2 and clock.at > chain.step.book.signal(named(2)["condition_id"])["valid_until_ns"]:
+            chain.says(2, "0.40", "0.42", "0.45")  # until then a kill had cut each segment short
+        chain.turns()
+        if n > 5 and before == sum(killer.count.values()):
+            break
+    hit = {(who, name) for who, _, name in killer.count}
+    assert n < 79 and {name for who, name in hit if who == "collect"} >= {"/collect/segments/N/seal.json", "/collect/segments/N/selection.json", "/collect/state.json", "/collect/needs/N.begun", "/collect/needs/N.json"}, hit
+    assert {name for who, name in hit if who == "step"} >= {"/step/journal.jsonl", "/cycles/N", "/cycles/N/ends.json", "/cycles/N/report.json", "/cycles/N/run/ledger.jsonl", "paper-store", "/requests.json", "/status.json",
+                                                           "/tasks/N/task.json", "/tasks/N/ready", "/tasks/N/taken"}, hit
+    assert len(reads) == len(set(reads)) > 0
+    rows, book = journal(), chain.step.book
+    once_only(rows)
+    assert chain.step.refused == {} and [p.name for p in W.segments()] == [f"{n:06d}" for n in range(1, len(W.segments()) + 1)]
+    assert {e["market_id"] for e in chain.held()} == {named(3)["condition_id"]}  # one was settled, one was sold, one is held
+    assert [e["quantity"] if "quantity" in e else None for e in chain.held()] == ["10"] and len(book.closed) == 2
+    ended = [c["finished"] for c in book.cycles.values()]
+    assert (sum(c["settled"] for c in ended), sum(c["fills"] for c in ended)) == (1, 4), [(c["orders"], c["fills"]) for c in ended]
+    assert sum(Decimal(e["net"]) for e in book.closed) == Decimal(ended[-1]["realized"])
+    said = verified(monkeypatch)
+    assert said["status"] == "VERIFIED" and said["open_cycles"] == 0
+
+
+def test_a_second_process_a_cut_file_a_full_disk_and_a_clock_that_goes_back_stop_their_own_part(host, monkeypatch):
+    """R018, the causes that are not a kill."""
+    install(record(provider=route()))
+    clock = Clock()
+    venue = Venue(clock, [row(m) for m in range(1, 4)])
+    chain = Chain(venue)
+    chain.turns()
+    chain.says(3)
+    chain.turns()
+    rows = journal()
+    assert len(chain.held()) == 1
+
+    # A second process of the same service gets no turn, and none of its writes.
+    folder = W._folder("locks")
+    for part, begin in (("collect", W.Collector), ("step", W.Stepper), ("models", W.Models)):
+        with RR._lock(W._folder("locks", part)) as held:
+            assert held and refusal(W.serve, part, begin, chain.w) == "ALREADY_RUNNING"
+    assert sorted(p.name for p in folder.iterdir()) == ["collect", "models", "step"]
+
+    # A line that a full disk tore is taken back by its writer; what somebody else cut or changed is refused, and collection goes on.
+    path = W.STATE_ROOT / "step" / "journal.jsonl"
+    whole = path.read_bytes()
+    durable = RR._append_durable
+
+    def full(target, data):
+        durable(target, data[:20])
+        raise OSError(28, "No space left on device")
+    with monkeypatch.context() as patch:
+        patch.setattr(RR, "_append_durable", full)
+        chain.turns()
+        assert set(chain.step.refused.values()) == {"WRITE_OR_READ_FAILED"} and path.read_bytes() == whole
+    chain.turns()
+    assert chain.step.refused == {} and len(journal()) > len(rows)
+    once_only(journal())
+    whole, sealed = path.read_bytes(), len(W.seals())
+    line = whole.splitlines(keepends=True)
+    for wrong, code in ((whole[:-9], "JOURNAL_CUT"), (b"".join(line[:-1]) + line[-1][:-3] + b"0}\n", "JOURNAL_INVALID"), (b"".join(line[:3] + line[4:]), "JOURNAL_INVALID")):
+        path.write_bytes(wrong)
+        assert refusal(W.serve, "step", W.Stepper, chain.w) == code == refusal(W.cmd_verify) and path.read_bytes() == wrong
+    venue.on_nap = None
+    chain.collector(chain.gate.open())
+    assert len(W.seals()) == sealed + 1
+    path.write_bytes(whole)
+    venue.on_nap = chain.nap
+
+    # A clock one hour back: no row, no segment and no cycle until the time of the last one is reached again.
+    chain.step = W.Stepper(chain.gate, chain.w)
+    chain.turns()
+    before, sealed, at = path.read_bytes(), len(W.seals()), clock.at
+    clock.at -= H
+    assert refusal(chain.collector, chain.gate.open()) == "CLOCK_WENT_BACK" == chain.collector.state["reason"]
+    venue.rows.append(row(9))
+    chain.step(chain.gate.open())
+    assert path.read_bytes() == before and len(W.seals()) == sealed
+    clock.at = at
+    chain.turns()
+    assert chain.step.refused == {} and verified(monkeypatch)["status"] == "VERIFIED"
+
+    # A sealed store or a frozen file that changed stops its own part with its code; the position is not lost and nothing is repaired.
+    chain.turns()
+    venue.on_nap = None
+    chain.step(chain.gate.open())
+    chain.collector(chain.gate.open())
+    store = W.seals()[-1][0] / "store.sqlite3"
+    kept = store.read_bytes()
+    store.chmod(0o640)
+    store.write_bytes(kept + b"x")
+    chain.step(chain.gate.open())
+    assert chain.step.refused == {"segments": "SEGMENT_CHANGED"} and len(chain.held()) == 1
+    store.write_bytes(kept)
+    chain.step(chain.gate.open())
+    assert chain.step.refused == {}
+    once_only(journal())
+
+
+def test_a_killed_model_call_is_never_asked_again(host, monkeypatch):
+    """R018, the models service with the pinned runtime: a kill at each of its writes, from the claim on, costs one task and one claim."""
+    from tests.research_runtime.hermes_controlled_runtime import test_oauth_plan_stage_b as STAGE_B
+    with STAGE_B.siwc_posix_root() as folder:
+        house = House(folder, monkeypatch, ("sources.topics.0.need.authority", "federalreserve.gov"), ("paper.open_entries.topic", 6))
+        end = utc(house.clock.at + 10 * 24 * H)
+        chain = Full(Venue(house.clock, [row(m, endDate=end) for m in range(1, 5)]), house, broker=fed_pages(monkeypatch, house.clock))
+        house.answer = answers()
+        killer = Killer(monkeypatch, W.STATE_ROOT, ("models",), times=1, names=r"^/(tasks/N/(taken|admission)|results/|models/state|models/scratch/N/plan)|/quota/|/standing-")
+        turn, deaths = chain.models, []
+
+        class Mortals:
+            def __call__(self, found):
+                nonlocal turn
+                killer.who = "models"
+                try:
+                    return turn(found)
+                except Killed as death:
+                    deaths.append(str(death))
+                    while True:
+                        killer.dead.clear()
+                        try:
+                            turn = W.Models(chain.gate, chain.w)
+                            return 0
+                        except Killed as again:
+                            deaths.append(str(again))
+                finally:
+                    killer.who = None
+        chain.models = Mortals()
+        accepted = lambda: sum(r["status"] == "ACCEPTED" for r in chain.step.book.results.values())  # noqa: E731
+        for _ in range(20):
+            before, good = len(deaths), accepted()
+            chain.turns()
+            house.clock.at += 11 * H  # past the validity of every forecast, so that the markets are asked about again
+            if len(deaths) == before and accepted() > good:
+                break
+        hit = {name for _, _, name in killer.count}
+        assert [n for n in ("/tasks/N/taken", "/tasks/N/admission.json", "/results/N.json", "/models/state.json") if n not in hit] == [] and any("ledger.jsonl" in n for n in hit) and any("standing-" in n for n in hit), hit
+        assert len(deaths) == before, deaths
+        rows, ledger = journal(), house.rows()
+        once_only(rows)
+        claims = [r for r in ledger if r["kind"] == "CLAIMED"]
+        ended = [r["plan_sha256"] for r in ledger if r["kind"] == "TERMINAL"]
+        # One claim for each ordinal, one end for each claim, and never a second request for a claim or a task.
+        assert [r["claim_ordinal"] for r in claims] == sorted({r["claim_ordinal"] for r in claims}) and sorted(ended) == sorted(r["plan_sha256"] for r in claims)
+        assert "UNKNOWN" in {r["outcome"] for r in ledger if r["kind"] == "TERMINAL"}
+        asked = [ordinal for ordinal, _case in house.asked]
+        assert len(asked) == len(set(asked)) and house.owner.counts()[2] <= 2 * len(claims) and not list(Path(folder).glob("standing-*"))
+        lost = [r["body"] for r in rows if r["kind"] == "RESULT" and r["body"]["reason"] == "INTERRUPTED"]
+        assert lost and all(b["status"] == "FAILED" and b["roles"] == [] for b in lost)
+        assert [r for r in rows if r["kind"] == "RESULT" and r["body"]["status"] == "ACCEPTED"] and chain.step.refused == {}
+        assert W.cmd_verify()["status"] == "VERIFIED"
