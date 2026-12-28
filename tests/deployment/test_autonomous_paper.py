@@ -1005,6 +1005,16 @@ def test_nine_roles_hand_over_disagree_and_are_skipped_with_reasons(host, monkey
         assert chain.step.refused == {} and [r["status"] for r in book.results.values()] == ["ACCEPTED"] * len(book.results), book.results
         facts = lambda task, role: {i["id"]: i["text"] for i in dict(house.asked)[task["ordinal"]]["supplied"][role]}  # noqa: E731
 
+        # A case can be made at every microsecond: the native parts write a time without zeros at its end.
+        given = dict(house.asked)[1]
+        about = given["question"]["market_id"].rpartition(":")[2]
+        facts_now = next(m["facts"] for m in selection(1)["markets"] if m["market_id"] == about)
+        source = AP.fresh_source(book, house.record, about, house.clock.at)
+        store = W.STATE_ROOT / "collect" / "sources"
+        for n, micro in enumerate((0, 10, 120_000, 999_999)):
+            place = Path(folder) / f"case-{n}"
+            place.mkdir()
+            assert len(W.build_case(place, given["contract"], facts_now, given["supplied"], W.BR.verify_receipt(store / "receipts" / source["receipt"], store), store, house.record, house.clock.at // S * S + micro * 1000)) == 64
         # P1: its ranking is the order of the next forecasts, and its two accepted claims become facts and one question.
         first, second = chain.done(AP.P1)[:2]
         assert first["roles"]["SCOUT"]["output"]["ranking"] == [f"market-{m}" for m in (4, 3, 2, 1)] and first["why"] == "ORDER_THE_WAITING_MARKETS"

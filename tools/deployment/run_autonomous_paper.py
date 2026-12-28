@@ -996,7 +996,8 @@ def build_case(folder: Path, contract: str, facts: dict, items: dict, receipt: d
     from src.data_layer.analytical_research import prospective_study as PS
     from tools.alpha import run_hermes_provider_specialists as OP
     from tools.alpha import run_v2_forecast_bridge as VB
-    market, now = f"market:polymarket:{facts['market_id']}", _utc_micro(now_ns)
+    whole, _, rest = _utc_micro(now_ns)[:-1].partition(".")
+    market, now = f"market:polymarket:{facts['market_id']}", f"{whole}.{rest}".rstrip("0").rstrip(".") + "Z" if rest.strip("0") else f"{whole}Z"  # the native form of a time has no zeros at its end
     told = {"event": {"market": {k: facts[k] for k in ("market_id", "condition_id", "token_ids")}, "labels": ["Yes", "No"], "cutoff": _day_time(facts["end_ns"] or now_ns), "rule_text_sha256": facts["rule_sha256"],
                       "question_sha256": sha(facts["question"].encode("utf-8"))},
             "question": facts["question"], "rule": facts["rule"], "received_at": _utc_micro(facts["read_at_ns"]), "page_sha256": facts["page_sha256"], "page_bytes": facts["page_bytes"], "url": facts["url"],
