@@ -881,7 +881,7 @@ class House:
     The pinned Hermes, the custody children and the ledger are the real ones; the answers come from ``self.answer`` through the
     in-memory provider. The custody works on the clock of the computer, so the clock of the test starts at that time."""
 
-    def __init__(self, folder: str, monkeypatch, *leaves, chat=None, records=None, clock=None, **provider) -> None:
+    def __init__(self, folder: str, monkeypatch, *leaves, chat_directory=None, records=None, clock=None, **provider) -> None:
         from tests.research_runtime.hermes_controlled_runtime import test_oauth_plan_stage_b as STAGE_B
         from tests.research_runtime.hermes_controlled_runtime import test_reasoning_policy as QUOTA
         from tests.tools.alpha import test_hermes_provider_specialists as ROLES
@@ -900,7 +900,7 @@ class House:
         times = dict(issued=utc(now - 60 * S), valid_from=utc(now - 60 * S), entries_until=utc(now + 20 * 24 * H), valid_until=utc(now + 21 * 24 * H), release=self.owner.release[0])
         self.record = record(*leaves, provider=route(**provider), **times)
         self.digest = install(self.record)
-        self.custody = dict(pin_root=str(self.pin), selection=str(self.owner.selection), work_root=str(self.work), chat_directory=chat, mock=self.mock, clock=time.time_ns)
+        self.custody = dict(pin_root=str(self.pin), selection=str(self.owner.selection), work_root=str(self.work), chat_directory=chat_directory, mock=self.mock, clock=time.time_ns)
 
     def mock(self, folder: Path, raw: bytes) -> dict:
         """The two streamed answers to one frozen case, and a catalogue that names its model."""
@@ -1002,8 +1002,7 @@ def test_nine_roles_hand_over_disagree_and_are_skipped_with_reasons(host, monkey
         chain.turns(2)
         book = chain.step.book
         assert chain.step.refused == {} and [r["status"] for r in book.results.values()] == ["ACCEPTED"] * len(book.results), book.results
-        asked = {o: case for o, case in house.asked}
-        facts = lambda task, role: {i["id"]: i["text"] for i in asked[task["ordinal"]]["supplied"][role]}  # noqa: E731
+        facts = lambda task, role: {i["id"]: i["text"] for i in dict(house.asked)[task["ordinal"]]["supplied"][role]}  # noqa: E731
 
         # P1: its ranking is the order of the next forecasts, and its two accepted claims become facts and one question.
         first, second = chain.done(AP.P1)[:2]

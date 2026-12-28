@@ -1305,7 +1305,9 @@ def create_app(config: CockpitConfig) -> FastAPI:
     @app.post("/api/chat/session/revoke")
     async def chat_session_revoke(request: Request) -> JSONResponse:
         await _chat_body(request, 0)
-        owner.revoke(signed_in_owner(request))
+        session = signed_in_owner(request)
+        owner.revoke(session)
+        await run_in_threadpool(talk.sign_out, session.owner_id)
         cookie = owner.cookie(None, access.text_headers(request.scope["headers"]))
         return JSONResponse({"revoked": True}, headers={**_NO_STORE, "Set-Cookie": cookie})
 

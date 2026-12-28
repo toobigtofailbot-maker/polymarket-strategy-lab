@@ -764,6 +764,14 @@ class Chat:
                 self._end(running["record"], "FAILED", "INTERNAL_ERROR")
         return False
 
+    def sign_out(self, owner_id: str) -> None:
+        """The owner left: what still waits is not asked any more. A question that runs has been counted and goes on."""
+        with self._lock:
+            left = [w for w in self._waiting if w["record"]["owner_id"] == owner_id]
+            self._waiting = [w for w in self._waiting if w not in left]
+            for one in left:
+                self._end(one["record"], "CANCELLED")
+
     def close(self, seconds: float = 10) -> None:
         """The server stops: end the one run, so that no process and no request file of it stays behind."""
         with self._lock:
@@ -815,8 +823,8 @@ class Chat:
                     return (answer["state"], answer["code"], reply, answer["witness_id"]) if right else ("FAILED", "ANSWER_FOREIGN", None, None)
                 if running["cancelled"] or running["stopped"]:
                     end = min(end, time.monotonic() + 5)
-                if not held:
-                    return "FAILED", "PROVIDER_WINDOW_ENDED", None, None
+                if not held or "waits" in window and (hand.get("window") or window)["window_id"] != window["window_id"]:
+                    return "FAILED", "PROVIDER_WINDOW_ENDED", None, None  # nobody, or another process of the service, holds it now
                 if time.monotonic() >= end:
                     hand.mark_cancelled(request_id)
                     return "TIMED_OUT", "TIME_LIMIT", None, None
@@ -843,11 +851,16 @@ class Chat:
             facts = collect_facts(self.reads, record["context"])
             more = {"facts_sha256": _sha(facts), "fact_count": len(facts), "as_of": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
             request = conversation.prepare(record["request_id"], {"mode": record["mode"], "question": record["question"], "facts": facts, "earlier": earlier})
-            left = running["ends"] - time.monotonic() if window is not None and "waits" in window else RUN_SECONDS - (time.monotonic() - begun)
+            standing = window is not None and "waits" in window
+            if standing:  # the service may have begun anew, or have paused, while this one waited
+                window = self._window(record["owner_id"])
+            left = running["ends"] - time.monotonic() if standing else RUN_SECONDS - (time.monotonic() - begun)
             if running["cancelled"] or running["stopped"]:
                 state, reason = "CANCELLED", None
             elif left <= 0:
                 state, reason = "TIMED_OUT", "TIME_LIMIT"
+            elif standing and (window is None or window.get("waits", "OTHER_WINDOW")):
+                state, reason = "FAILED", "PROVIDER_WINDOW_ENDED" if window is None else window.get("waits", "PROVIDER_WINDOW_ENDED")
             else:
                 turn = (conversation.run_turn(self.hermes_root, request, started=started, timeout_seconds=left) if window is None
                         else conversation.Turn(*self._through(window, request, running, started, left)))
