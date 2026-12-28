@@ -423,7 +423,7 @@ BOT_IMPROVEMENT_ARCH_BLOCKS = (
         '\n'
         '\n'
         'def test_the_autonomous_paper_system_has_no_live_import_or_write_path(tmp_path) -> None:\n'
-        '    """S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01 (R021): exact imports of the rules and the command, then a run where every live function raises."""\n'
+        '    """S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01 (R021): exact stdlib and project imports of the rules and the command, then a run where every live function raises."""\n'
         '    import ast\n'
         '    import os\n'
         '    import subprocess\n'

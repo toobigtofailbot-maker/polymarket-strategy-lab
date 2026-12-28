@@ -858,7 +858,7 @@ def test_control_center_modules_are_exact_and_bounded() -> None:
 
 
 def test_the_autonomous_paper_system_has_no_live_import_or_write_path(tmp_path) -> None:
-    """S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01 (R021): exact imports of the rules and the command, then a run where every live function raises."""
+    """S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01 (R021): exact stdlib and project imports of the rules and the command, then a run where every live function raises."""
     import ast
     import os
     import subprocess
