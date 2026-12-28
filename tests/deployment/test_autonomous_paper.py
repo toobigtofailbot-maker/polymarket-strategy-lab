@@ -315,12 +315,12 @@ def test_stop_revoke_and_expiry_end_every_part_and_children_stay_inside(host, mo
         close = staticmethod(lambda _reason: None)
     W.serve("models", lambda gate, w: Early, world(clock))
     assert set(told) == {"NOT_YET_VALID"}
-    # The page names the record that waits, also when an earlier one ran before it.
+    # The page names the record that waits, also when an earlier one ran before it. Before the first cycle its virtual cash may still be corrected.
     (W.RECORD_DIR / W.REVOKED_NAME).unlink()
     for name, at, word in (("paper-first-one", START, "NOT_YET_VALID"), ("paper-second-one", START + 2 * H, "NOT_YET_VALID"), ("paper-third-one", START + 3 * H, "STOPPED")):
         if word == "STOPPED":
             W.cmd_stop()
-        digest = install(record(("authorization_id", name), issued=utc(at), valid_from=utc(at + (H if word != "STOPPED" else 0))))
+        digest = install(record(("authorization_id", name), ("paper.risk_limits.initial_cash", "2000" if word == "STOPPED" else "1000"), issued=utc(at), valid_from=utc(at + (H if word != "STOPPED" else 0))))
         w = world(Clock(at + 60 * S))
         step = W.Stepper(W.Gate(w), w)
         step.idle(step.gate.now().allows)
@@ -1408,6 +1408,11 @@ def test_a_cycle_that_is_named_too_late_never_trades(host, monkeypatch):
     once_only(journal())
     assert chain.cycle()["finished"]["orders"] == 1 and len([p for p in W.cycle_dir(1).parent.iterdir() if ".unused-" in p.name]) == 2  # the third one was in time
     assert verified(monkeypatch)["status"] == "VERIFIED"
+    # Once a cycle stands, another record cannot change the virtual cash that it began with.
+    install(record(("paper.risk_limits.initial_cash", "2000"), provider=route()))
+    other = W.Stepper(W.Gate(chain.w), chain.w)
+    other.idle("STOPPED")
+    assert other.refused == {"record": "INITIAL_CASH_CHANGED"}
     path = W.STATE_ROOT / "step" / "journal.jsonl"
     made, head = b"", None
     for r in journal():

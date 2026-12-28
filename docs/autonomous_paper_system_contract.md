@@ -64,7 +64,7 @@ One segment is one cycle and one paper store. `step` freezes plan, candidates, c
 
 - **Candidates** come only from two accepted answers of FORECASTER and FALSIFIER over the current rule text, inside their validity, without an open question. Yes and No are frozen together, and the book at the decision chooses one.
   Without a signal there is no row and a counted reason.
-- **One portfolio.** Each store opens from the exact closing state of the one before. Cash, cost, positions, results, shares and loss limits go on. `INITIAL_CASH_CHANGED` refuses another start sum; that needs a new state folder.
+- **One portfolio.** Each store opens from the exact closing state of the one before. Cash, cost, positions, results, shares and loss limits go on. Once a cycle stands, `INITIAL_CASH_CHANGED` refuses another start sum; that needs a new state folder.
 - **Every position has an end**: the value of a valid signal, the end of its holding time, `entries_until`, or the end of its market. An exit that native risk refuses is `EXIT_REFUSED_BY_RISK` and is asked again. An exit is an order: a new
   record with a smaller `max_single_order_notional` can refuse the sale of a larger position.
 - **Limits** of the engine, the share of uncertain ideas and their loss limits are the native ones, plus the numbers of open entries for each theme, each topic and in all. No rule makes a trade happen.

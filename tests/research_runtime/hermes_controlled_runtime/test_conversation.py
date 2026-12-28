@@ -1015,7 +1015,7 @@ def test_the_owner_is_answered_on_demand_under_the_standing_record(paper_layout,
         assert turn(gate, models)["state"] == "ANSWERED" and models.window is not None
         W.cmd_stop()
         assert gate.open() is None
-        models.idle()
+        models.idle("STOPPED")
         assert models.window is None and shown()["waits"] == "STOPPED" and [r["kind"] for r in house.rows()] == ["CLAIMED", "TERMINAL"] * 2 and house.owner.counts()[2] == 3
         (W.STATE_ROOT / "stop").unlink()
         models(gate.open())

@@ -832,7 +832,7 @@ class Stepper:
         _require(sha(raw) == found.sha256, "RECORD_CHANGED")
         if self.book.record is not None:
             _require(AP.is_fixture(self.book.record) == AP.is_fixture(found.record), "FIXTURE_AND_REAL_MIXED")
-            _require(Decimal(self.book.record["paper"]["risk_limits"]["initial_cash"]) == Decimal(found.record["paper"]["risk_limits"]["initial_cash"]), "INITIAL_CASH_CHANGED")
+            _require(not self.book.cycles or Decimal(self.book.record["paper"]["risk_limits"]["initial_cash"]) == Decimal(found.record["paper"]["risk_limits"]["initial_cash"]), "INITIAL_CASH_CHANGED")
         self.add("RECORD", {"text": raw.decode("utf-8"), "sha256": found.sha256})
 
     def take_sources(self) -> None:
