@@ -93,6 +93,18 @@ against it, sources with the time since when they were known, exit rule, holding
 - `verify` works shares, results and ideas out again from the native journal and refuses `EXPLORATION_SHARE_BROKEN` and `PROGRAMME_RECONCILIATION_BLOCKED`. Both sides round to 28 digits in another
   order, so a difference up to 1e-12 is no break.
 
+## One cycle of one portfolio (version 3, S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01)
+
+A plan of schema `s10-paper-forward-plan-v3` is one cycle of the [autonomous paper system](autonomous_paper_system_contract.md), which writes it. Versions 1 and 2 keep their commands, bytes, digests and results.
+
+- **Bound before the decision.** The plan adds the digests of the opening and of the choices, the segment with its opening time, and the assets in play. Choices are `s10-research-choices-v2` with a cutoff before every decision and the ledger row they come from.
+  That closes the use of a map of today for an older decision; a version 2 run stays as described above. Source, freeze and decision follow each other strictly.
+- **A portfolio that goes on.** The store opens with `PaperEngine.create_continued` from the closing state of the sealed store before it: cash, positions with cost, realized and daily result, no open order. Marks, books and gaps do not go along, so a held asset
+  without a new book has no value. Shares, open ideas and loss limits count over all stores as in one.
+- **Fewer events, same result.** After the gap rule only the events that a decision, arrival, markout, settlement or mark can see are given to the engine, with five levels of each side. Orders, risk answers, fills, fees, cash and settlements equal those of the full feed;
+  equity between marks is not known.
+- **Rows** come in pairs for Yes and No, and the book at the decision chooses one side (`OTHER_SIDE_CHOSEN` for the other). A held asset gets one exit row in each cycle; `HORIZON_REACHED` sells at each bid above the fee, whatever map is in use.
+
 ## Books that nobody can trade on (S10-CAP-PAPER-BOOK-GAP-CLOSURE-01)
 
 A recorded book may have an empty side or be crossed or locked, also for a moment inside one frame. The paper engine takes no such book. The rule `s10-paper-book-gap-v1` stands between the source and
@@ -195,7 +207,7 @@ The report also carries the funnel counts and as-of order counts; the realized, 
 - No real source capture.
 - No venue fee-config acquisition. The fee scenario is operator-supplied.
 - No authentic settlement witness beyond the WP169 path.
-- No recurring operation.
+- No recurring operation of its own. Repeated cycles belong to the autonomous paper system.
 - Market source kind is fixed per run directory.
 - The WP169 store is read whole, in passes of at most 10000 rows. `--max-market-events` (1000, at most 5000000) limits the events that this run did not apply before; more than that refuses with `WP169_READ_INCOMPLETE`
   before any decision. A store whose receive times go back refuses with `WP169_TIMES_GO_BACK`; the way out is a new plan over a new store.

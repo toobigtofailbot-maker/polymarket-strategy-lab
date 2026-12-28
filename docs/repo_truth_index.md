@@ -2742,3 +2742,10 @@ Frozen pair and certificate: `docs/wp_specs/S10-CAP-CONTROL-CENTER-OPERATIONAL-R
 Exact 12-path PROTECTED/Risk 4 package on PR #318 merge `06b2a5e63caabe2a0fda4b2d2583d112f02cdd86`. End of a question in `request` and `_request` of `tools/alpha/run_source_broker.py`.
 Contract: `docs/research_platform_runtime_baseline_contract.md` (Sealed Evidence, "The reader"). Tests: `tests/tools/alpha/test_source_broker.py`.
 Frozen pair and certificate: `docs/wp_specs/S10-CAP-SOURCE-BROKER-TIMEOUT-CLOSURE-01/`. Stable evidence: `docs/status_entries/S10-CAP-SOURCE-BROKER-TIMEOUT-CLOSURE-01.md`. No product network, account, provider, order or capital. LIVE DISABLED.
+
+## S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01
+
+Exact 47-path PROTECTED/Risk 4 package on PR #319 merge `44128517039db3ae1e9e9fba20161d2db217e9ea`. Rules `src/research_runtime/autonomous_paper.py`, services and commands `tools/deployment/run_autonomous_paper.py`, plan version 3 in `tools/alpha/run_paper_forward.py`,
+`PaperEngine.create_continued`, shared allowance `reasoning_policy.py`, derived grants `oauth_plan_stage_b.py`, three units `tools/deployment/systemd/polymarket-autonomous-*.service`.
+Contracts: `docs/autonomous_paper_system_contract.md`, `docs/research_paper_forward_contract.md` (version 3), `docs/control_center_chat_contract.md`; runbook `tools/deployment/README.md` (Owner steps for the autonomous paper system).
+Tests: `tests/deployment/test_autonomous_paper.py` and the list in the contract. Frozen pair and certificate: `docs/wp_specs/S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01/`. Stable evidence: `docs/status_entries/S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01.md`. No product network, account, provider, order or capital. LIVE DISABLED.

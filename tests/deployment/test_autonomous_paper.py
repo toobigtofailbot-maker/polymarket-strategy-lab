@@ -28,6 +28,7 @@ pytestmark = pytest.mark.skipif(os.name == "nt" or not hasattr(os, "geteuid"), r
 from src.data_layer.analytical_research import research_adaptation as RA  # noqa: E402
 from src.data_layer.analytical_research.research_optimization import CycleStop  # noqa: E402
 from src.research_runtime import autonomous_paper as AP  # noqa: E402
+from src.data_layer.polymarket import market_truth as MT  # noqa: E402
 from src import operator_cockpit_agent_ops as VIEW  # noqa: E402
 from tools.deployment import run_autonomous_paper as W  # noqa: E402
 from tools.deployment import run_research_cycle as RR  # noqa: E402
@@ -482,6 +483,18 @@ def test_the_collector_seals_segments_over_failures_and_restarts(host):
     assert seen == {token(m, s): ("BOOK", True) for m in (1, 2) for s in (0, 1)}
     with pytest.raises(FileExistsError):
         W._write_new(p1 / "seal.json", b"other")
+    # The running totals of the segment are those that the merged store works out from all rows.
+    (host / "copy.sqlite3").write_bytes(store_of(1).read_bytes())
+    with W.SegmentStore(host / "copy.sqlite3", work._limits(record())) as own:
+        native, db, frame = W.MarketTruthStore, own._require(), 0
+        for step in range(40):
+            if step:
+                raw = MT.make_raw_envelope("WS", "polymarket:market-ws", f"ws:22222222-2222-4222-8222-222222222222:frame:{step}", f"2027-06-01T00:00:{step:02d}.000000Z", [b"{", b'[{"event_type":"new_kind","text":"' + "\u00e9".encode() * step + b'"}]'][step % 5 > 0], occurrence_sequence=step)
+                for _twice in range(2):  # the same frame again adds nothing
+                    assert own.append(raw, MT.normalize_websocket_message(raw, book_readiness={})).error_codes == ()
+            assert (own._row_count(db), own._store_bytes(db), own._counts(db)) == (native._row_count(own, db), native._store_bytes(own, db), native._counts(own, db)), step
+            frame = max(frame, own._row_count(db))
+        assert frame > one["rows"] and own._counts(db)[2] > 30
 
     # A changed, missing or doubled link of the chain is refused.
     kept = (p1 / "seal.json").read_bytes()

@@ -369,6 +369,33 @@ class PageStop(Exception):
     """A catalogue page that did not come. The code says why."""
 
 
+class SegmentStore(MarketTruthStore):
+    """The merged store with running totals. It counts and sums all its rows several times for each frame, so a long segment would
+    fall behind its stream. A segment has one writer and rows are only added, so only the rows after the last look are counted."""
+
+    TOTALS = {"raw_occurrences": ("byte_length", "1"), "normalized_occurrences": ("LENGTH(CAST(canonical_payload_json AS BLOB))", "status='ACCEPTED'")}
+
+    def _look(self, connection: object) -> dict:
+        """For each table: newest row, rows, bytes, accepted rows."""
+        seen = self.__dict__.setdefault("_totals", {name: (0, 0, 0, 0) for name in self.TOTALS})
+        for name, (size, good) in self.TOTALS.items():
+            new = connection.execute(f"SELECT MAX(rowid), COUNT(*), SUM({size}), SUM({good}) FROM {name} WHERE rowid>?", (seen[name][0],)).fetchone()
+            if new[1]:
+                seen[name] = (new[0], *(old + more for old, more in zip(seen[name][1:], new[1:])))
+        return seen
+
+    def _row_count(self, connection: object) -> int:
+        return sum(one[1] for one in self._look(connection).values())
+
+    def _store_bytes(self, connection: object) -> int:
+        return sum(one[2] for one in self._look(connection).values())
+
+    def _counts(self, connection: object) -> tuple[int, int, int, int]:
+        raw, rows = self._look(connection).values()
+        opened, healed = connection.execute("SELECT COALESCE(SUM(state='OPEN'),0), COALESCE(SUM(state='HEALED'),0) FROM gap_events").fetchone()
+        return raw[1], rows[3], rows[1] - rows[3], max(0, opened - healed)
+
+
 class Collector:
     """Public pages, one stream and typed source needs. It reads no credential, no owner folder and no paper store."""
 
@@ -526,7 +553,7 @@ class Collector:
             self._back()
         path = _folder("collect", "segments", f"{number:06d}")
         limits = self._limits(record)
-        store = MarketTruthStore(path / "store.sqlite3", limits)
+        store = SegmentStore(path / "store.sqlite3", limits)
         store.initialize()
         try:
             client = DA.PublicMarketDataClient(limits, self._transport, lambda: _utc_micro(self.world.clock()))
