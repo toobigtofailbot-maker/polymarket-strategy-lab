@@ -1049,3 +1049,162 @@ def test_nine_roles_hand_over_disagree_and_are_skipped_with_reasons(host, monkey
         ledger = house.rows()
         assert [r["kind"] for r in ledger] == ["CLAIMED", "TERMINAL"] * len(house.asked) and {r["outcome"] for r in ledger[1::2]} == {"COMPLETED"} and [r["claim_ordinal"] for r in ledger[::2]] == list(range(1, len(house.asked) + 1))
         assert house.owner.counts() == (0, len(house.asked), 2 * len(house.asked)) and not list(Path(folder).glob("standing-*"))
+
+
+# ------------------------------------------------------------------ R017
+
+TEACH = [("universe.markets_per_segment", 10), ("paper.open_entries", dict(theme=1, topic=8, all=8)), ("paper.risk_limits.max_total_gross_exposure", "900")]
+
+
+def taught(book: AP.Book, at: int) -> list[dict]:
+    """The learning step of the service alone, over rows that this test wrote."""
+    out = []
+    while (entry := RA.due(book.view(), W._day_time(at))) is not None:
+        book.add(AP.journal_row(book.seq + 1, book.head, "ADAPTED", at, json.loads(W.canonical(entry))))
+        out.append(entry)
+    return out
+
+
+def journal() -> list[dict]:
+    return AP.read_journal((W.STATE_ROOT / "step" / "journal.jsonl").read_bytes())
+
+
+class Told:
+    """A journal written by the test, for thresholds that a chain of real segments would need weeks to reach."""
+
+    def __init__(self, *leaves) -> None:
+        self.book, self.at = AP.Book(), START
+        text = json.dumps(record(*leaves))
+        self.add("RECORD", text=text, sha256=sha(text.encode()))
+
+    def add(self, kind: str, /, **body) -> None:
+        self.at += S
+        self.book.add(AP.journal_row(self.book.seq + 1, self.book.head, kind, self.at, body))
+
+    def markets(self, *numbers) -> None:
+        self.add("SELECTED", segment=len(self.book.selected) + 1, markets=[dict(named(n), question="q", topic="fed-decision", event_id=str(900 + n), end_ns=None, rule_sha256="0" * 64) for n in numbers])
+
+    def forecast(self, market: int, times=1, yes="0.95") -> None:
+        for _ in range(times):
+            ordinal = len(self.book.tasks) + 1
+            said = dict(p_low="0.90", p_yes=yes, p_high="0.97", claims=[], responses=[])
+            self.add("TASK", ordinal=ordinal, contract=AP.P2, market_id=str(market), condition_id=named(market)["condition_id"], rule_sha256="0" * 64, source_ns=1, receipts=[])
+            self.add("RESULT", ordinal=ordinal, status="ACCEPTED", result_sha256="1" * 64, exchange=None, roles=[dict(role=r, status="ACCEPTED", output=said) for r in AP.PAIRS[AP.P2]])
+
+    def end(self, market: int, side: int | None) -> None:
+        self.add("ENDED", market_id=str(market), condition_id=named(market)["condition_id"], winner_asset_id=None if side is None else token(market, side), receive_time_ns=self.at, raw_sha256="0" * 64)
+
+    def join(self, left: int, right: int) -> None:
+        self.add("JOINED", left=f"event:{900 + left}", right=f"event:{900 + right}", ordinal=1, kind="SAME")
+
+    def map(self) -> str:
+        return self.book.choices()["idea_map"]
+
+
+def lesson_of(themes: int, forecasts, sides, joined=()) -> tuple[Told, list[dict]]:
+    """``themes`` markets of their own events, each with its forecasts and its end; then the learning step."""
+    told = Told()
+    told.markets(*range(1, themes + 1))
+    for left, right in joined:
+        told.join(left, right)
+    for n in range(1, themes + 1):
+        told.forecast(n, forecasts[n - 1])
+    for n in range(1, themes + 1):
+        told.end(n, sides[n - 1])
+    return told, taught(told.book, told.at)
+
+
+def test_a_later_cycle_uses_exactly_what_earlier_outcomes_taught(host, monkeypatch):
+    lost, won = 1, 0  # the side that wins; every forecast here says Yes at 0.95
+    # Twenty labels and six themes are needed, both; a market without a clear winner teaches nothing.
+    for themes, forecasts, sides, number in ((6, [4, 3, 3, 3, 3, 3], [lost] * 6, 0), (6, [4, 4, 3, 3, 3, 3], [lost] * 6, 1), (5, [6] * 5, [lost] * 5, 0), (6, [5] * 6, [lost] * 5 + [None], 0),
+                                             (7, [4] * 7, [lost] * 6 + [None], 1)):
+        told, jobs = lesson_of(themes, forecasts, sides)
+        assert len(jobs) == number and (told.map() == RA.FIRST[RA.IDEAS]) is (number == 0), (themes, forecasts)
+    assert jobs[0]["decision"] == "ADOPTED" and told.book.choices()["idea_labels"] == [0, 24]
+    # Half of the themes equal to the forecast, or a worse later half: looked at and kept as it is.
+    for sides in ([won, lost] * 3, [lost, lost, lost, won, won, won]):
+        told, jobs = lesson_of(6, [4] * 6, sides)
+        assert [j["decision"] for j in jobs] in (["KEPT"], ["REJECTED"]) and told.map() == RA.FIRST[RA.IDEAS], sides
+    # Joined events count as one theme for what ends after the join: six become five. A join after the end changes no earlier label.
+    told, jobs = lesson_of(6, [4] * 6, [lost] * 6, joined=[(1, 2)])
+    assert jobs == [] and {i["theme"] for i in told.book.ideas} == {f"event:90{n}" for n in (1, 3, 4, 5, 6)}
+    told, _ = lesson_of(6, [4] * 6, [lost] * 6)
+    before = copy.deepcopy((told.book.ideas, told.map()))
+    told.join(1, 2)
+    assert (told.book.ideas, told.map()) == before and told.book.theme(named(2)["condition_id"]) == "event:901"
+    # Two held themes that are joined later: neither is moved, and a new entry of their group waits.
+    held = ["event:901", "event:902"]
+    assert told.book.theme(named(1)["condition_id"], held=held) is None and told.book.theme(named(2)["condition_id"], held=held[1:]) == "event:902"
+    # What came later speaks against the map: the version before comes back, and each step names both.
+    told.markets(7, 8, 9)
+    for n in (7, 8, 9):
+        told.forecast(n)
+        told.end(n, won)
+    back = taught(told.book, told.at)
+    assert [(j["decision"], j["former_version"], j["new_version"]) for j in told.book.jobs][-1] == ("ROLLED_BACK", before[1], RA.FIRST[RA.IDEAS]) and len(back) == 1
+
+    # Topics: five ends with a net loss over all and over the later half (the last three of five, the last three of six).
+    def state(nets, now=0, step=1):
+        return AP.topic_state([dict(net=str(n), at_ns=(i + 1) * step) for i, n in enumerate(nets)], now or len(nets) * step)[0]
+    assert state([-1] * 4) == AP.ACTIVE and state([-1] * 5) == AP.QUARANTINED and state([0] * 5) == AP.ACTIVE
+    assert state([-9, -9, 1, 1, -1]) == AP.ACTIVE and state([-9, -9, 1, 1, -3]) == AP.QUARANTINED and state([9, 1, -3, -3, -3]) == AP.ACTIVE and state([-9, 9, 9, -1, -1, 1]) == AP.ACTIVE
+    assert state([5, -9, 2, -1, -1, -1]) == AP.QUARANTINED and AP.topic_state([dict(net="-1", at_ns=n) for n in range(1, 6)], 4)[0] == AP.ACTIVE  # the fifth had not ended by then
+    five, week = [dict(net="-1", at_ns=n) for n in range(1, 6)], 7 * 24 * H
+    assert AP.topic_state(five, 5 + 6 * 24 * H) == (AP.QUARANTINED, 5 + week) and AP.topic_state(five, 5 + week - 1)[0] == AP.QUARANTINED and AP.topic_state(five, 5 + week) == (AP.RETEST, None)
+    after = lambda *nets: AP.topic_state([*five, *(dict(net=n, at_ns=5 + week + i) for i, n in enumerate(nets, 1))], 6 + week + len(nets))[0]  # noqa: E731
+    assert (after("5"), after("5", "-4"), after("5", "-5"), after("-1", "-1"), after("1", "1", *["-1"] * 4), after("1", "1", *["-1"] * 5)) == (AP.RETEST, AP.ACTIVE, AP.QUARANTINED, AP.QUARANTINED, AP.ACTIVE, AP.QUARANTINED)
+    assert AP.topic_state([*five, dict(net="9", at_ns=9), dict(net="9", at_ns=10)], 5 + week)[0] == AP.RETEST  # an end inside the quarantine is no retest
+
+    # And the whole way: real segments and paper entries teach, and only what is frozen afterwards uses it.
+    install(record(*TEACH, provider=route()))
+    clock = Clock()
+    weather = dict(question="Will the temperature in Austin pass 30 degrees?", category="Weather")
+    venue = Venue(clock, [*(row(m) for m in range(1, 8)), row(8, **weather), row(9, **weather)])
+    chain = Chain(venue)
+    chain.turns()
+    for m in range(1, 7):
+        for _ in range(4):
+            chain.says(m, "0.90", "0.95", "0.97")
+    chain.turns()
+    assert chain.step.refused == {} and {e["market_id"] for e in chain.held()} == {named(m)["condition_id"] for m in range(1, 7)}
+    first = chain.cycle()
+    venue.rows[:5] = [resolved(m, '["0", "1"]') for m in range(1, 6)]
+    clock.at += H
+    chain.turns(2)
+    book = chain.step.book
+    assert book.jobs == [] and len(book.ideas) == 20 and chain.cycle()["idea_map"] == RA.FIRST[RA.IDEAS]  # five themes
+    assert len(book.closed) == 5 and all(Decimal(e["net"]) < 0 for e in book.closed) and chain.cycle()["topics"]["fed-decision"] == AP.QUARANTINED and first["topics"].get("fed-decision", AP.ACTIVE) == AP.ACTIVE
+    venue.rows[5] = resolved(6, '["0", "1"]')
+    clock.at += H
+    chain.says(7, "0.90", "0.95", "0.97")
+    chain.says(8, "0.55", "0.60", "0.65")
+    chain.turns(2)
+    (job,) = book.jobs
+    assert job["decision"] == "ADOPTED" and all(c["idea_map"] == (RA.FIRST[RA.IDEAS] if c["frozen_ns"] < next(r["at_ns"] for r in journal() if r["kind"] == "ADAPTED") else job["new_version"]) for c in book.cycles.values())
+    chain.says(9, "0.55", "0.60", "0.65")
+    chain.turns()
+    last = chain.cycle()
+    choices = json.loads((W.cycle_dir(last["cycle"]) / "choices.json").read_bytes())
+    assert last["idea_map"] == choices["idea_map"] == job["new_version"] != first["idea_map"] and choices["idea_labels"] == [0, 24] and choices["cutoff_ns"] <= last["frozen_ns"]
+    # The forecast itself stays as it was said; the value used for it is another one, and the topic that lost gives no entry.
+    raw = [r for r in chain.rows() if r["market_id"] == named(9)["condition_id"] and r["side"] == "YES"]
+    assert raw[0]["fair_value"] == "0.60" and last["reasons"]["TOPIC_QUARANTINED"] == 1 and named(7)["condition_id"] not in last["entries"]
+    # The cold check works every cycle, end and learned step out again. The answers of the roles are the ones this test wrote.
+    monkeypatch.setattr(W, "result_row", lambda _book, task: next(r["body"] for r in journal() if r["kind"] == "RESULT" and r["body"]["ordinal"] == task["ordinal"]))
+    monkeypatch.setattr(W, "_claims", lambda _rows, _book: None)
+    said = W.cmd_verify()
+    assert said["status"] == "VERIFIED" and said["counts"]["adapted"] == 1 and said["counts"]["ended"] == 6 and said["cycles"] == len(book.cycles)
+    path = W.STATE_ROOT / "step" / "journal.jsonl"
+    whole = path.read_bytes()
+    rows = AP.read_journal(whole)
+    for kind, change, code in (("ADAPTED", dict(new_version="AS_ESTIMATED"), "LEARNING_NOT_REPRODUCED"), ("FROZEN", dict(rows=99), "CYCLE_NOT_REPRODUCED"), ("FINISHED", dict(cash="5000"), "CYCLE_NOT_REPRODUCED"),
+                               ("ENDED", dict(winner_asset_id=token(1, 0)), "END_NOT_PROVEN")):
+        made, head = b"", None
+        at = max(r["seq"] for r in rows if r["kind"] == kind)
+        for r in rows[:at + 1]:  # a chain that is whole in itself, but says something else
+            new = AP.journal_row(r["seq"], head, r["kind"], r["at_ns"], {**r["body"], **(change if r["seq"] == at else {})})
+            made, head = made + W.canonical(new) + b"\n", new["hash"]
+        path.write_bytes(made)
+        assert refusal(W.cmd_verify) == code, kind
+    path.write_bytes(whole)

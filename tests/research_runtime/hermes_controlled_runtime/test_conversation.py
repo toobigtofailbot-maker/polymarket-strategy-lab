@@ -1007,6 +1007,7 @@ def test_the_owner_is_answered_on_demand_under_the_standing_record(paper_layout,
         rows = house.rows()
         assert [(r["kind"], r["lane"], r["turns"], r["claim_ordinal"], r["standing_sha256"]) for r in rows] == [("CLAIMED", "CHAT", 2, 1, house.digest)] and shown()["turns_used"] == 1
         assert not models.tasks("READY") and turn(gate, models, "What is the profit?")["state"] == "ANSWERED"
+        models(gate.open())
         rows = house.rows()
         assert [r["kind"] for r in rows] == ["CLAIMED", "TERMINAL"] and rows[1]["outcome"] == "COMPLETED" and models.window is None and shown()["turns_used"] == 2
         assert house.owner.counts()[2] == 2 and not list(Path(folder).glob("standing-*"))
@@ -1020,10 +1021,12 @@ def test_the_owner_is_answered_on_demand_under_the_standing_record(paper_layout,
         models(gate.open())
         assert shown()["waits"] is None and shown()["turns_used"] == 4  # the claim of two turns was charged, whoever used them
         # A claim that does not fit into the day is refused before a child starts: its reason is the answer and stands on the page.
+        assert turn(gate, models)["state"] == "ANSWERED" and house.rows()[-1]["turns"] == 1
+        models(gate.open())
         used = house.owner.counts()
         answer = turn(gate, models)
         assert (answer["state"], answer["code"], answer["reply"]) == ("FAILED", "DEFERRED_DAILY_CAP", None) and shown()["waits"] == "DEFERRED_DAILY_CAP" and shown()["paused_until_ns"] > time.time_ns()
-        assert house.owner.counts() == used and len(house.rows()) == 4
+        assert house.owner.counts() == used and [r["claim_ordinal"] for r in house.rows()[::2]] == [1, 2, 3] and len(house.rows()) == 6
         # While another claim is open the question waits; it is neither lost nor refused.
         slot_free = models.selection
         monkeypatch.setattr(models, "selection", lambda record: (*slot_free(record)[:2], False))
@@ -1037,9 +1040,10 @@ def test_the_owner_is_answered_on_demand_under_the_standing_record(paper_layout,
         assert shown()["waits"] == "REVOKED" and chat.HandOver(tmp_path / "hand").directory.hold()
 
     # A usage limit of the provider ends the window and pauses both kinds of questions; nothing is asked again.
-    limited = lambda request: {"chat": dict(status=429, chunks=[json.dumps(dict(error=dict(type="usage_limit_reached", message="limit")))])}  # noqa: E731
+    limited = lambda request: {"chat": dict(status=429, chunks=[json.dumps(dict(error=dict(code="usage_limit_reached", message="limit")))])}  # noqa: E731
     with STAGE_B.siwc_posix_root() as folder:
         house, gate, models = service(folder, "hand2", chunks=limited)
+        models(gate.open())
         answer = turn(gate, models)
         assert answer["state"] == "FAILED" and "429" in answer["code"]
         assert [r["kind"] for r in house.rows()] == ["CLAIMED", "TERMINAL"] and house.rows()[1]["outcome"] != "COMPLETED"

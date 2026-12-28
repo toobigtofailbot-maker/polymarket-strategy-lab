@@ -2,7 +2,8 @@
 
   template                       print a record with empty owner values; it grants nothing
   authorize --record FILE        root, at a terminal: check the record, take the typed SHA-256, install it
-  status | verify                read only
+  status                         read only: what the step service last wrote
+  verify                         read only: every seal, row, store, opening, choice and claim worked out again
   stop                           any operator: no part begins anything new
   resume | revoke                root: take the stop away | end the installed record for good
   collect | step | models        the three services, each until the record ends
@@ -643,6 +644,49 @@ def freeze(book: AP.Book, record: dict, selection: dict, opening: dict, segment:
                  "reasons": reasons, "idea_map": files["choices"]["idea_map"], "topics": topics, "sha256": {k: sha(raw[k]) for k in CYCLE_FILES}}
 
 
+def check_cycle_files(cycle: dict) -> None:
+    for name in CYCLE_FILES:
+        _require(_file_sha256(cycle_dir(cycle["cycle"]) / f"{name}.json") == cycle["sha256"][name], "CYCLE_FILE_CHANGED")
+
+
+def run_paths(number: int, store: Path | None) -> dict:
+    folder = cycle_dir(number)
+    return {"plan": folder / "plan.json", "run_dir": folder / "run", "market_truth_store": store, "ends": folder / "ends.json", "previous_run": cycle_dir(number - 1) / "run" if number > 1 else None}
+
+
+def source_row(asked: dict, ordinal: int) -> dict:
+    """What the receipt of one need proves; the words of the collector decide nothing."""
+    store = STATE_ROOT / "collect" / "sources"
+    said = AP.closed(_load(STATE_ROOT / "collect" / "needs" / f"{ordinal:06d}.json", "SOURCE_RESULT_INVALID"), {"ordinal", "status", "reason", "receipt"}, "SOURCE_RESULT_INVALID")
+    out = {"ordinal": ordinal, "status": said["status"], "reason": said["reason"], "delivered": False, "known_ns": 0, "receipt": said["receipt"]}
+    if said["receipt"] is not None:
+        try:
+            receipt = BR.verify_receipt(store / "receipts" / said["receipt"], store)
+            _require(all(receipt["need"][k] == asked[k] for k in ("market_id", "rule_sha256")), "RECEIPT_OF_ANOTHER_NEED")
+            out.update(delivered=all(f["state"] in SB.DELIVERED for f in receipt["fields"].values()), known_ns=AP.utc_ns(receipt["known_since"]))
+            out["reason"] = None if out["delivered"] else "FIELD_NOT_DELIVERED"
+        except (CycleStop, OSError) as stop:
+            out.update(status="REFUSED", reason=str(stop) if isinstance(stop, CycleStop) else "RECEIPT_MISSING", receipt=None)
+    return out
+
+
+def result_row(book: AP.Book, task: dict) -> dict:
+    """Only what the native reader accepts again from the sealed scratch counts; the words of the result file decide nothing."""
+    ordinal = task["ordinal"]
+    said = AP.closed(_load(STATE_ROOT / "results" / f"{ordinal:06d}.json", "RESULT_INVALID"), {"ordinal", "status", "reason", "scratch"}, "RESULT_INVALID")
+    _require(said["ordinal"] == ordinal and said["status"] in AP.RESULTS, "RESULT_INVALID")
+    body = Stepper.empty(ordinal, said["status"], said["reason"])
+    if said["scratch"] is not None:
+        try:
+            batch = read_batch(task, STATE_ROOT / said["scratch"], AP.is_fixture(book.record))
+            body.update(result_sha256=batch["result_sha256"], receipt_id=batch["receipt_id"], plan_sha256=batch["plan_sha256"], roles=batch["roles"],
+                        exchange=AP.exchange(task, batch["plan_sha256"], batch["receipt_id"], batch["roles"]))
+            body["status"] = "ACCEPTED" if any(r["status"] == "ACCEPTED" for r in batch["roles"]) else "REFUSED"
+        except Exception as error:  # noqa: BLE001 - every native reader has its own kind of stop; none of them leaves a result
+            body = Stepper.empty(ordinal, "REFUSED", str(error) if AP.text_of(str(error), r"[A-Z][A-Z0-9_]{2,60}") else "RESULT_NOT_VERIFIED")
+    return body
+
+
 class Stepper:
     """The coordinator. It alone writes the journal; it has no network and starts nothing at a venue."""
 
@@ -704,25 +748,13 @@ class Stepper:
         self.add("RECORD", {"text": raw.decode("utf-8"), "sha256": found.sha256})
 
     def take_sources(self) -> None:
-        store = STATE_ROOT / "collect" / "sources"
         for ordinal in sorted(set(self.book.needs) - set(self.book.sources)):
             path = STATE_ROOT / "collect" / "needs" / f"{ordinal:06d}.json"
             if not path.exists():
                 if self.world.clock() > self.book.needs[ordinal]["at_ns"] + 2 * AP.CHILD_LIFE:  # its receipt has ended, so nobody asks it any more
                     self.add("SOURCE", {"ordinal": ordinal, "status": "FAILED", "reason": "NOBODY_ASKED_IN_TIME", "delivered": False, "known_ns": 0, "receipt": None})
                 continue
-            said = AP.closed(_load(path, "SOURCE_RESULT_INVALID"), {"ordinal", "status", "reason", "receipt"}, "SOURCE_RESULT_INVALID")
-            out = {"ordinal": ordinal, "status": said["status"], "reason": said["reason"], "delivered": False, "known_ns": 0, "receipt": said["receipt"]}
-            if said["receipt"] is not None:
-                try:
-                    receipt = BR.verify_receipt(store / "receipts" / said["receipt"], store)
-                    need = receipt["need"]
-                    _require(need["market_id"] == self.book.needs[ordinal]["market_id"] and need["rule_sha256"] == self.book.needs[ordinal]["rule_sha256"], "RECEIPT_OF_ANOTHER_NEED")
-                    out.update(delivered=all(f["state"] in SB.DELIVERED for f in receipt["fields"].values()), known_ns=AP.utc_ns(receipt["known_since"]))
-                    out["reason"] = None if out["delivered"] else "FIELD_NOT_DELIVERED"
-                except (CycleStop, OSError) as stop:
-                    out.update(status="REFUSED", reason=str(stop) if isinstance(stop, CycleStop) else "RECEIPT_MISSING", receipt=None)
-            self.add("SOURCE", out)
+            self.add("SOURCE", source_row(self.book.needs[ordinal], ordinal))
 
     def take_results(self) -> None:
         for ordinal, task in sorted(self.book.tasks.items()):
@@ -730,7 +762,7 @@ class Stepper:
                 continue
             path = STATE_ROOT / "results" / f"{ordinal:06d}.json"
             if path.exists():
-                self.take_result(task, _load(path, "RESULT_INVALID"))
+                self.add("RESULT", result_row(self.book, task))
             elif (reason := self._gone(task)) is not None and self._drop(ordinal):
                 self.add("RESULT", self.empty(ordinal, "DROPPED", reason))
         for ordinal, result in sorted(self.book.results.items()):  # also those of a result whose joins a crash left out
@@ -757,22 +789,6 @@ class Stepper:
         except FileExistsError:
             return (STATE_ROOT / "tasks" / f"{ordinal:06d}" / "taken").read_bytes() in (b"DROPPED", b"")
         return True
-
-    def take_result(self, task: dict, said: dict) -> None:
-        """Only what the native reader accepts again from the sealed scratch counts; the words of the result file decide nothing."""
-        ordinal = task["ordinal"]
-        AP.closed(said, {"ordinal", "status", "reason", "scratch"}, "RESULT_INVALID")
-        _require(said["ordinal"] == ordinal and said["status"] in AP.RESULTS, "RESULT_INVALID")
-        body = self.empty(ordinal, said["status"], said["reason"])
-        if said["scratch"] is not None:
-            try:
-                batch = read_batch(task, STATE_ROOT / said["scratch"], AP.is_fixture(self.book.record))
-                body.update(result_sha256=batch["result_sha256"], receipt_id=batch["receipt_id"], plan_sha256=batch["plan_sha256"], roles=batch["roles"],
-                            exchange=AP.exchange(task, batch["plan_sha256"], batch["receipt_id"], batch["roles"]))
-                body["status"] = "ACCEPTED" if any(r["status"] == "ACCEPTED" for r in batch["roles"]) else "REFUSED"
-            except Exception as error:  # noqa: BLE001 - every native reader has its own kind of stop; none of them leaves a result
-                body = self.empty(ordinal, "REFUSED", str(error) if AP.text_of(str(error), r"[A-Z][A-Z0-9_]{2,60}") else "RESULT_NOT_VERIFIED")
-        self.add("RESULT", body)
 
     # -------------------------------------------------------------- segments and cycles
 
@@ -813,14 +829,12 @@ class Stepper:
     def finish(self, path: Path, sealed: dict, cycle: dict, ends: list[dict]) -> dict:
         """Run one frozen cycle over its sealed segment and read it again from the start. After a crash the runner goes on by itself."""
         folder = cycle_dir(cycle["cycle"])
-        for name in CYCLE_FILES:
-            _require(_file_sha256(folder / f"{name}.json") == cycle["sha256"][name], "CYCLE_FILE_CHANGED")
+        check_cycle_files(cycle)
         raw = canonical({"schema": PF.ENDS_SCHEMA, "ends": [{**e, "market_id": self.book.markets[e["market_id"]]["condition_id"]} for e in ends]}) + b"\n"
         if not (folder / "ends.json").exists():
             _write_new(folder / "ends.json", raw)
         _require((folder / "ends.json").read_bytes() == raw, "CYCLE_FILE_CHANGED")
-        before = cycle_dir(cycle["cycle"] - 1) / "run" if cycle["cycle"] > 1 else None
-        shared = {"plan": folder / "plan.json", "run_dir": folder / "run", "market_truth_store": path / "store.sqlite3", "ends": folder / "ends.json", "previous_run": before}
+        shared = run_paths(cycle["cycle"], path / "store.sqlite3")
         report = forward("run", candidates=folder / "candidates.json", opening=folder / "opening.json", choices=folder / "choices.json", max_decisions=100, max_market_events=PF.MAX_NEW_EVENTS,
                          finish_time_ns=max(sealed["ended_ns"], sealed["opened_ns"] + 1), **shared)
         again = forward("verify", **shared)
@@ -1248,8 +1262,9 @@ class Models:
             return False
         chat, provider = found.record["provider"]["chat"], found.record["provider"]
         RP, DS = self.policy(), self.custody.DS
-        turns = min(chat["turns_per_claim"], provider["turns_per_day"])
         if self.window is None:
+            left = provider["turns_per_day"] - sum(r["turns"] or 0 for r in self.rows(found.record) if r["kind"] == "CLAIMED" and self.clock() - r["at_ns"] < 86_400 * AP.NS)
+            turns = max(1, min(chat["turns_per_claim"], left))  # the last claim of a day takes what is left; with nothing left it is refused
             try:
                 need = {"lane": "CHAT", "contract": None, "turns": turns, "profile_id": DS.reasoning_profile_id(DS.reasoning_profile(chat["model"], chat["effort"]))}
                 refused = self.refusal(found, need)
@@ -1444,14 +1459,110 @@ def status_of(step: Stepper, found: Standing | None, ended: str | None) -> dict:
                                                    "proposed_lessons": [r["output"]["lesson"] for x in book.results.values() for r in x["roles"] if r["output"] and r["output"].get("lesson")][-3:]}}
 
 
+def cmd_status() -> dict:
+    """The last status file with its age; what is not there is not made up."""
+    path = STATE_ROOT / "status.json"
+    if not path.exists():
+        return {"status": "NOTHING_TOLD_YET"}
+    value = _load(path, "STATUS_INVALID")
+    return {"status": "TOLD", "seconds_old": max(0, time.time_ns() - AP.utc_ns(value["at"])) // AP.NS, "stopped": (STATE_ROOT / STOP_MARK).exists(), "told": value}
+
+
+def cmd_verify() -> dict:
+    """One answer about everything that stands: nothing is written, and the journal is folded again from its first row.
+
+    Each row is worked out from what stood before it: the frozen files of a cycle, its run, the ends of markets, the answers of
+    the roles, the joined themes and what was learned. A store that retention removed is named; its cycle is then checked by its
+    seal and paper store only."""
+    path = STATE_ROOT / "step" / "journal.jsonl"
+    _require(path.exists(), "NOTHING_TO_VERIFY")
+    rows, book, sealed = AP.read_journal(path.read_bytes()), AP.Book(), {s["number"]: (p, s, d) for p, s, d in seals()}
+    removed, store_of, proven, opening, counts = [], {}, set(), PF.first_opening(), {}
+    for number, (folder, one, _) in sealed.items():
+        store = folder / "store.sqlite3"
+        _require(one["selection_sha256"] is None or _file_sha256(folder / "selection.json") == one["selection_sha256"], "SELECTION_CHANGED")
+        if one["store_sha256"] is None:
+            continue
+        if store.exists():
+            _require(_file_sha256(store) == one["store_sha256"], "SEGMENT_CHANGED")
+            store_of[number] = store
+        else:
+            gone = _load(folder / "removed.json", "SEGMENT_MISSING")
+            _require(gone.get("status") == "REMOVED_BY_RETENTION" and gone.get("store_sha256") == one["store_sha256"], "SEGMENT_MISSING")
+            removed.append(number)
+    for row in rows:
+        kind, body = row["kind"], row["body"]
+        counts[kind.lower()] = counts.get(kind.lower(), 0) + 1
+        if kind == "RECORD":
+            _require(sha(body["text"].encode("utf-8")) == body["sha256"], "RECORD_CHANGED")
+        elif kind == "SELECTED":
+            _require(_file_sha256(STATE_ROOT / "collect" / "segments" / f"{body['segment']:06d}" / "selection.json") == body["selection_sha256"], "SELECTION_CHANGED")
+        elif kind == "FROZEN":
+            selection = selection_of(STATE_ROOT / "collect" / "segments" / f"{body['segment']:06d}")
+            _require(freeze(book, book.record, selection, opening, body["segment"], body["frozen_ns"], body["allows"])[1] == body, "CYCLE_NOT_REPRODUCED")
+            check_cycle_files(body)
+        elif kind == "FINISHED":
+            number, folder = body["cycle"], cycle_dir(body["cycle"])
+            _require(book.cycles[number]["segment"] == body["segment"] and sealed[body["segment"]][2] == body["seal_sha256"], "SEAL_CHANGED")
+            report = canonical(forward("verify", **run_paths(number, store_of.get(body["segment"])))["report"])
+            _require(sha(report) == body["report_sha256"] and (folder / "report.json").read_bytes() == report + b"\n", "CYCLE_NOT_REPRODUCED")
+            _require({k: body[k] for k in body if k not in ("cycle", "segment", "seal_sha256", "report_sha256")} == json.loads(canonical(PF.cycle_facts(folder / "run"))), "CYCLE_NOT_REPRODUCED")
+            opening = PF.closing_state(folder / "run")
+        elif kind == "ENDED":
+            proven.add(canonical({k: body[k] for k in ("market_id", "winner_asset_id", "receive_time_ns", "raw_sha256")}))
+        elif kind == "SOURCE":
+            _require(body["reason"] == "NOBODY_ASKED_IN_TIME" or source_row(book.needs[body["ordinal"]], body["ordinal"]) == body, "SOURCE_NOT_REPRODUCED")
+        elif kind == "RESULT":
+            _require(body["result_sha256"] is None or json.loads(canonical(result_row(book, book.tasks[body["ordinal"]]))) == body, "RESULT_NOT_REPRODUCED")
+        elif kind == "JOINED":
+            _require(body in AP.new_joins(book, book.tasks[body["ordinal"]], book.results[body["ordinal"]]["roles"]), "JOIN_NOT_REPRODUCED")
+        elif kind == "ADAPTED":
+            _require(json.loads(canonical(RA.due(book.view(), body["at"]))) == body, "LEARNING_NOT_REPRODUCED")
+        book.add(row)
+    shown = {canonical(e) for store in store_of.values() for e in ends_in(store, list(book.markets.values()))}
+    _require(proven <= shown or removed, "END_NOT_PROVEN")
+    return {"status": "VERIFIED", "journal_head": book.head, "rows": len(rows), "counts": dict(sorted(counts.items())), "segments": len(sealed), "cycles": sum(c["finished"] is not None for c in book.cycles.values()),
+            "open_cycles": sum(c["finished"] is None for c in book.cycles.values()), "stores_removed": removed, "ends_without_store": len(proven - shown), "claims": _claims(rows, book),
+            "source_label": "UNKNOWN" if book.record is None else "FIXTURE" if AP.is_fixture(book.record) else "REAL_PUBLIC_DATA", "result_label": "SIMULATED_EXECUTION"}
+
+
+def _claims(rows: list[dict], book: AP.Book) -> dict:
+    """The claims of every record of the journal: each has one ordinal, and no accepted answer is without its completed claim."""
+    from src.research_runtime.hermes_controlled_runtime import reasoning_policy as RP
+    records = {r["body"]["sha256"]: json.loads(r["body"]["text"]) for r in rows if r["kind"] == "RECORD"}
+    asked = {k: r for k, r in records.items() if r["provider"]["route"] != AP.ROUTE_OFF}
+    answered = sum(r["result_sha256"] is not None for r in book.results.values())
+    ledger = []
+    for root in sorted({r["provider"]["quota_root"] for r in asked.values()}):
+        path = Path(root) / "ledger.jsonl"
+        try:
+            ledger += RP.parse_ledger(path.read_bytes()) if path.exists() else []
+        except RP.PolicyStop as stop:
+            raise CycleStop(str(stop)) from None
+    mine = [r for r in ledger if r["kind"] == "CLAIMED" and r["standing_sha256"] in asked]
+    ended = {r["plan_sha256"]: r["outcome"] for r in ledger if r["kind"] == "TERMINAL"}
+    _require(len({(r["standing_sha256"], r["claim_ordinal"]) for r in mine}) == len(mine), "CLAIM_DOUBLED")
+    done = sum(r["lane"] == "SPECIALIST" and ended.get(r["plan_sha256"]) == "COMPLETED" for r in mine)
+    _require(answered <= done, "ANSWER_WITHOUT_CLAIM")
+    return {"made": len(mine), "open": sum(r["plan_sha256"] not in ended for r in mine), "specialist_completed": done, "answers": answered}
+
+
+PRIVATE = ("pin_root", "selection", "work_root", "chat_directory")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("template", "stop", "resume", "revoke"):
+    for name in ("template", "status", "verify", "stop", "resume", "revoke", "collect", "step"):
         commands.add_parser(name)
+    models = commands.add_parser("models")
+    for name in PRIVATE:
+        models.add_argument("--" + name.replace("_", "-"), required=True, type=Path)
     commands.add_parser("authorize").add_argument("--record", required=True, type=Path)
     args = parser.parse_args(argv)
-    run = {"template": cmd_template, "stop": cmd_stop, "resume": cmd_resume, "revoke": cmd_revoke, "authorize": lambda: cmd_authorize(args.record)}
+    run = {"template": cmd_template, "status": cmd_status, "verify": cmd_verify, "stop": cmd_stop, "resume": cmd_resume, "revoke": cmd_revoke, "authorize": lambda: cmd_authorize(args.record),
+           "collect": lambda: serve("collect", Collector, World()), "step": lambda: serve("step", Stepper, World()),
+           "models": lambda: serve("models", Models, World(custody={k: str(getattr(args, k)) for k in PRIVATE}))}
     try:
         out, code = run[args.command](), 0
     except CycleStop as stop:
