@@ -638,6 +638,8 @@ const left = new AbortController(); let turns = 0;
 let asked = 0;  // before the read, by the transport, after the answer
 out.during = await run([[200, record("RUNNING")]], async () => {}, { signal: { get aborted() { asked += 1; return asked > 2; } } });
 out.left = await run([[200, record("RUNNING")]], async () => { if (++turns === 3) left.abort(); }, left);
+answers = [[200, record("QUEUED")]]; calls.length = 0;
+out.standing = [await followRequest("chatrequest-1", new AbortController().signal, () => {}, async () => {}, STANDING_LIMIT_MS), calls.length];
 
 let made = 0; const makeId = () => `id-${++made}`;
 const draft = { conversation_id: null, mode: "ASK", question: "Why?", context: null };
@@ -670,6 +672,7 @@ out.contexts = [["paper", null], ["paper", "x"], ["strategy", "strategyversion:s
     assert out["gone"]["result"]["code"] == "NOT_FOUND" and out["gone"]["reads"] == 1
     assert out["limit"]["result"] == {"ok": "GAVE_UP"} and out["waited"] == 150_000 and out["limit"]["reads"] == 75 and out["limit"]["methods"] == ["GET"]
     assert out["during"] == {"result": {"ok": "LEFT"}, "seen": [], "methods": ["GET"], "reads": 1}  # left while the answer was on its way
+    assert out["standing"] == ["GAVE_UP", 480] and "standing === undefined ? undefined : STANDING_LIMIT_MS" in page  # it may wait fifteen minutes for its turn
     assert out["left"]["result"] == {"ok": "LEFT"} and out["left"]["reads"] == 2  # nothing is read or shown after leaving
     # A repeat after a lost connection is the same question; a changed one is a new question. One click is one request.
     assert out["ids"] == ["id-1", "id-1", "id-2", "id-3"]
@@ -690,7 +693,7 @@ out.contexts = [["paper", null], ["paper", "x"], ["strategy", "strategyversion:s
         "INVALID_INPUT", "SECRET_REFUSED", "SECRET_WRONG", "SIGN_IN_LOCKED", "OWNER_ACCESS_OFF", "OWNER_SESSION_REQUIRED", "CSRF_REFUSED", "ORIGIN_REFUSED",
         "HOST_REFUSED", "PROXY_REFUSED", "NOT_FOUND", "REPLAY_CONFLICT", "CHAT_UNAVAILABLE", "BUSY", "RATE_LIMITED"}
     states = page[page.index("const STATE_WORDS"):page.index("function StatePanel(")]
-    assert re.findall(r"^  ([A-Z_]+): \[", states, re.M) == ["OFF", "DIRECTORY_IN_USE", "RUNTIME_MISSING", "PROVIDER_NOT_AUTHORIZED", "OFFLINE_TEST", "PROVIDER_TEST", "PROVIDER_READY"]
+    assert re.findall(r"^  ([A-Z_]+): \[", states, re.M) == ["OFF", "DIRECTORY_IN_USE", "RUNTIME_MISSING", "PROVIDER_NOT_AUTHORIZED", "PROVIDER_PAUSED", "OFFLINE_TEST", "PROVIDER_TEST", "PROVIDER_READY"]
     ends = page[page.index("const STATE_TEXT"):page.index("const REFUSAL_WORDS")]
     assert set(re.findall(r"^  ([A-Z_]+):", ends, re.M)) == {"QUEUED", "RUNNING", *chat.END_STATES}
     assert [view for view in re.search(r"CHAT_VIEWS = \[(.*?)\]", source).group(1).replace('"', "").split(", ")] == list(chat.VIEWS)
@@ -847,6 +850,105 @@ def test_a_provider_is_ready_only_while_its_window_is_held(tmp_path, monkeypatch
         "print([m for m in sys.modules if m.endswith(('oauth_plan_stage_b', 'real_provider_stage_b', 'run_control_center_chat')) or m.partition('.')[0] in ('openai', 'run_agent')])")],
         cwd=ROOT, capture_output=True, text=True, check=True)
     assert loaded.stdout.strip() == "[]"
+
+
+# ------------------------------------------------------------------ S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01 R016
+
+def test_questions_wait_in_a_bounded_queue_while_a_role_works(tmp_path, monkeypatch, turns) -> None:
+    folder = tmp_path / "hand"
+    monkeypatch.setattr(chat, "RATE_COUNT", 1000)
+    talk = Talk(tmp_path, monkeypatch, turns, chat_offline_test=False, chat_provider_directory=folder)
+    window = Window(folder)
+    right = {**window.right, "schema": chat.STANDING_WINDOW_SCHEMA, "waits": None, "paused_until_ns": None, "busy": None}
+    status = lambda: talk.call("GET", "/api/chat/status", cookie=talk.cookie).json()  # noqa: E731
+
+    def publish(**change) -> None:
+        window.hand.put("window", {**right, **change})
+
+    def until(true) -> None:
+        end = time.monotonic() + 10
+        while not true():
+            assert time.monotonic() < end
+            time.sleep(0.01)
+    asked = lambda: (window.hand.get("ask") or {"request": {"request_id": None}})["request"]["request_id"]  # noqa: E731
+    queued = lambda: status()["window"]["standing"]["waiting"]  # noqa: E731
+
+    # The page is told each state: ready, a role works, a closed reason with and without an end, all turns used.
+    publish()
+    assert status()["state"] == "PROVIDER_TEST" and status()["window"]["standing"] == {"waits": None, "busy": None, "waiting": [], "most_waiting": 4, "paused_until": None}
+    publish(busy="CAMPAIGN", turns_used=3)
+    assert status()["state"] == "PROVIDER_TEST" and status()["window"]["standing"]["busy"] == "CAMPAIGN" and status()["window"]["turns_left"] == 0
+    for change, end in ((dict(waits="DEFERRED_DAILY_CAP", paused_until_ns=1_800_000_000 * 10**9), "2027-01-15T08:00:00Z"), (dict(waits="STOPPED"), None), (dict(waits="PROVIDER_ACCESS_PAUSE", paused_until_ns=1 << 62), None)):
+        publish(**change)
+        body = status()
+        assert body["state"] == "PROVIDER_PAUSED" and (body["window"]["standing"]["waits"], body["window"]["standing"]["paused_until"]) == (change["waits"], end)
+        assert code(talk.ask()) == (409, "CHAT_UNAVAILABLE") and window.hand.get("ask") is None
+    for change in (dict(waits=5), dict(waits="lower"), dict(busy="x y"), dict(paused_until_ns="soon"), dict(more=1), dict(owner_id="owner-2"), dict(turns_used=4), dict(schema=chat.WINDOW_SCHEMA)):
+        publish(**change)
+        assert status()["state"] == "PROVIDER_NOT_AUTHORIZED", change
+
+    # A role works, so nobody takes the ask. Four questions may wait, in their order, each once.
+    publish(busy="CAMPAIGN")
+    bodies = [talk.body(f"What is the equity of case {name}?") for name in "abcd"]
+    ids = [talk.ask(b).json()["request_id"] for b in bodies]
+    until(lambda: asked() == ids[0])
+    assert queued() == ids[1:] and code(talk.ask()) == (409, "BUSY") and [talk.one(i).json()["state"] for i in ids] == ["RUNNING"] + ["QUEUED"] * 3
+    assert [(a.status_code, a.json()["request_id"]) for a in map(talk.ask, bodies)] == [(200, i) for i in ids] and queued() == ids[1:]
+    assert code(talk.ask(dict(bodies[1], question="Another one?")))[1] == "REPLAY_CONFLICT"
+    # One of them is taken back at once and is never asked; the place is free again and is the last one.
+    assert talk.cancel(ids[3]).json()["state"] == "CANCELLED" and talk.cancel(ids[3]).json()["state"] == "CANCELLED" and queued() == ids[1:3]
+    last = talk.ask(question="What is the equity at last?").json()["request_id"]
+    assert queued() == [*ids[1:3], last]
+    # The first is taken back while it waits for the role: it ends, and the second comes to its turn alone.
+    talk.cancel(ids[0])
+    assert talk.ended(ids[0])["state"] == "CANCELLED"
+    until(lambda: asked() == ids[1])
+    assert queued() == [ids[2], last]
+    # Its answer comes; an answer to the one that was taken back would be foreign. Each next one begins when one ends.
+    window.answer().join(20)
+    assert talk.ended(ids[1])["state"] == "ANSWERED"
+    until(lambda: asked() == ids[2])
+    window.answer(state="FAILED", code="PROVIDER_HTTP_429_USAGE_LIMIT_REACHED", reply=None, reply_sha256=None, witness_id=None).join(20)
+    assert talk.ended(ids[2])["reason"] == "PROVIDER_HTTP_429_USAGE_LIMIT_REACHED"
+    until(lambda: asked() == last)
+    # What waits when the service pauses is not sent, and what waits longer than fifteen minutes ends by itself.
+    paused = talk.ask().json()["request_id"]
+    publish(waits="PROVIDER_ACCESS_PAUSE")
+    window.answer().join(20)
+    assert talk.ended(last)["state"] == "ANSWERED"
+    ended = talk.ended(paused)
+    assert (ended["state"], ended["reason"]) == ("FAILED", "PROVIDER_ACCESS_PAUSE") and window.hand.get("ask") is None
+    publish()
+    with monkeypatch.context() as patch:
+        patch.setattr(chat, "MAX_WAIT_NS", 10**9)
+        first, second = (talk.ask().json()["request_id"] for _ in range(2))
+        assert {(talk.ended(i)["state"], talk.ended(i)["reason"]) for i in (first, second)} == {("TIMED_OUT", "TIME_LIMIT")}
+    # Another process of the service: the running question ends without an answer, the next one goes to the new one.
+    first, second = (talk.ask().json()["request_id"] for _ in range(2))
+    until(lambda: asked() == first)
+    publish(window_id="e" * 64)
+    assert talk.ended(first)["reason"] == "PROVIDER_WINDOW_ENDED"
+    until(lambda: asked() == second)
+    assert window.hand.get("ask")["window_id"] == "e" * 64
+    window.answer().join(20)
+    assert talk.ended(second)["state"] == "ANSWERED"
+
+    # Signing out takes back what waits; what runs has been counted. Nobody else can see, ask or cancel.
+    publish(busy="CAMPAIGN")
+    first, second = (talk.ask().json()["request_id"] for _ in range(2))
+    until(lambda: asked() == first)
+    assert talk.call("POST", "/api/chat/requests", body=talk.body()).status_code == 401 and talk.call("POST", f"/api/chat/requests/{second}/cancel").status_code == 401 and talk.call("GET", "/api/chat/status").json()["window"] is None
+    assert talk.call("POST", "/api/chat/session/revoke", cookie=talk.cookie, csrf=talk.csrf).status_code == 200
+    talk.cookie, talk.csrf = talk.sign_in()
+    assert talk.one(second).json()["state"] == "CANCELLED" and talk.one(first).json()["state"] == "RUNNING"
+    window.answer().join(20)
+    assert talk.ended(first)["state"] == "ANSWERED"
+    # The server stops: each is told as not answered, and a new server asks nothing again.
+    with talk.client:
+        left = [talk.ask().json()["request_id"] for _ in range(3)]
+        until(lambda: asked() == left[0])
+        threading.Timer(0.5, lambda: window.answer(state="CANCELLED", reply=None, reply_sha256=None, witness_id=None)).start()
+    assert {(talk.one(i).json()["state"], talk.one(i).json()["reason"]) for i in left} == {("INTERRUPTED", "SERVER_STOPPED")} and window.hand.get("ask") is None and turns.calls == 0
 
 
 # ------------------------------------------------------------------ R013

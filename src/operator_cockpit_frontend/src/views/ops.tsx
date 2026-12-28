@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import {
   type AgentImprovementResponse,
@@ -9,6 +10,7 @@ import {
   type GatewayAuditItem,
   type GatewayStatus,
   healthQuery,
+  isPaperSystem,
   type ListResponse,
   type OpsActivePolicy,
   opsAgentImprovementQuery,
@@ -23,7 +25,9 @@ import {
   type OpsStrategyReservation,
   type PaperRisk,
   type PaperSummary,
-  type ResearchLoopResponse,
+  type PaperSystemResponse,
+  type RecordedLoop,
+  type ResearchTickResponse,
   toSafeErrorCode,
 } from "../api";
 import { PolicyCommands } from "../commands";
@@ -678,7 +682,7 @@ function AgentImprovementPanel({ projection }: { projection: UseQueryResult<Agen
 
 // S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01: the recorded research cycle. Only the word RUNNING may look healthy; an empty
 // list says so instead of showing nothing.
-function ResearchLoopBody({ response }: { response: ResearchLoopResponse }) {
+function ResearchLoopBody({ response }: { response: ResearchTickResponse }) {
   const { status, condition } = response;
   return (
     <div className="stack">
@@ -754,8 +758,284 @@ function ResearchLoopBody({ response }: { response: ResearchLoopResponse }) {
   );
 }
 
-function ResearchLoopPanel({ loop }: { loop: UseQueryResult<ResearchLoopResponse> }) {
+// S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01: the paper system as its step service last told it. Each part says of what kind its data is,
+// when it last worked and why it waits. Old, stopped or partly refused is never shown as a healthy state.
+const CONDITION_WORDS: Record<PaperSystemResponse["condition"], [Tone, string]> = {
+  ACTIVE: ["success", "The record of the owner allows simulated entries and exits."],
+  EXITS_ONLY: ["warning", "No new entry any more. Held positions are still followed to their exit."],
+  DEGRADED: ["warning", "At least one part does not work as it should. The table of the parts names it and its reason."],
+  STALE: ["warning", "This file is old. Nothing below says what is true now."],
+  STOPPED: ["warning", "The owner has stopped the system. Nothing new is decided until the stop is taken away."],
+  NOT_YET_VALID: ["warning", "The record of the owner is not valid yet. Nothing starts before its time."],
+  ENDED: ["warning", "The record of the owner has ended or was revoked. What is still held is not followed any more."],
+  NO_RECORD: ["warning", "No record of the owner was read, so nothing runs."],
+};
+const DATA_WORDS: Record<string, string> = {
+  REAL_PUBLIC_DATA: "Real public data",
+  SIMULATED_EXECUTION: "Simulated execution",
+  FIXTURE: "Test fixture, not real",
+  STALE: "Old, not current",
+  UNKNOWN: "Not known",
+};
+const bp = (used: number, most: number) => `${used / 100} % of ${most / 100} %`;
+
+function CodeCounts({ title, counts }: { title: string; counts: Record<string, number> }) {
+  const rows = Object.entries(counts);
+  return (
+    <>
+      <h3>{title}</h3>
+      {rows.length === 0 ? (
+        <p className="muted">None recorded.</p>
+      ) : (
+        <ul>
+          {rows.map(([code, count]) => (
+            <li key={code}>
+              {count} × <Token>{code}</Token>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function PaperSystemBody({ response }: { response: PaperSystemResponse }) {
+  const { status, condition } = response;
+  const { record, parts, feed, cycles, paper, learning } = status;
+  const [tone, words] = CONDITION_WORDS[condition];
+  const { usage } = parts.models;
+  const old = condition === "STALE";
+  return (
+    <div className="stack">
+      <p role="status">
+        <StatusPill tone={tone}>{condition}</StatusPill> {words}
+      </p>
+      <p>
+        <StatusPill tone={status.source_label === "REAL_PUBLIC_DATA" && !old ? "neutral" : "warning"}>
+          {DATA_WORDS[status.source_label]}
+        </StatusPill>{" "}
+        <StatusPill tone="warning">Simulated execution</StatusPill> Told at {utc(status.at) ?? status.at}. Every order, fill and amount is simulated
+        and no evidence of profit.
+      </p>
+      {record !== null && (
+        <DetailList
+          items={[
+            ["Record of the owner", <Token key="id">{record.authorization_id}</Token>],
+            ["Allows now", <Token key="allows">{record.allows}</Token>],
+            ["Entries until", utc(record.entries_until) ?? record.entries_until],
+            ["Ends", utc(record.valid_until) ?? record.valid_until],
+          ]}
+        />
+      )}
+      <h3>Services</h3>
+      <DataTable label="Services of the paper system" headers={["Service", "State", "Data", "Reason", "Last worked", "Next"]}>
+        {(["collect", "step", "models"] as const).map((name) => {
+          const part = parts[name];
+          const state = old ? "STALE" : part.state;
+          return (
+            <tr key={name}>
+              <td>{{ collect: "Market data", step: "Decisions and simulation", models: "Models" }[name]}</td>
+              <td>
+                <StatusPill tone={state === "RUNNING" || state === "WAITING" ? "neutral" : "warning"}>{state}</StatusPill>
+              </td>
+              <td>{name === "models" && !old && part.label === "REAL_PUBLIC_DATA" ? "Model answers about public data" : DATA_WORDS[old ? "STALE" : part.label]}</td>
+              <td>{part.reason === null ? "None" : <Token>{part.reason}</Token>}</td>
+              <td>
+                <Moment ns={part.last_ns} />
+              </td>
+              <td>{name === "models" && parts.models.for_ever ? "Not by itself" : <Moment ns={part.next_ns} none="not known" />}</td>
+            </tr>
+          );
+        })}
+      </DataTable>
+      {Object.keys(parts.step.refused).length > 0 && (
+        <p>
+          <strong>Refused parts of the decisions:</strong>{" "}
+          {Object.entries(parts.step.refused).map(([name, code]) => (
+            <Fragment key={name}>
+              {name} <Token>{code}</Token>{" "}
+            </Fragment>
+          ))}
+        </p>
+      )}
+      <MetricGrid>
+        <Metric label="Virtual equity" value={<Value shown={decimal(paper.equity, "a held position has no price, or no result is known")} unit="pUSD" />} />
+        <Metric label="Virtual cash" value={<Value shown={decimal(paper.cash, "not known")} unit="pUSD" />} />
+        <Metric label="Realized, simulated" value={<Value shown={decimal(paper.realized, "not known", { plus: true })} unit="pUSD" />} />
+        <Metric label="Unrealized, simulated" value={<Value shown={decimal(paper.unrealized, "a held position has no price", { plus: true })} unit="pUSD" />} />
+        <Metric label="Fees, simulated" value={<Value shown={decimal(paper.fees, "not known")} unit="pUSD" plain />} />
+        <Metric label="Paper cycles finished" value={`${cycles.finished} of ${cycles.frozen} begun`} />
+        <Metric label="Simulated orders / fills / settled" value={`${cycles.orders} / ${cycles.fills} / ${cycles.settled}`} />
+        <Metric label="Denied by risk / exits refused" value={`${cycles.risk_denied} / ${cycles.exits_refused}`} />
+        <Metric
+          label="Exploratory share of filled entries"
+          value={<Value shown={percent(paper.explore_entries, paper.entries, paper.entries === null ? "not known" : "no filled entry")} />}
+        />
+        <Metric
+          label="Market segments"
+          value={`${feed.segments_sealed} sealed, ${feed.passed} passed over${feed.open_segment === null ? "" : `, number ${feed.open_segment} is open`}`}
+        />
+        <Metric label="Last market event" value={<Moment ns={feed.last_event_ns} />} />
+        <Metric label="Model work today" value={usage === null ? "not known" : `${usage.campaigns_today} of ${usage.campaigns_per_day} campaigns, ${usage.turns_today} of ${usage.turns_per_day} turns`} />
+        <Metric
+          label="Own model allowance, short / long window"
+          value={usage === null ? "not known" : `${bp(usage.charged_bp[0], usage.allowance_bp[0])} / ${bp(usage.charged_bp[1], usage.allowance_bp[1])}`}
+        />
+        <Metric label="Left of the account" value="not known here" />
+      </MetricGrid>
+      <h3>Virtual positions</h3>
+      {paper.positions.length === 0 ? (
+        <StateSurface kind="empty">No virtual position is recorded.</StateSurface>
+      ) : (
+        <DataTable label="Virtual positions" headers={["Market", "Programme", "Quantity", "Cost", "Held until at most", "State"]}>
+          {paper.positions.map((row) => (
+            <tr key={row.asset_id}>
+              <td>
+                {row.question ?? "No text recorded"} <Token>{row.market_id}</Token>
+              </td>
+              <td>{row.programme === "EXPLORE" ? "Exploratory" : "Standard"}</td>
+              <td className="num">
+                <Value shown={decimal(row.quantity, "not known")} />
+              </td>
+              <td className="num">
+                <Value shown={decimal(row.cost, "not known")} unit="pUSD" />
+              </td>
+              <td>
+                <Moment ns={row.holding_until_ns} />
+              </td>
+              <td>{row.state === "HELD_UNMANAGED" ? "Not followed any more" : "Followed"}</td>
+            </tr>
+          ))}
+        </DataTable>
+      )}
+      {cycles.last !== null && (
+        <>
+          <h3>Last paper cycle</h3>
+          <p>
+            Cycle {cycles.last.cycle} decided at <Moment ns={cycles.last.decision_ns} /> on {cycles.last.rows} candidates and finished at{" "}
+            <Moment ns={cycles.last.finished_ns} />. Map of ideas: <Token>{cycles.last.idea_map}</Token>
+          </p>
+          <CodeCounts title="Why candidates were taken or left" counts={cycles.last.reasons} />
+        </>
+      )}
+      {feed.scan !== null && (
+        <>
+          <p>
+            Last look at the markets: {feed.scan.markets_read} read on {feed.scan.pages} pages.
+            {feed.scan.stopped !== null && (
+              <>
+                {" "}
+                It stopped early: <Token>{feed.scan.stopped}</Token>
+              </>
+            )}
+          </p>
+          <CodeCounts title="Why markets were chosen or left" counts={feed.scan.reasons} />
+        </>
+      )}
+      <h3>Forecasts</h3>
+      {status.signals.length === 0 ? (
+        <StateSurface kind="empty">No forecast is recorded.</StateSurface>
+      ) : (
+        <DataTable label="Forecasts" headers={["Market", "Low", "Middle", "High", "Valid until", "State"]}>
+          {status.signals.map((row) => (
+            <tr key={row.market_id}>
+              <td>
+                {row.question ?? "No text recorded"} <Token>{row.market_id}</Token>
+              </td>
+              <td className="num">{row.p_low}</td>
+              <td className="num">{row.p_yes}</td>
+              <td className="num">{row.p_high}</td>
+              <td>
+                <Moment ns={row.valid_until_ns} />
+              </td>
+              <td>
+                <Token>{row.state}</Token>
+              </td>
+            </tr>
+          ))}
+        </DataTable>
+      )}
+      <h3>Specialist roles of this system</h3>
+      <DataTable label="Specialist roles of this system" headers={["Role", "Asked", "Accepted", "Refused", "Failed", "Waiting", "Last asked", "Skipped because"]}>
+        {Object.entries(status.roles).map(([role, row]) => (
+          <tr key={role}>
+            <td>{role}</td>
+            <td className="num">{row.asked}</td>
+            <td className="num">{row.accepted}</td>
+            <td className="num">{row.refused}</td>
+            <td className="num">{row.failed}</td>
+            <td className="num">{row.waiting}</td>
+            <td>
+              <Moment ns={row.last_ns} none="never" />
+            </td>
+            <td>{row.skipped === null ? "Not skipped" : <Token>{row.skipped}</Token>}</td>
+          </tr>
+        ))}
+      </DataTable>
+      <p>
+        Source questions: {status.sources.asked} asked, {status.sources.delivered} answered, {status.sources.refused} refused.
+      </p>
+      {learning !== null && (
+        <>
+          <h3>What was learned</h3>
+          <p>
+            Map of ideas in use: <Token>{learning.idea_map}</Token>. {learning.labels} of {learning.forecasts} forecasts have an end, {learning.censored} of
+            them without a usable outcome. Independent groups: {learning.groups ?? "not known"} of {learning.groups_needed ?? "not known"} needed.{" "}
+            {learning.jobs_used} of {learning.max_jobs} learning runs used.
+            {learning.waits_because !== null && (
+              <>
+                {" "}
+                The next change waits: <Token>{learning.waits_because}</Token>
+              </>
+            )}
+          </p>
+          {Object.keys(learning.topics).length > 0 && (
+            <DataTable label="Topics" headers={["Topic", "State", "Ended entries", "May change at"]}>
+              {Object.entries(learning.topics).map(([topic, row]) => (
+                <tr key={topic}>
+                  <td>{topic}</td>
+                  <td>
+                    <StatusPill tone={row.state === "ACTIVE" ? "neutral" : "warning"}>{row.state}</StatusPill>
+                  </td>
+                  <td className="num">{row.ended_entries}</td>
+                  <td>
+                    <Moment ns={row.changes_ns} none="no date" />
+                  </td>
+                </tr>
+              ))}
+            </DataTable>
+          )}
+          {learning.proposed_lessons.length > 0 && (
+            <>
+              <h3>Proposed notes, not in use</h3>
+              <ul>
+                {learning.proposed_lessons.map((lesson, index) => (
+                  <li key={index}>
+                    <Token>{lesson.role}</Token> <Token>{lesson.trigger}</Token> {lesson.text}
+                  </li>
+                ))}
+              </ul>
+              <p className="muted">Words of a model. Only a new record of the owner can admit one.</p>
+            </>
+          )}
+        </>
+      )}
+      <Source name="status file of the paper system, recorded and not verified here" last={utc(status.at)} />
+    </div>
+  );
+}
+
+function ResearchLoopPanel({ loop }: { loop: UseQueryResult<RecordedLoop> }) {
   const unconfigured = loop.data === undefined && loop.error !== null && toSafeErrorCode(loop.error) === "NOT_FOUND";
+  if (loop.data !== undefined && isPaperSystem(loop.data)) {
+    return (
+      <Panel title="Autonomous Paper System">
+        <QueryState query={loop} label="paper system status">
+          {(data) => isPaperSystem(data) && <PaperSystemBody response={data} />}
+        </QueryState>
+      </Panel>
+    );
+  }
   return (
     <Panel title="Research Cycle">
       <Notice>
@@ -766,7 +1046,7 @@ function ResearchLoopPanel({ loop }: { loop: UseQueryResult<ResearchLoopResponse
         <NotConfigured what="The research cycle" flag="--research-status" />
       ) : (
         <QueryState query={loop} label="research cycle status">
-          {(data) => <ResearchLoopBody response={data} />}
+          {(data) => !isPaperSystem(data) && <ResearchLoopBody response={data} />}
         </QueryState>
       )}
     </Panel>

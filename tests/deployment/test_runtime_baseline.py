@@ -53,20 +53,20 @@ def test_the_owner_drop_in_adds_private_access_and_no_authority() -> None:
     lines = [line for line in text.splitlines() if line and not line.startswith("#")]
     (start,) = [line for line in base.splitlines() if line.startswith("ExecStart=")]
     added = (" --owner-access-file ${PM_CC_OWNER_ACCESS_FILE} --owner-public-origin ${PM_CC_OWNER_PUBLIC_ORIGIN} --chat-hermes-root ${PM_CC_CHAT_HERMES_ROOT}"
-             f" --chat-directory {chat} --chat-provider-directory {provider}")
+             f" --chat-directory {chat} --chat-provider-directory {provider} --research-status /var/lib/polymarket/autonomous_paper/status.json")
     # The empty ExecStart clears the one of the base unit: without it systemd would refuse two of them. Nothing else is in the file.
     assert lines == ["[Service]", "ExecStart=", start + added, f"ReadWritePaths={chat} {provider}", f"InaccessiblePaths={hidden}"]
     assert not chat.startswith(hidden) and not hidden.startswith("/var/lib/polymarket/control_center")
     cockpit = (ROOT / "src/operator_cockpit.py").read_text(encoding="utf-8")
     flags = [word for word in (start + added).split() if word.startswith("--")]
-    assert len(flags) == len(set(flags)) == 10 and all(f'"{flag}"' in cockpit for flag in flags)
+    assert len(flags) == len(set(flags)) == 11 and all(f'"{flag}"' in cockpit for flag in flags)
     for forbidden in ("0.0.0.0", "http", "ts.net", "WantedBy", "Requires=", "User=", "IPAddress", "Environment", "OnCalendar", "gpt", "--enable-commands", "--chat-offline-test", "443"):
         assert forbidden not in text, forbidden
     folder = ROOT / "tools/deployment"
     named = [path.name for path in folder.rglob("*") if path.is_file() and path.suffix not in (".md", ".pyc") and "control-center-owner" in path.read_text(encoding="utf-8")]
     assert named == []  # no bootstrap, target, timer or program names it
 
-    runbook = (folder / "README.md").read_text(encoding="utf-8").split("## Owner steps for the private Control Center")[1]
+    runbook = (folder / "README.md").read_text(encoding="utf-8").split("## Owner steps for the private Control Center")[1].split("\n## ")[0]
     steps = [[cell.strip() for cell in line.strip("|").split("|")] for line in runbook.splitlines() if re.match(r"\| [0-9]+ ", line)]
     assert [int(step[0].split()[0]) for step in steps] == list(range(1, 16))
     assert all(len(step) == 5 and all(step) and step[0].endswith("(PENDING)") for step in steps)  # do, check, stop, way back
@@ -90,6 +90,84 @@ def test_the_owner_drop_in_adds_private_access_and_no_authority() -> None:
     assert "CPUQuota=400%" in _unit("polymarket-research.slice") and "MemoryMax=8G" in _unit("polymarket-research.slice")
     for variable in re.findall(r"\$\{(PM_CC_[A-Z_]+)\}", added):
         assert runbook.count(variable + "=") == 1, variable
+
+
+AUTONOMOUS = {part: f"polymarket-autonomous-{part}.service" for part in ("collect", "step", "models")}
+
+
+def _checked_units(units: dict[str, str]) -> None:
+    """The whole text of the three units, line by line: a further line, a wider folder or a missing guard is an error."""
+    lib, state = "/var/lib/polymarket/", "/var/lib/polymarket/autonomous_paper"
+    private = [lib + name for name in ("owner_private", "model_quota", "autonomous_work")]
+    foreign = [lib + name for name in ("controlled_research", "backups", "restore_drills", "execution_host", "research_ops")]
+    public = {"RestrictAddressFamilies": "AF_INET AF_INET6 AF_UNIX",
+              "IPAddressDeny": "169.254.0.0/16 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 fe80::/10 fc00::/7 multicast"}
+    online = {"After": "network-online.target", "Wants": "network-online.target"}
+    hide = lambda paths: " ".join("-" + path for path in paths)  # noqa: E731
+    own = {
+        "collect": (online, {"MemoryMax": "1G", "ReadWritePaths": state, "InaccessiblePaths": hide([*private, lib + "control_center", *foreign]), **public}, ""),
+        "step": ({"After": "local-fs.target"}, {"MemoryMax": "4G", "ReadWritePaths": state, "InaccessiblePaths": hide([*private, lib + "control_center", *foreign]), "PrivateNetwork": "true"}, ""),
+        "models": (online, {"MemoryMax": "2G", "ReadWritePaths": " ".join([state, *private, lib + "control_center/chat_provider"]), "EnvironmentFile": "/etc/polymarket/deployment/autonomous-models.env",
+                            "InaccessiblePaths": hide([lib + "control_center/owner", lib + "control_center/chat", *foreign]), **public},
+                   f" --pin-root ${{PM_AP_PIN_ROOT}} --selection {lib}owner_private/selection.json --work-root {lib}autonomous_work --chat-directory {lib}control_center/chat_provider"),
+    }
+    guards = dict.fromkeys(("NoNewPrivileges", "PrivateTmp", "PrivateDevices", "ProtectHome", "ProtectKernelTunables", "ProtectKernelModules", "ProtectControlGroups", "RestrictSUIDSGID", "LockPersonality"), "true")
+    assert set(units) == set(own)
+    for part, text in units.items():
+        found: dict[str, dict[str, str]] = {}
+        for line in filter(None, text.splitlines()):
+            if line.startswith("["):
+                found[line] = section = {}
+            else:
+                key, _, value = line.partition("=")
+                assert key not in section, (part, key)
+                section[key] = value
+        order, service, options = own[part]
+        assert found["[Unit]"].pop("Description").endswith("(S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01)")
+        assert found == {
+            "[Unit]": {**order, "StartLimitIntervalSec": "30min", "StartLimitBurst": "5"},
+            "[Service]": {"Type": "simple", "User": "polymarket", "Group": "polymarket", "Slice": "polymarket-research.slice", "Environment": "PYTHONDONTWRITEBYTECODE=1", "Restart": "on-failure", "RestartSec": "30s",
+                          "KillMode": "control-group", "UMask": "0077", "CapabilityBoundingSet": "", "ProtectSystem": "strict", "ReadOnlyPaths": "-/etc/polymarket/autonomous-paper", **guards, **service,
+                          "ExecStart": f"/opt/polymarket/current/.venv/bin/python -B /opt/polymarket/current/tools/deployment/run_autonomous_paper.py {part}{options}"},
+            "[Install]": {"WantedBy": "polymarket-research.target"},
+        }, part
+
+
+def test_the_autonomous_units_have_exact_rights_and_start_nothing_alone() -> None:
+    """S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01 R023: three units, each with its own rights; no timer, no secret, nothing that names them; and the runbook."""
+    from tools.deployment import run_autonomous_paper as system
+
+    units = {part: _unit(name) for part, name in AUTONOMOUS.items()}
+    _checked_units(units)
+    wrong = {
+        "a timer": ("step", "Type=simple", "OnCalendar=hourly\nType=simple"), "every address": ("collect", "IPAddressDeny=169.254.0.0/16 ", "IPAddressDeny="),
+        "a wider folder": ("step", "ReadWritePaths=/var/lib/polymarket/autonomous_paper", "ReadWritePaths=/var/lib/polymarket"), "a network": ("step", "PrivateNetwork=true\n", ""),
+        "custody in collect": ("collect", "-/var/lib/polymarket/owner_private ", ""), "custody in step": ("step", "-/var/lib/polymarket/owner_private ", ""), "the quota in step": ("step", "-/var/lib/polymarket/model_quota ", ""),
+        "always again": ("models", "Restart=on-failure", "Restart=always"), "root": ("models", "User=polymarket", "User=root"), "a key": ("models", "Environment=", "Environment=OPENAI_API_KEY=x "),
+    }
+    for name, (part, old, new) in wrong.items():
+        assert old in units[part], name
+        with pytest.raises(AssertionError):
+            _checked_units({**units, part: units[part].replace(old, new, 1)})
+    # Paths and options are those of the program, and without a record each service is a normal end (test_autonomous_paper.py, R001).
+    assert str(system.STATE_ROOT.as_posix()) == "/var/lib/polymarket/autonomous_paper" and system.RECORD_DIR.as_posix() == "/etc/polymarket/autonomous-paper" and system.PARTS == tuple(AUTONOMOUS)
+    assert re.findall(r"--([a-z-]+)", units["models"].split("ExecStart=")[1].splitlines()[0]) == [name.replace("_", "-") for name in system.PRIVATE]
+    folder = ROOT / "tools/deployment"
+    named = [path.name for path in folder.rglob("*") if path.is_file() and path.suffix not in (".md", ".pyc") and path.name not in AUTONOMOUS.values() and "polymarket-autonomous" in path.read_text(encoding="utf-8")]
+    assert named == [] and not list(folder.rglob("*autonomous*.timer"))  # no bootstrap, target, timer or program names them
+    assert "--research-status /var/lib/polymarket/autonomous_paper/status.json" in _unit("polymarket-control-center-owner.conf")
+
+    runbook = (folder / "README.md").read_text(encoding="utf-8").split("## Owner steps for the autonomous paper system")[1].split("\n## ")[0]
+    steps = [[cell.strip() for cell in line.strip("|").split("|")] for line in runbook.splitlines() if re.match(r"\| A[0-9]+ ", line)]
+    assert [re.sub(r"^A[0-9]+ | \(PENDING\)$", "", step[0]) for step in steps] == [
+        "Pilot", "Backup and release", "Folders", "Record without a provider", "Collector", "Step", "View", "Sign-in, pinned Hermes and quota", "Record with a provider", "One question",
+        "Watching for 24 hours", "Start with the host", "Way back"]
+    assert all(len(step) == 5 and all(step) and step[0].startswith(f"A{n} ") and step[0].endswith("(PENDING)") for n, step in enumerate(steps, 1))  # do, check, stop, way back
+    for command in re.findall(r"`P ([a-z]+)", runbook):
+        assert f'"{command}"' in (folder / "run_autonomous_paper.py").read_text(encoding="utf-8"), command
+    for part in ("Finished software is not a running system", "no\nevidence of performance", "unattended use", "purchased credits off", "right to use the market source", "bound of the fee", "two full turns", "UNKNOWN",
+                 "max_single_order_notional", "PM_AP_PIN_ROOT=", "bb025244573bf73e762fc426d3c697072ea5cfa5", "share the one slot"):
+        assert part in runbook, part
 
 
 def test_prod01_base_bootstrap_and_ssh_only_baseline_unchanged() -> None:

@@ -1,0 +1,1220 @@
+{
+  "schema_id": "polymarket-work-package-spec",
+  "schema_version": "1.0.0",
+  "identity": {
+    "wp_id": "S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01",
+    "title": "One autonomous paper system: standing paper-only authorization, continuous public market feed, Hermes roles and owner chat under one allowance, paper decisions that learn, and one true view of it",
+    "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
+    "package_class": "AUTONOMOUS_PAPER_RUNTIME",
+    "package_size_class": "XL",
+    "risk_level": 4,
+    "base_branch": "main",
+    "suggested_branch": "claude/s10-cap-autonomous-paper-system-01",
+    "required_predecessor": {
+      "pr_number": 319,
+      "head_sha": "16208021becee734ba872365690769e1be270045",
+      "merge_sha": "44128517039db3ae1e9e9fba20161d2db217e9ea"
+    },
+    "objective": "Join the merged recorder, source broker, Hermes roles, owner conversation, paper engine, learning rules and Control Center to one system that runs by itself on the host with simulated money only. One root-owned standing record of the owner replaces an approval for each market, role, turn and tick; it is off by default, bound to release and host, ends, and can be stopped or revoked. A collector records current public markets in short sealed segments. For each segment the system freezes a plan before its decisions, works out simulated orders with the native engine and carries the same portfolio on. Hermes roles and the owner conversation use one counted allowance over the supported custody route. Later outcomes change later choices inside fixed bounds. The page shows what is real, simulated, old or unknown. No provider call, credential, account, host, product network, real order or live capital is used in this package.",
+    "capital_at_risk_usd": 0,
+    "xl_explicit_authorization": true,
+    "xl_authorization_basis": "Karl on 2026-12-27 in the chat, with the attached owner package: Immediately supersede your current mission with the attached S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01 XL WP. I explicitly authorize the comprehensive XL implementation, with up to 50 changed files, covering the entire autonomous paper-trading system."
+  },
+  "scope": {
+    "required_changed_files": [
+      "docs/ai/codex/wp_outcomes.json",
+      "docs/autonomous_paper_system_contract.md",
+      "docs/context_map.md",
+      "docs/control_center_chat_contract.md",
+      "docs/deferred_items_log.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/research_paper_forward_contract.md",
+      "docs/status_entries/S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01.md",
+      "docs/wp_specs/S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01/draftability_certificate.json",
+      "docs/wp_specs/S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01/wp_spec.json",
+      "src/operator_cockpit.py",
+      "src/operator_cockpit_agent_ops.py",
+      "src/operator_cockpit_chat.py",
+      "src/operator_cockpit_frontend/src/api.ts",
+      "src/operator_cockpit_frontend/src/chat_api.ts",
+      "src/operator_cockpit_frontend/src/foundation.stories.tsx",
+      "src/operator_cockpit_frontend/src/views/chat.tsx",
+      "src/operator_cockpit_frontend/src/views/ops.tsx",
+      "src/paper_trading/engine.py",
+      "src/research_runtime/autonomous_paper.py",
+      "src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py",
+      "src/research_runtime/hermes_controlled_runtime/reasoning_policy.py",
+      "tests/deployment/test_autonomous_paper.py",
+      "tests/deployment/test_runtime_baseline.py",
+      "tests/paper_trading/test_engine.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_conversation.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_reasoning_policy.py",
+      "tests/research_runtime/test_autonomous_opportunity_cycle.py",
+      "tests/test_architecture_boundaries.py",
+      "tests/test_operator_cockpit_chat.py",
+      "tests/test_operator_cockpit_ops.py",
+      "tests/tools/alpha/test_hermes_provider_specialists.py",
+      "tests/tools/alpha/test_paper_forward.py",
+      "tests/tools/ci/test_risk_tier.py",
+      "tests/tools/validation/test_check_skill_registry.py",
+      "tools/alpha/run_control_center_chat.py",
+      "tools/alpha/run_hermes_provider_specialists.py",
+      "tools/alpha/run_paper_forward.py",
+      "tools/ci/risk_tier.py",
+      "tools/deployment/README.md",
+      "tools/deployment/run_autonomous_paper.py",
+      "tools/deployment/systemd/polymarket-autonomous-collect.service",
+      "tools/deployment/systemd/polymarket-autonomous-models.service",
+      "tools/deployment/systemd/polymarket-autonomous-step.service",
+      "tools/deployment/systemd/polymarket-control-center-owner.conf"
+    ],
+    "allowed_changed_files": [
+      "docs/ai/codex/wp_outcomes.json",
+      "docs/autonomous_paper_system_contract.md",
+      "docs/context_map.md",
+      "docs/control_center_chat_contract.md",
+      "docs/deferred_items_log.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/research_paper_forward_contract.md",
+      "docs/status_entries/S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01.md",
+      "docs/wp_specs/S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01/draftability_certificate.json",
+      "docs/wp_specs/S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01/wp_prompt.txt",
+      "docs/wp_specs/S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01/wp_spec.json",
+      "src/operator_cockpit.py",
+      "src/operator_cockpit_agent_ops.py",
+      "src/operator_cockpit_chat.py",
+      "src/operator_cockpit_frontend/src/api.ts",
+      "src/operator_cockpit_frontend/src/chat_api.ts",
+      "src/operator_cockpit_frontend/src/foundation.stories.tsx",
+      "src/operator_cockpit_frontend/src/views/chat.tsx",
+      "src/operator_cockpit_frontend/src/views/ops.tsx",
+      "src/paper_trading/engine.py",
+      "src/research_runtime/autonomous_paper.py",
+      "src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py",
+      "src/research_runtime/hermes_controlled_runtime/reasoning_policy.py",
+      "tests/deployment/test_autonomous_paper.py",
+      "tests/deployment/test_runtime_baseline.py",
+      "tests/paper_trading/test_engine.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_conversation.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_reasoning_policy.py",
+      "tests/research_runtime/test_autonomous_opportunity_cycle.py",
+      "tests/test_architecture_boundaries.py",
+      "tests/test_operator_cockpit_chat.py",
+      "tests/test_operator_cockpit_ops.py",
+      "tests/tools/alpha/test_hermes_provider_specialists.py",
+      "tests/tools/alpha/test_paper_forward.py",
+      "tests/tools/ci/test_risk_tier.py",
+      "tests/tools/validation/test_check_skill_registry.py",
+      "tools/alpha/run_control_center_chat.py",
+      "tools/alpha/run_hermes_provider_specialists.py",
+      "tools/alpha/run_paper_forward.py",
+      "tools/ci/risk_tier.py",
+      "tools/deployment/README.md",
+      "tools/deployment/run_autonomous_paper.py",
+      "tools/deployment/systemd/polymarket-autonomous-collect.service",
+      "tools/deployment/systemd/polymarket-autonomous-models.service",
+      "tools/deployment/systemd/polymarket-autonomous-step.service",
+      "tools/deployment/systemd/polymarket-control-center-owner.conf"
+    ],
+    "forbidden_prefixes": [
+      ".agents/",
+      ".claude/",
+      ".github/",
+      "agent_memory/",
+      "agent_runtime/",
+      "config/",
+      "credentials/",
+      "local_data/",
+      "secrets/",
+      "src/data_layer/",
+      "src/execution_gateway/",
+      "src/live_pilot/",
+      "src/risk_engine/",
+      "src/strategy_lifecycle/",
+      "tools/git/",
+      "tools/hermes/",
+      "tools/security/",
+      "tools/wp/"
+    ],
+    "max_changed_files": 47,
+    "exact_scope_required": true,
+    "historical_compatibility_edits": [],
+    "rollback_surface": "Revert the pull request. Nothing is migrated: earlier stores, ledgers, grants, plans, records and commands keep their bytes and meaning. On a host: stop and disable the three new units, remove the standing record, and start the earlier release. The state folder of the system stays readable and is deleted by nobody but the owner.",
+    "mode_boundaries": [
+      {
+        "boundary": "workflow_governance",
+        "crossed": true
+      },
+      {
+        "boundary": "local_offline_tooling",
+        "crossed": true
+      },
+      {
+        "boundary": "canonical_evidence_policy",
+        "crossed": true
+      },
+      {
+        "boundary": "docs",
+        "crossed": true
+      },
+      {
+        "boundary": "tests",
+        "crossed": true
+      },
+      {
+        "boundary": "source_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "workflow_files",
+        "crossed": false
+      },
+      {
+        "boundary": "dependencies",
+        "crossed": false
+      },
+      {
+        "boundary": "network",
+        "crossed": true
+      },
+      {
+        "boundary": "credentials",
+        "crossed": true
+      },
+      {
+        "boundary": "scheduler",
+        "crossed": true
+      },
+      {
+        "boundary": "hermes_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "strategy",
+        "crossed": true
+      },
+      {
+        "boundary": "paper",
+        "crossed": true
+      },
+      {
+        "boundary": "execution",
+        "crossed": false
+      },
+      {
+        "boundary": "live",
+        "crossed": false
+      }
+    ]
+  },
+  "authority": {
+    "workflow_governance": true,
+    "local_offline_tooling": true,
+    "canonical_evidence_policy": true,
+    "docs": true,
+    "tests": true,
+    "source_runtime": true,
+    "workflow_files": false,
+    "dependencies": false,
+    "network": true,
+    "credentials": true,
+    "scheduler": true,
+    "hermes_runtime": true,
+    "strategy": true,
+    "paper": true,
+    "execution": false,
+    "live": false
+  },
+  "api_matrix": {
+    "applicable": true,
+    "reason": "Scoped surfaces; older schemas and evidence keep their meaning through explicit versions.",
+    "items": [
+      {
+        "surface": "standing_record",
+        "before": "Each paper run, role and chat window needs an owner action",
+        "after": "One standing record, default off",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier plans, ledgers, grants, routes and store bytes keep their meaning; new parts are off without a standing record of the owner.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "ends_and_children",
+        "before": "None",
+        "after": "Bounded derived receipts",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier plans, ledgers, grants, routes and store bytes keep their meaning; new parts are off without a standing record of the owner.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "segments",
+        "before": "Recorder runs are started by hand",
+        "after": "Continuous bounded segments",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier plans, ledgers, grants, routes and store bytes keep their meaning; new parts are off without a standing record of the owner.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "selection",
+        "before": "One market by hand",
+        "after": "A counted shortlist",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier plans, ledgers, grants, routes and store bytes keep their meaning; new parts are off without a standing record of the owner.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "resolutions",
+        "before": "Only a stream event settles",
+        "after": "A recorded second source",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier plans, ledgers, grants, routes and store bytes keep their meaning; new parts are off without a standing record of the owner.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "frozen_before",
+        "before": "Version 2 uses the map of today",
+        "after": "Every input has a cutoff",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier plans, ledgers, grants, routes and store bytes keep their meaning; new parts are off without a standing record of the owner.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "thinned_feed",
+        "before": "Every event is written into the store",
+        "after": "The same result with bounded size",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier plans, ledgers, grants, routes and store bytes keep their meaning; new parts are off without a standing record of the owner.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "one_portfolio",
+        "before": "A session starts with cash only",
+        "after": "One portfolio over sealed stores",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier plans, ledgers, grants, routes and store bytes keep their meaning; new parts are off without a standing record of the owner.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "programme_continuity",
+        "before": "Counted in one store only",
+        "after": "Counted over all epochs",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier plans, ledgers, grants, routes and store bytes keep their meaning; new parts are off without a standing record of the owner.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "candidates_and_exits",
+        "before": "Candidates are prepared by hand",
+        "after": "Made by the system",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier plans, ledgers, grants, routes and store bytes keep their meaning; new parts are off without a standing record of the owner.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "one_allowance",
+        "before": "Chat and roles are counted apart",
+        "after": "One ledger",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier plans, ledgers, grants, routes and store bytes keep their meaning; new parts are off without a standing record of the owner.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "pauses",
+        "before": "The owner reads the usage page",
+        "after": "Closed waits",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier plans, ledgers, grants, routes and store bytes keep their meaning; new parts are off without a standing record of the owner.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "derived_specialist",
+        "before": "One owner grant for each campaign",
+        "after": "Derived, narrower, single-use",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier plans, ledgers, grants, routes and store bytes keep their meaning; new parts are off without a standing record of the owner.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "nine_roles",
+        "before": "Pairs are run one at a time by hand",
+        "after": "Routed on demand with consumers",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier plans, ledgers, grants, routes and store bytes keep their meaning; new parts are off without a standing record of the owner.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "standing_chat",
+        "before": "A terminal command for each window",
+        "after": "On demand inside the allowance",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier plans, ledgers, grants, routes and store bytes keep their meaning; new parts are off without a standing record of the owner.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "chat_queue",
+        "before": "A second question is refused as busy",
+        "after": "A small fair queue",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier plans, ledgers, grants, routes and store bytes keep their meaning; new parts are off without a standing record of the owner.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "learning_used",
+        "before": "Lessons are recorded apart from the paper path",
+        "after": "Used and verified",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier plans, ledgers, grants, routes and store bytes keep their meaning; new parts are off without a standing record of the owner.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "crash_recovery",
+        "before": "None",
+        "after": "Restart from seals and ledgers",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier plans, ledgers, grants, routes and store bytes keep their meaning; new parts are off without a standing record of the owner.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "autonomous_run",
+        "before": "No joined path",
+        "after": "One unattended path",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier plans, ledgers, grants, routes and store bytes keep their meaning; new parts are off without a standing record of the owner.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "degraded_run",
+        "before": "None",
+        "after": "Named abstention",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier plans, ledgers, grants, routes and store bytes keep their meaning; new parts are off without a standing record of the owner.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "no_live_path",
+        "before": "Approved module list without this one",
+        "after": "One exact entry with its bounds",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier plans, ledgers, grants, routes and store bytes keep their meaning; new parts are off without a standing record of the owner.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "status_view",
+        "before": "Only the research tick is shown",
+        "after": "The whole loop is shown",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier plans, ledgers, grants, routes and store bytes keep their meaning; new parts are off without a standing record of the owner.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "units",
+        "before": "Timer for the offline tick",
+        "after": "Three staged services",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier plans, ledgers, grants, routes and store bytes keep their meaning; new parts are off without a standing record of the owner.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "ci_protection",
+        "before": "Unknown files",
+        "after": "Protected files",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier plans, ledgers, grants, routes and store bytes keep their meaning; new parts are off without a standing record of the owner.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "repo_truth",
+        "before": "PR319 is not in the outcome list",
+        "after": "Its row is there, this one judges not itself",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier plans, ledgers, grants, routes and store bytes keep their meaning; new parts are off without a standing record of the owner.",
+        "authority": "READ_ONLY_SOFTWARE"
+      }
+    ]
+  },
+  "semantic_fields": {
+    "applicable": true,
+    "reason": "One invariant per required evidence node.",
+    "items": [
+      {
+        "path": "requirements.r001",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Standing authorization, 1 to 3 (A01): off without a record; each field, range, extra or missing key, foreign owner, mode, release, host, link, right, digest and terminal refuses with its closed code; template grants nothing; no function of the system writes the record.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Standing authorization, 1 to 3 (A01): off without a record; each field, range, extra or missing key, foreign owner, mode, release, host, link, right, digest and terminal refuses with its closed code; template grants nothing; no function of the system writes the record.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r002",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Standing authorization, 4 to 6 (A01, A08): stop, resume, revoke, entries until and valid until act on every service before its next step; a derived receipt is narrower, used once and checked by its consumer; many cycles run without any input.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Standing authorization, 4 to 6 (A01, A08): stop, resume, revoke, entries until and valid until act on every service before its next step; a derived receipt is narrower, used once and checked by its consumer; many cycles run without any input.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r003",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Public feed, 1, 6 and 7 (A02, A08): segments with whole books, chained seals, crash, reconnect, duplicate, out-of-order, gap, full store, rate limit, geographic refusal, backoff and retention, over the injection points of the recorder; no other host, method or private endpoint.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Public feed, 1, 6 and 7 (A02, A08): segments with whole books, chained seals, crash, reconnect, duplicate, out-of-order, gap, full store, rate limit, geographic refusal, backoff and retention, over the injection points of the recorder; no other host, method or private endpoint.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r004",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Public feed, 2, 3 and 5 (A02, A03): several markets chosen by fixed rules with a reason for every market read, rotation over segments, held markets first, fee facts under the bound at every price step, unknown or higher refused, a source need mapped or refused, a cancelled read not repeated.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Public feed, 2, 3 and 5 (A02, A03): several markets chosen by fixed rules with a reason for every market read, rotation over segments, held markets first, fee facts under the bound at every price step, unknown or higher refused, a source need mapped or refused, a cancelled read not repeated.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r005",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Public feed, 4 (A05, A06): a position settles only from raw bytes of its segment with closed, resolved and exact one and zero; early, disputed, split, half and foreign rows stay open.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Public feed, 4 (A05, A06): a position settles only from raw bytes of its segment with closed, resolved and exact one and zero; early, disputed, split, half and foreign rows stay open.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r006",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Paper cycle, 1 and 2 (A06): plan, candidates, choices and opening are frozen and chained before the decision; a later signal, source, fee fact, map or label refuses; too late means no decision; version 1 and 2 files give the same bytes and results as before.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Paper cycle, 1 and 2 (A06): plan, candidates, choices and opening are frozen and chained before the decision; a later signal, source, fee fact, map or label refuses; too late means no decision; version 1 and 2 files give the same bytes and results as before.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r007",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Paper cycle, 3 (A02, A06): for random tapes with gaps, crossings, empties and resolutions and trades the thinned feed gives the same orders, risk answers, fills, fees, markouts, cash, positions and settlements as every event; a decision without a fresh whole book is refused; depth beyond five levels is not filled.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Paper cycle, 3 (A02, A06): for random tapes with gaps, crossings, empties and resolutions and trades the thinned feed gives the same orders, risk answers, fills, fees, markouts, cash, positions and settlements as every event; a decision without a fresh whole book is refused; depth beyond five levels is not filled.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r008",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Paper cycle, 4 (A05): cash, cost, positions, realized and daily result go on exactly over many stores; an open order, changed head, other initial cash, limits other than those of the record in force or an edited opening refuses; the unchanged native replay, reconciliation and snapshot accept the store.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Paper cycle, 4 (A05): cash, cost, positions, realized and daily result go on exactly over many stores; an open order, changed head, other initial cash, limits other than those of the record in force or an edited opening refuses; the unchanged native replay, reconciliation and snapshot accept the store.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r009",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Paper cycle, 4 and 7 (A07): shares, open entries, theme and daily loss limits hold over epochs as in one store; the same sequence cut at any place gives the same admissions; both sides of a market, a second entry and too many of one theme, one topic or in all are refused.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Paper cycle, 4 and 7 (A07): shares, open entries, theme and daily loss limits hold over epochs as in one store; the same sequence cut at any place gives the same admissions; both sides of a market, a second entry and too many of one theme, one topic or in all are refused.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r010",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Paper cycle, 5, 6 and 8 (A03, A07): rows come from accepted signals only, both sides of a market are frozen and the book at the decision chooses one by the fixed rule, range decides the programme, exits at value, horizon and end, no map on a horizon exit, partial exit goes on, no signal gives a counted refusal and no row; no file by hand anywhere.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Paper cycle, 5, 6 and 8 (A03, A07): rows come from accepted signals only, both sides of a market are frozen and the book at the decision chooses one by the fixed rule, range decides the programme, exits at value, horizon and end, no map on a horizon exit, partial exit goes on, no signal gives a counted refusal and no row; no file by hand anywhere.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r011",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section One allowance, 1, 2, 4 and 5 (A04): two processes that claim at once never pass a limit; five hours, seven days, day counts, headroom, open claim, crash and unknown; rolling sums against each possible provider window; legacy rows, files and verdicts unchanged and claims counted by the legacy lane.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section One allowance, 1, 2, 4 and 5 (A04): two processes that claim at once never pass a limit; five hours, seven days, day counts, headroom, open claim, crash and unknown; rolling sums against each possible provider window; legacy rows, files and verdicts unchanged and claims counted by the legacy lane.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r012",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section One allowance, 3 (A04, A08): each provider refusal gives its wait, all lanes stop, nothing is repeated or replaced, a new record ends only what the text says, and the wait is shown as one of this system.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section One allowance, 3 (A04, A08): each provider refusal gives its wait, all lanes stop, nothing is repeated or replaced, a new record ends only what the text says, and the wait is shown as one of this system.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r013",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Roles and conversation, 1 (A01, A04): on the approved pin a derived specialist grant runs one pair through the real custody path with an in-memory provider; each changed, wide, old, reused, revoked, stopped, synthetic-in-real and foreign document refuses in host and child; the earlier documents are judged as before.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Roles and conversation, 1 (A01, A04): on the approved pin a derived specialist grant runs one pair through the real custody path with an in-memory provider; each changed, wide, old, reused, revoked, stopped, synthetic-in-real and foreign document refuses in host and child; the earlier documents are judged as before.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r014",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Roles and conversation, 2 to 6 (A03): over different cases all five pairs are asked, give accepted answers that change a named later step, and are skipped with their reason elsewhere; question, contradiction, second forecast and abstention; instructions inside market and source text change nothing.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Roles and conversation, 2 to 6 (A03): over different cases all five pairs are asked, give accepted answers that change a named later step, and are skipped with their reason elsewhere; question, contradiction, second forecast and abstention; instructions inside market and source text change nothing.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r015",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Roles and conversation, 7 (A04): on the approved pin a question of the owner is answered under a derived chat grant without a terminal; several turns in one window, one claim, end of window, next window, limit, pause and stop; the attended command and its files as before without a standing record, and refused with one.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Roles and conversation, 7 (A04): on the approved pin a question of the owner is answered under a derived chat grant without a terminal; several turns in one window, one claim, end of window, next window, limit, pause and stop; the attended command and its files as before without a standing record, and refused with one.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r016",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Roles and conversation, 7 (A04, A10): waiting questions are bounded, ordered, cancellable, once for each id and survive a restart as not answered; a campaign and a question are never sent together; no session, foreign session and full queue refuse; the page tells each state.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Roles and conversation, 7 (A04, A10): waiting questions are bounded, ordered, cancellable, once for each id and survive a restart as not answered; a campaign and a question are never sent together; no session, foreign session and full queue refuse; the page tells each state.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r017",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Learning, 1 to 5 (A09): labels only from ended markets known at the cutoff, censored and untraded kept, the merged rules adopt and roll back, topic rule at each limit, a later decision differs because of a named earlier outcome and equals the shadow without it elsewhere; a later label never reaches an earlier cycle.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Learning, 1 to 5 (A09): labels only from ended markets known at the cutoff, censored and untraded kept, the merged rules adopt and roll back, topic rule at each limit, a later decision differs because of a named earlier outcome and equals the shadow without it elsewhere; a later label never reaches an earlier cycle.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r018",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Operations, 2 and 3 (A08): a kill at each write of collector, step and models, a second process, a cut or changed file, a clock that goes back and a full disk; after the restart no doubled claim, call, order, fill, settlement or segment, and the untouched parts go on.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Operations, 2 and 3 (A08): a kill at each write of collector, step and models, a second process, a cut or changed file, a clock that goes back and a full disk; after the restart no doubled claim, call, order, fill, settlement or segment, and the untouched parts go on.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r019",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "All sections together (A03, A05, A11): the three service entries run at least six segments without any input over fixture feed and fixture model, with forced restarts, two or more markets, an entry, a partial fill, a later exit, a settlement, a learned change and a waiting owner question; every id is followed from raw page to outcome, and cold verify accepts it.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "All sections together (A03, A05, A11): the three service entries run at least six segments without any input over fixture feed and fixture model, with forced restarts, two or more markets, an entry, a partial fill, a later exit, a settlement, a learned change and a waiting owner question; every id is followed from raw page to outcome, and cold verify accepts it.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r020",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The negative scenario (A08, A11): provider off, rights missing, allowance used, no eligible market, no edge and lost stream, each alone: no entry, a true reason, and collection, exits, settlement, reports and view go on; a valid older signal is used only inside its validity.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The negative scenario (A08, A11): provider off, rights missing, allowance used, no eligible market, no edge and lost stream, each alone: no entry, a true reason, and collection, exits, settlement, reports and view go on; a valid older signal is used only inside its validity.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r021",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Sections Standing authorization, 3 and Design D8 (A07): exact imports of the new module and command; with every order, wallet, gateway, Gate C, signing and live transport module replaced by one that raises, the whole run passes; step opens no socket; collect reaches only the public hosts; no text of a model reaches a process or path.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Sections Standing authorization, 3 and Design D8 (A07): exact imports of the new module and command; with every order, wallet, gateway, Gate C, signing and live transport module replaced by one that raises, the whole run passes; step opens no socket; collect reaches only the public hosts; no text of a model reaches a process or path.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r022",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Operations, 4 (A10): the page and the conversation show the status of the fixture run and after a restart, with label, time and reason for each part; missing, old, stopped, cut and foreign files never look healthy, missing numbers are not zero; one option, one route, reads only.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Operations, 4 (A10): the page and the conversation show the status of the fixture run and after a restart, with label, time and reason for each part; missing, old, stopped, cut and foreign files never look healthy, missing numbers are not zero; one option, one route, reads only.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r023",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Operations, 1 and 6 (A12): the three units have exactly the named rights, folders, network and slice, no timer, no secret and no doubled job, start nothing without a record, and every option exists; the drop-in of the owner reads the new status; bootstrap names none; each runbook step has check, stop and way back and says pending.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Operations, 1 and 6 (A12): the three units have exactly the named rights, folders, network and slice, no timer, no secret and no doubled job, start nothing without a record, and every option exists; the drop-in of the owner reads the new status; bootstrap names none; each runbook step has check, stop and way back and says pending.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r024",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Isolated changes of the new module, the new command and their test run tier 3; every earlier tier stays (A11).",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Isolated changes of the new module, the new command and their test run tier 3; every earlier tier stays (A11).",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r025",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Contracts, runbook, routing, status files, deferred items and the outcome row of the merged predecessor say what is true: software complete is not a running system and not performance evidence; S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01-D001 is closed in software and open for real proof.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Contracts, runbook, routing, status files, deferred items and the outcome row of the merged predecessor say what is true: software complete is not a running system and not performance evidence; S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01-D001 is closed in software and open for real proof.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.standing_authorization",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'Standing authorization' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 0e698e051ebc8fdf921d2b3f76b4698bfed02b6e00f6c238a290f6c4eb56b4a7",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'Standing authorization' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 0e698e051ebc8fdf921d2b3f76b4698bfed02b6e00f6c238a290f6c4eb56b4a7",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.public_feed",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'Public feed' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: e9c482ae98126a9e2a0a286f1a0fcad0c0946f10861c5a486611fa572526fe95",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'Public feed' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: e9c482ae98126a9e2a0a286f1a0fcad0c0946f10861c5a486611fa572526fe95",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.paper_cycle",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'Paper cycle' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 5a48c6290c4f79ad2fcc31a63003aabef8b5dfcd6adb2ed7154bb9267865f9bd",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'Paper cycle' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 5a48c6290c4f79ad2fcc31a63003aabef8b5dfcd6adb2ed7154bb9267865f9bd",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.one_allowance",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'One allowance' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 1a9fdba4fe3b5ebddc68aaf673b0113d83cdad701a745363ff79ccb37684dca0",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'One allowance' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 1a9fdba4fe3b5ebddc68aaf673b0113d83cdad701a745363ff79ccb37684dca0",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.roles_and_conversation",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'Roles and conversation' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: a27eb10fcbeb1602b2b08751cbd6102b4ee31a26bd1c9808ad8bf4bd9f09a3c0",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'Roles and conversation' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: a27eb10fcbeb1602b2b08751cbd6102b4ee31a26bd1c9808ad8bf4bd9f09a3c0",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.learning",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'Learning' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 44e8cb38fcac18e52b64653540f8cd739f345d3a0b90c7d8370e65cc72195752",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'Learning' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 44e8cb38fcac18e52b64653540f8cd739f345d3a0b90c7d8370e65cc72195752",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.operations_and_view",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'Operations and view' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 86db517c3d51e891a582469c7d88ceafad6c9f8856d4dc3b9856f90a87d7c10a",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'Operations and view' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 86db517c3d51e891a582469c7d88ceafad6c9f8856d4dc3b9856f90a87d7c10a",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.frozen_design_decisions",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'Frozen design decisions' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: f573d6961d1ba3d4508ec4422b4f79f8192578d0b84421fd90a4ae18143279d1",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'Frozen design decisions' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: f573d6961d1ba3d4508ec4422b4f79f8192578d0b84421fd90a4ae18143279d1",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      }
+    ]
+  },
+  "identity_derivations": {
+    "applicable": true,
+    "reason": "The example digest uses exact canonical bytes; native identities keep their derivations.",
+    "items": [
+      {
+        "rule_id": "claim_example_id",
+        "target_path": "claim_example_id",
+        "algorithm": "SHA256_CANONICAL_JSON",
+        "source_paths": [
+          "claim_example"
+        ],
+        "excluded_paths": [],
+        "prefix": "",
+        "canonicalization": {
+          "sort_keys": true,
+          "separators": [
+            ",",
+            ":"
+          ],
+          "ensure_ascii": false,
+          "allow_nan": false,
+          "encoding": "utf-8",
+          "preserve_explicit_nulls": true,
+          "preserve_array_order": true
+        }
+      }
+    ]
+  },
+  "examples": {
+    "applicable": true,
+    "reason": "Synthetic worked example of one point identity; full cases are in the evidence nodes.",
+    "items": [
+      {
+        "example_id": "first_claim",
+        "input": {
+          "claim_example": {
+            "kind": "SPECIALIST_CAMPAIGN",
+            "ordinal": 1,
+            "standing_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+            "narrowed": null
+          },
+          "claim_example_id": "d517a8ad63888dfe629c1e327b390141a591b0fdc0f0e3f346c1e470b8bad4a8"
+        },
+        "expected_valid": true,
+        "expected_error_codes": [],
+        "intended_fault_count": 0,
+        "derivation_rule_ids": [
+          "claim_example_id"
+        ]
+      }
+    ]
+  },
+  "state_transitions": {
+    "applicable": true,
+    "reason": "Protected native certification precedes product edits; real operation separately authorized.",
+    "items": [
+      {
+        "from_state": "LOCAL_DRAFT",
+        "to_state": "DRAFTABILITY_PASS",
+        "condition": "Merged predecessor, refreshed facts, exact frozen pair and independent certificate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "DRAFTABILITY_PASS",
+        "to_state": "AUTHORIZED",
+        "condition": "Karl's order of 2026-12-27 for this autonomous paper package and the independent certificate; no host effect from this software.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "AUTHORIZED",
+        "to_state": "IMPLEMENTED_LOCAL",
+        "condition": "All requirements of this pair and the final validation on the exact candidate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      }
+    ]
+  },
+  "failure_precedence": {
+    "applicable": true,
+    "reason": "Unchanged native spec guard diagnostic order.",
+    "items": [
+      {
+        "condition_id": "file_unreadable",
+        "category": "FILE_READ_ERROR",
+        "priority": 10
+      },
+      {
+        "condition_id": "json_invalid",
+        "category": "JSON_PARSE_INVALID",
+        "priority": 20
+      },
+      {
+        "condition_id": "schema_unsupported",
+        "category": "SCHEMA_UNSUPPORTED",
+        "priority": 30
+      },
+      {
+        "condition_id": "unknown_field",
+        "category": "UNKNOWN_FIELD",
+        "priority": 40
+      },
+      {
+        "condition_id": "field_missing",
+        "category": "FIELD_MISSING",
+        "priority": 50
+      },
+      {
+        "condition_id": "field_type_invalid",
+        "category": "FIELD_TYPE_INVALID",
+        "priority": 60
+      },
+      {
+        "condition_id": "field_value_invalid",
+        "category": "FIELD_VALUE_INVALID",
+        "priority": 70
+      },
+      {
+        "condition_id": "certificate_hash_mismatch",
+        "category": "CERTIFICATE_HASH_MISMATCH",
+        "priority": 80
+      },
+      {
+        "condition_id": "draftability_incomplete",
+        "category": "DRAFTABILITY_INCOMPLETE",
+        "priority": 90
+      },
+      {
+        "condition_id": "scope_policy_invalid",
+        "category": "SCOPE_POLICY_INVALID",
+        "priority": 100
+      },
+      {
+        "condition_id": "authority_contradiction",
+        "category": "AUTHORITY_CONTRADICTION",
+        "priority": 110
+      },
+      {
+        "condition_id": "semantic_contradiction",
+        "category": "SEMANTIC_CONTRADICTION",
+        "priority": 120
+      },
+      {
+        "condition_id": "identity_derivation_invalid",
+        "category": "IDENTITY_DERIVATION_INVALID",
+        "priority": 130
+      },
+      {
+        "condition_id": "failure_precedence_invalid",
+        "category": "FAILURE_PRECEDENCE_INVALID",
+        "priority": 140
+      },
+      {
+        "condition_id": "example_truth_invalid",
+        "category": "EXAMPLE_TRUTH_INVALID",
+        "priority": 150
+      }
+    ]
+  },
+  "evidence_plan": {
+    "applicable": true,
+    "reason": "Named new pytest nodes with direct positive and negative evidence.",
+    "items": [
+      {
+        "requirement_id": "R001",
+        "source": "pytest",
+        "test": "test_nothing_runs_without_one_exact_root_owned_paper_record",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_autonomous_paper.py::test_nothing_runs_without_one_exact_root_owned_paper_record",
+        "expected_result": "Section Standing authorization, 1 to 3 (A01): off without a record; each field, range, extra or missing key, foreign owner, mode, release, host, link, right, digest and terminal refuses with its closed code; template grants nothing; no function of the system writes the record."
+      },
+      {
+        "requirement_id": "R002",
+        "source": "pytest",
+        "test": "test_stop_revoke_and_expiry_end_every_part_and_children_stay_inside",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_autonomous_paper.py::test_stop_revoke_and_expiry_end_every_part_and_children_stay_inside",
+        "expected_result": "Section Standing authorization, 4 to 6 (A01, A08): stop, resume, revoke, entries until and valid until act on every service before its next step; a derived receipt is narrower, used once and checked by its consumer; many cycles run without any input."
+      },
+      {
+        "requirement_id": "R003",
+        "source": "pytest",
+        "test": "test_the_collector_seals_segments_over_failures_and_restarts",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_autonomous_paper.py::test_the_collector_seals_segments_over_failures_and_restarts",
+        "expected_result": "Section Public feed, 1, 6 and 7 (A02, A08): segments with whole books, chained seals, crash, reconnect, duplicate, out-of-order, gap, full store, rate limit, geographic refusal, backoff and retention, over the injection points of the recorder; no other host, method or private endpoint."
+      },
+      {
+        "requirement_id": "R004",
+        "source": "pytest",
+        "test": "test_markets_are_chosen_by_rule_with_a_reason_for_each",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_autonomous_paper.py::test_markets_are_chosen_by_rule_with_a_reason_for_each",
+        "expected_result": "Section Public feed, 2, 3 and 5 (A02, A03): several markets chosen by fixed rules with a reason for every market read, rotation over segments, held markets first, fee facts under the bound at every price step, unknown or higher refused, a source need mapped or refused, a cancelled read not repeated."
+      },
+      {
+        "requirement_id": "R005",
+        "source": "pytest",
+        "test": "test_only_a_recorded_exact_resolution_settles",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_autonomous_paper.py::test_only_a_recorded_exact_resolution_settles",
+        "expected_result": "Section Public feed, 4 (A05, A06): a position settles only from raw bytes of its segment with closed, resolved and exact one and zero; early, disputed, split, half and foreign rows stay open."
+      },
+      {
+        "requirement_id": "R006",
+        "source": "pytest",
+        "test": "test_a_third_plan_version_binds_choices_and_opening_before_the_decision",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_paper_forward.py::test_a_third_plan_version_binds_choices_and_opening_before_the_decision",
+        "expected_result": "Section Paper cycle, 1 and 2 (A06): plan, candidates, choices and opening are frozen and chained before the decision; a later signal, source, fee fact, map or label refuses; too late means no decision; version 1 and 2 files give the same bytes and results as before."
+      },
+      {
+        "requirement_id": "R007",
+        "source": "pytest",
+        "test": "test_the_thinned_feed_decides_and_fills_like_every_event",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_paper_forward.py::test_the_thinned_feed_decides_and_fills_like_every_event",
+        "expected_result": "Section Paper cycle, 3 (A02, A06): for random tapes with gaps, crossings, empties and resolutions and trades the thinned feed gives the same orders, risk answers, fills, fees, markouts, cash, positions and settlements as every event; a decision without a fresh whole book is refused; depth beyond five levels is not filled."
+      },
+      {
+        "requirement_id": "R008",
+        "source": "pytest",
+        "test": "test_a_continued_session_carries_the_exact_closed_portfolio",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/paper_trading/test_engine.py::test_a_continued_session_carries_the_exact_closed_portfolio",
+        "expected_result": "Section Paper cycle, 4 (A05): cash, cost, positions, realized and daily result go on exactly over many stores; an open order, changed head, other initial cash, limits other than those of the record in force or an edited opening refuses; the unchanged native replay, reconciliation and snapshot accept the store."
+      },
+      {
+        "requirement_id": "R009",
+        "source": "pytest",
+        "test": "test_shares_and_loss_limits_hold_over_continued_stores",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_paper_forward.py::test_shares_and_loss_limits_hold_over_continued_stores",
+        "expected_result": "Section Paper cycle, 4 and 7 (A07): shares, open entries, theme and daily loss limits hold over epochs as in one store; the same sequence cut at any place gives the same admissions; both sides of a market, a second entry and too many of one theme, one topic or in all are refused."
+      },
+      {
+        "requirement_id": "R010",
+        "source": "pytest",
+        "test": "test_candidates_come_from_accepted_signals_and_every_position_has_an_exit_rule",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_autonomous_paper.py::test_candidates_come_from_accepted_signals_and_every_position_has_an_exit_rule",
+        "expected_result": "Section Paper cycle, 5, 6 and 8 (A03, A07): rows come from accepted signals only, both sides of a market are frozen and the book at the decision chooses one by the fixed rule, range decides the programme, exits at value, horizon and end, no map on a horizon exit, partial exit goes on, no signal gives a counted refusal and no row; no file by hand anywhere."
+      },
+      {
+        "requirement_id": "R011",
+        "source": "pytest",
+        "test": "test_chat_and_specialists_never_pass_one_rolling_allowance",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/research_runtime/hermes_controlled_runtime/test_reasoning_policy.py::test_chat_and_specialists_never_pass_one_rolling_allowance",
+        "expected_result": "Section One allowance, 1, 2, 4 and 5 (A04): two processes that claim at once never pass a limit; five hours, seven days, day counts, headroom, open claim, crash and unknown; rolling sums against each possible provider window; legacy rows, files and verdicts unchanged and claims counted by the legacy lane."
+      },
+      {
+        "requirement_id": "R012",
+        "source": "pytest",
+        "test": "test_a_provider_refusal_pauses_every_lane_without_a_guessed_reset",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/research_runtime/hermes_controlled_runtime/test_reasoning_policy.py::test_a_provider_refusal_pauses_every_lane_without_a_guessed_reset",
+        "expected_result": "Section One allowance, 3 (A04, A08): each provider refusal gives its wait, all lanes stop, nothing is repeated or replaced, a new record ends only what the text says, and the wait is shown as one of this system."
+      },
+      {
+        "requirement_id": "R013",
+        "source": "pytest",
+        "test": "test_a_derived_grant_runs_one_pair_inside_the_standing_record",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hermes_provider_specialists.py::test_a_derived_grant_runs_one_pair_inside_the_standing_record",
+        "expected_result": "Section Roles and conversation, 1 (A01, A04): on the approved pin a derived specialist grant runs one pair through the real custody path with an in-memory provider; each changed, wide, old, reused, revoked, stopped, synthetic-in-real and foreign document refuses in host and child; the earlier documents are judged as before."
+      },
+      {
+        "requirement_id": "R014",
+        "source": "pytest",
+        "test": "test_nine_roles_hand_over_disagree_and_are_skipped_with_reasons",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_autonomous_paper.py::test_nine_roles_hand_over_disagree_and_are_skipped_with_reasons",
+        "expected_result": "Section Roles and conversation, 2 to 6 (A03): over different cases all five pairs are asked, give accepted answers that change a named later step, and are skipped with their reason elsewhere; question, contradiction, second forecast and abstention; instructions inside market and source text change nothing."
+      },
+      {
+        "requirement_id": "R015",
+        "source": "pytest",
+        "test": "test_the_owner_is_answered_on_demand_under_the_standing_record",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/research_runtime/hermes_controlled_runtime/test_conversation.py::test_the_owner_is_answered_on_demand_under_the_standing_record",
+        "expected_result": "Section Roles and conversation, 7 (A04): on the approved pin a question of the owner is answered under a derived chat grant without a terminal; several turns in one window, one claim, end of window, next window, limit, pause and stop; the attended command and its files as before without a standing record, and refused with one."
+      },
+      {
+        "requirement_id": "R016",
+        "source": "pytest",
+        "test": "test_questions_wait_in_a_bounded_queue_while_a_role_works",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_chat.py::test_questions_wait_in_a_bounded_queue_while_a_role_works",
+        "expected_result": "Section Roles and conversation, 7 (A04, A10): waiting questions are bounded, ordered, cancellable, once for each id and survive a restart as not answered; a campaign and a question are never sent together; no session, foreign session and full queue refuse; the page tells each state."
+      },
+      {
+        "requirement_id": "R017",
+        "source": "pytest",
+        "test": "test_a_later_cycle_uses_exactly_what_earlier_outcomes_taught",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_autonomous_paper.py::test_a_later_cycle_uses_exactly_what_earlier_outcomes_taught",
+        "expected_result": "Section Learning, 1 to 5 (A09): labels only from ended markets known at the cutoff, censored and untraded kept, the merged rules adopt and roll back, topic rule at each limit, a later decision differs because of a named earlier outcome and equals the shadow without it elsewhere; a later label never reaches an earlier cycle."
+      },
+      {
+        "requirement_id": "R018",
+        "source": "pytest",
+        "test": "test_a_kill_at_every_write_repeats_nothing",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_autonomous_paper.py::test_a_kill_at_every_write_repeats_nothing",
+        "expected_result": "Section Operations, 2 and 3 (A08): a kill at each write of collector, step and models, a second process, a cut or changed file, a clock that goes back and a full disk; after the restart no doubled claim, call, order, fill, settlement or segment, and the untouched parts go on."
+      },
+      {
+        "requirement_id": "R019",
+        "source": "pytest",
+        "test": "test_many_cycles_run_unattended_from_public_page_to_learned_outcome",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_autonomous_paper.py::test_many_cycles_run_unattended_from_public_page_to_learned_outcome",
+        "expected_result": "All sections together (A03, A05, A11): the three service entries run at least six segments without any input over fixture feed and fixture model, with forced restarts, two or more markets, an entry, a partial fill, a later exit, a settlement, a learned change and a waiting owner question; every id is followed from raw page to outcome, and cold verify accepts it."
+      },
+      {
+        "requirement_id": "R020",
+        "source": "pytest",
+        "test": "test_without_a_model_or_an_edge_the_rest_goes_on_and_nothing_is_invented",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_autonomous_paper.py::test_without_a_model_or_an_edge_the_rest_goes_on_and_nothing_is_invented",
+        "expected_result": "The negative scenario (A08, A11): provider off, rights missing, allowance used, no eligible market, no edge and lost stream, each alone: no entry, a true reason, and collection, exits, settlement, reports and view go on; a valid older signal is used only inside its validity."
+      },
+      {
+        "requirement_id": "R021",
+        "source": "pytest",
+        "test": "test_the_autonomous_paper_system_has_no_live_import_or_write_path",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_architecture_boundaries.py::test_the_autonomous_paper_system_has_no_live_import_or_write_path",
+        "expected_result": "Sections Standing authorization, 3 and Design D8 (A07): exact imports of the new module and command; with every order, wallet, gateway, Gate C, signing and live transport module replaced by one that raises, the whole run passes; step opens no socket; collect reaches only the public hosts; no text of a model reaches a process or path."
+      },
+      {
+        "requirement_id": "R022",
+        "source": "pytest",
+        "test": "test_the_autonomous_paper_view_tells_real_simulated_old_and_unknown_apart",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_ops.py::test_the_autonomous_paper_view_tells_real_simulated_old_and_unknown_apart",
+        "expected_result": "Section Operations, 4 (A10): the page and the conversation show the status of the fixture run and after a restart, with label, time and reason for each part; missing, old, stopped, cut and foreign files never look healthy, missing numbers are not zero; one option, one route, reads only."
+      },
+      {
+        "requirement_id": "R023",
+        "source": "pytest",
+        "test": "test_the_autonomous_units_have_exact_rights_and_start_nothing_alone",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_runtime_baseline.py::test_the_autonomous_units_have_exact_rights_and_start_nothing_alone",
+        "expected_result": "Section Operations, 1 and 6 (A12): the three units have exactly the named rights, folders, network and slice, no timer, no secret and no doubled job, start nothing without a record, and every option exists; the drop-in of the owner reads the new status; bootstrap names none; each runbook step has check, stop and way back and says pending."
+      },
+      {
+        "requirement_id": "R024",
+        "source": "pytest",
+        "test": "test_the_autonomous_paper_files_force_tier_three",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/ci/test_risk_tier.py::test_the_autonomous_paper_files_force_tier_three",
+        "expected_result": "Isolated changes of the new module, the new command and their test run tier 3; every earlier tier stays (A11)."
+      },
+      {
+        "requirement_id": "R025",
+        "source": "pytest",
+        "test": "test_package_lessons_need_two_failures_and_a_review",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/validation/test_check_skill_registry.py::test_package_lessons_need_two_failures_and_a_review",
+        "expected_result": "Contracts, runbook, routing, status files, deferred items and the outcome row of the merged predecessor say what is true: software complete is not a running system and not performance evidence; S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01-D001 is closed in software and open for real proof."
+      }
+    ]
+  },
+  "successor_boundary": {
+    "next_wp": "S10-CAP-AUTONOMOUS-PAPER-HOST-ACTIVATION-01",
+    "next_title": "One standing owner record, the units on the host, one bounded smoke run, then at least 24 hours with real public data and simulated money",
+    "separately_gated": true,
+    "feature_validator_moved_to": "S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01",
+    "forbidden_in_this_wp": [
+      "No provider, account or credential use, no login, refresh, catalogue or generation request, no product network, host, VPN, firewall or service change, no real paper session on a host, no order or live capital. No Codex run until Karl confirms it is free.",
+      "No change to risk engine, execution gateway, live pilot, recorder and market truth store, source broker, research tick and its rule sets, strategy lifecycle, command semantics, the worker file and contracts of the delegated specialists, dependencies, lock files, workflow files, bootstrap, the base service units or PR268."
+    ]
+  }
+}

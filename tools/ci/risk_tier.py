@@ -51,6 +51,8 @@ CRITICAL = (
     "src/operator_cockpit_frontend/src/views/chat.tsx",
     "tools/alpha/run_control_center_chat.py", "tools/alpha/run_hermes_provider_specialists.py", "tools/deployment/systemd/",
     "tests/test_operator_cockpit_access.py", "tests/test_operator_cockpit_chat.py", "tests/test_operator_cockpit_stream.py",
+    # The standing paper system: its rules, its services and their one test.
+    "src/research_runtime/autonomous_paper.py", "tools/deployment/run_autonomous_paper.py", "tests/deployment/test_autonomous_paper.py",
 )
 SENSITIVE = re.compile(r"(?:^|[/_.-])(auth|credential|secret|signing|signer|order|orders|cancel|oms|"
                        r"risk|capital|economic|live|kill|safe_mode|gate_c|privilege|ingress|firewall|"

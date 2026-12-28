@@ -45,6 +45,28 @@ def say(event: str, **facts: object) -> None:
     print(json.dumps({"event": event, **facts}, sort_keys=True), flush=True)
 
 
+def take(hand: chat.HandOver, window_id: str, most_ns: int, tell: Callable[..., None] = say) -> dict | None:
+    """The one new question of this window, or None. A damaged, old, foreign or known one is dropped and never run."""
+    asked = hand.get("ask")
+    if asked is None:
+        return None
+    hand.drop("ask")
+    request = asked.get("request")
+    right = (set(asked) == {"schema", "window_id", "request", "message_sha256", "asked_at_ns"} and asked["schema"] == chat.ASK_SCHEMA
+             and asked["window_id"] == window_id and type(asked["asked_at_ns"]) is int
+             and 0 <= time.time_ns() - asked["asked_at_ns"] <= most_ns
+             and type(request) is dict and set(request) == {"schema_id", "request_id", "nonce", "system_text", "message"}
+             and all(type(v) is str for v in request.values()) and request["schema_id"] == conversation.REQUEST_SCHEMA
+             and re.fullmatch(r"chatrequest-[0-9a-f]{32}", request["request_id"]) is not None
+             and re.fullmatch(r"[0-9a-f]{32}", request["nonce"]) is not None and request["system_text"] == conversation.SYSTEM_TEXT
+             and len(request["message"].encode("utf-8", "replace")) <= conversation.MAX_MESSAGE_BYTES
+             and hashlib.sha256(request["message"].encode("utf-8", "replace")).hexdigest() == asked["message_sha256"])
+    if not right:
+        tell("ASK_DROPPED")
+        return None
+    return request
+
+
 class ChatWindow:
     """One grant, one window. Every question is counted on the disk before anything is started for it."""
 
@@ -54,6 +76,21 @@ class ChatWindow:
         self.journal: Path | None = None
         self.used, self.closed = 0, None
 
+    @property
+    def window_id(self) -> str:
+        return self.custody.grant_sha256
+
+    def enter(self) -> None:
+        """Take the directory for this command alone and clear what an earlier window left."""
+        if not self.hand.directory.hold():
+            raise Refused("DIRECTORY_IN_USE")
+
+    def clear(self) -> None:
+        self.hand.drop("window", "ask", "answer", *(p.stem for p in self.hand.directory.path.glob("cancel-chatrequest-*.json")))
+
+    def leave(self) -> None:
+        self.hand.directory.release()
+
     def open(self) -> None:
         code = conversation.runtime_refusal(self.custody.pin_root) or DS.work_root_refusal(self.work_root, conversation.host_private(DS))
         if code is not None:
@@ -62,13 +99,12 @@ class ChatWindow:
         directory = self.hand.directory.path.absolute()
         if directory.resolve().is_relative_to(Path(self.custody.private_root).resolve()):
             raise Refused("HAND_OVER_INSIDE_PRIVATE_ROOT")  # the web server must never have a way into that directory
-        if not self.hand.directory.hold():
-            raise Refused("DIRECTORY_IN_USE")
+        self.enter()
         try:
             journal = directory / f"window-{self.custody.grant_sha256[:32]}"
             if journal.exists():
                 raise Refused("CHAT_WINDOW_CONSUMED")
-            self.hand.drop("window", "ask", "answer", *(p.stem for p in directory.glob("cancel-chatrequest-*.json")))
+            self.clear()
             self.custody.preflight()
             try:
                 journal.mkdir(mode=0o700)
@@ -77,7 +113,7 @@ class ChatWindow:
             self.journal = journal
             self._publish()
         except BaseException:
-            self.hand.directory.release()
+            self.leave()
             raise
         grant = self.custody.grant
         self.tell("WINDOW_OPEN", turns=grant["max_turns"], seconds=self._left_ns() // 10**9, **self.custody.effects)
@@ -93,25 +129,7 @@ class ChatWindow:
             "turns_used": self.used, "worker_sha256": conversation.worker_digest(), "closed": self.closed})
 
     def _taken(self) -> dict | None:
-        """The one new question of this window, or None. A damaged, old, foreign or known one is dropped and never run."""
-        asked = self.hand.get("ask")
-        if asked is None:
-            return None
-        self.hand.drop("ask")
-        request = asked.get("request")
-        right = (set(asked) == {"schema", "window_id", "request", "message_sha256", "asked_at_ns"} and asked["schema"] == chat.ASK_SCHEMA
-                 and asked["window_id"] == self.custody.grant_sha256 and type(asked["asked_at_ns"]) is int
-                 and 0 <= time.time_ns() - asked["asked_at_ns"] <= chat.MAX_ASK_NS
-                 and type(request) is dict and set(request) == {"schema_id", "request_id", "nonce", "system_text", "message"}
-                 and all(type(v) is str for v in request.values()) and request["schema_id"] == conversation.REQUEST_SCHEMA
-                 and re.fullmatch(r"chatrequest-[0-9a-f]{32}", request["request_id"]) is not None
-                 and re.fullmatch(r"[0-9a-f]{32}", request["nonce"]) is not None and request["system_text"] == conversation.SYSTEM_TEXT
-                 and len(request["message"].encode("utf-8", "replace")) <= conversation.MAX_MESSAGE_BYTES
-                 and hashlib.sha256(request["message"].encode("utf-8", "replace")).hexdigest() == asked["message_sha256"])
-        if not right:
-            self.tell("ASK_DROPPED")
-            return None
-        return request
+        return take(self.hand, self.window_id, chat.MAX_ASK_NS, self.tell)
 
     def step(self) -> bool:
         """Answer at most one question. True when one was counted."""
@@ -159,7 +177,7 @@ class ChatWindow:
             (self.journal / f"{request_id}.end.json").write_text(json.dumps({"state": turn.state, "code": turn.code, "effects": effects}), encoding="utf-8")
             self._publish()
             self.hand.put("answer", {
-                "schema": chat.ANSWER_SCHEMA, "window_id": self.custody.grant_sha256, "request_id": request_id, "nonce": request["nonce"],
+                "schema": chat.ANSWER_SCHEMA, "window_id": self.window_id, "request_id": request_id, "nonce": request["nonce"],
                 "message_sha256": hashlib.sha256(request["message"].encode("utf-8")).hexdigest(), "state": turn.state, "code": turn.code, "reply": turn.reply,
                 "reply_sha256": None if turn.reply is None else hashlib.sha256(turn.reply.encode("utf-8", "replace")).hexdigest(), "witness_id": turn.witness_id})
             self.hand.drop(f"cancel-{request_id}")
@@ -185,7 +203,7 @@ class ChatWindow:
                     time.sleep(0.05)
             finally:
                 self.hand.drop("ask", "answer")
-                self.hand.directory.release()
+                self.leave()
                 self.tell("WINDOW_CLOSED", reason=self.closed, turns_used=self.used)
 
 
@@ -219,9 +237,23 @@ def describe(args: argparse.Namespace) -> dict:
     return {"grant_values": values, "operator_record_aliases": aliases, "grants": "NOTHING"}
 
 
+def standing_service() -> bool:
+    """Whether the owner's standing paper record on this host lets the models service answer. A record that is not valid does not."""
+    from src.data_layer.analytical_research.research_optimization import CycleStop
+    from tools.deployment import run_autonomous_paper as service
+
+    try:
+        found = service.read_standing(service.World())
+    except CycleStop as stop:
+        return str(stop) not in ("RECORD_MISSING", "RECORD_FOREIGN_RELEASE", "RECORD_FOREIGN_HOST")  # a doubtful record is no permission
+    return not found.final and found.record["provider"]["route"] != service.AP.ROUTE_OFF
+
+
 def serve(args: argparse.Namespace) -> None:
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         raise Refused("TERMINAL_REQUIRED")
+    if standing_service():  # its turns are counted in the one usage ledger; a second window beside it would not be
+        raise Refused("STANDING_SERVICE_ACTIVE")
     owner = access.read_owner(args.owner_access_file)
     if owner is None:
         raise Refused("OWNER_ACCESS_FILE_INVALID")

@@ -34,6 +34,7 @@ from src import operator_cockpit_chat as chat
 from src.research_runtime.hermes_controlled_runtime import conversation as C
 from src.research_runtime.hermes_controlled_runtime import delegated_specialists as DS
 from src.research_runtime.hermes_controlled_runtime import oauth_plan_stage_b as SIWC
+from tests.deployment.test_autonomous_paper import host as paper_layout  # noqa: F401 - the production layout in a temporary tree
 from tests.research_runtime.hermes_controlled_runtime import test_oauth_plan_stage_b as STAGE_B
 from tools.alpha import run_control_center_chat as CMD
 
@@ -954,3 +955,118 @@ def test_the_attended_command_shows_no_secret_and_grants_nothing(tmp_path, monke
         assert json.loads(capsys.readouterr().out) == {"event": "REFUSED", "code": refusal, **({"note": CMD.MAYBE_USED} if note else {})}
     custody.admit = lambda: (_ for _ in ()).throw(OSError(f"cannot open {tmp_path}"))
     assert CMD.main(whole) == 1 and json.loads(capsys.readouterr().out) == {"event": "REFUSED", "code": "COMMAND_FAILED", "kind": "OSError"}
+
+
+# ------------------------------------------------------------------ S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01 R015
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="the services run on Linux alone")
+def test_the_owner_is_answered_on_demand_under_the_standing_record(paper_layout, tmp_path, monkeypatch) -> None:  # noqa: F811
+    from tests.deployment import test_autonomous_paper as PAPER
+    from tools.deployment import run_autonomous_paper as W
+    if sys.platform != "linux" or not (APPROVED and WORK):
+        pytest.skip("protected custody runs only on Linux with the approved-profile pin")
+
+    def service(folder, patch, name, chunks=answered, **provider):
+        house = PAPER.House(folder, patch, chat_directory=str(tmp_path / name), **{**dict(chat=dict(model=MODEL, effort="medium", turns_per_claim=2)), **provider})
+        house.custody["chat_mock"] = house.owner.mock(models=dict(status=200, body=dict(models=[dict(slug=MODEL, visibility="list")])), chat=chunks)
+        world = PAPER.world(house.clock, custody=house.custody)
+        gate = W.Gate(world)
+        return house, gate, W.Models(gate, world)
+
+    def ask(models, question="What is the equity?", **change) -> dict:
+        window = SimpleNamespace(custody=SimpleNamespace(grant_sha256=models.offer), hand=models.hand)
+        return ask_of(window, question, **change)
+
+    def turn(gate, models, question="What is the equity?", **change) -> dict:
+        request = ask(models, question, **change)
+        models(gate.open())
+        answer = models.hand.get("answer")
+        assert (answer["request_id"], answer["nonce"], answer["window_id"]) == (request["request_id"], request["nonce"], models.offer)
+        return answer
+
+    # Each host has its own hooks and folders; they go with it, so that the second one does not stand on those of the first.
+    with STAGE_B.siwc_posix_root() as folder, monkeypatch.context() as patch:
+        house, gate, models = service(folder, patch, "hand", turns_per_day=5)
+        shown = lambda: models.hand.get("window")  # noqa: E731
+        models(gate.open())
+        assert (shown()["schema"], shown()["mode"], shown()["waits"], shown()["busy"], shown()["turns_allowed"], shown()["turns_used"]) == (chat.STANDING_WINDOW_SCHEMA, SIWC.SPECIALIST_SYNTHETIC, None, None, 5, 0)
+        assert house.rows() == [] and house.owner.counts() == (0, 0, 0)
+        # Taken back before its turn, old, foreign and damaged ones: nothing is claimed and nothing is sent.
+        request = ask(models)
+        models.hand.mark_cancelled(request["request_id"])
+        models(gate.open())
+        assert models.hand.get("answer")["state"] == "CANCELLED"
+        models.hand.drop("answer")
+        for change in (dict(asked_at_ns=time.time_ns() - 901 * 10**9), dict(asked_at_ns=time.time_ns() + 10**10), dict(window_id="0" * 64), dict(message_sha256="0" * 64), dict(more=1)):
+            ask(models, **change)
+            models(gate.open())
+            assert models.hand.get("ask") is None and models.hand.get("answer") is None
+        assert house.rows() == [] and house.owner.counts() == (0, 0, 0)
+        # Two questions in one window: one claim before the preflight, one end with both turns; the page saw each count.
+        first = turn(gate, models, asked_at_ns=time.time_ns() - 899 * 10**9)
+        assert first["state"] == "ANSWERED" and first["witness_id"].startswith("hermesconversation:sha256:") and json.loads(first["reply"]) == C.offline_reply(message("What is the equity?"))
+        rows = house.rows()
+        assert [(r["kind"], r["lane"], r["turns"], r["claim_ordinal"], r["standing_sha256"]) for r in rows] == [("CLAIMED", "CHAT", 2, 1, house.digest)] and shown()["turns_used"] == 1
+        assert not models.tasks("READY") and turn(gate, models, "What is the profit?")["state"] == "ANSWERED"  # and the window ends in the same step
+        rows = house.rows()
+        assert [r["kind"] for r in rows] == ["CLAIMED", "TERMINAL"] and rows[1]["outcome"] == "COMPLETED" and models.window is None and shown()["turns_used"] == 2
+        assert house.owner.counts()[2] == 2 and not list(Path(folder).glob("standing-*"))
+        # The next one opens its own window. A stop ends it at once; the page is told, and after the stop the next claim begins.
+        assert turn(gate, models)["state"] == "ANSWERED" and models.window is not None
+        W.cmd_stop()
+        assert gate.open() is None
+        models.idle("STOPPED")
+        assert models.window is None and shown()["waits"] == "STOPPED" and [r["kind"] for r in house.rows()] == ["CLAIMED", "TERMINAL"] * 2 and house.owner.counts()[2] == 3
+        (W.STATE_ROOT / "stop").unlink()
+        models(gate.open())
+        assert shown()["waits"] is None and shown()["turns_used"] == 4  # the claim of two turns was charged, whoever used them
+        # A claim that does not fit into the day is refused before a child starts: its reason is the answer and stands on the page.
+        assert turn(gate, models)["state"] == "ANSWERED" and house.rows()[-2]["turns"] == 1
+        models(gate.open())
+        used = house.owner.counts()
+        answer = turn(gate, models)
+        assert (answer["state"], answer["code"], answer["reply"]) == ("FAILED", "DEFERRED_DAILY_CAP", None) and shown()["waits"] == "DEFERRED_DAILY_CAP" and shown()["paused_until_ns"] > time.time_ns()
+        assert house.owner.counts() == used and [r["claim_ordinal"] for r in house.rows()[::2]] == [1, 2, 3] and len(house.rows()) == 6
+        # While another claim is open the question waits; it is neither lost nor refused.
+        slot_free = models.selection
+        monkeypatch.setattr(models, "selection", lambda record: (*slot_free(record)[:2], False))
+        models(gate.open())
+        assert shown()["waits"] in (None, "DEFERRED_DAILY_CAP") and house.owner.counts() == used
+        # The end of the record: the window goes, the directory is free, and the end is told.
+        W.RECORD_DIR.joinpath(W.REVOKED_NAME).write_text(json.dumps(dict(schema_id="s10-paper-standing-revocations-v1", revoked=[house.digest])))
+        with pytest.raises(W.CycleStop) as stop:
+            gate.open()
+        models.close(str(stop.value))
+        assert shown()["waits"] == "REVOKED" and chat.HandOver(tmp_path / "hand").directory.hold()
+
+    # A usage limit of the provider ends the window and pauses both kinds of questions; nothing is asked again.
+    limited = lambda request: {"chat": dict(status=429, chunks=[json.dumps(dict(error=dict(code="usage_limit_reached", message="limit")))])}  # noqa: E731
+    with STAGE_B.siwc_posix_root() as folder, monkeypatch.context() as patch:
+        house, gate, models = service(folder, patch, "hand2", chunks=limited)
+        models(gate.open())
+        answer = turn(gate, models)
+        assert answer["state"] == "FAILED" and "429" in answer["code"]
+        assert [r["kind"] for r in house.rows()] == ["CLAIMED", "TERMINAL"] and house.rows()[1]["outcome"] != "COMPLETED"
+        used = house.owner.counts()
+        models(gate.open())
+        waits = models.hand.get("window")["waits"]
+        again = turn(gate, models)
+        assert waits and (again["state"], again["code"]) == ("FAILED", waits) and house.owner.counts() == used and models.reason == waits
+
+    # The attended command: as before without a valid record, refused with one before it reads a file.
+    monkeypatch.setattr(CMD.sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr(CMD.sys, "stdout", SimpleNamespace(isatty=lambda: True, write=sys.stdout.write, flush=lambda: None))
+    now = time.time_ns()
+    span = lambda begin, end: dict(issued=PAPER.utc(now - 9000 * 10**9), valid_from=PAPER.utc(now + begin * 10**9), entries_until=PAPER.utc(now + end * 10**9), valid_until=PAPER.utc(now + end * 10**9))  # noqa: E731
+    real = lambda **more: PAPER.record(fixture=False, release=W.RR.active_release(), **{**span(-60, 3600), **more})  # noqa: E731
+    plan = PAPER.route(route=W.AP.ROUTE_PLAN)
+    path = W.RECORD_DIR / W.RECORD_NAME
+    for refused, value in ((True, real(provider=plan)), (False, real()), (False, real(provider=plan, **span(-8000, -10))), (True, real(provider=dict(plan, more=1))), (True, b"{}"), (False, None)):
+        path.unlink(missing_ok=True)
+        if value is not None:
+            PAPER.install(value)
+        assert CMD.standing_service() is refused
+        if refused:
+            with pytest.raises(CMD.Refused, match="^STANDING_SERVICE_ACTIVE$"):
+                CMD.serve(SimpleNamespace())

@@ -1,0 +1,39 @@
+[Unit]
+Description=Role pairs and owner questions of the paper system (S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=30min
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=polymarket
+Group=polymarket
+Slice=polymarket-research.slice
+ExecStart=/opt/polymarket/current/.venv/bin/python -B /opt/polymarket/current/tools/deployment/run_autonomous_paper.py models --pin-root ${PM_AP_PIN_ROOT} --selection /var/lib/polymarket/owner_private/selection.json --work-root /var/lib/polymarket/autonomous_work --chat-directory /var/lib/polymarket/control_center/chat_provider
+EnvironmentFile=/etc/polymarket/deployment/autonomous-models.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+Restart=on-failure
+RestartSec=30s
+KillMode=control-group
+MemoryMax=2G
+UMask=0077
+NoNewPrivileges=true
+CapabilityBoundingSet=
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/polymarket/autonomous_paper /var/lib/polymarket/owner_private /var/lib/polymarket/model_quota /var/lib/polymarket/autonomous_work /var/lib/polymarket/control_center/chat_provider
+ReadOnlyPaths=-/etc/polymarket/autonomous-paper
+InaccessiblePaths=-/var/lib/polymarket/control_center/owner -/var/lib/polymarket/control_center/chat -/var/lib/polymarket/controlled_research -/var/lib/polymarket/backups -/var/lib/polymarket/restore_drills -/var/lib/polymarket/execution_host -/var/lib/polymarket/research_ops
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=169.254.0.0/16 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 fe80::/10 fc00::/7 multicast
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=polymarket-research.target

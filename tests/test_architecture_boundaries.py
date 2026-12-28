@@ -215,6 +215,9 @@ APPROVED_SRC_SCOPES = (
     "src/research_runtime/autonomous_opportunity_cycle.py",
     # S10-HERMES-LIVE-BRIDGE-01: exact foreground read-only live-preflight composer only.
     "src/research_runtime/live_preflight_bridge.py",
+    # S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01 (PROTECTED, risk 4) approves exactly the pure rules of the standing paper system: no
+    # file, clock, process, network, credential, order or live access. It is no src/research_runtime wildcard.
+    "src/research_runtime/autonomous_paper.py",
     # S10-ALPHA-AUTO-PILOT-01: exact default-off attended pilot family only.
     "src/live_pilot",
     "src/strategy_lifecycle",
@@ -835,7 +838,8 @@ def test_control_center_modules_are_exact_and_bounded() -> None:
     assert names == {("__future__", "annotations"), ("collections.abc", "Callable"), ("collections.abc", "Iterator"), ("contextlib", "contextmanager"), ("pathlib", "Path"),
                      *((None, name) for name in ("argparse", "hashlib", "json", "re", "signal", "sys", "threading", "time")),
                      ("src", "operator_cockpit_access"), ("src", "operator_cockpit_chat"), (runtime, "conversation"),
-                     (runtime, "delegated_specialists"), (runtime, "oauth_plan_stage_b")}
+                     (runtime, "delegated_specialists"), (runtime, "oauth_plan_stage_b"),
+                     ("src.data_layer.analytical_research.research_optimization", "CycleStop"), ("tools.deployment", "run_autonomous_paper")}  # its standing record alone
     called = [node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "") for node in ast.walk(tree) if isinstance(node, ast.Call)]
     assert sorted(set(called) & {"open", "write", "write_text", "write_bytes", "replace", "unlink", "mkdir", "touch", "chmod", "rmtree", "eval", "exec", "system", "run"}) == [
         "mkdir", "open", "write", "write_text"]  # the journal of the window and nothing else
@@ -851,3 +855,52 @@ def test_control_center_modules_are_exact_and_bounded() -> None:
         assert writer not in paper.split('"""', 2)[2], writer
     chat = (ROOT / "src/operator_cockpit_chat.py").read_text(encoding="utf-8")
     assert "operator_cockpit_commands" not in chat and "execute_command" not in chat
+
+
+def test_the_autonomous_paper_system_has_no_live_import_or_write_path(tmp_path) -> None:
+    """S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01 (R021): exact stdlib and project imports of the rules and the command, then a run where every live function raises."""
+    import ast
+    import os
+    import subprocess
+    import sys
+
+    def names_of(path):
+        tree = ast.parse((ROOT / path).read_text(encoding="utf-8"))
+        found = {(node.module, alias.name) if isinstance(node, ast.ImportFrom) else (None, alias.name) for node in ast.walk(tree)
+                 if isinstance(node, (ast.Import, ast.ImportFrom)) for alias in node.names}
+        called = [node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "") for node in ast.walk(tree) if isinstance(node, ast.Call)]
+        return found, set(called), (ROOT / path).read_text(encoding="utf-8")
+    research, runtime = "src.data_layer.analytical_research", "src.research_runtime.hermes_controlled_runtime"
+    stop = {(f"{research}.research_optimization", name) for name in ("CycleStop", "_require", "canonical", "sha")}
+    effects = {"open", "write", "write_text", "write_bytes", "unlink", "mkdir", "touch", "chmod", "rename", "rmtree", "connect", "Popen", "system", "popen", "spawn", "fork",
+               "eval", "exec", "import_module", "__import__", "urlopen", "getenv", "kill", "symlink", "link"}
+    rules, called, text = names_of("src/research_runtime/autonomous_paper.py")
+    assert rules == stop | {("__future__", "annotations"), ("collections.abc", "Callable"), ("datetime", "datetime"), ("datetime", "timezone"), ("decimal", "Decimal"), ("decimal", "InvalidOperation"),
+                            (None, "json"), (None, "re"), *((research, name) for name in ("research_adaptation", "source_broker", "specialist_delegation", "v2_prospective_campaign")),
+                            (f"{research}.oracle3_upstream_bridge", "load_upstream"), (f"{research}.source_grounding", "SECRET_RE")}
+    assert called & effects == set() and APPROVED_SRC_SCOPES.count("src/research_runtime/autonomous_paper.py") == 1
+    command, called, source = names_of("tools/deployment/run_autonomous_paper.py")
+    assert command == stop | {("__future__", "annotations"), ("collections.abc", "Callable"), ("concurrent.futures", "ThreadPoolExecutor"), ("contextlib", "closing"), ("dataclasses", "dataclass"),
+                              ("dataclasses", "field"), ("datetime", "datetime"), ("datetime", "timezone"), ("decimal", "Decimal"), ("pathlib", "Path"),
+                              *((None, name) for name in ("argparse", "asyncio", "hashlib", "json", "os", "secrets", "shutil", "sqlite3", "stat", "sys", "time")),
+                              ("src", "operator_cockpit_agent_ops"), ("src", "operator_cockpit_chat"), ("src.research_runtime", "autonomous_paper"),
+                              *((research, name) for name in ("research_adaptation", "source_broker", "economic_review", "prospective_study")),
+                              *(("src.data_layer.polymarket", name) for name in ("market_truth_data_api", "market_truth_websocket")),
+                              *(("src.data_layer.polymarket.market_truth", name) for name in ("AcquisitionLimits", "MarketTruthError")), ("src.data_layer.polymarket.market_truth_store", "MarketTruthStore"),
+                              *((runtime, name) for name in ("conversation", "oauth_plan_stage_b", "reasoning_policy")),
+                              *(("tools.alpha", name) for name in ("run_paper_forward", "run_source_broker", "run_control_center_chat", "run_hermes_provider_specialists", "run_v2_forecast_bridge")),
+                              *(("tools.deployment", name) for name in ("run_research_cycle", "runtime_baseline"))}
+    assert called & effects == {"open", "write", "unlink", "mkdir", "chmod", "rename", "rmtree", "connect"}  # connect: read-only SQLite
+    for forbidden in ("execution_gateway", "live_pilot", "exploratory_gate", "strategy_lifecycle", "SecureClient", "private_key", "mnemonic", "place_order", "create_order", "environ", "getenv",
+                      "subprocess", "import socket", "httpx", "urllib", "auth.json", "access_token", "refresh_token"):
+        assert forbidden not in text.split('"""', 2)[2] and forbidden not in source.split('"""', 2)[2], forbidden
+    if os.name != "posix":
+        return
+    from tests.deployment import test_autonomous_paper as chain
+    from tests.tools.alpha import test_hermes_provider_specialists as roles
+    script = tmp_path / "sentinel.py"
+    script.write_text(chain.SENTINEL, encoding="utf-8")
+    for kind in ("step", *(["full"] if roles.APPROVED is not None else [])):
+        (tmp_path / kind).mkdir()
+        ran = subprocess.run([sys.executable, "-B", str(script), str(tmp_path / kind), kind], cwd=ROOT, capture_output=True, text=True, timeout=600)
+        assert ran.returncode == 0 and ran.stdout.splitlines()[-1].startswith(f"PASS {kind} "), (ran.stdout[-2000:], ran.stderr[-4000:])

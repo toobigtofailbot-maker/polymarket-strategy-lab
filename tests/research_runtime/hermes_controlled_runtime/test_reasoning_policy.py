@@ -6,6 +6,7 @@ provider is read; every figure is a fixture and says nothing about a real allowa
 import copy
 import hashlib
 import json
+import multiprocessing
 import os
 from pathlib import Path
 import random
@@ -336,3 +337,212 @@ def _ledger(home):
             RP.reserve(both, "f" * 64, NOW)
     text = json.dumps([json.loads(line) for line in whole.splitlines()])
     assert "Fixture Owner" not in text and ACCOUNT not in text  # the ledger holds digests, amounts and counts only
+
+
+# ---- S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01: claims under a standing owner record
+
+RECORD = "5" * 64
+
+
+def bounds(**change):
+    return dict(dict(standing_sha256=RECORD, issued_ns=NOW - 40 * RP.DAY_NS, valid_until_ns=NOW + 40 * RP.DAY_NS, allowance_bp=[3000, 6000],
+                     chat_headroom_bp=[600, 900], campaigns_per_day=20, turns_per_day=40), **change)
+
+
+def claimed(plan, at, charge=(100, 100), lane="SPECIALIST", turns=None, ordinal=0, **change):
+    return dict(dict(kind="CLAIMED", plan_sha256=plan, profile_id=PID(SOL_MEDIUM), model="gpt-6.2-sol", lane=lane, charge_bp=list(charge), turns=turns,
+                     eligibility_sha256="1" * 64, policy_sha256="2" * 64, standing_sha256=RECORD, claim_ordinal=ordinal, at_ns=at), **change)
+
+
+def ended(plan, at, outcome="COMPLETED"):
+    return dict(kind="TERMINAL", plan_sha256=plan, outcome=outcome, at_ns=at)
+
+
+def past(at, plan, outcome="COMPLETED", **change):
+    return [claimed(plan, at, **change), ended(plan, at + NS, outcome)]
+
+
+def judge(history=(), lane="SPECIALIST", charge=(300, 60), turns=None, b=None, now=NOW, plan="9" * 64, ordinal=99, free=True, budget=8500):
+    return RP.claim_admission(list(history), b or bounds(), budget, lane, list(charge), turns, plan, ordinal, free, now)
+
+
+def test_chat_and_specialists_never_pass_one_rolling_allowance():
+    hour = 3600 * NS
+    # ---- the charge: one plan of two sends, or half of it for each turn, rounded up on the amount.
+    assert RP.claim_charge("SPECIALIST", [301, 61], None) == [301, 61]
+    assert [RP.claim_charge("CHAT", [301, 61], n) for n in (1, 2, 3, 10)] == [[151, 31], [301, 61], [452, 92], [1505, 305]]
+    for lane, turns in (("CHAT", None), ("CHAT", 0), ("CHAT", 11), ("CHAT", True), ("SPECIALIST", 1), ("OTHER", None)):
+        with pytest.raises(RP.PolicyStop, match="CLAIM_INVALID"):
+            RP.claim_charge(lane, [300, 60], turns)
+    for change in (dict(allowance_bp=[0, 1]), dict(allowance_bp=[1]), dict(chat_headroom_bp=[3001, 0]), dict(chat_headroom_bp=[-1, 0]), dict(campaigns_per_day=True),
+                   dict(turns_per_day=-1), dict(valid_until_ns=1), dict(standing_sha256="x"), dict(extra=1)):
+        with pytest.raises(RP.PolicyStop, match="CLAIM_BOUNDS_INVALID"):
+            RP.check_bounds(bounds(**change))
+
+    # ---- both sides of each limit; the headroom binds specialists only, and legacy reservations count like claims.
+    held = past(NOW - hour, "7" * 64, charge=(2100, 100))
+    assert judge(held) is None and judge(held, charge=(301, 60)) == "DEFERRED_ALLOWANCE"
+    assert judge(held, "CHAT", (900, 60), 2) is None and judge(held, "CHAT", (901, 60), 2) == "DEFERRED_ALLOWANCE"
+    week = past(NOW - 100 * hour, "7" * 64, charge=(9000, 5000))
+    assert judge(week, charge=(300, 100)) is None and judge(week, charge=(300, 101)) == "DEFERRED_ALLOWANCE"
+    legacy = [reserved("7" * 64, NOW - hour, (2100, 100)), ended("7" * 64, NOW - hour)]
+    assert judge(legacy) is None and judge(legacy, charge=(301, 60)) == "DEFERRED_ALLOWANCE"
+    edge = 18_000 * NS + 1800 * NS
+    assert judge(past(NOW - edge, "7" * 64, charge=(2700, 1))) == "DEFERRED_ALLOWANCE" and judge(past(NOW - edge - 1, "7" * 64, charge=(2700, 1))) is None
+    edge = 604_800 * NS + 1800 * NS
+    assert judge(past(NOW - edge, "7" * 64, charge=(1, 5100))) == "DEFERRED_ALLOWANCE" and judge(past(NOW - edge - 1, "7" * 64, charge=(1, 5100))) is None
+    # An outcome gives nothing back, whatever it is.
+    for outcome in RP.OUTCOMES:
+        if outcome not in ("USAGE_LIMIT", "HTTP_403", "HTTP_503"):
+            assert judge(past(NOW - hour, "7" * 64, outcome, charge=(2101, 1))) == "DEFERRED_ALLOWANCE"
+
+    # ---- one thing at a time, once for each digest and ordinal, day counts, clock, record.
+    assert judge([claimed("7" * 64, NOW - 899 * NS)]) == judge([reserved("7" * 64, NOW - 899 * NS)]) == judge(free=False) == "ANOTHER_CLAIM_OPEN"
+    assert judge([claimed("7" * 64, NOW - 900 * NS)]) is None and judge([claimed("7" * 64, NOW - 900 * NS)], free=False) == "ANOTHER_CLAIM_OPEN"
+    assert judge(past(NOW - hour, "9" * 64)) == "PLAN_ALREADY_RESERVED" and judge(past(NOW - hour, "7" * 64, ordinal=99)) == "CLAIM_ORDINAL_USED"
+    assert judge(past(NOW - hour, "7" * 64, ordinal=99, standing_sha256="6" * 64)) is None
+    assert judge(past(NOW, "7" * 64)) == "QUOTA_CLOCK_REGRESSED" and judge(budget=5999) == "ALLOWANCE_ABOVE_POLICY"
+    assert judge(now=NOW - 41 * RP.DAY_NS) == judge(now=NOW + 40 * RP.DAY_NS) == "STANDING_RECORD_NOT_VALID"
+    day = [r for i in range(3) for r in past(NOW - RP.DAY_NS + (i + 1) * NS, f"{i + 1:064x}", charge=(1, 1), ordinal=i)]
+    assert judge(day, b=bounds(campaigns_per_day=3)) == "DEFERRED_DAILY_CAP" and judge(day, b=bounds(campaigns_per_day=3), now=NOW + NS) is None
+    talk = past(NOW - hour, "7" * 64, lane="CHAT", turns=8, charge=(1, 1))
+    assert judge(talk, "CHAT", turns=2, b=bounds(turns_per_day=10)) is None and judge(talk, "CHAT", turns=3, b=bounds(turns_per_day=10)) == "DEFERRED_DAILY_CAP"
+    assert judge(talk, b=bounds(campaigns_per_day=1)) is None and judge(b=bounds(campaigns_per_day=0)) == "DEFERRED_DAILY_CAP"
+
+    # ---- the earlier lane counts claims too: in both windows, for the day and for a named model limit.
+    chosen = dict(profile=dict(model="gpt-6.2-sol"), work_class="CORE", charge_bp=[400, 400])
+    snap = snapshot(NOW, five=1900, week=1900, elapsed=(1 - 1e-3, 1 - 1e-6))
+    old = lambda rows_, s=snap: RP.admission(rows_, s, "s" * 64, eligibility(NOW), "f" * 64, policy(), chosen, "9" * 64, NOW)  # noqa: E731
+    assert old([]) is None and old(past(NOW - 90 * NS, "7" * 64, charge=(1, 1))) == "DEFERRED_BUDGET"
+    assert old(past(NOW - 90 * NS, "7" * 64, charge=(1, 1)), dict(snap, included=["7" * 64])) is None
+    assert old(past(NOW - 90 * NS, "7" * 64, "HTTP_403", charge=(1, 1)), dict(snap, included=["7" * 64])) == "STOPPED_ELIGIBILITY_RESTRICTED"
+    assert old(day + past(NOW - 90 * NS, "7" * 64, charge=(1, 1)), snapshot(NOW)) == "DEFERRED_DAILY_CAP"
+
+    # ---- every window a provider could use: random work, each use anywhere up to 1800 seconds after its claim.
+    rng = random.Random(20261228)
+    for round_ in range(12):
+        at, done, b = NOW - 20 * RP.DAY_NS, [], bounds(campaigns_per_day=1000, turns_per_day=1000)
+        while len(done) < 160:
+            at += int(rng.choice((60, 1200, 5000, 40_000)) * rng.random() * NS) + 2 * NS
+            lane, turns = rng.choice((("SPECIALIST", None), ("CHAT", rng.randint(1, 10))))
+            charge, plan = RP.claim_charge(lane, [rng.randint(1, 900), rng.randint(1, 500)], turns), f"{round_:032x}{len(done):032x}"
+            if len(rows_ := [r for d in done for r in d]) > 0 and at < rows_[-1]["at_ns"]:
+                continue
+            if judge(rows_, lane, charge, turns, b, at, plan, len(done)) is None:
+                done.append(past(at, plan, charge=charge, lane=lane, turns=turns, ordinal=len(done)))
+            elif rng.random() < 0.02:
+                break
+        uses = [(d[0]["at_ns"] + int(rng.random() * 1800 * NS), d[0]) for d in done]
+        for i, seconds in enumerate(RP.WINDOWS.values()):
+            for start, _ in uses:  # the fullest windows begin at a use
+                inside = [c for used, c in uses if start <= used < start + seconds * NS]
+                assert sum(c["charge_bp"][i] for c in inside) <= b["allowance_bp"][i]
+        assert len(done) > 5
+
+    if sys.platform != "linux":
+        return
+    with private_home() as home:
+        _claims(Path(home))
+
+
+def _claims(home):
+    root = owner_directory(home / "quota", NOW)
+    os.unlink(root / "snapshot.json")  # no reading of the usage page is part of it
+    pair, talk = dict(lane="SPECIALIST", contract=P5, profile_id=None, turns=None), dict(lane="CHAT", contract=None, profile_id=PID(SOL_LOW), turns=10)
+    assert RP.claim_view(root, pair, bounds(), True, NOW) == "ADMISSIBLE_NOW" and rows(root) == []
+
+    def refuses(code, need=pair, b=None, plan="8" * 64, ordinal=50, now=NOW + 5000 * NS):
+        before = (root / "ledger.jsonl").read_bytes()
+        with pytest.raises(RP.PolicyStop, match=code):
+            RP.claim(root, need, b or bounds(), plan, ordinal, True, now)
+        assert (root / "ledger.jsonl").read_bytes() == before
+    row = RP.claim(root, pair, bounds(), "1" * 64, 0, True, NOW)
+    first = rows(root)[0]
+    assert (first["kind"], first["charge_bp"], first["turns"], first["claim_ordinal"]) == ("CLAIMED", [300, 60], None, 0)
+    assert row == hashlib.sha256((root / "ledger.jsonl").read_bytes().splitlines()[-1]).hexdigest()
+    refuses("ANOTHER_CLAIM_OPEN", now=NOW + NS)
+    # A crash leaves it open. Whoever holds the slot ends it as unknown, and it stays counted in full.
+    assert RP.end_lost_claims(root, NOW + 10 * NS) == 1 and RP.end_lost_claims(root, NOW + 11 * NS) == 0
+    assert rows(root)[-1]["outcome"] == "UNKNOWN" and set(rows(root)[-1]["counts"].values()) == {"UNKNOWN"} and RP.rolling(rows(root), NOW + 11 * NS) == [300, 60]
+    refuses("PLAN_ALREADY_RESERVED", plan="1" * 64)
+    refuses("CLAIM_ORDINAL_USED", ordinal=0)
+    RP.claim(root, talk, bounds(), "2" * 64, 1, True, NOW + 20 * NS)
+    assert rows(root)[-1]["charge_bp"] == [500, 100] and rows(root)[-1]["lane"] == "CHAT"
+    RP.end(root, "2" * 64, "COMPLETED", dict(reserved=20, sent=10, answered=21, completed=0), dict(input=5), NOW + 30 * NS)
+    assert rows(root)[-1]["counts"] == dict(reserved=20, sent=10, answered="UNKNOWN", completed=0)
+    for need in (dict(talk, turns=None), dict(talk, turns=11), dict(talk, contract=P5), dict(pair, turns=2), dict(pair, profile_id="x"), dict(pair, lane="X"), dict(pair, extra=1)):
+        refuses("CLAIM_INVALID", need)
+    # The custody names the profile of its plan: only the one that the policy selects for the contract is claimed.
+    assert first["profile_id"] != PID(SOL_LOW)
+    refuses("SELECTION_MISMATCH", dict(pair, profile_id=PID(SOL_LOW)))
+    assert RP.claim_view(root, dict(pair, profile_id=first["profile_id"]), bounds(), True, NOW + 5000 * NS) == "ADMISSIBLE_NOW"
+    refuses("DEFERRED_PROFILE_NOT_ELIGIBLE", dict(talk, profile_id=PID(ASTRA_LOW)))
+    refuses("DEFERRED_ALLOWANCE", b=bounds(allowance_bp=[1699, 6000]))
+    refuses("ALLOWANCE_ABOVE_POLICY", b=bounds(allowance_bp=[8501, 8501]))
+    put(root, "policy", policy(charges={PID(SOL_MEDIUM): [300, 60]}))
+    refuses("DEFERRED_CHARGE_UNKNOWN", talk)
+    put(root, "policy", policy())
+    whole = (root / "ledger.jsonl").read_bytes()
+    for a, b in ((b'"claim_ordinal":1', b'"claim_ordinal":0'), (b'"lane":"CHAT"', b'"lane":"CHAR"'), (b'"turns":10', b'"turns":11')):
+        assert a in whole
+        with pytest.raises(RP.PolicyStop, match="QUOTA_LEDGER_INVALID"):
+            RP.parse_ledger(whole.replace(a, b, 1))
+    # The attended lane sees the claims of the same account in the same file.
+    put(root, "snapshot", snapshot(NOW + 60 * NS, five=2399, week=9000, age=10, elapsed=(0.99, 0.9)))
+    assert typed(root, now=NOW + 60 * NS)[1] == "DEFERRED_BUDGET"
+
+    # Two processes at once: the last free place is given once, to one lane.
+    race, answers, start = owner_directory(home / "race", NOW), [], multiprocessing.get_context("fork").Barrier(6)
+    queue = multiprocessing.get_context("fork").Queue()
+
+    def attempt(i):
+        start.wait()
+        while True:
+            try:
+                queue.put(RP.claim(race, talk if i % 2 else pair, bounds(allowance_bp=[500, 900], chat_headroom_bp=[0, 0]), f"{i + 1:064x}", i, True, NOW) and "CLAIMED")
+            except RP.PolicyStop as stop:
+                if str(stop) == "QUOTA_BUSY":
+                    continue
+                queue.put(str(stop))
+            return
+    workers = [multiprocessing.get_context("fork").Process(target=attempt, args=(i,)) for i in range(6)]
+    [w.start() for w in workers]
+    answers = [queue.get(timeout=30) for _ in workers]
+    [w.join(30) for w in workers]
+    assert sorted(answers) == ["ANOTHER_CLAIM_OPEN"] * 5 + ["CLAIMED"] and len(rows(race)) == 1
+
+
+def test_a_provider_refusal_pauses_every_lane_without_a_guessed_reset():
+    lanes = (("SPECIALIST", None), ("CHAT", 2))
+
+    def said(*history, issued=NOW - 40 * RP.DAY_NS, now=NOW):
+        """``history`` are (outcome, seconds before now); both lanes always get the same answer."""
+        rows_ = [r for i, (outcome, ago) in enumerate(history) for r in (claimed(f"{i + 1:064x}", NOW - ago * NS - NS, (1, 1), ordinal=i), ended(f"{i + 1:064x}", NOW - ago * NS, outcome))]
+        b = bounds(issued_ns=issued)
+        given = {RP.claim_admission(rows_, b, 8500, lane, [1, 1], turns, "9" * 64, 99, True, now) for lane, turns in lanes}
+        assert len(given) == 1
+        found = RP.pause(rows_, issued, now)
+        assert given == {found and found[0]}
+        return found and (found[0], found[1] if found[1] is None else (found[1] - NOW) // NS)
+    # ---- usage limit: five hours, then 24, then until a new record. Only a completed answer ends the row.
+    assert said(("USAGE_LIMIT", 17_999)) == ("PAUSED_USAGE_LIMIT", 1) and said(("USAGE_LIMIT", 18_000)) is None
+    two = [("USAGE_LIMIT", 200_000), ("USAGE_LIMIT", 86_399)]
+    assert said(*two) == ("PAUSED_USAGE_LIMIT", 1) and said(two[0], ("USAGE_LIMIT", 86_400)) is None
+    assert said(two[0], ("COMPLETED", 100_000), ("USAGE_LIMIT", 18_000)) is None
+    assert said(two[0], ("FAILED", 100_000), ("UNKNOWN", 99_000), ("USAGE_LIMIT", 18_000)) == ("PAUSED_USAGE_LIMIT", 68_400)
+    three = [("USAGE_LIMIT", 900_000), ("USAGE_LIMIT", 700_000), ("USAGE_LIMIT", 500_000)]
+    assert said(*three) == ("STOPPED_USAGE_LIMIT", None)
+    assert said(*three, issued=NOW - 500_000 * NS) == ("STOPPED_USAGE_LIMIT", None) and said(*three, issued=NOW - 500_000 * NS + 1) is None
+    assert said(two[0], issued=NOW - NS) is None and said(("USAGE_LIMIT", 100), issued=NOW - NS) == ("PAUSED_USAGE_LIMIT", 17_900)  # a new record ends no wait
+    # ---- 403 until a new record, also behind later answers.
+    assert said(("HTTP_403", 2_000_000), ("COMPLETED", 5000)) == ("STOPPED_ELIGIBILITY_RESTRICTED", None)
+    assert said(("HTTP_403", 5000), issued=NOW - 4000 * NS) is None
+    # ---- 503: 15 minutes, from the third in a row six hours, also under a new record.
+    assert said(("HTTP_503", 899)) == ("PAUSED_PROVIDER_UNAVAILABLE", 1) and said(("HTTP_503", 900)) is None
+    down = [("HTTP_503", 90_000), ("HTTP_503", 50_000), ("HTTP_503", 21_599)]
+    assert said(*down, issued=NOW - NS) == ("PAUSED_PROVIDER_UNAVAILABLE", 1) and said(*down[:2], ("HTTP_503", 21_600)) is None
+    assert said(*down[:2], ("COMPLETED", 40_000), ("HTTP_503", 900)) is None
+    # ---- a refusal in the earlier attended lane stops the claims too.
+    legacy = [reserved("7" * 64, NOW - 60 * NS), ended("7" * 64, NOW - 50 * NS, "USAGE_LIMIT")]
+    assert RP.claim_admission(legacy, bounds(), 8500, "CHAT", [1, 1], 2, "9" * 64, 1, True, NOW) == "PAUSED_USAGE_LIMIT"
+    assert said() is None and said(("COMPLETED", 1), ("FAILED", 1), ("UNKNOWN", 1)) is None

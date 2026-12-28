@@ -1,0 +1,36 @@
+[Unit]
+Description=Cycles, simulated orders and status of the paper system, without a network (S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01)
+After=local-fs.target
+StartLimitIntervalSec=30min
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=polymarket
+Group=polymarket
+Slice=polymarket-research.slice
+ExecStart=/opt/polymarket/current/.venv/bin/python -B /opt/polymarket/current/tools/deployment/run_autonomous_paper.py step
+Environment=PYTHONDONTWRITEBYTECODE=1
+Restart=on-failure
+RestartSec=30s
+KillMode=control-group
+MemoryMax=4G
+UMask=0077
+NoNewPrivileges=true
+CapabilityBoundingSet=
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/polymarket/autonomous_paper
+ReadOnlyPaths=-/etc/polymarket/autonomous-paper
+InaccessiblePaths=-/var/lib/polymarket/owner_private -/var/lib/polymarket/model_quota -/var/lib/polymarket/autonomous_work -/var/lib/polymarket/control_center -/var/lib/polymarket/controlled_research -/var/lib/polymarket/backups -/var/lib/polymarket/restore_drills -/var/lib/polymarket/execution_host -/var/lib/polymarket/research_ops
+PrivateNetwork=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=polymarket-research.target

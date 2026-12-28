@@ -15,11 +15,13 @@ import json
 import os
 from pathlib import Path
 import re
+from types import SimpleNamespace
 
 import pytest
 
 import src.operator_cockpit as cockpit
 import src.operator_cockpit_agent_ops as agent_ops
+import src.operator_cockpit_chat as chat
 import src.operator_cockpit_ops as ops
 from src.strategy_lifecycle import (
     RISK_BANDS,
@@ -33,7 +35,7 @@ from src.strategy_lifecycle import (
     initialize_strategy_lifecycle_store,
     load_strategy_lifecycle_store,
 )
-from tests.test_operator_cockpit import _asgi_call, _gateway_store, _get, _paper_store, page_source
+from tests.test_operator_cockpit import _asgi_call, _gateway_store, _get, _paper_store, page_source, run_page_code
 from tests.test_operator_cockpit_research import LIMITS, World, _health, _restriction, make_world
 from tests.tools.alpha import test_run_nine_role_coordination as B4T
 from tools.alpha import run_bot_improvement as A9CLI
@@ -1386,6 +1388,182 @@ def test_research_loop_shows_what_was_recorded_and_never_calls_old_or_stopped_ru
         assert _get(app, LOOP_ROUTE)[1]["condition"] == condition
     path.write_bytes(json.dumps(_loop()).encode())  # the same content in another byte form
     assert _get(app, LOOP_ROUTE) == UNAVAILABLE
+
+
+# ------------------------------------------------------------------ S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01: the status of the paper system
+
+HOUR = 3600 * 10**9
+
+
+def _paper_system(*changes) -> dict:
+    """One whole status of a running system; ``changes`` are pairs of a dotted place and a value, or no value to take it away."""
+    ns = 1_798_783_200 * 10**9  # 2027-01-01T06:00:00Z
+    part = {"state": "RUNNING", "label": "REAL_PUBLIC_DATA", "reason": None, "last_ns": ns, "next_ns": None}
+    role = {"asked": 0, "accepted": 0, "refused": 0, "failed": 0, "waiting": 0, "last_ns": None, "skipped": "PAUSED_USAGE_LIMIT"}
+    value = {
+        "schema_id": "s10-autonomous-paper-status-v1", "at": "2027-01-01T06:00:00Z", "source_label": "REAL_PUBLIC_DATA", "result_label": "SIMULATED_EXECUTION", "evidence_label": "NON_CONFIRMATORY_RESEARCH_PAPER",
+        "record": {"authorization_id": "paper-1", "sha256": "a" * 64, "allows": "ACTIVE", "entries_until": "2027-01-08T00:00:00Z", "valid_until": "2027-01-11T00:00:00Z", "release": "b" * 40},
+        "parts": {"collect": dict(part), "step": dict(part, label="SIMULATED_EXECUTION", refused={}),
+                  "models": dict(part, state="WAITING", reason="PAUSED_USAGE_LIMIT", next_ns=ns + HOUR, for_ever=False, chat="PAUSED_USAGE_LIMIT",
+                                 usage={"charged_bp": [100, 50], "allowance_bp": [5000, 2500], "campaigns_today": 1, "campaigns_per_day": 12, "turns_today": 0, "turns_per_day": 20, "account_remaining": "UNKNOWN"})},
+        "feed": {"segments_sealed": 6, "open_segment": 7, "last_reason": "SEGMENT_ENDED", "rows": 900, "last_event_ns": ns, "passed": 0, "markets_known": 9, "markets_ended": 1,
+                 "scan": {"pages": 2, "markets_read": 9, "reasons": {"SELECTED": 3}, "stopped": None}},
+        "cycles": {"frozen": 6, "finished": 5, "orders": 4, "fills": 3, "settled": 1, "risk_denied": 0, "exits_refused": 0,
+                   "last": {"cycle": 5, "segment": 5, "decision_ns": ns, "rows": 2, "reasons": {"NO_SIGNAL": 2}, "idea_map": "PRICE_IS_RIGHT", "finished_ns": ns, "outcomes": {"row-1": "FILLED"}}},
+        "paper": {"initial_cash": "1000", "cash": "987.4", "realized": "-1.25", "unrealized": "2.5", "fees": "0.31", "equity": "1001.25", "entries": 3, "explore_entries": 1, "closed_entries": 2,
+                  "positions": [{"market_id": "4", "asset_id": "1004", "programme": "EXPLORE", "theme": "event-4", "topic": "fed", "quantity": "20", "holding_until_ns": ns + HOUR, "cost": "11.35", "state": "HELD", "question": "Will it rain?"}]},
+        "roles": {name: dict(role) for name in agent_ops.PAIRED_ROLES},
+        "signals": [{"market_id": "4", "question": "Will it rain?", "p_low": "0.55", "p_yes": "0.60", "p_high": "0.65", "valid_until_ns": ns + HOUR, "state": "USABLE"}],
+        "sources": {"asked": 3, "delivered": 1, "refused": 2},
+        "learning": {"idea_map": "PRICE_IS_RIGHT", "forecasts": 4, "labels": 2, "censored": 1, "jobs_used": 1, "max_jobs": 8, "waits_because": None, "groups": None, "groups_needed": None, "joined_themes": 0,
+                     "topics": {"fed": {"state": "QUARANTINED", "changes_ns": ns + HOUR, "ended_entries": 2}}, "proposed_lessons": [{"role": "FALSIFIER", "trigger": "OUTPUT_INVALID", "text": "Keep the form."}]}}
+    for place, *new in changes:
+        at, keys = value, place.split(".")
+        for key in keys[:-1]:
+            at = at[int(key) if type(at) is list else key]
+        key = int(keys[-1]) if type(at) is list else keys[-1]
+        if new:
+            at[key] = new[0]
+        else:
+            del at[key]
+    return value
+
+
+def test_the_autonomous_paper_view_tells_real_simulated_old_and_unknown_apart(tmp_path, monkeypatch) -> None:
+    """R022: the page and the conversation read the same closed file; nothing old, cut, foreign, stopped or unknown looks healthy."""
+    path, now = (tmp_path / "status.json").resolve(), {"s": 1_798_783_260}
+    app = cockpit.create_app(cockpit.CockpitConfig(None, None, research_status_path=path))
+    real = cockpit.time
+    monkeypatch.setattr(cockpit, "time", SimpleNamespace(**{k: getattr(real, k) for k in ("strftime", "gmtime", "time_ns", "monotonic", "sleep")}, time=lambda: now["s"]))
+
+    def shown(*changes, raw=None) -> tuple:
+        path.write_bytes(agent_ops.canonical_bytes(_paper_system(*changes)) if raw is None else raw)
+        code, body = _get(app, LOOP_ROUTE)
+        return code, body.get("condition"), body
+
+    def told() -> dict:
+        reads = cockpit._chat_reads(cockpit.CockpitConfig(None, None, research_status_path=path))
+        assert set(reads) == {"research_loop"}
+        return {f["id"].removeprefix("research_loop."): f for f in chat.collect_facts(reads, None) if f["source"] == "research_loop"}
+
+    assert _get(app, LOOP_ROUTE) == UNAVAILABLE and told()["source"]["reason"] == "SOURCE_UNAVAILABLE"
+    code, condition, body = shown()
+    assert (code, condition) == (200, "ACTIVE") and body["status"] == _paper_system() and "NOT_VERIFIED" in body["label"] and "SIMULATED" in body["label"]
+    assert _get(app, LOOP_ROUTE + "?path=x") == INVALID and all(_method(app, LOOP_ROUTE, m) == 405 for m in ("POST", "PUT", "DELETE"))
+    facts = told()
+    assert (facts["condition"]["value"], facts["data"]["value"], facts["results"]["value"], facts["equity"]["value"], facts["models.reason"]["value"]) == ("ACTIVE", "REAL_PUBLIC_DATA", "SIMULATED_EXECUTION", "1001.25", "PAUSED_USAGE_LIMIT")
+    assert all(f["kind"] == "RECORDED" and f["as_of"] == "2027-01-01T06:00:00Z" for f in facts.values()) and facts["signals"]["value"] == "1" and "tick" not in facts
+
+    # Only a whole, current and allowed system is ACTIVE.
+    for changes, word in (
+            ((("record.allows", "EXITS_ONLY"),), "EXITS_ONLY"), ((("record.allows", "STOPPED"),), "STOPPED"), ((("record.allows", "NOT_YET_VALID"),), "NOT_YET_VALID"), ((("record.allows", "REVOKED"), ("parts.step.state", "ENDED")), "ENDED"), ((("record.allows", "EXPIRED"),), "ENDED"),
+            ((("record.allows", "UNKNOWN"),), "ENDED"), ((("parts.collect.state", "STALE"), ("parts.collect.label", "STALE")), "DEGRADED"), ((("parts.collect.state", "REFUSED"), ("parts.collect.reason", "SOURCE_REFUSED")), "DEGRADED"),
+            ((("parts.step.state", "REFUSED"), ("parts.step.refused", {"segments": "SEGMENT_CHANGED"})), "DEGRADED"), ((("parts.models.state", "OFF"), ("parts.models.usage", None)), "ACTIVE"),
+            ((("record", None), ("source_label", "UNKNOWN"), ("learning", None), *((f"parts.{p}.{k}", "UNKNOWN") for p in ("collect", "step", "models") for k in ("state", "label"))), "NO_RECORD")):
+        assert shown(*changes)[:2] == (200, word), changes
+        assert told()["condition"]["value"] == word
+    # Written at least every minute: after three minutes it is old, whatever it says, and the conversation gives no state of a part from it.
+    shown()
+    for later, word in ((180, "ACTIVE"), (181, "STALE"), (86_400, "STALE")):
+        now["s"] = 1_798_783_200 + later
+        assert _get(app, LOOP_ROUTE)[1]["condition"] == word
+    assert told()["collect.state"] == dict(told()["collect.state"], value=None, reason="STATUS_IS_OLD") and told()["condition"]["value"] == "STALE"
+    now["s"] = 1_798_783_199
+    assert _get(app, LOOP_ROUTE) == UNAVAILABLE  # a time that has not come yet
+    now["s"] = 1_798_783_260
+
+    # What is not known has its reason and is no zero, in the file, on the page and in the conversation.
+    blind = (("paper.unrealized", "UNKNOWN"), ("paper.equity", "UNKNOWN"), ("paper.entries", None), ("paper.explore_entries", None), ("parts.models.usage", None), ("feed.rows", None))
+    assert shown(*blind)[2]["status"]["paper"]["equity"] == "UNKNOWN"
+    assert [told()[k] | {"as_of": None} for k in ("equity", "campaigns")] == [
+        {"id": "research_loop.equity", "label": "Virtual equity of the autonomous paper system", "value": None, "reason": "NOT_KNOWN", "source": "research_loop", "as_of": None, "kind": "RECORDED"},
+        {"id": "research_loop.campaigns", "label": "Model campaigns today", "value": None, "reason": "NOT_KNOWN", "source": "research_loop", "as_of": None, "kind": "RECORDED"}]
+    # A made source is never real, in no part of the file.
+    fixture = (("source_label", "FIXTURE"), *((f"parts.{p}.label", "FIXTURE") for p in ("collect", "step", "models")))
+    assert shown(*fixture)[:2] == (200, "ACTIVE") and told()["data"]["value"] == "FIXTURE"
+    bad = [(("source_label", "FIXTURE"),), fixture[:2], (("parts.collect.label", "FIXTURE"),), (("result_label", "REAL"),), (("evidence_label", "PROOF"),), (("schema_id", "s10-autonomous-paper-status-v2"),), (("schema_id", "s10-research-status-v1"),),
+           (("more", 1),), (("record", None),), (("source_label", "UNKNOWN"),), (("learning", None),), (("at", "2027-01-01T06:00:00.5Z"),), (("record.release", "main"),), (("parts.collect.state", "HEALTHY"),), (("parts.collect.state", "STALE"),),
+           (("parts.collect.reason", "it broke"),), (("parts.step.refused", {"a/b": "X"}),), (("parts.models.usage.account_remaining", 50),), (("parts.models.usage.charged_bp", [1]),), (("feed.segments_sealed", None),), (("feed.markets_ended", 10),),
+           (("cycles.finished", 7),), (("cycles.last", None),), (("cycles.fills", "3"),), (("cycles.orders", -1),), (("cycles.orders", True),), (("paper.equity", None),), (("paper.equity", 1001.25),), (("paper.equity", "1e3"),), (("paper.cash", "NaN"),),
+           (("paper.unrealized", "UNKNOWN"),), (("paper.entries", None),), (("paper.explore_entries", 4),), (("paper.positions.0.state", "SOLD"),), (("paper.positions.0.question", "a\nb"),), (("paper.positions.0.cost", None),),
+           (("roles.SCOUT.asked", 1),), (("roles.SCOUT", dict(_paper_system()["roles"]["SCOUT"], last_ns=5)),), (("roles.SCOUT", dict(_paper_system()["roles"]["SCOUT"], asked=1, last_ns=5)),), (("roles.TRADER", {}),), (("signals.0.p_yes", "1.5.0"),), (("signals.0.p_yes", "60"),), (("sources.refused", 3),),
+           (("learning.labels", 5),), (("learning.censored", 3),), (("learning.topics.fed.state", "GOOD"),), (("learning.proposed_lessons.0.text", ""),), (("paper.positions.0.question", "password"),)]
+    top = _paper_system()
+    bad += [((f"{name}",),) for name in top] + [((f"{name}.{key}",),) for name, inner in top.items() if type(inner) is dict for key in inner]
+    for changes in bad:
+        assert shown(*changes)[0] == 503, changes
+        assert told()["source"]["value"] is None and set(told()) == {"source"}
+    whole = agent_ops.canonical_bytes(_paper_system())
+    for raw in (b"", b"{}", b"[]", whole[:-1], whole[: len(whole) // 2], whole + b"\n", json.dumps(_paper_system()).encode(), whole.replace(b'"fills":3', b'"fills":3,"fills":3'), whole.replace(b'"fills":3', b'"fills":NaN')):
+        assert shown(raw=raw)[0] == 503, raw[:40]
+
+    # One option and one route for both files, and no way to write or to start anything.
+    path.write_bytes(agent_ops.canonical_bytes(_loop()))
+    assert _get(app, LOOP_ROUTE)[1]["status"]["schema_id"] == "s10-research-status-v1" and told()["tick"]["value"] == "TRIAL_COMPLETE" and "data" not in told()
+    api, page = (FRONTEND / "api.ts").read_text(encoding="utf-8"), (FRONTEND / "views/ops.tsx").read_text(encoding="utf-8")
+    assert api.count("/ops/research-loop") == 2 and "overviewLoop(await getJson<RecordedLoop>(" in api
+    part = page[page.index("const CONDITION_WORDS"):page.index("function ResearchLoopPanel(")]
+    assert set(re.findall(r"^  ([A-Z_]+): \[", part, re.M)) == {"ACTIVE", "EXITS_ONLY", "DEGRADED", "STALE", "STOPPED", "NOT_YET_VALID", "ENDED", "NO_RECORD"} and part.count('["success"') == 1 and 'ACTIVE: ["success"' in part
+    assert {*re.findall(r"^  ([A-Z_]+): \"", part, re.M)} == set(agent_ops.PAPER_LABELS)
+    for needed in ('const state = old ? "STALE" : part.state;', 'DATA_WORDS[old ? "STALE" : part.label]', "Every order, fill and amount is simulated", "no evidence of profit", '"Not by itself"', "Not followed any more", "part.reason", "part.last_ns"):
+        assert needed in part, needed
+    for control in ("<button", "<Button", "onClick", "<form", "<input", "useMutation", "fetch(", "?? 0", "|| 0"):
+        assert control not in part, control
+
+
+def test_the_overview_takes_its_few_facts_from_either_file(tmp_path) -> None:
+    api = (FRONTEND / "api.ts").read_text(encoding="utf-8")
+    out = run_page_code(tmp_path, api[api.index("export type PaperPart = {"):api.index("// Closed error vocabulary")].replace('ResearchTickResponse["condition"]', "string"), """
+const tick = { status: { as_of: "x", tick: { status: "OK", code: null } }, condition: "RUNNING" };
+const none = { ...GIVEN, learning: null, cycles: { ...GIVEN.cycles, last: null }, paper: { ...GIVEN.paper, entries: null, explore_entries: null } };
+const out = [overviewLoop(tick) === tick, overviewLoop({ status: GIVEN, condition: "ACTIVE" }), overviewLoop({ status: none, condition: "NO_RECORD" }).status];
+""".replace("GIVEN", "(" + json.dumps(_paper_system()) + ")"))
+    assert out[0] is True and out[1] == {"condition": "ACTIVE", "status": {"as_of": "2027-01-01T06:00:00Z", "tick": {"status": "PAPER_CYCLE_5_FINISHED", "code": None}, "next_tick_utc": "", "ideas": {"seen": 4, "ended": 1},
+                                                                             "paper": {"entries": 3, "explore_entries": 1}}}
+    assert (out[2]["ideas"], out[2]["paper"], out[2]["tick"]["status"]) == ({"seen": "UNKNOWN", "ended": "UNKNOWN"}, None, "NO_PAPER_CYCLE_FINISHED_YET")
+
+
+@pytest.mark.skipif(os.name != "posix", reason="the services run on Linux alone")
+def test_the_view_follows_a_real_fixture_run_over_a_restart_a_stop_and_the_end(tmp_path, monkeypatch) -> None:
+    """R022: the real services write the file, the real page and the real conversation read it."""
+    from tests.deployment import test_autonomous_paper as PAPER
+    PAPER.layout(tmp_path, monkeypatch)
+    record_sha256 = PAPER.install(PAPER.record(provider=PAPER.route()))
+    clock = PAPER.Clock()
+    chain = PAPER.Chain(PAPER.Venue(clock, [PAPER.row(m) for m in (1, 2, 3)]))
+    path, real = PAPER.W.STATE_ROOT / "status.json", cockpit.time
+    app = cockpit.create_app(cockpit.CockpitConfig(None, None, research_status_path=path))
+    monkeypatch.setattr(cockpit, "time", SimpleNamespace(**{k: getattr(real, k) for k in ("strftime", "gmtime", "time_ns", "monotonic", "sleep")}, time=lambda: clock.at / 10**9))
+    seen = lambda: _get(app, LOOP_ROUTE)[1]  # noqa: E731
+    assert _get(app, LOOP_ROUTE) == UNAVAILABLE
+    chain.turns()
+    assert seen()["condition"] == "ACTIVE" and seen()["status"]["source_label"] == "FIXTURE" and {p["label"] for p in seen()["status"]["parts"].values()} <= {"FIXTURE", "UNKNOWN"}
+    assert seen()["status"]["parts"]["models"]["state"] == "UNKNOWN"  # this service has not begun: not off, not healthy
+    chain.says(1)
+    while not chain.held():
+        chain.turns()
+        assert len(PAPER.W.seals()) < 9
+    before = seen()["status"]
+    assert before["cycles"]["fills"] >= 1 and [p["state"] for p in before["paper"]["positions"]] == ["HELD"] and before["learning"]["forecasts"] == 1 and before["signals"][0]["state"] == "USABLE"
+    chain.step = PAPER.W.Stepper(chain.gate, chain.w)  # another process on the same files
+    chain.step.last = None
+    clock.at += 31 * PAPER.S
+    chain.tick()
+    after = seen()["status"]
+    assert all(after[k] == before[k] for k in ("cycles", "paper", "signals", "learning", "roles", "sources")) and after["at"] > before["at"]
+    clock.at += 181 * PAPER.S
+    assert seen()["condition"] == "STALE"  # nobody has written
+    chain.tick()
+    clock.at += 2 * PAPER.H
+    chain.tick()
+    assert seen()["condition"] == "DEGRADED" and seen()["status"]["parts"]["collect"]["state"] == "STALE" and seen()["status"]["parts"]["step"]["state"] == "RUNNING"  # only the collector is missing
+    (PAPER.W.STATE_ROOT / PAPER.W.STOP_MARK).write_bytes(b"")
+    chain.step.idle("STOPPED")
+    assert seen()["condition"] == "STOPPED"
+    (PAPER.W.STATE_ROOT / PAPER.W.STOP_MARK).unlink()
+    chain.step.close("REVOKED")
+    end = seen()
+    assert end["condition"] == "ENDED" and [p["state"] for p in end["status"]["paper"]["positions"]] == ["HELD_UNMANAGED"] and end["status"]["record"]["sha256"] == record_sha256
 
 
 # ------------------------------------------------------------------ S10-CAP-FINAL-CONTROL-CENTER-01: the recorded operations section on the page

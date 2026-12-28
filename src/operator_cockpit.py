@@ -810,9 +810,9 @@ def _improvement(path: Path, digest: str) -> dict[str, Any]:
 
 def _research_loop(path: Path) -> dict[str, Any]:
     now = time.time()
-    now_utc, stale_before = (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t)) for t in (now, now - agent_ops.STATUS_STALE_SECONDS))
+    times = (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - age)) for age in (0, agent_ops.STATUS_STALE_SECONDS, agent_ops.PAPER_STALE_SECONDS))
     try:
-        return agent_ops.load_research_status(path, now_utc, stale_before)
+        return agent_ops.load_research_status(path, *times)
     except agent_ops.AgentOpsUnavailable:
         raise CockpitError("SOURCE_UNAVAILABLE") from None
 
@@ -1305,7 +1305,9 @@ def create_app(config: CockpitConfig) -> FastAPI:
     @app.post("/api/chat/session/revoke")
     async def chat_session_revoke(request: Request) -> JSONResponse:
         await _chat_body(request, 0)
-        owner.revoke(signed_in_owner(request))
+        session = signed_in_owner(request)
+        owner.revoke(session)
+        await run_in_threadpool(talk.sign_out, session.owner_id)
         cookie = owner.cookie(None, access.text_headers(request.scope["headers"]))
         return JSONResponse({"revoked": True}, headers={**_NO_STORE, "Set-Cookie": cookie})
 

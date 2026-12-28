@@ -26,6 +26,7 @@ import {
   sendQuestion,
   signIn,
   signOut,
+  STANDING_LIMIT_MS,
   stopRequest,
   untilIdle,
   watchUse,
@@ -102,7 +103,7 @@ const PREREQUISITES: Record<string, [string, string]> = {
   OWNER_ACCESS_FILE: ["Owner access file", "Make it once in a terminal with python -m src.operator_cockpit_access --new, then start with --owner-access-file."],
   CHAT_DIRECTORY: ["Private folder for the records", "Start with --chat-directory. One Control Center at a time holds the folder."],
   HERMES_RUNTIME: ["The pinned Hermes", "Start with --chat-hermes-root and the exact checked-out version that the contract names."],
-  PROVIDER_ROUTE: ["A model for the conversation", "The owner opens a window of at most 15 minutes: a grant, then tools/alpha/run_control_center_chat.py serve in a terminal. No option of this server turns a model on."],
+  PROVIDER_ROUTE: ["A model for the conversation", "The owner opens a window of at most 15 minutes: a grant, then tools/alpha/run_control_center_chat.py serve in a terminal. Or the models service of a standing record offers one. No option of this server turns a model on."],
   OFFLINE_TEST_FLAG: ["Offline test", "Start with --chat-offline-test. The pinned Hermes then runs without a model and answers from a fixed test."],
 };
 const STATE_WORDS: Record<ChatStatus["state"], [string, string]> = {
@@ -110,6 +111,7 @@ const STATE_WORDS: Record<ChatStatus["state"], [string, string]> = {
   DIRECTORY_IN_USE: ["Folder in use", "Another Control Center holds the folder of the records, or the folder is not private."],
   RUNTIME_MISSING: ["Hermes missing", "The pinned Hermes was not found, or it is not the exact version."],
   PROVIDER_NOT_AUTHORIZED: ["No model authorized", "Everything is in place but a model. No window of the owner is open, so no question is accepted."],
+  PROVIDER_PAUSED: ["Models wait", "The models service is there, but it answers no question now. The reason stands below."],
   OFFLINE_TEST: ["Offline test", "The pinned Hermes runs, but no model answers. Replies come from a fixed test and repeat facts of this page."],
   PROVIDER_TEST: ["Provider test", "The whole way to a provider runs, but its last step is a test in memory. No model answers."],
   PROVIDER_READY: ["Model window open", "The owner has opened a window for a model. Each question is one call to it and counts."],
@@ -119,15 +121,29 @@ const ASKS: readonly ChatStatus["state"][] = ["OFFLINE_TEST", "PROVIDER_TEST", "
 function StatePanel({ status }: { status: ChatStatus }) {
   const [name, words] = STATE_WORDS[status.state];
   const { window: open } = status;
+  const standing = open?.standing;
   return (
     <section className="chat-state" aria-label="State of the conversation">
       <p>
-        <StatusPill tone={status.state === "PROVIDER_READY" ? "neutral" : "warning"}>{name}</StatusPill> {words}
+        <StatusPill tone={status.state === "PROVIDER_READY" ? "neutral" : "warning"}>{standing && status.state === "PROVIDER_READY" ? "Models service ready" : name}</StatusPill>{" "}
+        {standing && status.state === "PROVIDER_READY" ? "The standing record of the owner allows questions. Each one is one call to a model and counts." : words}
       </p>
+      {standing && (
+        <p>
+          {standing.waits !== null && (
+            <>
+              Reason: <Token>{standing.waits}</Token>.{" "}
+              {standing.paused_until === null ? "It does not end by itself at a known time. " : `The next look is at ${utc(standing.paused_until) ?? standing.paused_until}. `}
+            </>
+          )}
+          {standing.busy !== null && "The models work on something else now; your question gets its turn after it. "}
+          {standing.waiting.length} of {standing.most_waiting - 1} places in the queue are taken.
+        </p>
+      )}
       {open !== null && (
         <p>
           {status.state === "PROVIDER_READY" ? "Model" : "Named model"} {open.model}, effort {open.effort}. {open.turns_left}{" "}
-          {open.turns_left === 1 ? "question" : "questions"} left. The window ends at {utc(open.ends_at) ?? open.ends_at} at the latest. Last question: two minutes before the end.
+          {open.turns_left === 1 ? "question" : "questions"} left{standing ? " today" : ""}. {standing ? "The record" : "The window"} ends at {utc(open.ends_at) ?? open.ends_at} at the latest. Last question: two minutes before the end.
         </p>
       )}
       {status.prerequisites !== null && !ASKS.includes(status.state) && (
@@ -212,7 +228,11 @@ const REFUSAL_WORDS: Record<string, string> = {
 
 const reasonWords = (reason: string) =>
   REFUSAL_WORDS[reason] ??
-  (reason.startsWith("PROVIDER_") ? "The call to the model gave no usable answer. It is not sent again." : "The run ended without a usable reply.");
+  (/^(PAUSED|STOPPED|DEFERRED)_/.test(reason)
+    ? "The models service took no question at that time. It is not sent again by itself."
+    : reason.startsWith("PROVIDER_")
+      ? "The call to the model gave no usable answer. It is not sent again."
+      : "The run ended without a usable reply.");
 
 function List({ title, items }: { title: string; items: string[] }) {
   return items.length === 0 ? null : (
@@ -305,7 +325,7 @@ function Answer({ record }: { record: ChatRecord }) {
   );
 }
 
-function Turn({ record, onStop }: { record: ChatRecord; onStop: (() => void) | null }) {
+function Turn({ record, place, onStop }: { record: ChatRecord; place: number; onStop: (() => void) | null }) {
   const ended = CHAT_END_STATES.some((state) => state === record.state);
   const last = record.states[record.states.length - 1];
   const model = byModel(record.profile);
@@ -331,6 +351,7 @@ function Turn({ record, onStop }: { record: ChatRecord; onStop: (() => void) | n
         <StatusPill tone={ended ? (backed ? "success" : "warning") : "neutral"}>{STATE_TEXT[record.state]}</StatusPill>
         {!model && <StatusPill tone="warning">Test</StatusPill>}
         <span>{utc(last.at_ns)}</span>
+        {!ended && place > 0 && <span>Place {place} in the queue</span>}
         {record.fact_count !== null && <span>{record.fact_count} facts given</span>}
         {ended && <span>{profileWords(record.profile)}</span>}
         {onStop !== null && (
@@ -436,12 +457,14 @@ export function OwnerLine() {
 function Conversation({
   session,
   canAsk,
+  standing,
   context,
   typed,
   setTyped,
 }: {
   session: ChatSession;
   canAsk: boolean;
+  standing: NonNullable<ChatStatus["window"]>["standing"];
   context: ChatContext | null;
   typed: Typed;
   setTyped: (change: (now: Typed) => Typed) => void;
@@ -450,7 +473,8 @@ function Conversation({
   const history = useQuery(historyQuery);
   const [chosen, setChosen] = useState<string | "NEW" | null>(null);
   const { question, mode, attempt } = typed;
-  const [live, setLive] = useState<ChatRecord | null>(null);
+  const [live, setLive] = useState<Record<string, ChatRecord>>({});
+  const keep = (record: ChatRecord) => setLive((now) => ({ ...now, [record.request_id]: record }));
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState<ChatErrorCode | null>(null);
   const [stopLost, setStopLost] = useState(false);
@@ -463,11 +487,13 @@ function Conversation({
   }, [lost, queryClient]);
 
   const stored = history.data?.items ?? [];
-  const records = live === null || stored.some((record) => record.request_id === live.request_id && CHAT_END_STATES.some((s) => s === record.state))
-    ? stored
-    : [live, ...stored.filter((record) => record.request_id !== live.request_id)];
-  const open = records.find((record) => !CHAT_END_STATES.some((state) => state === record.state));
-  const openId = open?.request_id ?? null;
+  const ended = (record: ChatRecord) => CHAT_END_STATES.some((state) => state === record.state);
+  const fresh = Object.values(live).filter((record) => stored.every((known) => known.request_id !== record.request_id));
+  const records = [...fresh.reverse(), ...stored.map((record) => (ended(record) ? record : (live[record.request_id] ?? record)))];
+  // One question at a time in a window; the models service lets a few of them wait. The oldest one is the next to end.
+  const openIds = records.filter((record) => !ended(record)).map((record) => record.request_id).reverse();
+  const openId = openIds[0] ?? null;
+  const full = standing === undefined ? openId !== null : openIds.length >= standing.most_waiting;
   // Newest conversation first, each with its first question.
   const talks = [...new Map(records.map((record) => [record.conversation_id, record] as const)).values()];
   const talk = chosen === "NEW" ? null : (chosen ?? records[0]?.conversation_id ?? null);
@@ -477,7 +503,7 @@ function Conversation({
     if (openId === null) return;
     const left = new AbortController();
     setGaveUp(false);
-    followRequest(openId, left.signal, setLive)
+    followRequest(openId, left.signal, keep, undefined, standing === undefined ? undefined : STANDING_LIMIT_MS)
       .then((end) => {
         if (end === "GAVE_UP") setGaveUp(true);
         if (end === "ENDED") void reread();
@@ -502,7 +528,7 @@ function Conversation({
     setFailed(null);
     try {
       const record = await sendQuestion(sent, session.csrf);
-      setLive(record);
+      keep(record);
       setChosen(record.conversation_id);
       setTyped((now) => ({ ...now, question: "", attempt: null }));
       void reread();
@@ -516,7 +542,7 @@ function Conversation({
   };
   const stop = (requestId: string) => {
     setStopLost(false);
-    stopRequest(requestId, session.csrf).then(setLive, (error) => (fateUnknown(codeOf(error)) ? setStopLost(true) : setFailed(codeOf(error))));
+    stopRequest(requestId, session.csrf).then(keep, (error) => (fateUnknown(codeOf(error)) ? setStopLost(true) : setFailed(codeOf(error))));
   };
 
   return (
@@ -553,7 +579,12 @@ function Conversation({
         ) : (
           <ol className="turns">
             {turns.map((record) => (
-              <Turn key={record.request_id} record={record} onStop={record.request_id === openId ? () => stop(record.request_id) : null} />
+              <Turn
+                key={record.request_id}
+                record={record}
+                place={(standing?.waiting.indexOf(record.request_id) ?? -1) + 1}
+                onStop={openIds.includes(record.request_id) ? () => stop(record.request_id) : null}
+              />
             ))}
           </ol>
         )}
@@ -564,7 +595,7 @@ function Conversation({
         )}
         {gaveUp && (
           <p className="inline-alert" role="alert">
-            The page stopped asking after 150 seconds. Use Refresh to look again; the question is not sent a second time.
+            The page stopped asking after {standing === undefined ? "150 seconds" : "16 minutes"}. Use Refresh to look again; the question is not sent a second time.
           </p>
         )}
         <form className="ask" onSubmit={send}>
@@ -595,7 +626,7 @@ function Conversation({
           />
           <div className="ask-row">
             <span className="muted">{MODE_WORDS.find(([name]) => name === mode)?.[2]}. Do not type keys or passwords.</span>
-            <button type="submit" className="btn btn-primary" disabled={!canAsk || sending || openId !== null || question.trim() === ""}>
+            <button type="submit" className="btn btn-primary" disabled={!canAsk || sending || full || question.trim() === ""}>
               {again ? "Send the same question again" : "Send"}
             </button>
           </div>
@@ -621,7 +652,7 @@ function ConversationTab() {
     if (signedOut) setTyped(kept);
   }, [signedOut]);
   const signedIn = status.data?.session != null;
-  const windowOpen = signedIn ? status.data?.window !== null : null;
+  const windowOpen = signedIn ? status.data?.window !== null && status.data?.state !== "PROVIDER_PAUSED" : null;
   const [seen, setSeen] = useState({ open: windowOpen, note: "" });
   if (seen.open !== windowOpen) setSeen({ open: windowOpen, note: windowNote(seen.open, windowOpen) });
   const [lostSince, setLostSince] = useState<number | null>(null);
@@ -663,6 +694,7 @@ function ConversationTab() {
           key={data.session.session_id}
           session={data.session}
           canAsk={ASKS.includes(data.state) && !lost}
+          standing={data.window?.standing}
           context={context}
           typed={typed}
           setTyped={setTyped}

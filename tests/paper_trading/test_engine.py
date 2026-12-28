@@ -1,4 +1,5 @@
 from decimal import Decimal
+import json
 
 import pytest
 
@@ -352,3 +353,97 @@ def test_qualified_store_restart_replay_remains_green(tmp_path) -> None:
     store.close()
     with PaperStore(path) as reopened_store:
         assert PaperEngine.open(reopened_store).state == expected
+
+
+def test_a_continued_session_carries_the_exact_closed_portfolio(tmp_path) -> None:
+    binding = _research_binding(allowed_market_ids=("market:a", "market:b"), subject_refs=("market:a", "market:b"), decision_time_end_ns=10_000)
+
+    def start(name, **limits):
+        return PaperEngine.create_research(
+            PaperStore(tmp_path / name, create=True), binding, generous_limits(**limits), session_label=name, created_time_ns=50
+        )
+
+    def go_on(name, previous, *, label="next", at=1_000, bound=binding, **limits):
+        return PaperEngine.create_continued(
+            PaperStore(tmp_path / name, create=True), previous, bound, generous_limits(**limits), session_label=label, created_time_ns=at
+        )
+
+    def trade(engine, at, side, quantity, bid="0.49", ask="0.51"):
+        engine.process_market_event(paper_book(at, bid=bid, ask=ask))
+        order = engine.submit(_research_intent(engine.state.binding, decision_time_ns=at + 1, side=side, quantity=quantity))
+        engine.process_market_event(paper_book(at + 11, bid=bid, ask=ask))
+        return order
+
+    # ---- the same trades in one store and cut into three give the same money, cost and results.
+    whole = start("whole.sqlite3")
+    first = start("first.sqlite3")
+    for engine in (whole, first):
+        assert trade(engine, 100, "BUY", "10").status == "OPEN"
+    before = first.store.current_head()
+    second = go_on("second.sqlite3", first.store, at=200)
+    assert first.store.current_head() == before  # the finished store is only read
+    assert second.state.account == first.state.account and second.state.account.positions
+    assert not (second.state.orders or second.state.fills or second.state.marks or second.state.books or second.state.risk_decisions)
+    assert second.store.events()[0].data["continued_from"] == {
+        "session_id": first.state.session_id, "last_sequence": before.last_sequence, "last_event_hash": before.last_event_hash, "state_hash": before.state_hash}
+
+    # ---- without a fresh book the held asset has no value, and the unchanged risk check refuses even the sale.
+    refused = second.submit(_research_intent(binding, decision_time_ns=210, side="SELL", quantity="4"))
+    assert refused.status == "REJECTED"
+    assert "MARKET_DATA_UNAVAILABLE" in second.state.risk_decisions[-1].reason_codes
+    for engine in (whole, second):
+        trade(engine, 300, "SELL", "4", bid="0.60", ask="0.62")
+    third = go_on("third.sqlite3", second.store, at=400, max_single_order_notional="50")  # a later record may bring other limits
+    for engine in (whole, third):
+        trade(engine, 500, "SELL", "6", bid="0.30", ask="0.32")
+    assert third.state.account == whole.state.account and not third.state.account.positions
+    assert third.state.account.realized_pnl != "0" and third.state.account.daily_realized_pnl
+
+    # ---- the native replay accepts the continued store after a restart.
+    expected = third.state
+    third.store.close()
+    with PaperStore(tmp_path / "third.sqlite3") as again:
+        reopened = PaperEngine.open(again)
+        assert reopened.state == expected and reopened.state.control_state == "RUNNING"
+
+    # ---- an end without a winner stays pending over the cut, and a later winner settles there.
+    held = start("held.sqlite3")
+    trade(held, 100, "BUY", "10")
+    held.process_market_event(PaperMarketEvent("RESOLUTION", "market:a", None, 149, 150, "fixture:end"))
+    assert held.state.resolution_pending == ("market:a",)
+    later = go_on("later.sqlite3", held.store, at=200)
+    assert later.state.resolution_pending == ("market:a",)
+    later.process_market_event(PaperMarketEvent("RESOLUTION", "market:a", None, 249, 250, "fixture:winner", winner_asset_id="asset:a"))
+    assert not later.state.account.positions and later.state.resolution_pending == ()
+
+    # ---- refusals, each without a trace in the new store.
+    def refuses(code, previous, **change):
+        name = f"refused-{code}.sqlite3"
+        with pytest.raises(PaperTradingError, match=code):
+            go_on(name, previous, **change)
+        with PaperStore(tmp_path / name) as left:
+            assert left.load_state() is None and left.events() == ()
+
+    refuses("INITIAL_CASH_CHANGED", second.store, initial_cash="101")
+    refuses("PREVIOUS_SESSION_IS_LATER", second.store, at=310)
+    refuses("FIELD_VALUE_INVALID", second.store, label="")
+    refuses("SESSION_NOT_INITIALIZED", PaperStore(tmp_path / "empty.sqlite3", create=True))
+    waiting = start("waiting.sqlite3")
+    waiting.process_market_event(paper_book(100))
+    waiting.submit(_research_intent(binding, decision_time_ns=101))
+    refuses("PREVIOUS_SESSION_HAS_OPEN_ORDER", waiting.store)
+    paused = start("paused.sqlite3")
+    paused.pause(60)
+    refuses("PREVIOUS_SESSION_NOT_RUNNING", paused.store)
+    _, qualified = make_engine(tmp_path / "qualified-before.sqlite3")
+    refuses("BINDING_KIND_INVALID", qualified.store)
+    with pytest.raises(PaperTradingError, match="SESSION_ALREADY_EXISTS"):
+        PaperEngine.create_continued(second.store, first.store, binding, generous_limits(), session_label="x", created_time_ns=1_000)
+
+    # ---- an edited store never becomes an opening.
+    connection = first.store.connection
+    state = json.loads(connection.execute("SELECT state_json FROM paper_checkpoint").fetchone()[0])
+    state["account"]["cash"] = "99"
+    connection.execute("UPDATE paper_checkpoint SET state_json=?", (json.dumps(state, sort_keys=True, separators=(",", ":")),))
+    connection.commit()
+    refuses("PREVIOUS_SESSION_NOT_RUNNING", first.store, at=2_000)

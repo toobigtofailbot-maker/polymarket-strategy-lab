@@ -53,10 +53,17 @@ export type ChatRecord = {
 };
 export type ChatSession = { session_id: string; owner_id: string; ends_at: string; csrf: string };
 export type ChatStatus = {
-  state: "OFF" | "DIRECTORY_IN_USE" | "RUNTIME_MISSING" | "PROVIDER_NOT_AUTHORIZED" | "OFFLINE_TEST" | "PROVIDER_TEST" | "PROVIDER_READY";
+  state: "OFF" | "DIRECTORY_IN_USE" | "RUNTIME_MISSING" | "PROVIDER_NOT_AUTHORIZED" | "PROVIDER_PAUSED" | "OFFLINE_TEST" | "PROVIDER_TEST" | "PROVIDER_READY";
   owner_access: boolean;
   session: ChatSession | null;
-  window: { model: string; effort: string; turns_left: number; ends_at: string } | null;
+  window: {
+    model: string;
+    effort: string;
+    turns_left: number;
+    ends_at: string;
+    // Only the models service of a standing record offers this: questions wait there in their order.
+    standing?: { waits: string | null; busy: string | null; waiting: string[]; most_waiting: number; paused_until: string | null };
+  } | null;
   prerequisites: { name: string; met: boolean }[] | null;
 };
 export type ChatHistory = { items: ChatRecord[]; count: number; damaged_records: number };
@@ -181,10 +188,12 @@ export const POLL_MS = 2000;
 /** A read that takes longer counts as failed. */
 export const READ_MS = 5 * POLL_MS;
 export const POLL_LIMIT_MS = 150_000;
+/** A question to the models service may wait fifteen minutes for its turn. */
+export const STANDING_LIMIT_MS = 960_000;
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
- * Reads one running question every two seconds until it ended, the page left it or 150 seconds went by. It never sends the
+ * Reads one running question every two seconds until it ended, the page left it or the limit went by. It never sends the
  * question again. A single read without an answer is no end: the next one may work.
  */
 export async function followRequest(
@@ -192,8 +201,9 @@ export async function followRequest(
   left: AbortSignal,
   show: (record: ChatRecord) => void,
   wait: (ms: number) => Promise<void> = pause,
+  limit = POLL_LIMIT_MS,
 ): Promise<"ENDED" | "LEFT" | "GAVE_UP"> {
-  for (let waited = 0; waited < POLL_LIMIT_MS; waited += POLL_MS) {
+  for (let waited = 0; waited < limit; waited += POLL_MS) {
     await wait(POLL_MS);
     if (left.aborted) return "LEFT";
     try {

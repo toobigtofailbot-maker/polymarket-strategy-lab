@@ -133,6 +133,16 @@ def test_risk_tier_protected_boundaries_force_tier_three(repo, path):
     assert (plan["tier"], plan["reason_codes"]) == (3, ["PROTECTED"])  # not only because the path is unknown
 
 
+@pytest.mark.parametrize("path,tier", [
+    ("src/research_runtime/autonomous_paper.py", 3), ("tools/deployment/run_autonomous_paper.py", 3), ("tests/deployment/test_autonomous_paper.py", 3),
+    ("src/research_runtime/paper_notes.py", 2), ("tools/deployment/paper_notes.py", 2),
+])
+def test_the_autonomous_paper_files_force_tier_three(repo, path, tier):
+    """S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01 (R024): each path alone; an unrelated file of the same folder stays an ordinary research file."""
+    plan = change(repo, {path: "# change\n"})
+    assert plan["tier"] == tier and (tier == 2 or plan["reason_codes"] == ["PROTECTED"])
+
+
 @pytest.mark.parametrize("routing", ["", "false", "TRUE", "malformed"])
 def test_risk_tier_base_trust_and_first_bootstrap(repo, routing):
     plan = change(repo, {"tools/ci/risk_tier.py": "raise RuntimeError('head must never run')\n"}, routing)

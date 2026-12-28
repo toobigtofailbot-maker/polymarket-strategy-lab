@@ -1,4 +1,4 @@
-# Control Center: Page, Owner Access And Conversation (S10-CAP-FINAL-CONTROL-CENTER-01, S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01)
+# Control Center: Page, Owner Access And Conversation (S10-CAP-FINAL-CONTROL-CENTER-01, S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01, S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01)
 
 This is the one home of the page rules, the owner access, the conversation with Hermes, their start and their limits. The backend routes of earlier packages stay in their own contracts.
 
@@ -51,6 +51,7 @@ Nine routes in five groups; a tab stands in the address as `?tab=NAME`. An unkno
 | Positions | /paper | GET /api/paper/positions | `mark`, `marked_value` | shares, pUSD | dash: no price now |
 | Recorded gateway state | /paper, /ops | GET /api/gateway/status | `authority_state` | code | the source says that it is unavailable |
 | Research cycle | /overview, /ops | GET /api/ops/research-loop | `condition`, `tick` | code, count | names `--research-status` |
+| Autonomous paper system | /ops | GET /api/ops/research-loop, when the file has that schema | `condition`, `parts`, `paper`, `roles` | code, count, pUSD | UNKNOWN with its reason; older than 180 seconds is STALE; made data is FIXTURE |
 | Recorded operations | /ops | GET /api/ops/agent-improvement | `operations`, `kill_state` | code, USD | names `--agent-improvement-projection`, or that this file has no such section |
 | Specialist roles | /hermes, /ops | GET /api/ops/agent-improvement | `roles` | count | names `--agent-improvement-projection` |
 | Market observations | /markets | GET /api/overview | `market_truth` | count | the source says that it is unavailable |
@@ -152,11 +153,11 @@ the loopback address or an SSH tunnel sees no difference. The server allows no f
 | `PROVIDER_NOT_AUTHORIZED` | everything is there but an open window of the owner; no question is accepted |
 | `OFFLINE_TEST` | with `--chat-offline-test`: the pinned Hermes runs, and a fixed test transport answers in place of a model |
 | `PROVIDER_TEST` | a window of the tests: the whole provider way with a provider in memory; no model answers. The command line cannot open one |
-| `PROVIDER_READY` | the owner holds a window open: each question is one call to the named model |
+| `PROVIDER_READY` | the owner holds a window open, or the standing record of the paper system allows it: each question is one call to the named model |
 
 **One question.** At most 2000 characters; text like a key, token or seed phrase is refused and not stored. The same id with the same content gives the stored record and never a second run.
 When no answer came, the page keeps the text and the id and offers to send the same question again. One question runs at a time, at
-most ten in ten minutes, each at most 120 seconds. There is no queue, no repeat and no timer that starts work.
+most ten in ten minutes, each at most 120 seconds. In a window that the owner holds open there is no queue. No question is repeated and no timer starts one.
 
 **Facts.** The server collects at most 60 facts from the read projections of the page: always the overview, and first the named context. A fact has an id, value or reason, source and time. Texts of agents, sources and
 markets are not passed; only ids, codes, counts, amounts and times are. Up to six earlier answers of the same conversation go along as marked earlier talk.
@@ -175,6 +176,11 @@ pin, files, nonce, question, facts, reply and the count of calls are as expected
   state again about every 15 seconds; in between, the server refuses a late question. While the state cannot be read, the tab says so and takes no question.
 - The first turn without an accepted answer ends the window. A question that the owner cancels, or an answer that only the reply check refuses, does not; its count stays spent. Ctrl-C, a lost terminal and a stop of the command end a running turn and its child; whether its request was sent is then unknown, and it is not repeated.
 - Limits of one turn: 98304 bytes sent, 1048576 bytes and 8192 events received, 6000 tokens of output, 48000 in all, 75 seconds for the request, 105 for the child, 120 for the question.
+
+**Under the standing record** (S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01). The models service of the [paper system](autonomous_paper_system_contract.md) offers the window in place of the terminal, with the note that it stands under that record. At the first question it makes one claim in the shared
+ledger, one derived grant and one preflight, and answers up to the turns of the record in 900 seconds; the next question after that begins a new claim. While roles work, questions wait: at most four, in their order, each once for its id, at most 900 seconds,
+and each can be taken back. The page shows place, reason and, for a wait of this system, its end. A restart ends waiting questions as not answered. Stop, limit and pause refuse with their reason. With such a record in force the attended command refuses as
+`STANDING_SERVICE_ACTIVE` before it reads a grant; without one it works as described above.
 
 Three names, never mixed: offline test, provider test, provider. The page marks each question of the first two as "Test" and says at its end that no model answered; their text is called test text. No real window was opened in this package.
 

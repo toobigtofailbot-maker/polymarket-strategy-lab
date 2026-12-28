@@ -1,0 +1,348 @@
+Package Identity:
+  WP ID: S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01
+  Title: One autonomous paper system: standing paper-only authorization, continuous public market feed, Hermes roles and owner chat under one allowance, paper decisions that learn, and one true view of it
+  Repository: toobigtofailbot-maker/polymarket-strategy-lab
+  Base branch: main
+  Required predecessor: PR319 accepted head 16208021becee734ba872365690769e1be270045; merge 44128517039db3ae1e9e9fba20161d2db217e9ea
+  Suggested branch: claude/s10-cap-autonomous-paper-system-01
+  Package class: AUTONOMOUS_PAPER_RUNTIME
+  Package size class: XL (47 exact paths, at most 50 authorized by the owner)
+  Evidence mode expected: PUBLIC_VERIFIER_PASS
+  Governance track expected: PROTECTED
+  Product impact: one new deployment command with three service entries, the paper runner, the usage ledger, the custody documents, the conversation queue and the Control Center page
+  Runtime impact: none on a host in this package; every new part is off without a standing record of the owner
+  Network impact: the software gets a public read collector and one new use of the existing provider route; NONE is used here; Git, CI and PR workflow only
+  Credential impact: the existing protected custody gets derived, narrower documents; no credential is read, made or moved in this package
+  Dependency impact: NONE
+  Trading impact: simulated money only; no order, wallet or venue path
+Recommended Claude/Codex Mode:
+  Model/reasoning: Opus 5.6, medium
+  Reason: known modules joined by one boundary; Ponytail LITE first
+  Escalate to higher reasoning or STOP if: a hard stop below applies
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 4
+workflow_governance: true
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: true
+workflow_files: false
+dependencies: false
+network: true
+credentials: true
+scheduler: true
+hermes_runtime: true
+strategy: true
+paper: true
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+## Exact changed-file scope
+- docs/ai/codex/wp_outcomes.json
+- docs/autonomous_paper_system_contract.md
+- docs/context_map.md
+- docs/control_center_chat_contract.md
+- docs/deferred_items_log.md
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/research_paper_forward_contract.md
+- docs/status_entries/S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01.md
+- docs/wp_specs/S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01/draftability_certificate.json
+- docs/wp_specs/S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01/wp_prompt.txt
+- docs/wp_specs/S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01/wp_spec.json
+- src/operator_cockpit.py
+- src/operator_cockpit_agent_ops.py
+- src/operator_cockpit_chat.py
+- src/operator_cockpit_frontend/src/api.ts
+- src/operator_cockpit_frontend/src/chat_api.ts
+- src/operator_cockpit_frontend/src/foundation.stories.tsx
+- src/operator_cockpit_frontend/src/views/chat.tsx
+- src/operator_cockpit_frontend/src/views/ops.tsx
+- src/paper_trading/engine.py
+- src/research_runtime/autonomous_paper.py
+- src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py
+- src/research_runtime/hermes_controlled_runtime/reasoning_policy.py
+- tests/deployment/test_autonomous_paper.py
+- tests/deployment/test_runtime_baseline.py
+- tests/paper_trading/test_engine.py
+- tests/research_runtime/hermes_controlled_runtime/test_conversation.py
+- tests/research_runtime/hermes_controlled_runtime/test_reasoning_policy.py
+- tests/research_runtime/test_autonomous_opportunity_cycle.py
+- tests/test_architecture_boundaries.py
+- tests/test_operator_cockpit_chat.py
+- tests/test_operator_cockpit_ops.py
+- tests/tools/alpha/test_hermes_provider_specialists.py
+- tests/tools/alpha/test_paper_forward.py
+- tests/tools/ci/test_risk_tier.py
+- tests/tools/validation/test_check_skill_registry.py
+- tools/alpha/run_control_center_chat.py
+- tools/alpha/run_hermes_provider_specialists.py
+- tools/alpha/run_paper_forward.py
+- tools/ci/risk_tier.py
+- tools/deployment/README.md
+- tools/deployment/run_autonomous_paper.py
+- tools/deployment/systemd/polymarket-autonomous-collect.service
+- tools/deployment/systemd/polymarket-autonomous-models.service
+- tools/deployment/systemd/polymarket-autonomous-step.service
+- tools/deployment/systemd/polymarket-control-center-owner.conf
+
+## Objective and ADOPT LOOP
+Karl ordered this package on 2026-12-27 (S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01, SIDE27_AUTONOMOUS_PAPER_SYSTEM_XL_WP): I explicitly authorize the comprehensive XL implementation, with up to 50 changed files, covering the entire autonomous paper-trading system; one cohesive WP and one PR; no disconnected components.
+Need: every paper run, role campaign and conversation window needs its own owner action today; recorder, engine, roles, learning and page are not joined; an older decision can use a later map; chat and roles count usage apart.
+KEEP: recorder and store, source broker, paper engine rules, native role contracts, custody route, learning rules, research tick, sign-in, base units. ADAPT: paper runner (version 3 of the plan), engine (a continued session), usage ledger (one new row kind), custody (derived documents), conversation (a small queue), page (one status schema). ADOPT: nothing new; Find Skills found nothing that fits better. REJECT: a second ledger, a new agent framework, a database, reading an open store, an unattended use of the attended command, a paid API, another account. DEFER: a real run on the host, real answers, measured performance.
+Alternatives weighed: an endless collector process on one store (refused, see D2); more rules in the research tick (refused, D1); one endless paper store (refused, D3); chat without a queue (refused, a campaign would make the page unusable).
+
+## Authority / Non-Authority Posture
+Reference docs/ai/codex/PROTECTED_PATHS.md Centralized Boundary Group Reference. Authorized and only so far: paper engine, one additive way to continue a sealed session, with its mode kept; background work, three service processes with their limits, end marks and status; deployment, three unit files, one drop-in line and the runbook; dashboard, one status reader and panel in the existing cockpit; credentials, only derived documents and their checks inside the existing custody module, with synthetic files in tests; provider network, only the existing route under a standing record, never used here; public network, only the merged public read clients, never used here; Hermes surface, only the listed modules; workflow governance, only the CI list of tools/ci/risk_tier.py and the outcome row of the merged predecessor with their tests; canonical evidence policy, only this package's own frozen files. All other groups stay untouched: orders and cancel, execution gateway, risk engine, wallet, live pilot, strategy lifecycle, market truth recorder and store, source broker, research tick, workflow files, dependencies and locks, base units, bootstrap.
+
+Implementation authority: the exact scope above, after the independent certificate.
+Report/export authority: pages, status and review texts that authorize nothing.
+Canonical evidence authority: read only; no earlier canonical store is written.
+Paper authority: software for simulated entries under a later owner record; no real paper session here. Execution authority: NONE. Live authority: NONE. Dependency-change authority: NONE.
+Credential authority: software that a later owner record can use; none is used, read or stored here.
+Runtime/scheduler authority: unit files that bootstrap does not install and that end without a record; no host effect.
+Network authority: Git, CI and PR workflow only. No entitlement of an account for unattended use is in evidence.
+
+## Pre-draft facts (one pass, before this freeze)
+- PR319 is merged; its merge commit is the base. PR268 is open, older and untouched.
+- An offline research pilot of the owner runs on the host under an earlier release. This package does not touch, reset or replace it.
+- tools/alpha/run_paper_forward.py has plan versions 1 and 2; candidates need a freeze time before their source and decision times; choices carry no cutoff; each run directory has one ledger and one paper store; the store writes the whole state with every event.
+- Every event, also a trade, moves the clock of the native age check, and the first event of an asset after the arrival fills or cancels its order. PaperEngine.create_research starts with cash only; the state check demands the initial cash of the limits and no reserved cash without an active order.
+- Wp169ReadOnlyTail orders the rows of each pass by receive time, and the paper runner refuses a store whose accepted rows go back in time; the market store has no write-ahead log. A new stream connection gives whole books; the REST book is not turned into a book event.
+- reasoning_policy.py is the only writer of ledger.jsonl; its admission needs an owner reading not older than 1800 seconds; the conversation does not count there; a reservation without a terminal stays counted. The preflight needs the owner statements purchased credits disabled and model visible.
+- Custody grants for one campaign and one chat window exist as owner documents of at most 900 seconds. The conversation needs an attended terminal command.
+- research_adaptation.due works out one next entry from a view and a time, with 6 groups and 20 labels as least evidence for IDEA_MAP.
+- /api/ops/research-loop reads one file with schema s10-research-status-v1.
+- The provider documents read for this package name access tokens of one hour, rotated refresh tokens and a usage limit answer. They do not say whether a plan may be used unattended, and they name no reading of the remaining allowance. The venue documents could not be fetched for this package; the merged recorder and its tests are the source for its wire form.
+- The pinned profile for the provider path exists on Linux only; on Windows its native tests are skipped by their existing markers.
+- A scope probe with one harmless line in 42 of the 47 paths ran the complete suite before this freeze: 15640 passed, 15 failed, 137 skipped, among them the native lanes that need the pinned Hermes. Six failures were older scope guards that read the machine spec of the active package, of which the probe had only a placeholder. Nine were the guards of approved source files, because the one new module is not yet in the approved list, and because the comparison with the history of that list needs the same block in test_autonomous_opportunity_cycle.py; both files are in this scope. No failure named a path outside it. The five paths that the probe did not touch are docs/ai/codex/wp_outcomes.json, tools/ci/risk_tier.py, tests/tools/ci/test_risk_tier.py, tests/deployment/test_runtime_baseline.py and the drop-in of the owner.
+
+## Standing authorization
+One record, schema s10-paper-standing-authorization-v1, in /etc/polymarket/autonomous-paper/authorization.json. Without it, and with any doubt about it, nothing of this system starts. The default is off.
+
+1. Trust. Directory and file belong to uid 0, the file is regular with one link, and neither can be written by group or others. Only tools/deployment/run_autonomous_paper.py authorize installs it: run by root, at an interactive terminal, after the owner typed the SHA-256 of the exact bytes. The release commit in it must be the release that runs, host_sha256 must be the SHA-256 of the machine id of this host, and the whole schema must hold. The command template prints the record with empty owner values and grants nothing. No program writes, renews or widens a record.
+2. Content, closed keys: authorization_id, mode PAPER_ONLY, owner name and owner id (the one of the owner access file), issued, valid from, entries until, valid until (at most 31 days), release, host; sources (market source with its rights statement, admitted broker cards, and topic rules, each with the words that a question must hold and one typed source need); universe (pages for each scan, markets for each segment, hours to the end, least open interest or volume, excluded words, rows for each segment, at which it is sealed early, at most 200 for each second of the segment length and at most 200000); paper (initial cash, shares for each entry from 1 to 10000, least edge of STANDARD entries from 0.01 to 0.50, the native risk limits, latency, data age, markout horizon, holding hours from 1 to 720, fee upper bound, native exploration limits, open entries for each theme and each topic, and in all, at most 8); learning (a native adaptation profile); provider (off, or the supported plan route with four typed statements of the owner that must be true: entitled for unattended use, purchased credits disabled, model visible in the account, unknown cost accepted; selection digest, quota folder, allowance for each window, chat headroom, campaigns and turns for each day, profile of the conversation, turns for each chat claim from 1 to 10, forecast validity); storage (bytes, days); timing (segment seconds from 300 to 3600). Every number has a fixed range in the code and a value outside is refused.
+3. What it never allows: live mode, wallet, key, order at a venue, another route or account, a paid API, a limit above the ranges, a change of the record by the system. The word PAPER_ONLY is the only mode the schema knows.
+4. Ends. STOP: any operator of the service writes one mark with stop; only root takes it away with resume. REVOKED: root writes the digest of the record with revoke, and that record never works again. After valid until, STOP or REVOKED no scan, model call or cycle is started, and the held positions are shown as HELD_UNMANAGED. The segment that is open is sealed at once, and its frozen cycle is worked out up to that seal and not beyond it. At STOP the services wait and look again every ten seconds; at the two other ends they finish with exit code 0. Between entries until and valid until there is no new entry and no model campaign; only exits and settlement go on. Other releases, hosts, owners or changed bytes refuse with their closed code. Every service reads and checks the record again before each segment, cycle, claim, preflight and turn.
+5. Children. What a part of the system does under the record is a derived receipt with the digest of the record, a kind, an ordinal that is used once, and narrower bounds. It says DERIVED_FROM_STANDING_AUTHORIZATION and never claims that the owner typed or saw it. Its consumer checks record, bounds and ordinal itself and does not trust its writer.
+6. The earlier one-use grants, their files, digests and terminals stay as they are and work beside it, but not at the same time in the same slot.
+
+## Public feed
+The service collect is the only part with the public network, and it reads no credential, quota folder, owner folder or paper store. It uses the merged recorder unchanged: PublicMarketDataClient, archive_page_attempts, run_market_websocket and MarketTruthStore, with a RateLimiter and tighter limits of its own.
+
+1. A segment is one new WP169 store of the length that the record names. The collector first writes the selection of the segment, then opens the stream for all its assets, so each segment starts with whole books, and at the end it closes the store and writes one seal: number, start, end, reason of the end, rows, bytes, digest of the store file and of the selection, and the digest of the seal before. A seal is written once. A segment that a crash left open is sealed at the next start as INTERRUPTED with the time of its last row as its end. The next segment has a new number. Nothing is appended to a sealed store.
+2. Selection. Each segment reads a bounded number of catalogue pages from a cursor that goes on from segment to segment, and starts again at the end. Raw pages are kept first, in the order of their times, because the runner refuses a store whose times go back. A market can be chosen when it is open, takes orders, has exactly the labels Yes and No and its exact rule text (the native check p2_ineligible), a condition id, two assets, an event, an end inside the hours of the record, fee facts, and exactly one topic rule of the record that fits its question. What step wants is read from its last request file, which can only name markets, never addresses. Order: markets with a held position, markets with a valid signal, markets that wait longest for a forecast, then a fixed order by digest that turns with the segment number. Each market that was read is counted under its reason, chosen or not. The page says how many markets were read and never that all were.
+3. Fees. The captured fee facts of the market are compared with the upper bound of the record at every price step. Missing, unreadable or higher fee facts make the market ineligible with FEE_UNKNOWN or FEE_ABOVE_BOUND. A fee is never taken as zero because it is missing.
+4. Ends of markets. The collector reads the catalogue row of each held market again in each segment, and in turn, within the page limit, the rows of the markets that had a signal and have no known end. A resolution counts only from raw bytes in the store of the segment: closed is true, the resolution status is resolved, and the two outcome prices as decimal numbers are exactly one and zero, however many zeros they are written with. Everything else stays open. The step service puts such an end as one RESOLUTION event into the feed at the receive time of the page, with the digest of the raw bytes as its lineage, after the rows of the same time. A second end of the same market with the same winner is left out; with another winner the cycle stops as RESOLUTION_CONFLICT. A resolution of the stream counts as the native reader accepts it.
+5. Public sources. For a need that the step service wrote, the collector calls the read function of the merged source broker, one need at a time, with its own store, pace and timeouts. A cancelled or timed-out question is never repeated inside its need.
+6. Failures. The recorder's own reconnects, backoff and gap rows are used as they are. A refused catalogue page, rate limit, full store or lost stream ends or shortens the segment with its reason; the next one waits 1, 2, 4 up to 15 minutes after repeated failures and at once after a good one. The page client hides the HTTP status, so the collector puts its own thin wrapper around the injectable transport that notes the status and changes nothing. HTTP 451, and 403 of the catalogue twice in a row, stop the collector as SOURCE_REFUSED until the owner resumes it.
+7. Storage. Before each segment the free bytes and the bytes of the system are checked. When the limit or the days of the record are reached, the oldest sealed market stores whose cycle is finished, verified and had no order, fill or settlement are removed and leave their seal with REMOVED_BY_RETENTION. All others are never removed; without room the collector stops with STORAGE_LIMIT.
+
+## Paper cycle
+The service step has no network at all. One segment is one cycle, one plan and one paper epoch, in cycles/NNNNNN in the file form of tools/alpha/run_paper_forward.py: plan, candidates, choices, opening, ledger, paper store, report. The paper result of a segment is worked out after the segment is sealed, from decisions that were frozen while it was still open; the page says so and names the delay.
+
+1. Freeze. When a segment has opened and the cycle before is finished, the step service writes the plan (schema s10-paper-forward-plan-v3), the candidates, the choices and the opening, and chains their digests in the ledger of the system. The decision time is the later of 45 seconds after the opening and 5 seconds after the freeze. The latest allowed decision time is half of the segment length after the opening, but at most 600 seconds after it. If the decision time would be later, the plan has no candidate (DECISION_TOO_LATE) and only marks, gaps and settlement are applied. Every input of a decision, that is signal, source, fee facts, learned choice and opening, has a time before the decision, and a run refuses a file that has not. A decision that lies after the end of its segment, less the latency, is SOURCE_GAP.
+2. Version 3 of the plan holds the version 2 fields, with the shares and the least edge of the record as max_quantity and min_edge of its rule and the native exploration limits of the record unchanged, which can only make an EXPLORE entry smaller, and: the digest of the opening, the digest of the choices, the segment with its opening time, and the assets in play. Versions 1 and 2, their commands, files, digests and results do not change. Version 3 takes choices of schema s10-research-choices-v2, which names a cutoff and the ledger row it comes from; the cutoff must lie before every decision. That closes the use of a map of today for an older decision; version 2 runs are labelled as before. In version 3 the source time of a row is the time at which its signal was accepted, for a HORIZON_REACHED row the end of the segment before, and source, freeze and decision follow each other strictly; versions 1 and 2 keep their own order of times.
+3. Feed of the engine. The rows of the assets in play, trades included, go through the merged gap rule with_gaps, which treats each asset by itself; a test shows that filtering before and after it gives the same. The full feed is what comes out, in its order. The thinned feed keeps of it, in the same order and unchanged: every gap, heal and resolution event, with the event of the same asset right before it and right after it and with the last book of the same asset before it (for a resolution of each asset of its market); and for each time in the list of marks, for each asset, the last book before the mark, the last book at or before it, the last event of any kind before it and at or before it, and the first event of any kind at or after it. Of events with the same receive time the later one in the feed is the last. Marks are the opening, every 60 seconds after it, each decision, arrival and markout time, and the end. So the clock of the native age check, the first event that fills or cancels an order and the reference books are the ones of the full feed. Orders, risk answers, fills, fees, markouts, cash, positions and settlements must be the same as with the full feed; a test compares both over random tapes. Orders of version 3 have no time to live and only the style AGGRESSIVE_TAKER. At most five levels of each side are kept in both feeds, and a depth beyond them is not filled. Equity and drawdown between marks are not known, and the view says so. Each asset in play starts a segment as gapped until its first whole book.
+4. One portfolio. PaperEngine.create_continued opens a new store from the closing state of the sealed store before it: same initial cash, cash, positions with cost, realized and daily result, no open order, and the head, digest and session of the store before. Marks, books and gaps are not carried, so a held asset without a fresh book has no value. The native risk check then refuses every order, also a sale, and it does so too after the drawdown or day limit. This check is not weakened: such an exit is refused with its reason, shown as EXIT_REFUSED_BY_RISK, and asked again in the next cycle; settlement does not need it. Open entries with programme, theme, cost and result, the order of all entries for the shares, the markets whose end is pending without a winner, and the results of the day go along in the opening. A later record with the same initial cash goes on with the portfolio, and its own limits hold from its first cycle on; another initial cash is refused as INITIAL_CASH_CHANGED, and the runbook then names a new state folder. verify works out every opening again from the store before it. A store is never edited, reset or merged.
+5. Candidates come only from this service. A signal is one batch of role-output-p2-v3 in which the native parser accepted both answers, no role answered a supplied question with CANNOT_ANSWER or CONTRADICTS, no question about this market waits for an answer, both have the same rule digest as the market now, and which is inside its validity. The value p_yes is the one of the forecaster; p_low is the lower and p_high the higher one of the two roles. If the p_yes of the falsifier lies outside the range of the forecaster alone, there is no signal (ROLES_DISAGREE). For a market without a position both sides are frozen as one pair of rows: Yes with these values p_low, p_yes, p_high, No with 1 - p_high, 1 - p_yes, 1 - p_low. The learned map is applied to p_yes, and the No side is one minus its result. The side is chosen at the decision time from the native book of each asset as the engine holds it then, strictly before the decision and not older than the data age: value less best ask less fee bound on that ask. The larger one is taken, at equal values Yes; a side without such a book or without an ask cannot be chosen, and with none the market ends as SOURCE_GAP. The other row ends as OTHER_SIDE_CHOSEN, and the chosen one goes through the unchanged native decision with its least edge. No price is an input of the plan. All rows of a cycle have one decision time and are decided in this order: exits, STANDARD pairs, the menu, each by occurrence id. A range up to 0.20 between p_low and p_high makes a STANDARD pair, a wider one an EXPLORE pair. The assets in play are the held ones and both assets of markets with a valid signal, held first, then the oldest signal, at most 8 markets; a further one waits with NOT_IN_PLAY. So the EXPLORE pairs of a cycle are at most 8 and one menu, in which the Yes row stands for its market, and the native rule picks the market before its side is chosen. No signal, no row: the reason is counted, and nothing invents a probability.
+6. Exits. The holding time ends at the decision time of the entry plus the holding hours of the record. It is written into the rows of the pair before the entry, goes along in the opening, and nothing extends it, also no new signal, map or theme. A held asset gets one STANDARD row in each cycle: with the value of its valid signal for that side, mapped like an entry, and the native least edge; or, when its holding time has ended or entries until has passed, a row HORIZON_REACHED with value zero, which no map ever changes and which needs no least edge, so it sells at every bid above the fee. Without a valid signal and before its horizon it is kept and shown. An exit row never buys: without a position at the decision it ends as NOT_HELD. After a resolution of its market in the feed before the decision no row trades and ends as MARKET_ENDED. An exit sells what the book takes; the rest waits for the next cycle. The native engine settles at a resolution.
+7. Limits. The native risk limits, the 10 percent target and 20 percent cap for uncertain entries, their loss limits, one entry for each asset, never both sides of one market, and the record's numbers of open entries. Two names are kept for each market. The topic is the id of the topic rule that chose it. The theme is event: and its catalogue event id. A RETEST pair whose range has no width, which the native row check refuses, is left out as ZERO_WIDTH_RANGE. A relation accepted from p3 joins the themes of two markets by one row in the ledger of the system. From the first cycle frozen after that row on, new rows of both use one theme: the one with an open entry, else the one that the ledger named first. If both have open entries, neither gets a new one until one is closed (JOINED_THEMES_HELD). Rows, entries and labels written before keep their theme. Native loss limits for one idea and the groups of the learning rules go by theme, quarantine goes by topic. Rows of version 3 carry theme, topic and end of holding for both programmes. No rule makes a trade happen.
+8. The label of every result is NON_CONFIRMATORY_RESEARCH_PAPER with simulated fills.
+
+## One allowance
+All model work, owner conversation, roles and research, is counted in the one ledger ledger.jsonl of the quota folder of reasoning_policy.py. Earlier rows keep their bytes, and a ledger without new rows is read and judged as before.
+
+1. New row kind CLAIMED: the digest of the plan or ask group, profile, model, lane SPECIALIST or CHAT, charge for each window, turns, digest of the standing record and ordinal. The charge of a SPECIALIST claim is the charge that the policy file names for the profile, which the native selection picks for the contract without an escalation; it is the upper bound of one plan with two sends. The charge of a CHAT claim is the one of its profile times half its number of turns, rounded up, since each turn is one send; a claim that names no turns is refused. It is written under the lock of the ledger before a child, preflight or request starts. A TERMINAL row ends it with outcome, counts and tokens, or UNKNOWN; for a claim a count may be 0 to 20, for a reservation it stays 0 to 2. A claim is never given back: a lost, cancelled or failed one stays counted in full.
+2. Admission of a claim needs: a valid record; the owner's eligibility and policy files with the profile and its charge; no claim and no reservation of any lane without a terminal that is younger than 900 seconds or whose lock is held; the sum of the charges of all claims and reservations made within the last five hours and 1800 seconds, and the same for seven days and 1800 seconds, plus the new one, within the allowance of the record, which is not above the one of the policy file; for SPECIALIST the same sum within the allowance less the chat headroom; and the number of campaigns or turns of the last day. A derived document ends at most 900 seconds after its claim, and a request may run at most 900 seconds more, else it is cut. So every use lies within 1800 seconds after its claim, and the sum holds all uses of this system in any provider window of five hours or seven days that is still open; no reset time has to be known. The legacy admission counts CLAIMED rows too.
+3. A usage limit answer stops all lanes for five hours from that answer, a second one in a row for 24 hours, a third one until a new record. HTTP 403 stops until a new record. HTTP 503 stops for 15 minutes, three in a row for six hours. These are waits of this system and are shown as such; no reset time is read into an error. There is no repeat, fallback, other model, other account or paid API. An open claim after a crash is ended as UNKNOWN when its lock is free.
+4. What the account used elsewhere, and its real cost and remaining allowance, stay UNKNOWN, because the route gives no such reading. Sent requests and tokens are recorded where the answer names them.
+5. When no claim is admitted, collection, exits, settlement, reports and the page go on, and new entries go on only as long as a valid signal lasts.
+
+## Roles and conversation
+The service models is the only part that can reach the custody folder. It has one process, one model call at a time, no paper store access for writing, and it takes typed tasks from tasks/ and writes results to results/. Without an enabled provider in the record, or without eligible owner files, it starts nothing and every task ends as PROVIDER_DISABLED or with its closed reason. The documents of the provider do not say that a plan may be used unattended. So the record needs the owner's explicit statement that it may; the software does not presume it.
+
+1. Custody. The derived documents get versions of their own, a specialist grant v3, a chat grant v2 and a standing operator binding, each with path, digest and ordinal of the standing record, at most 900 seconds, one campaign or 1 to 10 turns. Host and child code of the SIWC lane read the standing record themselves with the trust rule above, check its end marks, route, profile, mode, selection and bounds, and then go on exactly as for the earlier documents: one preflight for each alias, one bearer read, one request for each role or turn, exact address, limits, echo check. In synthetic mode the record belongs to the test user. The earlier documents are checked by the earlier code path byte for byte, the standing operator binding takes the two statements purchased credits disabled and model visible from the record and names their source STANDING_OWNER_RECORD, which only this new version accepts beside the earlier OPERATOR_ATTESTATION; no derived document names OPERATOR_ATTESTATION as its source; without both statements the preflight refuses as before, and a real grant never opens with a synthetic record.
+2. Nine functional roles in the five merged pairs, on demand, never as permanent processes: SCOUT and RESEARCHER (p1) order the waiting markets and state sourced claims; FORECASTER and FALSIFIER (p2) give a range and objections; RELATIONS and WALLET (p3) read linked markets and wallet facts, of which this system collects none itself, so that the wallet role answers INSUFFICIENT or is skipped until a verified receipt gives some; EXECUTION and LEARNING (p4) read native paper receipts; IMPROVEMENT and its reviewer (p5) read failed items and propose one lesson. The deterministic step service is the coordinator and Hermes is the native parent of each pair.
+3. A task is a native case with question, cutoff, rule items, facts with their receipts, contract and the reason why it was made. Sources come as grounding entries only from verified receipts of the source broker with a rights basis that covers the provider. Text of a market or source is data in it and never a rule.
+4. Hand-offs, each with a consumer: the ranking of p1 orders the next forecasts; accepted claims and facts go into the p2 case; a contradiction that RESEARCHER names becomes one question to FORECASTER, formed by the step service with the native request_id and request_text of the role exchange, and stands in the p2 case, where the native answer has to name it; a question that p5 asks goes through the native route to the role that can answer. A question is asked once. If a new fact comes from it, p2 is asked once more; after any other end of a p2 batch the market waits for the forecast validity before the next one; relations of p3 join two themes for later cycles, so that they share one limit; notes of p4 are inputs of p5; a proposed lesson is shown to the owner and changes no prompt, because the native rule wants the owner to read each. An open question, ROLES_DISAGREE, a contradiction that stays or a missing answer means abstain.
+5. Skips have closed reasons: p1 with fewer than two markets, p2 without an admitted source, p3 without two linked markets or wallet facts, p4 without a native receipt, p5 without a failed item. The view counts for each role asked, accepted, refused, skipped and why. A role that was not asked is never shown as active.
+6. Order of work: a waiting owner question first, then a repeat of a forecast of a held market, then new forecasts, then the other pairs. A task whose market, rule or segment is gone is dropped with its reason.
+7. Owner conversation. The hand-over of the merged conversation stays: the web server has no credential and no provider network. The models service publishes its window with the note that it stands under the standing record. At the first question it makes one claim, one derived grant and one preflight and answers up to ten turns in the 900 seconds. The web server keeps at most four waiting questions of the signed-in owner, each cancellable, once for each request id, and at most 900 seconds; a question waits while a campaign runs. The page shows waiting, place, stopped, limit and paused-until as they are. The attended command run_control_center_chat.py keeps its behaviour as long as no valid standing record with an enabled provider is on the host; with one it refuses as STANDING_SERVICE_ACTIVE before it touches grant or slot, so that no conversation is outside the ledger.
+
+## Learning
+1. Outcomes. When a market resolves, every signal of it gets its label, also those that never became an entry; a market that ended without a clear winner is CENSORED and an open one has none. Entries get their net result from native fills, fees and settlement. All rows have the time at which this system knew them.
+2. Adaptation. The rows go as ideas into the merged rules research_adaptation.due with the profile that the owner put into the record, target IDEA_MAP. The pilot_id of these rules is the authorization_id, so each record has its own number of jobs, while the rows and the map in use go on. These rules hold the thresholds, groups by theme, looks, noise floor, later half, rollback and the number of jobs. An entry they give is appended to the ledger of the system and becomes the choices file of later cycles only, with its row and cutoff. The map is used for signal values of STANDARD and EXPLORE rows alike, never for HORIZON_REACHED, and the raw forecast stays recorded.
+3. Topics. A fixed rule, version 1, over the closed entries of a topic in the order of their end, with n of them and the later half being the last n minus the whole part of n/2: with at least five, a net loss over all and a net loss over the later half the topic is QUARANTINED: no entry, but its forecasts go on being scored. After seven days it is RETEST and may enter as EXPLORE only, also with a narrow range. When two further entries have closed, a net gain of these two makes it ACTIVE again, and the count of five begins anew after them; no gain makes it QUARANTINED for another seven days. The next forecasts go first to topics with fewer known ends.
+4. Used, not only written. Each decision names the choices digest, the map and the topic state it used, and verify works them out again from the rows known at that cutoff. A cycle after an outcome therefore differs exactly where the rules say so.
+5. What learning never changes: risk limits, shares, fee bound, allowance, sources, roles, prompts, code, the record, any live setting. No result here is called an edge, a qualification or a measured study, and the 240 hour study rules of the research tick are not touched.
+
+## Operations and view
+1. Units. Three service files, polymarket-autonomous-collect, -step and -models, each Type simple with Restart on-failure, a start limit, the polymarket user, polymarket-research.slice, the hardening of the merged units, exact writable folders and hidden owner folders. collect has public addresses only and no owner folder; step has PrivateNetwork; models alone may see the custody and quota folders. No timer. Install section to polymarket-research.target. Bootstrap does not name them, and without a valid record each of them ends with exit code 0 and its reason and is not restarted.
+2. State. One folder /var/lib/polymarket/autonomous_paper with one exclusive lock for each service, one hash-chained ledger that only step writes, files written whole with fsync, and at most fixed numbers of waiting tasks, results and segments. After a restart or reboot each service goes on from the seals, ledger and stores; nothing is done twice.
+3. Clock and room. A clock that goes back, a full disk, a changed or cut file, a missing seal or a store that does not verify stops only the part it concerns, with its code. Step never repairs a file.
+4. Status. After each cycle and at least every minute step writes one closed status file, schema s10-autonomous-paper-status-v1. The existing option --research-status of the Control Center reads it by its schema, the route /api/ops/research-loop gives it, and no route or option is added. It says for each part: state, reason, last and next time, and one of the labels REAL_PUBLIC_DATA, SIMULATED_EXECUTION, FIXTURE, STALE or UNKNOWN: feed age, segments and gaps, scan counts, cycles and refusals, roles, allowance used, headroom and pause, cash, equity or UNKNOWN, positions, orders, fills, fees, realized and unrealized result, shares, learning and end of the record. The page adds one read-only panel and the chat states; the owner conversation can cite the same facts. A state from a synthetic source or provider is FIXTURE everywhere.
+5. Commands: template, authorize, status, stop, resume, revoke, verify, and the three service entries. verify reads all seals, ledgers, stores, openings, choices and claims again without writing and gives one answer; a cycle whose market store was removed by retention is named and checked by its seal and paper store only.
+6. Runbook in tools/deployment/README.md, each step with check, stop and way back, and all marked as not done here: finish and keep the offline pilot first; accepted merge, backup, release switch, sign-in, pinned Hermes and quota files; the record; the units one after another; 24 hours of watching; and what stays an owner decision: entitlement for unattended use, source rights, fee bound, virtual money and limits. The research tick and this system never run a model at the same time, because they share the slot and its lock.
+
+## Frozen design decisions
+D1 A small boundary instead of a new rule set in the research tick: src/research_runtime/autonomous_paper.py holds pure rules without file, process or network access, and tools/deployment/run_autonomous_paper.py does the reading, writing and starting. The tick, its pilot and its rules stay.
+D2 Sealed segments instead of reading an open store: the merged reader refuses rows that a writer may still reorder, a sealed store can be read again by anyone, and a crash has one simple end. The price is that a paper result is known a few minutes after its decision time. The decision itself is frozen before.
+D3 One epoch for each segment instead of one long store, because the native store writes the whole state with every event and its opening replays all of them.
+D4 One ledger of model work, extended, instead of a second one. A rolling sum instead of the owner's reading of the usage page every half hour.
+D5 Versioned derived documents inside the existing custody lane instead of a program that fills in owner files.
+D6 One option and one route of the page read either status schema, because the system takes the place of the tick in that view.
+D7 No new dependency, service framework, database, client library, chart library or agent framework. Existing functions are imported from the merged tools; they are not copied.
+D8 The three processes exchange files only. No socket, no shell, no command text from a model; a model result is parsed by its native contract and nothing else is read from it.
+D9 The fixture feed of the tests is an official-shaped catalogue and stream given to the injection points that the recorder has, and the model of the tests answers through the in-memory transport of the custody module. Both are marked FIXTURE and a record in real mode refuses them.
+
+## Requirements
+- R001 standing_record: Section Standing authorization, 1 to 3 (A01): off without a record; each field, range, extra or missing key, foreign owner, mode, release, host, link, right, digest and terminal refuses with its closed code; template grants nothing; no function of the system writes the record.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_nothing_runs_without_one_exact_root_owned_paper_record
+- R002 ends_and_children: Section Standing authorization, 4 to 6 (A01, A08): stop, resume, revoke, entries until and valid until act on every service before its next step; a derived receipt is narrower, used once and checked by its consumer; many cycles run without any input.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_stop_revoke_and_expiry_end_every_part_and_children_stay_inside
+- R003 segments: Section Public feed, 1, 6 and 7 (A02, A08): segments with whole books, chained seals, crash, reconnect, duplicate, out-of-order, gap, full store, rate limit, geographic refusal, backoff and retention, over the injection points of the recorder; no other host, method or private endpoint.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_the_collector_seals_segments_over_failures_and_restarts
+- R004 selection: Section Public feed, 2, 3 and 5 (A02, A03): several markets chosen by fixed rules with a reason for every market read, rotation over segments, held markets first, fee facts under the bound at every price step, unknown or higher refused, a source need mapped or refused, a cancelled read not repeated.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_markets_are_chosen_by_rule_with_a_reason_for_each
+- R005 resolutions: Section Public feed, 4 (A05, A06): a position settles only from raw bytes of its segment with closed, resolved and exact one and zero; early, disputed, split, half and foreign rows stay open.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_only_a_recorded_exact_resolution_settles
+- R006 frozen_before: Section Paper cycle, 1 and 2 (A06): plan, candidates, choices and opening are frozen and chained before the decision; a later signal, source, fee fact, map or label refuses; too late means no decision; version 1 and 2 files give the same bytes and results as before.
+  Evidence: tests/tools/alpha/test_paper_forward.py::test_a_third_plan_version_binds_choices_and_opening_before_the_decision
+- R007 thinned_feed: Section Paper cycle, 3 (A02, A06): for random tapes with gaps, crossings, empties and resolutions and trades the thinned feed gives the same orders, risk answers, fills, fees, markouts, cash, positions and settlements as every event; a decision without a fresh whole book is refused; depth beyond five levels is not filled.
+  Evidence: tests/tools/alpha/test_paper_forward.py::test_the_thinned_feed_decides_and_fills_like_every_event
+- R008 one_portfolio: Section Paper cycle, 4 (A05): cash, cost, positions, realized and daily result go on exactly over many stores; an open order, changed head, other initial cash, limits other than those of the record in force or an edited opening refuses; the unchanged native replay, reconciliation and snapshot accept the store.
+  Evidence: tests/paper_trading/test_engine.py::test_a_continued_session_carries_the_exact_closed_portfolio
+- R009 programme_continuity: Section Paper cycle, 4 and 7 (A07): shares, open entries, theme and daily loss limits hold over epochs as in one store; the same sequence cut at any place gives the same admissions; both sides of a market, a second entry and too many of one theme, one topic or in all are refused.
+  Evidence: tests/tools/alpha/test_paper_forward.py::test_shares_and_loss_limits_hold_over_continued_stores
+- R010 candidates_and_exits: Section Paper cycle, 5, 6 and 8 (A03, A07): rows come from accepted signals only, both sides of a market are frozen and the book at the decision chooses one by the fixed rule, range decides the programme, exits at value, horizon and end, no map on a horizon exit, partial exit goes on, no signal gives a counted refusal and no row; no file by hand anywhere.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_candidates_come_from_accepted_signals_and_every_position_has_an_exit_rule
+- R011 one_allowance: Section One allowance, 1, 2, 4 and 5 (A04): two processes that claim at once never pass a limit; five hours, seven days, day counts, headroom, open claim, crash and unknown; rolling sums against each possible provider window; legacy rows, files and verdicts unchanged and claims counted by the legacy lane.
+  Evidence: tests/research_runtime/hermes_controlled_runtime/test_reasoning_policy.py::test_chat_and_specialists_never_pass_one_rolling_allowance
+- R012 pauses: Section One allowance, 3 (A04, A08): each provider refusal gives its wait, all lanes stop, nothing is repeated or replaced, a new record ends only what the text says, and the wait is shown as one of this system.
+  Evidence: tests/research_runtime/hermes_controlled_runtime/test_reasoning_policy.py::test_a_provider_refusal_pauses_every_lane_without_a_guessed_reset
+- R013 derived_specialist: Section Roles and conversation, 1 (A01, A04): on the approved pin a derived specialist grant runs one pair through the real custody path with an in-memory provider; each changed, wide, old, reused, revoked, stopped, synthetic-in-real and foreign document refuses in host and child; the earlier documents are judged as before.
+  Evidence: tests/tools/alpha/test_hermes_provider_specialists.py::test_a_derived_grant_runs_one_pair_inside_the_standing_record
+- R014 nine_roles: Section Roles and conversation, 2 to 6 (A03): over different cases all five pairs are asked, give accepted answers that change a named later step, and are skipped with their reason elsewhere; question, contradiction, second forecast and abstention; instructions inside market and source text change nothing.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_nine_roles_hand_over_disagree_and_are_skipped_with_reasons
+- R015 standing_chat: Section Roles and conversation, 7 (A04): on the approved pin a question of the owner is answered under a derived chat grant without a terminal; several turns in one window, one claim, end of window, next window, limit, pause and stop; the attended command and its files as before without a standing record, and refused with one.
+  Evidence: tests/research_runtime/hermes_controlled_runtime/test_conversation.py::test_the_owner_is_answered_on_demand_under_the_standing_record
+- R016 chat_queue: Section Roles and conversation, 7 (A04, A10): waiting questions are bounded, ordered, cancellable, once for each id and survive a restart as not answered; a campaign and a question are never sent together; no session, foreign session and full queue refuse; the page tells each state.
+  Evidence: tests/test_operator_cockpit_chat.py::test_questions_wait_in_a_bounded_queue_while_a_role_works
+- R017 learning_used: Section Learning, 1 to 5 (A09): labels only from ended markets known at the cutoff, censored and untraded kept, the merged rules adopt and roll back, topic rule at each limit, a later decision differs because of a named earlier outcome and equals the shadow without it elsewhere; a later label never reaches an earlier cycle.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_a_later_cycle_uses_exactly_what_earlier_outcomes_taught
+- R018 crash_recovery: Section Operations, 2 and 3 (A08): a kill at each write of collector, step and models, a second process, a cut or changed file, a clock that goes back and a full disk; after the restart no doubled claim, call, order, fill, settlement or segment, and the untouched parts go on.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_a_kill_at_every_write_repeats_nothing
+- R019 autonomous_run: All sections together (A03, A05, A11): the three service entries run at least six segments without any input over fixture feed and fixture model, with forced restarts, two or more markets, an entry, a partial fill, a later exit, a settlement, a learned change and a waiting owner question; every id is followed from raw page to outcome, and cold verify accepts it.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_many_cycles_run_unattended_from_public_page_to_learned_outcome
+- R020 degraded_run: The negative scenario (A08, A11): provider off, rights missing, allowance used, no eligible market, no edge and lost stream, each alone: no entry, a true reason, and collection, exits, settlement, reports and view go on; a valid older signal is used only inside its validity.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_without_a_model_or_an_edge_the_rest_goes_on_and_nothing_is_invented
+- R021 no_live_path: Sections Standing authorization, 3 and Design D8 (A07): exact imports of the new module and command; with every order, wallet, gateway, Gate C, signing and live transport module replaced by one that raises, the whole run passes; step opens no socket; collect reaches only the public hosts; no text of a model reaches a process or path.
+  Evidence: tests/test_architecture_boundaries.py::test_the_autonomous_paper_system_has_no_live_import_or_write_path
+- R022 status_view: Section Operations, 4 (A10): the page and the conversation show the status of the fixture run and after a restart, with label, time and reason for each part; missing, old, stopped, cut and foreign files never look healthy, missing numbers are not zero; one option, one route, reads only.
+  Evidence: tests/test_operator_cockpit_ops.py::test_the_autonomous_paper_view_tells_real_simulated_old_and_unknown_apart
+- R023 units: Section Operations, 1 and 6 (A12): the three units have exactly the named rights, folders, network and slice, no timer, no secret and no doubled job, start nothing without a record, and every option exists; the drop-in of the owner reads the new status; bootstrap names none; each runbook step has check, stop and way back and says pending.
+  Evidence: tests/deployment/test_runtime_baseline.py::test_the_autonomous_units_have_exact_rights_and_start_nothing_alone
+- R024 ci_protection: Isolated changes of the new module, the new command and their test run tier 3; every earlier tier stays (A11).
+  Evidence: tests/tools/ci/test_risk_tier.py::test_the_autonomous_paper_files_force_tier_three
+- R025 repo_truth: Contracts, runbook, routing, status files, deferred items and the outcome row of the merged predecessor say what is true: software complete is not a running system and not performance evidence; S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01-D001 is closed in software and open for real proof.
+  Evidence: tests/tools/validation/test_check_skill_registry.py::test_package_lessons_need_two_failures_and_a_review
+
+## Prior deferred items
+S10-CAP-CONTROL-CENTER-OPERATIONAL-READINESS-01-D001 is closed in software: conversation and roles share one ledger; the real proof stays an owner step. Items about a real host run, rights, fees and entitlement keep their trigger and name this system as their consumer. New deferred items of this package: the unattended entitlement of the plan, the first real 24 hours, and measured performance.
+
+## Skills
+Ponytail LITE first, Spec Kit second on an external scratch projection, Find Skills third, proven by the receipt; then wp-predraft-inspector, hermes-alpha-reuse-check, wp-minimum-test-plan, prompt-optimizer, doc-coauthoring, wp-one-shot-review and wp-readiness-preflight before the certificate; with the code systematic-debugging, modern-python, code-simplifier, financial-invariant-check, dimensional-analysis, runtime-authority-boundary-review, canonical-evidence-audit, ui-data-truth-check, spec-to-code-compliance, sentry-security-review, insecure-defaults-audit, secret-serialization, supply-chain-risk-auditor, property-based-testing, mutation-testing, variant-analysis, playwright-cli, an accessibility review, ponytail-audit, ponytail-debt, ponytail-gain and ponytail-review; verification-before-completion, pr-evidence-reconcile and session-handoff-compact at the end. Record what was really invoked; a startup skill that cannot be invoked blocks the package; an optional one that is missing is named.
+
+## Context Budget
+Read first: the startup files, then this package's sections. Read for this package: the scoped files, the recorder and store, the source broker, the case helpers of tools/alpha/run_v2_forecast_bridge.py, research_adaptation.py and research_feedback.py, delegated_specialists.py, the tests with the synthetic slot. Read only if blocked: frozen files of earlier packages. Do not read or touch: real owner files, credentials, home profiles, execution, live, workflow and lock files, sealed data and unrelated history.
+
+## Compatibility / Impossibility Check
+Earlier plans, choices, ledgers, grants, units, routes and results keep their bytes and meaning. Fixtures prove path, order, limits, counting and recovery. They prove no entitlement, price, provider behaviour, market behaviour, quality of an answer or profit. A simulated fill at recorded depth is no proof that an order would have filled. A pause of this system is no reading of a provider window. Software complete, a running system and enough performance evidence are three states, and only the first can be reached here.
+
+## Hard stops
+- STOP if main drifted, the tree is dirty or the predecessor is missing, because the certificate binds the base commit.
+- STOP before any product edit without an independent certificate over these exact bytes, because this package is PROTECTED. No prototype before it.
+- STOP if a real provider, account, host, market or credential would be needed to go on, because only the owner can grant it.
+- STOP if a part of the system could write, renew or widen its own record, because then the owner would not be the one who grants.
+- STOP if an earlier plan, choices, ledger, grant, preflight or receipt would change its bytes, result or refusal, because existing evidence and the pilot depend on them.
+- STOP if collect or step would need a credential, or the web server a provider network, because the boundary lies there.
+- STOP if an order, wallet, signing, Gate C or live transport module could be reached from the new code, because this is a paper system.
+- STOP if an input of a decision could be later than the decision, because every later result would be worthless.
+- STOP if a changed file, dependency or lock file lies outside the exact scope, because scope changes need a new certificate.
+- STOP as blocked if a required final test, security check or hosted check cannot run, because an unverified head is not reviewable.
+
+## Evidence plan
+Red first for the later map in an older decision, for the two separate usage counts and for the four tapes of the two refused pairs in which a feed with fewer events gives another result. Requirements name the acceptance rows A01 to A12 of the owner text that they serve. Negative-test matrix, in code:
+- R001: no file, empty, foreign uid, group writable, symlink, two links, duplicate key, NaN, float for whole number, LIVE mode, other commit, other host, 32 days, digest not typed, no terminal, each limit one step past its range, each owner statement missing, false and as text
+- R002: stop before scan, before cycle, before claim and between turns; revoked digest again; record exchanged while a service runs; ordinal used twice; child wider in time, money, model or turns
+- R003: delta before book, equal and earlier times, doubled frame, lost connection, 429, 403, 451, malformed page, crash before and after the seal, changed store after the seal, no room, retention of a store with a fill
+- R004: one label other than Yes and No, no rule, no end, no fee facts, fee above the bound at one price only, fee exponent, no topic rule, two topic rules for one question, a request file that names an address, more held markets than places, same page twice
+- R005: closed without status, status proposed, prices 0.5 and 0.5, 1 and 1, text 1.0 and 0 settles, 0.999 and 0.001 does not, other condition id, two rows that differ, resolution before the entry, the same end from page and stream, two different winners
+- R006: choices cutoff equal to and after the decision, label known later, plan frozen after the opening limit, signal accepted at and after the freeze, opening of another store, version 3 field in version 2
+- R007: no whole book, book one nanosecond too old, crossed at the mark and usable before, gap between decision and arrival, only deeper levels, arrival after the end, a trade that ages a held mark, a trade as first event after the arrival before a gap and before a resolution, book then trade then heal at one receive time with an order that waits since before the gap, equal receive times; the random tapes are dense in gaps, heals and trades
+- R008: open order, reserved cash, changed cost, other initial cash, missing position, doubled asset, wrong head, second start in the same store
+- R009: cut before the first, between buy and settlement, on the day limit; twenty percent reached over two stores; same theme over two markets, a new record with other limits
+- R010: refused, asking, expired and foreign-rule signal; p_yes of the falsifier at and past each end of the range; range at and above 0.20; no bid; horizon in the past; shares and least edge missing, zero and one step past; both sides with value; equal value on both sides gives Yes; one side gapped; both gapped; horizon under each adopted map; bid just above the fee; sale refused by risk and asked again
+- R011: two claims at the same time, claim after a legacy reservation, one basis point too much in each window, a claim one second inside and outside of each window with its 1800 seconds, use at the latest moment, charge of a chat claim with one, two, three and ten turns, counts of ten in a claim and three in a reservation, chat with used headroom, lost terminal, cut ledger
+- R012: 429, 403, 503, each once, twice and three times, answer between two lanes, clock back, new record in a pause
+- R013: grant wider than the record, ordinal again, v1 document with standing field, standing document without it, record of the test user in real mode, revoked after the preflight, other alias, credits or model statement missing or false, source OPERATOR_ATTESTATION in a derived document
+- R014: one market, no source, no wallet fact, no receipt, no failed item, unknown fact id, answer of another case, instruction in question, rule and feed text, contradiction that stays
+- R015: turn eleven, 901 seconds, stop between preflight and turn, campaign running, claim refused, cancelled while waiting and while sent, attended command with, without and with an ended standing record
+- R016: fifth question, same id twice, cancel of the first and the last, restart with waiting ones, end of session while waiting, answer after the cancel
+- R017: nineteen and twenty labels, five and six themes, half of them equal, a join before and after a cutoff, a join of two held themes, worse later half, rollback, label at the cutoff, four and five closed entries, an odd number of entries, day six and seven of the quarantine, RETEST with a loss and with zero
+- R018: each write point alone, twice in a row, two processes, torn last line, changed digest, time one hour back
+- R019: kill in each service during the run, a market that appears late and one that disappears, changed rule text, slow model
+- R020: each cause alone, then two together
+- R021: sentinel that raises on import, socket, DNS, subprocess with model text, path with dots in a model answer
+- R022: missing part, null number, time in the future, status of a synthetic run, unknown schema, both schemas after another
+- R023: timer, wildcard address, wider folder, missing PrivateNetwork, custody folder in collect or step, enabled by bootstrap, restart without a record
+- R024: each path alone; an unrelated research file stays tier 2
+- R025: outcome without a proof, this package in its own list
+
+## Validation
+Focused tests while editing; property tests for the allowance, the thinned feed and the cut portfolio; targeted mutation of the record check, the claim admission, the cutoffs, the selection, the shares and the restart points; type check, build and the page in a real browser at four sizes with keyboard, reduced motion and an accessibility scan; the custody and native tests on the approved Linux profile. One full local suite on the stable candidate; diff, artifact, secret, dependency and scope checks; readiness with the certificate and with --check-diff; independent final reviews of code and security and of the pictures; exact-head hosted CI; posted evidence verification. Counts and results are reported as observed.
+
+## Successor boundary
+After the owner merge, separately and each with its own authorization: the runbook of this package on the host with one consolidated standing record, one bounded smoke run, then at least 24 hours of watching with real public data. Until then nothing is called running, production ready or profitable.
+
+## Report-back
+One ZIP with the decision, PR URL, exact base, head and tree, first certificate commit, frozen pair and certificate hashes, independent reviews, exact paths, table from R001 to R025 to A01 to A12 with command, result and chain ids, the nine roles, the 36 capabilities with their change, negative matrix, latency and allowance measurements over fixtures, pictures with their data mode, proof of no credential, order or product network, skill and adoption ledger, local and hosted results, rollback, runbook, record template, open owner steps and a manifest. No credentials, sealed data or large logs.
+
+## Identity example
+In wp_spec.json the example digest is SHA-256 over canonical JSON of the projected object {"claim_example": value}, UTF-8, sorted keys, compact separators, no NaN, explicit nulls preserved. It is synthetic. Native ids are separate.
+
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|autonomous_paper|standing_record|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r001|R001
+NR002|autonomous_paper|ends_and_children|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r002|R002
+NR003|autonomous_paper|segments|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r003|R003
+NR004|autonomous_paper|selection|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r004|R004
+NR005|autonomous_paper|resolutions|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r005|R005
+NR006|autonomous_paper|frozen_before|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r006|R006
+NR007|autonomous_paper|thinned_feed|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r007|R007
+NR008|autonomous_paper|one_portfolio|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r008|R008
+NR009|autonomous_paper|programme_continuity|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r009|R009
+NR010|autonomous_paper|candidates_and_exits|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r010|R010
+NR011|autonomous_paper|one_allowance|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r011|R011
+NR012|autonomous_paper|pauses|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r012|R012
+NR013|autonomous_paper|derived_specialist|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r013|R013
+NR014|autonomous_paper|nine_roles|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r014|R014
+NR015|autonomous_paper|standing_chat|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r015|R015
+NR016|autonomous_paper|chat_queue|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r016|R016
+NR017|autonomous_paper|learning_used|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r017|R017
+NR018|autonomous_paper|crash_recovery|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r018|R018
+NR019|autonomous_paper|autonomous_run|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r019|R019
+NR020|autonomous_paper|degraded_run|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r020|R020
+NR021|autonomous_paper|no_live_path|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r021|R021
+NR022|autonomous_paper|status_view|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r022|R022
+NR023|autonomous_paper|units|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r023|R023
+NR024|autonomous_paper|ci_protection|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r024|R024
+NR025|autonomous_paper|repo_truth|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r025|R025
+END_NORMATIVE_RULE_MATRIX_V1
+
+## Hard merge gate
+Before the branch: git fetch origin --prune; git pull --ff-only origin main on a clean main; git rev-parse main origin/main; git log -1 --oneline; git status --short --branch. Record that PR319 is merged with the head and merge commit above and that no newer pull request conflicts. Independent certificate on the exact frozen prompt and spec before product edits. Run the native wp_readiness_gate with --wp, --spec, --certificate and --format json; at the end with --check-diff --base origin/main --head HEAD. Native exact scope, required tests, hosted CI and posted evidence verification must pass on the exact head. Karl alone merges.
