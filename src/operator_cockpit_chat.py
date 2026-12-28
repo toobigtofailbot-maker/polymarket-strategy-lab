@@ -4,8 +4,9 @@ This module admits a question, collects its facts from the read projections of t
 keeps one record of it. A question ends once and is never run again. A proposal is text: this module has no way to approve
 it or to carry it out, and it writes only below its own private directories.
 
-A provider turn runs outside of this process: an attended command of the owner holds one window and answers through the
-files of ``HandOver``. This module holds no credential, no grant and no way to a provider.
+A provider turn runs outside of this process: an attended command of the owner holds one window, or the models service of
+the standing paper record offers one, and answers through the files of ``HandOver``. Under the standing record up to four
+questions wait here in their order. This module holds no credential, no grant and no way to a provider.
 """
 
 from __future__ import annotations
@@ -42,6 +43,9 @@ MAX_FACTS, MAX_FACT_BYTES, MAX_EARLIER, MAX_EARLIER_BYTES = 60, 24576, 6, 8192
 RUN_SECONDS, RUNTIME_CHECK_SECONDS = 120, 300
 WINDOW_SCHEMA, ASK_SCHEMA, ANSWER_SCHEMA = (f"s10-control-center-chat-{name}-v1" for name in ("window", "ask", "answer"))
 WINDOW_KEYS = frozenset("schema window_id owner_id mode model effort ends_at_ns turns_allowed turns_used worker_sha256 closed".split())
+STANDING_WINDOW_SCHEMA = "s10-control-center-chat-window-v2"  # of the models service: ``waits`` says why no question is answered now
+STANDING_KEYS = WINDOW_KEYS | {"waits", "paused_until_ns", "busy"}
+MAX_WAITING, MAX_WAIT_NS = 4, 900 * 10**9
 ANSWER_KEYS = frozenset("schema window_id request_id nonce message_sha256 state code reply reply_sha256 witness_id".split())
 WINDOW_MODES = {"PROTECTED_CUSTODY_REAL": ("PROVIDER_READY", "PROVIDER"), "PROTECTED_CUSTODY_SYNTHETIC": ("PROVIDER_TEST", "PROVIDER_TEST")}
 MAX_ASK_NS, MIN_WINDOW_NS, MAX_FILE_BYTES = 10 * 10**9, 120 * 10**9, 1 << 20
@@ -515,6 +519,11 @@ class _Directory:
         (self.path / f"{request_id}.json").unlink(missing_ok=True)
 
 
+def _day_time(ns: int) -> str | None:
+    """None for a time that has no day, such as the end of a stop that only a new record takes away."""
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(ns // 10**9)) if ns < 1 << 62 else None
+
+
 class HandOver:
     """The private directory between the web server and the attended command that holds a provider window.
 
@@ -577,6 +586,7 @@ class Chat:
         self._hand = None if provider_directory is None else HandOver(provider_directory)
         self._lock = threading.RLock()
         self._running: dict[str, Any] | None = None  # request_id, cancelled, stopped, cancel, thread
+        self._waiting: list[dict[str, Any]] = []  # the same for the questions behind it, in their order; a restart ends them
         self._runtime: tuple[float, bool] | None = None
         with self._lock:
             if self._files is not None and self._files.hold():
@@ -603,14 +613,20 @@ class Chat:
         if self._hand is None or self.offline_test:
             return None
         window = self._hand.get("window")
-        if window is None or set(window) != WINDOW_KEYS or window["schema"] != WINDOW_SCHEMA or window["owner_id"] != owner_id:
+        if window is None or window.get("owner_id") != owner_id:
+            return None
+        standing = window.get("schema") == STANDING_WINDOW_SCHEMA
+        if set(window) != (STANDING_KEYS if standing else WINDOW_KEYS) or not standing and window["schema"] != WINDOW_SCHEMA:
+            return None
+        if standing and not (all(v is None or type(v) is str and re.fullmatch(r"[A-Z][A-Z0-9_]{2,95}", v) for v in (window["waits"], window["busy"]))
+                             and (window["paused_until_ns"] is None or type(window["paused_until_ns"]) is int)):
             return None
         from src.research_runtime.hermes_controlled_runtime import conversation
 
         numbers = [window[key] for key in ("ends_at_ns", "turns_allowed", "turns_used")]
         if (any(type(n) is not int for n in numbers) or any(type(window[key]) is not str for key in ("window_id", "mode", "model", "effort"))
                 or window["mode"] not in WINDOW_MODES or window["closed"] is not None or window["worker_sha256"] != conversation.worker_digest()
-                or numbers[0] - time.time_ns() < MIN_WINDOW_NS or not 0 <= numbers[2] < numbers[1] or not self._hand.held()):
+                or numbers[0] - time.time_ns() < MIN_WINDOW_NS or not 0 <= numbers[2] <= numbers[1] - (not standing) or not self._hand.held()):
             return None
         return window
 
@@ -621,7 +637,7 @@ class Chat:
             runtime = self._runtime_met()
         window = self._window(owner.owner_id) if owner is not None and held and runtime else None
         state = ("OFF" if owner is None or self._files is None else "DIRECTORY_IN_USE" if not held else "RUNTIME_MISSING" if not runtime
-                 else "OFFLINE_TEST" if self.offline_test else "PROVIDER_NOT_AUTHORIZED" if window is None else WINDOW_MODES[window["mode"]][0])
+                 else "OFFLINE_TEST" if self.offline_test else "PROVIDER_NOT_AUTHORIZED" if window is None else "PROVIDER_PAUSED" if window.get("waits") else WINDOW_MODES[window["mode"]][0])
         return state, [{"name": "OWNER_ACCESS_FILE", "met": owner is not None}, {"name": "CHAT_DIRECTORY", "met": held}, {"name": "HERMES_RUNTIME", "met": runtime},
                        {"name": "PROVIDER_ROUTE", "met": window is not None}, {"name": "OFFLINE_TEST_FLAG", "met": self.offline_test}], window
 
@@ -629,15 +645,18 @@ class Chat:
         state, prerequisites, window = self._state()
         shown = None if session is None or window is None else {
             "model": window["model"], "effort": window["effort"], "turns_left": window["turns_allowed"] - window["turns_used"],
-            "ends_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(window["ends_at_ns"] // 10**9))}
-        return {"state": state, "owner_access": self.owner.on, "session": None if session is None else session_view(session), "window": shown,
+            "ends_at": _day_time(window["ends_at_ns"]), "standing": "waits" in window, "busy": window.get("busy"), "waits": window.get("waits"),
+            "paused_until": _day_time(window["paused_until_ns"]) if window.get("paused_until_ns") else None}
+        with self._lock:
+            waiting = [w["request_id"] for w in self._waiting] if session is not None else []
+        return {"state": state, "waiting": waiting, "owner_access": self.owner.on, "session": None if session is None else session_view(session), "window": shown,
                 "prerequisites": prerequisites if session is not None or not self.owner.on else None}
 
     # ---------------------------------------------------------------- records
 
     def _read(self, request_id: str) -> dict[str, Any] | None:
         record = self._files.read(request_id)
-        if record is not None and record["state"] not in END_STATES and (self._running is None or self._running["request_id"] != request_id):
+        if record is not None and record["state"] not in END_STATES and all(r is None or r["request_id"] != request_id for r in (self._running, *self._waiting)):
             record = self._end(record, "INTERRUPTED", "SERVER_STOPPED")
         return record
 
@@ -696,9 +715,10 @@ class Chat:
                     return 200, record
             if question["conversation_id"] is not None and all(r["conversation_id"] != question["conversation_id"] for r in records):
                 raise ChatError("INVALID_INPUT")
-            if state != "OFFLINE_TEST" and window is None:
+            if state != "OFFLINE_TEST" and window is None or state == "PROVIDER_PAUSED":
                 raise ChatError("CHAT_UNAVAILABLE")
-            if self._running is not None:
+            standing = window is not None and "waits" in window
+            if self._running is not None and (not standing or len(self._waiting) >= MAX_WAITING - 1):
                 raise ChatError("BUSY")
             now = time.time_ns()
             if sum(now - r["states"][0]["at_ns"] < RATE_NS for r in records) >= RATE_COUNT:
@@ -720,21 +740,34 @@ class Chat:
                        if r["conversation_id"] == conversation and r["state"] == "ANSWERED"][:MAX_EARLIER]
             while len(_canonical(earlier)) > MAX_EARLIER_BYTES:
                 earlier.pop()
-            running = {"request_id": record["request_id"], "cancelled": False, "stopped": False, "cancel": None}
+            running = {"request_id": record["request_id"], "cancelled": False, "stopped": False, "cancel": None, "record": record,
+                       "ends": time.monotonic() + (MAX_WAIT_NS / 10**9 if standing else RUN_SECONDS)}
             running["thread"] = threading.Thread(target=self._run, args=(record, earlier[::-1], running, window), daemon=True)
+            self._waiting.append(running)
+            if self._running is None and not self._next():
+                raise ChatError("CHAT_UNAVAILABLE")
+        return 202, record
+
+    def _next(self) -> bool:
+        """Begin the question that waits longest. One runs at a time."""
+        self._running = None
+        while self._waiting:
+            running = self._waiting.pop(0)
             self._running = running
             try:
                 running["thread"].start()
+                return True
             except RuntimeError:  # the computer gives no more threads
                 self._running = None
-                self._end(record, "FAILED", "INTERNAL_ERROR")
-                raise ChatError("CHAT_UNAVAILABLE") from None
-        return 202, record
+                self._end(running["record"], "FAILED", "INTERNAL_ERROR")
+        return False
 
     def close(self, seconds: float = 10) -> None:
         """The server stops: end the one run, so that no process and no request file of it stays behind."""
         with self._lock:
-            running = self._running
+            running, waiting, self._waiting = self._running, self._waiting, []
+            for one in waiting:
+                self._end(one["record"], "INTERRUPTED", "SERVER_STOPPED")
             if running is not None:
                 running["stopped"] = True
         if running is not None:
@@ -746,6 +779,10 @@ class Chat:
         """Ask a running question to end; an ended one stays as it is."""
         with self._lock:
             record = self._own(owner_id, request_id)
+            waits = next((w for w in self._waiting if w["request_id"] == request_id), None)
+            if waits is not None:  # nothing of it has begun
+                self._waiting.remove(waits)
+                return self._end(record, "CANCELLED")
             running = self._running if record["state"] not in END_STATES else None
             if running is not None:
                 running["cancelled"] = True
@@ -804,7 +841,7 @@ class Chat:
             facts = collect_facts(self.reads, record["context"])
             more = {"facts_sha256": _sha(facts), "fact_count": len(facts), "as_of": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
             request = conversation.prepare(record["request_id"], {"mode": record["mode"], "question": record["question"], "facts": facts, "earlier": earlier})
-            left = RUN_SECONDS - (time.monotonic() - begun)
+            left = running["ends"] - time.monotonic() if window is not None and "waits" in window else RUN_SECONDS - (time.monotonic() - begun)
             if running["cancelled"] or running["stopped"]:
                 state, reason = "CANCELLED", None
             elif left <= 0:
@@ -826,7 +863,7 @@ class Chat:
                 state, reason = ("CANCELLED", None) if running["cancelled"] else ("INTERRUPTED", "SERVER_STOPPED")
                 more.update(answer=None, proposal=None)
             self._end(record, state, reason, **more)
-            self._running = None
+            self._next()
 
 
 def session_view(session: access.OwnerSession) -> dict[str, Any]:

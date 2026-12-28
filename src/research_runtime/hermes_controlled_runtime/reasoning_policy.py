@@ -448,8 +448,9 @@ def _claim_parts(root: Path, need: dict, bounds: dict) -> tuple[dict, dict, str,
     check_bounds(bounds)
     eligibility, eligibility_sha256, policy, policy_sha256 = _owner_records(root)
     if need["lane"] == "SPECIALIST":
-        _require(need["profile_id"] is None and need["turns"] is None, "CLAIM_INVALID")
+        _require((need["profile_id"] is None or _hex(need["profile_id"])) and need["turns"] is None, "CLAIM_INVALID")
         chosen = select(need["contract"], None, eligibility, policy)
+        _require(need["profile_id"] in (None, chosen["profile_id"]), "SELECTION_MISMATCH")
         own, model, charge = chosen["profile_id"], chosen["profile"]["model"], chosen["charge_bp"]
     else:
         own = need["profile_id"]

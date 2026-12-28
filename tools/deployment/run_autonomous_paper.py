@@ -28,6 +28,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import secrets
 import shutil
 import sqlite3
 import stat
@@ -260,6 +261,8 @@ def serve(part: str, begin: Callable[[Gate, World], Callable[[Standing], float]]
                 if close is not None:
                     close(str(stop))
                 return {"status": "ENDED", "reason": str(stop)}
+            if found is None and (idle := getattr(work, "idle", None)) is not None:
+                idle()
             world.sleep(STOPPED_PAUSE if found is None else work(found))
 
 
@@ -939,7 +942,7 @@ class Stepper:
         body = {"ordinal": ordinal, "contract": batch["contract"], "market_id": market, "markets": batch["markets"], "condition_id": facts[market]["condition_id"], "rule_sha256": facts[market]["rule_sha256"],
                 "why": batch["why"], "facts": list({i["id"]: i for role in items.values() for i in role}.values()), "facts_of": {r: [i["id"] for i in v] for r, v in items.items()}, "carried": carried,
                 "source_ns": source, "receipts": [receipts[market]["receipt_id"]], "case_sha256": case_sha256}
-        receipt = AP.child(record, found.sha256, "MODEL_TASK", ordinal, {k: body[k] for k in ("ordinal", "contract", "market_id", "case_sha256")}, now)
+        receipt = AP.child(record, found.sha256, "MODEL_TASK", ordinal, {k: body[k] for k in ("ordinal", "contract", "market_id", "case_sha256", "why")}, now)
         RR._write_once(folder / "task.json", canonical(receipt))
         self.add("TASK", {**body, "not_after_ns": receipt["not_after_ns"]})
         RR._write_once(folder / "ready", b"")  # only a task that stands in the journal may begin
@@ -999,6 +1002,360 @@ def read_batch(task: dict, scratch: Path, fixture: bool) -> dict:
     found = OP.read_batch(scratch, folder / "alpha.sqlite3", task["contract"], "CONTROLLED_FIXTURE" if fixture else "RECORDED_CAPTURE")
     return {"receipt_id": found["receipt_id"], "plan_sha256": _file_sha256(scratch / "wire" / "plan.json"), "result_sha256": _file_sha256(scratch / "receipt.json"),
             "roles": [{k: r.get(k) for k in ("role", "status", "reason", "output")} for r in found["roles"]]}
+
+
+# ------------------------------------------------------------------ models
+
+CHAT_PAUSE, MODEL_PAUSE, LOOK_AGAIN_NS, WINDOW_NS = 0.2, 2, 600 * AP.NS, 890 * AP.NS
+NOW_ONLY = ("ANOTHER_CLAIM_OPEN", "QUOTA_BUSY")  # these pass by themselves, so nobody has to be told
+FOR_EVER = 1 << 62
+
+
+class Models:
+    """The one service that can reach the custody folder: one process, one model call at a time, each under a claim of its own.
+
+    ``world.custody`` names the private paths: pin_root, selection, work_root and chat_directory. A fixture world adds the
+    in-memory provider: mock (for the pairs) and chat_mock."""
+
+    def __init__(self, gate: Gate, world: World) -> None:
+        from src import operator_cockpit_chat as chat
+        from src.research_runtime.hermes_controlled_runtime import oauth_plan_stage_b as custody
+        self.gate, self.world, self.chat, self.custody, self.paths = gate, world, chat, custody, world.custody
+        self.mode = custody.SPECIALIST_SYNTHETIC if world.fixture else custody.SPECIALIST_REAL
+        self.hand = chat.HandOver(Path(self.paths["chat_directory"])) if self.paths.get("chat_directory") else None
+        self.offer = sha(canonical({"record": gate.first.sha256, "opened_ns": world.clock()}))  # the name under which this process takes questions
+        self.window = self.told = self.offered = self.root = None
+        # Custody and ledger run on the clock of the computer. Only a fixture world with a clock of its own has two of them.
+        self.clock = self.paths["clock"] if world.fixture and "clock" in self.paths else world.clock
+        self.reason, self.until_ns, self.ordinal = None, 0, 0
+        _folder("models", "scratch")
+        _folder("results")
+        self.recover()
+
+    # -------------------------------------------------------------- what may run
+
+    def recover(self) -> None:
+        """What a dead process left open: its tasks end as interrupted, its claims as unknown, and nothing is asked again by itself."""
+        for folder in self.tasks("BEGUN"):
+            self.result(int(folder.name), "FAILED", "INTERRUPTED")
+        record = self.gate.first.record
+        if record["provider"]["route"] == AP.ROUTE_OFF:
+            return
+        try:
+            if self.selection(record)[2]:
+                self.policy().end_lost_claims(record["provider"]["quota_root"], self.clock())
+        except (self.custody.SpecialistRefused, self.policy().PolicyStop, CycleStop, OSError):
+            pass  # the next admission names it
+        for left in Path(self.root).glob("standing-*.json") if self.root else ():
+            left.unlink()  # derived documents of a dead process: their claims have just ended
+
+    @staticmethod
+    def policy():
+        from src.research_runtime.hermes_controlled_runtime import reasoning_policy as RP
+        return RP
+
+    def selection(self, record: dict) -> tuple[dict, str, bool]:
+        """The private selection of the owner, only when the record names exactly it."""
+        found = self.custody.standing_selection(self.paths["selection"], self.paths["pin_root"])
+        _require(found[1] == record["provider"]["selection_sha256"], "SELECTION_NOT_OF_THE_RECORD")
+        self.root = found[0]["approved_storage_root"]
+        return found
+
+    def refusal(self, found: Standing, need: dict) -> str | None:
+        """Why such a claim would not be admitted now."""
+        try:
+            free = self.selection(found.record)[2]
+            said = self.policy().claim_view(found.record["provider"]["quota_root"], need, AP.model_bounds(found.record, found.sha256), free, self.clock())
+        except (self.custody.SpecialistRefused, CycleStop) as stop:
+            return str(stop)
+        return None if said == "ADMISSIBLE_NOW" else said
+
+    def rows(self, record: dict) -> list[dict]:
+        try:
+            return self.policy().parse_ledger((Path(record["provider"]["quota_root"]) / "ledger.jsonl").read_bytes())
+        except (OSError, self.policy().PolicyStop):
+            return []
+
+    def until(self, found: Standing, reason: str) -> int:
+        """How long a reason lasts: the end of the own pause, for ever until a new record, or till the next look."""
+        now = self.clock()
+        paused = self.policy().pause(self.rows(found.record), AP.utc_ns(found.record["issued"]), now)
+        if paused and paused[0] == reason:
+            return FOR_EVER if paused[1] is None else self.world.clock() + paused[1] - now
+        return self.world.clock() + LOOK_AGAIN_NS
+
+    def next_ordinal(self, record_sha256: str, record: dict) -> int:
+        used = [r["claim_ordinal"] for r in self.rows(record) if r["kind"] == "CLAIMED" and r["standing_sha256"] == record_sha256]
+        self.ordinal = max([self.ordinal, *used]) + 1
+        return self.ordinal
+
+    def documents(self, found: Standing, lane: str, **more: object) -> dict[str, Path]:
+        """The derived files of one claim in the private folder, each written once. Their readers check the record again."""
+        record, now = found.record, self.clock()
+        selection = self.selection(record)[0]
+        until = min(now + WINDOW_NS, AP.utc_ns(record["valid_until"]))
+        ordinal = self.next_ordinal(found.sha256, record)
+        made = self.custody.standing_documents(lane, standing={"path": str(RECORD_DIR / RECORD_NAME), "sha256": found.sha256, "ordinal": ordinal}, selection=selection,
+                                               pin_root=self.paths["pin_root"], now_ns=now, until_ns=until, **more)
+        out = {}
+        for name, raw in made.items():
+            out[name] = Path(selection["approved_storage_root"]) / f"standing-{ordinal:06d}-{secrets.token_hex(4)}-{name}.json"
+            with os.fdopen(os.open(out[name], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as handle:
+                handle.write(raw)
+                handle.flush()
+                os.fsync(handle.fileno())
+        return out
+
+    # -------------------------------------------------------------- one turn of the service
+
+    def __call__(self, found: Standing) -> float:
+        record = found.record
+        if record["provider"]["route"] == AP.ROUTE_OFF:
+            return self.wait_all("PROVIDER_DISABLED", FOR_EVER, found)
+        need = {"lane": "SPECIALIST", "contract": AP.P2, "profile_id": None, "turns": None}
+        if self.talk(found):
+            self.tell(found)
+            return CHAT_PAUSE
+        refused = "ENTRIES_CLOSED" if found.allows != "ACTIVE" else self.refusal(found, need)
+        if refused is not None and refused not in NOW_ONLY:
+            return self.wait_all(refused, self.until(found, refused), found)
+        self.reason, self.until_ns = None, 0
+        folder = None if refused else self.next_task()
+        if folder is not None:
+            self.publish(found, busy="CAMPAIGN")
+            self.tell(found, running=folder.name)
+            self.campaign(found, folder)
+            self.publish(found)
+        self.tell(found)
+        return MODEL_PAUSE if folder is None else 0
+
+    def wait_all(self, reason: str, until_ns: int, found: Standing) -> float:
+        """Nothing may be asked now: the open tasks go back unasked and the step service learns why and how long."""
+        self.reason, self.until_ns = reason, until_ns
+        for folder in self.tasks("READY"):
+            if self.take(folder, b"DROPPED"):
+                self.result(int(folder.name), "DROPPED", reason)
+        self.tell(found)
+        return MODEL_PAUSE
+
+    def idle(self) -> None:
+        self.end_window("STOPPED")
+        self.withdraw("STOPPED")
+        self.reason, self.until_ns = "STOPPED", self.world.clock() + LOOK_AGAIN_NS
+        self.tell(None)
+
+    def close(self, reason: str) -> None:
+        self.end_window(reason)
+        self.withdraw(reason)
+        if self.hand is not None:
+            self.hand.directory.release()
+        self.reason, self.until_ns = reason, FOR_EVER
+        self.tell(None)
+
+    def tell(self, found: Standing | None, running: str | None = None) -> None:
+        """The own state file. What the account used elsewhere and what it has left is not known here."""
+        value = {"reason": self.reason, "until_ns": self.until_ns, "running_task": running, "usage": None, "chat": None if self.offered is None else self.offered["waits"] or self.offered["busy"] or "READY"}
+        if found is not None and found.record["provider"]["route"] != AP.ROUTE_OFF:
+            rows, now, provider = self.rows(found.record), self.clock(), found.record["provider"]
+            day = [r for r in rows if r["kind"] == "CLAIMED" and now - r["at_ns"] < 86_400 * AP.NS]
+            value["usage"] = {"charged_bp": self.policy().rolling(rows, now), "allowance_bp": provider["allowance_bp"], "campaigns_today": sum(r["lane"] == "SPECIALIST" for r in day),
+                              "campaigns_per_day": provider["campaigns_per_day"], "turns_today": sum(r["turns"] or 0 for r in day), "turns_per_day": provider["turns_per_day"], "account_remaining": "UNKNOWN"}
+        if value != self.told or self.world.clock() - self.told_ns >= STATUS_SECONDS * AP.NS // 2:
+            self.told, self.told_ns = value, self.world.clock()
+            RR._atomic_write(STATE_ROOT / "models" / "state.json", canonical({**value, "at_ns": self.told_ns}))
+
+    # -------------------------------------------------------------- role pairs
+
+    def tasks(self, state: str) -> list[Path]:
+        """The folders of tasks without a result that are READY, or that somebody has BEGUN."""
+        out = []
+        for folder in sorted((STATE_ROOT / "tasks").glob("[0-9]" * 6)) if (STATE_ROOT / "tasks").exists() else []:
+            taken = folder / "taken"
+            now = (taken.read_bytes().decode("ascii", "replace") if taken.exists() else "READY") if (folder / "ready").exists() else "NOT_YET"
+            if now == state and not (STATE_ROOT / "results" / f"{folder.name}.json").exists():
+                out.append(folder)
+        return out
+
+    @staticmethod
+    def take(folder: Path, word: bytes) -> bool:
+        try:
+            RR._write_once(folder / "taken", word)
+        except FileExistsError:
+            return False
+        return True
+
+    @staticmethod
+    def result(ordinal: int, status: str, reason: str | None, scratch: Path | None = None) -> None:
+        _write_new(STATE_ROOT / "results" / f"{ordinal:06d}.json", canonical({"ordinal": ordinal, "status": status, "reason": reason, "scratch": None if scratch is None else scratch.relative_to(STATE_ROOT).as_posix()}))
+
+    def next_task(self) -> Path | None:
+        """A repeat for a held market goes first, then a new forecast, then the other pairs in the order in which they were made."""
+        rank = {"REPEAT_FOR_A_POSITION": 0, "NEW_FORECAST": 1}
+        ready = [(rank.get(_load(f / "task.json", "TASK_INVALID")["body"].get("why"), 2), f.name, f) for f in self.tasks("READY")]
+        return min(ready)[2] if ready else None
+
+    def campaign(self, found: Standing, folder: Path) -> None:
+        """One pair through the native plan and the native custody path. Whatever happens, the task has exactly one end."""
+        from tools.alpha import run_hermes_provider_specialists as OP
+        ordinal, scratch, files = int(folder.name), STATE_ROOT / "models" / "scratch" / folder.name, {}
+        try:
+            receipt = AP.check_child(_load(folder / "task.json", "TASK_INVALID"), found.record, found.sha256, "MODEL_TASK", set(), self.world.clock())
+            _require(receipt["ordinal"] == ordinal == receipt["body"].get("ordinal") and _file_sha256(folder / "role_case.json") == receipt["body"].get("case_sha256"), "TASK_INVALID")
+        except CycleStop as stop:
+            if self.take(folder, b"DROPPED"):
+                self.result(ordinal, "DROPPED", str(stop))
+            return
+        if not self.take(folder, b"BEGUN"):
+            return
+        status, reason, sealed = "FAILED", "CAMPAIGN_FAILED", None
+        try:
+            admission = folder / "admission.json"
+            RR._write_once(admission, canonical({"schema_id": OP.ADMISSION_SCHEMA, "quota_root": found.record["provider"]["quota_root"], "escalation": None}))
+            common = (Path(self.paths["pin_root"]), Path(self.paths["work_root"]))
+            planned = OP.plan_real(folder / "role_case.json", folder / "grounding", scratch / "plan", *common, Path(self.paths["selection"]), admission, mode=self.mode)
+            if planned["status"] != "PLAN_WRITTEN":
+                status, reason = "SKIPPED" if planned["status"] == "BATCH_SKIPPED" else "FAILED", planned["reason_code"]
+                return
+            plan = scratch / "plan" / "operator_plan.json"
+            raw = plan.read_bytes()
+            files = self.documents(self.gate.now(), "SPECIALIST", subject=raw, facts=None, refresh=bool(json.loads(raw)["control_plane"]["refresh"]))
+            mock = self.paths["mock"](folder, raw) if self.world.fixture else None
+            ran = OP.run_real(plan, files["grant"], Path(self.paths["selection"]), files["preflight-only"], files["specialist-dispatch"], folder / "role_case.json", folder / "grounding", folder / "alpha.sqlite3",
+                              scratch / "run", *common, mode=self.mode, mock=mock)
+            if ran["status"] == "RUN_COMPLETE":
+                status, reason, sealed = "ACCEPTED", None, scratch / "run"  # the step service reads and judges the answers itself
+            else:
+                status, reason = "FAILED", ran["reason_code"]
+        except (CycleStop, self.custody.SpecialistRefused) as stop:
+            reason = str(stop)
+        except Exception as error:  # noqa: BLE001 - the native parts have their own kinds of stop; only a closed code is kept
+            reason = str(error) if AP.text_of(str(error), r"[A-Z][A-Z0-9_]{2,60}") else "CAMPAIGN_FAILED"
+        finally:
+            for path in files.values():
+                path.unlink(missing_ok=True)
+            self.result(ordinal, status, reason if reason is None else reason.partition(":")[0], sealed)
+
+    # -------------------------------------------------------------- the owner's questions
+
+    def talk(self, found: Standing) -> bool:
+        """Answer what the owner asks. True while a window is open: its provider stays with the conversation until it ends."""
+        if self.hand is None or not self.hand.directory.hold():
+            return False
+        chat, provider = found.record["provider"]["chat"], found.record["provider"]
+        RP, DS = self.policy(), self.custody.DS
+        turns = min(chat["turns_per_claim"], provider["turns_per_day"])
+        if self.window is None:
+            try:
+                need = {"lane": "CHAT", "contract": None, "turns": turns, "profile_id": DS.reasoning_profile_id(DS.reasoning_profile(chat["model"], chat["effort"]))}
+                refused = self.refusal(found, need)
+            except (RP.PolicyStop, DS.DelegationRefusal):
+                refused = "DEFERRED_PROFILE_NOT_ELIGIBLE"
+            self.publish(found, waits=refused)
+            request = self.asked()
+            if request is None:
+                return False
+            code = refused if refused is not None else self.open_window(found, turns)
+            if code is not None:
+                self.answer(request, code)
+                return False
+            self.window.pending = request
+        self.window.step()
+        self.publish(found)
+        if self.window.closed is not None:
+            self.end_window(self.window.closed)
+            return False
+        return True
+
+    def asked(self) -> dict | None:
+        from tools.alpha import run_control_center_chat as window
+        request = window.take(self.hand, self.offer, self.chat.MAX_WAIT_NS, lambda *a, **k: None)
+        if request is not None and self.hand.cancelled(request["request_id"]):
+            self.answer(request, None)  # taken back before anything of it began
+            return None
+        return request
+
+    def answer(self, request: dict, code: str | None) -> None:
+        """An end without a turn: refused with its reason, or cancelled."""
+        self.hand.put("answer", {"schema": self.chat.ANSWER_SCHEMA, "window_id": self.offer, "request_id": request["request_id"], "nonce": request["nonce"], "message_sha256": sha(request["message"].encode("utf-8")),
+                                 "state": "CANCELLED" if code is None else "FAILED", "code": code, "reply": None, "reply_sha256": None, "witness_id": None})
+        self.hand.drop(f"cancel-{request['request_id']}")
+
+    def open_window(self, found: Standing, turns: int) -> str | None:
+        """One claim, one derived grant, one preflight. The closed reason when it does not open."""
+        from src.research_runtime.hermes_controlled_runtime import conversation
+        from tools.alpha import run_control_center_chat as window
+        chat, files, own = found.record["provider"]["chat"], {}, self
+        custody = None
+
+        class StandingWindow(window.ChatWindow):
+            """The merged window, inside a service that keeps the directory and its own name for all its windows."""
+            pending: dict | None = None
+            window_id = own.offer
+
+            def enter(self) -> None:
+                pass
+
+            clear = leave = enter
+
+            def _publish(self) -> None:
+                pass  # the service shows one state for all its windows
+
+            def _taken(self) -> dict | None:
+                request, self.pending = self.pending, None
+                return request or own.asked()
+        try:
+            facts = self.custody.specialist_plan_facts(self.paths["selection"], self.paths["pin_root"])
+            owner = found.record["owner"]["owner_id"]
+            files = self.documents(self.gate.now(), "CHAT", subject=None, refresh=True, facts=dict(
+                facts, owner_id=owner, worker_sha256=conversation.worker_digest(), mode=self.mode, model=chat["model"], effort=chat["effort"], max_turns=turns))
+            custody = self.custody.ChatCustody(self.paths["pin_root"], selection_path=self.paths["selection"], grant_path=files["grant"], preflight_record=files["preflight-only"], chat_record=files["chat-dispatch"],
+                                               owner_id=owner, mode="mock" if self.world.fixture else "real", mock=self.paths["chat_mock"] if self.world.fixture else None)
+            made = StandingWindow(custody, self.hand.directory.path, work_root=self.paths["work_root"], tell=lambda *a, **k: None)
+            made.hand = self.hand
+            made.open()
+        except (CycleStop, self.custody.SpecialistRefused) as stop:
+            if custody is not None:
+                custody.finish()
+            for path in files.values():
+                path.unlink(missing_ok=True)
+            return str(stop)
+        self.window, self.window_files = made, files
+        return None
+
+    def end_window(self, reason: str) -> None:
+        if self.window is None:
+            return
+        made, self.window = self.window, None
+        made.closed = made.closed or reason
+        made.custody.finish()
+        for path in self.window_files.values():
+            path.unlink(missing_ok=True)
+
+    def publish(self, found: Standing, waits: str | None = None, busy: str | None = None) -> None:
+        """What the web server may show: one standing offer, and whether a question is answered now, waits or is refused."""
+        from src.research_runtime.hermes_controlled_runtime import conversation
+        if self.hand is None or not self.hand.directory.hold():
+            return
+        record, provider, now = found.record, found.record["provider"], self.clock()
+        used = sum(r["turns"] or 0 for r in self.rows(record) if r["kind"] == "CLAIMED" and r["lane"] == "CHAT" and now - r["at_ns"] < 86_400 * AP.NS)
+        left = self.window.custody.grant["max_turns"] - self.window.used if self.window is not None else 0
+        if waits in NOW_ONLY:
+            waits, busy = None, "CAMPAIGN"
+        value = {"schema": self.chat.STANDING_WINDOW_SCHEMA, "window_id": self.offer, "owner_id": record["owner"]["owner_id"], "mode": self.mode, "model": provider["chat"]["model"], "effort": provider["chat"]["effort"],
+                 "ends_at_ns": AP.utc_ns(record["valid_until"]), "turns_allowed": provider["turns_per_day"], "turns_used": max(0, used - left), "worker_sha256": conversation.worker_digest(), "closed": None,
+                 "waits": waits, "paused_until_ns": None if waits is None else self.until(found, waits), "busy": busy}
+        if self.offered is None or any(value[k] != self.offered[k] for k in value if k != "paused_until_ns"):
+            self.hand.put("window", value)
+            self.offered = value
+
+    def withdraw(self, reason: str) -> None:
+        if self.hand is None or self.offered is None or not self.hand.directory.hold():
+            return
+        request = self.asked()
+        if request is not None:
+            self.answer(request, reason)
+        self.hand.put("window", dict(self.offered, waits=reason, busy=None, paused_until_ns=None))
+        self.offered = None
 
 
 # ------------------------------------------------------------------ the view of the whole system

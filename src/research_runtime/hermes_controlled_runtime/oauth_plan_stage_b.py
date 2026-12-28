@@ -105,6 +105,7 @@ _GENERATION_EFFECTS = ("attempted", "admitted", "reserved", "sent", "answered", 
 SPECIALIST_MARGIN_S = 300  # remaining grant/record validity at host admission, and token life at the campaign
 _ATTESTATION = {"purchased_credits_disabled": True, "model_visible_in_chatgpt": True,
                 "source": "OPERATOR_ATTESTATION"}
+_STANDING_ATTESTATION = dict(_ATTESTATION, source="STANDING_OWNER_RECORD")
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 
 # Shared SIWC admission/storage primitives execute in the pinned phase child.
@@ -192,11 +193,15 @@ _SIWC_OPERATOR_KEYS = frozenset(("schema_id", "schema_version", "operation", "op
     "destination_host_id", "expected_source_commit", "expected_runtime_profile_sha256",
     "refresh_allowed", "valid_from_ns", "valid_until_ns", "attestation"))
 
-def siwc_operator(raw, *, operation, now_ns, source_commit, profile, windows=False):
+def siwc_operator(raw, *, operation, now_ns, source_commit, profile, windows=False, derived=False):
+    """``derived``: the caller checks the standing owner record behind the binding, so that version may come here too."""
     record = siwc_json(raw, 65536)
-    if (set(record) != _SIWC_OPERATOR_KEYS or type(operation) is not str or operation not in _SIWC_OPERATIONS
-            or record["operation"] != operation or record["schema_id"] != "siwc-vm-operator-binding"
-            or record["schema_version"] != "1.0.0"):
+    standing = derived and record.get("schema_id") == "siwc-vm-standing-binding"
+    if (set(record) != _SIWC_OPERATOR_KEYS | ({"standing"} if standing else set())
+            or type(operation) is not str or operation not in _SIWC_OPERATIONS
+            or record["operation"] != operation or record["schema_version"] != "1.0.0"
+            or not standing and record["schema_id"] != "siwc-vm-operator-binding"
+            or standing and operation not in {"preflight-only","specialist-dispatch","chat-dispatch"}):
         raise SIWCBlocked("OPERATOR_BINDING_INVALID")
     start, end = record["valid_from_ns"], record["valid_until_ns"]
     if (type(now_ns) is not int or type(start) is not int or type(end) is not int
@@ -232,7 +237,7 @@ def siwc_operator(raw, *, operation, now_ns, source_commit, profile, windows=Fal
                 "purchased_credits_disabled", "model_visible_in_chatgpt", "source"}
                 or attestation["purchased_credits_disabled"] is not True
                 or attestation["model_visible_in_chatgpt"] is not True
-                or attestation["source"] != "OPERATOR_ATTESTATION"):
+                or attestation["source"] != ("STANDING_OWNER_RECORD" if standing else "OPERATOR_ATTESTATION")):
             raise SIWCBlocked("OPERATOR_BINDING_INVALID")
     elif attestation is not None:
         raise SIWCBlocked("OPERATOR_BINDING_INVALID")
@@ -1111,6 +1116,7 @@ _SPECIALIST_PLAN_KEYS = frozenset(("schema_id","wp_id","mode","nonce","request_i
 _SPECIALIST_GRANT_KEYS = frozenset(("schema_id","grant_id","approved_by","valid_from_ns","valid_until_ns","plan_sha256",
     "code_identity","source_commit","runtime_profile_sha256","rubric_commitment","accepts_unknown_subscription_cost",
     "max_campaigns"))
+_DERIVED_KEYS = frozenset(("source","standing"))  # of a grant that comes from the standing owner record, for its approved_by
 _SPECIALIST_SELECTION = ("selected_client_id","selected_subject","destination_host_id","approved_storage_root")
 
 def siwc_hex(value, size=64):
@@ -1146,6 +1152,100 @@ def siwc_specialist_journal(slot, names):
         if ("campaign" not in kinds or len({r["plan_sha256"] for r in kinds.values()}) != 1
                 or ("terminal" in kinds and kinds["terminal"]["reserved"] != sends)):
             raise SIWCBlocked("SLOT_PENDING")
+
+# Where the owner's standing paper record and the stop mark of the service lie on the host.
+_STANDING_PATHS = ("/etc/polymarket/autonomous-paper/authorization.json","/var/lib/polymarket/autonomous_paper/stop")
+_STANDING_STATEMENTS = frozenset(("entitled_for_unattended_use","purchased_credits_disabled","model_visible_in_account",
+    "unknown_cost_accepted"))
+
+def siwc_standing_file(path, owner):
+    """Bytes of one file that only its trusted owner can have written, in a folder that only that owner can change."""
+    try:
+        folder = os.open(str(path.parent),os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        try:
+            at = os.fstat(folder)
+            try:
+                fd = os.open(path.name,os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC,dir_fd=folder)
+            except FileNotFoundError:
+                fd = None
+            if at.st_uid != owner or at.st_mode & 0o022: raise SIWCBlocked("STANDING_UNTRUSTED")
+            if fd is None: return None
+            try:
+                info = os.fstat(fd)
+                if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != owner or info.st_mode & 0o022
+                        or not 0 < info.st_size <= 65536):
+                    raise SIWCBlocked("STANDING_UNTRUSTED")
+                raw = os.read(fd,65537)
+                if len(raw) != info.st_size: raise SIWCBlocked("STANDING_UNTRUSTED")
+                return raw
+            finally: os.close(fd)
+        finally: os.close(folder)
+    except OSError:
+        raise SIWCBlocked("STANDING_UNTRUSTED") from None
+
+def siwc_standing_ns(text):
+    import calendar, time
+    if type(text) is not str or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z",text): raise ValueError()
+    return calendar.timegm(time.strptime(text,"%Y-%m-%dT%H:%M:%SZ")) * 1000000000
+
+def siwc_standing(ref, *, lane, now_ns, source_commit, mode):
+    """The owner's standing record behind a derived document, read here and not taken from its writer: the same bytes, right
+    owner of the file, right release, host, route and time, all statements true, neither revoked nor stopped."""
+    real = mode == "PROTECTED_CUSTODY_REAL"
+    if (sys.platform != "linux" or type(ref) is not dict or set(ref) != {"path","sha256","ordinal"} or not siwc_hex(ref["sha256"])
+            or type(ref["ordinal"]) is not int or not 1 <= ref["ordinal"] < 1 << 32):
+        raise SIWCBlocked("STANDING_INVALID")
+    path = siwc_path(ref["path"])
+    stop = siwc_path(_STANDING_PATHS[1]) if real else path.parent.parent / "state" / "stop"
+    if real and str(path) != _STANDING_PATHS[0] or path.name != "authorization.json": raise SIWCBlocked("STANDING_INVALID")
+    owner = 0 if real else os.geteuid()
+    raw, ended = siwc_standing_file(path,owner), siwc_standing_file(path.with_name("revoked.json"),owner)
+    if raw is None or hashlib.sha256(raw).hexdigest() != ref["sha256"]: raise SIWCBlocked("STANDING_MISMATCH")
+    try:
+        if ended is not None:
+            ended = siwc_json(ended,65536)
+            if (set(ended) != {"schema_id","revoked"} or ended["schema_id"] != "s10-paper-standing-revocations-v1"
+                    or type(ended["revoked"]) is not list or not all(siwc_hex(v) for v in ended["revoked"])): raise ValueError()
+            if ref["sha256"] in ended["revoked"]: raise SIWCBlocked("STANDING_REVOKED")
+        record = siwc_json(raw,65536)
+        provider, source = record["provider"], record["sources"]["market"]["source"]
+        said, share, kept = provider["statements"], provider["allowance_bp"], provider["chat_headroom_bp"]
+        if (record["schema_id"] != "s10-paper-standing-authorization-v1" or record["mode"] != "PAPER_ONLY"
+                or record["release"] != source_commit
+                or (provider["route"],source) != (("CHATGPT_PLAN_OAUTH","POLYMARKET_PUBLIC") if real else ("SYNTHETIC_IN_MEMORY","SYNTHETIC_FIXTURE"))
+                or set(said) != _STANDING_STATEMENTS or any(v is not True for v in said.values())
+                or any(type(v) is not list or len(v) != 2 or any(type(n) is not int or not 0 <= n <= 8500 for n in v) for v in (share,kept))
+                or any(type(provider[k]) is not int for k in ("campaigns_per_day","turns_per_day"))
+                or type(provider["chat"]) is not dict or not siwc_text(provider["quota_root"],200)):
+            raise ValueError()
+        if real:
+            with open("/etc/machine-id","rb") as handle: machine = handle.read(256).strip()
+            if hashlib.sha256(machine).hexdigest() != record["host_sha256"]: raise ValueError()
+        issued, begin, last, end = (siwc_standing_ns(record[k]) for k in ("issued","valid_from","entries_until","valid_until"))
+    except (KeyError,TypeError,ValueError,OSError):
+        raise SIWCBlocked("STANDING_INVALID") from None
+    # A campaign is only for new entries; a question of the owner may still be answered while the exits go on.
+    if not begin <= now_ns < (last if lane == "SPECIALIST" else end): raise SIWCBlocked("STANDING_NOT_VALID_NOW")
+    try:
+        os.lstat(str(stop))
+    except FileNotFoundError: pass
+    except OSError: raise SIWCBlocked("STANDING_UNTRUSTED") from None
+    else: raise SIWCBlocked("STANDING_STOPPED")
+    bounds = dict(standing_sha256=ref["sha256"],issued_ns=issued,valid_until_ns=end,
+                  **{k:provider[k] for k in ("allowance_bp","chat_headroom_bp","campaigns_per_day","turns_per_day")})
+    return provider, bounds
+
+def siwc_derived(document, *, lane, now_ns, source_commit, mode):
+    """The parts that every derived grant shares: it names its source, claims no owner act and ends inside its record."""
+    if document["source"] != "DERIVED_FROM_STANDING_AUTHORIZATION": raise SIWCBlocked("STANDING_INVALID")
+    provider, bounds = siwc_standing(document["standing"],lane=lane,now_ns=now_ns,source_commit=source_commit,mode=mode)
+    if type(document["valid_until_ns"]) is not int or document["valid_until_ns"] > bounds["valid_until_ns"]:
+        raise SIWCBlocked("STANDING_TOO_WIDE")
+    return provider, bounds
+
+def siwc_same_standing(binding, grant):
+    """A derived grant goes only with derived bindings of the same record and ordinal, an owner grant only with an owner's."""
+    if binding.get("standing") != grant.get("standing"): raise SIWCBlocked("STANDING_MISMATCH")
 
 def siwc_specialist_selection(raw):
     selection = siwc_json(raw,16384)
@@ -1192,9 +1292,11 @@ def siwc_specialist_documents(plan_raw, selection_raw, grant_raw, *, now_ns, sou
     if hashlib.sha256(selection_raw).hexdigest() != plan["selection_sha256"]:
         raise SIWCBlocked("SPECIALIST_SELECTION_MISMATCH")
     start, end = grant.get("valid_from_ns"), grant.get("valid_until_ns")
-    if (set(grant) != _SPECIALIST_GRANT_KEYS or grant["schema_id"] != "s10-hermes-specialist-grant-v2"
+    derived = second and grant.get("schema_id") == "s10-hermes-specialist-grant-v3"
+    if (set(grant) != (_SPECIALIST_GRANT_KEYS - {"approved_by"} | _DERIVED_KEYS if derived else _SPECIALIST_GRANT_KEYS)
+            or not derived and grant["schema_id"] != "s10-hermes-specialist-grant-v2"
             or type(grant["grant_id"]) is not str or not re.fullmatch("[a-z0-9-]{8,64}",grant["grant_id"])
-            or not siwc_text(grant["approved_by"],128) or type(start) is not int or type(end) is not int
+            or not derived and not siwc_text(grant["approved_by"],128) or type(start) is not int or type(end) is not int
             or start <= 0 or not 0 < end-start <= 900000000000
             or grant["accepts_unknown_subscription_cost"] is not True
             or type(grant["max_campaigns"]) is not int or grant["max_campaigns"] != 1
@@ -1205,10 +1307,17 @@ def siwc_specialist_documents(plan_raw, selection_raw, grant_raw, *, now_ns, sou
     if grant["plan_sha256"] != digest or any(grant[k] != plan[k] for k in
             ("code_identity","source_commit","runtime_profile_sha256")):
         raise SIWCBlocked("SPECIALIST_GRANT_MISMATCH")
+    if derived:
+        provider, _ = siwc_derived(grant,lane="SPECIALIST",now_ns=now_ns,source_commit=source_commit,mode=mode)
+        need = plan["reasoning"]
+        if (provider["selection_sha256"] != plan["selection_sha256"] or provider["quota_root"] != need["quota_root"]
+                or need["selection"]["escalation"] is not None):
+            raise SIWCBlocked("STANDING_MISMATCH")
     return plan, selection, grant
 
-def siwc_specialist_operator(raw, plan, selection, plan_sha256, *, operation, now_ns, source_commit, profile):
-    record = siwc_operator(raw,operation=operation,now_ns=now_ns,source_commit=source_commit,profile=profile)
+def siwc_specialist_operator(raw, plan, selection, plan_sha256, grant=None, *, operation, now_ns, source_commit, profile):
+    record = siwc_operator(raw,operation=operation,now_ns=now_ns,source_commit=source_commit,profile=profile,derived=True)
+    siwc_same_standing(record,grant or {})
     alias = "sp-%s-%s" % (plan_sha256[:32],"p" if operation == "preflight-only" else "g")
     if (record["operation_alias"] != alias or any(record[k] != selection[k] for k in _SPECIALIST_SELECTION)
             or (operation == "preflight-only" and int(record["refresh_allowed"]) != plan["control_plane"]["refresh"])):
@@ -1222,13 +1331,15 @@ _CHAT_GRANT_KEYS = frozenset(("schema_id","grant_id","purpose","approved_by","ow
 def siwc_chat_documents(grant_raw, selection_raw, *, now_ns, source_commit, profile, mode, worker_sha256, owner_id):
     """One validator for host and child: the chat grant is exact and names this release, worker and selection."""
     grant = siwc_json(grant_raw,16384)
+    derived = grant.get("schema_id") == "s10-hermes-chat-grant-v2"
     # The provider names no cost on this route, so a grant that does not accept that is no grant for it.
-    if grant.get("schema_id") == "s10-hermes-chat-grant-v1" and grant.get("accepts_unknown_subscription_cost") is not True:
+    if (derived or grant.get("schema_id") == "s10-hermes-chat-grant-v1") and grant.get("accepts_unknown_subscription_cost") is not True:
         raise SIWCBlocked("CHAT_COST_UNKNOWN")
     start, end, turns = grant.get("valid_from_ns"), grant.get("valid_until_ns"), grant.get("max_turns")
-    if (set(grant) != _CHAT_GRANT_KEYS or grant["schema_id"] != "s10-hermes-chat-grant-v1" or grant["purpose"] != "OWNER_CHAT"
+    if (set(grant) != (_CHAT_GRANT_KEYS - {"approved_by"} | _DERIVED_KEYS if derived else _CHAT_GRANT_KEYS)
+            or not derived and grant["schema_id"] != "s10-hermes-chat-grant-v1" or grant["purpose"] != "OWNER_CHAT"
             or type(grant["grant_id"]) is not str or not re.fullmatch("[a-z0-9-]{8,64}",grant["grant_id"])
-            or not all(siwc_text(grant[k],128) for k in ("approved_by","owner_id","model","effort"))
+            or not all(siwc_text(grant[k],128) for k in ("owner_id","model","effort",*(() if derived else ("approved_by",))))
             or type(start) is not int or type(end) is not int or start <= 0 or not 0 < end-start <= 900000000000
             or type(turns) is not int or not 1 <= turns <= 10 or grant["entitlement_confirmed"] is not True
             or not siwc_hex(grant["worker_sha256"]) or not siwc_hex(grant["selection_sha256"]) or grant["mode"] != mode):
@@ -1239,10 +1350,17 @@ def siwc_chat_documents(grant_raw, selection_raw, *, now_ns, source_commit, prof
         raise SIWCBlocked("CHAT_RELEASE_MISMATCH")
     selection = siwc_specialist_selection(selection_raw)
     if hashlib.sha256(selection_raw).hexdigest() != grant["selection_sha256"]: raise SIWCBlocked("CHAT_SELECTION_MISMATCH")
+    if derived:
+        provider, _ = siwc_derived(grant,lane="CHAT",now_ns=now_ns,source_commit=source_commit,mode=mode)
+        chat = provider["chat"]
+        if provider["selection_sha256"] != grant["selection_sha256"] or (chat.get("model"),chat.get("effort")) != (grant["model"],grant["effort"]):
+            raise SIWCBlocked("STANDING_MISMATCH")
+        if type(chat.get("turns_per_claim")) is not int or turns > chat["turns_per_claim"]: raise SIWCBlocked("STANDING_TOO_WIDE")
     return grant, selection
 
-def siwc_chat_operator(raw, selection, grant_sha256, *, operation, now_ns, source_commit, profile):
-    record = siwc_operator(raw,operation=operation,now_ns=now_ns,source_commit=source_commit,profile=profile)
+def siwc_chat_operator(raw, selection, grant_sha256, grant=None, *, operation, now_ns, source_commit, profile):
+    record = siwc_operator(raw,operation=operation,now_ns=now_ns,source_commit=source_commit,profile=profile,derived=True)
+    siwc_same_standing(record,grant or {})
     if (record["operation_alias"] != "cc-%s-%s" % (grant_sha256[:32],"p" if operation == "preflight-only" else "g")
             or any(record[k] != selection[k] for k in _SPECIALIST_SELECTION)):
         raise SIWCBlocked("CHAT_BINDING_INVALID")
@@ -1485,11 +1603,16 @@ def specialist_admission(raw):
     # Both phases consume the exact grant the host accepted, so the journal and the receipt name one authorization.
     grant_raw = private("grant_path")
     if hashlib.sha256(grant_raw).hexdigest() != spec["grant_sha256"]: raise SIWCBlocked("SPECIALIST_BINDING_INVALID")
-    if PHASE == "preflight": return
+    if PHASE == "preflight":
+        grant = siwc_json(grant_raw,16384)
+        siwc_same_standing(binding,grant)
+        if "standing" in binding:
+            siwc_derived(grant,lane="SPECIALIST",now_ns=time.time_ns(),source_commit=spec["source_commit"],mode=spec["plan_mode"])
+        return
     plan_raw, selection_raw = spec["plan"].encode("utf-8"), private("selection_path")
     release = dict(now_ns=time.time_ns(),source_commit=spec["source_commit"],profile=spec["runtime_profile_sha256"])
     plan, selection, grant = siwc_specialist_documents(plan_raw,selection_raw,grant_raw,mode=spec["plan_mode"],**release)
-    siwc_specialist_operator(raw,plan,selection,need["plan_sha256"],operation="specialist-dispatch",**release)
+    siwc_specialist_operator(raw,plan,selection,need["plan_sha256"],grant,operation="specialist-dispatch",**release)
     if (hashlib.sha256(plan_raw).hexdigest() != need["plan_sha256"] or selection["credential_slot_path"] != CRED
             or grant["valid_until_ns"] != need["grant_valid_until_ns"] or plan["route"] != spec["route"]
             or plan["hermes_commit"] != spec["hermes_commit"]
@@ -1511,7 +1634,7 @@ def chat_admission(raw):
     release = dict(now_ns=time.time_ns(),source_commit=spec["source_commit"],profile=spec["runtime_profile_sha256"])
     grant, selection = siwc_chat_documents(grant_raw,selection_raw,mode=spec["plan_mode"],worker_sha256=need["worker_sha256"],
                                            owner_id=need["owner_id"],**release)
-    siwc_chat_operator(raw,selection,need["grant_sha256"],operation=operation,**release)
+    siwc_chat_operator(raw,selection,need["grant_sha256"],grant,operation=operation,**release)
     if selection["credential_slot_path"] != CRED or spec["route"]["model"] != grant["model"]:
         raise SIWCBlocked("CHAT_BINDING_INVALID")
     spec.update(chat_grant=grant,private_values=[v for k,v in selection.items() if k != "schema_id"])
@@ -1544,7 +1667,8 @@ def admit_slot():
     excluded = spec["excluded_roots"]
     raw = siwc_read_private_file(spec["operator_record_path"],excluded,65536)
     binding = siwc_operator(raw,operation=operation,now_ns=time.time_ns(),
-        source_commit=spec["source_commit"],profile=spec["runtime_profile_sha256"],windows=sys.platform == "win32")
+        source_commit=spec["source_commit"],profile=spec["runtime_profile_sha256"],windows=sys.platform == "win32",
+        derived=bool(spec.get("specialist_admission") or spec.get("chat_admission")))  # their checks read the standing record
     specialist_admission(raw)
     chat_admission(raw)
     operator_path = siwc_path(spec["operator_record_path"],windows=sys.platform == "win32")
@@ -2618,7 +2742,7 @@ def evaluate_preflight(report: object, *, attestation: object, checked_at_ns: in
         return verdict("MODEL_CATALOG_UNAVAILABLE", facts, mode)
     if facts["target_listed"] is not True:
         return verdict("OAUTH_MODEL_NOT_AVAILABLE", facts, mode)
-    if attestation != _ATTESTATION:
+    if attestation not in (_ATTESTATION, _STANDING_ATTESTATION):
         return verdict("CREDITS_STATUS_UNVERIFIED", facts, mode)
     if mode != "real":
         return verdict("MOCK_TRANSPORT_NOT_ELIGIBLE", facts, mode)
@@ -2979,6 +3103,55 @@ def specialist_plan_facts(selection_path: object, pin_root: object) -> dict:
                 runtime_profile_sha256=release["profile"])
 
 
+def standing_documents(lane: str, *, standing: dict, selection: dict, subject: bytes | None, facts: dict, pin_root: object, refresh: bool,
+                       now_ns: int, until_ns: int) -> dict[str, bytes]:
+    """The grant and both bindings of one piece of work under the standing owner record. They hold no right of their own: host and
+    child read the record behind them again. ``subject`` is the plan of a SPECIALIST grant; a CHAT grant names its ``facts``."""
+    import secrets
+    common = dict(grant_id=f"standing-{standing['ordinal']}-{secrets.token_hex(4)}", source="DERIVED_FROM_STANDING_AUTHORIZATION", standing=standing,
+                  valid_from_ns=now_ns, valid_until_ns=until_ns, accepts_unknown_subscription_cost=True)
+    if lane == "SPECIALIST":
+        plan, operation = json.loads(subject), "specialist-dispatch"
+        # No person grades these answers: what is committed here is the record under which they are used.
+        grant = dict(common, schema_id="s10-hermes-specialist-grant-v3", plan_sha256=_sha(subject), rubric_commitment="sha256:" + standing["sha256"], max_campaigns=1,
+                     **{k: plan[k] for k in ("code_identity", "source_commit", "runtime_profile_sha256")})
+    else:
+        plan, operation = facts, "chat-dispatch"
+        grant = dict(common, schema_id="s10-hermes-chat-grant-v2", purpose="OWNER_CHAT", entitlement_confirmed=True, **facts)
+    helpers: dict = {}
+    exec(compile(_SIWC_SOURCE, "siwc-standing-host", "exec"), helpers)
+    grant_raw = helpers["siwc_bytes"](grant)
+    alias = f"sp-{_sha(subject)[:32]}" if lane == "SPECIALIST" else f"cc-{_sha(grant_raw)[:32]}"
+    record = dict(schema_id="siwc-vm-standing-binding", schema_version="1.0.0", standing=standing, excluded_roots=[str(_REPO_ROOT), str(pin_root)],
+                  expected_source_commit=plan["source_commit"], expected_runtime_profile_sha256=plan["runtime_profile_sha256"], valid_from_ns=now_ns,
+                  valid_until_ns=until_ns, **{k: selection[k] for k in helpers["_SPECIALIST_SELECTION"]})
+    return {"grant": grant_raw,
+            "preflight-only": helpers["siwc_bytes"](dict(record, operation="preflight-only", operation_alias=alias + "-p", refresh_allowed=refresh, attestation=_STANDING_ATTESTATION)),
+            operation: helpers["siwc_bytes"](dict(record, operation=operation, operation_alias=alias + "-g", refresh_allowed=False, attestation=None))}
+
+
+def standing_selection(path: object, pin_root: object) -> tuple[dict, str, bool]:
+    """(the private selection, its digest, whether no process holds the slot now) for the service that works under the standing record."""
+    helpers: dict = {}
+    exec(compile(_SIWC_SOURCE, "siwc-standing-host", "exec"), helpers)
+    excluded = [str(_REPO_ROOT), str(pin_root)]
+    try:
+        raw = helpers["siwc_read_private_file"](str(path), excluded, 16384)
+        selection = helpers["siwc_specialist_selection"](raw)
+    except helpers["SIWCBlocked"] as stop:
+        raise SpecialistRefused(str(stop)) from None
+    return selection, _sha(raw), _slot_is_free(helpers, selection["credential_slot_path"], dict(approved=selection["approved_storage_root"], excluded=excluded))
+
+
+def _slot_is_free(helpers: dict, slot_path: str, claim: dict) -> bool:
+    """Whether no process holds the slot now. Opens its lock only and reads nothing."""
+    try:
+        with helpers["SIWCPosixSlot"](slot_path, approved_root=claim["approved"], excluded_roots=claim["excluded"]):
+            return True
+    except helpers["SIWCBlocked"]:
+        return False
+
+
 class SpecialistCustody:
     """One plan, one preflight, one specialist child. ``effects`` is always honest: an integer or ``UNKNOWN``.
 
@@ -2996,6 +3169,7 @@ class SpecialistCustody:
         self._admission: dict = {}
         self._reasoning: dict | None = None  # the admitted version 2 plan; its reservation is taken before the first child
         self.reservation_sha256: str | None = None
+        self._claim: dict | None = None  # of a grant from the standing owner record: its claim goes before the first child
         self._closed, self._catalogue_status, self._report = False, None, {}
         self._eligibility, self._observation, self._profile, self._slot_path = None, None, "", ""
         self.plan_sha256, self.reason_code = _sha(plan), None
@@ -3038,7 +3212,7 @@ class SpecialistCustody:
                 raise SpecialistRefused("SPECIALIST_BINDING_INVALID")
             ends, admission = [grant["valid_until_ns"]], {}
             for operation in ("preflight-only", "specialist-dispatch"):
-                record = h["siwc_specialist_operator"](raws[operation], plan, selection, self.plan_sha256,
+                record = h["siwc_specialist_operator"](raws[operation], plan, selection, self.plan_sha256, grant,
                                                        operation=operation, **release)
                 ends.append(record["valid_until_ns"])
                 admission[operation] = dict(plan_sha256=self.plan_sha256, operator_record_sha256=_sha(raws[operation]),
@@ -3053,6 +3227,9 @@ class SpecialistCustody:
                 if (plan["route"], plan["body"], plan["home_config_sha256"]) != (*parts[:2], _sha(parts[2])):
                     raise SpecialistRefused("SPECIALIST_PLAN_INVALID")
                 self._reasoning = plan
+            if "standing" in grant:
+                self._claim = dict(ordinal=grant["standing"]["ordinal"], excluded=excluded, approved=selection["approved_storage_root"], bounds=h["siwc_standing"](
+                    grant["standing"], lane="SPECIALIST", now_ns=now, source_commit=release["source_commit"], mode=plan["mode"])[1])
         except h["SIWCBlocked"] as stop:
             raise SpecialistRefused(str(stop)) from None
         except (OSError, ValueError, subprocess.SubprocessError):
@@ -3090,7 +3267,12 @@ class SpecialistCustody:
             raise SpecialistRefused("SPECIALIST_ADMISSION_REQUIRED")
         if self._reasoning is not None:
             try:
-                self.reservation_sha256 = RP.reserve(self._reasoning, self.plan_sha256, time.time_ns())
+                if self._claim is None:
+                    self.reservation_sha256 = RP.reserve(self._reasoning, self.plan_sha256, time.time_ns())
+                else:
+                    need = dict(lane="SPECIALIST", contract=RP.contract_of(self._reasoning), profile_id=self._reasoning["reasoning"]["profile_id"], turns=None)
+                    self.reservation_sha256 = RP.claim(self._reasoning["reasoning"]["quota_root"], need, self._claim["bounds"], self.plan_sha256,
+                                                       self._claim["ordinal"], _slot_is_free(self._helpers, self._slot_path, self._claim), time.time_ns())
             except RP.PolicyStop as stop:
                 raise SpecialistRefused(str(stop)) from None
             except OSError:
@@ -3121,7 +3303,7 @@ class SpecialistCustody:
         if report.get("status") != "DONE":
             raise SpecialistRefused(str(report.get("reason_code"))[:64])
         eligibility = evaluate_preflight(report, model=(self._reasoning or {"route": ROUTE})["route"]["model"],
-                                         checked_at_ns=time.time_ns(), attestation=dict(_ATTESTATION) if
+                                         checked_at_ns=time.time_ns(), attestation=dict(_ATTESTATION if self._claim is None else _STANDING_ATTESTATION) if
                                          report.get("operator_attestation_checked") is True else None)
         synthetic = self._mode == "mock" and eligibility.reason_code == "MOCK_TRANSPORT_NOT_ELIGIBLE"
         if not synthetic and not eligibility_is_witnessed(eligibility):
@@ -3208,6 +3390,9 @@ class ChatCustody:
         self.grant: dict = {}
         self.grant_sha256, self.ends_at_ns, self.private_root = "", 0, None
         self.effects = SpecialistCustody.no_effects()
+        self._claim: dict | None = None  # of a grant from the standing owner record
+        self.claim_sha256: str | None = None
+        self._told: dict = dict(answers=[], tokens=[], effects=[])  # of all children of this grant, for the end of its claim
         self._helpers: dict = {}
         exec(compile(_SIWC_SOURCE, "siwc-chat-host", "exec"), self._helpers)
 
@@ -3241,12 +3426,16 @@ class ChatCustody:
                 raise SpecialistRefused("CHAT_BINDING_INVALID")
             digest, ends, admission = _sha(grant_raw), [grant["valid_until_ns"]], {}
             for operation in ("preflight-only", "chat-dispatch"):
-                record = h["siwc_chat_operator"](raws[operation], selection, digest, operation=operation, now_ns=now, **release)
+                record = h["siwc_chat_operator"](raws[operation], selection, digest, grant, operation=operation, now_ns=now, **release)
                 ends.append(record["valid_until_ns"])
                 admission[operation] = dict(grant_sha256=digest, operator_record_sha256=_sha(raws[operation]), worker_sha256=worker,
                                             owner_id=self._owner_id)
             if min(ends) < now + SPECIALIST_MARGIN_S * 10**9:
                 raise SpecialistRefused("CHAT_VALIDITY_TOO_SHORT")
+            if "standing" in grant:
+                provider, bounds = h["siwc_standing"](grant["standing"], lane="CHAT", now_ns=now, source_commit=release["source_commit"], mode=grant["mode"])
+                self._claim = dict(ordinal=grant["standing"]["ordinal"], excluded=excluded, approved=selection["approved_storage_root"], bounds=bounds,
+                                   quota_root=provider["quota_root"])
         except h["SIWCBlocked"] as stop:
             raise SpecialistRefused(str(stop)) from None
         except (OSError, ValueError, subprocess.SubprocessError):
@@ -3268,18 +3457,33 @@ class ChatCustody:
         import time
         if not self._admission or self.effects["preflight_children"]:
             raise SpecialistRefused("CHAT_ADMISSION_REQUIRED")
+        if self._claim is not None:
+            need = dict(lane="CHAT", contract=None, turns=self.grant["max_turns"],
+                        profile_id=DS.reasoning_profile_id(DS.reasoning_profile(self.grant["model"], self.grant["effort"])))
+            try:
+                self.claim_sha256 = RP.claim(self._claim["quota_root"], need, self._claim["bounds"], self.grant_sha256, self._claim["ordinal"],
+                                             _slot_is_free(self._helpers, self._slot_path, self._claim), time.time_ns())
+            except RP.PolicyStop as stop:
+                raise SpecialistRefused(str(stop)) from None
+            except OSError:
+                raise SpecialistRefused("QUOTA_ROOT_UNSAFE") from None
         self.effects.update(preflight_children=1, credential_reads="UNKNOWN", refresh="UNKNOWN", catalogue="UNKNOWN")
         mock = None if self._mock is None else {k: v for k, v in self._mock.items() if k != "chat"}
         try:
             report = self._child("preflight-only", "preflight", {}, 120, mock)
             refresh, catalogue = report["control_requests"]
         except Exception:  # noqa: BLE001 - a lost child leaves UNKNOWN counters; no exception text is echoed
+            self._told["effects"].append(None)
             raise SpecialistRefused("PREFLIGHT_CHILD_LOST") from None
+        calls = report.get("http_calls") or [[None]]
+        if calls[-1][:3] == ["GET", API_HOST, MODELS_PATH] and calls[-1][3] != 200:
+            self._told["answers"].append([calls[-1][3], None])
         self.effects.update(credential_reads=int(report.get("credential_read") is True), refresh=refresh, catalogue=catalogue)
         if report.get("status") != "DONE":
             raise SpecialistRefused(str(report.get("reason_code"))[:64])
         eligibility = evaluate_preflight(report, model=self._route["model"], checked_at_ns=time.time_ns(),
-                                         attestation=dict(_ATTESTATION) if report.get("operator_attestation_checked") is True else None)
+                                         attestation=dict(_ATTESTATION if self._claim is None else _STANDING_ATTESTATION)
+                                         if report.get("operator_attestation_checked") is True else None)
         synthetic = self._mode == "mock" and eligibility.reason_code == "MOCK_TRANSPORT_NOT_ELIGIBLE"
         if not synthetic and not eligibility_is_witnessed(eligibility):
             raise SpecialistRefused(str(eligibility.reason_code or PLAN_USAGE_UNVERIFIED))
@@ -3318,6 +3522,8 @@ class ChatCustody:
                 return outcome(None)
             # The child reports its counters from the moment it can send; without them nothing was attempted.
             told["effects"] = report.get("effects") or dict.fromkeys(_GENERATION_EFFECTS, 0)
+            self._told["answers"] += report.get("provider_answers") or []
+            self._told["tokens"] += report.get("provider_tokens") or []
             attempts, told["code"] = report.get("network_attempts"), None
             if report.get("status") != "DONE":
                 told["code"] = str(report.get("reason_code"))[:64]
@@ -3331,7 +3537,22 @@ class ChatCustody:
         outcome, raw = DS.execute_worker(None, self._pin_root, request, managed_config_bytes=DS._canonical({"updates": {"check": False}}),
                                          home_config_bytes=self._home_config, work_root=Path(str(work_root)), timeout_seconds=timeout_seconds,
                                          launcher=launch)
+        self._told["effects"].append(told["effects"] if set(map(type, told["effects"].values())) == {int} else None)
         return told["code"], outcome, raw, told["effects"]
+
+    def finish(self) -> None:
+        """The one end of the claim of a derived grant. It gives nothing back; a child that was lost leaves UNKNOWN."""
+        import time
+        if self.claim_sha256 is None:
+            return
+        rows, tokens = self._told["effects"], self._told["tokens"]
+        lost = None in rows
+        counts = {} if lost else {k: sum(r[k] for r in rows) for k in RP.COUNTS}
+        total = {k: sum(t[k] for t in tokens) for k in RP.TOKENS if tokens and all(type(t.get(k)) is int for t in tokens)}
+        answers = self._told["answers"]
+        done = bool(answers) and all(status == 200 and label is None for status, label in answers)
+        RP.end(self._claim["quota_root"], self.grant_sha256, "UNKNOWN" if lost else RP.outcome_of(answers, done), counts, total, time.time_ns())
+        self.claim_sha256 = None
 
 
 def main(argv: list[str] | None = None) -> int:

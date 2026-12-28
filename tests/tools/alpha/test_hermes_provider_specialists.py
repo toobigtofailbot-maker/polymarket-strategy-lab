@@ -1954,3 +1954,215 @@ def test_bounded_specialist_session_and_roles(tmp_path, monkeypatch, capsys):
                    source.index("# ------------------------------------------------------------------ operator")]
     for word in ("access_token", "refresh_token", "bearer", "secret", "os.environ"):
         assert word not in added.lower(), word
+
+
+# ============================================================================ S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01
+
+
+class StandingWorld:
+    """One standing paper record of the test user beside an owner world, and the documents that are derived from it."""
+
+    def __init__(self, world, quota, **provider):
+        from tests.deployment import test_autonomous_paper as PAPER
+        self.world, self.paper, self.quota, self.ordinal = world, PAPER, Path(quota), 0
+        self.etc, self.state = world.root / "standing" / "etc", world.root / "standing" / "state"
+        self.etc.mkdir(parents=True)
+        self.state.mkdir()
+        self.selection = json.loads(world.selection.read_bytes())
+        self.provider = dict(selection_sha256=SG.sha256_hex(world.selection.read_bytes()), quota_root=str(quota), **provider)
+        self.install()
+
+    def record(self, *leaves, begin=-3600, last=86_400, end=2 * 86_400, **change):
+        now = time.time_ns() // 10**9 * 10**9
+        at = lambda seconds: self.paper.utc(now + seconds * 10**9)  # noqa: E731
+        times = dict(issued=at(begin), valid_from=at(begin), entries_until=at(last), valid_until=at(end), release=self.world.release[0])
+        return self.paper.record(*leaves, provider=self.paper.route(**self.provider), **dict(times, **change))
+
+    def install(self, record=None, mode=0o644):
+        self.raw, path = self.paper.raw_of(record or self.record()), self.etc / "authorization.json"
+        path.unlink(missing_ok=True)
+        path.write_bytes(self.raw)
+        path.chmod(mode)
+        return SG.sha256_hex(self.raw)
+
+    def revoke(self, *digests):
+        (self.etc / "revoked.json").write_text(json.dumps(dict(schema_id="s10-paper-standing-revocations-v1", revoked=list(digests))))
+
+    def ref(self, **change):
+        self.ordinal += 1
+        return dict(dict(path=str(self.etc / "authorization.json"), sha256=SG.sha256_hex(self.raw), ordinal=self.ordinal), **change)
+
+    def documents(self, lane="SPECIALIST", subject=None, facts=None, ref=None, seconds=890, refresh=True):
+        now = time.time_ns()
+        return SIWC.standing_documents(lane, standing=ref or self.ref(), selection=self.selection, subject=subject, facts=facts, pin_root=APPROVED,
+                                       refresh=refresh, now_ns=now, until_ns=now + seconds * 10**9)
+
+    def files(self, documents, edit=lambda name, value: value):
+        """The three files in the private folder; ``edit`` changes one document before it is written."""
+        put = {name: self.world.put(self.world.h["siwc_bytes"](edit(name, json.loads(raw)))) for name, raw in documents.items()}
+        return dict(grant_path=put.pop("grant"), preflight_record=put.pop("preflight-only"), specialist_record=put.popitem()[1])
+
+
+def test_a_derived_grant_runs_one_pair_inside_the_standing_record(seeded, tmp_path, monkeypatch):
+    """R013: host and child read the standing record themselves; what does not fit it, or stands beside it, opens nothing."""
+    from src.research_runtime import autonomous_paper as AP
+    from src.research_runtime.hermes_controlled_runtime import reasoning_policy as RP
+    _need_custody()
+    with STAGE_B.siwc_posix_root() as directory:
+        assert STAGE_B.specialist_fixture_hooks(monkeypatch, APPROVED) == STAGE_B.LINUX_PROFILE
+        campaign = _Campaign(seeded, directory, tmp_path, life=60)
+        world, admission = campaign.world, admission_file(campaign.world)
+        quota = Path(json.loads(admission.read_bytes())["quota_root"])
+        standing = StandingWorld(world, quota)
+        case = dict(_batch_case(seeded, P5), contract=P5_V2)
+        models = dict(models=dict(status=200, body=dict(models=[dict(slug="gpt-6.2-sol", visibility="list")])))
+        answers = [dict(status=200, chunks=_stream(t, role=i, model="gpt-6.2-sol")) for i, t in enumerate(hypothesis_answers(None))]
+
+        def plan_of(name):
+            own = [dict(id="t1", text=f"a gate test failed: {name}")]
+            campaign.case = _write_case(campaign.tmp, dict(case, supplied=dict(IMPROVEMENT=own, IMPROVEMENT_REVIEWER=own)), f"{name}.json")
+            return campaign.plan(admission)[0]
+        plan = plan_of("derived")
+        raw, before = plan.read_bytes(), world.tree()
+
+        def admit(edit=lambda name, value: value, *, custody_mode="mock", documents=None, plan_raw=raw):
+            """The closed code of the host's own admission; nothing has started then."""
+            files = standing.files(documents or standing.documents(subject=plan_raw), edit)
+            custody = SIWC.SpecialistCustody(APPROVED, plan=plan_raw, selection_path=world.selection, worker_source=Path(DS.__file__).read_bytes(),
+                                             code_identity=OP.code_identity(OP.REAL_CODE_FILES), mode=custody_mode, mock=world.mock(*answers, **models) if custody_mode == "mock" else None, **files)
+            try:
+                custody.admit()
+            except SIWC.SpecialistRefused as stop:
+                assert custody.effects == STAGE_B.NO_EFFECTS
+                return str(stop), custody
+            return "ADMITTED", custody
+
+        def only(name, **change):
+            return lambda at, value: dict(value, **change) if at == name else value
+
+        def all_of(**change):
+            return lambda at, value: dict(value, **change)
+        rows = lambda: (quota / "ledger.jsonl").read_text().splitlines()  # noqa: E731
+        assert admit()[0] == "ADMITTED" and rows() == []
+        ref, other = standing.ref(), standing.ref()
+        far = time.time_ns() + 899 * 10**9
+        attested = dict(purchased_credits_disabled=True, model_visible_in_chatgpt=True, source="STANDING_OWNER_RECORD")
+        for code, edit in (
+                ("SPECIALIST_GRANT_INVALID", only("grant", valid_until_ns=far + 10**12)),
+                ("SPECIALIST_GRANT_INVALID", only("grant", approved_by="Fixture Owner")), ("SPECIALIST_GRANT_INVALID", only("grant", max_campaigns=2)),
+                ("SPECIALIST_GRANT_INVALID", only("grant", accepts_unknown_subscription_cost=False)),
+                ("SPECIALIST_GRANT_INVALID", only("grant", schema_id="s10-hermes-specialist-grant-v2")),
+                ("SPECIALIST_GRANT_INVALID", lambda at, v: {k: x for k, x in v.items() if at != "grant" or k != "standing"}),
+                ("SPECIALIST_GRANT_MISMATCH", only("grant", plan_sha256="0" * 64)),
+                ("STANDING_INVALID", only("grant", source="OWNER_TYPED")), ("STANDING_MISMATCH", only("grant", standing=other)),
+                ("STANDING_MISMATCH", only("preflight-only", standing=other)), ("STANDING_MISMATCH", all_of(standing=dict(ref, sha256="0" * 64))),
+                ("STANDING_INVALID", all_of(standing=dict(ref, ordinal=0))), ("STANDING_INVALID", all_of(standing=dict(ref, ordinal=True))),
+                ("STANDING_INVALID", all_of(standing=dict(ref, path=str(standing.etc / "other.json")))), ("STANDING_INVALID", all_of(standing=dict(ref, more=1))),
+                ("OPERATOR_BINDING_INVALID", only("preflight-only", schema_id="siwc-vm-operator-binding")),
+                ("OPERATOR_BINDING_INVALID", lambda at, v: {k: x for k, x in v.items() if at != "preflight-only" or k != "standing"}),
+                ("OPERATOR_BINDING_INVALID", only("preflight-only", attestation=dict(attested, source="OPERATOR_ATTESTATION"))),
+                ("OPERATOR_BINDING_INVALID", only("preflight-only", attestation=dict(attested, purchased_credits_disabled=False))),
+                ("OPERATOR_BINDING_INVALID", only("preflight-only", attestation=dict(attested, model_visible_in_chatgpt=None))),
+                ("OPERATOR_BINDING_INVALID", only("preflight-only", attestation=None)), ("OPERATOR_BINDING_INVALID", only("specialist-dispatch", refresh_allowed=True)),
+                ("SPECIALIST_BINDING_INVALID", only("specialist-dispatch", operation_alias="sp-" + "0" * 32 + "-g"))):
+            assert admit(edit)[0] == code, (code, admit(edit)[0])
+        # An owner's grant does not carry derived bindings, and a derived grant no owner's bindings.
+        owned = world.owner_files(raw)
+        derived = standing.files(standing.documents(subject=raw))
+        for files in (dict(derived, grant_path=owned["grant_path"]), dict(owned, grant_path=derived["grant_path"])):
+            files.pop("selection_path", None)
+            custody = SIWC.SpecialistCustody(APPROVED, plan=raw, selection_path=world.selection, worker_source=Path(DS.__file__).read_bytes(), code_identity=OP.code_identity(OP.REAL_CODE_FILES), mode="mock", mock={}, **files)
+            with pytest.raises(SIWC.SpecialistRefused, match="^STANDING_MISMATCH$"):
+                custody.admit()
+        # The record of the test user opens nothing in the real lane: neither its place, nor its owner, nor its route fits.
+        real = world.h["siwc_bytes"](dict(json.loads(raw), mode=SIWC.SPECIALIST_REAL))
+        assert admit(custody_mode="real", plan_raw=real)[0] == "STANDING_INVALID"
+        fixed = standing.ref(path=world.h["_STANDING_PATHS"][0])
+        assert admit(custody_mode="real", plan_raw=real, documents=standing.documents(subject=real, ref=fixed))[0] in ("STANDING_UNTRUSTED", "STANDING_MISMATCH")
+        # The record itself: changed, open to others, ended, foreign or without one of its statements.
+        right = standing.raw
+        for code, leaves, change in (
+                ("STANDING_INVALID", (("mode", "LIVE"),), {}), ("STANDING_INVALID", (), dict(release="0" * 40)), ("STANDING_NOT_VALID_NOW", (), dict(begin=-9000, last=-60)),
+                ("STANDING_NOT_VALID_NOW", (), dict(begin=600)), ("STANDING_TOO_WIDE", (), dict(last=500, end=500)),
+                ("STANDING_INVALID", (("provider.route", "CHATGPT_PLAN_OAUTH"),), {}), ("STANDING_INVALID", (("provider", dict(route="OFF")),), {}),
+                ("STANDING_MISMATCH", (("provider.selection_sha256", "0" * 64),), {}), ("STANDING_MISMATCH", (("provider.quota_root", "/elsewhere"),), {}),
+                *(("STANDING_INVALID", ((f"provider.statements.{s}", v),), {}) for s in AP.STATEMENTS for v in (False, 1, standing.paper.DROP))):
+            standing.install(standing.record(*leaves, **change))
+            assert admit()[0] == code, (code, leaves, change)
+        standing.install(json.loads(right))
+        assert standing.raw == right
+        for unsafe, back in ((lambda: (standing.etc / "authorization.json").chmod(0o664), lambda: (standing.etc / "authorization.json").chmod(0o644)),
+                             (lambda: standing.etc.chmod(0o777), lambda: standing.etc.chmod(0o755)),
+                             (lambda: (standing.etc / "revoked.json").symlink_to("x"), lambda: (standing.etc / "revoked.json").unlink())):
+            unsafe()
+            assert admit()[0] == "STANDING_UNTRUSTED"
+            back()
+        standing.revoke("0" * 64)
+        assert admit()[0] == "ADMITTED" and world.tree() == before and world.counts() == (0, 0, 0) and rows() == []
+
+        # What ends after the host has looked is seen by each child before it reads the credential.
+        def child(steps, name):
+            """Host admission with right documents, then ``steps`` before the next child; the code and the custody object."""
+            raw_ = plan_of(name).read_bytes()
+            files = standing.files(standing.documents(subject=raw_))
+            custody = SIWC.SpecialistCustody(APPROVED, plan=raw_, selection_path=world.selection, worker_source=Path(DS.__file__).read_bytes(),
+                                             code_identity=OP.code_identity(OP.REAL_CODE_FILES), mode="mock", mock=world.mock(*answers, **models), **files)
+            custody.admit()
+            try:
+                steps[0](files)
+                custody.preflight()
+                steps[1](files)
+                home = campaign.tmp / f"home-{name}"
+                home.mkdir()
+                custody.launch("python", "worker", ["--worker", str(APPROVED), str(home / "request.json")], cwd=str(home), timeout_seconds=30,
+                               env=dict({k: str(home) for k in ("HERMES_HOME", "HOME", "TEMP", "TMP", "TMPDIR")}, PATH=str(Path(APPROVED) / ".venv/bin")))
+                return custody.reason_code, custody
+            except SIWC.SpecialistRefused as stop:
+                return str(stop), custody
+        nothing = lambda files: None  # noqa: E731
+
+        def rewrite(files):
+            path = files["grant_path"]
+            path.write_bytes(path.read_bytes().replace(b"DERIVED_FROM", b"DERIVED-FROM"))
+        reads = world.reads
+        code, custody = child((lambda files: standing.revoke(SG.sha256_hex(right)), nothing), "revoked-before")
+        assert code == "STANDING_REVOKED" and reads() == (0, 0) and world.counts() == (0, 0, 0)
+        standing.revoke("0" * 64)
+        code, custody = child((rewrite, nothing), "changed")
+        assert code == "SPECIALIST_BINDING_INVALID" and reads() == (0, 0)
+        code, custody = child((nothing, lambda files: standing.revoke(SG.sha256_hex(right))), "revoked-after")
+        assert code == "STANDING_REVOKED" and world.counts()[2] == 0 and reads()[1] == 0
+        standing.revoke("0" * 64)
+        code, custody = child((nothing, lambda files: (standing.state / "stop").write_bytes(b"")), "stopped-after")
+        assert code == "STANDING_STOPPED" and world.counts()[2] == 0
+        assert admit()[0] == "STANDING_STOPPED"
+        (standing.state / "stop").unlink()
+        ends = [json.loads(line) for line in rows()]
+        assert [r["kind"] for r in ends] == ["CLAIMED", "TERMINAL"] * 4 and {r["outcome"] for r in ends[1::2]} == {"FAILED"}
+
+        # The right one: one claim before the first child, one preflight, two answers, one terminal, and no owner act named anywhere.
+        asked = world.counts()
+        documents = standing.documents(subject=raw)
+        campaign.case = campaign.tmp / "derived.json"
+        result, scratch = campaign.run(plan, *answers, mock=models, **standing.files(documents))
+        assert result["status"] == "RUN_COMPLETE", result
+        assert tuple(b - a for a, b in zip(asked, world.counts()))[1:] == (1, 2)
+        claimed, ended = (json.loads(line) for line in rows()[-2:])
+        wanted = json.loads(documents["grant"])["standing"]
+        assert (claimed["kind"], claimed["lane"], claimed["plan_sha256"], claimed["standing_sha256"], claimed["claim_ordinal"]) == \
+            ("CLAIMED", "SPECIALIST", SG.sha256_hex(raw), wanted["sha256"], wanted["ordinal"]) and (ended["kind"], ended["outcome"]) == ("TERMINAL", "COMPLETED")
+        receipt = json.loads((scratch / "receipt.json").read_bytes())
+        assert receipt["core"]["custody"]["quota_reservation_sha256"] == SG.sha256_hex(rows()[-2].encode()) and OP.verify_real(scratch, campaign.registry, mode=SYNTHETIC)["status"] == "VERIFIED"
+        assert not any(word in b"".join(documents.values()) for word in (b"OPERATOR_ATTESTATION", b"approved_by", b"Fixture Owner"))
+        assert world.h["siwc_standing"](wanted, lane="CHAT", now_ns=time.time_ns(), source_commit=world.release[0], mode=SYNTHETIC)[1] == AP.model_bounds(json.loads(right), wanted["sha256"])
+        # The same plan, or another plan under a used ordinal, is refused before any child.
+        campaign.rows, used = _rows(campaign.registry), world.counts()
+        assert campaign.run(plan, *answers, mock=models, **standing.files(standing.documents(subject=raw)))[0]["reason_code"] == "PLAN_ALREADY_RESERVED"
+        again = plan_of("ordinal").read_bytes()
+        code, _ = admit(plan_raw=again, documents=standing.documents(subject=again, ref=wanted))
+        assert code == "ADMITTED"
+        with pytest.raises(SIWC.SpecialistRefused, match="^CLAIM_ORDINAL_USED$"):
+            _.preflight()
+        assert world.counts() == used and len(rows()) == 10
+        # A plan route of the record that is paused or used up stops the next one, and an owner's own grant is counted in the same place.
+        assert RP.open_work(RP.parse_ledger((quota / "ledger.jsonl").read_bytes())) == []
