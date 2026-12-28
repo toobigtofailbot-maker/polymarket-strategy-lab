@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+from contextlib import closing
 import dataclasses
 from decimal import Decimal
 import hashlib
@@ -357,7 +358,7 @@ class Venue:
 
     def __init__(self, clock: Clock, rows: list[dict]) -> None:
         self.clock, self.rows, self.asked, self.status, self.lines, self.socket = clock, rows, [], {}, [], None
-        self.sizes, self.books, self.every, self.frames, self.drop_at, self.on_nap = {}, {}, 20, [], [], None
+        self.sizes, self.books, self.every, self.frames, self.drop_at, self.on_nap, self.down = {}, {}, 20, [], [], None, False
 
     def transport(self, url, _headers, _timeout):
         self.asked.append(url)
@@ -384,6 +385,8 @@ class Venue:
 
         class Socket:
             async def __aenter__(self):
+                if venue.down:
+                    raise OSError("the fixture has no stream now")
                 self.queue, venue.socket = asyncio.Queue(), self
                 return self
 
@@ -406,7 +409,7 @@ class Venue:
     async def nap(self, seconds):
         for _ in range(400):  # the recorder first finishes what has arrived
             await asyncio.sleep(0 if self.socket is not None else 0.01)
-            if self.socket is not None and self.socket.queue.empty():
+            if self.down and self.socket is None or self.socket is not None and self.socket.queue.empty():
                 break
         await asyncio.sleep(0)
         self.clock.at += int(seconds * S)
@@ -1627,27 +1630,166 @@ def test_many_cycles_run_unattended_from_public_page_to_learned_outcome(host, tm
             chain.run(part, again=True)
         clock.at += H
         venue.rows = [*(resolved(m, '["0", "1"]') for m in (1, 3, 4, 5, 6)), row(2, endDate=end, description="Another text."), row(7, endDate=end), row(8, endDate=end)]
-        chain.turns(4)
-        book = chain.step.book
+        chain.turns(1)
+        moments = []
+
+        def die():  # in the middle of the segment first the two others and then the collector itself
+            moments.append(clock.at)
+            if len(moments) == 6:
+                chain.run("step", again=True)
+                chain.run("models", again=True)
+            if len(moments) == 12:
+                raise Killed
+        chain.each = die
+        with pytest.raises(Killed):
+            chain.run("collect")
+        chain.each = lambda: None
+        chain.run("collect", again=True)
+        chain.tick()
+        chain.turns(1)
+        book, reasons = chain.step.book, [c["reasons"] for _, c in sorted(chain.step.book.cycles.items())]
         assert chain.step.refused == {} and len(book.closed) == 5 and all(Decimal(e["net"]) < 0 for e in book.closed) and sorted(book.ended) == [named(m)["condition_id"] for m in (1, 3, 4, 5, 6)]
         assert "9" in book.markets and named(9)["condition_id"] not in book.ended and "9" not in {m["market_id"] for m in selection(len(W.seals()))["markets"]}
-        reasons = [c["reasons"] for _, c in sorted(book.cycles.items())]
-        print(reasons, [(s["market_id"], s["reason"]) for s in book.signals], book.topics(clock.at), talk, len(house.asked))
-        for part in ("models", "step", "collect"):
-            chain.run(part, again=True)
-        # The position that nobody ended leaves by its longest time; the topic that lost gives no entry any more.
+        assert any("RULE_CHANGED" in r for r in reasons) and clock.at > talk["slow"] + 400 * S
+        # Learned: five losing ends of one topic. The new market of it has its accepted signal and gives no entry.
+        assert any(s["market_id"] == "8" for s in book.signals) and reasons[-1]["TOPIC_QUARANTINED"] >= 1 and book.topics(clock.at)["fed-decision"][0] == AP.QUARANTINED
+        assert chain.cycle(1)["topics"]["fed-decision"] == "ACTIVE" and chain.cycle()["topics"]["fed-decision"] == "QUARANTINED" and named(8)["condition_id"] not in {e["market_id"] for e in chain.held()}
+        # The position that nobody ended leaves by its longest time.
         clock.at += 5 * H
         venue.books.update({token(7, 0): ("0.50", "0.52"), token(7, 1): ("0.48", "0.50")})
         chain.turns(2)
         book, cycles = chain.step.book, [c for _, c in sorted(chain.step.book.cycles.items())]
-        print([c["reasons"] for c in cycles], [c["finished"]["fills"] for c in cycles], [c["topics"] for c in cycles], book.closed[-1], chain.held(), len(house.asked))
-        print(sqlite3.connect(store_of(entry["segment"])).execute("SELECT source_kind, raw_sha256 FROM raw_occurrences LIMIT 3").fetchall())
+        last = book.closed[-1]
+        assert chain.held() == [] and len(book.closed) == 6 and last["market_id"] == named(7)["condition_id"] and Decimal(last["net"]) > 0 and sum(c["finished"]["fills"] for c in cycles) == 7
+        assert len(cycles) >= 6 and {part for part, _ in chain.restarts} == set(W.PARTS) and page_status()["condition"] == "ACTIVE"
+
+        # One market from its raw page to what it taught, by the recorded ids alone.
+        rows, first = journal(), "000002:in:" + token(1, 0)
+        chosen = next(m for m in selection(entry["segment"])["markets"] if m["market_id"] == "1")
+        with closing(sqlite3.connect(store_of(entry["segment"]))) as db:
+            assert db.execute("SELECT count(*) FROM raw_occurrences WHERE raw_sha256=?", (chosen["facts"]["page_sha256"],)).fetchone() == (1,)
+        candidate = next(r for r in json.loads((W.cycle_dir(entry["cycle"]) / "candidates.json").read_bytes())["candidates"] if r["occurrence_id"] == first)
+        signal = next(s for s in book.signals if s["signal_sha256"] == candidate["signal_sha256"])
+        answered = next(r["body"] for r in rows if r["kind"] == "RESULT" and sha(AP.canonical([r["body"]["ordinal"], r["body"]["result_sha256"]])) == signal["signal_sha256"])
+        task = next(r["body"] for r in rows if r["kind"] == "TASK" and r["body"]["ordinal"] == answered["ordinal"])
+        assert answered["status"] == "ACCEPTED" and sha((W.STATE_ROOT / "tasks" / f"{task['ordinal']:06d}" / "role_case.json").read_bytes()) == task["case_sha256"]
+        source = next(r["body"] for r in rows if r["kind"] == "SOURCE" and r["body"]["ordinal"] == 1)
+        assert signal["market_id"] == task["market_id"] == "1" and task["rule_sha256"] == chosen["facts"]["rule_sha256"] and task["receipts"] and source["status"] == "READ"
         with PaperStore(W.cycle_dir(entry["cycle"]) / "run" / "paper_store.sqlite3") as store:
-            for e in store.events():
-                if e.event_type != "MARKET_EVENT":
-                    print(e.event_type, json.dumps(e.data, default=str)[:500])
-        print(json.dumps([r["body"] for r in journal() if r["kind"] == "ENDED"][0]), W.cmd_verify())
-        raise AssertionError("LOOK")
+            events = [(e.event_type, e.data) for e in store.events()]
+        order = next(d for k, d in events if k == "ORDER_PENDING_RISK" and d["intent"]["asset_id"] == token(1, 0))
+        fill = next(d for k, d in events if k == "PAPER_FILL" and d["asset_id"] == token(1, 0))
+        assert fill["fill_kind"] == "SIMULATED_PAPER_FILL" and fill["market_truth_lineage"] in {d["lineage"] for k, d in events if k == "MARKET_EVENT"} and order["intent"]["quantity"] == "10"
+        ended = next(r["body"] for r in rows if r["kind"] == "ENDED" and r["body"]["market_id"] == "1")
+        found = 0
+        for number in range(1, len(W.seals()) + 1):
+            with closing(sqlite3.connect(store_of(number))) as db:
+                found += db.execute("SELECT count(*) FROM raw_occurrences WHERE raw_sha256=?", (ended["raw_sha256"],)).fetchone()[0]
+        closed = next(e for e in book.closed if e["occurrence_id"] == first)
+        assert found >= 1 and ended["winner_asset_id"] == token(1, 1) and closed["market_id"] == named(1)["condition_id"] and closed["net"] == "-2.646"
+        cold = W.cmd_verify()
+        assert (cold["status"], cold["cycles"], cold["open_cycles"], cold["claims"]["open"], cold["result_label"], cold["source_label"]) == ("VERIFIED", len(cycles), 0, 0, "SIMULATED_EXECUTION", "FIXTURE")
+        chain.models.hand.directory.release()
+        print(json.dumps(dict(cold=cold, restarts=len(chain.restarts), page_sha256=chosen["facts"]["page_sha256"], source=source["receipt"], case_sha256=task["case_sha256"], signal_sha256=signal["signal_sha256"],
+                              candidates_sha256=entry["sha256"]["candidates"], intent=order["intent"]["intent_id"], fill=fill["fill_id"], result_page_sha256=ended["raw_sha256"], closed=closed)))
+
+
+# ------------------------------------------------------------------ R020
+
+
+def degraded(chain: Chain, causes: tuple, monkeypatch) -> None:
+    """Two positions exist when the causes begin; one market ends, the other position reaches its longest time."""
+    venue, clock, book = chain.venue, chain.venue.clock, chain.step.book
+
+    def segment():
+        before = len(W.seals())
+        for _ in range(400):
+            clock.sleep(chain.collector(chain.gate.open()))
+            chain.tick()
+            if len(W.seals()) > before:
+                break
+        clock.sleep(W.STATUS_SECONDS)
+        chain.tick()
+        assert len(W.seals()) == before + 1 and chain.step.refused == {} and chain.page["status"]["feed"]["segments_sealed"] == before + 1
+        return chain.cycle(), chain.page["status"]["parts"]
+    segment()
+    chain.says(1)
+    chain.says(2)
+    segment()
+    assert {e["market_id"][-1] for e in chain.held()} == {"1", "2"}, (causes, chain.cycle())
+    chain.says(3, *(("0.45", "0.50", "0.55") if "NO_EDGE" in causes else ()))  # made before the cause; it may be used as long as it is valid
+    venue.rows[0] = resolved(1)
+    if "NO_MARKET" in causes:
+        venue.rows[1:] = [row(m, acceptingOrders=False) for m in (2, 3, 4)]
+    if "NO_EDGE" in causes:
+        venue.books.update({token(3, side): ("0.49", "0.51") for side in (0, 1)})
+    venue.down = "NO_STREAM" in causes
+    cycle, parts = segment()
+    said = cycle["finished"]["reasons"]
+    # The end of a market is known from its page alone, so it settles in every case; what is held stays held.
+    assert (cycle["finished"]["settled"], [e["market_id"][-1] for e in book.closed]) == (1, ["1"]) and "2" in {e["market_id"][-1] for e in chain.held()}, causes
+    entered = {e["market_id"][-1] for e in chain.held()} - {"2"}
+    third = "000003:in:" + token(3, 0)
+    if "NO_STREAM" in causes:
+        assert entered == set() and said[third] == "NO_SIDE_WITH_A_BOOK" and parts["collect"]["reason"] == "STREAM_LOST" and W.seals()[-1][1]["reason"] == "STREAM_LOST"
+        assert chain.page["condition"] == "DEGRADED" and chain.page["status"]["feed"]["last_event_ns"] is None
+    elif "NO_EDGE" in causes:
+        assert entered == set() and said[third] == "EDGE_BELOW_MIN"
+    elif "NO_MARKET" in causes:
+        assert entered == set() and third not in said and set(why(3)) == {"1", "2"} and selection(3)["scan"]["reasons"]
+    else:
+        assert entered == {"3"} and said[third] == "ATTEMPTED_INTENT"  # the older signal is still valid
+    for cause, state, reasons in (("OFF", "OFF", {"PROVIDER_DISABLED"}), ("NO_RIGHTS", "WAITING", {"ELIGIBILITY_MISSING"}), ("NO_ALLOWANCE", "WAITING", {"DEFERRED_DAILY_CAP"})):
+        if cause in causes:
+            assert parts["models"]["state"] == state and parts["models"]["reason"] in reasons, parts["models"]
+    asked = len([r for r in journal() if r["kind"] == "RESULT" and r["body"]["result_sha256"] not in (None, "1" * 64)])
+    # Later: no signal is valid any more, so nothing enters; the longest time of a position asks for its sale.
+    clock.at += 14 * H
+    cycle, parts = segment()
+    if "NO_STREAM" in causes:
+        assert cycle["finished"]["reasons"] == {"000004:out:" + token(2, 0): "NO_BOOK"} and len(chain.held()) == 1  # no price is invented
+        venue.down = False
+        cycle, parts = segment()
+        assert parts["collect"]["reason"] == "SEGMENT_TIME" and chain.page["condition"] == "ACTIVE"
+    assert chain.held() == [] and {e["market_id"][-1] for e in book.closed} == {"1", "2"} | entered and set(cycle["finished"]["reasons"].values()) == {"ATTEMPTED_INTENT"}
+    assert not [r for r in chain.rows() if r["kind"] == "ENTRY"] and ("NO_MARKET" in causes or cycle["reasons"]["SIGNAL_EXPIRED"] >= 1)
+    done = len(book.cycles)
+    segment()
+    assert chain.held() == [] and chain.page["status"]["paper"]["cash"] == book.cycles[max(book.cycles)]["finished"]["cash"]
+    if "NO_MARKET" in causes:
+        assert W.seals()[-1][1]["reason"] == "NO_MARKET" == chain.page["status"]["parts"]["collect"]["reason"] and len(book.cycles) == done
+    assert len([r for r in journal() if r["kind"] == "RESULT" and r["body"]["result_sha256"] not in (None, "1" * 64)]) == asked and verified(monkeypatch)["status"] == "VERIFIED"
+
+
+def test_without_a_model_or_an_edge_the_rest_goes_on_and_nothing_is_invented(tmp_path, monkeypatch):
+    """R020. Each cause alone on its own host, then two together: no invented entry, a true reason, and everything else goes on."""
+    leaves = ("paper.holding_hours", 14), ("paper.open_entries.topic", 6)
+    for n, causes in enumerate((("OFF",), ("NO_MARKET",), ("NO_EDGE",), ("NO_STREAM",), ("OFF", "NO_STREAM"))):
+        (tmp_path / str(n)).mkdir()
+        with monkeypatch.context() as patch:
+            layout(tmp_path / str(n), patch)
+            install(record(*leaves, provider=dict(route="OFF") if "OFF" in causes else route()))
+            chain = Chain(Venue(Clock(), [row(m) for m in range(1, 5)]))
+            if "OFF" in causes:
+                models, tick = W.Models(chain.gate, chain.w), chain.tick
+                chain.tick = lambda: (tick(), models(chain.gate.open()))
+            degraded(chain, causes, patch)
+
+
+def test_without_rights_or_allowance_nothing_is_asked_and_the_rest_goes_on(tmp_path, monkeypatch):
+    """R020 with the pinned custody and the real usage ledger: a missing entitlement, a used day, and the second one together with a lost stream."""
+    from tests.research_runtime.hermes_controlled_runtime import test_oauth_plan_stage_b as STAGE_B
+    for n, causes in enumerate((("NO_RIGHTS",), ("NO_ALLOWANCE",), ("NO_ALLOWANCE", "NO_STREAM"))):
+        (tmp_path / str(n)).mkdir()
+        with monkeypatch.context() as patch, STAGE_B.siwc_posix_root() as folder:
+            layout(tmp_path / str(n), patch)
+            house = House(folder, patch, ("paper.holding_hours", 14), ("paper.open_entries.topic", 6), ("sources.topics.0.need.authority", "federalreserve.gov"),
+                          campaigns_per_day=1 if "NO_ALLOWANCE" in causes else 100, forecast_valid_minutes=600)
+            if "NO_RIGHTS" in causes:
+                (house.quota / "eligibility.json").unlink()
+            house.answer = lambda _case: ("{}", "{}")  # the one call of the day brings nothing that may be used
+            degraded(Full(Venue(house.clock, [row(m, endDate=utc(house.clock.at + 10 * 24 * H)) for m in range(1, 5)]), house, broker=fed_pages(patch, house.clock)), causes, patch)
+            assert len([r for r in house.rows() if r["kind"] == "CLAIMED"]) == ("NO_ALLOWANCE" in causes)
 
 
 # ------------------------------------------------------------------ R021: used by tests/test_architecture_boundaries.py

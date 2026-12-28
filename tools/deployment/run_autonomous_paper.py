@@ -325,13 +325,15 @@ def _read_only(store: Path) -> sqlite3.Connection:
     return sqlite3.connect(f"{store.resolve().as_uri()}?mode=ro", uri=True)
 
 
-def _store_facts(store: Path) -> tuple[int, int | None]:
-    """(events, time of the last row) of one closed store."""
+def _store_facts(store: Path) -> tuple[int, int | None, int | None, bool]:
+    """(events, time of the last row, time of the last market event, whether the stream was away at the end) of one closed store."""
     with closing(_read_only(store)) as db:
         rows = sum(db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("normalized_occurrences", "gap_events"))
         last = max((r[0] for t in ("raw_occurrences", "normalized_occurrences", "gap_events", "session_events")
                     for r in db.execute(f"SELECT MAX(received_at) FROM {t}") if r[0] is not None), default=None)
-    return rows, None if last is None else _micro_ns(last)
+        heard = db.execute("SELECT MAX(received_at) FROM normalized_occurrences").fetchone()[0]
+        cut = db.execute("SELECT MAX(received_at) FROM gap_events WHERE state='OPEN' AND reason='DISCONNECT'").fetchone()[0]
+    return rows, None if last is None else _micro_ns(last), None if heard is None else _micro_ns(heard), heard is None or cut is not None and _micro_ns(cut) >= _micro_ns(heard)
 
 
 def ends_in(store: Path, markets: list[dict]) -> list[dict]:
@@ -339,6 +341,8 @@ def ends_in(store: Path, markets: list[dict]) -> list[dict]:
     A market that ended without a clear winner is there without one."""
     named, found = {m["market_id"]: m for m in markets}, {}
     with closing(_read_only(store)) as db:
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE name='raw_occurrences'").fetchall():
+            return []  # killed before the store had its tables
         for body, digest, at in db.execute("SELECT raw_bytes, raw_sha256, received_at FROM raw_occurrences WHERE source_kind='GAMMA' ORDER BY archive_sequence"):
             _require(sha(body) == digest, "RAW_CHANGED")
             for row in AP.catalogue_rows(body):
@@ -392,15 +396,17 @@ class Collector:
     def _seal(self, path: Path, reason: str, before: str | None) -> dict:
         store, chosen, now = path / "store.sqlite3", path / "selection.json", self.world.clock()
         opened = _load(chosen, "SELECTION_INVALID")["opened_ns"] if chosen.exists() else now
-        rows, last = 0, None
+        rows, last, lost = 0, None, False
         if store.exists():
             if reason == "INTERRUPTED":
                 with MarketTruthStore(store, self._limits(self.gate.first.record)):
                     pass  # the store ends its own open write
             try:
-                rows, last = _store_facts(store)
+                rows, last, _heard, lost = _store_facts(store)
             except sqlite3.Error:
                 pass  # killed before the store had its tables
+        if reason == "SEGMENT_TIME" and lost:
+            reason = "STREAM_LOST"  # it ran its time, but nobody was speaking at its end
         ended = max(opened, (last or opened) if reason == "INTERRUPTED" else now)
         value = AP.seal(int(path.name), opened, ended, reason, rows, store.stat().st_size if store.exists() else 0, _file_sha256(store) if store.exists() else None,
                         _file_sha256(chosen) if chosen.exists() else None, before)
@@ -529,7 +535,7 @@ class Collector:
             reason = "NO_MARKET" if not chosen else asyncio.run(self._stream(store, chosen, opened + record["timing"]["segment_seconds"] * AP.NS, limits, client._rate_limiter, found))
         finally:
             store.close()
-        self._seal(path, reason, before)
+        reason = self._seal(path, reason, before)["reason"]
         good = reason in ("SEGMENT_TIME", "ROWS_REACHED") and scan["stopped"] is None
         failures = 0 if good else self.state["failures"] + 1
         wait = AP.wait_after(failures) if reason not in ("STOPPED",) else 0
@@ -705,6 +711,7 @@ class Stepper:
             self.book.add(row)
         self.told_ns, self.told = 0, None
         self._opening: tuple[int, dict] | None = None
+        self._heard: tuple[int, int | None] = (0, None)
         _folder("tasks")
         _folder("results")
 
@@ -817,7 +824,7 @@ class Stepper:
             ends = []
             if sealed["store_sha256"] is not None:
                 _require((path / "store.sqlite3").exists() and _file_sha256(path / "store.sqlite3") == sealed["store_sha256"], "SEGMENT_CHANGED")
-                ends = ends_in(path / "store.sqlite3", list(self.book.markets.values())) if sealed["rows"] else []
+                ends = ends_in(path / "store.sqlite3", list(self.book.markets.values()))
             closed_run = None if cycle is None else self.finish(path, sealed, cycle, [e for e in ends if e["winner_asset_id"] is not None])
             for end in ends:
                 condition = self.book.markets[end["market_id"]]["condition_id"]
@@ -837,6 +844,16 @@ class Stepper:
             self.add("SELECTED", {"segment": number, "selection_sha256": _file_sha256(path / "selection.json"), "opened_ns": selection["opened_ns"], "ends_at_ns": selection["ends_at_ns"],
                                   "chosen": len(selection["markets"]), "scan": selection["scan"], "markets": [m for m in new if self.book.markets.get(m["market_id"]) != m]})
         return selection
+
+    def heard(self, sealed: dict) -> int | None:
+        """The time of the last market event in this sealed store. None when it holds none."""
+        if self._heard[0] != sealed["number"]:
+            try:
+                at = _store_facts(_folder("collect", "segments", f"{sealed['number']:06d}") / "store.sqlite3")[2]
+            except (sqlite3.Error, OSError):
+                at = None
+            self._heard = (sealed["number"], at)
+        return self._heard[1]
 
     def finish(self, path: Path, sealed: dict, cycle: dict, ends: list[dict]) -> dict:
         """Run one frozen cycle over its sealed segment and read it again from the start. After a crash the runner goes on by itself."""
@@ -1486,7 +1503,7 @@ def status_of(step: Stepper, found: Standing | None, ended: str | None) -> dict:
                                                "entries_until": record["entries_until"], "valid_until": record["valid_until"], "release": record["release"]},
         "parts": parts_of(step, sealed, ended, now),
         "feed": {"segments_sealed": len(sealed), "open_segment": int(segment.name) if segment is not None and not (segment / "seal.json").exists() else None, "last_reason": sealed[-1]["reason"] if sealed else None,
-                 "rows": sealed[-1]["rows"] if sealed else None, "last_event_ns": sealed[-1]["ended_ns"] if sealed else None, "passed": len(book.passed),
+                 "rows": sealed[-1]["rows"] if sealed else None, "last_event_ns": step.heard(sealed[-1]) if sealed else None, "passed": len(book.passed),
                  "scan": book.selected[max(book.selected)]["scan"] if book.selected else None, "markets_known": len(book.markets), "markets_ended": len(book.ended)},
         "cycles": {"frozen": len(book.cycles), "finished": len(finished), "last": None if not finished else {k: finished[-1][k] for k in ("cycle", "segment", "decision_ns", "rows", "reasons", "idea_map")} |
                    {"finished_ns": last["at_ns"], "outcomes": last["reasons"]}, **totals},

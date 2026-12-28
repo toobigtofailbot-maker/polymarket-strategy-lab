@@ -498,7 +498,7 @@ def _paper_status(data: dict, now_utc: str, stale_before_utc: str) -> dict:
             _need(all(v is not None and _text(v) for v in lesson.values()))
     allows, step, collect = record and record["allows"], parts["step"]["state"], parts["collect"]["state"]
     condition = ("STALE" if data["at"] < stale_before_utc else "NO_RECORD" if record is None else "STOPPED" if allows == "STOPPED" else "ENDED" if allows not in ("ACTIVE", "EXITS_ONLY") or step == "ENDED"
-                 else "DEGRADED" if step != "RUNNING" or collect in ("REFUSED", "STALE", "UNKNOWN", "ENDED") else allows)
+                 else "DEGRADED" if step != "RUNNING" or collect in ("REFUSED", "STALE", "UNKNOWN", "ENDED") or parts["collect"]["reason"] == "STREAM_LOST" else allows)
     return {"status": data, "condition": condition, "label": PAPER_STATUS_LABEL}
 
 
