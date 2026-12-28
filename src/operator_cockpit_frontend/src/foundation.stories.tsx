@@ -43,7 +43,8 @@ import {
   type StrategySummary,
   type StreamStatus,
   type AgentImprovementResponse,
-  type ResearchLoopResponse,
+  type PaperSystemResponse,
+  type ResearchTickResponse,
   type AgentRoleCell,
 } from "./api";
 import { ControlCenter } from "./app";
@@ -482,7 +483,13 @@ export const HermesConversationOfflineTest = meta.story({
 const chatProviderTest: ChatStatus = {
   ...chatTest,
   state: "PROVIDER_TEST",
-  window: { model: "gpt-6.2-sol", effort: "medium", turns_left: 2, ends_at: "2024-07-03T10:15:00Z" },
+  window: {
+    model: "gpt-6.2-sol",
+    effort: "medium",
+    turns_left: 2,
+    ends_at: "2024-07-03T10:15:00Z",
+    standing: { waits: null, busy: "CAMPAIGN", waiting: [], most_waiting: 4, paused_until: null },
+  },
 };
 const provenHistory: ChatHistory = {
   ...chatHistory,
@@ -521,6 +528,7 @@ export const HermesConversationKeepsOwnWordsApart = meta.story({
     await canvas.findByText("Backed by records");
     await canvas.findByText("Hermes\u2019 own words, not proven: test text");
     await canvas.findByText("Provider test: no model answered");
+    await canvas.findByText(/The models work on something else now.*0 of 3 places in the queue are taken/);
   },
 });
 
@@ -1838,7 +1846,8 @@ export const OpsAgentImprovementUnavailable = meta.story({
   },
 });
 
-// S10-CAP-FINAL-CONTROL-CENTER-01: the recorded operations section with an unknown cost and an unknown kill switch.
+// S10-CAP-FINAL-CONTROL-CENTER-01: the recorded operations section with an unknown cost and an unknown kill switch, and
+// S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01 beside it: a paper system that is partly down.
 export const OpsRecordedOperations = meta.story({
   args: { path: "/ops?tab=operations" },
   beforeEach: mock(
@@ -1863,16 +1872,20 @@ export const OpsRecordedOperations = meta.story({
         },
       }),
     ),
+    http.get("/api/ops/research-loop", () => HttpResponse.json(paperSystem)),
     opsHandlers.fallback,
   ),
   play: async ({ canvas }) => {
     await canvas.findByText("the cost is not known");
     await canvas.findByText("the file does not know it");
+    await canvas.findByText("DEGRADED");
+    await canvas.findByText("a held position has no price, or no result is known");
+    await canvas.findByText("Exploratory");
   },
 });
 
 // S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01: a stopped cycle with one learned order; made values, no real run.
-const researchLoop: ResearchLoopResponse = {
+const researchLoop: ResearchTickResponse = {
   condition: "STOPPED",
   label: "RECORDED_BY_THE_LOCAL_RESEARCH_CYCLE_NOT_VERIFIED_HERE_AND_SIMULATED_WHERE_IT_SAYS_PAPER",
   status: {
@@ -1914,6 +1927,143 @@ export const OpsResearchLoopStopped = meta.story({
     await canvas.findByText("10 %");
   },
 });
+
+// S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01: the paper system over a test feed; a lost feed, an unknown price and a paused model at once.
+const paperRole = { asked: 0, accepted: 0, refused: 0, failed: 0, waiting: 0, last_ns: null, skipped: "PAUSED_USAGE_LIMIT" };
+const paperSystem: PaperSystemResponse = {
+  condition: "DEGRADED",
+  label: "RECORDED_BY_THE_AUTONOMOUS_PAPER_SYSTEM_NOT_VERIFIED_HERE_AND_EVERY_ORDER_AND_FILL_IS_SIMULATED",
+  status: {
+    schema_id: "s10-autonomous-paper-status-v1",
+    at: "2027-01-01T06:00:00Z",
+    source_label: "FIXTURE",
+    result_label: "SIMULATED_EXECUTION",
+    evidence_label: "NON_CONFIRMATORY_RESEARCH_PAPER",
+    record: {
+      authorization_id: "fixture-paper-1",
+      sha256: "b".repeat(64),
+      allows: "ACTIVE",
+      entries_until: "2027-01-08T00:00:00Z",
+      valid_until: "2027-01-11T00:00:00Z",
+      release: "c".repeat(40),
+    },
+    parts: {
+      collect: { state: "STALE", label: "STALE", reason: "SOURCE_LOST", last_ns: 1798779600000000000, next_ns: null },
+      step: { state: "RUNNING", label: "FIXTURE", reason: null, last_ns: 1798783200000000000, next_ns: 1798783205000000000, refused: {} },
+      models: {
+        state: "WAITING",
+        label: "FIXTURE",
+        reason: "PAUSED_USAGE_LIMIT",
+        last_ns: 1798783200000000000,
+        next_ns: 1798801200000000000,
+        for_ever: false,
+        chat: "PAUSED_USAGE_LIMIT",
+        usage: {
+          charged_bp: [1200, 300],
+          allowance_bp: [5000, 2500],
+          campaigns_today: 3,
+          campaigns_per_day: 12,
+          turns_today: 2,
+          turns_per_day: 20,
+          account_remaining: "UNKNOWN",
+        },
+      },
+    },
+    feed: {
+      segments_sealed: 6,
+      open_segment: null,
+      last_reason: "SEGMENT_ENDED",
+      rows: 4200,
+      last_event_ns: 1798779600000000000,
+      passed: 1,
+      scan: { pages: 2, markets_read: 9, reasons: { SELECTED: 3, ENDS_TOO_SOON: 6 }, stopped: null },
+      markets_known: 9,
+      markets_ended: 1,
+    },
+    cycles: {
+      frozen: 5,
+      finished: 5,
+      last: {
+        cycle: 5,
+        segment: 6,
+        decision_ns: 1798779000000000000,
+        rows: 3,
+        reasons: { EDGE_BELOW_MINIMUM: 2, TRADE: 1 },
+        idea_map: "PRICE_IS_RIGHT",
+        finished_ns: 1798779660000000000,
+        outcomes: { "row-1": "FILLED" },
+      },
+      orders: 4,
+      fills: 3,
+      settled: 1,
+      risk_denied: 0,
+      exits_refused: 0,
+    },
+    paper: {
+      initial_cash: "1000",
+      cash: "987.4",
+      realized: "-1.25",
+      unrealized: "UNKNOWN",
+      fees: "0.31",
+      equity: "UNKNOWN",
+      positions: [
+        {
+          market_id: "4",
+          asset_id: "1004",
+          programme: "EXPLORE",
+          theme: "event-4",
+          topic: "fed",
+          quantity: "20",
+          holding_until_ns: 1799042400000000000,
+          cost: "11.35",
+          state: "HELD",
+          question: "Will the committee cut its rate in the test?",
+        },
+      ],
+      entries: 3,
+      explore_entries: 1,
+      closed_entries: 2,
+    },
+    roles: {
+      SCOUT: { ...paperRole, asked: 2, accepted: 1, refused: 1, last_ns: 1798776000000000000 },
+      RESEARCHER: paperRole,
+      FORECASTER: { ...paperRole, asked: 1, waiting: 1, last_ns: 1798776000000000000, skipped: null },
+      FALSIFIER: paperRole,
+      RELATIONS: paperRole,
+      WALLET: paperRole,
+      EXECUTION: paperRole,
+      LEARNING: paperRole,
+      IMPROVEMENT: paperRole,
+      IMPROVEMENT_REVIEWER: paperRole,
+    },
+    signals: [
+      {
+        market_id: "4",
+        question: "Will the committee cut its rate in the test?",
+        p_low: "0.55",
+        p_yes: "0.60",
+        p_high: "0.65",
+        valid_until_ns: 1798790400000000000,
+        state: "USABLE",
+      },
+    ],
+    sources: { asked: 3, delivered: 1, refused: 2 },
+    learning: {
+      idea_map: "PRICE_IS_RIGHT",
+      forecasts: 4,
+      labels: 2,
+      censored: 1,
+      jobs_used: 1,
+      max_jobs: 8,
+      waits_because: "TOO_FEW_LATER_RESULTS",
+      groups: null,
+      groups_needed: null,
+      topics: { fed: { state: "QUARANTINED", changes_ns: 1799388000000000000, ended_entries: 2 } },
+      joined_themes: 0,
+      proposed_lessons: [{ role: "FALSIFIER", trigger: "OUTPUT_INVALID", text: "Answer with exactly the fields that are asked for." }],
+    },
+  },
+};
 
 // ---------------------------------------------------------------------------
 // S10-CC-UX-01 Obsidian Research full demo: one fixture-only story rooted at the overview that

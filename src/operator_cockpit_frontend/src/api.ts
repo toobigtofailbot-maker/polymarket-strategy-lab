@@ -857,8 +857,9 @@ export type AgentProjection = {
 export type AgentImprovementResponse = { projection: AgentProjection; projection_sha256: string; label: string };
 
 // S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01: what the last tick of the local research cycle recorded (closed fields only).
-export type ResearchLoopResponse = {
+export type ResearchTickResponse = {
   status: {
+    schema_id?: string;
     as_of: string;
     pilot_id: string;
     rules: string;
@@ -892,6 +893,150 @@ export type ResearchLoopResponse = {
   condition: "RUNNING" | "STALE" | "STOPPED" | "BLOCKED" | "PAUSED" | "ENDED";
   label: string;
 };
+
+// S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01: what the step service of the paper system last told (closed fields only). An amount that is
+// not known is the word UNKNOWN, a count that is not known is null; neither is ever a zero.
+export type PaperPart = { state: string; label: string; reason: string | null; last_ns: number | null; next_ns: number | null };
+export type PaperSystemStatus = {
+  schema_id: "s10-autonomous-paper-status-v1";
+  at: string;
+  source_label: "REAL_PUBLIC_DATA" | "FIXTURE" | "UNKNOWN";
+  result_label: "SIMULATED_EXECUTION";
+  evidence_label: string;
+  record: { authorization_id: string; sha256: string; allows: string; entries_until: string; valid_until: string; release: string } | null;
+  parts: {
+    collect: PaperPart;
+    step: PaperPart & { refused: Record<string, string> };
+    models: PaperPart & {
+      for_ever: boolean;
+      chat: string | null;
+      usage: {
+        charged_bp: [number, number];
+        allowance_bp: [number, number];
+        campaigns_today: number;
+        campaigns_per_day: number;
+        turns_today: number;
+        turns_per_day: number;
+        account_remaining: string;
+      } | null;
+    };
+  };
+  feed: {
+    segments_sealed: number;
+    open_segment: number | null;
+    last_reason: string | null;
+    rows: number | null;
+    last_event_ns: number | null;
+    passed: number;
+    scan: { pages: number; markets_read: number; reasons: Record<string, number>; stopped: string | null } | null;
+    markets_known: number;
+    markets_ended: number;
+  };
+  cycles: {
+    frozen: number;
+    finished: number;
+    last: {
+      cycle: number;
+      segment: number;
+      decision_ns: number;
+      rows: number;
+      reasons: Record<string, number>;
+      idea_map: string;
+      finished_ns: number;
+      outcomes: Record<string, string>;
+    } | null;
+    orders: number;
+    fills: number;
+    settled: number;
+    risk_denied: number;
+    exits_refused: number;
+  };
+  paper: {
+    initial_cash: string;
+    cash: string;
+    realized: string;
+    unrealized: string;
+    fees: string;
+    equity: string;
+    positions: {
+      market_id: string;
+      asset_id: string;
+      programme: string;
+      theme: string;
+      topic: string;
+      quantity: string;
+      holding_until_ns: number;
+      cost: string;
+      state: "HELD" | "HELD_UNMANAGED";
+      question: string | null;
+    }[];
+    entries: number | null;
+    explore_entries: number | null;
+    closed_entries: number;
+  };
+  roles: Record<
+    string,
+    { asked: number; accepted: number; refused: number; failed: number; waiting: number; last_ns: number | null; skipped: string | null }
+  >;
+  signals: {
+    market_id: string;
+    question: string | null;
+    p_low: string;
+    p_yes: string;
+    p_high: string;
+    valid_until_ns: number;
+    state: string;
+  }[];
+  sources: { asked: number; delivered: number; refused: number };
+  learning: {
+    idea_map: string;
+    forecasts: number;
+    labels: number;
+    censored: number;
+    jobs_used: number;
+    max_jobs: number;
+    waits_because: string | null;
+    groups: number | null;
+    groups_needed: number | null;
+    topics: Record<string, { state: string; changes_ns: number | null; ended_entries: number }>;
+    joined_themes: number;
+    proposed_lessons: { role: string; trigger: string; text: string }[];
+  } | null;
+};
+export type PaperSystemResponse = {
+  status: PaperSystemStatus;
+  condition: "ACTIVE" | "EXITS_ONLY" | "DEGRADED" | "STALE" | "STOPPED" | "ENDED" | "NO_RECORD";
+  label: string;
+};
+export type RecordedLoop = ResearchTickResponse | PaperSystemResponse;
+export const isPaperSystem = (loop: RecordedLoop): loop is PaperSystemResponse =>
+  loop.status.schema_id === "s10-autonomous-paper-status-v1";
+
+/** The few facts of either file that the overview shows. */
+export type ResearchLoopResponse = {
+  status: {
+    as_of: string;
+    tick: { status: string; code: string | null };
+    next_tick_utc: string;
+    ideas: { seen: number | "UNKNOWN"; ended: number | "UNKNOWN" };
+    paper: { entries: number; explore_entries: number } | null;
+  };
+  condition: ResearchTickResponse["condition"] | PaperSystemResponse["condition"];
+};
+export function overviewLoop(loop: RecordedLoop): ResearchLoopResponse {
+  if (!isPaperSystem(loop)) return loop;
+  const { at, cycles, learning, paper } = loop.status;
+  return {
+    condition: loop.condition,
+    status: {
+      as_of: at,
+      tick: { status: cycles.last === null ? "NO_PAPER_CYCLE_FINISHED_YET" : `PAPER_CYCLE_${cycles.last.cycle}_FINISHED`, code: null },
+      next_tick_utc: "",
+      ideas: learning === null ? { seen: "UNKNOWN", ended: "UNKNOWN" } : { seen: learning.forecasts, ended: learning.labels - learning.censored },
+      paper: paper.entries === null || paper.explore_entries === null ? null : { entries: paper.entries, explore_entries: paper.explore_entries },
+    },
+  };
+}
 
 // Closed error vocabulary: the four backend codes, the three owner refusals and two frontend transport codes. Nothing
 // else (URL, path, body, stack, exception text) is ever surfaced to the operator.
@@ -1014,7 +1159,7 @@ export const overviewPositionsQuery = queryOptions({
 });
 export const overviewLoopQuery = queryOptions({
   queryKey: [...familyKey("overview"), "research-loop"],
-  queryFn: ({ signal }) => getJson<ResearchLoopResponse>("/ops/research-loop", signal),
+  queryFn: async ({ signal }) => overviewLoop(await getJson<RecordedLoop>("/ops/research-loop", signal)),
 });
 export const overviewEventsQuery = queryOptions({
   queryKey: [...familyKey("overview"), "events"],
@@ -1129,7 +1274,7 @@ export const opsAgentImprovementQuery = queryOptions({
 // 404 means the operator did not configure the status file; 503 means its bytes or its closed schema were refused.
 export const opsResearchLoopQuery = queryOptions({
   queryKey: ["cc", "ops", "research-loop"] as const,
-  queryFn: ({ signal }) => getJson<ResearchLoopResponse>("/ops/research-loop", signal),
+  queryFn: ({ signal }) => getJson<RecordedLoop>("/ops/research-loop", signal),
 });
 export const paperSummaryQuery = queryOptions({
   queryKey: [...familyKey("paper"), "summary"],

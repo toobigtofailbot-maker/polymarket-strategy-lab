@@ -238,6 +238,23 @@ def _paper_facts(facts: _Facts) -> None:
     facts.add("paper_performance", "orders_blocked", "New paper orders blocked by a missing price", gaps["orders_blocked"], as_of=at)
 
 
+def _autonomous_facts(facts: _Facts, loop: Mapping[str, Any]) -> None:
+    """The same recorded state as on the page. What is not known has a reason instead of a number."""
+    status = loop["status"]
+    parts, paper, cycles, usage = status["parts"], status["paper"], status["cycles"], status["parts"]["models"]["usage"]
+    known = lambda value: None if value == "UNKNOWN" else value  # noqa: E731
+    old = loop["condition"] == "STALE"
+    rows = [("condition", "Autonomous paper system condition", loop["condition"]), ("data", "Autonomous paper data source", known(status["source_label"])), ("results", "Autonomous paper results", status["result_label"]),
+            *((f"{name}.state", f"Autonomous paper {name} service state", None if old else part["state"]) for name, part in parts.items()),
+            *((f"{name}.reason", f"Autonomous paper {name} service reason", part["reason"]) for name, part in parts.items() if part["reason"] is not None),
+            ("segments", "Sealed market segments", status["feed"]["segments_sealed"]), ("cycles", "Finished paper cycles", cycles["finished"]), ("orders", "Simulated orders of the autonomous paper system", cycles["orders"]),
+            ("fills", "Simulated fills of the autonomous paper system", cycles["fills"]), *((k, f"Virtual {k} of the autonomous paper system", known(paper[k])) for k in ("equity", "cash", "realized", "unrealized", "fees")),
+            ("positions", "Virtual positions of the autonomous paper system", len(paper["positions"])), ("signals", "Forecasts of the autonomous paper system in use", sum(s["state"] == "USABLE" for s in status["signals"])),
+            ("campaigns", "Model campaigns today", usage and usage["campaigns_today"]), ("turns", "Model conversation turns today", usage and usage["turns_today"])]
+    for name, label, value in rows:
+        facts.add("research_loop", name, label, value, as_of=status["at"], kind="RECORDED", reason="STATUS_IS_OLD" if old else "NOT_KNOWN")
+
+
 def _overview_facts(facts: _Facts) -> None:
     _paper_facts(facts)
     market = facts.read("market")
@@ -254,7 +271,9 @@ def _overview_facts(facts: _Facts) -> None:
         facts.add("gateway", "authority_state", "Execution authority state", gateway["authority_state"])
         facts.add("gateway", "reconciliation_state", "Execution reconciliation state", gateway["reconciliation_state"])
     loop = facts.read("research_loop")
-    if loop is not None:
+    if loop is not None and "parts" in loop["status"]:
+        _autonomous_facts(facts, loop)
+    elif loop is not None:
         status = loop["status"]
         for name, label, value in (("condition", "Research cycle condition", loop["condition"]), ("tick", "Last research tick status", status["tick"]["status"]),
                                    ("next_tick", "Next research tick time", status["next_tick_utc"]), ("starts_used", "Research starts used", status["starts_used"]),
@@ -650,7 +669,7 @@ class Chat:
             with self._lock:
                 waiting = [w["request_id"] for w in self._waiting]
             shown["standing"] = {"waits": window["waits"], "busy": window["busy"], "waiting": waiting, "most_waiting": MAX_WAITING,
-                                 "paused_until": _day_time(window["paused_until_ns"]) if window["paused_until_ns"] else None}
+                                 "paused_until": _day_time(window["paused_until_ns"]) if 0 < (window["paused_until_ns"] or 0) < 1 << 61 else None}  # later means: not by itself
         return {"state": state, "owner_access": self.owner.on, "session": None if session is None else session_view(session), "window": shown,
                 "prerequisites": prerequisites if session is not None or not self.owner.on else None}
 

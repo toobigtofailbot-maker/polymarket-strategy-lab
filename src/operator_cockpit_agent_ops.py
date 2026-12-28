@@ -399,7 +399,110 @@ _WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 _MONEY = re.compile(r"-?[0-9]{1,15}(\.[0-9]{1,20})?")
 
 
-def load_research_status(path: Path, now_utc: str, stale_before_utc: str) -> dict:
+PAPER_STATUS_SCHEMA = "s10-autonomous-paper-status-v1"
+PAPER_STATUS_LABEL = "RECORDED_BY_THE_AUTONOMOUS_PAPER_SYSTEM_NOT_VERIFIED_HERE_AND_EVERY_ORDER_AND_FILL_IS_SIMULATED"
+PAPER_STALE_SECONDS = 180  # its step service writes at least every minute
+PAPER_LABELS = ("REAL_PUBLIC_DATA", "SIMULATED_EXECUTION", "FIXTURE", "STALE", "UNKNOWN")
+PART_STATES = ("RUNNING", "WAITING", "OFF", "REFUSED", "ENDED", "STALE", "UNKNOWN")
+PAIRED_ROLES = {"SCOUT", "RESEARCHER", "FORECASTER", "FALSIFIER", "RELATIONS", "WALLET", "EXECUTION", "LEARNING", "IMPROVEMENT", "IMPROVEMENT_REVIEWER"}
+_SHARE = re.compile(r"[01](\.[0-9]{1,20})?")
+_AMOUNT = re.compile(r"-?[0-9]{1,15}(\.[0-9]{1,40})?")
+
+
+def _time(value: object) -> bool:
+    return value is None or type(value) is int and 0 < value < 1 << 63
+
+
+def _text(value: object, most: int = 400) -> bool:
+    return value is None or type(value) is str and 0 < len(value) <= most and value.isprintable()
+
+
+def _counts(value: object, most: int = 64) -> bool:
+    return type(value) is dict and len(value) <= most and all(_is(k, CODE_RE) and _count(v) for k, v in value.items())
+
+
+def _amounts(value: dict, *names: str) -> bool:
+    return all(value[name] == "UNKNOWN" or _is(value[name], _AMOUNT) for name in names)
+
+
+def _paper_status(data: dict, now_utc: str, stale_before_utc: str) -> dict:
+    """The closed status of the autonomous paper system. An unknown number stays UNKNOWN or null, never zero; a synthetic source is
+    FIXTURE in each part; an old, stopped, ended or refused state never has a healthy condition."""
+    word = lambda v: _is(v, _WORD)  # noqa: E731
+    code = lambda v: _opt(v, CODE_RE)  # noqa: E731
+    _keys(data, {"schema_id", "at", "source_label", "result_label", "evidence_label", "record", "parts", "feed", "cycles", "paper", "roles", "signals", "sources", "learning"})
+    source, record, parts = data["source_label"], data["record"], data["parts"]
+    _need(_is(data["at"], MOMENT_RE) and data["at"] <= now_utc and _enum(source, ("REAL_PUBLIC_DATA", "FIXTURE", "UNKNOWN")) and data["result_label"] == "SIMULATED_EXECUTION"
+          and data["evidence_label"] == "NON_CONFIRMATORY_RESEARCH_PAPER" and (record is None) == (source == "UNKNOWN"))
+    if record is not None:
+        _keys(record, {"authorization_id", "sha256", "allows", "entries_until", "valid_until", "release"})
+        _need(word(record["authorization_id"]) and _is(record["sha256"], SHA256_RE) and _is(record["allows"], CODE_RE) and _is(record["entries_until"], MOMENT_RE) and _is(record["valid_until"], MOMENT_RE)
+              and _is(record["release"], SHA1_RE))
+    _keys(parts, {"collect", "step", "models"})
+    for name, more in (("collect", set()), ("step", {"refused"}), ("models", {"for_ever", "usage", "chat"})):
+        part = parts[name]
+        _keys(part, {"state", "label", "reason", "last_ns", "next_ns"} | more)
+        _need(_enum(part["state"], PART_STATES) and _enum(part["label"], PAPER_LABELS) and code(part["reason"]) and _time(part["last_ns"]) and _time(part["next_ns"])
+              and (part["label"] == part["state"] if part["state"] in ("STALE", "UNKNOWN") else (part["label"] == "FIXTURE") == (source == "FIXTURE")))
+    refused, usage = parts["step"]["refused"], parts["models"]["usage"]
+    _need(type(refused) is dict and len(refused) <= 16 and all(_is(k, TOKEN_RE) and _is(v, CODE_RE) for k, v in refused.items()) and type(parts["models"]["for_ever"]) is bool and code(parts["models"]["chat"]))
+    if usage is not None:
+        _keys(usage, {"charged_bp", "allowance_bp", "campaigns_today", "campaigns_per_day", "turns_today", "turns_per_day", "account_remaining"})
+        _need(all(type(usage[k]) is list and len(usage[k]) == 2 and all(_count(n) for n in usage[k]) for k in ("charged_bp", "allowance_bp"))
+              and all(_count(usage[k]) for k in ("campaigns_today", "campaigns_per_day", "turns_today", "turns_per_day")) and usage["account_remaining"] == "UNKNOWN")
+    feed, cycles, paper = data["feed"], data["cycles"], data["paper"]
+    _keys(feed, {"segments_sealed", "open_segment", "last_reason", "rows", "last_event_ns", "passed", "scan", "markets_known", "markets_ended"})
+    _need(all(_count(feed[k]) for k in ("segments_sealed", "passed", "markets_known", "markets_ended")) and all(feed[k] is None or _count(feed[k]) for k in ("open_segment", "rows"))
+          and code(feed["last_reason"]) and _time(feed["last_event_ns"]) and feed["markets_ended"] <= feed["markets_known"])
+    if feed["scan"] is not None:
+        _keys(feed["scan"], {"pages", "markets_read", "reasons", "stopped"})
+        _need(_count(feed["scan"]["pages"]) and _count(feed["scan"]["markets_read"]) and _counts(feed["scan"]["reasons"]) and code(feed["scan"]["stopped"]))
+    _keys(cycles, {"frozen", "finished", "last", "orders", "fills", "settled", "risk_denied", "exits_refused"})
+    _need(all(_count(v) for k, v in cycles.items() if k != "last") and cycles["finished"] <= cycles["frozen"] and (cycles["last"] is None) == (cycles["finished"] == 0))
+    if cycles["last"] is not None:
+        last = cycles["last"]
+        _keys(last, {"cycle", "segment", "decision_ns", "rows", "reasons", "idea_map", "finished_ns", "outcomes"})
+        _need(all(_count(last[k]) for k in ("cycle", "segment", "rows")) and _time(last["decision_ns"]) and _time(last["finished_ns"]) and _counts(last["reasons"]) and word(last["idea_map"])
+              and type(last["outcomes"]) is dict and len(last["outcomes"]) <= 64 and all(word(k) and _is(v, CODE_RE) for k, v in last["outcomes"].items()))
+    _keys(paper, {"initial_cash", "cash", "realized", "unrealized", "fees", "equity", "positions", "entries", "explore_entries", "closed_entries"})
+    _need(_amounts(paper, "initial_cash", "cash", "realized", "unrealized", "fees", "equity") and (paper["unrealized"] != "UNKNOWN" or paper["equity"] == "UNKNOWN") and _count(paper["closed_entries"])
+          and (paper["entries"] is None and paper["explore_entries"] is None or _count(paper["entries"]) and _count(paper["explore_entries"]) and paper["explore_entries"] <= paper["entries"])
+          and type(paper["positions"]) is list and len(paper["positions"]) <= 16)
+    for held in paper["positions"]:
+        _keys(held, {"market_id", "asset_id", "programme", "theme", "topic", "quantity", "holding_until_ns", "cost", "state", "question"})
+        _need(all(word(held[k]) for k in ("market_id", "asset_id", "theme", "topic")) and _enum(held["programme"], ("STANDARD", "EXPLORE")) and _enum(held["state"], ("HELD", "HELD_UNMANAGED"))
+              and _is(held["quantity"], _AMOUNT) and _is(held["cost"], _AMOUNT) and _time(held["holding_until_ns"]) and _text(held["question"]))
+    _keys(data["roles"], PAIRED_ROLES)
+    for role in data["roles"].values():
+        _keys(role, {"asked", "accepted", "refused", "failed", "waiting", "last_ns", "skipped"})
+        _need(all(_count(role[k]) for k in ("asked", "accepted", "refused", "failed", "waiting")) and role["asked"] == sum(role[k] for k in ("accepted", "refused", "failed", "waiting"))
+              and _time(role["last_ns"]) and (role["last_ns"] is None) == (role["asked"] == 0) and code(role["skipped"]))
+    _need(type(data["signals"]) is list and len(data["signals"]) <= 16)
+    for signal in data["signals"]:
+        _keys(signal, {"market_id", "question", "p_low", "p_yes", "p_high", "valid_until_ns", "state"})
+        _need(word(signal["market_id"]) and _text(signal["question"]) and all(_is(signal[k], _SHARE) for k in ("p_low", "p_yes", "p_high")) and _time(signal["valid_until_ns"]) and _is(signal["state"], CODE_RE))
+    _keys(data["sources"], {"asked", "delivered", "refused"})
+    _need(all(_count(v) for v in data["sources"].values()) and data["sources"]["delivered"] + data["sources"]["refused"] <= data["sources"]["asked"])
+    learning = data["learning"]
+    _need((learning is None) == (record is None))
+    if learning is not None:
+        _keys(learning, {"idea_map", "forecasts", "labels", "censored", "jobs_used", "max_jobs", "waits_because", "groups", "groups_needed", "topics", "joined_themes", "proposed_lessons"})
+        _need(word(learning["idea_map"]) and code(learning["waits_because"]) and all(_count(learning[k]) for k in ("forecasts", "labels", "censored", "jobs_used", "max_jobs", "joined_themes"))
+              and all(learning[k] is None or _count(learning[k]) for k in ("groups", "groups_needed")) and learning["censored"] <= learning["labels"] <= learning["forecasts"]
+              and type(learning["topics"]) is dict and len(learning["topics"]) <= 32 and type(learning["proposed_lessons"]) is list and len(learning["proposed_lessons"]) <= 3)
+        for name, topic in learning["topics"].items():
+            _keys(topic, {"state", "changes_ns", "ended_entries"})
+            _need(word(name) and _enum(topic["state"], ("ACTIVE", "QUARANTINED", "RETEST")) and _time(topic["changes_ns"]) and _count(topic["ended_entries"]))
+        for lesson in learning["proposed_lessons"]:
+            _keys(lesson, {"role", "trigger", "text"})
+            _need(all(v is not None and _text(v) for v in lesson.values()))
+    allows, step, collect = record and record["allows"], parts["step"]["state"], parts["collect"]["state"]
+    condition = ("STALE" if data["at"] < stale_before_utc else "NO_RECORD" if record is None else "STOPPED" if allows == "STOPPED" else "ENDED" if allows not in ("ACTIVE", "EXITS_ONLY") or step == "ENDED"
+                 else "DEGRADED" if step != "RUNNING" or collect in ("REFUSED", "STALE", "UNKNOWN", "ENDED") else allows)
+    return {"status": data, "condition": condition, "label": PAPER_STATUS_LABEL}
+
+
+def load_research_status(path: Path, now_utc: str, stale_before_utc: str, paper_stale_before_utc: str | None = None) -> dict:
     """S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01: what the last tick recorded, read on every request. No digest can be pinned
     for a file of every tick, so the label says that nothing was verified here; an old, stopped or blocked state is never RUNNING."""
     raw = _read(path)
@@ -408,6 +511,8 @@ def load_research_status(path: Path, now_utc: str, stale_before_utc: str) -> dic
         _need(canonical_bytes(data) == raw)
     except (ValueError, RecursionError):
         raise AgentOpsUnavailable() from None
+    if type(data) is dict and data.get("schema_id") == PAPER_STATUS_SCHEMA:
+        return _paper_status(data, now_utc, paper_stale_before_utc or stale_before_utc)
     _keys(data, STATUS_KEYS)
     word, count = (lambda v: _is(v, _WORD)), _count
     _need(data["schema_id"] == "s10-research-status-v1" and data["authorizes"] == "NOTHING" and all(_is(data[k], MOMENT_RE) for k in ("as_of", "valid_until", "next_tick_utc"))

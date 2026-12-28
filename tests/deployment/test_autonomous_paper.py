@@ -25,6 +25,7 @@ pytestmark = pytest.mark.skipif(os.name == "nt" or not hasattr(os, "geteuid"), r
 from src.data_layer.analytical_research import research_adaptation as RA  # noqa: E402
 from src.data_layer.analytical_research.research_optimization import CycleStop  # noqa: E402
 from src.research_runtime import autonomous_paper as AP  # noqa: E402
+from src import operator_cockpit_agent_ops as VIEW  # noqa: E402
 from tools.deployment import run_autonomous_paper as W  # noqa: E402
 from tools.deployment import run_research_cycle as RR  # noqa: E402
 from tools.deployment import runtime_baseline as RB  # noqa: E402
@@ -107,8 +108,7 @@ class Clock:
             self.then(self)
 
 
-@pytest.fixture
-def host(tmp_path, monkeypatch):
+def layout(tmp_path, monkeypatch):
     """The production layout; what production gives to root belongs to the test user here."""
     assert W.TRUSTED_OWNER_UID == 0 and str(W.RECORD_DIR) == "/etc/polymarket/autonomous-paper" and str(W.STATE_ROOT) == "/var/lib/polymarket/autonomous_paper"
     folder, state, machine = tmp_path / "etc", tmp_path / "state", tmp_path / "machine-id"
@@ -118,6 +118,11 @@ def host(tmp_path, monkeypatch):
     for module, name, value in ((W, "TRUSTED_OWNER_UID", os.geteuid()), (W, "RECORD_DIR", folder), (W, "STATE_ROOT", state), (RB, "MACHINE_ID_PATH", machine), (RR, "active_release", lambda: RELEASE)):
         monkeypatch.setattr(module, name, value)
     return tmp_path
+
+
+@pytest.fixture
+def host(tmp_path, monkeypatch):
+    return layout(tmp_path, monkeypatch)
 
 
 def install(value: dict | bytes, mode=0o644) -> str:
@@ -737,6 +742,16 @@ def test_only_a_recorded_exact_resolution_settles(host):
     assert refusal(W.ends_in, store("two.sqlite3", resolved(1), resolved(1, '["0", "1"]')), [names]) == "RESOLUTION_CONFLICT"
 
 
+def page_status() -> dict:
+    """What the page would show now. Each status file of a run must pass the closed check of the page."""
+    raw = (W.STATE_ROOT / "status.json").read_bytes()
+    at = json.loads(raw)["at"]
+    try:
+        return VIEW.load_research_status(W.STATE_ROOT / "status.json", at, at)
+    except VIEW.AgentOpsUnavailable:
+        raise AssertionError(raw.decode("utf-8")[:6000]) from None
+
+
 class Chain:
     """The real collector and the real step service on one clock; the step works while the segment is open, as two processes would."""
 
@@ -745,7 +760,7 @@ class Chain:
         self.venue, self.w = venue, venue.world(**more)
         self.gate = W.Gate(self.w)
         self.collector, self.step = W.Collector(self.gate, self.w), W.Stepper(self.gate, self.w)
-        self.each = lambda: None
+        self.each, self.shown_ns, self.page = lambda: None, 0, None
         venue.on_nap = self.nap
 
     def nap(self) -> None:
@@ -755,6 +770,9 @@ class Chain:
 
     def tick(self) -> None:
         self.step(self.gate.open())
+        if self.step.told_ns != self.shown_ns:
+            self.shown_ns = self.step.told_ns
+            self.page = page_status()
 
     def turns(self, count=1) -> None:
         """Whole segments, each with the work of the step service after its seal."""

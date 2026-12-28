@@ -47,6 +47,7 @@ from src.data_layer.polymarket import market_truth_data_api as DA  # noqa: E402
 from src.data_layer.polymarket import market_truth_websocket as WS  # noqa: E402
 from src.data_layer.polymarket.market_truth import AcquisitionLimits, MarketTruthError  # noqa: E402
 from src.data_layer.polymarket.market_truth_store import MarketTruthStore  # noqa: E402
+from src import operator_cockpit_agent_ops as VIEW  # noqa: E402
 from src.research_runtime import autonomous_paper as AP  # noqa: E402
 from tools.alpha import run_paper_forward as PF  # noqa: E402
 from tools.alpha import run_source_broker as BR  # noqa: E402
@@ -739,8 +740,12 @@ class Stepper:
         return STEP_PAUSE
 
     def close(self, reason: str) -> None:
+        """At an end the frozen cycle of the last segment is worked out up to its seal, and the page is told."""
         self.part("segments", self.take_segments)
         self.part("status", lambda: self.tell(None, reason))
+
+    def idle(self) -> None:
+        self.close("STOPPED")
 
     # -------------------------------------------------------------- what others left
 
@@ -1404,6 +1409,36 @@ def _shown(name: str) -> dict:
         return {"reason": "STATE_UNREADABLE"}
 
 
+def _told(text: str | None) -> str | None:
+    """Text of a market or a role for the page, which refuses a whole file with words in the form of a secret."""
+    return None if text is None else "TEXT_WITHHELD" if VIEW.SECRET_RE.search(json.dumps(text, ensure_ascii=False)) else AP._line(text)
+
+
+BAD_COLLECT = ("SOURCE_REFUSED", "STORAGE_LIMIT", "CLOCK_WENT_BACK", "STATE_UNREADABLE", "REQUEST_INVALID")
+TELL_LATE, CAMPAIGN_LATE = 180 * AP.NS, 2 * AP.CHILD_LIFE
+
+
+def parts_of(step: Stepper, sealed: list[dict], ended: str | None, now: int) -> dict:
+    """For each service its state, reason, last and next time and the kind of its data. A service that has not written in time is STALE."""
+    book, record, collect, models = step.book, step.book.record, _shown("collect"), _shown("models")
+    kind = "UNKNOWN" if record is None else "FIXTURE" if AP.is_fixture(record) else "REAL_PUBLIC_DATA"
+    last = sealed[-1]["ended_ns"] if sealed else None
+    opened = max((s["ends_at_ns"] for n, s in book.selected.items() if n > len(sealed)), default=0)  # the segment that is open now
+    due = max(last or 0, opened, collect.get("next_ns") or 0)
+    late = record is not None and now > due + (record["timing"]["segment_seconds"] + LONGEST_WAIT) * AP.NS
+    collecting = "UNKNOWN" if not collect and not due else "REFUSED" if collect.get("reason") in BAD_COLLECT else "STALE" if late else ended and "ENDED" or ("WAITING" if (collect.get("next_ns") or 0) > now else "RUNNING")
+    off = record is not None and record["provider"]["route"] == AP.ROUTE_OFF
+    seen = models.get("at_ns")
+    asking = "OFF" if off else "UNKNOWN" if type(seen) is not int else "STALE" if now > seen + (TELL_LATE if models.get("running_task") is None else CAMPAIGN_LATE) else "WAITING" if models.get("reason") else "RUNNING"
+    own = "UNKNOWN" if record is None else "ENDED" if ended else "REFUSED" if step.refused else "RUNNING"
+    label = lambda state, right: state if state in ("STALE", "UNKNOWN") else right  # noqa: E731
+    return {"collect": {"state": collecting, "label": label(collecting, kind), "reason": collect.get("reason"), "last_ns": last, "next_ns": collect.get("next_ns") or None},
+            "step": {"state": own, "label": label(own, "FIXTURE" if kind == "FIXTURE" else "SIMULATED_EXECUTION"), "reason": ended or next(iter(step.refused.values()), None), "refused": dict(sorted(step.refused.items())),
+                     "last_ns": book.at_ns or None, "next_ns": None if ended else now + STEP_PAUSE * AP.NS},
+            "models": {"state": asking, "label": label(asking, kind), "reason": models.get("reason"), "last_ns": seen, "next_ns": until if AP.whole(until := models.get("until_ns"), 1, 1 << 61) else None,
+                       "for_ever": models.get("until_ns") == FOR_EVER, "usage": models.get("usage"), "chat": models.get("chat")}}
+
+
 def role_counts(book: AP.Book, skipped: dict) -> dict:
     out = {r: {"asked": 0, "accepted": 0, "refused": 0, "failed": 0, "waiting": 0, "last_ns": None, "skipped": skipped.get(c)} for c, pair in AP.PAIRS.items() for r in pair}
     for ordinal, task in book.tasks.items():
@@ -1422,7 +1457,7 @@ def role_counts(book: AP.Book, skipped: dict) -> dict:
 def status_of(step: Stepper, found: Standing | None, ended: str | None) -> dict:
     """Everything the page may show, from the journal and the own state files. What is not known is UNKNOWN and never zero."""
     book, now, unknown = step.book, step.world.clock(), "UNKNOWN"
-    collect, models, record = _shown("collect"), _shown("models"), book.record
+    record = book.record
     sealed = [s for _, s, _ in seals()] if "segments" not in step.refused else []
     finished = [c for _, c in sorted(book.cycles.items()) if c["finished"]]
     last = finished[-1]["finished"] if finished else None
@@ -1449,26 +1484,25 @@ def status_of(step: Stepper, found: Standing | None, ended: str | None) -> dict:
         "evidence_label": "NON_CONFIRMATORY_RESEARCH_PAPER",
         "record": None if record is None else {"authorization_id": record["authorization_id"], "sha256": book.record_sha256, "allows": found.allows if found else ended or unknown,
                                                "entries_until": record["entries_until"], "valid_until": record["valid_until"], "release": record["release"]},
-        "parts": {"collect": {"reason": collect.get("reason"), "next_ns": collect.get("next_ns"), "last_ns": sealed[-1]["ended_ns"] if sealed else None},
-                  "step": {"reason": next(iter(step.refused.values()), None), "refused": dict(sorted(step.refused.items())), "last_ns": book.at_ns or None, "ended": ended},
-                  "models": {k: models.get(k) for k in ("reason", "until_ns", "at_ns", "usage", "chat")}},
+        "parts": parts_of(step, sealed, ended, now),
         "feed": {"segments_sealed": len(sealed), "open_segment": int(segment.name) if segment is not None and not (segment / "seal.json").exists() else None, "last_reason": sealed[-1]["reason"] if sealed else None,
                  "rows": sealed[-1]["rows"] if sealed else None, "last_event_ns": sealed[-1]["ended_ns"] if sealed else None, "passed": len(book.passed),
                  "scan": book.selected[max(book.selected)]["scan"] if book.selected else None, "markets_known": len(book.markets), "markets_ended": len(book.ended)},
         "cycles": {"frozen": len(book.cycles), "finished": len(finished), "last": None if not finished else {k: finished[-1][k] for k in ("cycle", "segment", "decision_ns", "rows", "reasons", "idea_map")} |
                    {"finished_ns": last["at_ns"], "outcomes": last["reasons"]}, **totals},
         "paper": {**money, "positions": [{**{k: e[k] for k in ("market_id", "asset_id", "programme", "theme", "topic", "quantity", "holding_until_ns")}, "cost": e["basis"],
-                                          "question": (book.market(e["market_id"]) or {}).get("question")} for e in opening["entries"]] if opening else [],
+                                          "state": "HELD_UNMANAGED" if ended else "HELD",
+                                          "question": _told((book.market(e["market_id"]) or {}).get("question"))} for e in opening["entries"]] if opening else [],
                   "entries": len(opening["tags"]) if opening else None, "explore_entries": opening["tags"].count("EXPLORE") if opening else None, "closed_entries": len(book.closed)},
         "roles": role_counts(book, getattr(step, "skipped", {})),
-        "signals": [{"market_id": s["market_id"], "question": book.markets[s["market_id"]]["question"], "p_low": s["p_low"], "p_yes": s["p_yes"], "p_high": s["p_high"], "valid_until_ns": s["valid_until_ns"],
+        "signals": [{"market_id": s["market_id"], "question": _told(book.markets[s["market_id"]]["question"]), "p_low": s["p_low"], "p_yes": s["p_yes"], "p_high": s["p_high"], "valid_until_ns": s["valid_until_ns"],
                      "state": "MARKET_ENDED" if s["condition_id"] in book.ended else s["reason"] or ("SIGNAL_EXPIRED" if now >= s["valid_until_ns"] else "QUESTION_WAITS" if s["market_id"] in asking else "USABLE")}
                     for s in signals if s][-16:],
         "sources": {"asked": len(book.needs), "delivered": sum(s["delivered"] for s in book.sources.values()), "refused": sum(not s["delivered"] for s in book.sources.values())},
-        "learning": None if learning is None else {"idea_map": learning["subjects"][0]["version_in_use"] or RA.FIRST[RA.IDEAS], "labels": len(book.ideas), "censored": sum(i["label"] == "CENSORED" for i in book.ideas),
+        "learning": None if learning is None else {"idea_map": learning["subjects"][0]["version_in_use"] or RA.FIRST[RA.IDEAS], "forecasts": len(book.signals), "labels": len(book.ideas), "censored": sum(i["label"] == "CENSORED" for i in book.ideas),
                                                    "jobs_used": learning["jobs_used"], "max_jobs": learning["max_jobs"], "waits_because": learning["subjects"][0]["waits_because"], "groups": learning["subjects"][0]["groups"],
                                                    "groups_needed": learning["subjects"][0]["groups_needed"], "topics": topics, "joined_themes": len(book.joins),
-                                                   "proposed_lessons": [r["output"]["lesson"] for x in book.results.values() for r in x["roles"] if r["output"] and r["output"].get("lesson")][-3:]}}
+                                                   "proposed_lessons": [{k: _told(r["output"]["lesson"][k]) for k in ("role", "trigger", "text")} for x in book.results.values() for r in x["roles"] if r["output"] and r["output"].get("lesson")][-3:]}}
 
 
 def cmd_status() -> dict:

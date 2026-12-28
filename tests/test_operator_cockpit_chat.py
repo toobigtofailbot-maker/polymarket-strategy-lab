@@ -638,6 +638,8 @@ const left = new AbortController(); let turns = 0;
 let asked = 0;  // before the read, by the transport, after the answer
 out.during = await run([[200, record("RUNNING")]], async () => {}, { signal: { get aborted() { asked += 1; return asked > 2; } } });
 out.left = await run([[200, record("RUNNING")]], async () => { if (++turns === 3) left.abort(); }, left);
+answers = [[200, record("QUEUED")]]; calls.length = 0;
+out.standing = [await followRequest("chatrequest-1", new AbortController().signal, () => {}, async () => {}, STANDING_LIMIT_MS), calls.length];
 
 let made = 0; const makeId = () => `id-${++made}`;
 const draft = { conversation_id: null, mode: "ASK", question: "Why?", context: null };
@@ -670,6 +672,7 @@ out.contexts = [["paper", null], ["paper", "x"], ["strategy", "strategyversion:s
     assert out["gone"]["result"]["code"] == "NOT_FOUND" and out["gone"]["reads"] == 1
     assert out["limit"]["result"] == {"ok": "GAVE_UP"} and out["waited"] == 150_000 and out["limit"]["reads"] == 75 and out["limit"]["methods"] == ["GET"]
     assert out["during"] == {"result": {"ok": "LEFT"}, "seen": [], "methods": ["GET"], "reads": 1}  # left while the answer was on its way
+    assert out["standing"] == ["GAVE_UP", 480] and "standing === undefined ? undefined : STANDING_LIMIT_MS" in page  # it may wait fifteen minutes for its turn
     assert out["left"]["result"] == {"ok": "LEFT"} and out["left"]["reads"] == 2  # nothing is read or shown after leaving
     # A repeat after a lost connection is the same question; a changed one is a new question. One click is one request.
     assert out["ids"] == ["id-1", "id-1", "id-2", "id-3"]
@@ -690,7 +693,7 @@ out.contexts = [["paper", null], ["paper", "x"], ["strategy", "strategyversion:s
         "INVALID_INPUT", "SECRET_REFUSED", "SECRET_WRONG", "SIGN_IN_LOCKED", "OWNER_ACCESS_OFF", "OWNER_SESSION_REQUIRED", "CSRF_REFUSED", "ORIGIN_REFUSED",
         "HOST_REFUSED", "PROXY_REFUSED", "NOT_FOUND", "REPLAY_CONFLICT", "CHAT_UNAVAILABLE", "BUSY", "RATE_LIMITED"}
     states = page[page.index("const STATE_WORDS"):page.index("function StatePanel(")]
-    assert re.findall(r"^  ([A-Z_]+): \[", states, re.M) == ["OFF", "DIRECTORY_IN_USE", "RUNTIME_MISSING", "PROVIDER_NOT_AUTHORIZED", "OFFLINE_TEST", "PROVIDER_TEST", "PROVIDER_READY"]
+    assert re.findall(r"^  ([A-Z_]+): \[", states, re.M) == ["OFF", "DIRECTORY_IN_USE", "RUNTIME_MISSING", "PROVIDER_NOT_AUTHORIZED", "PROVIDER_PAUSED", "OFFLINE_TEST", "PROVIDER_TEST", "PROVIDER_READY"]
     ends = page[page.index("const STATE_TEXT"):page.index("const REFUSAL_WORDS")]
     assert set(re.findall(r"^  ([A-Z_]+):", ends, re.M)) == {"QUEUED", "RUNNING", *chat.END_STATES}
     assert [view for view in re.search(r"CHAT_VIEWS = \[(.*?)\]", source).group(1).replace('"', "").split(", ")] == list(chat.VIEWS)
