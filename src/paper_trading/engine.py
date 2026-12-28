@@ -732,6 +732,90 @@ class PaperEngine:
         return cls(store, state, head)
 
     @classmethod
+    def create_continued(
+        cls,
+        store: PaperStore,
+        previous: PaperStore,
+        binding: ResearchPaperStrategyBinding,
+        limits: PaperRiskLimits,
+        *,
+        session_label: str,
+        created_time_ns: int,
+    ) -> "PaperEngine":
+        """Open a new research session with the exact closing portfolio of the finished one in ``previous``.
+
+        Cash, positions with their cost and the realized results go on. Marks, books and gaps do not, so a held asset has
+        no value until its first fresh book. ``previous`` is replayed in full and only read.
+        """
+        validate_research_strategy_binding(binding)
+        validate_risk_limits(limits)
+        if not isinstance(session_label, str) or not session_label:
+            raise PaperTradingError("FIELD_VALUE_INVALID")
+        if type(created_time_ns) is not int or created_time_ns < 0:
+            raise PaperTradingError("FIELD_VALUE_INVALID")
+        if store.load_state() is not None:
+            raise PaperTradingError("SESSION_ALREADY_EXISTS")
+        last = cls.open(previous)
+        closed, head = last.state, last.expected_head
+        if type(closed.binding) is not ResearchPaperStrategyBinding:
+            raise PaperTradingError("BINDING_KIND_INVALID")
+        if closed.control_state != "RUNNING":
+            raise PaperTradingError("PREVIOUS_SESSION_NOT_RUNNING")
+        if any(order.status in _ACTIVE for order in closed.orders):
+            raise PaperTradingError("PREVIOUS_SESSION_HAS_OPEN_ORDER")
+        if Decimal(limits.initial_cash) != Decimal(closed.limits.initial_cash):
+            raise PaperTradingError("INITIAL_CASH_CHANGED")
+        if created_time_ns < max(event.event_time_ns for event in previous.events()):
+            raise PaperTradingError("PREVIOUS_SESSION_IS_LATER")
+        source = {"session_id": closed.session_id, **asdict(head)}
+        session_id = content_id(
+            "papersession:sha256:",
+            {
+                "binding_id": binding.binding_id,
+                "binding_kind": binding.binding_kind,
+                "limits": asdict(limits),
+                "session_label": session_label,
+                "created_time_ns": created_time_ns,
+                "continued_from": source,
+            },
+        )
+        state = PaperState(
+            session_id=session_id,
+            binding=binding,
+            limits=limits,
+            control_state="RUNNING",
+            account=closed.account,
+            orders=(),
+            fills=(),
+            markouts=(),
+            risk_decisions=(),
+            marks=(),
+            mark_times=(),
+            books=(),
+            gapped_assets=(),
+            resolution_pending=closed.resolution_pending,
+            last_market_receive_ns=None,
+        )
+        event = _event(
+            "SESSION_INITIALIZED",
+            created_time_ns,
+            {
+                "session_id": session_id,
+                "binding_id": binding.binding_id,
+                "binding_kind": "RESEARCH_PAPER",
+                "research_paper_only": True,
+                "simulated_paper_only": True,
+                "qualification_claim": False,
+                "gate_c_eligible": False,
+                "limits": asdict(limits),
+                "continued_from": source,
+            },
+            state,
+        )
+        head = store.commit((event,), state_to_mapping(state), expected_head=None)
+        return cls(store, state, head)
+
+    @classmethod
     def open(cls, store: PaperStore) -> "PaperEngine":
         raw, events, head = store.recovery_snapshot()
         if raw is None:
