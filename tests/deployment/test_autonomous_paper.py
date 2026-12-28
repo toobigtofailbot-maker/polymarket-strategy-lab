@@ -315,6 +315,19 @@ def test_stop_revoke_and_expiry_end_every_part_and_children_stay_inside(host, mo
         close = staticmethod(lambda _reason: None)
     W.serve("models", lambda gate, w: Early, world(clock))
     assert set(told) == {"NOT_YET_VALID"}
+    # The page names the record that waits, also when an earlier one ran before it.
+    (W.RECORD_DIR / W.REVOKED_NAME).unlink()
+    for name, at, word in (("paper-first-one", START, "NOT_YET_VALID"), ("paper-second-one", START + 2 * H, "NOT_YET_VALID"), ("paper-third-one", START + 3 * H, "STOPPED")):
+        if word == "STOPPED":
+            W.cmd_stop()
+        digest = install(record(("authorization_id", name), issued=utc(at), valid_from=utc(at + (H if word != "STOPPED" else 0))))
+        w = world(Clock(at + 60 * S))
+        step = W.Stepper(W.Gate(w), w)
+        step.idle(step.gate.now().allows)
+        page = page_status()
+        assert page["condition"] == word and [page["status"]["record"][k] for k in ("authorization_id", "sha256", "allows")] == [name, digest, word] and step.refused == {}
+    W.cmd_resume()
+    digest = install(record())
     # One process for each part.
     install(record())
     clock = Clock()
@@ -734,11 +747,13 @@ def test_markets_are_chosen_by_rule_with_a_reason_for_each(host):
         if len(reads) == 2:
             raise CycleStop("CANCELLED")
         return {"receipt_id": "receipt:" + "b" * 64}
-    ask(needs=[need(1), need(2), need(3, topic=1), dict(need(4), standing_sha256="0" * 64), dict(need(5), ordinal=["5"])])
+    foreign = need(6)
+    foreign["body"]["need"].update(topic="PUBLIC_FINANCE", fields=["public_debt_usd"])  # a known source that the record does not name
+    ask(needs=[need(1), need(2), need(3, topic=1), dict(need(4), standing_sha256="0" * 64), dict(need(5), ordinal=["5"]), foreign])
     collect(venue, turns=2, broker=broker)
     folder = W.STATE_ROOT / "collect/needs"
     out = {int(p.stem): json.loads(p.read_bytes()) for p in folder.glob("*.json")}
-    assert [(n, out[n]["status"]) for n in sorted(out)] == [(0, "REFUSED"), (1, "READ"), (2, "FAILED"), (3, "READ"), (4, "REFUSED")] and out[2]["reason"] == "CANCELLED" and out[1]["receipt"] == "b" * 64 + ".json"
+    assert [(n, out[n]["status"]) for n in sorted(out)] == [(0, "REFUSED"), (1, "READ"), (2, "FAILED"), (3, "READ"), (4, "REFUSED"), (6, "REFUSED")] and out[6]["reason"] == "SOURCE_NOT_ADMITTED" and out[2]["reason"] == "CANCELLED" and out[1]["receipt"] == "b" * 64 + ".json"
     collect(venue, turns=1, broker=broker)
     assert reads == ["need-1", "need-2", "need-3"]
     # A process that ended in the middle of a read does not know its outcome and never asks again.

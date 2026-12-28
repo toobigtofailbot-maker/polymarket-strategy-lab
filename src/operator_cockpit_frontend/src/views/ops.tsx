@@ -838,7 +838,7 @@ function PaperSystemBody({ response }: { response: PaperSystemResponse }) {
               <td>
                 <StatusPill tone={state === "RUNNING" || state === "WAITING" ? "neutral" : "warning"}>{state}</StatusPill>
               </td>
-              <td>{DATA_WORDS[old ? "STALE" : part.label]}</td>
+              <td>{name === "models" && !old && part.label === "REAL_PUBLIC_DATA" ? "Model answers about public data" : DATA_WORDS[old ? "STALE" : part.label]}</td>
               <td>{part.reason === null ? "None" : <Token>{part.reason}</Token>}</td>
               <td>
                 <Moment ns={part.last_ns} />
@@ -873,7 +873,7 @@ function PaperSystemBody({ response }: { response: PaperSystemResponse }) {
         />
         <Metric
           label="Market segments"
-          value={`${feed.segments_sealed} sealed, ${feed.passed} passed over${feed.open_segment === null ? "" : `, ${feed.open_segment} open`}`}
+          value={`${feed.segments_sealed} sealed, ${feed.passed} passed over${feed.open_segment === null ? "" : `, number ${feed.open_segment} is open`}`}
         />
         <Metric label="Last market event" value={<Moment ns={feed.last_event_ns} />} />
         <Metric label="Model work today" value={usage === null ? "not known" : `${usage.campaigns_today} of ${usage.campaigns_per_day} campaigns, ${usage.turns_today} of ${usage.turns_per_day} turns`} />

@@ -817,6 +817,8 @@ class Stepper:
         self.idle(reason)
 
     def idle(self, reason: str) -> None:
+        if reason in ("STOPPED", "NOT_YET_VALID"):  # it is the record that waits, so the page names this one and no earlier one
+            self.part("record", lambda: self.use_record(self.gate.first))
         if self.book.record_sha256 == self.gate.first.sha256:
             self.part("segments", self.take_segments)
         self.part("status", lambda: self.tell(None, reason))

@@ -78,7 +78,7 @@ The first independent review of the finished code asked for these repairs. Each 
 | One dead source held up the forecasts of all other markets | No market waits longer than five minutes for the others |
 | Questions and seals were worked out again at each use, so a look became slower with every week | Once for a new set, a passed deadline or a changed file. `test_work_for_each_look_stays_small_and_slow_sources_do_not_stop_forecasts` |
 | Three steps of the runbook did not fit the program | Corrected: length of a segment, words of a switched-off provider, restart after a new record |
-| An unsafe quota folder ended the models service; a record before its time was told as stopped; 1 to 4 GiB of storage could never hold a second segment; a vanished file ended the collector; one removed store excused every end without proof | A closed reason, `NOT_YET_VALID`, at least 4 GiB, no error, and only an end inside the removed store is excused |
+| An unsafe quota folder ended the models service; a record before its time was told as stopped; 1 to 4 GiB of storage could never hold a second segment; a vanished file ended the collector; one removed store excused every end without proof | A closed reason, `NOT_YET_VALID` with the record that waits, at least 4 GiB, no error, and only an end inside the removed store is excused |
 
 ## Negative test matrix
 

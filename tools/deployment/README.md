@@ -194,7 +194,8 @@ services and `status`, `stop`, `verify` run as the user `polymarket`; `authorize
 | A13 Way back (PENDING) | `P stop`, stop and disable the three units, take `--research-status` out of the drop-in, `current` to the earlier release | The earlier pages work; all files of the paper system are unchanged | A changed file | Restore from step A2 |
 
 A unit that ends with `NOT_ALLOWED` or `ENDED` says why in its journal and is not started again by systemd: after a new record start it by
-hand. A new release needs a new record, because a record names its release.
+hand. A new release needs a new record, because a record names its release. A full disk or another file error ends a unit with code 1;
+after five such ends in 30 minutes systemd leaves it down and the page shows it as `STALE`: remove the cause, then start it by hand.
 
 What only the owner decides, each value written into the record: unattended use of the account, purchased credits off, the visible model
 and the unknown cost per answer; the right to use the market source; the bound of the fee; virtual money, sizes and limits; which
