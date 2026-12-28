@@ -21,7 +21,9 @@ recomputation of every frozen byte -> one-shot claim -> native ``assess_question
 ``append_alpha_factory_records`` -> cold read. Evidence class OFFLINE_NATIVE_DELEGATION_PROVIDER_ROUTE_MOCK_TEST_ONLY.
 
 Real lane (Linux target host only, S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01): ``plan-real`` writes one exact plan
-offline. ``run-real`` needs the owner's one-use grant, private selection and two operator records for that plan; the
+offline. ``run-real`` needs the owner's one-use grant, private selection and two operator records for that plan. The
+models service of the paper system (S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01) gives it the same three documents, derived from the
+owner's one standing record; host and child read that record again, and a person's typed digest is not asked for there. The
 protected custody module then admits, preflights and runs the same worker inside its credential-holding child, where
 the bearer is attached to at most one request per role. This tool never sees a credential. ``verify-real`` is
 read-only and at best reports CONSISTENT_AS_RECORDED. Running the real lane needs a separate owner approval.

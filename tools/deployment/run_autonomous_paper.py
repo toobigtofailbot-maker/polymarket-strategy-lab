@@ -248,10 +248,14 @@ def cmd_revoke() -> dict:
 
 
 def serve(part: str, begin: Callable[[Gate, World], Callable[[Standing], float]], world: World) -> dict:
-    """One service until the record ends. ``begin`` prepares it and gives its step; a step says how long to wait."""
+    """One service until the record ends. ``begin`` prepares it and gives its step; a step says how long to wait.
+    Without a valid record this is a normal end with its reason, so that systemd does not start it again."""
     with RR._lock(_folder("locks", part)) as held:
         _require(held, "ALREADY_RUNNING")
-        gate = Gate(world)
+        try:
+            gate = Gate(world)
+        except CycleStop as stop:
+            return {"status": "NOT_ALLOWED", "reason": str(stop)}
         if gate.now().final:
             return {"status": "ENDED", "reason": gate.now().allows}
         work = begin(gate, world)

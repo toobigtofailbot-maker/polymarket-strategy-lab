@@ -173,7 +173,10 @@ def test_nothing_runs_without_one_exact_root_owned_paper_record(host, monkeypatc
     read = lambda: refusal(W.read_standing, world())  # noqa: E731
     begun = []
     run = lambda part="step": W.serve(part, lambda gate, w: begun.append(part) or (lambda found: 1), world())  # noqa: E731
-    assert read() == "RECORD_MISSING" and refusal(run) == "RECORD_MISSING"  # off without a record
+    assert read() == "RECORD_MISSING" and run() == dict(status="NOT_ALLOWED", reason="RECORD_MISSING")  # off without a record
+    for part in ("collect", "step"):  # a normal end for systemd, which starts it again only after a failure
+        assert W.main([part]) == 0 and json.loads(capsys.readouterr().out) == dict(status="NOT_ALLOWED", reason="RECORD_MISSING")
+    assert W.main(["models", *(x for name in W.PRIVATE for x in ("--" + name.replace("_", "-"), "/nowhere"))]) == 0 and "RECORD_MISSING" in capsys.readouterr().out
     install(record())
     assert read() is None and W.read_standing(world()).allows == "ACTIVE"
     for code, change in LEAVES:

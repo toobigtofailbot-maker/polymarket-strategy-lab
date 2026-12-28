@@ -106,7 +106,7 @@ Fixed places, all of the user `polymarket`, folders 0700 and files 0600:
 | `/var/lib/polymarket/control_center/owner/access.json` | digest, id and end of the owner sign-in; the server reads it |
 | `/var/lib/polymarket/control_center/chat` | records of the conversation |
 | `/var/lib/polymarket/control_center/chat_provider` | hand-over between the server and the attended command, and the journal of each window |
-| `/var/lib/polymarket/owner_private` | credential slot, selection file, chat grant and the two operator records; nothing else and nowhere else |
+| `/var/lib/polymarket/owner_private` | credential slot, selection file, chat grant and the two operator records; the models service of the paper system adds and removes its derived ones. Nothing else and nowhere else |
 
 The server and the attended command run as the same system user. The drop-in hides `/var/lib/polymarket/owner_private` from
 the server. That is an added barrier and no complete separation. The unit does not start while that folder is missing.
@@ -159,3 +159,53 @@ the hidden one. Know before you start it:
   use a new grant.
 - A crash in the middle of a credential refresh leaves the slot pending for every lane, the pilot too. Repair the slot first.
 - The first failed turn ends the window. Nothing is sent again.
+
+## Owner steps for the autonomous paper system (S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01)
+
+Contract: `docs/autonomous_paper_system_contract.md`. Three services run paper cycles without a person: `collect` (public pages and one
+stream), `step` (cycles, simulated orders, status; no network) and `models` (role pairs and the owner's questions). Every step is
+PENDING: the package touched no host, account or provider. Finished software is not a running system, and a running system is no
+evidence of performance. A failed check stops the order.
+
+`P` below is `/opt/polymarket/current/.venv/bin/python -B /opt/polymarket/current/tools/deployment/run_autonomous_paper.py`. The
+services and `status`, `stop`, `verify` run as the user `polymarket`; `authorize`, `resume` and `revoke` as root.
+
+| Place | Holds |
+|---|---|
+| `/etc/polymarket/autonomous-paper` | the one standing record and the list of revoked ones, written only by root through `P authorize` and `P revoke` |
+| `/var/lib/polymarket/autonomous_paper` | sealed segments, journal, cycles, tasks, results, status; user `polymarket`, 0700 |
+| `/var/lib/polymarket/model_quota` | `eligibility.json`, `policy.json`, `snapshot.json` and an empty `ledger.jsonl`; `polymarket`, 0700 |
+| `/var/lib/polymarket/autonomous_work` | neutral work folder of the model calls; `polymarket`, 0700 |
+
+| Step | Do | Check | Stop | Way back |
+|---|---|---|---|---|
+| A1 Pilot (PENDING) | Let the offline pilot of commit `bb025244573bf73e762fc426d3c697072ea5cfa5` finish its two ticks and keep its files | Both reports exist and are unchanged; nothing is made again | A failed tick or a damaged record | The stop of that kit |
+| A2 Backup and release (PENDING) | Steps 1, 2 and 13 of the section above with the accepted merge commit; then `daemon-reload` | `execution-host-currentness` passes and names this commit | Any mismatch | `current` back to the earlier release |
+| A3 Folders (PENDING) | Make the three folders below `/var/lib/polymarket` of the table above, and those of the Control Center | Owner `polymarket`, 0700, no link | Any other owner, mode or link | Remove only the new empty folders |
+| A4 Record without a provider (PENDING) | `P template > draft.json`; fill in every owner value, provider route `OFF`; `P authorize --record draft.json` in a real terminal and type the digest of the file | `RECORD_INSTALLED` with the same digest | A refusal: its code names the field | `P revoke`; it ends this record for good |
+| A5 Collector (PENDING) | Install the three unit files, `systemd-analyze verify` them, start only `polymarket-autonomous-collect` | After ten minutes one sealed segment with reason `SEGMENT_TIME` and rows above zero; the critical probe keeps its limit | `SOURCE_REFUSED`: the source said no. Never try again before the rights are clear | `systemctl stop`; sealed segments stay |
+| A6 Step (PENDING) | Start `polymarket-autonomous-step` | `P status` younger than one minute; a finished cycle that says `NO_SIGNAL`; `P verify` says `VERIFIED` | `step` is `REFUSED` with a code. It repairs nothing by itself | `systemctl stop`; keep all files for the question why |
+| A7 View (PENDING) | Install the owner drop-in of step 8 above; it reads the status file | Operations shows the condition, `REAL_PUBLIC_DATA`, `SIMULATED_EXECUTION` and `PROVIDER_DISABLED`, also on the phone. After `P stop` it says stopped | A healthy word for a stopped or old state | Remove the drop-in |
+| A8 Sign-in, pinned Hermes and quota (PENDING) | A slot with its own sign-in, `selection.json`, the pinned checkout and the three quota files; `PM_AP_PIN_ROOT=/absolute/path/of/the/pinned/hermes` in `/etc/polymarket/deployment/autonomous-models.env` | Purchased credits are off in the account; the model is visible; modes 0700 and 0600 | One of the four statements of the record is not true | Delete the slot and sign the session out |
+| A9 Record with a provider (PENDING) | Fill in `provider`, `P stop`, `P authorize` the new record, `P resume`, start all three units | `P status` names the new record; the first claim is in the ledger and has its end | `DEFERRED_*`, a second claim for one task, or usage that the account shows and the ledger does not | `P revoke`, then step A4 |
+| A10 One question (PENDING) | Ask one question on the page | `Answered`, with at least one line under Backed by records; the turn is in the same ledger | Any other end; nothing is repeated by itself | Stop the models unit; pages and paper cycles go on |
+| A11 Watching for 24 hours (PENDING) | Restart each unit once and the host once; look at the page four times | No doubled cycle, order, fill or claim; `P verify` says `VERIFIED`; no swap; free space as planned | One doubled effect or `VERIFIED` missing | `P stop`, keep the files |
+| A12 Start with the host (PENDING) | `systemctl enable` the three units | They come back after a restart of the host | One stays away | `systemctl disable` |
+| A13 Way back (PENDING) | `P stop`, stop and disable the three units, take `--research-status` out of the drop-in, `current` to the earlier release | The earlier pages work; all files of the paper system are unchanged | A changed file | Restore from step A2 |
+
+A unit that ends with `NOT_ALLOWED` or `ENDED` says why in its journal and is not started again by systemd: after a new record start it by
+hand. A new release needs a new record, because a record names its release.
+
+What only the owner decides, each value written into the record: unattended use of the account, purchased credits off, the visible model
+and the unknown cost per answer; the right to use the market source; the bound of the fee; virtual money, sizes and limits; which
+topics, sources and markets; shares of the allowance; the last day for entries and the end. Know before:
+
+- The charge per plan in `policy.json` must be an upper bound for one role plan **and** for two full turns of the conversation. A turn is
+  counted as half a plan, but its native limits are larger (48000 tokens against 8000). A charge that is too low makes the sum too low.
+- The allowance counts only what this system asked. Codex and other sessions on the same account are not seen: leave room for them. The
+  page always says `UNKNOWN` for what the account has left.
+- An exit is an order as well. A new record with a smaller `max_single_order_notional` can refuse the sale of a larger position; it then
+  stays until its market ends. Lower the limits only when no position is larger.
+- A new record may not select fewer markets than there are open entries; held markets are always read again.
+- `P stop` begins nothing new, sales neither. For sales only, let `entries_until` pass.
+- The offline tick and this system share the one slot and its lock. Do not run both with a provider.
