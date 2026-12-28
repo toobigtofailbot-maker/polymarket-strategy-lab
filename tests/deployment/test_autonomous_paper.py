@@ -732,3 +732,136 @@ def test_only_a_recorded_exact_resolution_settles(host):
         return host / name
     assert len(W.ends_in(store("same.sqlite3", resolved(1), resolved(1, "[1, 0]")), [names])) == 1
     assert refusal(W.ends_in, store("two.sqlite3", resolved(1), resolved(1, '["0", "1"]')), [names]) == "RESOLUTION_CONFLICT"
+
+
+class Chain:
+    """The real collector and the real step service on one clock; the step works while the segment is open, as two processes would."""
+
+    def __init__(self, venue: Venue, **more) -> None:
+        more.setdefault("broker", lambda _need, _store: (_ for _ in ()).throw(AP.CycleStop("FIXTURE_HAS_NO_SOURCE")))
+        self.venue, self.w = venue, venue.world(**more)
+        self.gate = W.Gate(self.w)
+        self.collector, self.step = W.Collector(self.gate, self.w), W.Stepper(self.gate, self.w)
+        self.each = lambda: None
+        venue.on_nap = self.nap
+
+    def nap(self) -> None:
+        if self.venue.clock.at // S % 5 == 0:
+            self.each()
+            self.tick()
+
+    def tick(self) -> None:
+        self.step(self.gate.open())
+
+    def turns(self, count=1) -> None:
+        """Whole segments, each with the work of the step service after its seal."""
+        for _ in range(count):
+            self.collector(self.gate.open())
+            self.tick()
+
+    def says(self, market: int, low="0.55", yes="0.60", high="0.65", other=None, effect=None, contract=AP.P2, status="ACCEPTED", rule=None) -> None:
+        """One accepted answer of both forecasting roles, put where the native reader would have put it."""
+        book, names, now = self.step.book, named(market), self.venue.clock.at
+        ordinal = len(book.tasks) + 1
+        said = lambda a, b, c: dict(p_low=a, p_yes=b, p_high=c, claims=[dict(claim_id="c1", proposition_id="p1", stance="FOR", text="A statement of the fixture.", citations=[])],  # noqa: E731
+                                    responses=[] if effect is None else [dict(request_id="request-" + "0" * 16, effect=effect, fact_ids=[], text="x")])
+        outputs = (said(low, yes, high), said(*(other or (low, yes, high))))
+        self.step.add("TASK", dict(ordinal=ordinal, contract=contract, market_id=str(market), markets=[str(market)], condition_id=names["condition_id"], rule_sha256=rule or book.markets[str(market)]["rule_sha256"],
+                                   why="FIXTURE", facts=[], facts_of={}, carried=[], source_ns=now - 60 * S, receipts=["sourceread:sha256:" + "a" * 64], case_sha256="0" * 64, not_after_ns=now + 900 * S))
+        self.step.add("RESULT", dict(W.Stepper.empty(ordinal, status, None), result_sha256="1" * 64, receipt_id="r", plan_sha256="2" * 64,
+                                     roles=[dict(role=r, status=status, reason=None, output=o if status == "ACCEPTED" else None) for r, o in zip(AP.PAIRS[AP.P2], outputs)]))
+
+    def cycle(self, n=-1) -> dict:
+        return [c for _, c in sorted(self.step.book.cycles.items())][n]
+
+    def rows(self, n=-1) -> list[dict]:
+        return json.loads((W.cycle_dir(self.cycle(n)["cycle"]) / "candidates.json").read_bytes())["candidates"]
+
+    def held(self) -> list[dict]:
+        return self.step.opening()["entries"]
+
+
+def test_candidates_come_from_accepted_signals_and_every_position_has_an_exit_rule(host):
+    """R010. Real collector, real step service, native runner; the pages, books and forecasts are the only fixtures."""
+    install(record(("paper.open_entries.topic", 6), provider=route()))
+    clock = Clock()
+    venue = Venue(clock, [row(m) for m in range(1, 9)])
+    chain = Chain(venue)
+    chain.turns()
+    assert chain.step.refused == {} and chain.rows() == [] and chain.cycle()["reasons"] == {"NO_SIGNAL": 8} and chain.cycle()["finished"]["orders"] == 0
+
+    # What gives no row, each with its own reason; both ends of the forecaster's range still belong to it.
+    chain.says(1)
+    chain.says(2, "0.55", "0.60", "0.75", other=("0.50", "0.55", "0.70"))  # at the low end, and exactly 0.20 wide only without the other
+    chain.says(3, other=("0.50", "0.5499", "0.60"))
+    chain.says(4, other=("0.50", "0.6501", "0.70"))
+    chain.says(5, effect="CANNOT_ANSWER")
+    chain.says(6, effect="CONTRADICTS")
+    chain.says(7, status="REFUSED")
+    chain.says(8, rule="f" * 64)
+    chain.turns()
+    assert chain.step.refused == {}, chain.step.refused
+    cycle, rows = chain.cycle(), chain.rows()
+    assert cycle["reasons"] == {"ROLES_DISAGREE": 2, "ANSWER_AGAINST_OR_MISSING": 2, "NO_SIGNAL": 1, "RULE_CHANGED": 1}
+    by = {(r["market_id"][-1], r["side"]): r for r in rows}
+    assert set(by) == {("1", "YES"), ("1", "NO"), ("2", "YES"), ("2", "NO")} and [r["programme"] for r in rows] == ["STANDARD"] * 2 + ["EXPLORE"] * 2
+    assert by["1", "NO"]["fair_value"] == "0.40" and by["1", "NO"]["pair_id"] == by["1", "YES"]["pair_id"] == by["1", "YES"]["occurrence_id"]
+    wide = by["2", "NO"]["hypothesis"]
+    assert (wide["p_low"], by["2", "NO"]["fair_value"], wide["p_high"]) == ("0.25", "0.40", "0.50") and wide["sources"][0]["known_since_ns"] < cycle["frozen_ns"] < cycle["decision_ns"]
+    assert cycle["decision_ns"] == max(selection(2)["opened_ns"] + 45 * S, cycle["frozen_ns"] + 5 * S)
+    # The standard pair traded its better side; an uncertain one has to wait until enough standard entries exist.
+    said = cycle["finished"]["reasons"]
+    assert said[by["1", "YES"]["occurrence_id"]] == "ATTEMPTED_INTENT" and said[by["1", "NO"]["occurrence_id"]] == "OTHER_SIDE_CHOSEN"
+    assert [e["asset_id"] for e in chain.held()] == [token(1, 0)] and chain.held()[0]["holding_until_ns"] == by["1", "YES"]["holding_until_ns"] == cycle["decision_ns"] + 48 * H
+    until = chain.held()[0]["holding_until_ns"]
+
+    # A position is kept while its forecast still says so; a new forecast below the bid sells it, whatever it cost.
+    chain.turns()
+    kept = [r for r in chain.rows() if r["kind"] != "ENTRY"]
+    assert [(r["kind"], r["asset_id"], r["fair_value"], r["programme"], r["holding_until_ns"]) for r in kept] == [("EXIT", token(1, 0), "0.60", "STANDARD", until)]
+    assert len(chain.held()) == 1 and "JOINED_THEMES_HELD" not in chain.cycle()["reasons"]
+    venue.books[token(1, 0)] = ("0.50", "0.52")
+    chain.says(1, "0.40", "0.42", "0.45")
+    chain.turns()
+    done = chain.cycle()["finished"]
+    assert chain.held() == [] and [(e["theme"], e["topic"], Decimal(e["net"]) > 0) for e in done["closed"]] == [("event:901", "fed-decision", True)]
+    assert Decimal(done["realized"]) == Decimal(done["closed"][0]["net"]) and Decimal(done["cash"]) == 1000 + Decimal(done["realized"])
+
+    # The end of the holding time sells at any bid, needs no forecast and no edge, and no newer forecast moves it.
+    venue.books = {token(1, 0): ("0.40", "0.42")}
+    chain.says(1)
+    chain.turns()
+    first = chain.held()[0]["holding_until_ns"]
+    clock.at = first - 200 * S  # two days later; every forecast has ended by then
+    chain.turns()
+    assert chain.rows() == [] and chain.cycle()["reasons"]["SIGNAL_EXPIRED"] >= 1 and len(chain.held()) == 1  # kept and shown, no invented value
+    venue.books[token(1, 0)] = ("0.01", "0.42")
+    chain.says(1, "0.90", "0.95", "0.97")
+    chain.turns()
+    out = [r for r in chain.rows() if r["asset_id"] == token(1, 0)]
+    assert [(r["kind"], r["fair_value"], r["signal_sha256"], r["source_time_ns"]) for r in out] == [("HORIZON_REACHED", "0", None, W.seals()[-2][1]["ended_ns"])]
+    assert chain.held() == [] and chain.cycle()["finished"]["closed"][0]["occurrence_id"].endswith(token(1, 0))
+
+    # A sale that the native risk check refuses stays open with its reason and is asked again; a stream without the asset is a gap.
+    assert chain.cycle()["finished"]["exits_refused"] == 0
+    chain.says(1)
+    venue.books[token(1, 0)] = ("0.40", "0.42")
+    chain.turns()
+    assert len(chain.held()) == 1
+    chain.says(1, "0.10", "0.12", "0.15")
+    real = venue.book
+    venue.book = lambda asset: json.dumps(dict(event_type="tick_size_change", asset_id=asset, market=f"0x{1:064x}", timestamp="1", old_tick_size="0.01", new_tick_size="0.001")) if asset == token(1, 0) else real(asset)
+    chain.turns()
+    assert len(chain.held()) == 1 and list(chain.cycle()["finished"]["reasons"].values())[0] == "SOURCE_GAP"
+    venue.book = real
+    chain.turns()
+    assert chain.held() == []
+
+    # After the last time for entries only exits are left, and the end of the record ends the service.
+    clock.at = START + 20 * 24 * H - 400 * S
+    chain.turns(2)
+    chain.says(1)
+    chain.turns()
+    assert chain.cycle()["allows"] in ("ACTIVE", "EXITS_ONLY") and not [r for r in chain.rows() if r["kind"] == "ENTRY"]
+
+

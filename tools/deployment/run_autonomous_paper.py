@@ -23,6 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from decimal import Decimal
 import hashlib
 import json
 import os
@@ -329,17 +330,19 @@ def _store_facts(store: Path) -> tuple[int, int | None]:
 
 
 def ends_in(store: Path, markets: list[dict]) -> list[dict]:
-    """The proven ends of these markets in one closed store, each from the first raw row that shows it. Two winners are a conflict."""
+    """The proven ends of these markets in one closed store, each from the first raw row that shows it. Two winners are a conflict.
+    A market that ended without a clear winner is there without one."""
     named, found = {m["market_id"]: m for m in markets}, {}
     with closing(_read_only(store)) as db:
         for body, digest, at in db.execute("SELECT raw_bytes, raw_sha256, received_at FROM raw_occurrences WHERE source_kind='GAMMA' ORDER BY archive_sequence"):
             _require(sha(body) == digest, "RAW_CHANGED")
             for row in AP.catalogue_rows(body):
                 names = named.get(str(row.get("id"))) if type(row) is dict else None
-                winner = AP.resolution(row, names) if names else None
-                if winner is not None:
-                    first = found.setdefault(names["market_id"], {"market_id": names["market_id"], "winner_asset_id": winner, "receive_time_ns": _micro_ns(at), "raw_sha256": digest})
-                    _require(first["winner_asset_id"] == winner, "RESOLUTION_CONFLICT")
+                if names is None or not AP.over(row, names):
+                    continue
+                winner = AP.resolution(row, names)
+                first = found.setdefault(names["market_id"], {"market_id": names["market_id"], "winner_asset_id": winner, "receive_time_ns": _micro_ns(at), "raw_sha256": digest})
+                _require(first["winner_asset_id"] == winner, "RESOLUTION_CONFLICT")
     return [found[k] for k in sorted(found)]
 
 
@@ -592,6 +595,491 @@ class Collector:
         except Exception as error:  # noqa: BLE001 - a lost read is a counted result with a closed code; it is not repeated
             out = {"status": "FAILED", "reason": str(error) if isinstance(error, CycleStop) else "SOURCE_READ_FAILED", "receipt": None}
         _write_new(path, canonical({"ordinal": int(path.stem), **out}))
+
+
+# ------------------------------------------------------------------ step
+
+STEP_PAUSE, STATUS_SECONDS = 5, 60
+CYCLE_FILES = ("plan", "candidates", "choices", "opening")
+
+
+def forward(command: str, **options: object) -> dict:
+    """The merged paper runner in this process, without any network."""
+    argv = [command, *(str(x) for k, v in options.items() if v is not None for x in ("--" + k.replace("_", "-"), v))]
+    args = PF._parser().parse_args(argv)
+    with PF.no_network() as attempts:
+        try:
+            out = getattr(PF, command)(args)
+        except (PF.ForwardStop, PF.PaperTradingError, PF.ProofStop) as stop:
+            raise CycleStop(f"PAPER_{stop}") from None
+    _require(not attempts, "NETWORK_ATTEMPTED")
+    return out
+
+
+def cycle_dir(number: int) -> Path:
+    return _folder("cycles") / f"{number:06d}"
+
+
+def selection_of(path: Path) -> dict:
+    found = _load(path / "selection.json", "SELECTION_INVALID")
+    _require(found.get("schema_id") == AP.SELECTION_SCHEMA and found["number"] == int(path.name), "SELECTION_INVALID")
+    return found
+
+
+def freeze(book: AP.Book, record: dict, selection: dict, opening: dict, segment: int, frozen_ns: int, allows: str) -> tuple[dict[str, bytes], dict]:
+    """(the four files of the next cycle, its row in the journal), worked out from what stands before that row alone."""
+    cycle = len(book.cycles) + 1
+    decision, early = AP.decision_time(selection["opened_ns"], frozen_ns, record["timing"]["segment_seconds"])
+    rows, assets, reasons = AP.cycle_rows(book, record, selection, opening, cycle, decision, early, allows)
+    files = {"candidates": {"schema": PF.CANDIDATES_SCHEMA_V3, "candidates": rows}, "choices": book.choices(), "opening": opening}
+    raw = {k: canonical(v) + b"\n" for k, v in files.items()}
+    plan = AP.cycle_plan(record, selection, segment, cycle, frozen_ns, decision, assets, {"opening_sha256": sha(raw["opening"]), "choices_sha256": sha(raw["choices"])})
+    raw["plan"] = canonical(plan) + b"\n"
+    topics = {t: s[0] for t, s in book.topics(decision).items()}
+    return raw, {"cycle": cycle, "segment": segment, "frozen_ns": frozen_ns, "decision_ns": decision, "allows": allows, "rows": len(rows), "entries": sorted({r["market_id"] for r in rows if r["kind"] == AP.ENTRY}),
+                 "reasons": reasons, "idea_map": files["choices"]["idea_map"], "topics": topics, "sha256": {k: sha(raw[k]) for k in CYCLE_FILES}}
+
+
+class Stepper:
+    """The coordinator. It alone writes the journal; it has no network and starts nothing at a venue."""
+
+    def __init__(self, gate: Gate, world: World) -> None:
+        self.world, self.book, self.refused = world, AP.Book(), {}
+        self.path = _folder("step") / "journal.jsonl"
+        for row in AP.read_journal(self.path.read_bytes() if self.path.exists() else b""):
+            self.book.add(row)
+        self.told_ns, self.told = 0, None
+        self._opening: tuple[int, dict] | None = None
+        _folder("tasks")
+        _folder("results")
+
+    def add(self, kind: str, body: dict) -> None:
+        now = self.world.clock()
+        _require(now >= self.book.at_ns, "CLOCK_WENT_BACK")
+        row = AP.journal_row(self.book.seq + 1, self.book.head, kind, now, body)
+        line, size = canonical(row) + b"\n", self.path.stat().st_size if self.path.exists() else 0
+        try:
+            RR._append_durable(self.path, line)
+        except OSError:  # a full disk may have taken a part of the line
+            os.truncate(self.path, size)
+            raise
+        self.book.add(json.loads(line))
+
+    def part(self, name: str, work: Callable[[], None]) -> None:
+        """One part after the other. A stop or a full disk in one is told and leaves the others alone."""
+        try:
+            work()
+            self.refused.pop(name, None)
+        except CycleStop as stop:
+            self.refused[name] = str(stop)
+        except OSError:
+            self.refused[name] = "WRITE_OR_READ_FAILED"
+
+    def __call__(self, found: Standing) -> float:
+        self.part("record", lambda: self.use_record(found))
+        if self.book.record_sha256 == found.sha256:
+            for name, work in (("sources", self.take_sources), ("roles", self.take_results), ("segments", self.take_segments), ("paper", lambda: self.freeze_next(found)),
+                               ("learning", self.learn), ("coordinator", lambda: self.coordinate(found))):
+                self.part(name, work)
+        self.part("status", lambda: self.tell(found))
+        return STEP_PAUSE
+
+    def close(self, reason: str) -> None:
+        self.part("segments", self.take_segments)
+        self.part("status", lambda: self.tell(None, reason))
+
+    # -------------------------------------------------------------- what others left
+
+    def use_record(self, found: Standing) -> None:
+        if self.book.record_sha256 == found.sha256:
+            return
+        raw = (RECORD_DIR / RECORD_NAME).read_bytes()
+        _require(sha(raw) == found.sha256, "RECORD_CHANGED")
+        if self.book.record is not None:
+            _require(AP.is_fixture(self.book.record) == AP.is_fixture(found.record), "FIXTURE_AND_REAL_MIXED")
+            _require(Decimal(self.book.record["paper"]["risk_limits"]["initial_cash"]) == Decimal(found.record["paper"]["risk_limits"]["initial_cash"]), "INITIAL_CASH_CHANGED")
+        self.add("RECORD", {"text": raw.decode("utf-8"), "sha256": found.sha256})
+
+    def take_sources(self) -> None:
+        store = STATE_ROOT / "collect" / "sources"
+        for ordinal in sorted(set(self.book.needs) - set(self.book.sources)):
+            path = STATE_ROOT / "collect" / "needs" / f"{ordinal:06d}.json"
+            if not path.exists():
+                if self.world.clock() > self.book.needs[ordinal]["at_ns"] + 2 * AP.CHILD_LIFE:  # its receipt has ended, so nobody asks it any more
+                    self.add("SOURCE", {"ordinal": ordinal, "status": "FAILED", "reason": "NOBODY_ASKED_IN_TIME", "delivered": False, "known_ns": 0, "receipt": None})
+                continue
+            said = AP.closed(_load(path, "SOURCE_RESULT_INVALID"), {"ordinal", "status", "reason", "receipt"}, "SOURCE_RESULT_INVALID")
+            out = {"ordinal": ordinal, "status": said["status"], "reason": said["reason"], "delivered": False, "known_ns": 0, "receipt": said["receipt"]}
+            if said["receipt"] is not None:
+                try:
+                    receipt = BR.verify_receipt(store / "receipts" / said["receipt"], store)
+                    need = receipt["need"]
+                    _require(need["market_id"] == self.book.needs[ordinal]["market_id"] and need["rule_sha256"] == self.book.needs[ordinal]["rule_sha256"], "RECEIPT_OF_ANOTHER_NEED")
+                    out.update(delivered=all(f["state"] in SB.DELIVERED for f in receipt["fields"].values()), known_ns=AP.utc_ns(receipt["known_since"]))
+                    out["reason"] = None if out["delivered"] else "FIELD_NOT_DELIVERED"
+                except (CycleStop, OSError) as stop:
+                    out.update(status="REFUSED", reason=str(stop) if isinstance(stop, CycleStop) else "RECEIPT_MISSING", receipt=None)
+            self.add("SOURCE", out)
+
+    def take_results(self) -> None:
+        for ordinal, task in sorted(self.book.tasks.items()):
+            if ordinal in self.book.results:
+                continue
+            path = STATE_ROOT / "results" / f"{ordinal:06d}.json"
+            if path.exists():
+                self.take_result(task, _load(path, "RESULT_INVALID"))
+            elif (reason := self._gone(task)) is not None and self._drop(ordinal):
+                self.add("RESULT", self.empty(ordinal, "DROPPED", reason))
+        for ordinal, result in sorted(self.book.results.items()):  # also those of a result whose joins a crash left out
+            for join in AP.new_joins(self.book, self.book.tasks[ordinal], result["roles"]):
+                self.add("JOINED", join)
+
+    @staticmethod
+    def empty(ordinal: int, status: str, reason: str) -> dict:
+        return {"ordinal": ordinal, "status": status, "reason": reason, "result_sha256": None, "receipt_id": None, "plan_sha256": None, "roles": [], "exchange": None}
+
+    def _gone(self, task: dict) -> str | None:
+        """Why a task that nobody has begun is not wanted any more."""
+        market = self.book.markets[task["market_id"]]
+        if self.world.clock() >= task["not_after_ns"]:
+            return "TASK_EXPIRED"
+        if market["condition_id"] in self.book.ended:
+            return "MARKET_ENDED"
+        return None if market["rule_sha256"] == task["rule_sha256"] else "RULE_CHANGED"
+
+    def _drop(self, ordinal: int) -> bool:
+        """The first one to write this name has the task: this service to drop it, or the models service to begin it."""
+        try:
+            RR._write_once(STATE_ROOT / "tasks" / f"{ordinal:06d}" / "taken", b"DROPPED")
+        except FileExistsError:
+            return (STATE_ROOT / "tasks" / f"{ordinal:06d}" / "taken").read_bytes() in (b"DROPPED", b"")
+        return True
+
+    def take_result(self, task: dict, said: dict) -> None:
+        """Only what the native reader accepts again from the sealed scratch counts; the words of the result file decide nothing."""
+        ordinal = task["ordinal"]
+        AP.closed(said, {"ordinal", "status", "reason", "scratch"}, "RESULT_INVALID")
+        _require(said["ordinal"] == ordinal and said["status"] in AP.RESULTS, "RESULT_INVALID")
+        body = self.empty(ordinal, said["status"], said["reason"])
+        if said["scratch"] is not None:
+            try:
+                batch = read_batch(task, STATE_ROOT / said["scratch"], AP.is_fixture(self.book.record))
+                body.update(result_sha256=batch["result_sha256"], receipt_id=batch["receipt_id"], plan_sha256=batch["plan_sha256"], roles=batch["roles"],
+                            exchange=AP.exchange(task, batch["plan_sha256"], batch["receipt_id"], batch["roles"]))
+                body["status"] = "ACCEPTED" if any(r["status"] == "ACCEPTED" for r in batch["roles"]) else "REFUSED"
+            except Exception as error:  # noqa: BLE001 - every native reader has its own kind of stop; none of them leaves a result
+                body = self.empty(ordinal, "REFUSED", str(error) if AP.text_of(str(error), r"[A-Z][A-Z0-9_]{2,60}") else "RESULT_NOT_VERIFIED")
+        self.add("RESULT", body)
+
+    # -------------------------------------------------------------- segments and cycles
+
+    def take_segments(self) -> None:
+        done = {c["segment"] for c in self.book.cycles.values() if c["finished"]} | set(self.book.passed)
+        for path, sealed, digest in seals():
+            number = sealed["number"]
+            if number in done:
+                continue
+            if sealed["selection_sha256"] is not None:
+                _require(_file_sha256(path / "selection.json") == sealed["selection_sha256"], "SELECTION_CHANGED")
+                self.see(path)
+            cycle = next((c for c in self.book.cycles.values() if c["segment"] == number), None)
+            ends = []
+            if sealed["store_sha256"] is not None:
+                _require((path / "store.sqlite3").exists() and _file_sha256(path / "store.sqlite3") == sealed["store_sha256"], "SEGMENT_CHANGED")
+                ends = ends_in(path / "store.sqlite3", list(self.book.markets.values())) if sealed["rows"] else []
+            closed_run = None if cycle is None else self.finish(path, sealed, cycle, [e for e in ends if e["winner_asset_id"] is not None])
+            for end in ends:
+                condition = self.book.markets[end["market_id"]]["condition_id"]
+                if condition not in self.book.ended:
+                    self.add("ENDED", {**{k: end[k] for k in ("winner_asset_id", "receive_time_ns", "raw_sha256")}, "market_id": end["market_id"], "condition_id": condition})
+            if cycle is None:
+                self.add("PASSED", {"segment": number, "seal_sha256": digest, "reason": "NO_MARKET" if sealed["reason"] == "NO_MARKET" else "SEALED_BEFORE_A_FREEZE"})
+            else:
+                self.add("FINISHED", {"cycle": cycle["cycle"], "segment": number, "seal_sha256": digest, **closed_run})
+
+    def see(self, path: Path) -> dict:
+        """The names and rules of the markets of one selection go into the journal once."""
+        selection, number = selection_of(path), int(path.name)
+        if number not in self.book.selected:
+            keys = ("market_id", "condition_id", "token_ids", "question", "topic", "event_id", "end_ns", "rule_sha256")
+            new = [{k: m["facts"][k] for k in keys} for m in selection["markets"] if m["facts"] is not None]
+            self.add("SELECTED", {"segment": number, "selection_sha256": _file_sha256(path / "selection.json"), "opened_ns": selection["opened_ns"], "ends_at_ns": selection["ends_at_ns"],
+                                  "chosen": len(selection["markets"]), "scan": selection["scan"], "markets": [m for m in new if self.book.markets.get(m["market_id"]) != m]})
+        return selection
+
+    def finish(self, path: Path, sealed: dict, cycle: dict, ends: list[dict]) -> dict:
+        """Run one frozen cycle over its sealed segment and read it again from the start. After a crash the runner goes on by itself."""
+        folder = cycle_dir(cycle["cycle"])
+        for name in CYCLE_FILES:
+            _require(_file_sha256(folder / f"{name}.json") == cycle["sha256"][name], "CYCLE_FILE_CHANGED")
+        raw = canonical({"schema": PF.ENDS_SCHEMA, "ends": [{**e, "market_id": self.book.markets[e["market_id"]]["condition_id"]} for e in ends]}) + b"\n"
+        if not (folder / "ends.json").exists():
+            _write_new(folder / "ends.json", raw)
+        _require((folder / "ends.json").read_bytes() == raw, "CYCLE_FILE_CHANGED")
+        before = cycle_dir(cycle["cycle"] - 1) / "run" if cycle["cycle"] > 1 else None
+        shared = {"plan": folder / "plan.json", "run_dir": folder / "run", "market_truth_store": path / "store.sqlite3", "ends": folder / "ends.json", "previous_run": before}
+        report = forward("run", candidates=folder / "candidates.json", opening=folder / "opening.json", choices=folder / "choices.json", max_decisions=100, max_market_events=PF.MAX_NEW_EVENTS,
+                         finish_time_ns=max(sealed["ended_ns"], sealed["opened_ns"] + 1), **shared)
+        again = forward("verify", **shared)
+        _require(canonical(again["report"]) == canonical(report), "CYCLE_NOT_REPRODUCED")
+        if not (folder / "report.json").exists():
+            _write_new(folder / "report.json", canonical(report) + b"\n")
+        facts = PF.cycle_facts(folder / "run")
+        return {**facts, "report_sha256": sha(canonical(report))}
+
+    def opening(self) -> dict:
+        """The closing state of the last finished cycle, or an empty first one."""
+        last = max((n for n, c in self.book.cycles.items() if c["finished"]), default=0)
+        if self._opening is None or self._opening[0] != last:
+            self._opening = (last, PF.closing_state(cycle_dir(last) / "run") if last else PF.first_opening())
+        return self._opening[1]
+
+    def freeze_next(self, found: Standing) -> None:
+        paths = segments()
+        if not paths or (paths[-1] / "seal.json").exists() or not (paths[-1] / "selection.json").exists():
+            return
+        number = int(paths[-1].name)
+        ready = {c["segment"] for c in self.book.cycles.values() if c["finished"]} | set(self.book.passed)
+        if number in {c["segment"] for c in self.book.cycles.values()} or not set(range(1, number)) <= ready:
+            return
+        selection = self.see(paths[-1])
+        if not selection["markets"]:
+            return  # it is sealed at once and passed
+        raw, body = freeze(self.book, found.record, selection, self.opening(), number, self.world.clock(), found.allows)
+        folder = cycle_dir(body["cycle"])
+        if folder.exists():  # written before a crash and never named in the journal: it is kept aside and decides nothing
+            folder.rename(folder.with_name(f"{folder.name}.unused-{self.world.clock()}"))
+        tmp = folder.with_name(f".{folder.name}.{self.world.clock()}")
+        tmp.mkdir()
+        for name in CYCLE_FILES:
+            RR._write_once(tmp / f"{name}.json", raw[name])
+        tmp.rename(folder)
+        RR._fsync_dir(folder.parent)
+        self.add("FROZEN", body)
+
+    def learn(self) -> None:
+        while (entry := RA.due(self.book.view(), _day_time(max(self.world.clock(), self.book.at_ns)))) is not None:
+            self.add("ADAPTED", entry)
+
+    # -------------------------------------------------------------- what is asked of others
+
+    def names(self, condition_id: str) -> dict:
+        return {k: self.book.market(condition_id)[k] for k in ("market_id", "condition_id", "token_ids")}
+
+    def model_wait(self, record: dict) -> str | None:
+        """Why no role is asked now, as the models service itself has told it."""
+        if record["provider"]["route"] == AP.ROUTE_OFF:
+            return "PROVIDER_OFF"
+        path = STATE_ROOT / "models" / "state.json"
+        said = _load(path, "MODELS_STATE_INVALID") if path.exists() else {}
+        return said.get("reason") if AP.whole(said.get("until_ns"), 0, 1 << 63) and said["until_ns"] > self.world.clock() else None
+
+    def coordinate(self, found: Standing) -> None:
+        book, record, now, paths = self.book, found.record, self.world.clock(), segments()
+        selection = selection_of(paths[-1]) if paths and (paths[-1] / "selection.json").exists() else None
+        if selection is not None:
+            self.see(paths[-1])
+        held = [e["market_id"] for e in self.opening()["entries"]]
+        coming = [m for c in book.cycles.values() if not c["finished"] for m in c["entries"]]
+        if found.allows == "ACTIVE":
+            wanted = AP.work(book, record, selection, now, held, self.model_wait(record))
+            for market in wanted["needs"]:
+                self.need(found, market, now)
+            for batch in wanted["batches"]:
+                self.task(found, batch, selection)
+        else:
+            wanted = {"waiting": [], "skipped": dict.fromkeys(AP.PAIRS, "ENTRIES_CLOSED")}
+        self.skipped = wanted["skipped"]
+        topics, signals = book.topics(now), []
+        for condition in dict.fromkeys(s["condition_id"] for s in book.signals):
+            signal = book.signal(condition)
+            if signal["reason"] is None and now < signal["valid_until_ns"] and condition not in held and condition not in book.ended and signal["market_id"] not in book.asks_about(now) \
+                    and topics.get(book.markets[signal["market_id"]]["topic"], (AP.ACTIVE,))[0] != AP.QUARANTINED:
+                signals.append(signal["market_id"])
+        busy = {c["segment"]: c for c in book.cycles.values() if c["finished"]}
+        open_needs = [n["receipt"] for o, n in sorted(book.needs.items()) if o not in book.sources and n["receipt"]["not_after_ns"] > now]
+        value = {"schema_id": AP.REQUEST_SCHEMA, "standing_sha256": found.sha256, "held": [self.names(c) for c in list(dict.fromkeys(held + coming))[:AP.MAX_ENTRIES]],
+                 "signals": signals[:AP.MAX_WANTED], "waiting": wanted["waiting"][:AP.MAX_WANTED],
+                 "watch": [self.names(c) for c in dict.fromkeys(s["condition_id"] for s in book.signals) if c not in book.ended and c not in held][-AP.MAX_WANTED:], "needs": open_needs,
+                 "removable": sorted([*book.passed, *(n for n, c in busy.items() if not (c["finished"]["orders"] or c["finished"]["fills"] or c["finished"]["settled"]))])}
+        raw = canonical(value)
+        AP.check_request(raw)
+        path = STATE_ROOT / "requests.json"
+        if not path.exists() or path.read_bytes() != raw:
+            RR._atomic_write(path, raw)
+
+    def need(self, found: Standing, market_id: str, now: int) -> None:
+        market, ordinal = self.book.markets[market_id], len(self.book.needs) + 1
+        topic = next(t for t in found.record["sources"]["topics"] if t["topic_id"] == market["topic"])
+        need = AP.topic_need(topic, f"need-{ordinal:06d}", AP._line(market["question"]), market_id, market["rule_sha256"], _day_time(now))
+        self.add("NEED", {"ordinal": ordinal, "market_id": market_id, "rule_sha256": market["rule_sha256"], "receipt": AP.child(found.record, found.sha256, "SOURCE_NEED", ordinal, {"need": need}, now)})
+
+    def task(self, found: Standing, batch: dict, selection: dict) -> None:
+        """One native case in a folder of its own: exact rule, admitted sources, facts of earlier roles and the questions that go along."""
+        book, record, now, ordinal = self.book, found.record, self.world.clock(), len(self.book.tasks) + 1
+        facts = {m["market_id"]: m["facts"] for m in selection["markets"] if m["facts"] is not None}
+        market = batch["market_id"]
+        if market not in facts:
+            return
+        store = STATE_ROOT / "collect" / "sources"
+        receipts = {m: BR.verify_receipt(store / "receipts" / s["receipt"], store) for m in batch["markets"] if (s := AP.fresh_source(book, record, m, now)) is not None}
+        items, carried = AP.supplied(book, batch, {m: f["rule"] for m, f in facts.items() if f["rule"]}, {m: r["facts"] for m, r in receipts.items()}, now)
+        if not all(items.values()):
+            return
+        folder = STATE_ROOT / "tasks" / f"{ordinal:06d}"
+        if folder.exists():  # begun before a crash and never named in the journal, so nobody was asked
+            folder.rename(folder.with_name(f"{folder.name}.unused-{now}"))
+        tmp = folder.with_name(f".{folder.name}.{now}")
+        tmp.mkdir()
+        # The native stores keep their own absolute path, so they are made in the folder in which they stay.
+        folder.mkdir()
+        tmp.rmdir()
+        case_sha256 = build_case(folder, batch["contract"], facts[market], items, receipts[market], store, record, now)
+        source = AP.utc_ns(receipts[market]["known_since"])
+        body = {"ordinal": ordinal, "contract": batch["contract"], "market_id": market, "markets": batch["markets"], "condition_id": facts[market]["condition_id"], "rule_sha256": facts[market]["rule_sha256"],
+                "why": batch["why"], "facts": list({i["id"]: i for role in items.values() for i in role}.values()), "facts_of": {r: [i["id"] for i in v] for r, v in items.items()}, "carried": carried,
+                "source_ns": source, "receipts": [receipts[market]["receipt_id"]], "case_sha256": case_sha256}
+        receipt = AP.child(record, found.sha256, "MODEL_TASK", ordinal, {k: body[k] for k in ("ordinal", "contract", "market_id", "case_sha256")}, now)
+        RR._write_once(folder / "task.json", canonical(receipt))
+        self.add("TASK", {**body, "not_after_ns": receipt["not_after_ns"]})
+        RR._write_once(folder / "ready", b"")  # only a task that stands in the journal may begin
+
+    # -------------------------------------------------------------- the view
+
+    def tell(self, found: Standing | None, ended: str | None = None) -> None:
+        value = status_of(self, found, ended)
+        shown = canonical({k: v for k, v in value.items() if k != "at"})
+        now = self.world.clock()
+        if shown == self.told and 0 <= now - self.told_ns < STATUS_SECONDS * AP.NS // 2:
+            return
+        RR._atomic_write(STATE_ROOT / "status.json", canonical(value))
+        self.told, self.told_ns = shown, now
+
+
+def _day_time(ns: int) -> str:
+    return datetime.fromtimestamp(ns // AP.NS, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def build_case(folder: Path, contract: str, facts: dict, items: dict, receipt: dict, store: Path, record: dict, now_ns: int) -> str:
+    """The merged grounding and the native case of one batch in ``folder``. A source is admitted by its card, which the owner named."""
+    from src.data_layer.analytical_research import economic_review as ER
+    from src.data_layer.analytical_research import prospective_study as PS
+    from tools.alpha import run_hermes_provider_specialists as OP
+    from tools.alpha import run_v2_forecast_bridge as VB
+    market, now = f"market:polymarket:{facts['market_id']}", _utc_micro(now_ns)
+    told = {"event": {"market": {k: facts[k] for k in ("market_id", "condition_id", "token_ids")}, "labels": ["Yes", "No"], "cutoff": _day_time(facts["end_ns"] or now_ns), "rule_text_sha256": facts["rule_sha256"]},
+            "question": facts["question"], "rule": facts["rule"], "received_at": _utc_micro(facts["read_at_ns"]), "page_sha256": facts["page_sha256"], "page_bytes": facts["page_bytes"], "url": facts["url"],
+            "category": facts["category"].casefold(), "as_of": now, "market_id": market, "event_id": f"event:polymarket:{facts['event_id']}"}
+    entries, rights = [], [record["sources"]["market"]["rights_statement"]]
+    for read in {r["raw_sha256"]: r for r in receipt["reads"] if r["raw_sha256"] is not None and r["outcome"] in ("OK", "NOT_MODIFIED")}.values():
+        basis = f"{read['source_id']}: {SB.card(read['source_id'])['rights']}"
+        rights.append(basis)
+        entries.append({"source_label": read["source_id"], "market_id": market, "file": str(store / "raw" / f"{read['raw_sha256']}.bin"), "url": read["url"], "http_status": 200, "media_type": read["media_type"] or "text/plain",
+                        "source_publish_time": None, "public_available_time": None, "local_first_seen_time": read["first_seen_at"], "ingestion_time": read["received_at"], "revision_time": None,
+                        "rights_basis_sha256": sha(basis.encode("utf-8")), "capture_mode": "PROSPECTIVE_LOCAL_CAPTURE", "declared_sha256": read["raw_sha256"]})
+    try:
+        VB._registry(folder / "alpha.sqlite3", [told])
+        VB._case({"plan": {"evidence_origin": PS.FIXTURE if AP.is_fixture(record) else PS.CAPTURED}}, told, entries, " ".join(rights)[:1000], folder, folder / "alpha.sqlite3")
+        case = {**json.loads((folder / "case.json").read_bytes()), "schema_id": OP.MISSION_CASE_SCHEMA, "mission_sha256": ER.MISSION_SHA256, "contract": contract, "supplied": items}
+        raw = canonical(case)
+        OP.parse_real_case(raw)
+    except CycleStop:
+        raise
+    except Exception as error:  # noqa: BLE001 - each native part has its own kind of stop; its closed code is kept
+        raise CycleStop(str(error) if AP.text_of(str(error), r"[A-Z][A-Z0-9_]{2,60}") else "CASE_NOT_BUILT") from None
+    RR._write_once(folder / "role_case.json", raw)
+    return sha(raw)
+
+
+def read_batch(task: dict, scratch: Path, fixture: bool) -> dict:
+    """What the native verifier accepts from one sealed run of exactly this case."""
+    from tools.alpha import run_hermes_provider_specialists as OP
+    folder = STATE_ROOT / "tasks" / f"{task['ordinal']:06d}"
+    _require(scratch.resolve().is_relative_to(STATE_ROOT.resolve()) and _file_sha256(scratch / "inputs" / "case.json") == task["case_sha256"], "RESULT_OF_ANOTHER_TASK")
+    found = OP.read_batch(scratch, folder / "alpha.sqlite3", task["contract"], "CONTROLLED_FIXTURE" if fixture else "RECORDED_CAPTURE")
+    return {"receipt_id": found["receipt_id"], "plan_sha256": _file_sha256(scratch / "wire" / "plan.json"), "result_sha256": _file_sha256(scratch / "receipt.json"),
+            "roles": [{k: r.get(k) for k in ("role", "status", "reason", "output")} for r in found["roles"]]}
+
+
+# ------------------------------------------------------------------ the view of the whole system
+
+STATUS_SCHEMA = "s10-autonomous-paper-status-v1"
+
+
+def _shown(name: str) -> dict:
+    """The own state file of another service, or nothing."""
+    path = STATE_ROOT / name / "state.json"
+    try:
+        return AP.strict(path.read_bytes(), "STATE_INVALID") if path.exists() else {}
+    except (CycleStop, OSError):
+        return {"reason": "STATE_UNREADABLE"}
+
+
+def role_counts(book: AP.Book, skipped: dict) -> dict:
+    out = {r: {"asked": 0, "accepted": 0, "refused": 0, "failed": 0, "waiting": 0, "last_ns": None, "skipped": skipped.get(c)} for c, pair in AP.PAIRS.items() for r in pair}
+    for ordinal, task in book.tasks.items():
+        result = book.results.get(ordinal)
+        if result is not None and result["status"] in ("DROPPED", "SKIPPED"):
+            continue
+        said = {r["role"]: r for r in result["roles"]} if result else {}
+        for role in AP.PAIRS[task["contract"]]:
+            one = out[role]
+            one["asked"] += 1
+            one["last_ns"] = task["at_ns"]
+            one["waiting" if result is None else "failed" if role not in said else "accepted" if said[role]["status"] == "ACCEPTED" else "refused"] += 1
+    return out
+
+
+def status_of(step: Stepper, found: Standing | None, ended: str | None) -> dict:
+    """Everything the page may show, from the journal and the own state files. What is not known is UNKNOWN and never zero."""
+    book, now, unknown = step.book, step.world.clock(), "UNKNOWN"
+    collect, models, record = _shown("collect"), _shown("models"), book.record
+    sealed = [s for _, s, _ in seals()] if "segments" not in step.refused else []
+    finished = [c for _, c in sorted(book.cycles.items()) if c["finished"]]
+    last = finished[-1]["finished"] if finished else None
+    try:
+        opening = step.opening()
+    except (CycleStop, PF.ForwardStop, OSError):
+        opening = None
+    cash0 = record["paper"]["risk_limits"]["initial_cash"] if record else None
+    money = {"initial_cash": cash0 or unknown, "cash": unknown, "realized": unknown, "unrealized": unknown, "fees": unknown, "equity": unknown}
+    if record and not finished:
+        money.update(cash=cash0, realized="0", unrealized="0", fees="0", equity=cash0)
+    elif last:
+        money.update({k: last[k] for k in ("cash", "realized", "unrealized", "fees")})
+        if last["unrealized"] != unknown:
+            money["equity"] = format(Decimal(cash0) + Decimal(last["realized"]) + Decimal(last["unrealized"]), "f")
+    topics = {t: {"state": s, "changes_ns": at, "ended_entries": sum(e["topic"] == t for e in book.closed)} for t, (s, at) in book.topics(now).items()} if record else {}
+    learning = RA.overview(book.view(), _day_time(max(now, book.at_ns))) if record else None
+    signals = [book.signal(c) for c in dict.fromkeys(s["condition_id"] for s in book.signals)]
+    asking = book.asks_about(now) if record else {}
+    totals = {k: sum(c["finished"][k] for c in finished) for k in ("orders", "fills", "settled", "risk_denied", "exits_refused")}
+    segment = segments()[-1] if segments() else None
+    return {
+        "schema_id": STATUS_SCHEMA, "at": _day_time(now), "source_label": unknown if record is None else "FIXTURE" if AP.is_fixture(record) else "REAL_PUBLIC_DATA", "result_label": "SIMULATED_EXECUTION",
+        "evidence_label": "NON_CONFIRMATORY_RESEARCH_PAPER",
+        "record": None if record is None else {"authorization_id": record["authorization_id"], "sha256": book.record_sha256, "allows": found.allows if found else ended or unknown,
+                                               "entries_until": record["entries_until"], "valid_until": record["valid_until"], "release": record["release"]},
+        "parts": {"collect": {"reason": collect.get("reason"), "next_ns": collect.get("next_ns"), "last_ns": sealed[-1]["ended_ns"] if sealed else None},
+                  "step": {"reason": next(iter(step.refused.values()), None), "refused": dict(sorted(step.refused.items())), "last_ns": book.at_ns or None, "ended": ended},
+                  "models": {k: models.get(k) for k in ("reason", "until_ns", "at_ns", "usage", "chat")}},
+        "feed": {"segments_sealed": len(sealed), "open_segment": int(segment.name) if segment is not None and not (segment / "seal.json").exists() else None, "last_reason": sealed[-1]["reason"] if sealed else None,
+                 "rows": sealed[-1]["rows"] if sealed else None, "last_event_ns": sealed[-1]["ended_ns"] if sealed else None, "passed": len(book.passed),
+                 "scan": book.selected[max(book.selected)]["scan"] if book.selected else None, "markets_known": len(book.markets), "markets_ended": len(book.ended)},
+        "cycles": {"frozen": len(book.cycles), "finished": len(finished), "last": None if not finished else {k: finished[-1][k] for k in ("cycle", "segment", "decision_ns", "rows", "reasons", "idea_map")} |
+                   {"finished_ns": last["at_ns"], "outcomes": last["reasons"]}, **totals},
+        "paper": {**money, "positions": [{**{k: e[k] for k in ("market_id", "asset_id", "programme", "theme", "topic", "quantity", "holding_until_ns")}, "cost": e["basis"],
+                                          "question": (book.market(e["market_id"]) or {}).get("question")} for e in opening["entries"]] if opening else [],
+                  "entries": len(opening["tags"]) if opening else None, "explore_entries": opening["tags"].count("EXPLORE") if opening else None, "closed_entries": len(book.closed)},
+        "roles": role_counts(book, getattr(step, "skipped", {})),
+        "signals": [{"market_id": s["market_id"], "question": book.markets[s["market_id"]]["question"], "p_low": s["p_low"], "p_yes": s["p_yes"], "p_high": s["p_high"], "valid_until_ns": s["valid_until_ns"],
+                     "state": "MARKET_ENDED" if s["condition_id"] in book.ended else s["reason"] or ("SIGNAL_EXPIRED" if now >= s["valid_until_ns"] else "QUESTION_WAITS" if s["market_id"] in asking else "USABLE")}
+                    for s in signals if s][-16:],
+        "sources": {"asked": len(book.needs), "delivered": sum(s["delivered"] for s in book.sources.values()), "refused": sum(not s["delivered"] for s in book.sources.values())},
+        "learning": None if learning is None else {"idea_map": learning["subjects"][0]["version_in_use"] or RA.FIRST[RA.IDEAS], "labels": len(book.ideas), "censored": sum(i["label"] == "CENSORED" for i in book.ideas),
+                                                   "jobs_used": learning["jobs_used"], "max_jobs": learning["max_jobs"], "waits_because": learning["subjects"][0]["waits_because"], "groups": learning["subjects"][0]["groups"],
+                                                   "groups_needed": learning["subjects"][0]["groups_needed"], "topics": topics, "joined_themes": len(book.joins),
+                                                   "proposed_lessons": [r["output"]["lesson"] for x in book.results.values() for r in x["roles"] if r["output"] and r["output"].get("lesson")][-3:]}}
 
 
 def main(argv: list[str] | None = None) -> int:

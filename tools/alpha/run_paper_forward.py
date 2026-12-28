@@ -839,6 +839,7 @@ def _closed_part(one: dict, quantity: Decimal, proceeds: Decimal, at_ns: int) ->
     basis = one["basis"] * quantity / one["quantity"]
     one["quantity"], one["basis"], one["net"] = one["quantity"] - quantity, one["basis"] - basis, one["net"] + proceeds - basis
     one["days"][_day(at_ns)] = one["days"].get(_day(at_ns), Decimal(0)) + proceeds - basis
+    one["ended_ns"] = at_ns
 
 
 def share_allows(tags: list[str], waiting: int, limits: dict) -> bool:
@@ -1117,6 +1118,23 @@ def programme_report(entries: list[dict], store: PaperStore, engine: PaperEngine
                 worst_result={p: None if not g else format(min(e["net"] for e in g), "f") for p, g in by.items()},
                 left_out={r: n for r in sorted({t.get("reason") for t in terminal.values() if t.get("programme") == EXPLORE and t.get("reason")}) if (n := sum(t.get("reason") == r and t.get("programme") == EXPLORE for t in terminal.values()))},
                 ideas=ideas, no_trade_result="0", results="SIMULATED_NOT_EVIDENCE_OF_PROFIT")
+
+
+def cycle_facts(run_dir: Path) -> dict:
+    """What a finished version 3 run did, for its caller's own record: counts, money and the entries that closed, in the order of
+    their end. Everything is read from the ledger and the store."""
+    entries = read_ledger(Path(run_dir) / LEDGER)
+    rows, terminal = _candidate_of(entries), _claimed(entries)[2]
+    with PaperStore(Path(run_dir) / PAPER) as store:
+        engine = PaperEngine.open(store)
+        report = build_report(entries, store, engine)
+        ended = sorted((e for e in episodes(store, engine, rows, entries[0]["body"]["opening"]) if e["closed"]), key=lambda e: (e["ended_ns"], e["occurrence_id"]))
+        return dict(ledger_hash=entries[-1]["hash"], orders=sum(report["orders_as_of"]["by_status"].values()), fills=sum(e.event_type == "PAPER_FILL" for e in store.events()),
+                    settled=sum(e.event_type == "POSITION_SETTLED" for e in store.events()), risk_denied=report["funnel"]["risk_denied"],
+                    exits_refused=sum(terminal[r["occurrence_id"]].get("risk_permitted") is False for r in rows.values() if r["kind"] != "ENTRY"), not_filled=report["orders_as_of"]["not_filled_quantity"],
+                    fees=report["outcomes"]["fee_total"], realized=report["outcomes"]["realized"], unrealized=report["outcomes"]["unrealized"], cash=engine.state.account.cash,
+                    reasons={t["occurrence_id"]: t.get("reason") or t["terminal_class"] for t in terminal.values()},
+                    closed=[{**{k: e[k] for k in ("occurrence_id", "market_id", "asset_id", "programme", "theme", "topic", "ended_ns")}, "net": format(e["net"], "f")} for e in ended])
 
 
 # ---------------------------------------------------------------- run

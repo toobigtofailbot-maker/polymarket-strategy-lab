@@ -10,15 +10,17 @@ native learning rules read, and the closed status. Everything is research paper:
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 import json
 import re
 
 from src.data_layer.analytical_research import research_adaptation as RA
 from src.data_layer.analytical_research import source_broker as SB
+from src.data_layer.analytical_research import specialist_delegation as SD
 from src.data_layer.analytical_research import v2_prospective_campaign as VC
 from src.data_layer.analytical_research.oracle3 import fees as FEES
-from src.data_layer.analytical_research.research_optimization import CycleStop, _require, sha
+from src.data_layer.analytical_research.research_optimization import CycleStop, _require, canonical, sha
 from src.data_layer.analytical_research.source_grounding import SECRET_RE
 
 RECORD_SCHEMA, RECEIPT_SCHEMA = "s10-paper-standing-authorization-v1", "s10-autonomous-paper-receipt-v1"
@@ -82,8 +84,8 @@ def closed(value: object, keys: set, code: str) -> dict:
     return value
 
 
-def strict(raw: bytes, code: str, most: int = 1 << 24) -> dict:
-    """One JSON object without a doubled key, a float or a special number."""
+def strict(raw: bytes, code: str, most: int = 1 << 24, floats: bool = False) -> dict:
+    """One JSON object without a doubled key or a special number, and without a float where none is expected."""
     def pairs(items: list) -> dict:
         _require(len(dict(items)) == len(items), code)
         return dict(items)
@@ -92,7 +94,7 @@ def strict(raw: bytes, code: str, most: int = 1 << 24) -> dict:
         raise CycleStop(code)
     _require(type(raw) is bytes and 0 < len(raw) <= most, code)
     try:
-        value = json.loads(raw.decode("utf-8"), object_pairs_hook=pairs, parse_float=refuse, parse_constant=refuse)
+        value = json.loads(raw.decode("utf-8"), object_pairs_hook=pairs, parse_float=float if floats else refuse, parse_constant=refuse)
     except (ValueError, RecursionError):
         raise CycleStop(code) from None
     _require(type(value) is dict, code)
@@ -449,15 +451,19 @@ def check_request(raw: bytes) -> dict:
     return value
 
 
-def resolution(row: object, names: dict) -> str | None:
-    """The winning asset when this row proves an exact end of this market, else None. Anything short of it stays open."""
+def over(row: object, names: dict) -> bool:
+    """Whether this row says that this very market is closed and finally resolved, with two readable final prices."""
     if type(row) is not dict or _names(row) is None or _names(row)["market_id"] != names["market_id"] or row["conditionId"] != names["condition_id"] \
             or sorted(_names(row)["token_ids"]) != sorted(names["token_ids"]):
-        return None
+        return False
     prices = [_number(p) for p in _array(row.get("outcomePrices")) or []]
-    if row.get("closed") is not True or row.get("umaResolutionStatus") != "resolved" or len(prices) != 2 or None in prices or sorted(prices) != [0, 1]:
-        return None
-    return _names(row)["token_ids"][prices.index(Decimal(1))]
+    return row.get("closed") is True and row.get("umaResolutionStatus") == "resolved" and len(prices) == 2 and None not in prices and sum(prices) == 1
+
+
+def resolution(row: object, names: dict) -> str | None:
+    """The winning asset when this row proves an exact end of this market, else None. Anything short of it stays open."""
+    prices = [_number(p) for p in _array(row.get("outcomePrices")) or []] if over(row, names) else []
+    return _names(row)["token_ids"][prices.index(Decimal(1))] if sorted(prices) == [0, 1] else None
 
 
 # ------------------------------------------------------------------ sealed segments
@@ -482,3 +488,501 @@ def check_seal(value: object, number: int, before: str | None) -> dict:
 def wait_after(failures: int) -> int:
     """Seconds to the next segment: at once after a good one, then 1, 2, 4 up to 15 minutes."""
     return 0 if failures == 0 else min(60 << min(failures - 1, 4), 900)
+
+
+# ------------------------------------------------------------------ one chained journal and what follows from it
+
+ROW_KINDS = ("RECORD", "SELECTED", "FROZEN", "FINISHED", "PASSED", "NEED", "SOURCE", "TASK", "RESULT", "ENDED", "JOINED", "ADAPTED")
+STANDARD, EXPLORE = "STANDARD", "EXPLORE"
+ENTRY, EXIT, HORIZON = "ENTRY", "EXIT", "HORIZON_REACHED"
+MAX_IN_PLAY, WIDE = 8, Decimal("0.20")
+DECISION_AFTER_OPENING, DECISION_AFTER_FREEZE, LATEST_DECISION = 45 * NS, 5 * NS, 600 * NS
+ACTIVE, QUARANTINED, RETEST = "ACTIVE", "QUARANTINED", "RETEST"
+TOPIC_ENDS, RETEST_ENDS, QUARANTINE_NS = 5, 2, 7 * 86_400 * NS
+RESULTS = ("ACCEPTED", "REFUSED", "SKIPPED", "FAILED", "DROPPED")
+SOURCE_PAUSE, PAIR_PAUSE = 3600 * NS, 6 * 3600 * NS
+P1, P2, P3, P4, P5 = "role-output-p1-v3", "role-output-p2-v3", "role-output-p3-v3", "role-output-p4-v2", "role-output-p5-v5"
+PAIRS = {P1: ("SCOUT", "RESEARCHER"), P2: ("FORECASTER", "FALSIFIER"), P3: ("RELATIONS", "WALLET"), P4: ("EXECUTION", "LEARNING"), P5: ("IMPROVEMENT", "IMPROVEMENT_REVIEWER")}
+
+
+def journal_row(seq: int, before: str | None, kind: str, at_ns: int, body: dict) -> dict:
+    core = {"seq": seq, "before": before, "kind": kind, "at_ns": at_ns, "body": body}
+    return {**core, "hash": sha(canonical(core))}
+
+
+def read_journal(raw: bytes) -> list[dict]:
+    """Every row of the chain in its order. A torn last line, a changed row or a time that goes back is refused; nothing repairs it."""
+    _require(raw == b"" or raw.endswith(b"\n"), "JOURNAL_CUT")
+    rows, before, at = [], None, 0
+    for seq, line in enumerate(raw.splitlines()):
+        row = strict(line, "JOURNAL_INVALID", floats=True)
+        _require(set(row) == {"seq", "before", "kind", "at_ns", "body", "hash"} and row["kind"] in ROW_KINDS and type(row["body"]) is dict and whole(row["at_ns"], 1, 1 << 63)
+                 and row == journal_row(seq, before, row["kind"], row["at_ns"], row["body"]) and row["at_ns"] >= at, "JOURNAL_INVALID")
+        rows.append(row)
+        before, at = row["hash"], row["at_ns"]
+    return rows
+
+
+def topic_state(ends: list[dict], now_ns: int) -> tuple[str, int | None]:
+    """(state, time of the next change) of one topic, version 1. ``ends``: its closed entries, each {net, at_ns}, in the order of their end."""
+    since, state, retest = [], ACTIVE, None
+    for end in ends:
+        if end["at_ns"] > now_ns:
+            break
+        if state == ACTIVE:
+            since.append(Decimal(end["net"]))
+            if len(since) >= TOPIC_ENDS and sum(since) < 0 and sum(since[len(since) // 2:]) < 0:
+                state, retest, since = QUARANTINED, end["at_ns"] + QUARANTINE_NS, []
+        elif end["at_ns"] >= retest:  # what closes in the quarantine itself is recorded and counts for nothing
+            since.append(Decimal(end["net"]))
+            if len(since) == RETEST_ENDS:
+                state, retest, since = (ACTIVE, None, []) if sum(since) > 0 else (QUARANTINED, end["at_ns"] + QUARANTINE_NS, [])
+    if state == QUARANTINED and now_ns >= retest:
+        return RETEST, None
+    return state, retest
+
+
+class Book:
+    """Everything the step service knows, worked out from the rows of its journal alone and in their order."""
+
+    def __init__(self) -> None:
+        self.head, self.at_ns, self.seq = None, 0, -1
+        self.record, self.record_sha256, self.markets, self.first_seen = None, None, {}, {}
+        self.cycles, self.passed, self.selected = {}, {}, {}
+        self.needs, self.sources, self.tasks, self.results = {}, {}, {}, {}
+        self.signals, self.last_end, self.closed, self.joins = [], {}, [], []
+        self.ended, self.jobs, self.ideas, self.sets, self.ranking = {}, [], [], [], {}
+
+    def add(self, row: dict) -> None:
+        getattr(self, "_" + row["kind"].lower())(row["body"], row)
+        self.head, self.at_ns, self.seq = row["hash"], row["at_ns"], row["seq"]
+
+    def _record(self, body: dict, row: dict) -> None:
+        self.record, self.record_sha256 = strict(body["text"].encode("utf-8"), "JOURNAL_INVALID"), body["sha256"]
+
+    def _selected(self, body: dict, row: dict) -> None:
+        self.selected[body["segment"]] = body
+        for m in body["markets"]:
+            known = self.markets.get(m["market_id"], {})  # a held market that no topic fits any more keeps its topic
+            self.markets[m["market_id"]] = {**known, **{k: v for k, v in m.items() if v is not None or k not in known}}
+            self.first_seen.setdefault(m["market_id"], row["at_ns"])
+
+    def _frozen(self, body: dict, row: dict) -> None:
+        self.cycles[body["cycle"]] = {**body, "finished": None}
+
+    def _finished(self, body: dict, row: dict) -> None:
+        self.cycles[body["cycle"]]["finished"] = {**body, "at_ns": row["at_ns"]}
+        self.closed += [{**e, "at_ns": row["at_ns"], "seq": row["seq"]} for e in body["closed"]]
+
+    def _passed(self, body: dict, row: dict) -> None:
+        self.passed[body["segment"]] = body["reason"]
+
+    def _need(self, body: dict, row: dict) -> None:
+        self.needs[body["ordinal"]] = {**body, "at_ns": row["at_ns"]}
+
+    def _source(self, body: dict, row: dict) -> None:
+        self.sources[body["ordinal"]] = {**body, "at_ns": row["at_ns"]}
+
+    def _task(self, body: dict, row: dict) -> None:
+        self.tasks[body["ordinal"]] = {**body, "at_ns": row["at_ns"]}
+
+    def _result(self, body: dict, row: dict) -> None:
+        task, at = self.tasks[body["ordinal"]], row["at_ns"]
+        self.results[body["ordinal"]] = {**body, "at_ns": at}
+        roles = {r["role"]: r["output"] for r in body["roles"] if r["status"] == "ACCEPTED"}
+        if body["exchange"] is not None:
+            self.sets.append({"set_id": str(body["ordinal"]), "at_ns": at, "rows": [body["exchange"]]})
+        if task["contract"] == P1:
+            for place, market in enumerate(roles["SCOUT"]["ranking"], 1) if "SCOUT" in roles else ():
+                self.ranking[market.removeprefix("market-")] = place
+        if task["contract"] == P2 and body["status"] != "DROPPED":
+            self.last_end[task["market_id"]] = at
+            found, reason = forecast_of(roles, task)
+            if found is not None:
+                name = sha(canonical([task["ordinal"], body["result_sha256"]]))
+                known = {k: task[k] for k in ("market_id", "condition_id", "rule_sha256", "source_ns", "receipts")}
+                self.signals.append({"signal_sha256": name, "accepted_ns": at, "valid_until_ns": at + valid_minutes(self.record) * 60 * NS, "reason": reason, **known, **found})
+
+    def _ended(self, body: dict, row: dict) -> None:
+        self.ended.setdefault(body["condition_id"], {**body, "at_ns": row["at_ns"]})
+        for s in self.signals:  # every forecast of this market gets its label, traded or not
+            if s["condition_id"] == body["condition_id"]:
+                self.ideas.append({"ordinal": row["seq"], "case": s["signal_sha256"], "theme": self.theme(s["condition_id"]), "probability": float(s["p_yes"]),
+                                   "label": "CENSORED" if body["winner_asset_id"] is None else body["winner_asset_id"] == self.markets[s["market_id"]]["token_ids"][0]})
+
+    def _joined(self, body: dict, row: dict) -> None:
+        self.joins.append({**body, "seq": row["seq"]})
+
+    def _adapted(self, body: dict, row: dict) -> None:
+        self.jobs.append({**body, "ordinal": row["seq"]})
+
+    # -------------------------------------------------------------- questions over the rows
+
+    def market(self, condition_id: str) -> dict | None:
+        return next((m for m in self.markets.values() if m["condition_id"] == condition_id), None)
+
+    def group(self, theme: str) -> list[str]:
+        """The themes joined with this one, in the order in which the journal named them."""
+        found, order = {theme}, [t for j in self.joins for t in (j["left"], j["right"])]
+        while more := {t for j in self.joins if {j["left"], j["right"]} & found for t in (j["left"], j["right"])} - found:
+            found |= more
+        return [t for t in dict.fromkeys(order) if t in found] or [theme]
+
+    def theme(self, condition_id: str, held: list[str] | None = None) -> str | None:
+        """The one theme of new rows of this market, or None while two of its joined themes have an open entry."""
+        group = self.group(f"event:{self.market(condition_id)['event_id']}")
+        open_now = [t for t in group if t in (held or [])]
+        return None if len(open_now) > 1 else open_now[0] if open_now else group[0]
+
+    def view(self) -> dict:
+        """The rows as the merged learning rules read them."""
+        r = self.record
+        return {"pilot_id": r["authorization_id"], "profile": r["learning"], "workers": None, "jobs": self.jobs, "mechanisms": [], "finished": [], "sets": [], "evidence": [], "ideas": self.ideas}
+
+    def choices(self) -> dict:
+        labels = RA.idea_labels(self.view())
+        return {"schema_id": "s10-research-choices-v2", "idea_map": RA.in_use(self.view(), RA.IDEAS), "idea_labels": [sum(labels), len(labels)], "cutoff_ns": self.at_ns, "ledger_sha256": self.head}
+
+    def topics(self, now_ns: int) -> dict[str, tuple[str, int | None]]:
+        names = {m["topic"] for m in self.markets.values() if m["topic"]} | {e["topic"] for e in self.closed}
+        return {t: topic_state([e for e in self.closed if e["topic"] == t], now_ns) for t in sorted(names)}
+
+    def questions(self, now_ns: int) -> list[dict]:
+        return SD.route(self.sets, now_ns, wide=True)[0]
+
+    def asks_about(self, now_ns: int) -> dict[str, list[dict]]:
+        """The questions that still wait for an answer, by the market of the plan that asked."""
+        out: dict[str, list[dict]] = {}
+        for q in self.questions(now_ns):
+            if q["status"] == "ADMITTED":
+                out.setdefault(self.tasks[int(q["depends_on"]["set_id"])]["market_id"], []).append(q)
+        return out
+
+    def signal(self, condition_id: str) -> dict | None:
+        """The last forecast of this market, whether it may be used or not."""
+        return next((s for s in reversed(self.signals) if s["condition_id"] == condition_id), None)
+
+
+def valid_minutes(record: dict) -> int:
+    return record["provider"].get("forecast_valid_minutes", PROVIDER_WHOLE["forecast_valid_minutes"][0])  # without a provider nothing is accepted
+
+
+def forecast_of(roles: dict, task: dict) -> tuple[dict | None, str | None]:
+    """(value and range, why they may not be used). None: not both answers were accepted, so nobody forecast anything."""
+    one, two = (roles.get(r) for r in PAIRS[P2])
+    if one is None or two is None:
+        return None, "ROLE_REFUSED"
+    low, mid, high = (Decimal(one[k]) for k in ("p_low", "p_yes", "p_high"))
+    said = {"p_yes": one["p_yes"], "p_low": min((one["p_low"], two["p_low"]), key=Decimal), "p_high": max((one["p_high"], two["p_high"]), key=Decimal),
+            "supports": [_line(c["text"]) for c in one["claims"]][:8], "contradicts": [_line(c["text"]) for c in two["claims"]][:8]}
+    if any(r["effect"] in ("CANNOT_ANSWER", "CONTRADICTS") for o in (one, two) for r in o["responses"]):
+        return said, "ANSWER_AGAINST_OR_MISSING"
+    return said, None if low <= Decimal(two["p_yes"]) <= high else "ROLES_DISAGREE"
+
+
+def _line(text: str) -> str:
+    return "".join(c if c.isprintable() else " " for c in text)[:400].strip() or "-"
+
+
+# ------------------------------------------------------------------ one cycle
+
+
+def decision_time(opened_ns: int, frozen_ns: int, segment_seconds: int) -> tuple[int, bool]:
+    """(decision, whether it is still early enough for a candidate)."""
+    at = max(opened_ns + DECISION_AFTER_OPENING, frozen_ns + DECISION_AFTER_FREEZE)
+    return at, at <= opened_ns + min(segment_seconds * NS // 2, LATEST_DECISION)
+
+
+def why_not(book: Book, signal: dict | None, facts: dict | None, decision_ns: int, asking: dict) -> str | None:
+    """Why the last forecast of a market gives no row now."""
+    if signal is None:
+        return "NO_SIGNAL"
+    if signal["reason"] is not None:
+        return signal["reason"]
+    if decision_ns >= signal["valid_until_ns"]:
+        return "SIGNAL_EXPIRED"
+    if signal["market_id"] in asking:
+        return "QUESTION_WAITS"
+    if facts is None or facts["rule_sha256"] is None:
+        return "MARKET_FACTS_MISSING"
+    return None if facts["rule_sha256"] == signal["rule_sha256"] else "RULE_CHANGED"
+
+
+def cycle_rows(book: Book, record: dict, selection: dict, opening: dict, cycle: int, decision_ns: int, early: bool, allows: str) -> tuple[list[dict], dict, dict]:
+    """(rows, {asset: condition id} in play, count of every reason) of one cycle, from what was known before its freeze."""
+    now = {m["condition_id"]: m["facts"] for m in selection["markets"]}
+    entries, reasons, rows = {e["market_id"]: e for e in opening["entries"]}, {}, []
+    asking, topics = book.asks_about(decision_ns), book.topics(decision_ns)
+    closing = allows != ACTIVE or decision_ns >= utc_ns(record["entries_until"])
+    held_themes = [e["theme"] for e in entries.values()]
+    usable = {}
+    for name in dict.fromkeys([*entries, *now]):
+        signal = book.signal(name)
+        reason = why_not(book, signal, now.get(name), decision_ns, asking)
+        if reason is None:
+            usable[name] = signal
+        else:
+            reasons[reason] = reasons.get(reason, 0) + 1
+    fresh = sorted((n for n in usable if n not in entries), key=lambda n: (usable[n]["accepted_ns"], n))
+    room = MAX_IN_PLAY - len(entries)
+    for name in fresh[room:]:
+        reasons["NOT_IN_PLAY"] = reasons.get("NOT_IN_PLAY", 0) + 1
+    fresh = fresh[:room]
+    assets = {e["asset_id"]: n for n, e in entries.items()}
+    assets.update({t: n for n in fresh for t in book.market(n)["token_ids"]})
+    if not early:
+        reasons["DECISION_TOO_LATE"] = 1
+        return [], assets, reasons
+    times = lambda name: {"signal": usable[name]["accepted_ns"], "source": usable[name]["source_ns"], "fee": now[name]["read_at_ns"]}  # noqa: E731
+    base = {"decision_time_ns": decision_ns, "programme": STANDARD, "menu_id": None, "hypothesis": None, "pair_id": None}
+    for name, e in entries.items():
+        side = "YES" if e["asset_id"] == book.market(name)["token_ids"][0] else "NO"
+        row = {**base, "occurrence_id": f"{cycle:06d}:out:{e['asset_id']}", "market_id": name, "asset_id": e["asset_id"], "side": side, "theme": e["theme"], "topic": e["topic"],
+               "holding_until_ns": e["holding_until_ns"]}
+        if closing or decision_ns >= e["holding_until_ns"]:
+            rows.append({**row, "kind": HORIZON, "fair_value": "0", "source_time_ns": opening["as_of_ns"], "signal_sha256": None, "input_times_ns": dict.fromkeys(("signal", "source", "fee"))})
+        elif name in usable:
+            value = usable[name]["p_yes"]
+            rows.append({**row, "kind": EXIT, "fair_value": value if side == "YES" else format(1 - Decimal(value), "f"), "source_time_ns": usable[name]["accepted_ns"],
+                         "signal_sha256": usable[name]["signal_sha256"], "input_times_ns": times(name)})
+    for name in fresh:
+        market, signal = book.market(name), usable[name]
+        theme, state = book.theme(name, held=held_themes), topics.get(market["topic"], (ACTIVE, None))[0]
+        low, mid, high = (Decimal(signal[k]) for k in ("p_low", "p_yes", "p_high"))
+        reason = "ENTRIES_CLOSED" if closing else "JOINED_THEMES_HELD" if theme is None else "TOPIC_QUARANTINED" if state == QUARANTINED \
+            else "ZERO_WIDTH_RANGE" if state == RETEST and low == high else None
+        if reason is not None:
+            reasons[reason] = reasons.get(reason, 0) + 1
+            continue
+        until = decision_ns + record["paper"]["holding_hours"] * 3600 * NS
+        explore, first = state == RETEST or high - low > WIDE, f"{cycle:06d}:in:{market['token_ids'][0]}"
+        for side, token, ends in (("YES", market["token_ids"][0], (low, mid, high)), ("NO", market["token_ids"][1], (1 - high, 1 - mid, 1 - low))):
+            a, b, c = (format(x, "f") for x in ends)
+            row = {**base, "occurrence_id": f"{cycle:06d}:in:{token}", "market_id": name, "asset_id": token, "fair_value": b, "source_time_ns": signal["accepted_ns"], "kind": ENTRY, "side": side,
+                   "pair_id": first, "theme": theme, "topic": market["topic"], "holding_until_ns": until, "signal_sha256": signal["signal_sha256"], "input_times_ns": times(name)}
+            if explore:
+                row.update(programme=EXPLORE, menu_id=f"cycle-{cycle:06d}", hypothesis={
+                    "claim": _line(f"{side} is worth {b} in: {market['question']}"), "rationale": "The accepted forecast of two blind roles over the exact rule and the admitted sources.",
+                    "theme": theme, "p_low": a, "p_high": c, "supports": signal["supports"], "contradicts": signal["contradicts"],
+                    "sources": [{"receipt_id": r, "known_since_ns": signal["source_ns"]} for r in signal["receipts"]][:8], "exit_rule": "A valid later signal, the holding time, or the end of the market.",
+                    "holding_until_ns": until, "alternative": "NO_TRADE", "said": [{"role": "FORECASTER", "prediction": float(b)}]})
+            rows.append(row)
+    return sorted(rows, key=lambda r: (r["kind"] == ENTRY, r["programme"] == EXPLORE, r["occurrence_id"])), assets, reasons
+
+
+def cycle_plan(record: dict, selection: dict, segment: int, cycle: int, frozen_ns: int, decision_ns: int, assets: dict, digests: dict) -> dict:
+    """The version 3 plan. It names the owner's shares, limits and bound; nothing here chooses a number."""
+    paper, code = record["paper"], record["release"]
+    markets = sorted(set(assets.values()) or {m["condition_id"] for m in selection["markets"]})
+    end = selection["ends_at_ns"]
+    named = lambda kind, *of: f"{kind}:sha256:{sha(canonical(list(of)))}"  # noqa: E731
+    binding = {"candidate_id": named("autonomouspaper", record["authorization_id"]), "hypothesis_family_id": named("family", "two-role-forecast"), "research_episode_id": named("episode", record["authorization_id"], cycle),
+               "strategy_spec_id": named("strategyspec", "autonomous-paper-v1"), "strategy_version": "autonomous-paper-v1", "strategy_code_identity": named("code", code), "subject_refs": markets,
+               "scope_id": named("scope", record["authorization_id"]), "allowed_market_ids": markets, "market_data_lineage_id": named("lineage", segment, selection["opened_ns"]), "decision_time_start_ns": selection["opened_ns"], "decision_time_end_ns": max(end, decision_ns + 1), "execution_mode": "AGGRESSIVE_TAKER",
+               "fee_rate_bps": format(Decimal(paper["fee_bound"]["fee_rate"]) * 10_000, "f"), "maker_rebate_bps": "0", "latency_ns": paper["latency_ms"] * 1_000_000, "order_ttl_ns": None,
+               "queue_ahead_multiplier": "1", "markout_horizon_ns": paper["markout_seconds"] * NS, "max_data_age_ns": paper["data_age_seconds"] * NS,
+               "reserved_evidence_policy": "NON_CONFIRMATORY_RESEARCH_PAPER", "reserved_evidence_refs": [], "admitted_scope_refs": [], "created_time_ns": selection["opened_ns"]}
+    return {"schema": "s10-paper-forward-plan-v3", "frozen_at_ns": frozen_ns, "session_label": f"autonomous-{cycle:06d}", "binding": binding,
+            "risk_limits": {**paper["risk_limits"], "max_market_data_age_ns": paper["data_age_seconds"] * NS},
+            "rule": {"name": "FAIR_VALUE_EDGE_V1", "min_edge": paper["min_edge"], "max_quantity": paper["shares"]},
+            "fee": {"basis": "CONSERVATIVE_UPPER_BOUND_ESTIMATE", **paper["fee_bound"], "maker_rebate_bps": "0"}, "outcome_handling": "NATIVE_SETTLEMENT_ONLY", "strategy_version_id": None,
+            "exploration": paper["exploration"], **digests, "assets": dict(sorted(assets.items())), "open_entries": paper["open_entries"],
+            "segment": {"number": segment, "opened_ns": selection["opened_ns"], "decision_ns": decision_ns}}
+
+
+# ------------------------------------------------------------------ who is asked what next
+
+NEEDS_OPEN, TASKS_OPEN, FACTS = 4, 4, 6
+CHILD_LIFE = 900 * NS
+
+
+def fresh_source(book: Book, record: dict, market_id: str, now_ns: int) -> dict | None:
+    """The last delivered source receipt of this market that is not older than its need allows."""
+    topic = next((t for t in record["sources"]["topics"] if t["topic_id"] == book.markets[market_id]["topic"]), None)
+    if topic is None:
+        return None
+    return next((s for o, s in sorted(book.sources.items(), reverse=True) if book.needs[o]["market_id"] == market_id and s["delivered"]
+                 and s["known_ns"] > now_ns - topic["need"]["max_age_seconds"] * NS), None)
+
+
+def may_ask_again(book: Book, record: dict, market_id: str, now_ns: int) -> bool:
+    """After a forecast batch the market waits; one more is allowed when another role answered a question about it since."""
+    last = book.last_end.get(market_id)
+    if last is None or now_ns >= last + valid_minutes(record) * 60 * NS:
+        return True
+    return any(q["status"] == "ANSWERED" and q["answered_by"]["effect"] == "SUPPORTS" and book.tasks[int(q["depends_on"]["set_id"])]["market_id"] == market_id
+               and (other := book.results[int(q["answered_by"]["set_id"])])["at_ns"] > last and book.tasks[other["ordinal"]]["contract"] != P2 for q in book.questions(now_ns))
+
+
+def work(book: Book, record: dict, selection: dict | None, now_ns: int, held: list[str], model_wait: str | None = None) -> dict:
+    """What the coordinator asks for now: the markets that wait, the source needs, the role batches, and why each other pair is not asked.
+
+    ``held``: condition ids with a position. ``model_wait``: why no batch may be made now. The order of
+    the batches is the order in which the models service takes them."""
+    facts = {m["market_id"]: m for m in (selection or {"markets": []})["markets"] if m["facts"] is not None and m["facts"]["rule_sha256"] is not None}
+    made = {o: t for o, t in book.tasks.items() if o not in book.results or book.results[o]["status"] != "DROPPED"}  # a dropped one never began
+    asking, open_tasks = book.asks_about(now_ns), {o: t for o, t in made.items() if o not in book.results}
+    open_of = {c: [t for t in open_tasks.values() if t["contract"] == c] for c in PAIRS}
+
+    def stale(m: str) -> bool:
+        signal = book.signal(facts[m]["condition_id"])
+        return why_not(book, signal, facts[m]["facts"], now_ns, {}) is not None or m in asking
+    ends = {t: sum(book.markets[m]["topic"] == t for m in book.markets if book.markets[m]["condition_id"] in book.ended) for t in {m["topic"] for m in book.markets.values()}}
+    wants = [m for m in facts if stale(m) and may_ask_again(book, record, m, now_ns)]
+    wants.sort(key=lambda m: (facts[m]["condition_id"] not in held, ends[book.markets[m]["topic"]], book.ranking.get(m, 99), book.first_seen[m], m))
+    sourced = [m for m in wants if fresh_source(book, record, m, now_ns)]
+    waits = {n["market_id"] for o, n in book.needs.items() if o not in book.sources}
+    paused = {book.needs[o]["market_id"] for o, s in book.sources.items() if s["at_ns"] > now_ns - SOURCE_PAUSE and not s["delivered"]}
+    needs = [m for m in wants if m not in sourced and m not in waits and m not in paused and book.markets[m]["topic"]][:NEEDS_OPEN - len(waits)] if len(waits) < NEEDS_OPEN else []
+    waiting = [m for m in wants if m in waits or m in sourced and (m not in book.last_end or m in asking) or any(t["market_id"] == m for t in open_tasks.values())]
+    if model_wait is not None:
+        return {"waiting": waiting, "needs": needs, "batches": [], "skipped": dict.fromkeys(PAIRS, model_wait)}
+    batches, skipped = [], {}
+
+    def last(contract: str) -> int:
+        return max((t["at_ns"] for t in made.values() if t["contract"] == contract), default=0)
+    asked = {c: [q for q in book.questions(now_ns) if q["status"] == "ADMITTED" and q["contract"] == c] for c in PAIRS}
+    # Ranking first where there is something to rank; the markets in an open ranking wait for it, the others do not.
+    since = lambda m: max((t["at_ns"] for t in made.values() if t["contract"] == P1 and m in t["markets"]), default=0) <= book.last_end.get(m, 0)  # noqa: E731
+    unranked = [m for m in sourced if facts[m]["condition_id"] not in held and since(m)]
+    ranked_now = {m for t in open_of[P1] for m in t["markets"]}
+    if open_of[P1]:
+        skipped[P1] = "ALREADY_ASKED"
+    elif len(unranked) >= 2 or asked[P1] and sourced:
+        batches.append({"contract": P1, "market_id": (unranked or sourced)[0], "markets": (unranked if len(unranked) >= 2 else sourced)[:8], "why": "ORDER_THE_WAITING_MARKETS"})
+        ranked_now |= set(batches[-1]["markets"])
+    else:
+        skipped[P1] = "NEEDS_TWO_MARKETS_OR_A_CONTRADICTION"
+    ready = [m for m in sourced if m not in ranked_now]
+    if open_of[P2]:
+        skipped[P2] = "ALREADY_ASKED"
+    elif ready:
+        batches.insert(0, {"contract": P2, "market_id": ready[0], "markets": [ready[0]], "why": "REPEAT_FOR_A_POSITION" if facts[ready[0]]["condition_id"] in held else "NEW_FORECAST"})
+    else:
+        skipped[P2] = "NEEDS_AN_ADMITTED_SOURCE" if wants and not sourced else "NO_MARKET_WAITS" if not wants else "WAITS_FOR_THE_RANKING"
+    based = sorted((m for m in facts if fresh_source(book, record, m, now_ns)), key=lambda m: (book.first_seen[m], m))
+    pairs = [(a, b) for i, a in enumerate(based) for b in based[i + 1:] if book.markets[a]["topic"] == book.markets[b]["topic"]
+             and not any(t["contract"] == P3 and {a, b} <= set(t["markets"]) for t in made.values())]
+    traded = [n for n, c in book.cycles.items() if c["finished"] and c["finished"]["orders"] and c["finished"]["at_ns"] > last(P4)]
+    failed = failures(book, last(P5))
+    free = [m for m in based] or [m for m in book.markets if fresh_source(book, record, m, now_ns)]
+    for contract, wanted, reason, markets in ((P3, bool(pairs), "NEEDS_TWO_LINKED_MARKETS_OR_WALLET_FACTS", list(pairs[0]) if pairs else free[:2]), (P4, bool(traded), "NEEDS_A_NATIVE_RECEIPT", free[:1]),
+                                              (P5, bool(failed), "NEEDS_A_FAILED_ITEM", free[:1])):
+        if open_of[contract]:
+            skipped[contract] = "ALREADY_ASKED"
+        elif not markets:
+            skipped[contract] = "NEEDS_AN_ADMITTED_SOURCE"
+        elif not wanted and not asked[contract]:
+            skipped[contract] = reason
+        elif not asked[contract] and now_ns < last(contract) + PAIR_PAUSE:
+            skipped[contract] = "WAITS_AFTER_THE_LAST_ONE"
+        else:
+            batches.append({"contract": contract, "market_id": markets[0], "markets": markets, "why": "A_ROLE_ASKED" if asked[contract] else "NEW_FACTS"})
+    return {"waiting": waiting, "needs": needs, "batches": batches[:max(0, TASKS_OPEN - len(open_tasks))], "skipped": skipped}
+
+
+def failures(book: Book, after_ns: int) -> list[dict]:
+    """Refused role answers, diagnoses and refused exits since then, as the closed facts of the improvement pair."""
+    counts: dict[tuple[str, str], int] = {}
+    for r in book.results.values():
+        for role in r["roles"] if r["at_ns"] > after_ns else ():
+            if role["status"] == "REFUSED" and role["role"] in RA.ROLES and role["reason"] in RA.CODES:
+                counts[role["role"], role["reason"]] = counts.get((role["role"], role["reason"]), 0) + 1
+    out = [RA.failure_fact(role, code, n) for (role, code), n in sorted(counts.items())]
+    for o, r in sorted(book.results.items()):
+        if r["at_ns"] > after_ns and book.tasks[o]["contract"] == P4:
+            for role in r["roles"]:
+                for n, note in enumerate((role["output"] or {}).get("diagnoses", ())):
+                    out.append({"id": f"diagnosis:{o}:{n}", "text": f"{note['cause']}: {_line(note['text'])}"[:300]})
+    for number, c in sorted(book.cycles.items()):
+        if c["finished"] and c["finished"]["at_ns"] > after_ns and c["finished"]["exits_refused"]:
+            out.append({"id": f"cycle:{number}:exit-refused", "text": f"{c['finished']['exits_refused']} exits were refused by the native risk check in cycle {number}."})
+    return out[:FACTS]
+
+
+def supplied(book: Book, batch: dict, rules: dict, source_facts: dict, now_ns: int) -> tuple[dict, list[str]]:
+    """({role: facts}, ids of the questions that go along). ``rules``: exact rule text by market; ``source_facts``: broker facts by market."""
+    contract, market = batch["contract"], batch["market_id"]
+    one, two = PAIRS[contract]
+    about = lambda m: _line(f"{book.markets[m]['question']} Ends {_day_text(book.markets[m]['end_ns'])}.")[:300]  # noqa: E731
+    if contract == P1:
+        items = {one: [{"id": f"market-{m}", "text": about(m)} for m in batch["markets"]], two: source_facts.get(market, [])[:FACTS]}
+    elif contract == P2:
+        claims = next(([c for role in r["roles"] if role["role"] == "RESEARCHER" and role["output"] for c in role["output"]["claims"]] for o, r in sorted(book.results.items(), reverse=True)
+                       if book.tasks[o]["contract"] == P1 and book.tasks[o]["market_id"] == market), [])
+        items = {one: [*VC.rule_items(rules[market]), *source_facts.get(market, [])[:2], *(claim_fact(c) for c in claims[:2])], two: source_facts.get(market, [])[:2]}
+    elif contract == P3:
+        items = {one: [{"id": f"market-{m}", "text": _line(f"{book.markets[m]['question']} Rule: {rules.get(m, '')}")[:300]} for m in batch["markets"]],
+                 two: [{"id": "wallet-facts", "text": "No verified wallet fact is supplied. This system collects none."}]}
+    elif contract == P4:
+        cycles = [(n, c["finished"]) for n, c in sorted(book.cycles.items()) if c["finished"] and c["finished"]["orders"]][-FACTS:]
+        ended = [i for i in book.ideas if type(i["label"]) is bool][-FACTS:]
+        items = {one: [{"id": f"cycle:{n}", "text": f"Paper cycle {n}: {f['orders']} orders, {f['fills']} simulated fills, {f['risk_denied']} refused by risk, fees so far {f['fees']}, "
+                                                   f"realized so far {f['realized']}, quantity not filled {f['not_filled']}."} for n, f in cycles],
+                 two: [{"id": f"case:{i['case'][:16]}", "text": f"Forecast {i['probability']:.4f} for Yes; the market ended {'Yes' if i['label'] else 'No'}."} for i in ended]}
+    else:
+        items = {one: failures(book, max((t["at_ns"] for t in book.tasks.values() if t["contract"] == P5), default=0)), two: []}
+        items[two] = items[one]
+    asked = [q for q in book.questions(now_ns) if q["status"] == "ADMITTED" and q["contract"] == contract
+             and (contract != P2 or book.tasks[int(q["depends_on"]["set_id"])]["market_id"] == market)]
+    room = {role: 16 - len(items[role]) for role in items}
+    carried = []
+    for q in asked:
+        facts = evidence_items(book, q)
+        new = [i for i in facts if i["id"] not in {x["id"] for x in items[q["role"]]}]
+        if len(new) + 1 <= room[q["role"]]:
+            items[q["role"]] += [*new, {"id": q["request_id"], "text": SD.request_text(q)}]
+            room[q["role"]] -= len(new) + 1
+            carried.append(q["request_id"])
+    return items, carried
+
+
+def _day_text(ns: int | None) -> str:
+    return "unknown" if ns is None else datetime.fromtimestamp(ns // NS, tz=timezone.utc).strftime("%Y-%m-%d")
+
+
+def claim_fact(claim: dict) -> dict:
+    """One accepted claim of an earlier role as a fact; its id is the one of its content."""
+    text = _line(f"{claim['stance']}: {claim['text']}")[:300]
+    return {"id": "claim:" + sha(text.encode("utf-8"))[:16], "text": text}
+
+
+def evidence_items(book: Book, question: dict) -> list[dict]:
+    """The facts on which a question rests, exactly as the role that asked had them."""
+    seen = {i["id"]: i for i in book.tasks[int(question["depends_on"]["set_id"])]["facts"]}
+    for role in book.results[int(question["depends_on"]["set_id"])]["roles"]:
+        for claim in (role["output"] or {}).get("claims", ()):
+            seen.setdefault(claim_fact(claim)["id"], claim_fact(claim))
+    return [seen[i] for i in question["evidence_ids"] if i in seen]
+
+
+def exchange(task: dict, plan_sha256: str, receipt_id: str, roles: list[dict]) -> dict:
+    """What one accepted batch asked and answered, in the native form of the question rules."""
+    items = {role: [i for i in task["facts"] if i["id"] in ids] for role, ids in task["facts_of"].items()}
+    requests, answers, review = [], [], None
+    for r in roles:
+        out = r["output"]
+        if out is None:
+            continue
+        answers += SD.answers(task["contract"], r["role"], out, items[r["role"]])
+        review = out.get("verdict", review)
+        for q in out.get("requests", ()):
+            requests.append({"from": r["role"], **{k: q[k] for k in SD.REQUEST_KEYS}, "evidence_sha256": SD.digests(q["evidence_ids"], items[r["role"]])})
+        claims = {c["claim_id"]: claim_fact(c) for c in out.get("claims", ())}
+        for left, right in out.get("contradictions", ())[:1]:  # one contradiction becomes one question to the forecaster
+            both = [claims[left], claims[right]]
+            requests.append({"from": r["role"], "role": "FORECASTER", "question": "Two accepted claims contradict each other. Which one does the exact rule let decide?",
+                             "why": "The researcher named the contradiction.", "evidence_ids": [i["id"] for i in both], "evidence_sha256": SD.digests([i["id"] for i in both], both)})
+    return SD.check_exchange([{"plan_sha256": plan_sha256, "receipt_id": receipt_id, "subject_sha256": sha(canonical([task["contract"], task["market_id"]])), "review": review, "requests": requests,
+                               "carried": task["carried"], "answers": answers}])[0]
+
+
+def new_joins(book: Book, task: dict, roles: list[dict]) -> list[dict]:
+    """The event themes that an accepted relation joins and that are not one group yet."""
+    out = []
+    for r in roles if task["contract"] == P3 else ():
+        for relation in (r["output"] or {}).get("relations", ()):
+            left, right = (f"event:{book.markets[relation[k].removeprefix('market-')]['event_id']}" for k in ("left", "right"))
+            if right not in book.group(left) and {"left": left, "right": right} not in [{k: j[k] for k in ("left", "right")} for j in out]:
+                out.append({"left": left, "right": right, "ordinal": task["ordinal"], "kind": relation["kind"]})
+    return out
