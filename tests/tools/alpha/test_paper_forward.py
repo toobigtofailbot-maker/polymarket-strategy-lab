@@ -1930,6 +1930,7 @@ def test_a_third_plan_version_binds_choices_and_opening_before_the_decision(tmp_
     for rows in (good[:1], good[1:], [good[0], dict(good[1], fair_value="0.41")], [good[0], dict(good[1], theme="event:other")], [good[0], dict(good[1], side="YES")],
                  [dict(r, asset_id=yes(E)) for r in good[:1]], [dict(r, extra=1) for r in good], [dict(r, holding_until_ns=at(45)) for r in good], [dict(r, signal_sha256=None) for r in good]):
         assert fresh.refuses(capsys, rows, feed) == "CANDIDATES_INVALID"
+    assert fresh.refuses(capsys, good, feed, opening=dict(forward.first_opening(), as_of_ns=at(20))) == "INPUT_NOT_KNOWN_BEFORE_THE_FREEZE"
     assert fresh.refuses(capsys, good, feed, ordered=False) == "CANDIDATES_NOT_IN_ORDER"
     assert fresh.refuses(capsys, [good[0], good[0]], feed) == "CANDIDATES_OCCURRENCE_COLLISION"
     for change in (dict(segment=dict(decision_ns=at(20))), dict(segment=dict(opened_ns=at(20))), dict(open_entries=dict(all=9)), dict(open_entries=dict(theme=0)), dict(opening_sha256="x")):
@@ -1940,6 +1941,18 @@ def test_a_third_plan_version_binds_choices_and_opening_before_the_decision(tmp_
     assert cli(capsys, *argv)[0] == 0
     fresh.dirs.append(fresh.folder)
     assert set(fresh.said().values()) == {"SEGMENT_ENDED"} and not fresh.state().orders
+
+    # ---- open entries: each limit is reached at its number, and a market that is held is not entered again.
+    two = lambda **b: pair(A, "0.60") + pair(B, "0.60", **b)  # noqa: E731
+    for name, rows, limits, reason in (("theme", two(theme=f"event:{A}"), dict(), "OPEN_ENTRIES_OF_THEME_REACHED"), ("topic", two(), dict(topic=1), "OPEN_ENTRIES_OF_TOPIC_REACHED"),
+                                       ("all", two(topic="topic:y"), dict(topic=1, all=1), "OPEN_ENTRIES_REACHED"), ("none", two(), dict(), "ATTEMPTED_INTENT")):
+        limited = Cycles(tmp_path / f"open-{name}", open_entries=dict(OPEN_ENTRIES, **limits))
+        limited.go(capsys, rows, feed)
+        assert (limited.said()[f"cycle:{A}:YES"], limited.said()[f"cycle:{B}:YES"]) == ("ATTEMPTED_INTENT", reason)
+    again = Cycles(tmp_path / "again", open_entries=dict(theme=2, topic=8, all=8))
+    again.go(capsys, good, feed)
+    again.go(capsys, pair(A, "0.60", tag="1", start=SEG), both(A, SEG))
+    assert again.said()[f"cycle1:{A}:YES"] == "MARKET_ALREADY_HELD" and len(again.state().account.positions) == 1
 
     # ---- ends: one winner for a market; a repeated one is left out, a second one stops, none is decided after it.
     end = lambda market, seconds, winner: dict(market_id=market, winner_asset_id=winner, receive_time_ns=at(seconds), raw_sha256=h(f"raw{seconds}"))  # noqa: E731

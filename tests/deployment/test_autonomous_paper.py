@@ -328,6 +328,8 @@ def test_stop_revoke_and_expiry_end_every_part_and_children_stay_inside(host, mo
         assert ask(dict(receipt, **change)) == code, change
     end = AP.utc_ns(value["valid_until"])
     assert AP.child(value, digest, "SOURCE_NEED", 7, {}, end - 5 * S)["not_after_ns"] == end
+    assert ask(dict(receipt, made_at_ns=end - 5 * S, not_after_ns=end + 1), at=end - 5 * S) == "DERIVED_RECEIPT_TOO_WIDE"
+    assert [AP.standing(value, digest, set(), False, at) for at in (end - 1, end)] == [("EXITS_ONLY", False), ("EXPIRED", True)]
     assert AP.model_bounds(AP.check_record(raw_of(record(provider=route())), W._exploration_ok), digest)["allowance_bp"] == [4000, 5000]
 
 
@@ -677,6 +679,11 @@ def test_markets_are_chosen_by_rule_with_a_reason_for_each(host):
     collect(venue)  # a held market that the catalogue no longer knows stays in the stream
     assert list(why(10)) == ["2", "9", "3"] and selection(10)["markets"][1]["facts"] is None
 
+    # Facts of a page that names another condition for a held market are not its facts.
+    fresh = [AP.market_facts(read_row(row(4)), value, page)]
+    for names, known in ((named(4), True), (dict(named(4), condition_id=named(5)["condition_id"]), False)):
+        assert (AP.select_markets(fresh, dict(AP.EMPTY_REQUEST, held=[names]), 1, 3)[0][0]["facts"] is not None) is known
+
     # A request can only name markets. An address or any other form stops the collector before its next page.
     asked = len(venue.asked)
     for wrong_request in (dict(waiting=["https://example.org/x"]), dict(held=[dict(named(2), url="https://example.org")]), dict(waiting=["../1"]), dict(pages=["https://example.org"]), dict(held=[named(n) for n in range(1, 300)])):
@@ -862,6 +869,17 @@ def test_candidates_come_from_accepted_signals_and_every_position_has_an_exit_ru
     kept = [r for r in chain.rows() if r["kind"] != "ENTRY"]
     assert [(r["kind"], r["asset_id"], r["fair_value"], r["programme"], r["holding_until_ns"]) for r in kept] == [("EXIT", token(1, 0), "0.60", "STANDARD", until)]
     assert len(chain.held()) == 1 and "JOINED_THEMES_HELD" not in chain.cycle()["reasons"]
+    # The edges of the rule: a decision that comes too late has no row, a forecast ends at its last moment, a question that
+    # waits holds it back, and after the time for entries what is held only leaves.
+    signal, value = chain.step.book.signal(named(1)["condition_id"]), chain.gate.now().record
+    asked = lambda at=signal["accepted_ns"] + 1, early=True, allows="ACTIVE": AP.cycle_rows(chain.step.book, value, selection(3), chain.step.opening(), 99, at, early, allows)  # noqa: E731
+    kinds = lambda **c: [r["kind"] for r in asked(**c)[0] if r["asset_id"] == token(1, 0)]  # noqa: E731
+    assert signal["valid_until_ns"] < until and asked(early=False)[0] == [] and asked(early=False)[2]["DECISION_TOO_LATE"] == 1
+    assert kinds() == kinds(at=signal["valid_until_ns"] - 1) == ["EXIT"] and kinds(at=signal["valid_until_ns"]) == [] and kinds(at=until - 1) == [] and kinds(at=until) == ["HORIZON_REACHED"]
+    assert kinds(allows="EXITS_ONLY") == ["HORIZON_REACHED"] and len(asked(allows="EXITS_ONLY")[0]) == 1
+    facts = next(m["facts"] for m in selection(3)["markets"] if m["market_id"] == "1")
+    assert AP.why_not(chain.step.book, signal, facts, signal["accepted_ns"] + 1, {}) is None and AP.why_not(chain.step.book, signal, facts, signal["accepted_ns"] + 1, {"1": []}) == "QUESTION_WAITS"
+
     venue.books[token(1, 0)] = ("0.50", "0.52")
     chain.says(1, "0.40", "0.42", "0.45")
     chain.turns()
@@ -1485,10 +1503,23 @@ def test_a_second_process_a_cut_file_a_full_disk_and_a_clock_that_goes_back_stop
     assert refusal(chain.collector, chain.gate.open()) == "CLOCK_WENT_BACK" == chain.collector.state["reason"]
     venue.rows.append(row(9))
     chain.step(chain.gate.open())
+    assert refusal(chain.step.add, "PASSED", {"segment": 99, "reason": "NO_MARKET"}) == "CLOCK_WENT_BACK"
     assert path.read_bytes() == before and len(W.seals()) == sealed
+    last = AP.read_journal(before)[-1]
+    for at_ns, code in ((last["at_ns"], None), (last["at_ns"] - 1, "JOURNAL_INVALID")):
+        assert refusal(AP.read_journal, before + W.canonical(AP.journal_row(last["seq"] + 1, last["hash"], "PASSED", at_ns, {"segment": 99, "reason": "NO_MARKET"})) + b"\n") == code
     clock.at = at
     chain.turns()
     assert chain.step.refused == {} and verified(monkeypatch)["status"] == "VERIFIED"
+
+    # A result that the second reading does not give again is no result; the same cycle ends once the reading agrees.
+    forward, ended = W.forward, [r for r in journal() if r["kind"] == "FINISHED"]
+    with monkeypatch.context() as patch:
+        patch.setattr(W, "forward", lambda command, **more: {**forward(command, **more), **({"report": {}} if command == "verify" else {})})
+        chain.turns()
+        assert chain.step.refused["segments"] == "CYCLE_NOT_REPRODUCED" and [r for r in journal() if r["kind"] == "FINISHED"] == ended
+    chain.turns()
+    assert chain.step.refused == {} and len([r for r in journal() if r["kind"] == "FINISHED"]) > len(ended)
 
     # A sealed store or a frozen file that changed stops its own part with its code; the position is not lost and nothing is repaired.
     chain.turns()

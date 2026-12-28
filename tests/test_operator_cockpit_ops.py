@@ -1486,7 +1486,7 @@ def test_the_autonomous_paper_view_tells_real_simulated_old_and_unknown_apart(tm
            (("parts.collect.reason", "it broke"),), (("parts.step.refused", {"a/b": "X"}),), (("parts.models.usage.account_remaining", 50),), (("parts.models.usage.charged_bp", [1]),), (("feed.segments_sealed", None),), (("feed.markets_ended", 10),),
            (("cycles.finished", 7),), (("cycles.last", None),), (("cycles.fills", "3"),), (("cycles.orders", -1),), (("cycles.orders", True),), (("paper.equity", None),), (("paper.equity", 1001.25),), (("paper.equity", "1e3"),), (("paper.cash", "NaN"),),
            (("paper.unrealized", "UNKNOWN"),), (("paper.entries", None),), (("paper.explore_entries", 4),), (("paper.positions.0.state", "SOLD"),), (("paper.positions.0.question", "a\nb"),), (("paper.positions.0.cost", None),),
-           (("roles.SCOUT.asked", 1),), (("roles.SCOUT", dict(_paper_system()["roles"]["SCOUT"], last_ns=5)),), (("roles.TRADER", {}),), (("signals.0.p_yes", "1.5.0"),), (("signals.0.p_yes", "60"),), (("sources.refused", 3),),
+           (("roles.SCOUT.asked", 1),), (("roles.SCOUT", dict(_paper_system()["roles"]["SCOUT"], last_ns=5)),), (("roles.SCOUT", dict(_paper_system()["roles"]["SCOUT"], asked=1, last_ns=5)),), (("roles.TRADER", {}),), (("signals.0.p_yes", "1.5.0"),), (("signals.0.p_yes", "60"),), (("sources.refused", 3),),
            (("learning.labels", 5),), (("learning.censored", 3),), (("learning.topics.fed.state", "GOOD"),), (("learning.proposed_lessons.0.text", ""),), (("paper.positions.0.question", "password"),)]
     top = _paper_system()
     bad += [((f"{name}",),) for name in top] + [((f"{name}.{key}",),) for name, inner in top.items() if type(inner) is dict for key in inner]
