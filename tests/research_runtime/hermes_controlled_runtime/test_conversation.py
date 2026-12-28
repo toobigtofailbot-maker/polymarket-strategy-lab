@@ -966,8 +966,8 @@ def test_the_owner_is_answered_on_demand_under_the_standing_record(paper_layout,
     if sys.platform != "linux" or not (APPROVED and WORK):
         pytest.skip("protected custody runs only on Linux with the approved-profile pin")
 
-    def service(folder, name, chunks=answered, **provider):
-        house = PAPER.House(folder, monkeypatch, chat_directory=str(tmp_path / name), **{**dict(chat=dict(model=MODEL, effort="medium", turns_per_claim=2)), **provider})
+    def service(folder, patch, name, chunks=answered, **provider):
+        house = PAPER.House(folder, patch, chat_directory=str(tmp_path / name), **{**dict(chat=dict(model=MODEL, effort="medium", turns_per_claim=2)), **provider})
         house.custody["chat_mock"] = house.owner.mock(models=dict(status=200, body=dict(models=[dict(slug=MODEL, visibility="list")])), chat=chunks)
         world = PAPER.world(house.clock, custody=house.custody)
         gate = W.Gate(world)
@@ -984,8 +984,9 @@ def test_the_owner_is_answered_on_demand_under_the_standing_record(paper_layout,
         assert (answer["request_id"], answer["nonce"], answer["window_id"]) == (request["request_id"], request["nonce"], models.offer)
         return answer
 
-    with STAGE_B.siwc_posix_root() as folder:
-        house, gate, models = service(folder, "hand", turns_per_day=5)
+    # Each host has its own hooks and folders; they go with it, so that the second one does not stand on those of the first.
+    with STAGE_B.siwc_posix_root() as folder, monkeypatch.context() as patch:
+        house, gate, models = service(folder, patch, "hand", turns_per_day=5)
         shown = lambda: models.hand.get("window")  # noqa: E731
         models(gate.open())
         assert (shown()["schema"], shown()["mode"], shown()["waits"], shown()["busy"], shown()["turns_allowed"], shown()["turns_used"]) == (chat.STANDING_WINDOW_SCHEMA, SIWC.SPECIALIST_SYNTHETIC, None, None, 5, 0)
@@ -1041,8 +1042,8 @@ def test_the_owner_is_answered_on_demand_under_the_standing_record(paper_layout,
 
     # A usage limit of the provider ends the window and pauses both kinds of questions; nothing is asked again.
     limited = lambda request: {"chat": dict(status=429, chunks=[json.dumps(dict(error=dict(code="usage_limit_reached", message="limit")))])}  # noqa: E731
-    with STAGE_B.siwc_posix_root() as folder:
-        house, gate, models = service(folder, "hand2", chunks=limited)
+    with STAGE_B.siwc_posix_root() as folder, monkeypatch.context() as patch:
+        house, gate, models = service(folder, patch, "hand2", chunks=limited)
         models(gate.open())
         answer = turn(gate, models)
         assert answer["state"] == "FAILED" and "429" in answer["code"]
