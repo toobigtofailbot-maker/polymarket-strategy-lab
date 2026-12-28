@@ -1890,6 +1890,10 @@ def test_a_third_plan_version_binds_choices_and_opening_before_the_decision(tmp_
     assert case.said() == {f"cycle:{A}:YES": "ATTEMPTED_INTENT", f"cycle:{A}:NO": "OTHER_SIDE_CHOSEN", f"cycle:{B}:YES": "OTHER_SIDE_CHOSEN", f"cycle:{B}:NO": "ATTEMPTED_INTENT"}
     assert {p.asset_id for p in case.state().account.positions} == {yes(A), no(B)}
     assert case.verify(capsys)[0] == 0
+    # A side whose book is too old at the decision is no choice, however good it looks; the fresh side is taken.
+    old = Cycles(tmp_path / "old", binding=dict(max_data_age_ns=30 * S))
+    old.go(capsys, pair(A, "0.60"), [e for e in both(A, n=("0.28", "0.30")) if e["asset_id"] == no(A) or e["receive_time_ns"] < at(40) or e["receive_time_ns"] > at(500)])
+    assert old.said() == {f"cycle:{A}:YES": "OTHER_SIDE_CHOSEN", f"cycle:{A}:NO": "ATTEMPTED_INTENT"}
     # The next cycle starts from exactly that and only from that.
     opening = forward.closing_state(case.dirs[0] / "run")
     assert [e["asset_id"] for e in opening["entries"]] == [yes(A), no(B)] and opening["tags"] == ["STANDARD"] * 2 and opening["as_of_ns"] == at(SEG)

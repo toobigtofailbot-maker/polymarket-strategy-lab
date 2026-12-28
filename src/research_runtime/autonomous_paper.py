@@ -36,7 +36,7 @@ WHOLE = {
     "universe": {"pages_per_scan": (1, 50), "markets_per_segment": (1, 50), "min_hours_to_end": (1, 8760), "max_hours_to_end": (1, 8760),
                  "rows_per_segment": (1000, 200_000)},
     "paper": {"latency_ms": (1, 60_000), "data_age_seconds": (1, 300), "markout_seconds": (1, 3600), "holding_hours": (1, 720)},
-    "storage": {"max_bytes": (1 << 30, 1 << 41), "max_days": (1, 365)},
+    "storage": {"max_bytes": (4 << 30, 1 << 41), "max_days": (1, 365)},
     "timing": {"segment_seconds": (300, 3600)},
 }
 AMOUNT = {
@@ -552,6 +552,7 @@ class Book:
         self.needs, self.sources, self.tasks, self.results = {}, {}, {}, {}
         self.signals, self.last_end, self.closed, self.joins = [], {}, [], []
         self.ended, self.jobs, self.ideas, self.sets, self.ranking = {}, [], [], [], {}
+        self._routed: tuple[int, int, int, list] = (-1, 0, 0, [])  # (sets, from, until, questions): so long nothing about them changes
 
     def add(self, row: dict) -> None:
         getattr(self, "_" + row["kind"].lower())(row["body"], row)
@@ -648,7 +649,12 @@ class Book:
         return {t: topic_state([e for e in self.closed if e["topic"] == t], now_ns) for t in sorted(names)}
 
     def questions(self, now_ns: int) -> list[dict]:
-        return SD.route(self.sets, now_ns, wide=True)[0]
+        """Every question with its status. Routing starts at the first one, so it is done again only for a new set or a passed deadline."""
+        sets, since, until, found = self._routed
+        if sets != len(self.sets) or not since <= now_ns < until:
+            found = SD.route(self.sets, now_ns, wide=True)[0]
+            self._routed = len(self.sets), now_ns, min((q["deadline_ns"] for q in found if q["status"] == "ADMITTED"), default=1 << 63), found
+        return found
 
     def asks_about(self, now_ns: int) -> dict[str, list[dict]]:
         """The questions that still wait for an answer, by the market of the plan that asked."""
@@ -793,7 +799,7 @@ def cycle_plan(record: dict, selection: dict, segment: int, cycle: int, frozen_n
 
 # ------------------------------------------------------------------ who is asked what next
 
-NEEDS_OPEN, TASKS_OPEN, FACTS = 4, 4, 6
+NEEDS_OPEN, TASKS_OPEN, FACTS, RANKING_WAIT = 4, 4, 6, 300 * NS
 CHILD_LIFE = 900 * NS
 
 
@@ -849,6 +855,12 @@ def work(book: Book, record: dict, selection: dict | None, now_ns: int, held: li
     asked = {c: [q for q in book.questions(now_ns) if q["status"] == "ADMITTED" and q["contract"] == c] for c in PAIRS}
     # Ranking first where there is something to rank; the markets in an open ranking wait for it, the others do not.
     since = lambda m: max((t["at_ns"] for t in made.values() if t["contract"] == P1 and m in t["markets"]), default=0) <= book.last_end.get(m, 0)  # noqa: E731
+
+    def ready_since(m: str) -> int:
+        """When this market had all that a forecast needs: its time to be asked again, and the first source after its last end."""
+        end = book.last_end.get(m, 0)
+        due = end + valid_minutes(record) * 60 * NS if end and waited(book, record, m, now_ns) else end
+        return max(due, min((s["at_ns"] for o, s in book.sources.items() if s["delivered"] and book.needs[o]["market_id"] == m and s["at_ns"] > end), default=0))
     unranked = [m for m in sourced if facts[m]["condition_id"] not in held and since(m)]
     ranked_now = {m for t in open_of[P1] for m in t["markets"]}
     if open_of[P1]:
@@ -856,8 +868,8 @@ def work(book: Book, record: dict, selection: dict | None, now_ns: int, held: li
     elif about := [m for q in asked[P1] if (m := book.tasks[int(q["depends_on"]["set_id"])]["market_id"]) in facts and fresh_source(book, record, m, now_ns)]:
         batches.append({"contract": P1, "market_id": about[0], "markets": list(dict.fromkeys(about[:1] + unranked))[:8], "why": "A_ROLE_ASKED"})  # its answer has to come from a case of that market
         ranked_now |= set(batches[-1]["markets"])
-    elif unranked and (waits or needs):
-        skipped[P1] = "WAITS_FOR_THE_SOURCES"  # one order over all of them; a read that is lost ends its need as well
+    elif unranked and (waits or needs) and not any(now_ns >= ready_since(m) + RANKING_WAIT for m in unranked):
+        skipped[P1] = "WAITS_FOR_THE_SOURCES"  # one order over all of them, but no market waits longer than RANKING_WAIT for slow or dead sources
         ranked_now |= set(unranked)
     elif len(unranked) >= 2:
         batches.append({"contract": P1, "market_id": unranked[0], "markets": unranked[:8], "why": "ORDER_THE_WAITING_MARKETS"})

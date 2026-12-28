@@ -163,10 +163,12 @@ class Gate:
 
     def __init__(self, world: World) -> None:
         self.world, self.first = world, read_standing(world)
+        self.allows = self.first.allows
 
     def now(self) -> Standing:
         found = read_standing(self.world)
         _require(found.sha256 == self.first.sha256, "RECORD_CHANGED")
+        self.allows = found.allows
         return found
 
     def open(self) -> Standing | None:
@@ -256,8 +258,14 @@ def serve(part: str, begin: Callable[[Gate, World], Callable[[Standing], float]]
             gate = Gate(world)
         except CycleStop as stop:
             return {"status": "NOT_ALLOWED", "reason": str(stop)}
-        if gate.now().final:
-            return {"status": "ENDED", "reason": gate.now().allows}
+        if (over := gate.now()).final:
+            out = {"status": "ENDED", "reason": over.allows}
+            if getattr(begin, "ends_open_work", False):  # a seal or a frozen cycle that a crash left open just before the end
+                try:
+                    begin(gate, world).close(over.allows)
+                except CycleStop as stop:
+                    out["left_open"] = str(stop)
+            return out
         work = begin(gate, world)
         while True:
             try:
@@ -268,7 +276,7 @@ def serve(part: str, begin: Callable[[Gate, World], Callable[[Standing], float]]
                     close(str(stop))
                 return {"status": "ENDED", "reason": str(stop)}
             if found is None and (idle := getattr(work, "idle", None)) is not None:
-                idle()
+                idle(gate.allows)
             world.sleep(STOPPED_PAUSE if found is None else work(found))
 
 
@@ -311,16 +319,23 @@ def segments() -> list[Path]:
     return sorted(p for p in _folder("collect", "segments").iterdir() if p.is_dir() and p.name.isdigit())
 
 
+_SEALS: dict[Path, tuple] = {}  # checked seals of this process: (time, size and place of the file, the seal before, seal, digest)
+
+
 def seals() -> list[tuple[Path, dict, str]]:
-    """Every sealed segment in its order; a missing, changed or doubled link is refused."""
+    """Every sealed segment in its order; a missing, changed or doubled link is refused. A file that has not changed is read once."""
     out, before = [], None
     for number, path in enumerate(segments(), 1):
         _require(path.name == f"{number:06d}", "SEAL_CHAIN_BROKEN")
         if not (path / "seal.json").exists():
             _require(number == len(segments()), "SEAL_CHAIN_BROKEN")
             break
-        raw = (path / "seal.json").read_bytes()
-        out.append((path, AP.check_seal(AP.strict(raw, "SEAL_INVALID"), number, before), sha(raw)))
+        info = (path / "seal.json").stat()
+        state = (info.st_mtime_ns, info.st_ctime_ns, info.st_size, info.st_ino, before)
+        if path not in _SEALS or _SEALS[path][0] != state:
+            raw = (path / "seal.json").read_bytes()
+            _SEALS[path] = state, AP.check_seal(AP.strict(raw, "SEAL_INVALID"), number, before), sha(raw)
+        out.append((path, *_SEALS[path][1:]))
         before = out[-1][2]
     return out
 
@@ -399,6 +414,8 @@ class SegmentStore(MarketTruthStore):
 class Collector:
     """Public pages, one stream and typed source needs. It reads no credential, no owner folder and no paper store."""
 
+    ends_open_work = True
+
     def __init__(self, gate: Gate, world: World) -> None:
         self.gate, self.world, self.folder = gate, world, _folder("collect")
         self.heard: list[tuple[int, str]] = []
@@ -453,7 +470,15 @@ class Collector:
 
     def _room(self, record: dict, removable: list[int]) -> bool:
         """Remove the oldest finished stores without a trade when the bytes or days are reached; False when that is not enough."""
-        used = lambda: sum(p.stat().st_size for p in STATE_ROOT.rglob("*") if p.is_file())  # noqa: E731
+        def used() -> int:
+            total = 0
+            for folder, _names, files in os.walk(STATE_ROOT):
+                for name in files:
+                    try:
+                        total += os.lstat(os.path.join(folder, name)).st_size
+                    except FileNotFoundError:  # another service has just moved or removed it
+                        pass
+            return total
         enough = lambda: used() + SEGMENT_BYTES <= record["storage"]["max_bytes"] and shutil.disk_usage(STATE_ROOT).free >= FREE_BYTES + SEGMENT_BYTES  # noqa: E731
         oldest = self.world.clock() - record["storage"]["max_days"] * 86_400 * AP.NS
         for path, sealed, _ in seals():
@@ -648,7 +673,7 @@ class Collector:
 
 # ------------------------------------------------------------------ step
 
-STEP_PAUSE, STATUS_SECONDS = 5, 60
+STEP_PAUSE, STATUS_SECONDS, SEAL_LOOKS = 5, 60, 60
 CYCLE_FILES = ("plan", "candidates", "choices", "opening")
 
 
@@ -735,8 +760,10 @@ def result_row(book: AP.Book, task: dict) -> dict:
 class Stepper:
     """The coordinator. It alone writes the journal; it has no network and starts nothing at a venue."""
 
+    ends_open_work = True
+
     def __init__(self, gate: Gate, world: World) -> None:
-        self.world, self.book, self.refused = world, AP.Book(), {}
+        self.gate, self.world, self.book, self.refused = gate, world, AP.Book(), {}
         self.path = _folder("step") / "journal.jsonl"
         for row in AP.read_journal(self.path.read_bytes() if self.path.exists() else b""):
             self.book.add(row)
@@ -746,9 +773,10 @@ class Stepper:
         _folder("tasks")
         _folder("results")
 
-    def add(self, kind: str, body: dict) -> None:
+    def add(self, kind: str, body: dict, before_ns: int | None = None) -> None:
         now = self.world.clock()
         _require(now >= self.book.at_ns, "CLOCK_WENT_BACK")
+        _require(before_ns is None or now < before_ns, "FREEZE_TOOK_TOO_LONG")
         row = AP.journal_row(self.book.seq + 1, self.book.head, kind, now, body)
         line, size = canonical(row) + b"\n", self.path.stat().st_size if self.path.exists() else 0
         try:
@@ -778,12 +806,20 @@ class Stepper:
         return STEP_PAUSE
 
     def close(self, reason: str) -> None:
-        """At an end the frozen cycle of the last segment is worked out up to its seal, and the page is told."""
-        self.part("segments", self.take_segments)
-        self.part("status", lambda: self.tell(None, reason))
+        """At an end the frozen cycle of the last segment is worked out up to its seal, and the page is told. The collector
+        seals it a moment later, so this waits for it, but not for ever: a new start of both services does what is left."""
+        for _ in range(SEAL_LOOKS):
+            if self.book.record_sha256 != self.gate.first.sha256 or not any(c["finished"] is None and not (_folder("collect", "segments") / f"{c['segment']:06d}" / "seal.json").exists()
+                                                                            for c in self.book.cycles.values()):
+                break
+            self.part("status", lambda: self.tell(None, reason))
+            self.world.sleep(STEP_PAUSE)
+        self.idle(reason)
 
-    def idle(self) -> None:
-        self.close("STOPPED")
+    def idle(self, reason: str) -> None:
+        if self.book.record_sha256 == self.gate.first.sha256:
+            self.part("segments", self.take_segments)
+        self.part("status", lambda: self.tell(None, reason))
 
     # -------------------------------------------------------------- what others left
 
@@ -934,7 +970,7 @@ class Stepper:
             RR._write_once(tmp / f"{name}.json", raw[name])
         tmp.rename(folder)
         RR._fsync_dir(folder.parent)
-        self.add("FROZEN", body)
+        self.add("FROZEN", body, before_ns=body["decision_ns"])  # too late: the next look keeps these files aside and freezes anew
 
     def learn(self) -> None:
         while (entry := RA.due(self.book.view(), _day_time(max(self.world.clock(), self.book.at_ns)))) is not None:
@@ -970,10 +1006,10 @@ class Stepper:
         else:
             wanted = {"waiting": [], "skipped": dict.fromkeys(AP.PAIRS, "ENTRIES_CLOSED")}
         self.skipped = wanted["skipped"]
-        topics, signals = book.topics(now), []
+        topics, asking, signals = book.topics(now), book.asks_about(now), []
         for condition in dict.fromkeys(s["condition_id"] for s in book.signals):
             signal = book.signal(condition)
-            if signal["reason"] is None and now < signal["valid_until_ns"] and condition not in held and condition not in book.ended and signal["market_id"] not in book.asks_about(now) \
+            if signal["reason"] is None and now < signal["valid_until_ns"] and condition not in held and condition not in book.ended and signal["market_id"] not in asking \
                     and topics.get(book.markets[signal["market_id"]]["topic"], (AP.ACTIVE,))[0] != AP.QUARANTINED:
                 signals.append(signal["market_id"])
         busy = {c["segment"]: c for c in book.cycles.values() if c["finished"]}
@@ -1148,7 +1184,7 @@ class Models:
         try:
             free = self.selection(found.record)[2]
             said = self.policy().claim_view(found.record["provider"]["quota_root"], need, AP.model_bounds(found.record, found.sha256), free, self.clock())
-        except (self.custody.SpecialistRefused, CycleStop) as stop:
+        except (self.custody.SpecialistRefused, self.policy().PolicyStop, CycleStop) as stop:
             return str(stop)
         return None if said == "ADMISSIBLE_NOW" else said
 
@@ -1220,10 +1256,10 @@ class Models:
         self.tell(found)
         return MODEL_PAUSE
 
-    def idle(self) -> None:
-        self.end_window("STOPPED")
-        self.withdraw("STOPPED")
-        self.reason, self.until_ns = "STOPPED", self.world.clock() + LOOK_AGAIN_NS
+    def idle(self, reason: str) -> None:
+        self.end_window(reason)
+        self.withdraw(reason)
+        self.reason, self.until_ns = reason, self.world.clock() + LOOK_AGAIN_NS
         self.tell(None)
 
     def close(self, reason: str) -> None:
@@ -1570,8 +1606,9 @@ def cmd_verify() -> dict:
     seal and paper store only."""
     path = STATE_ROOT / "step" / "journal.jsonl"
     _require(path.exists(), "NOTHING_TO_VERIFY")
+    _SEALS.clear()  # everything is read again
     rows, book, sealed = AP.read_journal(path.read_bytes()), AP.Book(), {s["number"]: (p, s, d) for p, s, d in seals()}
-    removed, store_of, proven, opening, counts = [], {}, set(), PF.first_opening(), {}
+    removed, store_of, told, opening, counts = [], {}, {}, PF.first_opening(), {}
     for number, (folder, one, _) in sealed.items():
         store = folder / "store.sqlite3"
         _require(one["selection_sha256"] is None or _file_sha256(folder / "selection.json") == one["selection_sha256"], "SELECTION_CHANGED")
@@ -1594,6 +1631,7 @@ def cmd_verify() -> dict:
         elif kind == "FROZEN":
             selection = selection_of(STATE_ROOT / "collect" / "segments" / f"{body['segment']:06d}")
             _require(freeze(book, book.record, selection, opening, body["segment"], body["frozen_ns"], body["allows"])[1] == body, "CYCLE_NOT_REPRODUCED")
+            _require(row["at_ns"] < body["decision_ns"], "FROZEN_AFTER_THE_DECISION")
             check_cycle_files(body)
         elif kind == "FINISHED":
             number, folder = body["cycle"], cycle_dir(body["cycle"])
@@ -1603,7 +1641,7 @@ def cmd_verify() -> dict:
             _require({k: body[k] for k in body if k not in ("cycle", "segment", "seal_sha256", "report_sha256")} == json.loads(canonical(PF.cycle_facts(folder / "run"))), "CYCLE_NOT_REPRODUCED")
             opening = PF.closing_state(folder / "run")
         elif kind == "ENDED":
-            proven.add(canonical({k: body[k] for k in ("market_id", "winner_asset_id", "receive_time_ns", "raw_sha256")}))
+            told[canonical({k: body[k] for k in ("market_id", "winner_asset_id", "receive_time_ns", "raw_sha256")})] = body["receive_time_ns"]
         elif kind == "SOURCE":
             _require(body["reason"] == "NOBODY_ASKED_IN_TIME" or source_row(book.needs[body["ordinal"]], body["ordinal"]) == body, "SOURCE_NOT_REPRODUCED")
         elif kind == "RESULT":
@@ -1614,9 +1652,10 @@ def cmd_verify() -> dict:
             _require(json.loads(canonical(RA.due(book.view(), body["at"]))) == body, "LEARNING_NOT_REPRODUCED")
         book.add(row)
     shown = {canonical(e) for store in store_of.values() for e in ends_in(store, list(book.markets.values()))}
-    _require(proven <= shown or removed, "END_NOT_PROVEN")
+    unproven = [at for end, at in told.items() if end not in shown]  # only an end that was read into a removed store may lack its bytes
+    _require(all(any(sealed[n][1]["opened_ns"] <= at <= sealed[n][1]["ended_ns"] for n in removed) for at in unproven), "END_NOT_PROVEN")
     return {"status": "VERIFIED", "journal_head": book.head, "rows": len(rows), "counts": dict(sorted(counts.items())), "segments": len(sealed), "cycles": sum(c["finished"] is not None for c in book.cycles.values()),
-            "open_cycles": sum(c["finished"] is None for c in book.cycles.values()), "stores_removed": removed, "ends_without_store": len(proven - shown), "claims": _claims(rows, book),
+            "open_cycles": sum(c["finished"] is None for c in book.cycles.values()), "stores_removed": removed, "ends_without_store": len(unproven), "claims": _claims(rows, book),
             "source_label": "UNKNOWN" if book.record is None else "FIXTURE" if AP.is_fixture(book.record) else "REAL_PUBLIC_DATA", "result_label": "SIMULATED_EXECUTION"}
 
 

@@ -766,6 +766,7 @@ const CONDITION_WORDS: Record<PaperSystemResponse["condition"], [Tone, string]> 
   DEGRADED: ["warning", "At least one part does not work as it should. The table of the parts names it and its reason."],
   STALE: ["warning", "This file is old. Nothing below says what is true now."],
   STOPPED: ["warning", "The owner has stopped the system. Nothing new is decided until the stop is taken away."],
+  NOT_YET_VALID: ["warning", "The record of the owner is not valid yet. Nothing starts before its time."],
   ENDED: ["warning", "The record of the owner has ended or was revoked. What is still held is not followed any more."],
   NO_RECORD: ["warning", "No record of the owner was read, so nothing runs."],
 };

@@ -69,6 +69,17 @@ Tests that changed on purpose: the drop-in of the owner now also names the statu
 | An ended market settled only with a stream | The page alone is enough |
 | A failed watcher left a stream running for ever; an unbegun run and an old report blocked a cycle after a kill | Each has its own case in the tests |
 
+The first independent review of the finished code asked for these repairs. Each has a test that fails without it.
+
+| Found by the review | Repair |
+|---|---|
+| At a revoked or expired record `step` ended before the open segment was sealed, so its frozen cycle stayed unfinished | It waits for the seal, at most five minutes; a start after the end does what a crash left open. `test_the_last_cycle_is_worked_out_whichever_service_ends_first` |
+| With a very slow disk a cycle entered the journal after its own decision and traded | It is kept aside and frozen anew; `verify` compares the times. `test_a_cycle_that_is_named_too_late_never_trades` |
+| One dead source held up the forecasts of all other markets | No market waits longer than five minutes for the others |
+| Questions and seals were worked out again at each use, so a look became slower with every week | Once for a new set, a passed deadline or a changed file. `test_work_for_each_look_stays_small_and_slow_sources_do_not_stop_forecasts` |
+| Three steps of the runbook did not fit the program | Corrected: length of a segment, words of a switched-off provider, restart after a new record |
+| An unsafe quota folder ended the models service; a record before its time was told as stopped; 1 to 4 GiB of storage could never hold a second segment; a vanished file ended the collector; one removed store excused every end without proof | A closed reason, `NOT_YET_VALID`, at least 4 GiB, no error, and only an end inside the removed store is excused |
+
 ## Negative test matrix
 
 | Guard | Boundary or negative case | Result |

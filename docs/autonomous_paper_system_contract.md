@@ -28,7 +28,8 @@ One file, `/etc/polymarket/autonomous-paper/authorization.json`, schema `s10-pap
 - **Trust.** Folder and file belong to root, the file is regular, has one link, and group and others cannot write. `authorize` installs it only for root, at a terminal, after the owner typed the SHA-256 of the exact bytes. It names one
   release and one host. `template` prints it with empty owner values and grants nothing. No service writes it.
 - **Ends.** `stop` is a mark that only root takes away with `resume`. `revoke` ends this record for ever. After `entries_until` there is no new entry and no model campaign; exits and settlement go on. After `valid_until`, at most 31 days,
-  nothing starts. At an end the open segment is sealed at once and its frozen cycle is worked out up to that seal; held positions are shown as `HELD_UNMANAGED`.
+  nothing starts. At an end the open segment is sealed at once and its frozen cycle is worked out up to that seal: `step` waits at most five minutes for it, and a start after the end
+  does only what a crash left open. Held positions are shown as `HELD_UNMANAGED`.
 - **No valid record.** Each service then ends normally with `NOT_ALLOWED` and the reason, so systemd does not start it again. `ENDED` means that a record was there and is over. While stopped, a service waits and looks every ten seconds.
 - **Children.** Work under the record carries a derived receipt: digest of the record, kind, ordinal used once, narrower bounds, `DERIVED_FROM_STANDING_AUTHORIZATION`. It never says that the owner typed or saw it. Who uses it checks it again.
 
@@ -42,7 +43,7 @@ One file, `/etc/polymarket/autonomous-paper/authorization.json`, schema `s10-pap
 
 They exchange files only. Each has one exclusive lock; a second process ends with `ALREADY_RUNNING`. No text of a model reaches a process, a path or a command.
 
-**State** is `/var/lib/polymarket/autonomous_paper`: `segments/`, `cycles/`, `tasks/`, `results/`, the journal that only `step` writes, `status.json`. Files are written whole, the journal is a chain of digests. After a crash or restart each
+**State** is `/var/lib/polymarket/autonomous_paper`: `collect/segments/`, `cycles/`, `tasks/`, `results/`, the journal that only `step` writes, `status.json`. Files are written whole, the journal is a chain of digests. After a crash or restart each
 service goes on from seals, journal and stores, and nothing is done twice. A cut or changed file, a full disk or a clock that goes back stops the part it concerns, with its code; nothing is repaired by itself.
 
 ## 4. Public feed
@@ -58,7 +59,7 @@ service goes on from seals, journal and stores, and nothing is done twice. A cut
 
 ## 5. A cycle
 
-One segment is one cycle and one paper store. `step` freezes plan, candidates, choices and opening while the segment is open, before the decision time. What a decision uses is older than the decision, or the run refuses. The result is worked out
+One segment is one cycle and one paper store. `step` freezes plan, candidates, choices and opening while the segment is open, before the decision time; a cycle that would be named in the journal later is kept aside and frozen anew. What a decision uses is older than the decision, or the run refuses. The result is worked out
 **after** the segment is sealed; so it is known some minutes later, and the page names both times.
 
 - **Candidates** come only from two accepted answers of FORECASTER and FALSIFIER over the current rule text, inside their validity, without an open question. Yes and No are frozen together, and the book at the decision chooses one.

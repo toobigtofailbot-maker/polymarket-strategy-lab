@@ -1005,7 +1005,7 @@ export type PaperSystemStatus = {
 };
 export type PaperSystemResponse = {
   status: PaperSystemStatus;
-  condition: "ACTIVE" | "EXITS_ONLY" | "DEGRADED" | "STALE" | "STOPPED" | "ENDED" | "NO_RECORD";
+  condition: "ACTIVE" | "EXITS_ONLY" | "DEGRADED" | "STALE" | "STOPPED" | "NOT_YET_VALID" | "ENDED" | "NO_RECORD";
   label: string;
 };
 export type RecordedLoop = ResearchTickResponse | PaperSystemResponse;

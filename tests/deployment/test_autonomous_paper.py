@@ -165,7 +165,7 @@ LEAVES = [
     ("RISK_LIMITS_INVALID", ("paper.risk_limits.max_position_quantity", DROP)), ("RISK_LIMITS_INVALID", ("paper.risk_limits.initial_cash", 1000)), ("RISK_LIMITS_INVALID", ("paper.risk_limits.max_open_orders", 51)),
     ("FEE_BOUND_INVALID", ("paper.fee_bound.fee_rate", "0")), ("FEE_BOUND_INVALID", ("paper.fee_bound.fee_rate", "0.21")), ("OPEN_ENTRIES_INVALID", ("paper.open_entries.all", 9)),
     ("OPEN_ENTRIES_INVALID", ("paper.open_entries.theme", 0)), ("OPEN_ENTRIES_INVALID", ("paper.open_entries.topic", 7)), ("EXPLORATION_INVALID", ("paper.exploration.upper_percent", 21)),
-    ("EXPLORATION_INVALID", ("paper.exploration.thesis_percent", "x")), ("ADAPTATION_PROFILE_INVALID", ("learning.max_jobs", 25)), ("STORAGE_INVALID", ("storage.more", 1)), ("TIMING_INVALID", ("timing.segment_seconds", True)),
+    ("EXPLORATION_INVALID", ("paper.exploration.thesis_percent", "x")), ("ADAPTATION_PROFILE_INVALID", ("learning.max_jobs", 25)), ("STORAGE_INVALID", ("storage.more", 1)), ("STORAGE_INVALID", ("storage.max_bytes", (4 << 30) - 1)), ("TIMING_INVALID", ("timing.segment_seconds", True)),
 ]
 
 
@@ -304,6 +304,17 @@ def test_stop_revoke_and_expiry_end_every_part_and_children_stay_inside(host, mo
     clock = Clock()
     clock.then = lambda c: install(record(("paper.shares", "11")))
     assert W.serve("models", lambda gate, w: lambda found: 1, world(clock)) == dict(status="ENDED", reason="RECORD_CHANGED")
+    # Before its time a record is told as not yet valid, not as stopped.
+    install(record(issued=utc(START), valid_from=utc(START + 5 * H)))
+    clock = Clock(START + H)
+    clock.then = lambda c: len(c.waits) == 2 and W.cmd_revoke()
+    told = []
+
+    class Early:
+        idle = staticmethod(told.append)
+        close = staticmethod(lambda _reason: None)
+    W.serve("models", lambda gate, w: Early, world(clock))
+    assert set(told) == {"NOT_YET_VALID"}
     # One process for each part.
     install(record())
     clock = Clock()
@@ -467,7 +478,7 @@ def store_of(number: int) -> Path:
 # ------------------------------------------------------------------ R003
 
 
-def test_the_collector_seals_segments_over_failures_and_restarts(host):
+def test_the_collector_seals_segments_over_failures_and_restarts(host, monkeypatch):
     from tools.alpha import run_paper_forward as PF
     install(record())
     clock = Clock()
@@ -622,10 +633,20 @@ def test_the_collector_seals_segments_over_failures_and_restarts(host):
     assert not store_of(1).exists() and not store_of(2).exists() and store_of(3).exists() and len(W.seals()) > 10
     assert json.loads((store_of(1).parent / "removed.json").read_bytes())["status"] == "REMOVED_BY_RETENTION"
 
-    # Without room nothing begins, and a store that may hold a fill is not removed for it.
-    install(record(("storage.max_bytes", 1 << 31), issued=utc(clock.at - H), valid_from=utc(clock.at - H), entries_until=utc(clock.at + 24 * H), valid_until=utc(clock.at + 48 * H)))
+    # Without room nothing begins, and a store that may hold a fill is not removed for it. A file that goes while the bytes are counted is no error.
+    with (W.STATE_ROOT / "large").open("wb") as large:
+        large.truncate(3 << 30)
+    lstat, gone = os.lstat, []
+
+    def vanishes(path, *more, **how):
+        if str(path).endswith("seal.json") and not gone:
+            gone.append(path)
+            raise FileNotFoundError(path)
+        return lstat(path, *more, **how)
+    monkeypatch.setattr(os, "lstat", vanishes)
+    install(record(("storage.max_bytes", 4 << 30), issued=utc(clock.at - H), valid_from=utc(clock.at - H), entries_until=utc(clock.at + 24 * H), valid_until=utc(clock.at + 48 * H)))
     count, work = len(W.seals()), collect(venue)[0]
-    assert (work.state["reason"], len(W.seals())) == ("STORAGE_LIMIT", count) and store_of(3).exists()
+    assert (work.state["reason"], len(W.seals())) == ("STORAGE_LIMIT", count) and store_of(3).exists() and gone
 
 
 # ------------------------------------------------------------------ R004
@@ -1276,6 +1297,178 @@ def test_a_later_cycle_uses_exactly_what_earlier_outcomes_taught(host, monkeypat
         path.write_bytes(made)
         assert refusal(W.cmd_verify) == code, kind
     path.write_bytes(whole)
+    # Retention may take the store with the proof of an end; it excuses that end only, not one that another store should prove.
+    number = next(n for n in range(1, len(W.seals()) + 1) if n < 3)
+    seal, store = W.seals()[number - 1][1], store_of(number)
+    (store.parent / "removed.json").write_bytes(W.canonical(dict(status="REMOVED_BY_RETENTION", store_sha256=seal["store_sha256"], at_ns=chain.venue.clock.at)))
+    store.unlink()
+    inside = [r for r in rows if r["kind"] == "ENDED" and seal["opened_ns"] <= r["body"]["receive_time_ns"] <= seal["ended_ns"]]
+    assert W.cmd_verify()["stores_removed"] == [number] and W.cmd_verify()["ends_without_store"] == len(inside)
+    path.write_bytes(made)
+    assert refusal(W.cmd_verify) == "END_NOT_PROVEN"
+    path.write_bytes(whole)
+
+
+def test_the_last_cycle_is_worked_out_whichever_service_ends_first(host):
+    """R002: the record is revoked in the middle of a segment whose cycle is frozen; both services end with that cycle done."""
+    install(record(provider=route()))
+    clock = Clock()
+    venue = Venue(clock, [row(m) for m in range(1, 4)])
+    chain = Chain(venue)
+    chain.turns()
+    chain.says(1)
+    chain.turns()
+    assert [e["market_id"] for e in chain.held()] == [named(1)["condition_id"]]
+    for killed in (False, True):
+        chain.says(1, *(("0.10", "0.12", "0.15") if not killed else ("0.55", "0.60", "0.65")))  # the first one sells, the second one buys again
+        looks = []
+
+        def each():
+            looks.append(1)
+            if len(looks) == 20:
+                raise Killed
+        chain.each = each
+        with pytest.raises(Killed):
+            chain.collector(chain.gate.open())
+        chain.each = lambda: None
+        cut, frozen = W.segments()[-1], chain.cycle()
+        assert not (cut / "seal.json").exists() and frozen["finished"] is None and frozen["segment"] == int(cut.name)
+        waits = []
+
+        def pause(seconds):
+            waits.append(seconds)
+            clock.at += int(seconds * S)
+            if len(waits) == 1:
+                W.cmd_revoke()
+            elif killed:
+                raise Killed
+            elif len(waits) == 3:  # the page already tells the end while the seal is awaited
+                assert page_status()["condition"] == "ENDED"
+                assert W.serve("collect", W.Collector, chain.w) == dict(status="ENDED", reason="REVOKED")
+        w = W.World(**{**vars(chain.w), "sleep": pause})
+        if killed:
+            with pytest.raises(Killed):
+                W.serve("step", W.Stepper, w)
+            assert W.serve("collect", W.Collector, chain.w)["reason"] == "REVOKED"
+        assert W.serve("step", W.Stepper, w if not killed else chain.w) == dict(status="ENDED", reason="REVOKED")
+        assert (cut / "seal.json").exists() and len(waits) == (3 if not killed else 2)
+        book = W.Stepper(W.Gate(chain.w), chain.w).book
+        assert book.cycles[frozen["cycle"]]["finished"]["fills"] == 1 and page_status()["status"]["cycles"]["frozen"] == page_status()["status"]["cycles"]["finished"]
+        # Without its collector the step service does not wait for ever, and a second start does nothing twice.
+        before = len(journal())
+        assert W.serve("step", W.Stepper, chain.w)["reason"] == "REVOKED" and len(journal()) == before
+        (W.RECORD_DIR / W.REVOKED_NAME).unlink()  # the test goes on with the same record
+        chain.gate = W.Gate(chain.w)
+        chain.collector, chain.step = W.Collector(chain.gate, chain.w), W.Stepper(chain.gate, chain.w)
+    chain.each = each
+    looks.clear()
+    with pytest.raises(Killed):
+        chain.collector(chain.gate.open())
+    chain.each = lambda: None
+    W.cmd_revoke()
+    at = clock.at
+    assert W.serve("step", W.Stepper, chain.w)["reason"] == "REVOKED" and clock.at - at == W.SEAL_LOOKS * W.STEP_PAUSE * S
+
+
+def test_a_cycle_that_is_named_too_late_never_trades(host, monkeypatch):
+    """R006: with a disk that is too slow no cycle is frozen after its own decision, and the cold check looks at that time too."""
+    install(record(provider=route()))
+    clock = Clock()
+    chain = Chain(Venue(clock, [row(m) for m in range(1, 4)]))
+    chain.turns()
+    chain.says(1)
+    write, slow, refused = RR._write_once, [], []
+
+    def late(path, data):
+        if path.name == "plan.json" and len(slow) < 2:
+            slow.append(path)
+            clock.at += 60 * S
+        return write(path, data)
+    chain.each = lambda: refused.extend(chain.step.refused.values())
+    with monkeypatch.context() as patch:
+        patch.setattr(RR, "_write_once", late)
+        chain.turns()
+    rows = [r for r in journal() if r["kind"] == "FROZEN"]
+    assert "FREEZE_TOOK_TOO_LONG" in refused and len(slow) == 2 and all(r["at_ns"] < r["body"]["decision_ns"] for r in rows)
+    once_only(journal())
+    assert chain.cycle()["finished"]["orders"] == 1 and len([p for p in W.cycle_dir(1).parent.iterdir() if ".unused-" in p.name]) == 2  # the third one was in time
+    assert verified(monkeypatch)["status"] == "VERIFIED"
+    path = W.STATE_ROOT / "step" / "journal.jsonl"
+    made, head = b"", None
+    for r in journal():
+        new = AP.journal_row(r["seq"], head, r["kind"], r["body"]["decision_ns"] if r["seq"] == rows[-1]["seq"] else r["at_ns"], r["body"])
+        made, head = made + W.canonical(new) + b"\n", new["hash"]
+        if r["seq"] == rows[-1]["seq"]:
+            break
+    path.write_bytes(made)
+    assert refusal(verified, monkeypatch) == "FROZEN_AFTER_THE_DECISION"
+
+
+def test_work_for_each_look_stays_small_and_slow_sources_do_not_stop_forecasts(host, monkeypatch):
+    """R004, R019: no market waits longer than five minutes for the sources of others, and a look repeats no work that cannot have changed."""
+    told, value = Told(), record(provider=route())
+    told.markets(1, 2, 3)
+    book, facts = told.book, dict(rule_sha256="0" * 64)
+    chosen = dict(markets=[dict(named(m), facts=facts) for m in (1, 2, 3)])
+    for ordinal, market in ((1, 1), (2, 2)):
+        told.add("NEED", ordinal=ordinal, market_id=str(market), rule_sha256="0" * 64, receipt={})
+        told.add("SOURCE", ordinal=ordinal, status="READ", reason=None, delivered=True, known_ns=told.at, receipt="x")
+    told.add("NEED", ordinal=3, market_id="3", rule_sha256="0" * 64, receipt={})  # its read never comes back
+    first = book.sources[1]["at_ns"]
+    at = lambda ns: AP.work(book, value, chosen, ns, [])  # noqa: E731
+    assert at(first + 300 * S - 1)["skipped"][AP.P1] == "WAITS_FOR_THE_SOURCES" and AP.P1 not in [b["contract"] for b in at(first + 300 * S - 1)["batches"]]
+    assert (AP.P1, ["1", "2"]) in [(b["contract"], b["markets"]) for b in at(first + 300 * S)["batches"]]
+    # A market that is asked again waits from the time it was due, not from its old source.
+    told.forecast(1)
+    told.forecast(2)
+    due = max(book.last_end.values()) + AP.valid_minutes(value) * 60 * S
+    monkeypatch.setattr(AP, "fresh_source", lambda _b, _r, market, _n: book.sources[1] if market in "12" else None)
+    assert at(due)["skipped"][AP.P1] == "WAITS_FOR_THE_SOURCES" and at(due + 300 * S)["batches"][0]["markets"] == ["1", "2"]
+
+    # The questions are routed again for a new set and at a passed deadline, and only then.
+    route_of, routed = AP.SD.route, []
+
+    def counted(sets, now_ns, wide=False):
+        routed.append(now_ns)
+        return [dict(status="ADMITTED", deadline_ns=100 * S, contract=AP.P1)], []
+    monkeypatch.setattr(AP.SD, "route", counted)
+    book = AP.Book()
+    for now in (10 * S, 11 * S, 100 * S - 1, 100 * S, 5 * S):
+        book.questions(now)
+    assert routed == [10 * S, 100 * S, 5 * S]
+    book.sets.append({})
+    book.questions(5 * S)
+    assert len(routed) == 4 and route_of is not counted
+
+    # A checked seal is read again only when its file or its chain changed.
+    install(record())
+    clock = Clock()
+    collect(Venue(clock, [row(1)]), 2)
+    W._SEALS.clear()
+    check, checked = AP.check_seal, []
+    monkeypatch.setattr(AP, "check_seal", lambda *a: checked.append(a[1]) or check(*a))
+    first = W.seals()
+    assert W.seals() == first and checked == [1, 2]
+    path = first[0][0] / "seal.json"
+    raw = path.read_bytes()
+    path.chmod(0o640)
+    path.write_bytes(raw.replace(b"SEGMENT_TIME", b"ROWS_REACHED"))
+    assert refusal(W.seals) is not None and checked[2:] == [1, 2]
+
+
+def test_a_receipt_of_another_need_and_an_unsafe_quota_folder_are_closed_reasons(host, monkeypatch):
+    """R003, R015"""
+    install(record(provider=route(quota_root=str(host / "nowhere"))))
+    w = world(custody=dict(pin_root="/x", selection="/x", work_root="/x"))
+    monkeypatch.setattr(W.Models, "selection", lambda self, _record: ({"approved_storage_root": str(host)}, "a" * 64, True))
+    models = W.Models(W.Gate(w), w)
+    assert models(models.gate.open()) > 0 and models.reason == "QUOTA_ROOT_UNSAFE"
+    ask_of = dict(market_id="market:polymarket:1", rule_sha256="a" * 64)
+    (W._folder("collect", "needs") / "000001.json").write_bytes(W.canonical(dict(ordinal=1, status="READ", reason=None, receipt="r.json")))
+    for change, told in (({}, ("READ", True, None)), (dict(market_id="market:polymarket:2"), ("REFUSED", False, "RECEIPT_OF_ANOTHER_NEED")), (dict(rule_sha256="b" * 64), ("REFUSED", False, "RECEIPT_OF_ANOTHER_NEED"))):
+        monkeypatch.setattr(W.BR, "verify_receipt", lambda *_a, need={**ask_of, **change}: dict(need=need, fields=dict(x=dict(state=next(iter(W.SB.DELIVERED)))), known_since=utc(START)))
+        out = W.source_row(ask_of, 1)
+        assert (out["status"], out["delivered"], out["reason"]) == told
 
 
 # ------------------------------------------------------------------ R018

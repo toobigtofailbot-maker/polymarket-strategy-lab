@@ -1456,7 +1456,7 @@ def test_the_autonomous_paper_view_tells_real_simulated_old_and_unknown_apart(tm
 
     # Only a whole, current and allowed system is ACTIVE.
     for changes, word in (
-            ((("record.allows", "EXITS_ONLY"),), "EXITS_ONLY"), ((("record.allows", "STOPPED"),), "STOPPED"), ((("record.allows", "REVOKED"), ("parts.step.state", "ENDED")), "ENDED"), ((("record.allows", "EXPIRED"),), "ENDED"),
+            ((("record.allows", "EXITS_ONLY"),), "EXITS_ONLY"), ((("record.allows", "STOPPED"),), "STOPPED"), ((("record.allows", "NOT_YET_VALID"),), "NOT_YET_VALID"), ((("record.allows", "REVOKED"), ("parts.step.state", "ENDED")), "ENDED"), ((("record.allows", "EXPIRED"),), "ENDED"),
             ((("record.allows", "UNKNOWN"),), "ENDED"), ((("parts.collect.state", "STALE"), ("parts.collect.label", "STALE")), "DEGRADED"), ((("parts.collect.state", "REFUSED"), ("parts.collect.reason", "SOURCE_REFUSED")), "DEGRADED"),
             ((("parts.step.state", "REFUSED"), ("parts.step.refused", {"segments": "SEGMENT_CHANGED"})), "DEGRADED"), ((("parts.models.state", "OFF"), ("parts.models.usage", None)), "ACTIVE"),
             ((("record", None), ("source_label", "UNKNOWN"), ("learning", None), *((f"parts.{p}.{k}", "UNKNOWN") for p in ("collect", "step", "models") for k in ("state", "label"))), "NO_RECORD")):
@@ -1503,7 +1503,7 @@ def test_the_autonomous_paper_view_tells_real_simulated_old_and_unknown_apart(tm
     api, page = (FRONTEND / "api.ts").read_text(encoding="utf-8"), (FRONTEND / "views/ops.tsx").read_text(encoding="utf-8")
     assert api.count("/ops/research-loop") == 2 and "overviewLoop(await getJson<RecordedLoop>(" in api
     part = page[page.index("const CONDITION_WORDS"):page.index("function ResearchLoopPanel(")]
-    assert set(re.findall(r"^  ([A-Z_]+): \[", part, re.M)) == {"ACTIVE", "EXITS_ONLY", "DEGRADED", "STALE", "STOPPED", "ENDED", "NO_RECORD"} and part.count('["success"') == 1 and 'ACTIVE: ["success"' in part
+    assert set(re.findall(r"^  ([A-Z_]+): \[", part, re.M)) == {"ACTIVE", "EXITS_ONLY", "DEGRADED", "STALE", "STOPPED", "NOT_YET_VALID", "ENDED", "NO_RECORD"} and part.count('["success"') == 1 and 'ACTIVE: ["success"' in part
     assert {*re.findall(r"^  ([A-Z_]+): \"", part, re.M)} == set(agent_ops.PAPER_LABELS)
     for needed in ('const state = old ? "STALE" : part.state;', 'DATA_WORDS[old ? "STALE" : part.label]', "Every order, fill and amount is simulated", "no evidence of profit", '"Not by itself"', "Not followed any more", "part.reason", "part.last_ns"):
         assert needed in part, needed
@@ -1558,7 +1558,7 @@ def test_the_view_follows_a_real_fixture_run_over_a_restart_a_stop_and_the_end(t
     chain.tick()
     assert seen()["condition"] == "DEGRADED" and seen()["status"]["parts"]["collect"]["state"] == "STALE" and seen()["status"]["parts"]["step"]["state"] == "RUNNING"  # only the collector is missing
     (PAPER.W.STATE_ROOT / PAPER.W.STOP_MARK).write_bytes(b"")
-    chain.step.idle()
+    chain.step.idle("STOPPED")
     assert seen()["condition"] == "STOPPED"
     (PAPER.W.STATE_ROOT / PAPER.W.STOP_MARK).unlink()
     chain.step.close("REVOKED")
