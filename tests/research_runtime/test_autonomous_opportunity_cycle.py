@@ -442,7 +442,7 @@ BOT_IMPROVEMENT_ARCH_BLOCKS = (
         '    rules, called, text = names_of("src/research_runtime/autonomous_paper.py")\n'
         '    assert rules == stop | {("__future__", "annotations"), ("collections.abc", "Callable"), ("datetime", "datetime"), ("datetime", "timezone"), ("decimal", "Decimal"), ("decimal", "InvalidOperation"),\n'
         '                            (None, "json"), (None, "re"), *((research, name) for name in ("research_adaptation", "source_broker", "specialist_delegation", "v2_prospective_campaign")),\n'
-        '                            (f"{research}.oracle3", "fees"), (f"{research}.source_grounding", "SECRET_RE")}\n'
+        '                            (f"{research}.oracle3_upstream_bridge", "load_upstream"), (f"{research}.source_grounding", "SECRET_RE")}\n'
         '    assert called & effects == set() and APPROVED_SRC_SCOPES.count("src/research_runtime/autonomous_paper.py") == 1\n'
         '    command, called, source = names_of("tools/deployment/run_autonomous_paper.py")\n'
         '    assert command == stop | {("__future__", "annotations"), ("collections.abc", "Callable"), ("concurrent.futures", "ThreadPoolExecutor"), ("contextlib", "closing"), ("dataclasses", "dataclass"),\n'

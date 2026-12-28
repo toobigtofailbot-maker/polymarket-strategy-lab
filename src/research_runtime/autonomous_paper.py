@@ -19,10 +19,11 @@ from src.data_layer.analytical_research import research_adaptation as RA
 from src.data_layer.analytical_research import source_broker as SB
 from src.data_layer.analytical_research import specialist_delegation as SD
 from src.data_layer.analytical_research import v2_prospective_campaign as VC
-from src.data_layer.analytical_research.oracle3 import fees as FEES
+from src.data_layer.analytical_research.oracle3_upstream_bridge import load_upstream
 from src.data_layer.analytical_research.research_optimization import CycleStop, _require, canonical, sha
 from src.data_layer.analytical_research.source_grounding import SECRET_RE
 
+FEES = load_upstream()[0]  # the pinned upstream file: checked by its digest, and no bytecode is written beside it
 RECORD_SCHEMA, RECEIPT_SCHEMA = "s10-paper-standing-authorization-v1", "s10-autonomous-paper-receipt-v1"
 MODE, DERIVED = "PAPER_ONLY", "DERIVED_FROM_STANDING_AUTHORIZATION"
 PUBLIC_SOURCE, FIXTURE_SOURCE = "POLYMARKET_PUBLIC", "SYNTHETIC_FIXTURE"

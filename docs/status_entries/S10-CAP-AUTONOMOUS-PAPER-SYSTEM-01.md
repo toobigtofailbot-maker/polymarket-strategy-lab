@@ -68,6 +68,8 @@ Tests that changed on purpose: the drop-in of the owner now also names the statu
 | A stream on which nobody spoke any more was sealed as a full segment | `STREAM_LOST`, a longer wait and `DEGRADED` on the page |
 | An ended market settled only with a stream | The page alone is enough |
 | A failed watcher left a stream running for ever; an unbegun run and an old report blocked a cycle after a kill | Each has its own case in the tests |
+| The first hosted run failed: the pinned fee file of Oracle3 was imported directly, so Python left a bytecode folder beside it; local runs had bytecode switched off | It is loaded through `oracle3_upstream_bridge.py`, which also checks its digest. The complete local suite now runs with bytecode on, as the hosted one does |
+| The same run on Windows: the pinned conversation test asked for the Linux layout before it could be skipped | It is skipped there before the layout is made |
 
 The first independent review of the finished code asked for these repairs. Each has a test that fails without it.
 

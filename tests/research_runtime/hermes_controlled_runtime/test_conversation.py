@@ -960,6 +960,7 @@ def test_the_attended_command_shows_no_secret_and_grants_nothing(tmp_path, monke
 # ------------------------------------------------------------------ S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01 R015
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="the services run on Linux alone")
 def test_the_owner_is_answered_on_demand_under_the_standing_record(paper_layout, tmp_path, monkeypatch) -> None:  # noqa: F811
     from tests.deployment import test_autonomous_paper as PAPER
     from tools.deployment import run_autonomous_paper as W

@@ -877,7 +877,7 @@ def test_the_autonomous_paper_system_has_no_live_import_or_write_path(tmp_path) 
     rules, called, text = names_of("src/research_runtime/autonomous_paper.py")
     assert rules == stop | {("__future__", "annotations"), ("collections.abc", "Callable"), ("datetime", "datetime"), ("datetime", "timezone"), ("decimal", "Decimal"), ("decimal", "InvalidOperation"),
                             (None, "json"), (None, "re"), *((research, name) for name in ("research_adaptation", "source_broker", "specialist_delegation", "v2_prospective_campaign")),
-                            (f"{research}.oracle3", "fees"), (f"{research}.source_grounding", "SECRET_RE")}
+                            (f"{research}.oracle3_upstream_bridge", "load_upstream"), (f"{research}.source_grounding", "SECRET_RE")}
     assert called & effects == set() and APPROVED_SRC_SCOPES.count("src/research_runtime/autonomous_paper.py") == 1
     command, called, source = names_of("tools/deployment/run_autonomous_paper.py")
     assert command == stop | {("__future__", "annotations"), ("collections.abc", "Callable"), ("concurrent.futures", "ThreadPoolExecutor"), ("contextlib", "closing"), ("dataclasses", "dataclass"),
