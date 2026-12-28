@@ -8,10 +8,12 @@ from __future__ import annotations
 import ast
 from contextlib import closing
 from datetime import datetime, timezone
+from dataclasses import replace
 from decimal import Decimal
 from fractions import Fraction
 import hashlib
 import json
+import random
 from pathlib import Path
 import socket
 import sqlite3
@@ -1767,3 +1769,389 @@ def test_the_mapping_is_one_pass_and_bounded(tmp_path) -> None:
     names = [forward._added(e.lineage)[0] for e in events if e.lineage.startswith("book-gap-v1:")]
     assert {n: names.count(n) for n in set(names)} == dict(EMPTY_ASK=2000, CROSSED=2000, HEALED=4000, MARK=4000) and len(events) == count + 8000
     assert forward.MAX_NEW_EVENTS == 5_000_000
+
+
+# ---------------------------------------------------------------- version 3: one cycle of the standing system (S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01)
+
+SEG = 600  # seconds of one segment
+OPEN_ENTRIES = dict(theme=1, topic=8, all=8)
+
+
+def no(market: str) -> str:
+    return yes(market).replace("-yes", "-no")
+
+
+def asks(market, seconds, bid="0.40", ask="0.42", asset=None, tag="", size="50") -> dict:
+    return dict(book(market, seconds, bid, ask, size=size, asset=asset or yes(market)), lineage=f"synthetic:v3:{asset or yes(market)}:{seconds}:{tag}")
+
+
+def pair(market, p, *, tag="", programme="STANDARD", theme=None, topic="topic:x", half=None, start=0, holding=7200, known=None, menu="menu:v3") -> list[dict]:
+    """Both sides of one market, as the step service freezes them."""
+    p, half = Decimal(p), Decimal(half or ("0.05" if programme == "STANDARD" else "0.15"))
+    known = at(start - 5) if known is None else known
+    name, theme = f"cycle{tag}:{market}", theme or f"event:{market}"
+    rows = []
+    for side, asset, value in (("YES", yes(market), p), ("NO", no(market), 1 - p)):
+        text = lambda v: format(min(max(v, Decimal(0)), Decimal(1)), "f")  # noqa: E731
+        whole = None if programme == "STANDARD" else dict(
+            claim="synthetic claim", rationale="synthetic", theme=theme, p_low=text(value - half), p_high=text(value + half), supports=["a"], contradicts=["b"],
+            sources=[dict(receipt_id="r", known_since_ns=known)], exit_rule="value or time", holding_until_ns=at(start + holding), alternative="NO_TRADE", said=[])
+        rows.append(dict(occurrence_id=f"{name}:{side}", market_id=market, asset_id=asset, fair_value=text(value), source_time_ns=known, decision_time_ns=at(start + 45),
+                         programme=programme, menu_id=None if whole is None else menu + tag, hypothesis=whole, kind="ENTRY", side=side, pair_id=f"{name}:YES", theme=theme, topic=topic,
+                         holding_until_ns=at(start + holding), signal_sha256=h("signal"), input_times_ns=dict(signal=known, source=known, fee=known)))
+    return rows
+
+
+def leave(market, value, *, tag="", start=0, side="YES", kind="EXIT", theme=None, topic="topic:x") -> dict:
+    ended = kind == "HORIZON_REACHED"
+    return dict(occurrence_id=f"cycle{tag}:{market}:EXIT", market_id=market, asset_id=yes(market) if side == "YES" else no(market), fair_value=value, source_time_ns=at(start - 5),
+                decision_time_ns=at(start + 45), programme="STANDARD", menu_id=None, hypothesis=None, kind=kind, side=side, pair_id=None, theme=theme or f"event:{market}", topic=topic,
+                holding_until_ns=at(start), signal_sha256=None if ended else h("signal"), input_times_ns=dict.fromkeys(("signal", "source", "fee"), None if ended else at(start - 5)))
+
+
+class Cycles:
+    """Cycles of one portfolio, each with the files that the step service writes."""
+
+    def __init__(self, root: Path, markets=(A, B, C, D), **changes):
+        self.root, self.markets, self.changes, self.dirs = root, markets, changes, []
+        root.mkdir()
+
+    def files(self, rows, events, *, ends=None, choices=None, opening=None, start=None, changes=None, name=None, ordered=True) -> tuple[dict, list[str]]:
+        rows = sorted(rows, key=lambda r: (r["kind"] == "ENTRY", r["programme"] == "EXPLORE", r["occurrence_id"])) if ordered else rows
+        n = len(self.dirs)
+        start, folder = n * SEG if start is None else start, self.root / (name or f"{n:06d}")
+        folder.mkdir()
+        before = self.dirs[-1] if self.dirs else None
+        opening = opening or (forward.closing_state(before / "run") if before else forward.first_opening())
+        choices = choices or dict(schema_id=forward.CHOICES_SCHEMA_V2, idea_map="AS_ESTIMATED", idea_labels=[0, 0], cutoff_ns=0, ledger_sha256=None)
+        put = lambda file, value: (folder / file).write_bytes(forward.canonical(value) + b"\n") and sha_file(folder / file)  # noqa: E731
+        whole = {**self.changes, **(changes or {})}
+        assets = {a: m for m in self.markets for a in (yes(m), no(m))}
+        binding = binding_args(subject_refs=list(self.markets), allowed_market_ids=list(self.markets), decision_time_start_ns=at(start), decision_time_end_ns=at(start + SEG),
+                               created_time_ns=at(start + 10), max_data_age_ns=60 * S)
+        value = plan(binding, schema=forward.PLAN_SCHEMA_V3, frozen_at_ns=at(start + 20), session_label=f"cycle-{n}", exploration=forward_limits(),
+                     opening_sha256=put("opening.json", opening), choices_sha256=put("choices.json", choices), assets=assets, open_entries=OPEN_ENTRIES,
+                     segment=dict(number=n, opened_ns=at(start), decision_ns=at(start + 45)))
+        value["risk_limits"] = dict(value["risk_limits"], max_market_data_age_ns=60 * S)
+        for key, change in whole.items():
+            value[key] = dict(value[key], **change) if type(change) is dict and key != "assets" else change
+        put("plan.json", value)
+        put("candidates.json", dict(schema=forward.CANDIDATES_SCHEMA_V3, candidates=rows))
+        put("replay.json", dict(schema=forward.REPLAY_SCHEMA, label="SYNTHETIC_TEST_ONLY", events=sorted(events, key=lambda e: e["receive_time_ns"])))
+        argv = ["run", "--plan", "plan.json", "--candidates", "candidates.json", "--opening", "opening.json", "--choices", "choices.json", "--replay-events", "replay.json"]
+        argv = [str(folder / a) if a.endswith(".json") else a for a in argv] + ["--run-dir", str(folder / "run"), "--max-decisions", "50", "--finish-time-ns", str(at(start + SEG))]
+        if ends is not None:
+            put("ends.json", dict(schema=forward.ENDS_SCHEMA, ends=ends))
+            argv += ["--ends", str(folder / "ends.json")]
+        if before:
+            argv += ["--previous-run", str(before / "run")]
+        self.folder = folder
+        return value, argv
+
+    def go(self, capsys, rows, events, **more) -> dict:
+        _, argv = self.files(rows, events, **more)
+        code, out = cli(capsys, *argv)
+        assert code == 0, out
+        self.dirs.append(self.folder)
+        return out["report"]
+
+    def refuses(self, capsys, rows, events, **more) -> str:
+        _, argv = self.files(rows, events, name=f"refused-{len(list(self.root.iterdir()))}", **more)
+        return refused(cli(capsys, *argv))
+
+    def said(self, n=-1) -> dict:
+        return {k: v.get("reason") or v["terminal_class"] for k, v in terminals(forward.read_ledger(self.dirs[n] / "run" / forward.LEDGER)).items()}
+
+    def state(self, n=-1):
+        with PaperStore(self.dirs[n] / "run" / forward.PAPER) as store:
+            return PaperEngine.open(store).state
+
+    def verify(self, capsys, n=-1, *extra) -> tuple[int, dict]:
+        n = range(len(self.dirs))[n]
+        return cli(capsys, "verify", "--plan", str(self.dirs[n] / "plan.json"), "--run-dir", str(self.dirs[n] / "run"),
+                   *(["--previous-run", str(self.dirs[n - 1] / "run")] if n else []), *extra)
+
+
+def forward_limits(**change) -> dict:
+    return dict(dict(schema_id=forward.EXPLORATION_SCHEMA, target_percent=10, upper_percent=20, window=50, standard_first=4, thesis_percent="1", aggregate_percent="5", daily_loss_percent="2",
+                     comparator_percent=20, min_edge="0.01", seed="synthetic-seed"), **change)
+
+
+def both(market, start=0, y=("0.40", "0.42"), n=("0.56", "0.58"), times=(1, 44, 46, 599)) -> list[dict]:
+    """Books of both assets of a market around the decision of a segment."""
+    return [asks(market, start + s, *q, asset=a) for s in times for a, q in ((yes(market), y), (no(market), n))]
+
+
+def test_a_third_plan_version_binds_choices_and_opening_before_the_decision(tmp_path, capsys, monkeypatch) -> None:
+    case, feed = Cycles(tmp_path / "ok"), both(A) + both(B)
+    report = case.go(capsys, pair(A, "0.60") + pair(B, "0.30"), feed)
+    assert report["schema"] == forward.REPORT_SCHEMA_V3
+    # The book at the decision picks the side: Yes of A, No of B; the other row says so.
+    assert case.said() == {f"cycle:{A}:YES": "ATTEMPTED_INTENT", f"cycle:{A}:NO": "OTHER_SIDE_CHOSEN", f"cycle:{B}:YES": "OTHER_SIDE_CHOSEN", f"cycle:{B}:NO": "ATTEMPTED_INTENT"}
+    assert {p.asset_id for p in case.state().account.positions} == {yes(A), no(B)}
+    assert case.verify(capsys)[0] == 0
+    # The next cycle starts from exactly that and only from that.
+    opening = forward.closing_state(case.dirs[0] / "run")
+    assert [e["asset_id"] for e in opening["entries"]] == [yes(A), no(B)] and opening["tags"] == ["STANDARD"] * 2 and opening["as_of_ns"] == at(SEG)
+    assert opening["previous"]["ledger_hash"] == forward.read_ledger(case.dirs[0] / "run" / forward.LEDGER)[-1]["hash"]
+    later = both(A, SEG) + both(B, SEG)
+    for change in (dict(tags=["STANDARD"] * 3), dict(as_of_ns=1), dict(entries=opening["entries"][:1]), dict(closed_net=dict(STANDARD="5", EXPLORE="0")),
+                   dict(entries=[dict(opening["entries"][0], quantity="11"), opening["entries"][1]])):
+        assert case.refuses(capsys, [], later, opening=dict(opening, **change)) == "OPENING_NOT_OF_THE_RUN_BEFORE"
+    assert case.refuses(capsys, [], later, opening=forward.first_opening()) == "OPENING_NOT_OF_THE_RUN_BEFORE"
+    assert case.refuses(capsys, [], later, opening=dict(opening, extra=1)) == "OPENING_INVALID"
+    assert case.refuses(capsys, [], later, changes=dict(opening_sha256="0" * 64)) == "OPENING_CHANGED"
+    assert case.refuses(capsys, [], later, changes=dict(choices_sha256="0" * 64)) == "CHOICES_CHANGED"
+    assert case.refuses(capsys, [], later, changes=dict(risk_limits=dict(initial_cash="101"))) == "INITIAL_CASH_CHANGED"
+    assert case.refuses(capsys, [], later, changes=dict(assets={yes(C): C})) == "HELD_ASSET_NOT_IN_PLAY"
+    # A learned map counts only when its cutoff lies before the decision, and its labels and row are part of it.
+    learnt = lambda **c: dict(dict(schema_id=forward.CHOICES_SCHEMA_V2, idea_map="HALF_WAY_TO_EVEN", idea_labels=[3, 20], cutoff_ns=at(SEG + 44), ledger_sha256=h("row")), **c)  # noqa: E731
+    for change, code in ((dict(cutoff_ns=at(SEG + 45)), "CHOICES_NOT_KNOWN_BEFORE_THE_DECISION"), (dict(schema_id=forward.CHOICES_SCHEMA), "CHOICES_INVALID"),
+                         (dict(idea_labels=[21, 20]), "CHOICES_INVALID"), (dict(ledger_sha256="row"), "CHOICES_INVALID"), (dict(idea_map="MINE"), "CHOICES_INVALID")):
+        assert case.refuses(capsys, [], later, choices=learnt(**change)) == code
+    # A held asset is left at its value or its horizon; the map moves the value of an exit but never a horizon.
+    rows = [leave(A, "0.10", tag="1", start=SEG), leave(B, "0", tag="1", start=SEG, side="NO", kind="HORIZON_REACHED")]
+    case.go(capsys, rows, later, choices=learnt(idea_map="HALF_WAY_TO_EVEN"))
+    done = terminals(forward.read_ledger(case.dirs[1] / "run" / forward.LEDGER))
+    assert done[f"cycle1:{A}:EXIT"]["probability_used"] == "0.3" and done[f"cycle1:{B}:EXIT"]["probability_used"] == "0"
+    assert not case.state().account.positions and case.verify(capsys)[0] == 0
+    # Without its position an exit row buys nothing, whatever its value says.
+    case.go(capsys, [leave(C, "0.95", tag="2", start=2 * SEG)], both(C, 2 * SEG))
+    assert set(case.said().values()) == {"NOT_HELD"} and not case.state().orders
+
+    # ---- times: every input is older than the freeze, the decision is the one of the segment, both sides come together.
+    fresh = Cycles(tmp_path / "times")
+    good = pair(A, "0.60")
+    for late in ("signal", "source", "fee"):
+        rows = [dict(r, input_times_ns=dict(r["input_times_ns"], **{late: at(20)})) for r in good]
+        assert fresh.refuses(capsys, rows, feed) == "INPUT_NOT_KNOWN_BEFORE_THE_FREEZE"
+    assert fresh.refuses(capsys, [dict(r, source_time_ns=at(20)) for r in good], feed) == "INPUT_NOT_KNOWN_BEFORE_THE_FREEZE"
+    assert fresh.refuses(capsys, [dict(r, decision_time_ns=at(46)) for r in good], feed) == "DECISION_TIME_NOT_OF_THE_SEGMENT"
+    for rows in (good[:1], good[1:], [good[0], dict(good[1], fair_value="0.41")], [good[0], dict(good[1], theme="event:other")], [good[0], dict(good[1], side="YES")],
+                 [dict(r, asset_id=yes(E)) for r in good[:1]], [dict(r, extra=1) for r in good], [dict(r, holding_until_ns=at(45)) for r in good], [dict(r, signal_sha256=None) for r in good]):
+        assert fresh.refuses(capsys, rows, feed) == "CANDIDATES_INVALID"
+    assert fresh.refuses(capsys, good, feed, ordered=False) == "CANDIDATES_NOT_IN_ORDER"
+    assert fresh.refuses(capsys, [good[0], good[0]], feed) == "CANDIDATES_OCCURRENCE_COLLISION"
+    for change in (dict(segment=dict(decision_ns=at(20))), dict(segment=dict(opened_ns=at(20))), dict(open_entries=dict(all=9)), dict(open_entries=dict(theme=0)), dict(opening_sha256="x")):
+        assert fresh.refuses(capsys, good, feed, changes=change) == "PLAN_INVALID"
+    # A segment that ended before the order could arrive gives no order.
+    _, argv = fresh.files(good, feed, name="short")
+    argv[argv.index("--finish-time-ns") + 1] = str(at(45) + 49_999_999)
+    assert cli(capsys, *argv)[0] == 0
+    fresh.dirs.append(fresh.folder)
+    assert set(fresh.said().values()) == {"SEGMENT_ENDED"} and not fresh.state().orders
+
+    # ---- ends: one winner for a market; a repeated one is left out, a second one stops, none is decided after it.
+    end = lambda market, seconds, winner: dict(market_id=market, winner_asset_id=winner, receive_time_ns=at(seconds), raw_sha256=h(f"raw{seconds}"))  # noqa: E731
+    closed = Cycles(tmp_path / "ends")
+    closed.go(capsys, good + pair(B, "0.60"), feed, ends=[end(A, 300, yes(A)), end(A, 400, yes(A)), end(B, 30, no(B))])
+    assert closed.said()[f"cycle:{B}:YES"] == closed.said()[f"cycle:{B}:NO"] == "MARKET_ENDED"
+    assert not closed.state().account.positions and Decimal(closed.state().account.realized_pnl) > 0
+    conflict = Cycles(tmp_path / "conflict")
+    assert conflict.refuses(capsys, good, feed, ends=[end(A, 300, yes(A)), end(A, 400, no(A))]) == "RESOLUTION_CONFLICT"
+    assert conflict.refuses(capsys, good, feed + [resolution(A, 200, yes(A))], ends=[end(A, 400, no(A))]) == "RESOLUTION_CONFLICT"
+    assert conflict.refuses(capsys, good, feed, ends=[dict(end(A, 300, yes(A)), raw_sha256="x")]) == "ENDS_INVALID"
+
+    # ---- a crash after any event goes on to the same store; changed inputs refuse.
+    whole, broken = Cycles(tmp_path / "whole"), Cycles(tmp_path / "broken")
+    whole.go(capsys, good + pair(B, "0.30"), feed)
+    real, seen = PaperEngine.process_market_event, []
+
+    def dies(self, event):
+        seen.append(1)
+        if len(seen) == 7:
+            raise KeyboardInterrupt
+        return real(self, event)
+    _, argv = broken.files(good + pair(B, "0.30"), feed)
+    monkeypatch.setattr(PaperEngine, "process_market_event", dies)
+    with pytest.raises(KeyboardInterrupt):
+        forward.main(argv)
+    monkeypatch.setattr(PaperEngine, "process_market_event", real)
+    capsys.readouterr()
+    changed = list(argv)
+    changed[changed.index("--finish-time-ns") + 1] = str(at(SEG - 1))
+    assert refused(cli(capsys, *changed)) == "CYCLE_INPUT_CHANGED"
+    assert cli(capsys, *argv)[0] == 0
+    broken.dirs.append(broken.folder)
+    assert broken.state().last_market_receive_ns == whole.state().last_market_receive_ns
+    assert broken.verify(capsys)[0] == 0
+
+
+def _rows(events) -> list:
+    return [(e, True) for e in events]
+
+
+def _wild(rng, markets=(A, B)) -> list[PaperMarketEvent]:
+    """A tape that is dense in gaps, heals, trades, empties, crossings, ends and equal receive times."""
+    now, out, n = 0.0, [], 0
+    prices = [("0.40", "0.42"), ("0.60", "0.62"), ("0.20", "0.24"), ("0.45", "0.55")]
+    while now < 130:
+        now += rng.choice((0, 0, 0.5, 1, 3, 20)) * rng.random()
+        market, n = rng.choice(markets), n + 1
+        asset, kind = rng.choice((yes(market), no(market))), rng.random()
+        when = round(now, 3)
+        if kind < 0.45:
+            out.append(native(asks(market, when, *rng.choice(prices), asset=asset, tag=str(n), size=str(rng.randint(1, 30)))))
+        elif kind < 0.65:
+            out.append(native(dict(trade(market, when, "BUY", "0.42", "1"), asset_id=asset, lineage=f"t{n}")))
+        elif kind < 0.78:
+            out.append(native(dict(gap(market, when), asset_id=asset, lineage=f"g{n}")))
+        elif kind < 0.91:
+            out.append(native(dict(heal(market, when), asset_id=asset, lineage=f"h{n}")))
+        elif kind < 0.985:
+            bad = rng.choice(list(CASES.values()))
+            out.append(native(dict(asks(market, when, asset=asset, tag=str(n)), bids=bad[0], asks=bad[1])))
+        elif not any(e.kind == "RESOLUTION" and e.market_id == market for e in out):
+            out.append(native(dict(resolution(market, when, rng.choice((yes(market), None))), lineage=f"r{n}")))
+    return out
+
+
+def _played(tmp_path, name, value, events, finish):
+    _, _, binding, limits = forward.load_plan(value)
+    with PaperStore(tmp_path / name, create=True) as store:
+        engine = PaperEngine.create_research(store, binding, limits, session_label="x", created_time_ns=at(20))
+        done, asked = 0, []
+        for asset, market in ((yes(A), A), (no(B), B)):
+            while done < len(events) and events[done].receive_time_ns < at(45):
+                engine.process_market_event(events[done])
+                done += 1
+            asked.append(forward.decide(engine, dict(rule=dict(min_edge="0.01", max_quantity="25")), "ESTIMATE", dict(market_id=market, asset_id=asset, fair_value="0.95", source_time_ns=at(1),
+                                                                                                                       decision_time_ns=at(45))))
+        for event in events[done:]:
+            engine.process_market_event(event)
+        engine.advance_time(finish)
+        state = engine.state
+        return dict(asked=[(k, {x: v for x, v in d.items() if x != "paper_head"}) for k, d in asked], orders=state.orders, fills=state.fills, markouts=state.markouts, account=state.account,
+                    pending=state.resolution_pending, risk=state.risk_decisions, gapped=state.gapped_assets)
+
+
+def test_the_thinned_feed_decides_and_fills_like_every_event(tmp_path, capsys) -> None:
+    case = Cycles(tmp_path / "plan", markets=(A, B), risk_limits=dict(max_position_quantity="50"))
+    value, argv = case.files([], [], changes=dict(binding=binding_args(subject_refs=[A, B], allowed_market_ids=[A, B], latency_ns=2 * S, markout_horizon_ns=20 * S, max_data_age_ns=60 * S)))
+    path, assets, finish = Path(argv[2]), value["assets"], at(130)
+    marks, names = forward.marks_of(value, finish), ("orders", "fills", "markouts", "account", "pending", "risk", "asked", "gapped")
+    assert marks == [at(s) for s in (0, 45, 47, 60, 67, 120, 130)]
+
+    def same(tape, name) -> tuple[dict, int]:
+        whole = [e for e in forward.with_gaps(forward._limits_of(_rows(tape), assets), set(assets)) if e.receive_time_ns <= finish]
+        short = forward.thinned(whole, marks)
+        assert [e for e in whole if e in short] == short  # the same events in the same order, none changed
+        a, b = _played(tmp_path, f"{name}-a.sqlite3", path, whole, finish), _played(tmp_path, f"{name}-b.sqlite3", path, short, finish)
+        for key in names:
+            assert a[key] == b[key], (name, key)
+        return a, len(whole) - len(short)
+
+    # ---- the tapes of the refused drafts: a trade is the first event after the arrival, before a gap, an end or a heal.
+    B0 = lambda s, b="0.40", k="0.42", t="": native(asks(A, s, b, k, tag=t))  # noqa: E731
+    T = lambda s, t="": native(dict(trade(A, s, "BUY", "0.42", "1"), lineage=f"t{s}{t}"))  # noqa: E731
+    G, H = lambda s: native(gap(A, s)), lambda s: native(heal(A, s))  # noqa: E731
+    R = lambda s: native(resolution(A, s, yes(A)))  # noqa: E731
+    filled = same([B0(40), B0(46, "0.41", "0.43"), T(47.5), G(48), B0(50), H(50), B0(70)], "gap")[0]
+    assert filled["fills"]
+    same([B0(40), T(46.5), T(47.5), R(48), B0(50)], "end")
+    waiting = same([B0(40), G(46), T(46.9), B0(47.5, "0.60", "0.62"), T(47.5), H(47.5), B0(49)], "heal")[0]
+    assert [o.status for o in waiting["orders"]] == ["CANCELLED"] and not waiting["fills"]  # nothing fills from the book before the gap
+    same([B0(40), T(40), B0(45), T(45), B0(47), T(47), B0(47, "0.44", "0.46", "second")], "equal")
+
+    # ---- a decision needs a fresh whole book: none, an old one and one that started with a price change refuse.
+    assert same([T(44)], "none")[0]["asked"][0][1]["reason"] in ("NO_BOOK", "GAPPED_BOOK")
+    change = [(native(asks(A, 44)), False)]
+    assert [e.kind for e in forward.with_gaps(change, set(assets))] == ["GAP_OPEN"]
+    # ---- at most five levels: what lies deeper is not filled.
+    deep = native(dict(asks(A, 44), asks=[[f"0.4{i}", "2"] for i in range(2, 9)]))
+    taken = same([deep, replace_time(deep, 48)], "deep")[0]
+    assert sum(Decimal(f.quantity) for f in taken["fills"]) == 10
+
+    # ---- filtering to the assets in play before or after the gap rule is the same.
+    rng, left_out, fills = random.Random(20261228), 0, 0
+    for i in range(60):
+        tape = _wild(rng)
+        mine = {yes(A): A, no(A): A}
+        early = list(forward.with_gaps(forward._limits_of(_rows(tape), mine), set(mine)))
+        late = [e for e in forward.with_gaps(_rows(tape), set(assets)) if e.asset_id in mine or e.asset_id is None and e.market_id == A]
+        assert early == late
+        got, fewer = same(tape, f"wild{i}")
+        left_out, fills = left_out + fewer, fills + len(got["fills"])
+    assert left_out > 300 and fills > 15
+
+
+def replace_time(event: PaperMarketEvent, seconds) -> PaperMarketEvent:
+    return replace(event, event_time_ns=at(seconds) - 1, receive_time_ns=at(seconds), lineage=f"{event.lineage}:{seconds}")
+
+
+def test_shares_and_loss_limits_hold_over_continued_stores(tmp_path, capsys) -> None:
+    markets = tuple(f"market:fwd-p{i}" for i in range(8))
+    cash = dict(risk_limits=dict(initial_cash="1000", max_total_gross_exposure="1000", max_single_order_notional="50", max_per_market_gross_exposure="60", max_session_drawdown="1000", max_utc_day_loss="1000"))
+
+    def said(case, n=-1):
+        return {k.split(":", 1)[1].replace("market:fwd-", ""): v for k, v in case.said(n).items() if v != "OTHER_SIDE_CHOSEN"}
+    # ---- four standard entries, then the uncertain programme: cut after any number of them, the admissions are the same.
+    given = []
+    for cut in range(1, 6):
+        case = Cycles(tmp_path / f"cut{cut}", markets=markets, **cash)
+        groups = [markets[:cut], markets[cut:5]] if cut < 5 else [markets[:5]]
+        for i, group in enumerate(groups):
+            rows = [r for m in group if m != markets[4] for r in pair(m, "0.60", tag=str(i), start=i * SEG)] + [r for m in group if m == markets[4] for r in pair(m, "0.60", tag=str(i), start=i * SEG, programme="EXPLORE")]
+            case.go(capsys, rows, [e for m in markets[:5] for e in both(m, i * SEG)])  # a held market without a book would stop all
+        last = len(case.dirs)
+        case.go(capsys, [r for m in markets[5:7] for r in pair(m, "0.60", tag="9", start=last * SEG, programme="EXPLORE")], [e for m in markets for e in both(m, last * SEG)])
+        account = case.state().account
+        given.append((sorted((p.asset_id, p.quantity, p.cost_basis) for p in account.positions), account.cash))
+        assert "EXPLORATION_SHARE_USED" in said(case).values()
+        assert case.verify(capsys)[0] == 0
+    assert all(g == given[0] for g in given), given
+    # The cut lets nothing in that one store refuses: with four standard entries first, one uncertain one of five is already over ten percent.
+    assert len(given[0][0]) == 4
+
+    # ---- an uncertain entry after nine standard ones; its theme and money limits go on in the next store.
+    many = tuple(f"market:fwd-m{i:02d}" for i in range(14))
+    case = Cycles(tmp_path / "many", markets=many[:8], open_entries=dict(theme=8, topic=8, all=8), **cash)
+    case.go(capsys, [r for m in many[:8] for r in pair(m, "0.60")], [e for m in many[:8] for e in both(m)])
+    ends_ = [dict(market_id=m, winner_asset_id=yes(m), receive_time_ns=at(SEG + 100), raw_sha256=h(m)) for m in many[:8]]
+    case.go(capsys, [], [e for m in many[:8] for e in both(m, SEG)], ends=ends_)
+    assert not case.state().account.positions
+    case.markets = many[8:14]
+    quotes = lambda which, n: [e for m in which for e in both(m, n * SEG)]  # noqa: E731
+    case.go(capsys, pair(many[8], "0.60", tag="2", start=2 * SEG), quotes(many[8:9], 2))
+    case.go(capsys, pair(many[9], "0.60", tag="3", start=3 * SEG, programme="EXPLORE", theme="event:one"), quotes(many[8:10], 3))
+    opening = forward.closing_state(case.dirs[-1] / "run")
+    assert opening["tags"] == ["STANDARD"] * 9 + ["EXPLORE"]
+    paid = Decimal(opening["entries"][1]["basis"])
+    assert opening["entries"][1]["theme"] == "event:one" and 0 < paid <= 10  # one percent of 1000
+    case.go(capsys, pair(many[10], "0.60", tag="4", start=4 * SEG), quotes(many[8:11], 4))
+    assert forward.closing_state(case.dirs[-1] / "run")["entries"][1]["basis"] == opening["entries"][1]["basis"]
+    # A loss of today stays a loss of today in the next store.
+    lost = [dict(market_id=many[9], winner_asset_id=no(many[9]), receive_time_ns=at(5 * SEG + 100), raw_sha256=h("lost"))]
+    case.go(capsys, [], quotes(many[8:11], 5), ends=lost)
+    opening = forward.closing_state(case.dirs[-1] / "run")
+    assert opening["explore_days"] == {"2026-09-01": format(-paid, "f")} and Decimal(opening["closed_net"]["EXPLORE"]) == -paid and len(opening["entries"]) == 2
+    for i in range(6, 9):  # enough standard entries that the share allows one more
+        fresh = tuple(f"market:fwd-n{i}{j}" for j in range(4))
+        case.markets = tuple(sorted({e["market_id"] for e in forward.closing_state(case.dirs[-1] / "run")["entries"]})) + fresh
+        done = [dict(market_id=m, winner_asset_id=yes(m), receive_time_ns=at(i * SEG + 300), raw_sha256=h(m)) for m in case.markets]
+        case.go(capsys, [r for m in fresh for r in pair(m, "0.60", tag=str(i), start=i * SEG)], quotes(case.markets, i), ends=done)
+    assert forward.closing_state(case.dirs[-1] / "run")["tags"].count("STANDARD") >= 20
+    case.markets = (E,)
+    reasons = lambda folder: {v.get("reason") or v["terminal_class"] for v in terminals(forward.read_ledger(folder / "run" / forward.LEDGER)).values()}  # noqa: E731
+    for name, change, answer in (("tight", dict(daily_loss_percent="0.2"), "EXPLORATION_DAILY_LOSS_REACHED"), ("wide", {}, "ATTEMPTED_INTENT")):
+        _, argv = case.files(pair(E, "0.60", tag="9", start=9 * SEG, programme="EXPLORE"), both(E, 9 * SEG), changes=dict(exploration=change), name=name)
+        assert cli(capsys, *argv)[0] == 0
+        assert reasons(case.folder) == {answer, "OTHER_SIDE_CHOSEN"}
+
+    # ---- open entries for a theme, a topic and in all, over the cut; both sides and a second entry are refused.
+    for name, limit, second_, reason in (("theme", dict(theme=1, topic=8, all=8), dict(theme="event:s"), "OPEN_ENTRIES_OF_THEME_REACHED"), ("topic", dict(theme=8, topic=1, all=8), {}, "OPEN_ENTRIES_OF_TOPIC_REACHED"),
+                                         ("all", dict(theme=8, topic=8, all=1), {}, "OPEN_ENTRIES_REACHED")):
+        for cut in (False, True):
+            case = Cycles(tmp_path / f"open-{name}-{cut}", open_entries=limit)
+            first = lambda s, t: pair(A, "0.60", tag=t, start=s, theme="event:s")  # noqa: E731
+            other = lambda s, t: pair(B, "0.60", tag=t, start=s, **(second_ or dict(theme="event:t")))  # noqa: E731
+            if cut:
+                case.go(capsys, first(0, "0"), both(A))
+                case.go(capsys, other(SEG, "1"), both(A, SEG) + both(B, SEG))
+            else:
+                case.go(capsys, first(0, "0") + other(0, "0"), both(A) + both(B))
+            assert reason in case.said().values() and len(case.state().account.positions) == 1
+    case = Cycles(tmp_path / "again", open_entries=dict(theme=8, topic=8, all=8))
+    case.go(capsys, pair(A, "0.60"), both(A))
+    case.go(capsys, pair(A, "0.30", tag="1", start=SEG), both(A, SEG))
+    assert set(case.said().values()) == {"MARKET_ALREADY_HELD", "OTHER_SIDE_CHOSEN"}
