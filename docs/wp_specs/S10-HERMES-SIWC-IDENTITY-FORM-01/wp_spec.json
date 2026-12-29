@@ -1,0 +1,498 @@
+{
+  "schema_id": "polymarket-work-package-spec",
+  "schema_version": "1.0.0",
+  "identity": {
+    "wp_id": "S10-HERMES-SIWC-IDENTITY-FORM-01",
+    "title": "The ID token of a real ChatGPT sign-in is accepted in the form that OpenAI sends",
+    "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
+    "package_class": "TARGETED_RUNTIME_DEFECT_REPAIR",
+    "package_size_class": "L",
+    "risk_level": 4,
+    "base_branch": "main",
+    "suggested_branch": "claude/s10-hermes-siwc-identity-form-01",
+    "required_predecessor": {
+      "pr_number": 321,
+      "head_sha": "67b28f85cb0843c68922c39aa12bda248652a871",
+      "merge_sha": "2e6d121d9e18482a44104813690f742281a5ecd5"
+    },
+    "objective": "A real sign-in with ChatGPT reaches the server and stays usable after its first hour. One identity check accepts the audience of the ID token as plain text or as a list with exactly the issued client, together with issuer and subject, at the login, the hand-over, the import, every use and the renewal. A renewal that brings a new ID token of the same identity goes through. Nothing else about addresses, scopes, storage, limits or authority changes. No order, wallet or live capital.",
+    "capital_at_risk_usd": 0,
+    "xl_explicit_authorization": false,
+    "xl_authorization_basis": null
+  },
+  "scope": {
+    "required_changed_files": [
+      "docs/ai/codex/wp_outcomes.json",
+      "docs/deferred_items_log.md",
+      "docs/hermes_real_provider_stage_b_contract.md",
+      "docs/hybrid_intelligence_contract.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/status_entries/S10-HERMES-SIWC-IDENTITY-FORM-01.md",
+      "docs/wp_specs/S10-HERMES-SIWC-IDENTITY-FORM-01/draftability_certificate.json",
+      "docs/wp_specs/S10-HERMES-SIWC-IDENTITY-FORM-01/wp_prompt.txt",
+      "docs/wp_specs/S10-HERMES-SIWC-IDENTITY-FORM-01/wp_spec.json",
+      "src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py",
+      "tests/tools/validation/test_check_skill_registry.py"
+    ],
+    "allowed_changed_files": [
+      "docs/ai/codex/wp_outcomes.json",
+      "docs/deferred_items_log.md",
+      "docs/hermes_real_provider_stage_b_contract.md",
+      "docs/hybrid_intelligence_contract.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/status_entries/S10-HERMES-SIWC-IDENTITY-FORM-01.md",
+      "docs/wp_specs/S10-HERMES-SIWC-IDENTITY-FORM-01/draftability_certificate.json",
+      "docs/wp_specs/S10-HERMES-SIWC-IDENTITY-FORM-01/wp_prompt.txt",
+      "docs/wp_specs/S10-HERMES-SIWC-IDENTITY-FORM-01/wp_spec.json",
+      "src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py",
+      "tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py",
+      "tests/tools/validation/test_check_skill_registry.py"
+    ],
+    "forbidden_prefixes": [
+      ".agents/",
+      ".claude/",
+      ".github/",
+      "agent_memory/",
+      "agent_runtime/",
+      "config/",
+      "credentials/",
+      "local_data/",
+      "secrets/",
+      "src/data_layer/",
+      "src/execution_feasibility/",
+      "src/execution_gateway/",
+      "src/exploratory_gate_c/",
+      "src/live_pilot/",
+      "src/operator_cockpit_frontend/",
+      "src/paper_trading/",
+      "src/risk_engine/",
+      "src/strategy_lifecycle/",
+      "tools/",
+      "tools/ci/",
+      "tools/deployment/",
+      "tools/git/",
+      "tools/hermes/",
+      "tools/security/",
+      "tools/validation/",
+      "tools/wp/"
+    ],
+    "max_changed_files": 13,
+    "exact_scope_required": true,
+    "historical_compatibility_edits": [],
+    "rollback_surface": "Revert the pull request. No stored format changes. The earlier release refuses a stored session with the listed form and then sends nothing.",
+    "mode_boundaries": [
+      {
+        "boundary": "workflow_governance",
+        "crossed": true
+      },
+      {
+        "boundary": "local_offline_tooling",
+        "crossed": true
+      },
+      {
+        "boundary": "canonical_evidence_policy",
+        "crossed": true
+      },
+      {
+        "boundary": "docs",
+        "crossed": true
+      },
+      {
+        "boundary": "tests",
+        "crossed": true
+      },
+      {
+        "boundary": "source_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "workflow_files",
+        "crossed": false
+      },
+      {
+        "boundary": "dependencies",
+        "crossed": false
+      },
+      {
+        "boundary": "network",
+        "crossed": false
+      },
+      {
+        "boundary": "credentials",
+        "crossed": true
+      },
+      {
+        "boundary": "scheduler",
+        "crossed": false
+      },
+      {
+        "boundary": "hermes_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "strategy",
+        "crossed": false
+      },
+      {
+        "boundary": "paper",
+        "crossed": false
+      },
+      {
+        "boundary": "execution",
+        "crossed": false
+      },
+      {
+        "boundary": "live",
+        "crossed": false
+      }
+    ]
+  },
+  "authority": {
+    "workflow_governance": true,
+    "local_offline_tooling": true,
+    "canonical_evidence_policy": true,
+    "docs": true,
+    "tests": true,
+    "source_runtime": true,
+    "workflow_files": false,
+    "dependencies": false,
+    "network": false,
+    "credentials": true,
+    "scheduler": false,
+    "hermes_runtime": true,
+    "strategy": false,
+    "paper": false,
+    "execution": false,
+    "live": false
+  },
+  "api_matrix": {
+    "applicable": true,
+    "reason": "Scoped surfaces; older schemas and evidence keep their meaning through explicit versions.",
+    "items": [
+      {
+        "surface": "identity_form",
+        "before": "A list is refused everywhere",
+        "after": "Text or a list with exactly the issued client",
+        "change_authorized": true,
+        "compatibility_requirement": "Plain text stays accepted; stored formats, records and the list of reason codes stay.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "one_check_everywhere",
+        "before": "Two own comparisons, and a login that accepts what the hand-over refuses",
+        "after": "One check at login, hand-over, import, use and renewal",
+        "change_authorized": true,
+        "compatibility_requirement": "Plain text stays accepted; stored formats, records and the list of reason codes stay.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "renewal_with_id_token",
+        "before": "Every new ID token stops the renewal",
+        "after": "A new ID token of the same identity goes through and is not kept",
+        "change_authorized": true,
+        "compatibility_requirement": "Plain text stays accepted; stored formats, records and the list of reason codes stay.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "signature_check_unchanged",
+        "before": "Unchanged",
+        "after": "Unchanged",
+        "change_authorized": false,
+        "compatibility_requirement": "Plain text stays accepted; stored formats, records and the list of reason codes stay.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "repo_truth",
+        "before": "PR 320 is the last row",
+        "after": "PR 321 is the last row; contract and records say what is accepted and what is unknown",
+        "change_authorized": true,
+        "compatibility_requirement": "Plain text stays accepted; stored formats, records and the list of reason codes stay.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      }
+    ]
+  },
+  "semantic_fields": {
+    "applicable": true,
+    "reason": "One invariant per required evidence node.",
+    "items": [
+      {
+        "path": "requirements.r001",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The audience of the ID token is accepted as plain text or as a list with exactly one entry, each equal to the issued client, and only with the right issuer and subject. Two entries, another entry, an empty or nested list, another type, a missing or other subject and another issuer are refused.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The audience of the ID token is accepted as plain text or as a list with exactly one entry, each equal to the issued client, and only with the right issuer and subject. Two entries, another entry, an empty or nested list, another type, a missing or other subject and another issuer are refused.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r002",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Login, hand-over, import, each use of the stored credential and renewal ask the same check. An ID token with a second audience already ends the login, before anything of the registration is written. The whole way from the login over the hand-over runs with the listed form where the pinned Hermes is present.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Login, hand-over, import, each use of the stored credential and renewal ask the same check. An ID token with a second audience already ends the login, before anything of the registration is written. The whole way from the login over the hand-over runs with the listed form where the pinned Hermes is present.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r003",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "A renewal without an ID token, with the same one or with a new one of the same identity goes through; the first, checked ID token is kept, access token and renewal token are replaced together. A new one that is broken, empty or of another identity stops as before: nothing is replaced, the open journal entry stays and nothing is tried again.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "A renewal without an ID token, with the same one or with a new one of the same identity goes through; the first, checked ID token is kept, access token and renewal token are replaced together. A new one that is broken, empty or of another identity stops as before: nothing is replaced, the open journal entry stays and nothing is tried again.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r004",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The check of signature, algorithm, issuer, audience, time and nonce at the login stays as it is.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The check of signature, algorithm, issuer, audience, time and nonce at the login stays as it is.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r005",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Contract, status, routing and deferred items say what is accepted and what is not known. Two wrong rows of the table of models are corrected without a change of the choice. The outcome row of the merged predecessor is added; this package writes no row of its own.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Contract, status, routing and deferred items say what is accepted and what is not known. Two wrong rows of the table of models are corrected without a change of the choice. The outcome row of the merged predecessor is added; this package writes no row of its own.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      }
+    ]
+  },
+  "identity_derivations": {
+    "applicable": true,
+    "reason": "The example digest uses exact canonical bytes; native identities keep their derivations.",
+    "items": [
+      {
+        "rule_id": "identity_example_id",
+        "target_path": "identity_example_id",
+        "algorithm": "SHA256_CANONICAL_JSON",
+        "source_paths": [
+          "identity_example"
+        ],
+        "excluded_paths": [],
+        "prefix": "",
+        "canonicalization": {
+          "sort_keys": true,
+          "separators": [
+            ",",
+            ":"
+          ],
+          "ensure_ascii": false,
+          "allow_nan": false,
+          "encoding": "utf-8",
+          "preserve_explicit_nulls": true,
+          "preserve_array_order": true
+        }
+      }
+    ]
+  },
+  "examples": {
+    "applicable": true,
+    "reason": "Synthetic worked example of one point identity; full cases are in the evidence nodes.",
+    "items": [
+      {
+        "example_id": "listed_audience",
+        "input": {
+          "identity_example": {
+            "aud": [
+              "synthetic-client"
+            ],
+            "client_id": "synthetic-client",
+            "issuer_and_subject_match": true,
+            "accepted": true
+          },
+          "identity_example_id": "a98ad537c159e3ef54615a8d3dd2e13fe4b8e139d653c0e53e81e9b26abd0dac"
+        },
+        "expected_valid": true,
+        "expected_error_codes": [],
+        "intended_fault_count": 0,
+        "derivation_rule_ids": [
+          "identity_example_id"
+        ]
+      }
+    ]
+  },
+  "state_transitions": {
+    "applicable": true,
+    "reason": "Protected native certification precedes product edits; real operation separately authorized.",
+    "items": [
+      {
+        "from_state": "LOCAL_DRAFT",
+        "to_state": "DRAFTABILITY_PASS",
+        "condition": "Merged predecessor, refreshed facts, exact frozen pair and independent certificate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "DRAFTABILITY_PASS",
+        "to_state": "AUTHORIZED",
+        "condition": "The post-merge activation order of 2026-12-29, which allows one repair PR for a real gap, and the independent certificate; no host effect from this software.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "AUTHORIZED",
+        "to_state": "IMPLEMENTED_LOCAL",
+        "condition": "All requirements of this pair and the final validation on the exact candidate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      }
+    ]
+  },
+  "failure_precedence": {
+    "applicable": true,
+    "reason": "Unchanged native spec guard diagnostic order.",
+    "items": [
+      {
+        "condition_id": "file_unreadable",
+        "category": "FILE_READ_ERROR",
+        "priority": 10
+      },
+      {
+        "condition_id": "json_invalid",
+        "category": "JSON_PARSE_INVALID",
+        "priority": 20
+      },
+      {
+        "condition_id": "schema_unsupported",
+        "category": "SCHEMA_UNSUPPORTED",
+        "priority": 30
+      },
+      {
+        "condition_id": "unknown_field",
+        "category": "UNKNOWN_FIELD",
+        "priority": 40
+      },
+      {
+        "condition_id": "field_missing",
+        "category": "FIELD_MISSING",
+        "priority": 50
+      },
+      {
+        "condition_id": "field_type_invalid",
+        "category": "FIELD_TYPE_INVALID",
+        "priority": 60
+      },
+      {
+        "condition_id": "field_value_invalid",
+        "category": "FIELD_VALUE_INVALID",
+        "priority": 70
+      },
+      {
+        "condition_id": "certificate_hash_mismatch",
+        "category": "CERTIFICATE_HASH_MISMATCH",
+        "priority": 80
+      },
+      {
+        "condition_id": "draftability_incomplete",
+        "category": "DRAFTABILITY_INCOMPLETE",
+        "priority": 90
+      },
+      {
+        "condition_id": "scope_policy_invalid",
+        "category": "SCOPE_POLICY_INVALID",
+        "priority": 100
+      },
+      {
+        "condition_id": "authority_contradiction",
+        "category": "AUTHORITY_CONTRADICTION",
+        "priority": 110
+      },
+      {
+        "condition_id": "semantic_contradiction",
+        "category": "SEMANTIC_CONTRADICTION",
+        "priority": 120
+      },
+      {
+        "condition_id": "identity_derivation_invalid",
+        "category": "IDENTITY_DERIVATION_INVALID",
+        "priority": 130
+      },
+      {
+        "condition_id": "failure_precedence_invalid",
+        "category": "FAILURE_PRECEDENCE_INVALID",
+        "priority": 140
+      },
+      {
+        "condition_id": "example_truth_invalid",
+        "category": "EXAMPLE_TRUTH_INVALID",
+        "priority": 150
+      }
+    ]
+  },
+  "evidence_plan": {
+    "applicable": true,
+    "reason": "Named pytest nodes with direct positive and negative evidence.",
+    "items": [
+      {
+        "requirement_id": "R001",
+        "source": "pytest",
+        "test": "test_siwc_selected_registration_handoff",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py::test_siwc_selected_registration_handoff",
+        "expected_result": "The audience of the ID token is accepted as plain text or as a list with exactly one entry, each equal to the issued client, and only with the right issuer and subject. Two entries, another entry, an empty or nested list, another type, a missing or other subject and another issuer are refused."
+      },
+      {
+        "requirement_id": "R002",
+        "source": "pytest",
+        "test": "test_siwc_selected_registration_handoff",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py::test_siwc_selected_registration_handoff",
+        "expected_result": "Login, hand-over, import, each use of the stored credential and renewal ask the same check. An ID token with a second audience already ends the login, before anything of the registration is written. The whole way from the login over the hand-over runs with the listed form where the pinned Hermes is present."
+      },
+      {
+        "requirement_id": "R003",
+        "source": "pytest",
+        "test": "test_siwc_non_dispatch_preflight_receipt",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py::test_siwc_non_dispatch_preflight_receipt",
+        "expected_result": "A renewal without an ID token, with the same one or with a new one of the same identity goes through; the first, checked ID token is kept, access token and renewal token are replaced together. A new one that is broken, empty or of another identity stops as before: nothing is replaced, the open journal entry stays and nothing is tried again."
+      },
+      {
+        "requirement_id": "R004",
+        "source": "pytest",
+        "test": "test_security_profile_oauth_claims_and_malformed_input",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py::test_security_profile_oauth_claims_and_malformed_input",
+        "expected_result": "The check of signature, algorithm, issuer, audience, time and nonce at the login stays as it is."
+      },
+      {
+        "requirement_id": "R005",
+        "source": "pytest",
+        "test": "test_package_lessons_need_two_failures_and_a_review",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/validation/test_check_skill_registry.py::test_package_lessons_need_two_failures_and_a_review",
+        "expected_result": "Contract, status, routing and deferred items say what is accepted and what is not known. Two wrong rows of the table of models are corrected without a change of the choice. The outcome row of the merged predecessor is added; this package writes no row of its own."
+      }
+    ]
+  },
+  "successor_boundary": {
+    "next_wp": "S10-XL-OPERATIONAL-CLOSURE-02-HOST-PHASE",
+    "next_title": "Deployment of the merged repair and the rest of the activation, inside the same mission",
+    "separately_gated": true,
+    "feature_validator_moved_to": "S10-HERMES-SIWC-IDENTITY-FORM-01",
+    "forbidden_in_this_wp": [
+      "No sign-in, renewal, catalogue or model request, no reading or change of a real credential, no host deployment, enabled unit, paper session, live order or capital.",
+      "No change to addresses, scopes, limits, storage rules, signature check, record formats, paper system, risk, gateway, dependencies, workflow files or PR268."
+    ]
+  }
+}

@@ -1,0 +1,155 @@
+Package Identity:
+  WP ID: S10-HERMES-SIWC-IDENTITY-FORM-01
+  Title: The ID token of a real ChatGPT sign-in is accepted in the form that OpenAI sends
+  Repository: toobigtofailbot-maker/polymarket-strategy-lab
+  Base branch: main
+  Required predecessor: PR321 accepted head 67b28f85cb0843c68922c39aa12bda248652a871; merge 2e6d121d9e18482a44104813690f742281a5ecd5
+  Suggested branch: claude/s10-hermes-siwc-identity-form-01
+  Package class: TARGETED_RUNTIME_DEFECT_REPAIR
+  Package size class: L (13 exact paths; one product file, two test files, ten documents and package files)
+  Evidence mode expected: PUBLIC_VERIFIER_PASS
+  Governance track expected: PROTECTED
+  Product impact: the official sign-in with ChatGPT can be handed to the server and renewed
+  Runtime impact: none by this package; a deployment is a step of its own
+  Network impact: no new address, method or request; Git, CI, PR workflow and reading of public documentation
+  Credential impact: the comparison of three claims of an ID token; no real credential is read or used
+  Dependency impact: NONE
+  Trading impact: zero
+Recommended Claude/Codex Mode:
+  Model/reasoning: Opus 5.6, medium
+  Reason: one small correction in known code; Ponytail LITE first
+  Escalate to higher reasoning or STOP if: a hard stop below applies
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 4
+workflow_governance: true
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: true
+workflow_files: false
+dependencies: false
+network: false
+credentials: true
+scheduler: false
+hermes_runtime: true
+strategy: false
+paper: false
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+## Exact changed-file scope
+- docs/ai/codex/wp_outcomes.json
+- docs/deferred_items_log.md
+- docs/hermes_real_provider_stage_b_contract.md
+- docs/hybrid_intelligence_contract.md
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/status_entries/S10-HERMES-SIWC-IDENTITY-FORM-01.md
+- docs/wp_specs/S10-HERMES-SIWC-IDENTITY-FORM-01/draftability_certificate.json
+- docs/wp_specs/S10-HERMES-SIWC-IDENTITY-FORM-01/wp_prompt.txt
+- docs/wp_specs/S10-HERMES-SIWC-IDENTITY-FORM-01/wp_spec.json
+- src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py
+- tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py
+- tests/tools/validation/test_check_skill_registry.py
+
+## Objective and ADOPT LOOP
+The post-merge activation order of 2026-12-29 says: "If code changes needed, return one merge-ready PR and evidence promptly to Side27". This is that case.
+A real sign-in with ChatGPT reaches the server and stays usable after its first hour. One identity check accepts the audience of the ID token as plain text or as a list with exactly the issued client, together with issuer and subject, at the login, the hand-over, the import, every use and the renewal. A renewal that brings a new ID token of the same identity goes through. Nothing else about addresses, scopes, storage, limits or authority changes. No order, wallet or live capital.
+KEEP: the official flow, its addresses, scopes, storage, journal, one-use operator records, the signature check at the login, every limit. ADAPT: three comparisons become one check. REJECT: to loosen the audience to any list that contains the client; to change or rewrite a stored token by hand; to keep an ID token whose signature was not checked; another sign-in library or route. DEFER: nothing of this gap. Find Skills found nothing that fits better; nothing was installed.
+
+## Authority / Non-Authority Posture
+Reference docs/ai/codex/PROTECTED_PATHS.md Centralized Boundary Group Reference. Authorized and only so far: credentials and Hermes runtime, only the identity check of the ID token inside src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py; canonical evidence policy, only this package's own frozen files; workflow governance, only the outcome row of the merged predecessor and its test. All other groups stay untouched: wallet and account behavior, orders and cancel, execution gateway, risk engine, paper trading, scheduler and units, dashboard, deployment, workflow files, dependencies and locks.
+
+Implementation authority: the exact scope above, after the independent certificate.
+Report/export authority: status and review texts that authorize nothing.
+Paper authority: NONE. Execution authority: NONE. Live authority: NONE. Dependency-change authority: NONE.
+Credential authority: no real credential is read, printed, moved or used. Tests make their own tokens.
+Runtime/scheduler authority: NONE; no host effect, no enabled unit.
+Network authority: Git, CI and PR workflow, and reading public documentation of OpenAI. No sign-in, renewal, catalogue or model request.
+
+## Pre-draft facts (one pass, before this freeze)
+- PR321 is merged; its merge commit is the base and its tree equals the accepted head. PR268 is open, older and untouched.
+- On 2026-12-29 the owner made the first real sign-in on the deployed release state. The login ended as done, the hand-over stopped with TRANSFER_INVALID before a transfer file was written. The stored tokens were not opened to look for the cause.
+- The login checks the ID token with PyJWT, which accepts the audience as text or as a list. The hand-over and each use of the stored credential compare it with plain text. With made-up tokens the plain form passes and the listed form gives exactly the stop that was seen. Every other condition of that code was already met by the finished login.
+- So the listed form is a conclusion from the code and the official example, and no reading of the real token.
+- The official page developers.openai.com/siwc/website.md shows a decoded ID token with a list of one entry; its Ruby example wants a further claim when there is more than one. The access token has plain text (token-reference.md), so its check stays.
+- The renewal refused each ID token that differs from the stored one. OpenAI names access token and renewal token as its answer and does not say whether an ID token comes with it; OpenID Connect allows one. The access token lives one hour, so a new one would have stopped the bot after an hour, with the renewal token already spent.
+- The made-up tokens of the older tests had plain text only, which hid the first fault.
+- The model list, the two addresses, the wanted and the unwanted fields of a request were compared with the official pages of the same day and agree.
+- A trial of this correction was made in a scratch clone outside the repository before this freeze, as Phase 4 of the state machine allows. The branch gets its product code only after the certificate.
+
+## Frozen design
+D1 siwc_identity(token, registration, issuer) reads the claims of the token with the existing strict reader and is true only when issuer, audience and subject agree. The audience is the issued client or a list that equals exactly the list of this one client.
+D2 siwc_transfer (hand-over and import), admit_credential (each use) and the renewal use it in place of their own comparisons.
+D3 The login asks it once more after the unchanged signature check and before it writes a registration, so that no form can pass the login and stop later.
+D4 In a renewal an ID token of the answer is checked for its identity by its claims. It came over TLS directly from the token address. It is not kept, because its signature was not checked; the first one stays as the hint for a later sign-in.
+D5 The made-up provider of the tests sends the listed form by default.
+D6 Stored formats, records, receipts, the journal and the list of reason codes stay. A renewal ID token that cannot be read at all now ends with TRANSFER_INVALID, the code of the common reader, and no longer with TOKEN_RESPONSE_INVALID; both stop in the same way. A session that was stored before this change can be handed over after it.
+
+## Requirements
+- R001 identity_form: The audience of the ID token is accepted as plain text or as a list with exactly one entry, each equal to the issued client, and only with the right issuer and subject. Two entries, another entry, an empty or nested list, another type, a missing or other subject and another issuer are refused.
+  Evidence: tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py::test_siwc_selected_registration_handoff
+- R002 one_check_everywhere: Login, hand-over, import, each use of the stored credential and renewal ask the same check. An ID token with a second audience already ends the login, before anything of the registration is written. The whole way from the login over the hand-over runs with the listed form where the pinned Hermes is present.
+  Evidence: tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py::test_siwc_selected_registration_handoff
+- R003 renewal_with_id_token: A renewal without an ID token, with the same one or with a new one of the same identity goes through; the first, checked ID token is kept, access token and renewal token are replaced together. A new one that is broken, empty or of another identity stops as before: nothing is replaced, the open journal entry stays and nothing is tried again.
+  Evidence: tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py::test_siwc_non_dispatch_preflight_receipt
+- R004 signature_check_unchanged: The check of signature, algorithm, issuer, audience, time and nonce at the login stays as it is.
+  Evidence: tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py::test_security_profile_oauth_claims_and_malformed_input
+- R005 repo_truth: Contract, status, routing and deferred items say what is accepted and what is not known. Two wrong rows of the table of models are corrected without a change of the choice. The outcome row of the merged predecessor is added; this package writes no row of its own.
+  Evidence: tests/tools/validation/test_check_skill_registry.py::test_package_lessons_need_two_failures_and_a_review
+
+## Prior deferred items
+None is closed by this package. New: the unclear text of OpenAI on tokens of a server, told to the owner; the open question whether a renewal brings an ID token.
+
+## Skills
+Ponytail LITE first, Spec Kit second, Find Skills third, proven by the receipt of this mission; then systematic-debugging, wp-readiness-preflight, wp-one-shot-review, secret-serialization, runtime-authority-boundary-review, post-patch-validation, ponytail-review, verification-before-completion and pr-evidence-reconcile where they apply. Record what was really invoked and what was not.
+
+## Context Budget
+Read first: the startup files, then this package's sections and the scoped files. Read only if blocked: frozen files of S10-HERMES-SIWC-VM-01. Do not read or touch: real owner files, credentials, execution, live, workflow and lock files.
+
+## Compatibility / Impossibility Check
+Plain text stays accepted. Without the pinned Hermes, as on the hosted runner, the tests of the real child process are left out and only the check itself runs there; the way of the login runs on Windows with the pin and the renewal on Linux with the pin, both before the review. Whether a real token of OpenAI passes is known only after the next step of the owner.
+
+## Hard stops
+- STOP if main drifted, the tree is dirty or the predecessor is missing, because the certificate binds the base commit.
+- STOP before any product edit on the branch without an independent certificate over these exact bytes, because this package is PROTECTED.
+- STOP if the native cases with the pin have not passed on Windows and on Linux, because the hosted runner cannot run them and stays green without them.
+- STOP if a real token would have to be opened, printed or changed, because only the owner may use the account.
+- STOP if an address, scope, limit, storage rule or the signature check must change, because none is authorized.
+- STOP if a changed file, dependency or lock file lies outside the exact scope, because scope changes need a new certificate.
+- STOP as blocked if a required final test, security check or hosted check cannot run, because an unverified head is not reviewable.
+
+## Evidence plan
+Red first: the new cases fail on the base code. Negative-test matrix, in code:
+- R001: two entries, other entry, empty list, nested list, object, nothing, other text; other and missing subject; other issuer; each at the check and at the hand-over
+- R002: a login with two audiences ends without a registration and a credential; the listed form from login to finished hand-over on Windows with the pin
+- R003: broken, empty and foreign ID token by subject, audience, second audience and issuer; each with unchanged files, open journal and no second request; the good cases with no, the same and a new ID token and a rotated renewal token
+- R004: the existing refusals of time, issuer, audience, nonce, algorithm and nested header
+- R005: this package not in its own list
+
+## Validation
+Focused tests while editing; the native child on Windows and on Linux with the pin and made-up answers; removal of each part of the check, each found by a test; one full local suite on the stable candidate; diff, artifact, secret, static and scope checks; readiness with the certificate and with --check-diff; an independent final review of the code; exact-head hosted CI; posted evidence verification. Counts and results are reported as observed.
+
+## Successor boundary
+After the merge: deployment of the exact merge commit, then the owner continues the same sitting. This package starts none of it.
+
+## Report-back
+The PR with its evidence; the mission returns one consolidated ZIP later. No credentials, sealed data or large logs.
+
+## Identity example
+In wp_spec.json the example digest is SHA-256 over canonical JSON of the projected object {"identity_example": example}, UTF-8, sorted keys, compact separators, no NaN, explicit nulls preserved. It is synthetic.
+
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|siwc_identity|identity_form|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r001|R001
+NR002|siwc_identity|one_check_everywhere|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r002|R002
+NR003|siwc_identity|renewal_with_id_token|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r003|R003
+NR004|siwc_identity|signature_check_unchanged|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r004|R004
+NR005|siwc_identity|repo_truth|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r005|R005
+END_NORMATIVE_RULE_MATRIX_V1
+
+## Hard merge gate
+Before the branch: git fetch origin --prune; git pull --ff-only origin main on a clean main; git rev-parse main origin/main; git log -1 --oneline; git status --short --branch. Record that PR321 is merged with the head and merge commit above and that no newer pull request conflicts. Independent certificate on the exact frozen prompt and spec before product edits. Run the native wp_readiness_gate with --wp, --spec, --certificate and --format json; at the end with --check-diff --base origin/main --head HEAD. Native exact scope, required tests, hosted CI and posted evidence verification must pass on the exact head. The author never merges; the merge is the owner's, as AGENTS.md says, after the review of Side27.
