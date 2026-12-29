@@ -89,11 +89,11 @@ Before a paper run 40 GiB of the disk must be free, in place of 70 GiB: two rele
 | Qwen3-4B Q4_K_M | 15 | 3.02 GiB | 9 s | 8 / 15 s | 46 / 10.5 |
 | Qwen3.8-27B Q2_K_XL, 12 tasks only | 8 of 12 | 9.57 GiB | 28 s | 83 / 107 s | 5 / 1.1 |
 | K2-Horizon-7B Q6_K | 29 | 7.63 GiB | 13 s | 18 / 24 s | 15 / 5.2 |
-| gemma-4-26b-a4b IQ3_S | 28 | 13.00 GiB | 35 s | 16 / 23 s | 25 / 7.3 |
+| gemma-4-26b-a4b IQ3_S | 28 | 11.10 GiB | 35 s | 16 / 23 s | 25 / 7.3 |
 | Qwen3.6-35B-A3B IQ2_XXS | 26 | 10.37 GiB | 30 s | 13 / 21 s | 24 / 8.1 |
 | Gemma 4-12B IT Q4_0, from training for this size | 25 | 9.97 GiB | 48 s | 31 / 45 s | 12 / 3.8 |
 | Qwen3.5-9B Q5_K_M | 23 | 6.50 GiB | 14 s | 21 / 30 s | 16 / 5.0 |
-| Ling-3.0-tiny Q5_K_M, 6 tasks only | 1 of 6 | 5.45 GiB | 22 s | 5 / 6 s | 67 / 18 |
+| Ling-3.0-tiny Q5_K_M | 15 | 5.44 GiB | 22 s | 5 / 6 s | 67 / 18 |
 
 **Choice: K2-Horizon-7B Q5_K_M.** One right answer more of the larger files (Q6_K, Q8) is no difference that 36 tasks can show, and they need 0.9 and 2.9 GiB more. It is the smallest file with 28 or more. No model above 11 GiB fits beside native work:
 during the largest runs up to 176 MiB of other programs moved to disk. All model files were measured with the same program, one after the other, and removed again. Unloading took 0.4 to 1.4 seconds.

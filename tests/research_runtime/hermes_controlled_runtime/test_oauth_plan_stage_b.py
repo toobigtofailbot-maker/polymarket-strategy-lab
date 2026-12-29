@@ -685,6 +685,20 @@ def test_siwc_selected_registration_handoff():
         dict(expires_at=True), dict(saved_at=201), dict(access_token="e30.e30.c2ln"))]
     for change in changes:
         with pytest.raises(h["SIWCBlocked"]): validate(dict(transfer, **change))
+    # The ID token names its client as text or, as OpenAI sends it, as a list with this one entry; nothing else.
+    def named(**changes):
+        claims = dict(dict(iss=op.ISSUER, sub="synthetic-subject", aud=["synthetic-client"]), **changes)
+        token = "e30." + base64.urlsafe_b64encode(json.dumps(claims).encode()).rstrip(b"=").decode() + ".c3ludGhldGlj"
+        return token, dict(transfer, credential=dict(transfer["credential"], id_token=token))
+    registration = dict(client_id="synthetic-client", subject="synthetic-subject")
+    for aud in ("synthetic-client", ["synthetic-client"]):
+        token, value = named(aud=aud)
+        assert validate(value) == value and h["siwc_identity"](token, registration, op.ISSUER) is True
+    for change in (dict(aud=["synthetic-client", "other"]), dict(aud=["other"]), dict(aud=[]), dict(aud="other"), dict(aud=None),
+                   dict(aud=[["synthetic-client"]]), dict(aud={"synthetic-client": 1}), dict(sub="mixed"), dict(sub=None), dict(iss="wrong")):
+        token, value = named(**change)
+        assert h["siwc_identity"](token, registration, op.ISSUER) is False
+        with pytest.raises(h["SIWCBlocked"]): validate(value)
     for key in transfer:
         invalid = dict(transfer)
         invalid.pop(key)
@@ -755,13 +769,14 @@ def siwc_native_windows_mock_handoff(h):
         (dict(callback=dict(state="forged-state")),"STATE_MISMATCH"),
         (dict(callback=dict(client_id=None)),"REGISTRATION_INCOMPLETE"),
         (dict(token=dict(id_claims=dict(aud="oaiapp_other"))),"ID_TOKEN_INVALID"),
+        (dict(token=dict(id_claims=dict(aud=["oaiapp_mock","oaiapp_other"]))),"TOKEN_RESPONSE_INVALID"),
         (dict(token=dict(id_claims=dict(nonce="replayed"))),"ID_TOKEN_INVALID"),
         (dict(token=dict(status=400)),"TOKEN_EXCHANGE_FAILED"),
         (dict(token=dict(scope="openid profile email offline_access")),"TOKEN_RESPONSE_INVALID")):
         invalid_slot = siwc_windows_private_directory(root,"invalid-"+uuid.uuid4().hex)
         refused = transport(record("source-login"),credential_path=invalid_slot,**kwargs).login()
         assert refused["status"] == "BLOCKED" and refused["reason_code"] == code
-        assert not (invalid_slot/"credential.json").exists() and (invalid_slot/"operation-pending.json").exists()
+        assert not (invalid_slot/"credential.json").exists() and not (invalid_slot/"registration.json").exists() and (invalid_slot/"operation-pending.json").exists()
     assert tf.verify_runtime_profile(PIN_ROOT) == profile
 
 
@@ -1100,6 +1115,22 @@ def siwc_native_linux_bridge(h,monkeypatch,capsys):
         assert refreshed["status"] == "DONE" and refreshed["refreshed"] is True
         assert [c[:3] for c in refreshed["http_calls"]] == [["POST",op.AUTH_HOST,"/api/accounts/oauth/token"],["GET",op.API_HOST,op.MODELS_PATH]]
         assert not (credentials/"operation-pending.json").exists()
+        # A renewal that brings a new ID token of the same identity goes through; the first, checked one is kept.
+        def identity(**changes):
+            claims = dict(dict(iss=op.ISSUER,sub="synthetic-subject",aud=["synthetic-client"],iat=int(time.time())),**changes)
+            return "e30."+base64.urlsafe_b64encode(json.dumps(claims).encode()).rstrip(b"=").decode()+".c3ludGhldGlj"
+        kept = json.loads((credentials/"credential.json").read_bytes())["id_token"]
+        for number,answer in enumerate((kept,identity())):  # the same token again, then a new one
+            with h["SIWCPosixSlot"](str(credentials),approved_root=directory,excluded_roots=[]) as store:
+                pending = h["siwc_begin_mutation"](store,"preflight-only","synthetic-renewal")
+                credential = dict(json.loads(store.read("credential.json")),expires_at=int(time.time())+10)
+                store.replace_credential(json.dumps(credential).encode())
+                h["siwc_complete_mutation"](store,pending)
+            renewed = transport(binding_path("preflight-only",host,True),token=dict(id_token=answer,refresh_token="synthetic-rotated-%d" % number)).preflight()
+            assert renewed["status"] == "DONE" and renewed["refreshed"] is True, renewed["reason_code"]
+            stored = json.loads((credentials/"credential.json").read_bytes())
+            assert stored["id_token"] == kept and stored["refresh_token"] == "synthetic-rotated-%d" % number and stored["expires_at"] > time.time()+3000
+        assert answer != kept
         repeated = transport(path).preflight()
         assert repeated["status"] == "BLOCKED" and repeated["http_calls"] == []
         gated = original_transport(PIN_ROOT,credentials,mode="real",operator_record_path=binding_path("dispatch",host))
@@ -1125,7 +1156,6 @@ def siwc_native_linux_bridge(h,monkeypatch,capsys):
         assert tf.verify_runtime_profile(PIN_ROOT) == profile
         # Each uncertain grant gets a new synthetic imported slot. Native child
         # must retain pending/old bytes and stop before catalogue or a retry.
-        import base64
         def access(**changes):
             claims = dict(iss=op.ISSUER,aud=op.RESOURCE,client_id="synthetic-client",
                 sub="synthetic-subject",scope=" ".join(SCOPES),exp=int(time.time())+3600)
@@ -1134,7 +1164,9 @@ def siwc_native_linux_bridge(h,monkeypatch,capsys):
         bad_tokens = [dict(access_token="malformed"),dict(access_token=access(iss="wrong")),
             dict(access_token=access(aud="wrong")),dict(access_token=access(client_id="wrong")),
             dict(access_token=access(sub="wrong")),dict(scope="openid profile"),
-            dict(id_token="unvalidated-replacement"),dict(refresh_token=None),dict(expires_in=True)]
+            dict(id_token="unvalidated-replacement"),dict(id_token=None),dict(id_token=identity(sub="another")),
+            dict(id_token=identity(aud=["another"])),dict(id_token=identity(aud=["synthetic-client","another"])),
+            dict(id_token=identity(iss="wrong")),dict(refresh_token=None),dict(expires_in=True)]
         for replacement in bad_tokens:
             credentials = root/("refresh-negative-"+uuid.uuid4().hex)
             credentials.mkdir(mode=0o700)

@@ -2756,3 +2756,8 @@ Exact 48-path PROTECTED/Risk 4 package on PR #320 merge `c7c18dd3f83e257f3c5c9b8
 notes program `tools/deployment/run_local_notes.py`, units `tools/deployment/systemd/polymarket-local*`, market list `src/data_layer/polymarket/market_truth_data_api.py` (`markets-keyset`), ECB decisions `src/data_layer/analytical_research/source_broker.py` (`ecb-decisions-page`).
 Contracts: `docs/hybrid_intelligence_contract.md` (who does which intelligent work, room on the host, comparison of models), `docs/autonomous_paper_system_contract.md` section 9 (the account on the page); runbook `tools/deployment/README.md` (Owner steps for the local model).
 Tests: `tests/deployment/test_local_notes.py`, `tests/test_operator_cockpit_paper.py`. Frozen pair and certificate: `docs/wp_specs/S10-XL-OPERATIONAL-CLOSURE-02/`. Stable evidence: `docs/status_entries/S10-XL-OPERATIONAL-CLOSURE-02.md`. No provider call, order or capital; venue data only in a technical trial. LIVE DISABLED.
+
+## S10-HERMES-SIWC-IDENTITY-FORM-01
+
+PROTECTED/Risk 4 repair package on PR #321 merge `2e6d121d9e18482a44104813690f742281a5ecd5`. One identity check `siwc_identity` in `src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py`.
+Contract: `docs/hermes_real_provider_stage_b_contract.md` (section "Form of the ID token"). Tests: `tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py`. Frozen pair and certificate: `docs/wp_specs/S10-HERMES-SIWC-IDENTITY-FORM-01/`. Stable evidence: `docs/status_entries/S10-HERMES-SIWC-IDENTITY-FORM-01.md`. LIVE DISABLED.

@@ -261,6 +261,11 @@ def siwc_jwt_payload(value):
     except (ValueError, SIWCBlocked):
         raise SIWCBlocked("TRANSFER_INVALID") from None
 
+def siwc_identity(token, registration, issuer):
+    """The ID token names exactly this client and subject. OpenAI sends ``aud`` as a list with one entry; RFC 7519 allows plain text too."""
+    claims, client = siwc_jwt_payload(token), registration["client_id"]
+    return claims.get("iss") == issuer and claims.get("aud") in (client, [client]) and claims.get("sub") == registration["subject"]
+
 def siwc_transfer(raw, binding, *, destination_host_id, source_profile, issuer, resource, scopes):
     transfer = siwc_json(raw, 262144)
     if (set(transfer) != {"schema_id", "schema_version", "registration", "credential",
@@ -290,12 +295,11 @@ def siwc_transfer(raw, binding, *, destination_host_id, source_profile, issuer, 
     for key, selected in (("client_id", "selected_client_id"), ("subject", "selected_subject")):
         if not siwc_text(reg[key]) or reg[key] != cred[key] or reg[key] != binding[selected]:
             raise SIWCBlocked("TRANSFER_INVALID")
-    access, identity = siwc_jwt_payload(cred["access_token"]), siwc_jwt_payload(cred["id_token"])
+    access = siwc_jwt_payload(cred["access_token"])
     if (access.get("iss") != issuer or access.get("aud") != resource
             or access.get("client_id") != reg["client_id"] or access.get("sub", reg["subject"]) != reg["subject"]
             or type(access.get("scope")) is not str or set(access["scope"].split()) != set(cred["scopes"])
-            or identity.get("iss") != issuer or identity.get("aud") != reg["client_id"]
-            or identity.get("sub") != reg["subject"]):
+            or not siwc_identity(cred["id_token"], reg, issuer)):
         raise SIWCBlocked("TRANSFER_INVALID")
     # Payload consistency only, never signature verification or fresh entitlement.
     return transfer
@@ -1652,8 +1656,7 @@ def admit_credential(credential):
             or credential.get("ext_agent_host_id") != host["ext_agent_host_id"]
             or (PHASE != "source-export" and host["ext_agent_host_id"] != binding["destination_host_id"])):
         raise SIWCBlocked("OPERATOR_BINDING_INVALID")
-    claims = siwc_jwt_payload(credential.get("id_token"))
-    if claims.get("iss") != C["issuer"] or claims.get("aud") != registration["client_id"] or claims.get("sub") != registration["subject"]:
+    if not siwc_identity(credential.get("id_token"),registration,C["issuer"]):
         raise SIWCBlocked("TRANSFER_INVALID")
     validate_issued_access(credential)
 
@@ -1801,7 +1804,7 @@ def mock_handler(request):
         token = dict(mock.get("token") or {})
         if token.pop("status", 200) != 200:
             return httpx.Response(400, json={"error": "invalid_grant"})
-        claims = dict(iss=C["issuer"], aud=form.get("client_id"), sub="mock-subject", nonce=mock_state.get("nonce"),
+        claims = dict(iss=C["issuer"], aud=[form.get("client_id")], sub="mock-subject", nonce=mock_state.get("nonce"),
                       iat=int(time.time()), exp=int(time.time()) + 3600)
         claims.update(token.pop("id_claims", {}))
         body = dict(access_token="mock-access." + b64url(canon(dict(aud=C["resource"], iss=C["issuer"],
@@ -2006,7 +2009,8 @@ def phase_login(report):
         raise Blocked("ACCOUNT_MISMATCH")
     scopes = set(str(tok.get("scope", "")).split())
     if (not set(C["scopes"]) <= scopes or not siwc_text(claims.get("sub")) or
-            issued == "dynamic_agent_client" or claims["sub"] == "NEW_REGISTRATION_UNBOUND"):
+            issued == "dynamic_agent_client" or claims["sub"] == "NEW_REGISTRATION_UNBOUND"
+            or not siwc_identity(tok["id_token"],dict(client_id=issued,subject=claims["sub"]),C["issuer"])):
         raise Blocked("TOKEN_RESPONSE_INVALID")
     write("registration.json", dict(client_id=issued, subject=claims["sub"]))
     record = dict(issuer=C["issuer"], subject=claims["sub"], client_id=issued, id_token=tok["id_token"],
@@ -2289,7 +2293,8 @@ def phase_preflight(report):
         tok = response.json()
         payload = siwc_jwt_payload(tok.get("access_token"))
         scopes = set(str(tok.get("scope", "")).split())
-        if (("id_token" in tok and tok["id_token"] != record["id_token"]) or payload.get("iss") != C["issuer"] or payload.get("aud") != C["resource"]
+        # A renewal may bring a new ID token. It must name the same identity and is not kept: the signature of the first was checked.
+        if (("id_token" in tok and not siwc_identity(tok["id_token"],record,C["issuer"])) or payload.get("iss") != C["issuer"] or payload.get("aud") != C["resource"]
                 or payload.get("client_id") != record["client_id"]
                 or payload.get("sub",record["subject"]) != record["subject"]
                 or not set(C["scopes"]) <= scopes or set(str(payload.get("scope", "")).split()) != scopes
