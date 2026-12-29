@@ -1,5 +1,12 @@
 # Deferred Items Log
 
+## S10-HERMES-SIWC-IDENTITY-FORM-01 deferred items
+
+| ID | Issue | Status | Priority | Required closure | Evidence/containment |
+|---|---|---|---|---|---|
+| S10-HERMES-SIWC-IDENTITY-FORM-01-D001 | The sign-in terms of OpenAI of 2026-11-04 want persistent tokens kept locally and not in a remote or managed environment, while its own guide for self-hosted VMs moves the credential to the VM and lets the VM renew it | OWNER_INFORMED | P2 | A clear text of OpenAI, or a decision of the owner to end the use on the server | The owner was told on 2026-12-29 before the sign-in. The credential lies only on the server that the owner alone controls, in a folder of one user |
+| S10-HERMES-SIWC-IDENTITY-FORM-01-D002 | OpenAI does not say whether a renewal brings a new ID token | ACCEPTED_LIMIT | P3 | The first real renewal | Both cases are tested. A new one must name the same identity and is not kept |
+
 ## S10-XL-OPERATIONAL-CLOSURE-02 deferred items
 
 | ID | Issue | Status | Priority | Required closure | Evidence/containment |

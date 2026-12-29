@@ -513,3 +513,8 @@ D004/D006/D007/D008 remain qualified as previously recorded. D005 OPEN;
 LIVE TRADING STATUS:DISABLED;real capital USD0;real orders0.
 No eighteenth path,dependency change,workflow/routing edit,production operation,
 real credential/OAuth/provider/account call,merge,deployment or trading authority.
+
+## Form of the ID token (S10-HERMES-SIWC-IDENTITY-FORM-01)
+
+The official example of OpenAI shows `aud` of the ID token as a list with one entry; RFC 7519 allows plain text as well. `siwc_identity` accepts both and nothing else: the issuer, this one issued client and this subject. A list with a second entry, an empty list or another type is refused, already at the login. The hand-over, the import, every use of the stored credential and the renewal ask this same check.
+A renewal may bring a new ID token. It ends the renewal with TOKEN_RESPONSE_INVALID when it names another identity and with TRANSFER_INVALID when it cannot be read; the old bytes and the open journal entry stay. Otherwise it is accepted but not kept: its signature was not checked, while that of the first one was. The new access token and the new renewal token are kept together, as before.
