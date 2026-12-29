@@ -1,0 +1,474 @@
+{
+  "schema_id": "polymarket-work-package-spec",
+  "schema_version": "1.0.0",
+  "identity": {
+    "wp_id": "S10-PLAN-ROUTE-ANSWER-SHAPE-01",
+    "title": "Two false refusals of the first live hour: the content type of a provider answer, and a market message with several changes of one book",
+    "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
+    "package_class": "TARGETED_RUNTIME_DEFECT_REPAIR",
+    "package_size_class": "L",
+    "risk_level": 4,
+    "base_branch": "main",
+    "suggested_branch": "claude/s10-plan-route-answer-shape-01",
+    "required_predecessor": {
+      "pr_number": 323,
+      "head_sha": "073ed44dece0d189f4efc4f90d43e5ce1df59aa0",
+      "merge_sha": "27a1936d225603d5d4db1f970c5b2f8ea079382c"
+    },
+    "objective": "The content type header of a provider answer with status 200 no longer decides anything; the strict parser alone judges the body, as it does today. The first two real answers were refused for this header only, although the parser of the same release accepts both of them. In the market stream one message may carry several changes of one book, and each names the best prices that hold after all of them; so these prices are compared at the last change of the message and not at each one, and a message that fails leaves no level behind. No address, method, request, limit, prompt, record format, credential rule or authority changes. No order, wallet or live capital.",
+    "capital_at_risk_usd": 0,
+    "xl_explicit_authorization": false,
+    "xl_authorization_basis": null
+  },
+  "scope": {
+    "required_changed_files": [
+      "docs/ai/codex/wp_outcomes.json",
+      "docs/autonomous_paper_system_contract.md",
+      "docs/deferred_items_log.md",
+      "docs/hermes_delegated_specialists_contract.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/status_entries/S10-PLAN-ROUTE-ANSWER-SHAPE-01.md",
+      "docs/wp_specs/S10-PLAN-ROUTE-ANSWER-SHAPE-01/draftability_certificate.json",
+      "docs/wp_specs/S10-PLAN-ROUTE-ANSWER-SHAPE-01/wp_prompt.txt",
+      "docs/wp_specs/S10-PLAN-ROUTE-ANSWER-SHAPE-01/wp_spec.json",
+      "src/data_layer/polymarket/market_truth_websocket.py",
+      "src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py",
+      "tests/data_layer/polymarket/test_market_truth_websocket.py",
+      "tests/tools/alpha/test_hermes_provider_specialists.py",
+      "tests/tools/validation/test_check_skill_registry.py"
+    ],
+    "allowed_changed_files": [
+      "docs/ai/codex/wp_outcomes.json",
+      "docs/autonomous_paper_system_contract.md",
+      "docs/deferred_items_log.md",
+      "docs/hermes_delegated_specialists_contract.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/status_entries/S10-PLAN-ROUTE-ANSWER-SHAPE-01.md",
+      "docs/wp_specs/S10-PLAN-ROUTE-ANSWER-SHAPE-01/draftability_certificate.json",
+      "docs/wp_specs/S10-PLAN-ROUTE-ANSWER-SHAPE-01/wp_prompt.txt",
+      "docs/wp_specs/S10-PLAN-ROUTE-ANSWER-SHAPE-01/wp_spec.json",
+      "src/data_layer/polymarket/market_truth_websocket.py",
+      "src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py",
+      "tests/data_layer/polymarket/test_market_truth_websocket.py",
+      "tests/tools/alpha/test_hermes_provider_specialists.py",
+      "tests/tools/validation/test_check_skill_registry.py"
+    ],
+    "forbidden_prefixes": [
+      ".agents/",
+      ".claude/",
+      ".github/",
+      "agent_memory/",
+      "agent_runtime/",
+      "config/",
+      "credentials/",
+      "local_data/",
+      "secrets/",
+      "src/execution_feasibility/",
+      "src/execution_gateway/",
+      "src/exploratory_gate_c/",
+      "src/live_pilot/",
+      "src/operator_cockpit_frontend/",
+      "src/paper_trading/",
+      "src/risk_engine/",
+      "src/strategy_lifecycle/",
+      "tools/alpha/",
+      "tools/ci/",
+      "tools/deployment/",
+      "tools/git/",
+      "tools/hermes/",
+      "tools/security/",
+      "tools/validation/",
+      "tools/wp/"
+    ],
+    "max_changed_files": 15,
+    "exact_scope_required": true,
+    "historical_compatibility_edits": [],
+    "rollback_surface": "Revert the pull request. No stored format changes. The earlier release refuses the real answers of the plan route for their header.",
+    "mode_boundaries": [
+      {
+        "boundary": "workflow_governance",
+        "crossed": true
+      },
+      {
+        "boundary": "local_offline_tooling",
+        "crossed": true
+      },
+      {
+        "boundary": "canonical_evidence_policy",
+        "crossed": true
+      },
+      {
+        "boundary": "docs",
+        "crossed": true
+      },
+      {
+        "boundary": "tests",
+        "crossed": true
+      },
+      {
+        "boundary": "source_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "workflow_files",
+        "crossed": false
+      },
+      {
+        "boundary": "dependencies",
+        "crossed": false
+      },
+      {
+        "boundary": "network",
+        "crossed": false
+      },
+      {
+        "boundary": "credentials",
+        "crossed": true
+      },
+      {
+        "boundary": "scheduler",
+        "crossed": false
+      },
+      {
+        "boundary": "hermes_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "strategy",
+        "crossed": false
+      },
+      {
+        "boundary": "paper",
+        "crossed": false
+      },
+      {
+        "boundary": "execution",
+        "crossed": false
+      },
+      {
+        "boundary": "live",
+        "crossed": false
+      }
+    ]
+  },
+  "authority": {
+    "workflow_governance": true,
+    "local_offline_tooling": true,
+    "canonical_evidence_policy": true,
+    "docs": true,
+    "tests": true,
+    "source_runtime": true,
+    "workflow_files": false,
+    "dependencies": false,
+    "network": false,
+    "credentials": true,
+    "scheduler": false,
+    "hermes_runtime": true,
+    "strategy": false,
+    "paper": false,
+    "execution": false,
+    "live": false
+  },
+  "api_matrix": {
+    "applicable": true,
+    "reason": "Scoped surfaces; older schemas and evidence keep their meaning through explicit versions.",
+    "items": [
+      {
+        "surface": "content_type_not_judged",
+        "before": "A header that does not begin with text/event-stream refuses the answer with PROVIDER_CONTENT_TYPE_INVALID, whatever its body is",
+        "after": "The header decides nothing",
+        "change_authorized": true,
+        "compatibility_requirement": "Accepted answers, records, results, claims and every other reason code stay; PROVIDER_CONTENT_TYPE_INVALID is no longer given, and stored records that name it stay readable.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "body_alone_decides",
+        "before": "The header check stood before the parser",
+        "after": "The parser is the only judge of the body and refuses the same bodies",
+        "change_authorized": true,
+        "compatibility_requirement": "Accepted answers, records, results, claims and every other reason code stay; PROVIDER_CONTENT_TYPE_INVALID is no longer given, and stored records that name it stay readable.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "best_prices_of_a_message",
+        "before": "Each change of a message is compared with best prices that hold only after the last one, so a correct message counts as a gap and reconnects the stream of all markets",
+        "after": "Compared once, after the last change",
+        "change_authorized": true,
+        "compatibility_requirement": "Accepted answers, records, results, claims and reason codes stay.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "repo_truth",
+        "before": "PR 322 is the last row",
+        "after": "PR 323 is the last row; the records say what the first real answer showed",
+        "change_authorized": true,
+        "compatibility_requirement": "Accepted answers, records, results, claims and reason codes stay.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      }
+    ]
+  },
+  "semantic_fields": {
+    "applicable": true,
+    "reason": "One invariant per required evidence node.",
+    "items": [
+      {
+        "path": "requirements.r001",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The forwarder of the custody child judges encoding, size, events, time and status of an answer, and no longer its content type. The same answer comes through with the header missing, empty or of any value.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The forwarder of the custody child judges encoding, size, events, time and status of an answer, and no longer its content type. The same answer comes through with the header missing, empty or of any value.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r002",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "A body that is no complete event stream of the provider stays refused by the parser: a page, an error object, plain words and an empty body among them. The parser itself does not change.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "A body that is no complete event stream of the provider stays refused by the parser: a page, an error object, plain words and an empty body among them. The parser itself does not change.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r003",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The best prices that a price change names are compared with the book after the last change of the same asset in the same message. Every other rule holds at each change, also that a book is never crossed. When a change of a message fails, the asset has a gap and its levels are those from before the message.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The best prices that a price change names are compared with the book after the last change of the same asset in the same message. Every other rule holds at each change, also that a book is never crossed. When a change of a message fails, the asset has a gap and its levels are those from before the message.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r004",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Contract, status, routing and deferred items say what happened and what is accepted. The outcome row of the merged predecessor is added; this package writes no row of its own.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Contract, status, routing and deferred items say what happened and what is accepted. The outcome row of the merged predecessor is added; this package writes no row of its own.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      }
+    ]
+  },
+  "identity_derivations": {
+    "applicable": true,
+    "reason": "The example digest uses exact canonical bytes; native identities keep their derivations.",
+    "items": [
+      {
+        "rule_id": "identity_example_id",
+        "target_path": "identity_example_id",
+        "algorithm": "SHA256_CANONICAL_JSON",
+        "source_paths": [
+          "identity_example"
+        ],
+        "excluded_paths": [],
+        "prefix": "",
+        "canonicalization": {
+          "sort_keys": true,
+          "separators": [
+            ",",
+            ":"
+          ],
+          "ensure_ascii": false,
+          "allow_nan": false,
+          "encoding": "utf-8",
+          "preserve_explicit_nulls": true,
+          "preserve_array_order": true
+        }
+      }
+    ]
+  },
+  "examples": {
+    "applicable": true,
+    "reason": "Synthetic worked example of one point identity; full cases are in the evidence nodes.",
+    "items": [
+      {
+        "example_id": "plan_route_answer",
+        "input": {
+          "identity_example": {
+            "status": 200,
+            "content_type": null,
+            "closing_output": [
+              "reasoning",
+              "message"
+            ],
+            "accepted": true
+          },
+          "identity_example_id": "fcfef96eed5ba907e7e7c2133cc24b8c07e28102c2bf333a365c4c9fff4fa786"
+        },
+        "expected_valid": true,
+        "expected_error_codes": [],
+        "intended_fault_count": 0,
+        "derivation_rule_ids": [
+          "identity_example_id"
+        ]
+      }
+    ]
+  },
+  "state_transitions": {
+    "applicable": true,
+    "reason": "Protected native certification precedes product edits; real operation separately authorized.",
+    "items": [
+      {
+        "from_state": "LOCAL_DRAFT",
+        "to_state": "DRAFTABILITY_PASS",
+        "condition": "Merged predecessor, refreshed facts, exact frozen pair and independent certificate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "DRAFTABILITY_PASS",
+        "to_state": "AUTHORIZED",
+        "condition": "The activation order after PR 323 of 2026-12-29, which allows the repair of material defects in scope, and the independent certificate; no host effect from this software.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "AUTHORIZED",
+        "to_state": "IMPLEMENTED_LOCAL",
+        "condition": "All requirements of this pair and the final validation on the exact candidate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      }
+    ]
+  },
+  "failure_precedence": {
+    "applicable": true,
+    "reason": "Unchanged native spec guard diagnostic order.",
+    "items": [
+      {
+        "condition_id": "file_unreadable",
+        "category": "FILE_READ_ERROR",
+        "priority": 10
+      },
+      {
+        "condition_id": "json_invalid",
+        "category": "JSON_PARSE_INVALID",
+        "priority": 20
+      },
+      {
+        "condition_id": "schema_unsupported",
+        "category": "SCHEMA_UNSUPPORTED",
+        "priority": 30
+      },
+      {
+        "condition_id": "unknown_field",
+        "category": "UNKNOWN_FIELD",
+        "priority": 40
+      },
+      {
+        "condition_id": "field_missing",
+        "category": "FIELD_MISSING",
+        "priority": 50
+      },
+      {
+        "condition_id": "field_type_invalid",
+        "category": "FIELD_TYPE_INVALID",
+        "priority": 60
+      },
+      {
+        "condition_id": "field_value_invalid",
+        "category": "FIELD_VALUE_INVALID",
+        "priority": 70
+      },
+      {
+        "condition_id": "certificate_hash_mismatch",
+        "category": "CERTIFICATE_HASH_MISMATCH",
+        "priority": 80
+      },
+      {
+        "condition_id": "draftability_incomplete",
+        "category": "DRAFTABILITY_INCOMPLETE",
+        "priority": 90
+      },
+      {
+        "condition_id": "scope_policy_invalid",
+        "category": "SCOPE_POLICY_INVALID",
+        "priority": 100
+      },
+      {
+        "condition_id": "authority_contradiction",
+        "category": "AUTHORITY_CONTRADICTION",
+        "priority": 110
+      },
+      {
+        "condition_id": "semantic_contradiction",
+        "category": "SEMANTIC_CONTRADICTION",
+        "priority": 120
+      },
+      {
+        "condition_id": "identity_derivation_invalid",
+        "category": "IDENTITY_DERIVATION_INVALID",
+        "priority": 130
+      },
+      {
+        "condition_id": "failure_precedence_invalid",
+        "category": "FAILURE_PRECEDENCE_INVALID",
+        "priority": 140
+      },
+      {
+        "condition_id": "example_truth_invalid",
+        "category": "EXAMPLE_TRUTH_INVALID",
+        "priority": 150
+      }
+    ]
+  },
+  "evidence_plan": {
+    "applicable": true,
+    "reason": "Named pytest nodes with direct positive and negative evidence.",
+    "items": [
+      {
+        "requirement_id": "R001",
+        "source": "pytest",
+        "test": "test_w14bc_real_transport_boundary",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hermes_provider_specialists.py::test_w14bc_real_transport_boundary",
+        "expected_result": "The forwarder of the custody child judges encoding, size, events, time and status of an answer, and no longer its content type. The same answer comes through with the header missing, empty or of any value."
+      },
+      {
+        "requirement_id": "R002",
+        "source": "pytest",
+        "test": "test_w14bc_budget_and_provenance",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hermes_provider_specialists.py::test_w14bc_budget_and_provenance",
+        "expected_result": "A body that is no complete event stream of the provider stays refused by the parser: a page, an error object, plain words and an empty body among them. The parser itself does not change."
+      },
+      {
+        "requirement_id": "R003",
+        "source": "pytest",
+        "test": "test_the_best_prices_of_a_message_hold_after_its_last_change",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/data_layer/polymarket/test_market_truth_websocket.py::test_the_best_prices_of_a_message_hold_after_its_last_change",
+        "expected_result": "The best prices that a price change names are compared with the book after the last change of the same asset in the same message. Every other rule holds at each change, also that a book is never crossed. When a change of a message fails, the asset has a gap and its levels are those from before the message."
+      },
+      {
+        "requirement_id": "R004",
+        "source": "pytest",
+        "test": "test_package_lessons_need_two_failures_and_a_review",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/validation/test_check_skill_registry.py::test_package_lessons_need_two_failures_and_a_review",
+        "expected_result": "Contract, status, routing and deferred items say what happened and what is accepted. The outcome row of the merged predecessor is added; this package writes no row of its own."
+      }
+    ]
+  },
+  "successor_boundary": {
+    "next_wp": "S10-XL-OPERATIONAL-CLOSURE-02-HOST-PHASE",
+    "next_title": "Deployment of the merged repair and the rest of the activation, inside the same mission",
+    "separately_gated": true,
+    "feature_validator_moved_to": "S10-PLAN-ROUTE-ANSWER-SHAPE-01",
+    "forbidden_in_this_wp": [
+      "No model request, no reading or change of a real credential, no host deployment, enabled unit, new record, live order or capital.",
+      "No change to addresses, limits, claims, prompts, record formats, risk, gateway, credentials, dependencies, workflow files or PR268."
+    ]
+  }
+}
