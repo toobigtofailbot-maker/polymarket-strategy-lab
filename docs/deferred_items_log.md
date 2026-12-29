@@ -1,5 +1,11 @@
 # Deferred Items Log
 
+## S10-PLAN-ROUTE-ANSWER-SHAPE-01 deferred items
+
+| ID | Issue | Status | Priority | Required closure | Evidence/containment |
+|---|---|---|---|---|---|
+| S10-PLAN-ROUTE-ANSWER-SHAPE-01-D001 | A price change that is as old as the book sent right after a new subscription, or a few milliseconds older, counts as a gap and reconnects the stream once more | OPEN | P3 | A rule for changes that the first book already holds, with real frames as proof | Fails closed: one more reconnect of about one second. Seen only right after a new subscription |
+
 ## S10-PAPER-FIRST-RUN-REPAIRS-01 deferred items
 
 | ID | Issue | Status | Priority | Required closure | Evidence/containment |

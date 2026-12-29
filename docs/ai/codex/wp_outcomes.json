@@ -77,6 +77,9 @@
     {"wp": "S10-XL-OPERATIONAL-CLOSURE-02", "pr": 321, "failures": []},
     {"wp": "S10-HERMES-SIWC-IDENTITY-FORM-01", "pr": 322, "failures": [
       {"code": "PAIR_REFUSED", "file": "docs/status_entries/S10-HERMES-SIWC-IDENTITY-FORM-01.md", "says": "The first independent review refused the pair"}
+    ]},
+    {"wp": "S10-PAPER-FIRST-RUN-REPAIRS-01", "pr": 323, "failures": [
+      {"code": "PAIR_REFUSED", "file": "docs/status_entries/S10-PAPER-FIRST-RUN-REPAIRS-01.md", "says": "The first independent review refused the pair"}
     ]}
   ],
   "adopted": [

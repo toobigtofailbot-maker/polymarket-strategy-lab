@@ -313,7 +313,15 @@ def _apply_frame(
     order: list[str] = []
     from_states: dict[str, str] = {}
     last_result: dict[str, BookApplyResult] = {}
-    for obs in observations:
+    # One message may carry several changes of an asset, and each names the best prices after all of them. So these
+    # are compared at the last one, and a message that fails leaves the levels as they were before it.
+    last_of: dict[tuple[object, ...], int] = {}
+    for n, obs in enumerate(observations):
+        at = last_of.get(_message_key(obs))
+        if at is None or observations[at].observation_id != obs.observation_id:  # an exact repeat is not applied again
+            last_of[_message_key(obs)] = n
+    before: dict[tuple[object, ...], tuple[object, object]] = {}
+    for n, obs in enumerate(observations):
         if obs.event_kind not in ("book", "price_change"):
             continue
         asset_id = obs.asset_id
@@ -322,7 +330,11 @@ def _apply_frame(
         if asset_id not in from_states:
             from_states[asset_id] = str(assets[asset_id]["state"])
             order.append(asset_id)
-        result, reason = _apply_one(assets[asset_id], obs, max_levels)
+        asset, key = assets[asset_id], _message_key(obs)
+        before.setdefault(key, (asset["bids"], asset["asks"]))
+        result, reason = _apply_one(asset, obs, max_levels, last_of[key] == n)
+        if result.gap_open and obs.event_kind == "price_change":
+            asset["bids"], asset["asks"] = before[key]
         last_result[asset_id] = (result, reason)
     results = [last_result[a][0] for a in order]
     transitions = [
@@ -335,6 +347,10 @@ def _apply_frame(
         for a in order
     ]
     return results, transitions
+
+
+def _message_key(obs: NormalizedObservation) -> tuple[object, ...]:
+    return obs.event_kind, obs.asset_id, obs.raw_id, obs.provenance_json
 
 
 def _transition_reason(result: BookApplyResult) -> str:
@@ -365,7 +381,7 @@ def _gap(
 
 
 def _apply_one(
-    asset: dict[str, object], obs: NormalizedObservation, max_levels: int = _DEFAULT_MAX_LEVELS
+    asset: dict[str, object], obs: NormalizedObservation, max_levels: int = _DEFAULT_MAX_LEVELS, last: bool = True
 ) -> tuple[BookApplyResult, str | None]:
     asset_id = obs.asset_id
     # Exact duplicate of the immediately prior observation.
@@ -404,7 +420,7 @@ def _apply_one(
         )
     if obs.status != "ACCEPTED":
         return _gap(asset, asset_id, "EVENT_INVALID", "PARSE_FAULT")
-    return _apply_delta(asset, obs, payload, new_ms, max_levels)
+    return _apply_delta(asset, obs, payload, new_ms, max_levels, last)
 
 
 def _validate_levels(raw_levels: object) -> dict[str, str] | None:
@@ -482,6 +498,7 @@ def _apply_delta(
     payload: Mapping[str, object],
     new_ms: int | None,
     max_levels: int = _DEFAULT_MAX_LEVELS,
+    last: bool = True,
 ) -> tuple[BookApplyResult, str | None]:
     last_ms = asset["last_timestamp_ms"]
     new_hash = payload.get("hash")
@@ -525,11 +542,11 @@ def _apply_delta(
     # venue names the bound of the price range: best_bid 0 without bids, best_ask 1 without asks.
     best_bid = payload.get("best_bid")
     best_ask = payload.get("best_ask")
-    if best_bid is not None:
+    if last and best_bid is not None:
         recon = max((_dec(p) for p in trial_bids), default=_ZERO)
         if _dec(canonical_decimal(best_bid) or "-1") != recon:
             return _gap(asset, obs.asset_id, "CONTINUITY_GAP", "PARSE_FAULT")
-    if best_ask is not None:
+    if last and best_ask is not None:
         recon = min((_dec(p) for p in trial_asks), default=_ONE)
         if _dec(canonical_decimal(best_ask) or "-1") != recon:
             return _gap(asset, obs.asset_id, "CONTINUITY_GAP", "PARSE_FAULT")
