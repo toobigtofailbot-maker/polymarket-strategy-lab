@@ -192,7 +192,7 @@ A third explicit opt-in, `run_provider_specialists`, with its operator `tools/al
 Upstream renders its home, working and profile paths and the local time zone into every prompt. In this mode:
 - the worker's home and working directory sit under a caller-supplied neutral work root;
 - a fixed home configuration pins the route's model block and `timezone: UTC`;
-- the gate refuses any request whose model-visible strings contain a host-private canary: user names, home, repository root or host name.
+- the gate refuses any request whose model-visible strings contain a host-private canary: user names, home, repository root or host name. The one name left out is `polymarket`, exactly: it is the service account of the host and also the public name of the venue, which every question contains. Its home folder stays private.
 
 The cold verifier cannot re-check host-private canaries. It re-checks the body structure and the peer-blind first pass. The sanitized request bytes are in the evidence for direct review.
 

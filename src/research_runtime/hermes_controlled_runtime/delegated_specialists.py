@@ -1776,7 +1776,8 @@ class ProviderSpecialistsPolicy:
 
 
 def private_canaries() -> list[str]:
-    """Host-private strings that must never reach a model: user names, home, repository root and host name."""
+    """Host-private strings that must never reach a model: user names, home, repository root and host name.
+    The service account ``polymarket`` is no secret: the repository names it, and every question names the venue."""
     import getpass
     import platform
 
@@ -1785,7 +1786,7 @@ def private_canaries() -> list[str]:
         values.add(getpass.getuser())
     except (OSError, KeyError, ImportError):
         pass
-    return sorted(v for v in values if len(v) >= 3)
+    return sorted(v for v in values if len(v) >= 3 and v.casefold() != "polymarket")
 
 
 def work_root_refusal(work_root: object, canaries: list) -> str | None:

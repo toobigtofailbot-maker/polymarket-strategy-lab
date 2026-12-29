@@ -10,7 +10,7 @@ Type=simple
 User=polymarket
 Group=polymarket
 Slice=polymarket-research.slice
-ExecStart=/opt/polymarket/current/.venv/bin/python -B /opt/polymarket/current/tools/deployment/run_autonomous_paper.py models --pin-root ${PM_AP_PIN_ROOT} --selection /var/lib/polymarket/owner_private/selection.json --work-root /var/lib/polymarket/autonomous_work --chat-directory /var/lib/polymarket/control_center/chat_provider
+ExecStart=/opt/polymarket/current/.venv/bin/python -B /opt/polymarket/current/tools/deployment/run_autonomous_paper.py models --pin-root ${PM_AP_PIN_ROOT} --selection /var/lib/polymarket/owner_private/selection.json --work-root /tmp --chat-directory /var/lib/polymarket/control_center/chat_provider
 EnvironmentFile=/etc/polymarket/deployment/autonomous-models.env
 Environment=PYTHONDONTWRITEBYTECODE=1
 Restart=on-failure
@@ -24,7 +24,7 @@ PrivateTmp=true
 PrivateDevices=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/lib/polymarket/autonomous_paper /var/lib/polymarket/owner_private /var/lib/polymarket/model_quota /var/lib/polymarket/autonomous_work /var/lib/polymarket/control_center/chat_provider
+ReadWritePaths=/var/lib/polymarket/autonomous_paper /var/lib/polymarket/owner_private /var/lib/polymarket/model_quota /var/lib/polymarket/control_center/chat_provider
 ReadOnlyPaths=-/etc/polymarket/autonomous-paper
 InaccessiblePaths=-/var/lib/polymarket/control_center/owner -/var/lib/polymarket/control_center/chat -/var/lib/polymarket/controlled_research -/var/lib/polymarket/backups -/var/lib/polymarket/restore_drills -/var/lib/polymarket/execution_host -/var/lib/polymarket/research_ops
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX

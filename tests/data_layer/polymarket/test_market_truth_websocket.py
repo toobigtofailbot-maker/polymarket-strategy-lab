@@ -527,6 +527,29 @@ def test_invalid_delta_does_not_partially_mutate_book() -> None:
     assert all(level[0] != "0.65" for level in after["bids"])
 
 
+def test_an_empty_side_is_named_by_the_bound_of_the_price_range() -> None:
+    """The venue sends best_ask 1 without asks and best_bid 0 without bids (real messages of 2026-12-29); any other value still gaps."""
+    level = [{"price": "0.40", "size": "12"}]
+    cases = (  # bids, asks, side, price, size, best_bid, best_ask, applied
+        (level, [], "BUY", "0.41", "5", "0.41", "1", True),
+        ([], level, "SELL", "0.39", "5", "0", "0.39", True),
+        (level, [], "BUY", "0.40", "0", "0", "1", True),  # the last level goes, both sides are empty
+        ([], level, "SELL", "0.40", "0", "0", "1", True),
+        (level, [], "BUY", "0.41", "5", "0.41", "0.99", False),
+        ([], level, "SELL", "0.39", "5", "0.01", "0.39", False),
+        (level, [], "BUY", "0.41", "5", "0.41", "0", False),
+        ([], level, "SELL", "0.39", "5", "1", "0.39", False),
+        (level, [{"price": "0.60", "size": "8"}], "BUY", "0.41", "5", "0.41", "1", False),  # there are asks
+        ([{"price": "0.30", "size": "8"}], level, "SELL", "0.39", "5", "0", "0.39", False),  # there are bids
+    )
+    for bids, asks, side, price, size, best_bid, best_ask, applied in cases:
+        book = MarketBookState(["7"])
+        _apply(book, _book(0, bids, asks))
+        change = {"asset_id": "7", "price": price, "size": size, "side": side, "best_bid": best_bid, "best_ask": best_ask}
+        res, _ = _apply(book, _ws(1, {"event_type": "price_change", "market": CONDITION, "timestamp": "1720000001000", "price_changes": [change]}))
+        assert res[0].applied is applied and book.is_ready("7") is applied, change
+
+
 def test_from_checkpoint_recomputes_hash_and_validates_invariants(tmp_path) -> None:
     """SEED08: from_checkpoint recomputes the value hash and validates every book-state
     invariant before restore; a tampered value or a crossed book fails closed."""

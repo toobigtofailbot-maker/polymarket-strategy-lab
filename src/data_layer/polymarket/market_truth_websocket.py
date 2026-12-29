@@ -521,16 +521,17 @@ def _apply_delta(
         return _gap(asset, obs.asset_id, "QUEUE_LIMIT_EXCEEDED", "QUEUE_OVERFLOW")
     if _crossed(trial_bids, trial_asks):
         return _gap(asset, obs.asset_id, "CONTINUITY_GAP", "PARSE_FAULT")
-    # Provided best_bid / best_ask must equal reconstructed extrema when present.
+    # Provided best_bid / best_ask must equal reconstructed extrema when present. For an empty side the
+    # venue names the bound of the price range: best_bid 0 without bids, best_ask 1 without asks.
     best_bid = payload.get("best_bid")
     best_ask = payload.get("best_ask")
     if best_bid is not None:
-        recon = max((_dec(p) for p in trial_bids), default=None)
-        if recon is None or _dec(canonical_decimal(best_bid) or "-1") != recon:
+        recon = max((_dec(p) for p in trial_bids), default=_ZERO)
+        if _dec(canonical_decimal(best_bid) or "-1") != recon:
             return _gap(asset, obs.asset_id, "CONTINUITY_GAP", "PARSE_FAULT")
     if best_ask is not None:
-        recon = min((_dec(p) for p in trial_asks), default=None)
-        if recon is None or _dec(canonical_decimal(best_ask) or "-1") != recon:
+        recon = min((_dec(p) for p in trial_asks), default=_ONE)
+        if _dec(canonical_decimal(best_ask) or "-1") != recon:
             return _gap(asset, obs.asset_id, "CONTINUITY_GAP", "PARSE_FAULT")
     # All invariants hold: commit the validated trial side into the live book.
     if side == "BUY":

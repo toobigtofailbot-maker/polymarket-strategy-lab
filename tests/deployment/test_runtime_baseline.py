@@ -107,12 +107,13 @@ def _checked_units(units: dict[str, str]) -> None:
     own = {
         "collect": (online, {"MemoryMax": "1G", "ReadWritePaths": state, "InaccessiblePaths": hide([*private, lib + "control_center", *foreign]), **public}, ""),
         "step": ({"After": "local-fs.target"}, {"MemoryMax": "4G", "ReadWritePaths": state, "InaccessiblePaths": hide([*private, lib + "control_center", *foreign]), "PrivateNetwork": "true"}, ""),
-        "models": (online, {"MemoryMax": "2G", "ReadWritePaths": " ".join([state, *private, lib + "control_center/chat_provider"]), "EnvironmentFile": "/etc/polymarket/deployment/autonomous-models.env",
+        "models": (online, {"MemoryMax": "2G", "ReadWritePaths": " ".join([state, *private[:2], lib + "control_center/chat_provider"]), "EnvironmentFile": "/etc/polymarket/deployment/autonomous-models.env",
                             "InaccessiblePaths": hide([lib + "control_center/owner", lib + "control_center/chat", *foreign]), **public},
-                   f" --pin-root ${{PM_AP_PIN_ROOT}} --selection {lib}owner_private/selection.json --work-root {lib}autonomous_work --chat-directory {lib}control_center/chat_provider"),
+                   f" --pin-root ${{PM_AP_PIN_ROOT}} --selection {lib}owner_private/selection.json --work-root /tmp --chat-directory {lib}control_center/chat_provider"),
     }
     guards = dict.fromkeys(("NoNewPrivileges", "PrivateTmp", "PrivateDevices", "ProtectHome", "ProtectKernelTunables", "ProtectKernelModules", "ProtectControlGroups", "RestrictSUIDSGID", "LockPersonality"), "true")
     assert set(units) == set(own)
+    assert "PrivateTmp" in guards  # the work root of the models: its path reaches the model, so it is no folder below the home of the account
     for part, text in units.items():
         found: dict[str, dict[str, str]] = {}
         for line in filter(None, text.splitlines()):
