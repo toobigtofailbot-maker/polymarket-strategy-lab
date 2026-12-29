@@ -27,4 +27,4 @@ ProtectControlGroups=yes
 RestrictSUIDSGID=yes
 LockPersonality=yes
 ReadWritePaths=/var/lib/polymarket/local_notes
-InaccessiblePaths=-/var/lib/polymarket/owner_private -/var/lib/polymarket/control_center -/var/lib/polymarket/controlled_research -/var/lib/polymarket/backups -/var/lib/polymarket/restore_drills -/var/lib/polymarket/research_ops
+InaccessiblePaths=-/var/lib/polymarket/owner_private -/var/lib/polymarket/control_center -/var/lib/polymarket/controlled_research -/var/lib/polymarket/backups -/var/lib/polymarket/restore_drills -/var/lib/polymarket/research_ops -/var/lib/polymarket/model_quota -/var/lib/polymarket/autonomous_work -/var/lib/polymarket/execution_host -/var/lib/polymarket/local_data

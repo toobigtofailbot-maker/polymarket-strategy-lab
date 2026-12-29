@@ -2134,7 +2134,7 @@ const EVERY_STATE: [Partial<PaperAccountState>, RegExp][] = [
   [{ system: "STOPPED" }, /operator stopped/],
   [{ system: "ENDED" }, /record of the owner has ended/],
   [{ system: "STALE" }, /has not reported for more than three minutes/],
-  [{ system: "FAILED", account: "FAILED", cycle: null, reason: "STATUS_NOT_READABLE" }, /cannot be read or one of its services is missing/],
+  [{ system: "FAILED", account: "FAILED", cycle: null, reason: "STATUS_NOT_READABLE" }, /cannot be read, or one of its services or its stream is missing/],
   [{ system: "NEW_WORD" }, /no words here yet/],
 ];
 export const PaperAccountEveryState = meta.story({

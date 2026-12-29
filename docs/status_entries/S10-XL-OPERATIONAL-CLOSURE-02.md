@@ -85,6 +85,7 @@ The first independent review of the trial refused it. Each repair has a test tha
 | Second review: the check of a sentence still let through other states, units and even an amount | A list of allowed words in place of forbidden ones |
 | Second review: a cycle that had just closed was also named as running; results and fees of the last row were not compared with its report; one malformed row ended in an error 500; a question could mix two cycles | Each repaired with a test |
 | Seen in the pictures afterwards: a stopped system still showed the old word RUNNING in green | It is named as the state at its end |
+| Final review of the code: a story still waited for the old words of a changed sentence; the reading of waiting markets had no test that fails without it; a list page in a wrong wrapper ended the collector; the way back in the runbook kept an option that the earlier release does not know; several guards had no test | Each repaired, with a test where code is concerned |
 
 ## Negative test matrix
 

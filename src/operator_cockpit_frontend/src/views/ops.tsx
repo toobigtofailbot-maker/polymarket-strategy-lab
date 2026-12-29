@@ -855,7 +855,7 @@ function PaperSystemBody({ response }: { response: PaperSystemResponse }) {
       </DataTable>
       {!old && parts.models.state === "WAITING" && (
         <p role="status">
-          <StatusPill tone="warning">Premium reasoning waits</StatusPill> Open questions for the nine roles were given back unasked and are asked again later with
+          <StatusPill tone="warning">Premium reasoning waits</StatusPill> An open question for the nine roles is given back unasked and is asked again later with
           fresh evidence. No local model answers in their place.
         </p>
       )}

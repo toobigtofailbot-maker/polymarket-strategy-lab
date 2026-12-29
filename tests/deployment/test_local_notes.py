@@ -109,6 +109,7 @@ def test_the_model_starts_only_when_nothing_else_needs_the_room(host) -> None:
     assert L.no_room(need, own_cpu=True) is None  # its own load is no reason to stop
     host.set(free=10, memory=1.0, cpu=40.0)
     assert L.no_room(need) is None
+    assert L.FIRST == ("polymarket-research-cycle.service", "polymarket-source-broker.service")
     for name in L.FIRST:
         host.work(name, "")
         assert L.no_room(need) is None
@@ -295,6 +296,9 @@ def test_the_job_knows_its_own_loading_model_and_follows_no_link(host, monkeypat
     assert host.run()["last"]["reason"] == "TOO_LITTLE_FREE_MEMORY"
     host.work(L.MODEL_UNIT, "88\n")  # it loads: its memory is taken and its load is the pressure
     assert host.run()["last"]["reason"] == "LOCAL_MODEL_NOT_STARTED"
+    out = host.path / "out/state.json"
+    out.write_text(json.dumps({**json.loads(out.read_bytes()), "runs": 5}))
+    assert len(host.run()["runs"]) == 1  # a damaged history of its own is begun anew
     status = host.state / "status.json"
     status.rename(status.with_name("other")), status.symlink_to("other")
     assert host.run()["last"]["reason"] == "FACTS_NOT_READABLE"
@@ -308,7 +312,7 @@ def test_the_page_refuses_a_changed_note(tmp_path) -> None:
     assert agent_ops.load_local_notes(path) == {"state": "NOT_RUN_YET"} and show(good) == "READ" and show({**good, "note": None}) == "READ"
     note = good["note"]
     for wrong in ({**good, "authority": "FORECAST"}, {**good, "extra": 1}, {**good, "runs": []}, {**good, "last": {**row, "at_ns": 6}}, {**good, "model": "a b"}, [good], {**good, "note": {**note, "lines": []}},
-                  {**good, "note": {**note, "lines": [{"text": "A line.", "facts": ["other"]}]}}, {**good, "note": {**note, "facts": {}}}, {**good, "note": {**note, "left_out": -1}},
+                  {**good, "note": {**note, "lines": [{"text": "A line.", "facts": ["other"]}]}}, {**good, "note": {**note, "facts": {}}}, *({**good, "note": {**note, "lines": [{"text": text, "facts": ["disk"]}]}} for text in ("", "x" * 201, "a\x07b", 5, None)), {**good, "note": {**note, "left_out": -1}},
                   *({**good, "last": r, "runs": [r]} for r in ({**row, "reason": "WHY"}, {**row, "state": "DONE"}, {**row, "used": {**row["used"], "answer_seconds": "7"}}, {**row, "at_ns": None}))):
         assert show(wrong) == "FAILED", wrong
 
@@ -340,7 +344,13 @@ def test_the_units_give_the_model_nothing_and_nothing_else_reads_the_note() -> N
         "Type=oneshot", "User=polymarket", "Group=polymarket", "Slice=polymarket-local.slice", "TimeoutStartSec=600", "MemoryMax=512M", "UMask=0077", "PrivateNetwork=yes",
         "RestrictAddressFamilies=AF_UNIX", "NoNewPrivileges=yes", "CapabilityBoundingSet=", "PrivateTmp=yes", "PrivateDevices=yes", "ProtectSystem=strict", "ProtectHome=yes",
         "ProtectKernelTunables=yes", "ProtectKernelModules=yes", "ProtectControlGroups=yes", "RestrictSUIDSGID=yes", "LockPersonality=yes", "ReadWritePaths=/var/lib/polymarket/local_notes",
-        "InaccessiblePaths=-/var/lib/polymarket/owner_private -/var/lib/polymarket/control_center -/var/lib/polymarket/controlled_research -/var/lib/polymarket/backups -/var/lib/polymarket/restore_drills -/var/lib/polymarket/research_ops"}
+        "InaccessiblePaths=-/var/lib/polymarket/owner_private -/var/lib/polymarket/control_center -/var/lib/polymarket/controlled_research -/var/lib/polymarket/backups -/var/lib/polymarket/restore_drills -/var/lib/polymarket/research_ops -/var/lib/polymarket/model_quota -/var/lib/polymarket/autonomous_work -/var/lib/polymarket/execution_host -/var/lib/polymarket/local_data"}
+    begins = lambda unit: [line for line in unit.splitlines() if line.startswith("Exec")]  # noqa: E731
+    assert begins(model) == ["ExecCondition=/opt/polymarket/current/.venv/bin/python -B /opt/polymarket/current/tools/deployment/run_local_notes.py room --need-gib 7",
+        "ExecStartPre=/usr/bin/sha256sum --check --status /opt/polymarket/local_model/SHA256SUMS",
+        "ExecStartPre=/usr/bin/dd if=/opt/polymarket/local_model/model.gguf iflag=nocache count=0 status=none",
+        "ExecStart=/opt/polymarket/local_model/llama-server -m /opt/polymarket/local_model/model.gguf --host /run/polymarket-local-model/model.sock --load-mode dio --offline --no-ui --no-slots -np 1 -c 4096 -t 5 -tb 5 --reasoning-budget 0 --jinja --cache-ram 0 --ctx-checkpoints 0 --log-verbosity 1"]
+    assert begins(notes) == ["ExecStart=/opt/polymarket/current/.venv/bin/python -B /opt/polymarket/current/tools/deployment/run_local_notes.py run --need-gib 7 --model K2-Horizon-7B-Q5_K_M --telemetry /var/lib/polymarket/telemetry/host.jsonl --status /var/lib/polymarket/autonomous_paper/status.json --socket /run/polymarket-local-model/model.sock --out /var/lib/polymarket/local_notes"]
     own = {"operator_cockpit.py", "operator_cockpit_agent_ops.py"}
     for path in [*(ROOT / "src").rglob("*.py"), *(ROOT / "tools").rglob("*.py")]:
         if path.name not in own | {"run_local_notes.py"} and "node_modules" not in path.parts:

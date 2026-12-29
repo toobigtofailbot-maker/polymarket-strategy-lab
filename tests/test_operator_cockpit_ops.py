@@ -1610,6 +1610,8 @@ def test_one_word_for_the_system_and_no_failure_before_the_first_record(tmp_path
             made.setattr(cockpit, "_research_loop", lambda _path, condition=condition: {"status": _paper_system(), "condition": condition})
             assert cockpit._paper_source(config)["account"] == account, condition
             assert health()["status"] == ("DEGRADED" if condition == "STALE" else "OK"), condition
+        made.setattr(cockpit, "_research_loop", lambda _path: {"status": _paper_system(("parts.step.refused", {"segments": "SEGMENT_CHANGED"})), "condition": "DEGRADED"})
+        assert (health()["paper_system"]["system"], health()["status"]) == ("REFUSED", "DEGRADED")
         # The status of the research cycle has no account: the page names the option that is missing, as before.
         made.setattr(cockpit, "_research_loop", lambda _path: {"status": {"schema_id": "another"}, "condition": "ACTIVE"})
         assert cockpit._needs(config, "/api/paper/summary") == "--paper-store"

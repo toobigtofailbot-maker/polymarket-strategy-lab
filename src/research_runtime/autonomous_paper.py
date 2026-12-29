@@ -306,7 +306,9 @@ def catalogue_rows(raw: bytes) -> list:
 
 def next_cursor(raw: bytes) -> str | None:
     """Where the source says that the list goes on; None on its last page."""
-    value = json.loads(raw.decode("utf-8")).get("next_cursor")
+    page = json.loads(raw.decode("utf-8"))
+    _require(type(page) is dict and type(page.get("markets")) is list, "PAGE_INVALID")
+    value = page.get("next_cursor")
     _require(value is None or value == "" or text_of(value, CURSOR), "CURSOR_INVALID")
     return value or None
 

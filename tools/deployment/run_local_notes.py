@@ -313,7 +313,7 @@ def run(args: argparse.Namespace) -> int:
     except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, ZeroDivisionError):
         reason = "FACTS_NOT_READABLE"
     row = {"at_ns": began, "state": "WRITTEN" if reason is None else "NOT_WRITTEN", "reason": reason, "used": used}
-    value = {"schema_id": SCHEMA, "model": args.model, "authority": "WORDS_ONLY", "last": row, "note": note, "runs": [*(old.get("runs") or []), row][-HISTORY:]}
+    value = {"schema_id": SCHEMA, "model": args.model, "authority": "WORDS_ONLY", "last": row, "note": note, "runs": [*(old["runs"] if type(old.get("runs")) is list else []), row][-HISTORY:]}
     raw = json.dumps(value, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":")).encode()
     fresh = out.with_name(".state.json.new")
     fresh.write_bytes(raw)

@@ -388,7 +388,7 @@ class Venue:
 
     def __init__(self, clock: Clock, rows: list[dict]) -> None:
         self.clock, self.rows, self.asked, self.status, self.lines, self.socket = clock, rows, [], {}, [], None
-        self.sizes, self.books, self.every, self.frames, self.drop_at, self.on_nap, self.down, self.forgets, self.said, self.unknown = {}, {}, 20, [], [], None, False, False, 0, ()
+        self.sizes, self.books, self.every, self.frames, self.drop_at, self.on_nap, self.down, self.stuck, self.forgets, self.said, self.unknown = {}, {}, 20, [], [], None, False, False, False, 0, ()
 
     def transport(self, url, _headers, _timeout):
         self.asked.append(url)
@@ -418,6 +418,8 @@ class Venue:
         if self.forgets and first:
             return 422, {}, b'{"type":"validation error"}'
         more = {"next_cursor": f"place-{first + size}"} if first + size < len(rows) else {}
+        if self.stuck and first:
+            more = {"next_cursor": f"place-{first}"}
         return 200, {}, json.dumps({"markets": rows[first:first + size], **more}).encode()
 
     def book(self, asset: str) -> str:
@@ -779,13 +781,23 @@ def test_markets_are_chosen_by_rule_with_a_reason_for_each(host):
         seen.append(places())
         clock.at += 900 * S
     assert seen == [[("159", "")], [("100448", "")]]
+    # A place that names itself ends its list, and what is no page of the list or no place is refused.
+    venue.unknown, venue.stuck, venue.asked = (), True, []
+    collect(venue)
+    clock.at += 900 * S
+    assert places() == [("159", ""), ("159", "place-100"), ("100448", "")]
+    venue.stuck = False
+    assert AP.next_cursor(b'{"markets":[],"next_cursor":"a-b_c=="}') == "a-b_c==" and AP.next_cursor(b'{"markets":[]}') is None
+    for bad in (b'[{"markets":[]}]', b'{"next_cursor":"x"}', b'{"markets":[],"next_cursor":"a b"}', b'{"markets":[],"next_cursor":7}', b'{"markets":[],"next_cursor":"' + b"x" * 2049 + b'"}'):
+        with pytest.raises(CycleStop):
+            AP.next_cursor(bad)
     # One bad answer about one waiting market costs neither the list nor its place, and a held market that has closed keeps its event.
     install(record(("universe.pages_per_scan", 1), ("universe.tag_ids", ["159"])))
     venue.unknown, venue.asked = ("401",), []
-    ask(waiting=["401", "402"], held=[named(403), named(404)])
+    ask(waiting=["401", "519"], held=[named(403), named(404)])
     venue.rows[3] = resolved(403, tags=["159"])
     collect(venue)
-    assert [p for p in places() if p[0]] == [("159", "")] and list(why(len(W.segments()))) [:4] == ["403", "404", "401", "402"]  # the list itself still gives 401
+    assert [p for p in places() if p[0]] == [("159", "")] and list(why(len(W.segments()))) [:4] == ["403", "404", "401", "519"]  # the page gives 401; 519 stands on the second page, which is not read here
     assert selection(len(W.segments()))["markets"][0]["facts"]["event_id"] == "1303"
     clock.at += 900 * S
     venue.asked, venue.status = [], {1: 500}  # the page of the held market itself
