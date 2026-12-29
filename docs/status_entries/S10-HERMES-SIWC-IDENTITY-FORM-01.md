@@ -22,13 +22,13 @@ While repairing it a second fault was found by reading: a renewal that brings a 
 
 ## Implementation and evidence
 
-Tests use made-up tokens only. Hosted runners have no pinned Hermes: there only the check itself and the hand-over of its bytes run. The login, the use of the stored credential and the renewal were run in the native child with the pin on Windows and on Linux; the results are in the PR body.
+Tests use made-up tokens only. Hosted runners have no pinned Hermes: there only the check itself and the hand-over of its bytes run. With the pin, the login and the hand-over ran in the native child on Windows, and the import, the use of the stored credential and the renewal on Linux, both with the listed form; the results are in the PR body.
 
 | Requirement | State | Implementation / evidence |
 |---|---|---|
 | R001 | Done | `siwc_identity`: text or exactly one entry, with issuer and subject; ten other forms refused. `tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py::test_siwc_selected_registration_handoff` |
 | R002 | Done | One check at login, hand-over, import, use and renewal; two audiences end the login without a registration. `tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py::test_siwc_selected_registration_handoff` |
-| R003 | Done | No, the same and a new ID token go through and the first is kept; six broken or foreign ones stop as before. `tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py::test_siwc_non_dispatch_preflight_receipt` |
+| R003 | Done | No, the same and a new ID token go through and the first is kept; six broken or foreign ones stop, with the old bytes, the open journal entry and no second request; one that cannot be read now has the code TRANSFER_INVALID. Each use refuses a stored token of another identity before any request. `tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py::test_siwc_non_dispatch_preflight_receipt` |
 | R004 | Done | The signature check of the login is unchanged. `tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py::test_security_profile_oauth_claims_and_malformed_input` |
 | R005 | Done | Contract, records, outcome of the merged predecessor. `tests/tools/validation/test_check_skill_registry.py::test_package_lessons_need_two_failures_and_a_review` |
 
@@ -41,12 +41,12 @@ The first independent review refused the pair: its words on the merge did not ma
 | Guard | Boundary or negative case | Result |
 |---|---|---|
 | R001 | two entries, other entry, empty, nested, object, nothing, other text; other and missing subject; other issuer | refused at the check and at the hand-over |
-| R002 | login with a second audience | refused; no registration, no credential |
+| R002 | login with a second audience; stored token with another subject, a second audience or another issuer | refused; no registration and no credential, or no request |
 | R003 | broken, empty and foreign ID token in a renewal: subject, audience, second audience, issuer | refused; nothing replaced, open journal, no second request |
 | R004 | expired, future, other issuer, audience, nonce, algorithm, nested header | refused as before |
 | R005 | this package in the outcome list | refused |
 
-Each part of the check was removed once, seven removals; a test found each.
+Each part of the check and each place that asks it was removed once: the parts, the hand-over and the login on Windows, the stored use and the renewal on Linux. A test found each.
 
 ## Skills
 

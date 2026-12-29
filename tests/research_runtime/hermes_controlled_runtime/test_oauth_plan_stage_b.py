@@ -1015,9 +1015,12 @@ def siwc_native_linux_bridge(h,monkeypatch,capsys):
         host = json.loads(host_before)["ext_agent_host_id"]
         imported = transport(binding_path("import-selected",host))
         imported._receipt_path = str(output/"imported.json")
+        def identity(**changes):
+            claims = dict(dict(iss=op.ISSUER,sub="synthetic-subject",aud=["synthetic-client"],iat=int(time.time())),**changes)
+            return "e30."+base64.urlsafe_b64encode(json.dumps(claims).encode()).rstrip(b"=").decode()+".c3ludGhldGlj"
         transfer = siwc_transfer_fixture(h)
         transfer["source_validation"].update(source_commit=revision,runtime_profile_sha256=RECORDED_REPORT["runtime_profile_sha256"])
-        transfer["credential"].update(expires_at=int(time.time())+3600,saved_at=int(time.time())-1)
+        transfer["credential"].update(id_token=identity(),expires_at=int(time.time())+3600,saved_at=int(time.time())-1)
         with h["SIWCPosixSlot"](str(output),approved_root=directory,excluded_roots=[]) as store:
             store.publish("selected.json",json.dumps(transfer).encode())
         assert imported.import_selected_session(transfer_file=output/"selected.json")["status"] == "DONE"
@@ -1116,21 +1119,24 @@ def siwc_native_linux_bridge(h,monkeypatch,capsys):
         assert [c[:3] for c in refreshed["http_calls"]] == [["POST",op.AUTH_HOST,"/api/accounts/oauth/token"],["GET",op.API_HOST,op.MODELS_PATH]]
         assert not (credentials/"operation-pending.json").exists()
         # A renewal that brings a new ID token of the same identity goes through; the first, checked one is kept.
-        def identity(**changes):
-            claims = dict(dict(iss=op.ISSUER,sub="synthetic-subject",aud=["synthetic-client"],iat=int(time.time())),**changes)
-            return "e30."+base64.urlsafe_b64encode(json.dumps(claims).encode()).rstrip(b"=").decode()+".c3ludGhldGlj"
-        kept = json.loads((credentials/"credential.json").read_bytes())["id_token"]
-        for number,answer in enumerate((kept,identity())):  # the same token again, then a new one
+        def store_with(**changes):
             with h["SIWCPosixSlot"](str(credentials),approved_root=directory,excluded_roots=[]) as store:
-                pending = h["siwc_begin_mutation"](store,"preflight-only","synthetic-renewal")
-                credential = dict(json.loads(store.read("credential.json")),expires_at=int(time.time())+10)
-                store.replace_credential(json.dumps(credential).encode())
+                pending = h["siwc_begin_mutation"](store,"preflight-only","synthetic-change")
+                store.replace_credential(json.dumps(dict(json.loads(store.read("credential.json")),**changes)).encode())
                 h["siwc_complete_mutation"](store,pending)
+        kept = json.loads((credentials/"credential.json").read_bytes())["id_token"]
+        for number,answer in enumerate((kept,identity(iat=1))):  # the same token again, then a new one
+            store_with(expires_at=int(time.time())+10)
             renewed = transport(binding_path("preflight-only",host,True),token=dict(id_token=answer,refresh_token="synthetic-rotated-%d" % number)).preflight()
             assert renewed["status"] == "DONE" and renewed["refreshed"] is True, renewed["reason_code"]
             stored = json.loads((credentials/"credential.json").read_bytes())
             assert stored["id_token"] == kept and stored["refresh_token"] == "synthetic-rotated-%d" % number and stored["expires_at"] > time.time()+3000
         assert answer != kept
+        for foreign in (identity(sub="another"),identity(aud=["synthetic-client","another"]),identity(iss="wrong")):  # each use asks again
+            store_with(id_token=foreign)
+            unused = transport(binding_path("preflight-only",host)).preflight()
+            assert unused["status"] == "BLOCKED" and unused["reason_code"] == "TRANSFER_INVALID" and unused["http_calls"] == []
+        store_with(id_token=kept)
         repeated = transport(path).preflight()
         assert repeated["status"] == "BLOCKED" and repeated["http_calls"] == []
         gated = original_transport(PIN_ROOT,credentials,mode="real",operator_record_path=binding_path("dispatch",host))
