@@ -2116,7 +2116,7 @@ export const PaperAccountHistorical = meta.story({
   play: async ({ canvas }) => {
     await canvas.findByText("Historical, last closed cycle");
     await canvas.findByText("Invented test data, simulated execution");
-    await canvas.findByRole("table", { name: "Closed paper cycles" });
+    await canvas.findByRole("region", { name: "Closed paper cycles" });
     await canvas.findByText("The newest 50 of 60 recorded cycles.");
     await canvas.findByLabelText("Simulated paper account");
     await canvas.findByText("None, this account is historical");
@@ -2157,7 +2157,7 @@ export const PaperAccountOfAnotherCycle = meta.story({
   play: async ({ canvas }) => {
     await canvas.findByText("Loading paper positions…");
     await delay(300);
-    if (canvas.queryByRole("table", { name: "Paper positions" }) !== null) throw new Error("positions of cycle 59 stand below the name of cycle 60");
+    if (canvas.queryByRole("region", { name: "Paper positions" }) !== null) throw new Error("positions of cycle 59 stand below the name of cycle 60");
   },
 });
 
@@ -2173,12 +2173,12 @@ export const PaperAccountFailsAfterItWasShown = meta.story({
     paperOf(60),
   ),
   play: async ({ canvas, userEvent }) => {
-    await canvas.findByRole("table", { name: "Closed paper cycles" });
+    await canvas.findByRole("region", { name: "Closed paper cycles" });
     refreshed = true;
     await userEvent.click(canvas.getByRole("button", { name: "Refresh" }));
     await canvas.findByText(/could not be verified/);
     await delay(300);
-    if (canvas.queryByRole("table", { name: "Closed paper cycles" }) !== null || canvas.queryByText("Equity after each closed cycle") !== null) throw new Error("old amounts stand below a failed account");
+    if (canvas.queryByRole("region", { name: "Closed paper cycles" }) !== null || canvas.queryByText("Equity after each closed cycle") !== null) throw new Error("old amounts stand below a failed account");
     refreshed = false;
   },
 });
@@ -2191,7 +2191,7 @@ export const PaperAccountStateNotRead = meta.story({
   ),
   play: async ({ canvas }) => {
     await canvas.findByText(/could not be read, so no amount is shown/);
-    if (canvas.queryByRole("table", { name: "Paper positions" }) !== null) throw new Error("amounts without a known state");
+    if (canvas.queryByRole("region", { name: "Paper positions" }) !== null) throw new Error("amounts without a known state");
   },
 });
 
