@@ -60,4 +60,4 @@ Revert the pull request. No stored format changes. The earlier release refuses t
 
 ## Deferred
 
-S10-PLAN-ROUTE-ANSWER-SHAPE-01-D001 (change not younger than the first book) in `docs/deferred_items_log.md`. S10-PAPER-FIRST-RUN-REPAIRS-01-D001 (first real answer to a role pair) stays open until the deployment.
+S10-PLAN-ROUTE-ANSWER-SHAPE-01-D001 (change not younger than the first book) in `docs/deferred_items_log.md`. S10-PAPER-FIRST-RUN-REPAIRS-01-D001 stays open until a real role pair is accepted live.

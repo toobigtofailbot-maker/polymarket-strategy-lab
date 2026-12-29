@@ -10,7 +10,7 @@
 
 | ID | Issue | Status | Priority | Required closure | Evidence/containment |
 |---|---|---|---|---|---|
-| S10-PAPER-FIRST-RUN-REPAIRS-01-D001 | No real answer of the provider to a role pair has been seen yet | OPEN | P1 | The first accepted pair on the host after the deployment of this package | The refused task sent 0 requests. Real frozen cases ran to their end on the host with made-up answers |
+| S10-PAPER-FIRST-RUN-REPAIRS-01-D001 | No real answer of the provider to a role pair has been seen yet | OPEN | P1 | The first accepted pair on the host after the deployment of this package | The refused task sent 0 requests. Real frozen cases ran to their end on the host with made-up answers. 2026-12-29: two real answers came and were refused for their content type; see S10-PLAN-ROUTE-ANSWER-SHAPE-01 |
 | S10-PAPER-FIRST-RUN-REPAIRS-01-D002 | Markets whose task failed before this repair are asked again only after the normal waiting time of one day | ACCEPTED_LIMIT | P3 | None; the time passes | No claim, result or journal row is changed by hand |
 
 ## S10-HERMES-SIWC-IDENTITY-FORM-01 deferred items
