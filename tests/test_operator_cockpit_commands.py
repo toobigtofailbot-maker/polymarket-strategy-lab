@@ -489,8 +489,8 @@ def test_c01_commands_default_off_and_tty_secret_bootstrap_is_closed(
     # Default-off configuration and routes.
     names = [field.name for field in dataclasses.fields(cockpit.CockpitConfig)]
     # S10-CAP-BOT-IMPROVEMENT-01 (F01-C): the original suffix at the same positions, then exactly the opt-in pair.
-    assert names[-7:] == ["paper_report_path", "owner_access_path", "owner_public_origin", "chat_directory", "chat_hermes_root", "chat_offline_test", "chat_provider_directory"]  # S10-CAP-FINAL-CONTROL-CENTER-01
-    assert names[-13:-7] == ["streaming_enabled", "command_auth", "frontend_dist",
+    assert names[-1] == "local_notes_path" and names[-8:-1] == ["paper_report_path", "owner_access_path", "owner_public_origin", "chat_directory", "chat_hermes_root", "chat_offline_test", "chat_provider_directory"]  # S10-CAP-FINAL-CONTROL-CENTER-01
+    assert names[-14:-8] == ["streaming_enabled", "command_auth", "frontend_dist",
                           "agent_improvement_projection_path", "agent_improvement_projection_sha256", "research_status_path"]
     assert cockpit.CockpitConfig(None, None).command_auth is None
     legacy = cockpit.CockpitConfig(None, None, None, None, lab.path, None, None, None, False)

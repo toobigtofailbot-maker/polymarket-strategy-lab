@@ -69,6 +69,10 @@
     ]},
     {"wp": "S10-CAP-SOURCE-BROKER-TIMEOUT-CLOSURE-01", "pr": 319, "failures": [
       {"code": "PAIR_REFUSED", "file": "docs/status_entries/S10-CAP-SOURCE-BROKER-TIMEOUT-CLOSURE-01.md", "says": "That pair was refused and is kept in the return ZIP"}
+    ]},
+    {"wp": "S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01", "pr": 320, "failures": [
+      {"code": "PAIR_REFUSED", "file": "docs/status_entries/S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01.md", "says": "Three earlier pairs were refused by the independent reviewer"},
+      {"code": "FOCUSED_TESTS_MISSED_IT", "file": "docs/status_entries/S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01.md", "says": "The first hosted run failed"}
     ]}
   ],
   "adopted": [

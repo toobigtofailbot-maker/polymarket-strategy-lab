@@ -53,13 +53,13 @@ def test_the_owner_drop_in_adds_private_access_and_no_authority() -> None:
     lines = [line for line in text.splitlines() if line and not line.startswith("#")]
     (start,) = [line for line in base.splitlines() if line.startswith("ExecStart=")]
     added = (" --owner-access-file ${PM_CC_OWNER_ACCESS_FILE} --owner-public-origin ${PM_CC_OWNER_PUBLIC_ORIGIN} --chat-hermes-root ${PM_CC_CHAT_HERMES_ROOT}"
-             f" --chat-directory {chat} --chat-provider-directory {provider} --research-status /var/lib/polymarket/autonomous_paper/status.json")
+             f" --chat-directory {chat} --chat-provider-directory {provider} --research-status /var/lib/polymarket/autonomous_paper/status.json --local-notes /var/lib/polymarket/local_notes/state.json")
     # The empty ExecStart clears the one of the base unit: without it systemd would refuse two of them. Nothing else is in the file.
     assert lines == ["[Service]", "ExecStart=", start + added, f"ReadWritePaths={chat} {provider}", f"InaccessiblePaths={hidden}"]
     assert not chat.startswith(hidden) and not hidden.startswith("/var/lib/polymarket/control_center")
     cockpit = (ROOT / "src/operator_cockpit.py").read_text(encoding="utf-8")
     flags = [word for word in (start + added).split() if word.startswith("--")]
-    assert len(flags) == len(set(flags)) == 11 and all(f'"{flag}"' in cockpit for flag in flags)
+    assert len(flags) == len(set(flags)) == 12 and all(f'"{flag}"' in cockpit for flag in flags)
     for forbidden in ("0.0.0.0", "http", "ts.net", "WantedBy", "Requires=", "User=", "IPAddress", "Environment", "OnCalendar", "gpt", "--enable-commands", "--chat-offline-test", "443"):
         assert forbidden not in text, forbidden
     folder = ROOT / "tools/deployment"
@@ -84,7 +84,7 @@ def test_the_owner_drop_in_adds_private_access_and_no_authority() -> None:
     assert '"Reply refused" or no backed line' in steps[14][3]
     old = (ROOT / "docs/control_center_production_contract.md").read_text(encoding="utf-8")
     assert "Step 4 of that gate alone would open every page without a sign-in" in old
-    for part in (chat, provider, hidden, "bb025244573bf73e762fc426d3c697072ea5cfa5", "at least 6 processors, 15000 MiB", "70 GiB", "slice 400 percent and 8 GB", "Never Funnel",
+    for part in (chat, provider, hidden, "bb025244573bf73e762fc426d3c697072ea5cfa5", "at least 6 processors, 15000 MiB", "40 GiB free", "slice 400 percent and 8 GB", "Never Funnel",
                  "added barrier and no complete separation", "does not start while that folder is missing", "3, 4 and 5 workers", "PUBLICATION_AMBIGUOUS", "Which Host", "forwarding headers", "Does the stream"):
         assert part in runbook, part
     assert "CPUQuota=400%" in _unit("polymarket-research.slice") and "MemoryMax=8G" in _unit("polymarket-research.slice")

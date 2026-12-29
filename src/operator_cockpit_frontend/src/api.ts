@@ -5,8 +5,25 @@ import { QueryClient, queryOptions } from "@tanstack/react-query";
 // to a read of its own origin only, and to no command.
 export const API_BASE = "/api";
 
-export type ListResponse<T> = { items: T[]; count: number; limit: number };
+/** The closed cycle that an answer about the paper account belongs to; only the account of the autonomous system has it. */
+export type OfCycle = { cycle?: number; account?: string };
+export type ListResponse<T> = { items: T[]; count: number; limit: number } & OfCycle;
 
+export type LocalRun = {
+  at_ns: number;
+  state: "WRITTEN" | "NOT_WRITTEN";
+  reason: string | null;
+  used: { load_seconds: number; answer_seconds: number; peak_memory_gib: number | null; prompt_tokens: number | null; answer_tokens: number | null } | null;
+};
+export type LocalNotes =
+  | { state: "NOT_RUN_YET" | "FAILED" }
+  | {
+      state: "READ";
+      model: string;
+      last: LocalRun;
+      runs: readonly LocalRun[];
+      note: { at_ns: number; left_out: number; lines: readonly { text: string; facts: readonly string[] }[]; facts: Record<string, string> } | null;
+    };
 export type Health = {
   status: "OK" | "DEGRADED";
   read_only: true;
@@ -14,6 +31,32 @@ export type Health = {
   wp170: { configured: boolean; readable: boolean };
   paper: { configured: boolean; readable: boolean };
   gateway: { configured: boolean; readable: boolean };
+  local_notes?: LocalNotes;
+  paper_system?: PaperAccountState;
+};
+/** S10-XL-OPERATIONAL-CLOSURE-02: which simulated account the pages show, and why they may show none. */
+export type PaperAccountState = {
+  kind: "NONE" | "FIXED_STORE" | "CYCLES";
+  system: string;
+  account: "NOT_CONFIGURED" | "EMPTY" | "FAILED" | "FIXED_STORE" | "CLOSED_CYCLE" | "HISTORICAL";
+  reason: string | null;
+  source_label: string | null;
+  as_of: string | null;
+  cycle: number | null;
+  closed_at_ns: number | null;
+  active_cycle: number | null;
+  cycles_closed: number | null;
+};
+export type ClosedCycle = {
+  cycle: number;
+  at_ns: number;
+  orders: number;
+  fills: number;
+  cash: string;
+  realized: string;
+  unrealized: string | null;
+  fees: string;
+  equity: string | null;
 };
 export type Overview = {
   read_only: true;
@@ -75,7 +118,7 @@ export type AuditItem = {
   status: string;
   occurred_at: string;
 };
-export type PaperSummary = {
+export type PaperSummary = OfCycle & {
   session_id: string;
   control_state: string;
   reconciliation_state: string;
@@ -126,8 +169,8 @@ export type PaperPosition = {
   mark: string | null;
   marked_value: string | null;
 };
-export type PaperRisk = {
-  limits: { max_open_orders: number; max_session_drawdown?: string; max_utc_day_loss?: string; max_total_gross_exposure?: string; max_market_data_age_ns?: number };
+export type PaperRisk = OfCycle & {
+  limits: { max_open_orders: number; max_session_drawdown?: string; max_utc_day_loss?: string; max_total_gross_exposure?: string; minimum_free_cash_reserve?: string; max_market_data_age_ns?: number };
   utilization: { open_orders: number; max_open_orders: number; reserved_cash: string };
   deny_count: number;
   resolution_pending: string[];
@@ -166,7 +209,7 @@ export type PaperRunReport = {
     left_out: Record<string, number>;
   } | null;
 };
-export type PaperPerformance = {
+export type PaperPerformance = OfCycle & {
   simulated_paper_only: true;
   unit: "pUSD";
   head: { sequence: number; event_hash: string; event_time_ns: number; session_id: string; verified_at_ns: number; read_at_ns: number };
@@ -1007,6 +1050,7 @@ export type PaperSystemResponse = {
   status: PaperSystemStatus;
   condition: "ACTIVE" | "EXITS_ONLY" | "DEGRADED" | "STALE" | "STOPPED" | "NOT_YET_VALID" | "ENDED" | "NO_RECORD";
   label: string;
+  history?: ClosedCycle[];
 };
 export type RecordedLoop = ResearchTickResponse | PaperSystemResponse;
 export const isPaperSystem = (loop: RecordedLoop): loop is PaperSystemResponse =>
@@ -1022,12 +1066,14 @@ export type ResearchLoopResponse = {
     paper: { entries: number; explore_entries: number } | null;
   };
   condition: ResearchTickResponse["condition"] | PaperSystemResponse["condition"];
+  history?: readonly ClosedCycle[];
 };
 export function overviewLoop(loop: RecordedLoop): ResearchLoopResponse {
   if (!isPaperSystem(loop)) return loop;
   const { at, cycles, learning, paper } = loop.status;
   return {
     condition: loop.condition,
+    history: loop.history ?? [],
     status: {
       as_of: at,
       tick: { status: cycles.last === null ? "NO_PAPER_CYCLE_FINISHED_YET" : `PAPER_CYCLE_${cycles.last.cycle}_FINISHED`, code: null },
@@ -1145,6 +1191,10 @@ export const overviewPaperQuery = queryOptions({
   queryKey: [...familyKey("overview"), "paper", "summary"],
   queryFn: ({ signal }) => getJson<PaperSummary>("/paper/summary", signal),
 });
+export const overviewHealthQuery = queryOptions({
+  queryKey: [...familyKey("overview"), "health"],
+  queryFn: ({ signal }) => getJson<Health>("/health", signal),
+});
 export const overviewPerformanceQuery = queryOptions({
   queryKey: [...familyKey("overview"), "paper", "performance"],
   queryFn: ({ signal }) => getJson<PaperPerformance>("/paper/performance", signal),
@@ -1160,6 +1210,10 @@ export const overviewPositionsQuery = queryOptions({
 export const overviewLoopQuery = queryOptions({
   queryKey: [...familyKey("overview"), "research-loop"],
   queryFn: async ({ signal }) => overviewLoop(await getJson<RecordedLoop>("/ops/research-loop", signal)),
+});
+export const opsHealthQuery = queryOptions({
+  queryKey: [...familyKey("ops"), "health"],
+  queryFn: ({ signal }) => getJson<Health>("/health", signal),
 });
 export const overviewEventsQuery = queryOptions({
   queryKey: [...familyKey("overview"), "events"],
@@ -1279,6 +1333,14 @@ export const opsResearchLoopQuery = queryOptions({
 export const paperSummaryQuery = queryOptions({
   queryKey: [...familyKey("paper"), "summary"],
   queryFn: ({ signal }) => getJson<PaperSummary>("/paper/summary", signal),
+});
+export const paperHealthQuery = queryOptions({
+  queryKey: [...familyKey("paper"), "health"],
+  queryFn: ({ signal }) => getJson<Health>("/health", signal),
+});
+export const paperLoopQuery = queryOptions({
+  queryKey: [...familyKey("paper"), "research-loop"],
+  queryFn: ({ signal }) => getJson<RecordedLoop>("/ops/research-loop", signal),
 });
 export const paperOrdersQuery = queryOptions({
   queryKey: [...familyKey("paper"), "orders"],

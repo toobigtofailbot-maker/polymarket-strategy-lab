@@ -123,7 +123,7 @@ the server. That is an added barrier and no complete separation. The unit does n
 | 8 Drop-in (PENDING) | Add the three values below to the environment file, install `polymarket-control-center-owner.conf` as a drop-in and restart. Then on the host `curl -s -H "Host: foreign.test" http://127.0.0.1:8000/api/health` must answer 421 `HOST_REFUSED`. Only then `tailscale serve --bg 8000` | `systemctl cat` shows one start line; `systemd-analyze verify` is clean; only a device of the owner reaches the name; the open questions below have their expected answers | One other answer, or any page with data before the sign-in | First `tailscale serve --https=443 127.0.0.1:8000 off`; `tailscale serve status` must show no entry, else `tailscale serve reset`. Remove the drop-in only after that, then `daemon-reload` and restart |
 | 9 Health and stop (PENDING) | Restart, stop and start once more; read `systemctl status` and the journal | Sessions are gone after a restart, a stop ends within about five seconds, no secret in the journal | A hanging stop or a secret in a log | Stop the unit |
 | 10 Rollback drill (PENDING) | First `tailscale serve --https=443 127.0.0.1:8000 off`, because an earlier release may have no sign-in; `tailscale serve status` must show no entry. Then remove the drop-in, whose flags the earlier release does not know, and `daemon-reload`. Point back to the earlier release and page, then forward again, and repeat step 8 | Both starts are clean, stores are unchanged | A changed store | Restore from step 1 |
-| 11 Size of the host (PENDING) | Before any research work: at least 6 processors, 15000 MiB of memory, 70 GiB free, slice 400 percent and 8 GB | Read them on the host | One value below | No research work on this host |
+| 11 Size of the host (PENDING) | Before any research work: at least 6 processors, 15000 MiB of memory, 40 GiB free, slice 400 percent and 8 GB | Read them on the host | One value below | No research work on this host |
 | 12 Pinned pilot (PENDING) | The kit of commit `bb025244573bf73e762fc426d3c697072ea5cfa5` with its two real ticks comes first | Existing valid evidence is checked, not made again or reset | A failed tick or a damaged record | The stop of that kit |
 | 13 New release (PENDING) | Switch the research release only after step 12 | `execution-host-currentness` passes | Any mismatch | `current` back to the earlier release |
 | 14 Under load (PENDING) | Phone and SSH, restart, stop, disk load, one real store beside the research tick, then 3, 4 and 5 workers | Page reads and the critical probe keep their limits; write down the times | Swap, a missed probe or a late tick | Fewer workers, or stop the Control Center |
@@ -191,7 +191,7 @@ services and `status`, `stop`, `verify` run as the user `polymarket`; `authorize
 | A10 One question (PENDING) | Ask one question on the page | `Answered`, with at least one line under Backed by records; the turn is in the same ledger | Any other end; nothing is repeated by itself | Stop the models unit; pages and paper cycles go on |
 | A11 Watching for 24 hours (PENDING) | Restart each unit once and the host once; look at the page four times | No doubled cycle, order, fill or claim; `P verify` says `VERIFIED`; no swap; free space as planned | One doubled effect or `VERIFIED` missing | `P stop`, keep the files |
 | A12 Start with the host (PENDING) | `systemctl enable` the three units | They come back after a restart of the host | One stays away | `systemctl disable` |
-| A13 Way back (PENDING) | `P stop`, stop and disable the three units, take `--research-status` out of the drop-in, `current` to the earlier release | The earlier pages work; all files of the paper system are unchanged | A changed file | Restore from step A2 |
+| A13 Way back (PENDING) | `P stop`, stop and disable the three units and `polymarket-local-notes.timer`, take `--research-status` and `--local-notes` out of the drop-in, because an earlier release may not know them, then `current` to the earlier release, `daemon-reload` and `systemctl restart polymarket-control-center`. If its collector is to run again, move `collect/state.json` away first | The earlier pages work; all files of the paper system are unchanged | A changed file | Restore from step A2 |
 
 A unit that ends with `NOT_ALLOWED` or `ENDED` says why in its journal and is not started again by systemd: after a new record start it by
 hand. A new release needs a new record, because a record names its release. A full disk or another file error ends a unit with code 1;
@@ -201,6 +201,11 @@ What only the owner decides, each value written into the record: unattended use 
 and the unknown cost per answer; the right to use the market source; the bound of the fee; virtual money, sizes and limits; which
 topics, sources and markets; shares of the allowance; the last day for entries and the end. Know before:
 
+- A topic asks for a fact and never for a headline, because a headline is only a lead: `monetary_statement_date` for the Fed, `ecb_decision_date` with
+  `params: {"year": "…"}` for the ECB. The year is that of the last decision, and a new record follows the year. The record is refused otherwise.
+- `tag_ids` keeps the reading of markets to the lists of these tags: `["159", "100448"]` for Fed and ECB. An empty list reads all markets, and one round through
+  them takes hours.
+- A `collect/state.json` of an earlier release is refused as `COLLECT_STATE_INVALID`. It only holds the place in the list: stop the collector and move this one file away.
 - The charge per plan in `policy.json` must be an upper bound for one role plan **and** for two full turns of the conversation. A turn is
   counted as half a plan, but its native limits are larger (48000 tokens against 8000). A charge that is too low makes the sum too low.
 - The allowance counts only what this system asked. Codex and other sessions on the same account are not seen: leave room for them. The
@@ -210,3 +215,31 @@ topics, sources and markets; shares of the allowance; the last day for entries a
 - A new record may not select fewer markets than there are open entries; held markets are always read again.
 - `P stop` begins nothing new, sales neither. For sales only, let `entries_until` pass.
 - The offline tick and this system share the one slot and its lock. Do not run both with a provider.
+
+## Owner steps for the local model (S10-XL-OPERATIONAL-CLOSURE-02)
+
+Contract: `docs/hybrid_intelligence_contract.md`. The local model only words counted figures. Paper cycles, roles and pages do not need it: leave these steps out and nothing else changes. All as root, every step PENDING.
+
+| Step | Do | Check | Stop | Way back |
+|---|---|---|---|---|
+| L1 Files (PENDING) | `install -d -m 0755 /opt/polymarket/local_model`; put `llama-server` and `model.gguf` of the pins below there, owner root, modes 0755 and 0644; write their digests with absolute paths into `SHA256SUMS` | `sha256sum --check /opt/polymarket/local_model/SHA256SUMS`, and both digests equal the pins below | Another digest | Remove the folder |
+| L2 State (PENDING) | `install -d -m 0700 -o polymarket -g polymarket /var/lib/polymarket/local_notes` | Owner and mode | A link in the path | Remove the new empty folder |
+| L3 Units (PENDING) | Install `polymarket-local.slice`, `polymarket-local-model.service`, `polymarket-local-notes.service` and `polymarket-local-notes.timer`, `daemon-reload` | `systemd-analyze verify` is clean | A warning about one of the four | Remove the four files |
+| L4 One note (PENDING) | `systemctl start polymarket-local-notes` | Operations shows a note with its figures, or the reason why there is none; afterwards `systemctl is-active polymarket-local-model` says `inactive` | The model stays active, swap grows, or the page gets slow | `systemctl stop polymarket-local-notes polymarket-local-model` |
+| L5 Timer (PENDING) | `systemctl enable --now polymarket-local-notes.timer` | `systemctl list-timers` names the next time | A note beside the research cycle | `systemctl disable --now polymarket-local-notes.timer` |
+
+| File | Source | SHA-256 |
+|---|---|---|
+| `model.gguf` | `K2-Horizon-7B-Q5_K_M.gguf`, repository `IFM/K2-Horizon-7B-GGUF` at `e8af51bf1a8cd34d52cd3c824301cfcb8565324b`, Apache 2.0, 6.02 GiB | `92a43adc88319346721e15bd8381ff7b6d31c4570a1c090ab8f75f665d92caee` |
+| `llama-server` | llama.cpp v1.2.0, commit `7b923e60af99239b876f33c192b736623ab573cf`, built as below; needs a processor with AVX-512 | `9b9db678a269e31f578e9b87a204ebbd57a3df6036712f0ffb1b8966d062e55e` |
+
+Build of `llama-server` in a clean `ubuntu:24.04` with g++, cmake and ninja, then `strip`. It leaves out TLS, the web page, started programs and remote work:
+
+```text
+cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_RPC=OFF -DGGML_OPENMP=OFF
+  -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_APP=OFF -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF
+  -DLLAMA_OPENSSL=OFF -DLLAMA_SUBPROCESS=OFF -DLLAMA_BUILD_IS_DEV=OFF
+  -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON -DGGML_AVX512=ON
+```
+
+Another compiler gives other bytes: then check the new file with the tests of the contract before its digest goes into `SHA256SUMS`.

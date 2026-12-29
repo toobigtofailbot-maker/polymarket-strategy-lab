@@ -4,6 +4,7 @@ import {
   type AuditItem,
   type ListResponse,
   overviewEventsQuery,
+  overviewHealthQuery,
   overviewLoopQuery,
   overviewPaperQuery,
   overviewPerformanceQuery,
@@ -28,19 +29,20 @@ import {
   QueryState,
   SafeError,
   Source,
+  StateSurface,
   StatusPill,
   Token,
   unknownValue,
   utc,
   Value,
 } from "../ui";
-import { AuthorityStrip, EquityChart, NO_PRICE, OrderCheck, PaidForPositions } from "./paper";
+import { AccountState, AuthorityStrip, CycleEquity, EquityChart, hasAccount, NO_PRICE, ofCycle, OrderCheck, PaidForPositions } from "./paper";
 
 // ---------------------------------------------------------------------------
 // Views (semantics carried over unchanged from the WP171/WP173 cockpit)
 // ---------------------------------------------------------------------------
 
-function KeyFacts({ paper, performance, failed }: { paper: PaperSummary; performance: PaperPerformance | undefined; failed: boolean }) {
+function KeyFacts({ paper, performance, failed, cycle }: { paper: PaperSummary; performance: PaperPerformance | undefined; failed: boolean; cycle: boolean }) {
   const known = performance?.points.filter((point) => point.equity !== null) ?? [];
   const last = known[known.length - 1];
   const fall = performance?.drawdown ?? null;
@@ -58,7 +60,7 @@ function KeyFacts({ paper, performance, failed }: { paper: PaperSummary; perform
         Open positions against their cost
       </KeyFigure>
       <KeyFigure
-        label="Largest fall from a high"
+        label={cycle ? "Largest fall in the last cycle" : "Largest fall from a high"}
         shown={fall === null ? unknownValue(failed ? "source failed" : "no known equity yet") : decimal(fall.amount, "not recorded")}
         unit="pUSD"
       >
@@ -136,10 +138,12 @@ function RiskAndGaps({
   );
 }
 
-function LoopSummary({ loop }: { loop: UseQueryResult<ResearchLoopResponse> }) {
+function LoopSummary({ loop, waiting }: { loop: UseQueryResult<ResearchLoopResponse>; waiting: boolean }) {
   return (
     <Panel title="Research loop">
-      {notConfigured(loop) ? (
+      {waiting ? (
+        <StateSurface kind="empty">Starts with the record of the owner. Nothing is recorded yet.</StateSurface>
+      ) : notConfigured(loop) ? (
         <NotConfigured what="The research cycle" flag="--research-status" />
       ) : (
         <QueryState query={loop} label="research cycle status">
@@ -149,7 +153,7 @@ function LoopSummary({ loop }: { loop: UseQueryResult<ResearchLoopResponse> }) {
                 <div>
                   <dt>Recorded condition</dt>
                   <dd>
-                    <StatusPill tone={condition === "RUNNING" ? "success" : "warning"}>{condition}</StatusPill>
+                    <StatusPill tone={condition === "RUNNING" || condition === "ACTIVE" ? "success" : "warning"}>{condition}</StatusPill>
                   </dd>
                 </div>
                 <div>
@@ -216,35 +220,41 @@ function LatestEvents({ events }: { events: UseQueryResult<ListResponse<AuditIte
 
 export function OverviewView() {
   const overview = useQuery(overviewQuery);
-  const paper = useQuery(overviewPaperQuery);
-  const performance = useQuery(overviewPerformanceQuery);
-  const risk = useQuery(overviewRiskQuery);
-  const positions = useQuery(overviewPositionsQuery);
+  const health = useQuery(overviewHealthQuery);
+  const state = health.data?.paper_system;
+  const shown = hasAccount(health.data);
+  const paper = ofCycle(useQuery(overviewPaperQuery), state);
+  const performance = ofCycle(useQuery(overviewPerformanceQuery), state);
+  const risk = ofCycle(useQuery(overviewRiskQuery), state);
+  const positions = ofCycle(useQuery(overviewPositionsQuery), state);
   const loop = useQuery(overviewLoopQuery);
   const events = useQuery(overviewEventsQuery);
   // After a failed refresh an old answer must not stand here as the age of the records or as a fall.
   const now = performance.isError ? undefined : performance.data;
   return (
     <div className="overview">
-      <QueryState query={paper} label="paper account">
-        {(data) => (
-          <>
-            <AuthorityStrip
-              paper={data}
-              performance={performance}
-              risk={risk}
-              receipt={
-                overview.isError
-                  ? "Source failed"
-                  : overview.data === undefined
-                    ? "Loading…"
-                    : (utc(overview.data.market_truth.latest_received_at) ?? overview.data.market_truth.latest_received_at ?? "None recorded")
-              }
-            />
-            <KeyFacts paper={data} performance={now} failed={performance.isError} />
-          </>
-        )}
-      </QueryState>
+      <AccountState health={health.data} failed={health.isError} />
+      {shown && (
+        <QueryState query={paper} label="paper account">
+          {(data) => (
+            <>
+              <AuthorityStrip
+                paper={data}
+                performance={performance}
+                risk={risk}
+                receipt={
+                  overview.isError
+                    ? "Source failed"
+                    : overview.data === undefined
+                      ? "Loading…"
+                      : (utc(overview.data.market_truth.latest_received_at) ?? overview.data.market_truth.latest_received_at ?? "None recorded")
+                }
+              />
+              <KeyFacts paper={data} performance={now} failed={performance.isError} cycle={state?.kind === "CYCLES"} />
+            </>
+          )}
+        </QueryState>
+      )}
       {overview.isError && (
         <div>
           <p className="muted">The market-truth and experiment summary failed. The paper account below does not depend on it.</p>
@@ -252,14 +262,18 @@ export function OverviewView() {
         </div>
       )}
       <div className="overview-grid">
-        <QueryState query={performance} label="paper performance">
-          {(data) => <EquityChart performance={data} />}
-        </QueryState>
-        <QueryState query={performance} label="gaps of the paper account">
-          {(data) => <RiskAndGaps risk={risk} positions={positions} performance={data} />}
-        </QueryState>
+        {shown && (
+          <>
+            <QueryState query={performance} label="paper performance">
+              {(data) => (state?.kind === "CYCLES" ? <CycleEquity rows={loop.isError || loop.data?.history?.at(-1)?.cycle !== state.cycle ? [] : (loop.data?.history ?? [])} /> : <EquityChart performance={data} />)}
+            </QueryState>
+            <QueryState query={performance} label="gaps of the paper account">
+              {(data) => <RiskAndGaps risk={risk} positions={positions} performance={data} />}
+            </QueryState>
+          </>
+        )}
         <LatestEvents events={events} />
-        <LoopSummary loop={loop} />
+        <LoopSummary loop={loop} waiting={state?.system === "WAITING_FOR_RECORD"} />
       </div>
       <p className="page-foot">
         <AskHermes view="overview">Ask Hermes about this overview</AskHermes>

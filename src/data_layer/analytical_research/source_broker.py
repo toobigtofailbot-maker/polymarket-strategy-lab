@@ -37,7 +37,7 @@ FIELD_STATES = ("AUTHORITY", "CORROBORATED", "LISTED", "ONE_ORIGIN_ONLY", "CONFL
 DELIVERED = FIELD_STATES[:2]  # only these say what is so; a list holds leads that somebody still has to read
 LEADS = ("headline", "release_page", "tool_candidate", "tool_revision", "tool_license", "paper_title", "paper_page", "document_title", "document_page")
 MAX_ROWS, MAX_VALUE, MAX_REQUESTS, MAX_BYTES = 40, 240, 8, 2 << 20
-DAY_FIELDS = ("monetary_statement_date", "public_debt_usd")  # their source may state a day without a time
+DAY_FIELDS = ("monetary_statement_date", "ecb_decision_date", "public_debt_usd")  # their source may state a day without a time
 _FIGURE = re.compile(r"-?[0-9]{1,30}(\.[0-9]{1,30})?")  # of a field that is a number, also when the source gives it as text
 FIGURES = ("public_debt_usd", "temperature_c")
 _UNSEEN = re.compile(r"<!--.*?(?:-->|\Z)|<(script|style|template|noscript)\b.*?(?:</\1\s*>|\Z)", re.S | re.I)  # what a reader of the page never sees
@@ -62,6 +62,7 @@ def _card(source_id: str, origin: str, topic: str, method: str, url: str, media:
 _JSON, _XML, _HTML = ("application/json", "application/geo+json"), ("application/rss+xml", "application/atom+xml", "application/xml", "text/xml"), ("text/html",)
 # The same form of link leads to minutes and other notices, so the feed asks for the title and the page for the text of the link.
 _FOMC = r"/newsevents/pressreleases/monetary(\d{4})(\d{2})(\d{2})a\.htm"
+_ECB = r"/press/pr/date/(\d{4})/html/ecb\.mp\d{2}(\d{2})(\d{2})~[0-9a-f]+\.en\.html"  # a field of its own: the days of two banks are no two voices about one fact
 _FINAL = {"release_version": r"v?\d+(?:\.\d+)+"}  # a final release: no letters for alpha, beta, rc or dev behind the numbers
 CARDS = (
     _card("fed-press-feed", "federalreserve.gov", "MONETARY_POLICY", "FEED", "https://www.federalreserve.gov/feeds/press_monetary.xml", _XML,
@@ -69,7 +70,9 @@ CARDS = (
     _card("fed-calendar-page", "federalreserve.gov", "MONETARY_POLICY", "HTML", "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm", _HTML,
           {"links": {"monetary_statement_date": _FOMC + r'"[^>]*>\s*HTML\s*</a>'}}, "Public domain unless marked otherwise"),
     _card("ecb-press-feed", "ecb.europa.eu", "MONETARY_POLICY", "FEED", "https://www.ecb.europa.eu/rss/press.html", (*_XML, "text/html"),
-          {"items": {"headline": "title"}}, "Free use with the ECB named as source"),
+          {"links": {"ecb_decision_date": _ECB}, "link_title": "Monetary policy decisions", "items": {"headline": "title"}}, "Free use with the ECB named as source"),
+    _card("ecb-decisions-page", "ecb.europa.eu", "MONETARY_POLICY", "HTML", "https://www.ecb.europa.eu/press/govcdec/mopo/{year}/html/index_include.en.html", _HTML,
+          {"links": {"ecb_decision_date": _ECB + r'"[^>]*>\s*Monetary policy decisions\s*</a>'}}, "Free use with the ECB named as source", params={"year": r"20\d{2}"}),
     _card("treasury-debt", "fiscaldata.treasury.gov", "PUBLIC_FINANCE", "JSON",
           "https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/debt_to_penny?sort=-record_date&page%5Bsize%5D=5", _JSON,
           {"list": "/data", "map": {"public_debt_usd": "/tot_pub_debt_out_amt"}, "time": "/record_date"}, "Free to copy and use without restriction"),

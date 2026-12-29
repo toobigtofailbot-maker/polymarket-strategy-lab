@@ -1,0 +1,283 @@
+Package Identity:
+  WP ID: S10-XL-OPERATIONAL-CLOSURE-02
+  Title: The page follows the paper system, a small local model only words technical notes, and measured rules decide who works and with how much room
+  Repository: toobigtofailbot-maker/polymarket-strategy-lab
+  Base branch: main
+  Required predecessor: PR320 accepted head 6e09d64bed0b0daac035922e23755d652eef0d35; merge c7c18dd3f83e257f3c5c9b84b3c210460b00e324
+  Suggested branch: claude/s10-xl-operational-closure-02
+  Package class: OPERATIONAL_CLOSURE
+  Package size class: XL (48 exact paths, at most 50: the permanent rule of the owner of 2026-12-25 for authorized XL packages)
+  Evidence mode expected: PUBLIC_VERIFIER_PASS
+  Governance track expected: PROTECTED
+  Product impact: the market list of the collector, the Control Center page, one new deployment command for technical notes and its units
+  Runtime impact: none on a host by this package; bootstrap does not install the new units
+  Network impact: one read-only public address of the merged collector is replaced by the current one of the same host, and one public page of the ECB is added; the model speaks over a local socket only; Git, CI and PR workflow
+  Credential impact: NONE
+  Dependency impact: NONE in the repository; program and model of the notes are pinned files that the owner steps name
+  Trading impact: simulated money only, and only its market list, its display and the sum of its fees; no order, wallet or venue path
+Recommended Claude/Codex Mode:
+  Model/reasoning: Opus 5.6, medium
+  Reason: known modules, one boundary; Ponytail LITE first
+  Escalate to higher reasoning or STOP if: a hard stop below applies
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 4
+workflow_governance: true
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: true
+workflow_files: false
+dependencies: false
+network: true
+credentials: false
+scheduler: true
+hermes_runtime: false
+strategy: false
+paper: true
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+## Exact changed-file scope
+- docs/ai/codex/wp_outcomes.json
+- docs/autonomous_paper_system_contract.md
+- docs/context_map.md
+- docs/control_center_chat_contract.md
+- docs/deferred_items_log.md
+- docs/hybrid_intelligence_contract.md
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/research_technology_register.md
+- docs/status_entries/S10-XL-OPERATIONAL-CLOSURE-02.md
+- docs/wp_specs/S10-XL-OPERATIONAL-CLOSURE-02/draftability_certificate.json
+- docs/wp_specs/S10-XL-OPERATIONAL-CLOSURE-02/wp_prompt.txt
+- docs/wp_specs/S10-XL-OPERATIONAL-CLOSURE-02/wp_spec.json
+- src/data_layer/analytical_research/source_broker.py
+- src/data_layer/polymarket/market_truth.py
+- src/data_layer/polymarket/market_truth_data_api.py
+- src/data_layer/polymarket/market_truth_store.py
+- src/operator_cockpit.py
+- src/operator_cockpit_agent_ops.py
+- src/operator_cockpit_chat.py
+- src/operator_cockpit_frontend/src/api.ts
+- src/operator_cockpit_frontend/src/foundation.stories.tsx
+- src/operator_cockpit_frontend/src/styles.css
+- src/operator_cockpit_frontend/src/views/ops.tsx
+- src/operator_cockpit_frontend/src/views/overview.tsx
+- src/operator_cockpit_frontend/src/views/paper.tsx
+- src/operator_cockpit_frontend/src/views/research.tsx
+- src/operator_cockpit_paper.py
+- src/research_runtime/autonomous_paper.py
+- tests/data_layer/polymarket/test_market_truth_data_api.py
+- tests/deployment/test_autonomous_paper.py
+- tests/deployment/test_local_notes.py
+- tests/deployment/test_runtime_baseline.py
+- tests/test_operator_cockpit.py
+- tests/test_operator_cockpit_commands.py
+- tests/test_operator_cockpit_ops.py
+- tests/test_operator_cockpit_paper.py
+- tests/test_operator_cockpit_stream.py
+- tests/tools/alpha/test_source_broker.py
+- tests/tools/validation/test_check_skill_registry.py
+- tools/deployment/README.md
+- tools/deployment/run_autonomous_paper.py
+- tools/deployment/run_local_notes.py
+- tools/deployment/systemd/polymarket-control-center-owner.conf
+- tools/deployment/systemd/polymarket-local-model.service
+- tools/deployment/systemd/polymarket-local-notes.service
+- tools/deployment/systemd/polymarket-local-notes.timer
+- tools/deployment/systemd/polymarket-local.slice
+
+## Objective and ADOPT LOOP
+Karl ordered this package on 2026-12-28 and authorized the complete XL scope with one PR. His amendment of 2026-12-29 gives every judgment that can affect profitability to the ChatGPT plan, leaves the local model technical and organizational work without authority, and asks for measured resource rules without any cost.
+Close the operational gaps that software can close before the paper system starts on the host. The Control Center shows the last closed and checked cycle and an honest state in every case. A small model on the host may word counted technical figures, checked by code, and nothing else. Every judgment that can change a result stays with the ChatGPT plan or waits for it. Measured rules give native work the first claim on memory and processor. The market list is read from the current address of the venue. No provider call, credential, account, real order or live capital is used in this package.
+KEEP: paper system except its market list, its record, limits and services; role contracts; the waiting of premium work; research slice; routes and design of the page. ADAPT: address of the market list, one official source of the ECB, account reader, health, three pages, one sum of fees, the drop-in, the owner steps. ADOPT: llama.cpp as a separate pinned program and one open model as pinned files, both outside the repository. REJECT: a local provider route for the nine roles, a permanent model server, a second model as judge, a new page or route. DEFER: collection of venue data until its rights are clear.
+
+## Authority / Non-Authority Posture
+Reference docs/ai/codex/PROTECTED_PATHS.md Centralized Boundary Group Reference. Authorized and only so far: dashboard, readers and pages; deployment, two units, one timer, one slice, one drop-in line and the runbook; paper, the address of the market list, the check of the topics and one source, the sum of fees in the status file and the display; workflow governance, the outcome row of the merged predecessor with its test; canonical evidence policy, only this package's own frozen pair, certificate and status entry.
+
+Implementation authority: the exact scope above, after the independent certificate.
+Report/export authority: pages and notes that authorize nothing.
+Canonical evidence authority: read only.
+Paper authority: display and one sum; no session is started. Execution authority: NONE. Live authority: NONE. Dependency-change authority: NONE. Credential authority: NONE.
+Runtime/scheduler authority: unit files that bootstrap does not install; no host effect by this package.
+Network authority: Git, CI and PR workflow only; the changed collector stays off until the owner types the record.
+
+## Pre-draft facts (one pass, before this freeze)
+- PR320 is merged; its merge commit is the base. PR268 is open, older and untouched.
+- At the base the page reads one fixed paper store, while the paper system writes one store for each cycle, so the page of a running system would show nothing.
+- At the base the fees in status.json are those of the last cycle only.
+- The base already lets premium work wait: tools/deployment/run_autonomous_paper.py gives open tasks back as DROPPED and makes them again later.
+- The changes were tried in a scratch clone outside the repository before this freeze, as the scope probe. The first complete run gave 15690 passed and 12 failed: five older scope guards that read the machine spec of the active package, which did not exist yet, and seven tests that pin lists changed by the trial. Two of those seven showed that one import was not needed, so tests/test_architecture_boundaries.py is not in this scope; the test files of the others are.
+- Karl reported on 2026-12-29 that the venue permits the bot. After that a bounded technical trial read real public pages and one stream from the host into a folder of its own, with the merged code, without record, account, order or use of its result. It showed the refused offset, that 157 pages did not reach the end of the list while two tags hold the 61 fitting markets on two pages, that the page of one market has no event any more, so that each market would have been refused right after its forecast, and that a topic asking for headlines never gets a fact; the stream with its empty digests and new numbers was read without a gap.
+- The predecessor closed all of src/data_layer/. Here exactly four files of it are in scope: three for the address of the market list and source_broker.py for the day of the decision of the ECB. Every folder of it without such a file stays closed; the exact scope closes the rest.
+- The models were compared on the real host with 36 made tasks each while the paper system was off. During those above 11 GiB up to 176 MiB of other programs moved to disk; the chosen one moved none.
+
+## Market list
+1. The collector of the paper system reads the list of open markets from /markets/keyset of the same public host, with the cursor of the source. The older address refuses every offset above 2000 since 2026; at the base the collector would ask such an offset again and again and find no market.
+2. Each page asks for open markets whose end lies between the two hours of the record. One round keeps its two ends and goes on in the next segment. The number of pages, the pause, the refusals, the choice and its reasons stay as they are, and each market is still checked by the same rules.
+3. One bad answer about a single market leaves out that market only; it costs neither the list nor its place. A cursor is at most 2048 characters of a fixed alphabet. A page of another form, or a place that the source refuses, ends the scan as RESPONSE_INVALID and the list starts again.
+4. The record names up to eight tags of the source, or none for its whole list. With tags each of their lists is read to its end in each segment, inside the same number of pages, and every market must still fit a topic rule of the record. A list that is refused at its beginning lets the next one go first, and a place is never used in another list. A record without this field is refused.
+5. A held or waiting market is read by its number from the same address, because the page of one market gives no event since 2026 and a market without its event is refused. A held market that has closed is read there too, so its event stays. The page of one market is still read for held and ended markets, whose end it proves. So a held market costs up to three requests in a segment.
+6. The recorder accepts this one more address in its closed lists. No credential, account, order or write address is added.
+
+## Official facts
+1. A topic of the record asks for facts. A topic that asks for a lead, such as a headline, is refused with TOPIC_ASKS_FOR_A_LEAD_ONLY, because a lead is never delivered and no market of that topic could ever be forecast.
+2. The day of the last rate decision of the ECB is the field ecb_decision_date. The press feed of the ECB gives it while the decision is among its newest entries, the yearly list of the ECB afterwards. It is a field of its own, so the days of two central banks never confirm or contradict each other.
+3. The year in the address of the list is a checked parameter of four digits. Both sources are public pages of the ECB, read without an account; the rules of belief, age and authority stay as they are.
+
+## Page and account
+1. src/operator_cockpit_paper.py reads the journal of the paper system through its own checked reader, row by row, and takes the last row that closes a cycle. The time of a file decides nothing.
+2. Report, plan, opening and store of this cycle must have the digests and the head that journal and report name. Every folder and file on the way is a real one inside the folder of the paper system; the store is a regular file with one link. Between two looks only the rows of the journal are kept whose bytes still have the same digest, and the checked store only while its file, size, times and head stay the same, at most 300 seconds. Each read compares the head of the store once more with the one its report names.
+3. If one of these does not hold, Overview and Paper Operations show no amount, also not in the history of the cycles, and the closed code. Operations still shows the status file as recorded and not verified. Cash, results and fees of the last journal row must equal its report and store; earlier rows are proven by the chain alone. It never shows an earlier cycle in its place. A running cycle is named and never read. --paper-store is read as before and wins when both are given.
+4. /api/health holds paper_system: WAITING_FOR_RECORD, CONFIGURED, IDLE, RUNNING, PAUSED, REFUSED, STOPPED, ENDED, STALE or FAILED, and account: EMPTY, CLOSED_CYCLE, HISTORICAL or FAILED. No record yet is no failure.
+5. status.json adds up the fees of all finished cycles; each cycle counts its own. Nothing else in the status changes.
+6. Overview, Paper Operations and Operations show account, cash, reserve, positions, results, orders, fills and fees of this cycle, one history row for each cycle, and the state. A missing number is said to be missing. Each answer about the account carries its cycle and whether it is historical; the page shows amounts only once it knows the state, and only below the same cycle. The conversation gets cycle and state as facts, and leaves out an answer that belongs to another cycle than the first one. The tabs of Alpha Research keep their place in the address, as the other tabs do. The design system, the routes and the disabled gateway stay as they are.
+7. The drop-in of the owner gets --local-notes with one fixed file, read only.
+
+## Routing of intelligent work
+docs/hybrid_intelligence_contract.md is the one home. Every judgment that can change a result belongs to the ChatGPT plan: the nine roles, forecasts, falsification, wallet and relation evidence, economics, learning, change of strategy and the conversation. When the plan is not available the work waits: the merged models service gives open tasks back unasked and the step service makes them again with fresh evidence. No code of that path is changed here. The local model never replaces it, and there is no route for it. Deterministic counting, limits, tests, simulated orders and checks stay native. A stronger local model changes nothing of this without a new decision of the owner.
+
+## Local model
+1. tools/deployment/run_local_notes.py counts the figures itself from the host telemetry and the status file and gives them with names to one model over a local socket: memory, CPU, disk, swap, states with closed codes, numbers of cycles and segments. No market, price, amount, forecast, idea, source text or result.
+2. The model returns sentences with the names of their figures. Code keeps a sentence only when it says one to three of the figures it names, one after the other, each with all its words, numbers and units in their order, and adds nothing but words of a short fixed list that join. A part left away, another order and every other word take it out, and a true sentence in other words with them. The page shows the figures beside the sentences. Telemetry older than 15 minutes gives no note, and of a status file older than 3 minutes only that is told.
+3. The result is state.json with authority WORDS_ONLY, the last note, the reason of the last try and at most 30 tries. A try without a note is a normal end, and the earlier note stays with its time.
+4. The page reads this file by its closed schema. No other program names it.
+5. The model unit has a dynamic user, no network, no capability, no access to the data and settings of the bot, a checked digest for program and model before each start, no restart and no install section. It starts only with the job and ends with it. The files of program and model are not in the repository; the owner steps pin source, commit, build and digest. The chosen model is K2-Horizon-7B Q5_K_M under Apache 2.0, by the comparison in the contract.
+
+## Room
+Order: native work, then the ChatGPT plan, then the local model.
+1. A cycle of the paper system itself runs in its lasting service and is seen through pressure and weight only. The model starts only when neither research cycle nor source broker runs, 4 GiB stay free beside its need, memory pressure is at most 1 percent and CPU pressure at most 40 percent over ten seconds. The need is a number from 1 to 64 GiB. The model unit has no access to the state of the plan; the job looks at it as soon as the model begins to load, and ends the model when a task of a role pair is being answered.
+2. While it loads or answers, the job looks every two seconds and ends it when a limit is broken. Loading has 180 and one answer 240 seconds.
+3. polymarket-local.slice has idle weight among the parts of the bot and lies beside polymarket-research.slice, whose limits stay at 400 percent, 6 GiB and 8 GiB. The model may use 8 GiB, no swap, and is the first program the kernel ends. It reads its file past the file cache, because that cache alone would fill its limit and look like native work in need.
+4. The owner steps ask for 40 GiB of free disk in place of 70 before research work; the check of the size of the disk stays at 70 GiB. The reasons and the measurements are in the contract.
+
+## Frozen design decisions
+- D1 The account comes from the journal and not from the newest folder, because a time of a file is no proof that a cycle is closed.
+- D2 No amount is better than an older one without a word, because an owner acts on what the page shows.
+- D3 The local model has no provider route and no reader besides the page, because the owner keeps every material judgment with the plan.
+- D4 The model starts and ends with its job in place of sleeping, because memory between two notes belongs to native work and a memory error is reported for the idle option of the server.
+- D5 The model has a slice of its own, because in the research slice its memory would push pages of native programs to disk.
+- D6 The size of the model was chosen by measurement: during the models above 11 GiB pages of other programs moved to disk, during no other.
+- D7 A sentence must repeat its figures whole and in order, because a list of forbidden words was found open twice and a list of allowed words twice more. A true sentence in other words is lost, which costs little; and not by a second model, because a second model proves nothing about the first.
+
+## Requirements
+- R001 closed_account: Section Page and account, 1 to 3: the amounts come only from the last closed cycle that the checked journal names; report, plan, opening and store have the named digests and heads; a changed, linked, foreign, cut or exchanged file gives no amount, also when it is exchanged between the look and the read and never the one of an earlier cycle; every answer names its cycle; the fixed store is read as before and wins when both are given.
+  Evidence: tests/test_operator_cockpit_ops.py::test_the_page_shows_the_last_closed_cycle_of_a_verified_chain_and_nothing_else
+- R002 system_state: Section Page and account, 4: health holds one word for the paper system and one for its account; before the first record both are a normal waiting state and no failure; an old, stopped or ended system shows its amounts as HISTORICAL.
+  Evidence: tests/test_operator_cockpit_ops.py::test_one_word_for_the_system_and_no_failure_before_the_first_record
+- R003 view_over_a_run: Section Page and account, 5: over a real fixture run with a restart, a stop and the end, page and status agree at each step.
+  Evidence: tests/test_operator_cockpit_ops.py::test_the_view_follows_a_real_fixture_run_over_a_restart_a_stop_and_the_end
+- R004 page_states: Section Page and account, 6: every new state has a story with closed requests, and the stories themselves are run in a browser before the final review; no new route; amounts wait for the first state and stand only below the cycle that they belong to; a state that cannot be read again is said beside them; the table shows the newest 50 cycles and says how many there are.
+  Evidence: tests/test_operator_cockpit_ops.py::test_o18_storybook_closes_every_ops_request
+- R005 figures_only: Section Local model, 1: the model is told counted technical figures and closed codes of the present only, an old file gives no state; no market, amount, forecast, idea or text of a source.
+  Evidence: tests/deployment/test_local_notes.py::test_the_model_is_told_technical_figures_only
+- R006 sentences_checked: Section Local model, 2: a sentence stays only when it says one to three named figures one after the other, each with all its words, numbers and units in their order, and adds nothing but words of a fixed list that join; everything else is left out and counted.
+  Evidence: tests/deployment/test_local_notes.py::test_a_sentence_stays_only_when_its_figures_carry_it
+- R007 start_gate: Section Room, 1: research cycle, source broker, too little free memory, memory pressure, CPU pressure or an unreadable host each refuse the start with their code. The task of the plan is looked at by the job while the model begins to load.
+  Evidence: tests/deployment/test_local_notes.py::test_the_model_starts_only_when_nothing_else_needs_the_room
+- R008 fixed_need: Section Room, 1: the needed memory is a number from 1 to 64 GiB; zero, a negative number, nan and infinity are refused.
+  Evidence: tests/deployment/test_local_notes.py::test_the_needed_room_cannot_be_switched_off
+- R009 answer_dropped: Section Room, 2: a running answer is dropped for native work, for a task of the ChatGPT plan, for memory, for an unreadable host and after its time, also when the cause comes before the connection.
+  Evidence: tests/deployment/test_local_notes.py::test_a_running_answer_is_dropped_for_native_work_and_for_memory
+- R010 no_note_is_normal: Section Local model, 3: without a model, room or readable facts the reason is written, the earlier note stays as it was, and the end is normal.
+  Evidence: tests/deployment/test_local_notes.py::test_without_a_model_the_reason_is_written_and_the_old_note_stays
+- R011 note_shown: Section Local model, 3: a written note carries its figures, the sentences left out and the measured time and memory; the page reads it.
+  Evidence: tests/deployment/test_local_notes.py::test_a_note_is_written_checked_and_shown
+- R012 changed_note_refused: Section Local model, 4: a note with a foreign field, authority, figure, code or history is refused by the page.
+  Evidence: tests/deployment/test_local_notes.py::test_the_page_refuses_a_changed_note
+- R013 units_and_isolation: Sections Local model, 5 and Room, 3: model and job have exactly the named rights and a slice of their own with idle weight; no network, tool, port or permanent start; no other program in src or tools names the note.
+  Evidence: tests/deployment/test_local_notes.py::test_the_units_give_the_model_nothing_and_nothing_else_reads_the_note
+- R014 owner_drop_in: Section Page and account, 7: the drop-in of the owner gets one more read-only file and no authority; the owner steps name check, stop and way back.
+  Evidence: tests/deployment/test_runtime_baseline.py::test_the_owner_drop_in_adds_private_access_and_no_authority
+- R015 repo_truth: Section Routing: contracts, routing, status, deferred items and the outcome row of the merged predecessor only; no package judges itself.
+  Evidence: tests/tools/validation/test_check_skill_registry.py::test_package_lessons_need_two_failures_and_a_review
+- R016 market_list_address: Section Market list, 1, 3 and 6: the address, its options, its cursor and the form of its page are closed; every other option, form or too many rows is refused.
+  Evidence: tests/data_layer/polymarket/test_market_truth_data_api.py::test_the_cursor_address_of_the_market_list
+- R017 market_list_rounds: Section Market list, 2 to 5: a round goes on over segments with the same ends, starts again after its last page and after a refused place; the lists of the tags are read one after the other, and a refused one does not keep the others back; a waiting and a held market keep their event, also when their own page has none; choice and reasons stay.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_markets_are_chosen_by_rule_with_a_reason_for_each
+- R018 topic_asks_for_facts: Section Official facts, 1: a topic with a lead among its fields refuses the whole record.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_nothing_runs_without_one_exact_root_owned_paper_record
+- R019 ecb_decision_day: Section Official facts, 2 and 3: feed and list give the day in their real form; other languages, annexes and hidden text give none; the year is closed; no source of the Fed shares the field.
+  Evidence: tests/tools/alpha/test_source_broker.py::test_the_decisions_of_the_ecb_have_a_field_of_their_own
+
+## Prior deferred items
+S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01-D001 to D005 keep their state and trigger. New: the rights of the venue data (reported by Karl as given on 2026-12-29, its text is compared before any collection), the limit of the check of a note, and the name that the stream sends.
+
+## Skills
+Ponytail LITE first, Spec Kit second on an external scratch projection, Find Skills third; then the skills of the owner's package for preflight, design, security, page and final review. Record what was really invoked and what was not available.
+
+## Context Budget
+Read first: the startup files, then this package's sections and the scoped files. Read only if blocked: frozen files of earlier packages. Do not read or touch: real owner files, credentials, execution, live, workflow and lock files.
+
+## Compatibility / Impossibility Check
+Earlier stores, records, plans, ledgers, routes and options keep their meaning; a page without the new option behaves as before. Fixtures prove the display, the refusals and the order of work. They prove no market behaviour, no profit and no quality of a premium answer. Made tasks compare models with each other; they do not prove the sense of every later sentence.
+
+## Hard stops
+- STOP if main drifted, the tree is dirty or the predecessor is missing, because the certificate binds the base commit.
+- STOP before any product edit in the repository without an independent certificate over these exact bytes, because this package is PROTECTED.
+- STOP if an amount could be shown from an unchecked, running or earlier cycle without its label, because the owner would act on it.
+- STOP if a role, forecast, plan, decision or test of an idea could read the note or the local model, because the owner keeps these with the plan.
+- STOP if premium work would be answered by another model in place of waiting, because the owner forbade it.
+- STOP if a limit of the paper system, of a role or of the research slice would become wider, because none is authorized.
+- STOP if a provider, account, write address of the venue or credential would be needed, because only the owner can grant it.
+- STOP if a changed file, dependency or lock file lies outside the exact scope, because scope changes need a new certificate.
+- STOP as blocked if a required final test, security check or hosted check cannot run, because an unverified head is not reviewable.
+
+## Evidence plan
+Negative-test matrix, in code:
+- R001: changed report, plan, opening and store; link in place of a file or folder; two links; store exchanged between look and read; journal cut, changed in place or chained anew with wrong content; status with another cycle, moment or record; cycle still running; fixed store beside it; fees over several cycles; unreadable folder
+- R002: no record, stopped, ended, old and failed system, each also over a closed account; empty account
+- R003: restart, stop and end of a fixture run
+- R004: each new state as a story; no state yet; a state not read again; answers of another cycle; more than 50 cycles
+- R005: a status with foreign codes or words; an old status, one from the future, old telemetry
+- R006: foreign number, unit, state, code, name, link, markup, sign, number word, other script, word of a secret, wrong type, no sentence, six sentences; right words in another order, a part of a figure left away, a figure said twice, every false sentence that an earlier form let through
+- R007 and R008: each cause alone; need of zero, below zero, nan, infinity and above 64
+- R009: native work, plan, memory and unreadable state during an answer, before the connection and while loading; a server that never answers; a slow answer
+- R010 to R012: no socket, slow model, broken telemetry, foreign schema, future history, extra field
+- R013 and R014: network, port, install section, idle option, other slice; a second program that names the note
+- R015: this package in its own list
+- R016: offset, empty, long or foreign cursor, wrong time, page as a list, page without rows, more rows than asked
+- R017: refused place, last page, several segments, two tags with a market in both, a refused tag, a place from another record, a bad answer about one market at either address with another held one beside it, a held market that has closed
+- R018: a lead alone, a lead beside a fact
+- R019: other language, annex, comment, other release of the ECB, wrong year, Fed field
+
+## Validation
+Focused tests while editing; one full local suite on the stable candidate with bytecode on, the pinned Linux tests and the changed tests on Windows; type check, build, every story and the pages in a real browser at two sizes; diff, artifact, secret and scope checks; readiness with the certificate and with --check-diff; independent final review; exact-head hosted CI; posted evidence verification. Counts and results are reported as observed.
+
+## Successor boundary
+After the owner merge, under the owner's mission and its own conditions: backup, deployment, drills, and, only with clear rights and the typed record, paper cycles and 24 hours of watching. Until then nothing is called running, production ready or profitable.
+
+## Report-back
+One consolidated ZIP for the mission with decision, PR, hashes, review, requirement table, measurements, model comparison, routing matrix, pictures, open items and next step.
+
+## Identity example
+In wp_spec.json the example digest is SHA-256 over canonical JSON of the projected object {"claim_example": value}, UTF-8, sorted keys, compact separators, no NaN, explicit nulls preserved. It is synthetic. Native ids are separate.
+
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|operational_closure|closed_account|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r001|R001
+NR002|operational_closure|system_state|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r002|R002
+NR003|operational_closure|view_over_a_run|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r003|R003
+NR004|operational_closure|page_states|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r004|R004
+NR005|operational_closure|figures_only|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r005|R005
+NR006|operational_closure|sentences_checked|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r006|R006
+NR007|operational_closure|start_gate|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r007|R007
+NR008|operational_closure|fixed_need|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r008|R008
+NR009|operational_closure|answer_dropped|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r009|R009
+NR010|operational_closure|no_note_is_normal|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r010|R010
+NR011|operational_closure|note_shown|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r011|R011
+NR012|operational_closure|changed_note_refused|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r012|R012
+NR013|operational_closure|units_and_isolation|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r013|R013
+NR014|operational_closure|owner_drop_in|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r014|R014
+NR015|operational_closure|repo_truth|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r015|R015
+NR016|operational_closure|market_list_address|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r016|R016
+NR017|operational_closure|market_list_rounds|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r017|R017
+NR018|operational_closure|topic_asks_for_facts|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r018|R018
+NR019|operational_closure|ecb_decision_day|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r019|R019
+END_NORMATIVE_RULE_MATRIX_V1
+
+## Hard merge gate
+Before the branch: git fetch origin --prune; git pull --ff-only origin main on a clean main; git rev-parse main origin/main; git log -1 --oneline; git status --short --branch. Record that PR320 is merged with the head and merge commit above and that no newer pull request conflicts. Independent certificate on the exact frozen prompt and spec before product edits. Run the native wp_readiness_gate with --wp, --spec, --certificate and --format json; at the end with --check-diff --base origin/main --head HEAD. Native exact scope, required tests, hosted CI and posted evidence verification must pass on the exact head. Karl alone merges.

@@ -1248,6 +1248,7 @@ _HTTP_ENDPOINT_KINDS = {
     "positions": "position",
     "holders": "holders",
     "markets": "dynamic_config",
+    "markets-keyset": "dynamic_config",
     "market-by-id": "dynamic_config",
     "book": "dynamic_config",
     "fee-rate": "dynamic_config",

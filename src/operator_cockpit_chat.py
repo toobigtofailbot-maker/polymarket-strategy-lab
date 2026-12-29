@@ -182,7 +182,7 @@ class _Facts:
     """Facts in order, each a value that is an id, code, count, amount or time, or null with its reason."""
 
     def __init__(self, reads: Mapping[str, Callable[..., Any]]) -> None:
-        self.reads, self.items, self._bytes = reads, [], 2
+        self.reads, self.items, self._bytes, self.cycle = reads, [], 2, []
 
     def read(self, source: str, *args: object) -> Any:
         """The projection, or None after one fact that says why there is none."""
@@ -190,7 +190,13 @@ class _Facts:
             self._add(f"{source}.source", f"Source {source}", None, "NOT_CONFIGURED", source, None, "RECORDED")
             return None
         try:
-            return self.reads[source](*args)
+            found = self.reads[source](*args)
+            if source in ("paper", "paper_performance", "paper_positions", "paper_risk"):  # another cycle may close between two reads
+                if self.cycle and self.cycle[0] != found.get("cycle"):
+                    self._add(f"{source}.source", f"Source {source}", None, "ANOTHER_CYCLE_CLOSED", source, None, "RECORDED")
+                    return None
+                self.cycle = [found.get("cycle")]
+            return found
         except Exception as error:  # noqa: BLE001 - a closed word; the text of the error is never passed on
             code = "NOT_FOUND" if getattr(error, "code", None) == "NOT_FOUND" else "SOURCE_UNAVAILABLE"
             self._add(f"{source}.source", f"Source {source}", None, code, source, None, "RECORDED")
@@ -219,7 +225,10 @@ def _paper_facts(facts: _Facts) -> None:
     summary = facts.read("paper")
     if summary is None:
         return
-    at = summary["last_market_receive_ns"]
+    at, cycle = summary["last_market_receive_ns"], summary.get("cycle")
+    if cycle is not None:  # the autonomous paper system: every paper amount below belongs to this closed cycle
+        facts.add("paper", "cycle", "Closed paper cycle of these amounts", cycle, as_of=at)
+        facts.add("paper", "account", "State of this paper account", summary["account"], as_of=at)
     for name, label, reason in (
             ("control_state", "Paper control state", ""), ("equity", "Paper equity in pUSD", "HELD_POSITION_WITHOUT_PRICE"),
             ("cash", "Paper cash in pUSD", ""), ("free_cash", "Paper free cash in pUSD", ""), ("realized_pnl", "Paper realized result in pUSD", ""),
@@ -231,7 +240,7 @@ def _paper_facts(facts: _Facts) -> None:
         return
     fall, gaps, at = course["drawdown"], course["gaps"], course["head"]["event_time_ns"]
     facts.add("paper_performance", "sequence", "Last paper event sequence", course["head"]["sequence"], as_of=at)
-    facts.add("paper_performance", "drawdown", "Largest paper fall from a high in pUSD", fall and fall["amount"], as_of=at, reason="NO_KNOWN_EQUITY")
+    facts.add("paper_performance", "drawdown", "Largest paper fall from a high in pUSD" if cycle is None else "Largest paper fall within this cycle in pUSD", fall and fall["amount"], as_of=at, reason="NO_KNOWN_EQUITY")
     facts.add("paper_performance", "drawdown_state", "Completeness of the largest paper fall", fall and fall["state"], as_of=at, reason="NO_KNOWN_EQUITY")
     facts.add("paper_performance", "source_gaps", "Recorded source gaps", gaps["source_gaps"], as_of=at)
     facts.add("paper_performance", "positions_without_price", "Paper positions without price", len(gaps["positions_without_price"]), as_of=at)
@@ -300,7 +309,7 @@ def _rows(facts: _Facts, source: str, key: str, name: str | None) -> list[tuple[
 
 def _context_facts(facts: _Facts, view: str, name: str | None) -> None:
     if view == "paper":
-        for number, row in enumerate(facts.read("paper_positions") or (), 1):
+        for number, row in enumerate((facts.read("paper_positions") or {"items": ()})["items"], 1):
             facts.add("paper_positions", f"{number}.asset", f"Paper position {number} asset", row["asset_id"])
             facts.add("paper_positions", f"{number}.quantity", f"Paper position {number} quantity", row["quantity"])
             facts.add("paper_positions", f"{number}.mark", f"Paper position {number} price", row["mark"], reason="HELD_POSITION_WITHOUT_PRICE")

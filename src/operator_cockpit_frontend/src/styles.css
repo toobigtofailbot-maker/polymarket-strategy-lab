@@ -1082,6 +1082,7 @@ dd .pill {
 .panel + .chart,
 .chart + .panel,
 .tabs + .strip,
+.panel + .strip,
 .strip + .figures {
   margin-top: var(--cc-space-4);
 }

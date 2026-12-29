@@ -1,0 +1,46 @@
+[Unit]
+Description=Small local model for technical notes only (S10-XL-OPERATIONAL-CLOSURE-02)
+Documentation=file:///opt/polymarket/current/docs/hybrid_intelligence_contract.md
+StopWhenUnneeded=true
+
+[Service]
+Type=exec
+DynamicUser=yes
+Group=polymarket
+Slice=polymarket-local.slice
+RuntimeDirectory=polymarket-local-model
+RuntimeDirectoryMode=0750
+UMask=0007
+ExecCondition=/opt/polymarket/current/.venv/bin/python -B /opt/polymarket/current/tools/deployment/run_local_notes.py room --need-gib 7
+ExecStartPre=/usr/bin/sha256sum --check --status /opt/polymarket/local_model/SHA256SUMS
+# The check leaves the file in the cache of this unit, and with the loaded model that fills MemoryMax. So the cache is given back, and the model is read past it (dio).
+ExecStartPre=/usr/bin/dd if=/opt/polymarket/local_model/model.gguf iflag=nocache count=0 status=none
+ExecStart=/opt/polymarket/local_model/llama-server -m /opt/polymarket/local_model/model.gguf --host /run/polymarket-local-model/model.sock --load-mode dio --offline --no-ui --no-slots -np 1 -c 4096 -t 5 -tb 5 --reasoning-budget 0 --jinja --cache-ram 0 --ctx-checkpoints 0 --log-verbosity 1
+Restart=no
+TimeoutStartSec=180
+RuntimeMaxSec=600
+KillMode=control-group
+# It keeps nothing. On a normal signal it first ends the piece it works on, up to ten seconds, with all its memory.
+KillSignal=SIGKILL
+SuccessExitStatus=SIGKILL
+TimeoutStopSec=10
+MemoryMax=8G
+MemorySwapMax=0
+OOMScoreAdjust=1000
+Nice=19
+TasksMax=64
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallFilter=@system-service
+InaccessiblePaths=/var/lib/polymarket /etc/polymarket

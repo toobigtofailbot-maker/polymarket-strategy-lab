@@ -233,7 +233,7 @@ def test_a_need_is_closed():
     with pytest.raises(CycleStop, match="NEED_PARAMS_INVALID"):
         SB.check_need(words)
     for c in SB.CARDS:
-        assert SB.allowed_url(SB.address(c, {"params": {"station": "KNYC", "repository": "a/b", "package": "p", "words": "a b"}}), c["host"]), c["source_id"]
+        assert SB.allowed_url(SB.address(c, {"params": {"station": "KNYC", "repository": "a/b", "package": "p", "words": "a b", "year": "2026"}}), c["host"]), c["source_id"]
         assert c["rights"] and c["media"] and SB.fields_of(c)
     assert not set(SB.NOT_ADMITTED) & {c["source_id"] for c in SB.CARDS}
 
@@ -883,9 +883,28 @@ def test_only_final_releases_count():
     assert [r["value"] for r in SB.extract(SB.card("pypi-release-feed"), feed(("2.5.0rc1", "x", ""), ("2.4.1", "x", "")))[1] if r["field"] == "release_version"] == ["2.4.1"]
 
 
+def test_the_decisions_of_the_ecb_have_a_field_of_their_own():
+    """The forms are those of 2026-12-29: two slashes and a blank before the title in the feed, one link for each language on the page."""
+    link = "/press/pr/date/2026/html/ecb.mp261217~97b834c192"
+    item = lambda title, to: f"<item><title>{title}</title><link>https://www.ecb.europa.eu/{to}</link><pubDate>Thu, 17 Dec 2026 14:15:00 +0100</pubDate></item>"  # noqa: E731
+    raw = ("<rss><channel>" + item("ECB wage tracker", "/press/pr/date/2026/html/ecb.pr261218~93a5f27344.en.html") + item(" Monetary policy decisions", link + ".en.html") + "</channel></rss>").encode()
+    assert [(r["value"], r["published_at"]) for r in SB.extract(SB.card("ecb-press-feed"), raw)[1] if r["field"] == "ecb_decision_date"] == [("2026-12-17", "2026-12-17T13:15:00Z")]
+    page = (f'<a href="{link}.en.html"  >Monetary policy decisions</a><a lang="de" href="{link}.de.html">Monetary policy decisions</a>'
+            '<a href="/press/pr/date/2026/html/ecb.mp261029~aa.en.html">Annex</a><a href="/press/pr/date/2026/html/ecb.pr261219~aa.en.html">Monetary policy decisions</a><!-- <a href="/press/pr/date/2026/html/ecb.mp261230~aa.en.html">Monetary policy decisions</a> -->').encode()
+    found = SB.extract(SB.card("ecb-decisions-page"), page)[1]
+    assert [r["value"] for r in found] == ["2026-12-17"]
+    ask = need(topic="MONETARY_POLICY", params={"year": "2026"}, fields=["ecb_decision_date"], authority="ecb.europa.eu", rule_sha256="a" * 64)
+    assert [c["source_id"] for c in SB.select(SB.check_need(ask), {})] == ["ecb-press-feed", "ecb-decisions-page"]
+    assert [c["source_id"] for c in SB.select({**ask, "params": {}}, {})] == ["ecb-press-feed"]
+    for year in ("26", "1999", "2026/../x", 2026):
+        with pytest.raises(CycleStop, match="NEED_PARAMS_INVALID"):
+            SB.check_need({**ask, "params": {"year": year}})
+    assert {c["origin"] for c in SB.CARDS if "monetary_statement_date" in SB.fields_of(c)} == {"federalreserve.gov"}
+
+
 def test_a_redirect_keeps_the_form_of_its_card():
     for c in SB.CARDS:
-        own = SB.address(c, {"params": {"station": "KNYC", "repository": "a/b", "package": "p", "words": "a b"}})
+        own = SB.address(c, {"params": {"station": "KNYC", "repository": "a/b", "package": "p", "words": "a b", "year": "2026"}})
         assert R.re.fullmatch(SB.address_form(c), own)
         for other in (own + "&x=1", own + "/x", own.replace("https://", "https://x."), f"https://{c['host']}/login"):
             assert not R.re.fullmatch(SB.address_form(c), other), (c["source_id"], other)

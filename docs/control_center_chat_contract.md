@@ -204,7 +204,7 @@ is refused in a reply even when it only tells what is recorded: the check prefer
 Everything below is for the owner. No package so far started a service or touched a host.
 
 1. **Local reading.** `python -m src.operator_cockpit --market-truth-store FILE --experiment-registry FILE --frontend-dist DIR` and the optional sources: `--paper-store`, `--paper-report`, `--gateway-store`,
-   `--strategy-lifecycle-store`, `--hermes-strategy-manager-store`, `--alpha-factory-registry`, `--alpha-discovery-registry`, `--research-status`, `--agent-improvement-projection` with its SHA-256, `--enable-streaming`.
+   `--strategy-lifecycle-store`, `--hermes-strategy-manager-store`, `--alpha-factory-registry`, `--alpha-discovery-registry`, `--research-status`, `--local-notes`, `--agent-improvement-projection` with its SHA-256, `--enable-streaming`.
 2. **Owner file.** In a real terminal: `python -m src.operator_cockpit_access --new FILE --owner-id ID --days 30`. The secret is shown once. Keep it in a password manager.
 3. **Conversation, offline test.** Add `--owner-access-file FILE --chat-directory DIR --chat-hermes-root DIR --chat-offline-test`. DIR of the records must be private and used by one process.
 4. **From another device.** `ssh -N -L 8000:127.0.0.1:8000 USER@HOST`, then open `http://127.0.0.1:8000`. The host keeps no public port. This way is the first choice and shows every page.

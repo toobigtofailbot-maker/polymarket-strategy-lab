@@ -46,13 +46,14 @@ AMOUNT = {
 }
 RISK_AMOUNTS = ("max_single_order_notional", "max_per_market_gross_exposure", "max_total_gross_exposure", "max_session_drawdown", "max_utc_day_loss")
 MAX_ENTRIES, MAX_TOPICS, MAX_WORDS = 8, 32, 12
+MAX_TAGS, TAG_ID = 8, r"[1-9][0-9]{0,11}"  # the numbers under which the source files its markets; none means its whole list
 PROVIDER_WHOLE = {"campaigns_per_day": (0, 100), "turns_per_day": (0, 200), "forecast_valid_minutes": (5, 10_080)}
 CHILD_KINDS = ("MODEL_TASK", "SOURCE_NEED")
 _KEYS = {
     "record": {"schema_id", "authorization_id", "mode", "owner", "issued", "valid_from", "entries_until", "valid_until", "release", "host_sha256",
                "sources", "universe", "paper", "learning", "provider", "storage", "timing"},
     "sources": {"market", "cards", "topics"},
-    "universe": {*WHOLE["universe"], *AMOUNT["universe"], "excluded_words"},
+    "universe": {*WHOLE["universe"], *AMOUNT["universe"], "excluded_words", "tag_ids"},
     "paper": {*WHOLE["paper"], *AMOUNT["paper"], "risk_limits", "fee_bound", "exploration", "open_entries"},
     "risk_limits": {"initial_cash", *RISK_AMOUNTS, "minimum_free_cash_reserve", "max_open_orders", "max_position_quantity"},
     "provider": {"route", "statements", "selection_sha256", "quota_root", "allowance_bp", "chat_headroom_bp", "chat", *PROVIDER_WHOLE},
@@ -137,6 +138,7 @@ def _check_sources(value: object) -> None:
             need = topic_need(topic, "need-1", "A question", "market-1", "0" * 64, "2026-01-01T00:00:00Z")
         except CycleStop:
             raise CycleStop("TOPICS_INVALID") from None
+        _require(not set(need["fields"]) & set(SB.LEADS), "TOPIC_ASKS_FOR_A_LEAD_ONLY")  # a lead is never delivered, so no market of this topic could ever be forecast
         # The broker asks the first cards of its own order, so each of those has to be one that the owner admitted.
         asked = [c["source_id"] for c in SB.select(need, {})[:need["max_requests"]]]
         _require(bool(asked) and set(asked) <= set(found["cards"]), "TOPIC_WITHOUT_ADMITTED_SOURCE")
@@ -150,6 +152,7 @@ def _check_numbers(record: dict) -> None:
         _require(all(whole(found[k], *span) for k, span in WHOLE[part].items()) and all(amount(found[k], *span) for k, span in AMOUNT.get(part, {}).items()), code)
     universe, paper = record["universe"], record["paper"]
     _require(universe["min_hours_to_end"] < universe["max_hours_to_end"] and _words(universe["excluded_words"], 0)
+             and type(tags := universe["tag_ids"]) is list and len(tags) <= MAX_TAGS and all(text_of(t, TAG_ID) for t in tags) and len(set(tags)) == len(tags)
              and universe["rows_per_segment"] <= 200 * record["timing"]["segment_seconds"], "UNIVERSE_INVALID")
     limits = closed(paper["risk_limits"], _KEYS["risk_limits"], "RISK_LIMITS_INVALID")
     cash = limits["initial_cash"]
@@ -242,7 +245,7 @@ def template(release: str, host_sha256: str, exploration: dict, policy_sha256: s
         "entries_until": "", "valid_until": "", "release": release, "host_sha256": host_sha256,
         "sources": {"market": {"source": PUBLIC_SOURCE, "rights_statement": ""}, "cards": [], "topics": [topic]},
         "universe": {"pages_per_scan": 5, "markets_per_segment": 16, "min_hours_to_end": 2, "max_hours_to_end": 720, "min_open_interest": "0", "min_volume": "0",
-                     "excluded_words": [], "rows_per_segment": 120_000},
+                     "excluded_words": [], "tag_ids": [], "rows_per_segment": 120_000},
         "paper": {"shares": "", "min_edge": "", "latency_ms": 1000, "data_age_seconds": 60, "markout_seconds": 60, "holding_hours": 72,
                   "risk_limits": {"initial_cash": "", **dict.fromkeys(RISK_AMOUNTS, ""), "minimum_free_cash_reserve": "", "max_open_orders": 8, "max_position_quantity": ""},
                   "fee_bound": {"fee_rate": "", "fee_exponent": 1}, "exploration": exploration, "open_entries": {"theme": 1, "topic": 2, "all": 8}},
@@ -287,13 +290,27 @@ def text_of(value: object, form: str) -> bool:
     return type(value) is str and re.fullmatch(form, value, re.A) is not None
 
 
+CURSOR = r"[A-Za-z0-9_=+/.-]{1,2048}"
+
+
 def catalogue_rows(raw: bytes) -> list:
     """The rows of one catalogue page or one market page. Numbers stay as they are written; a page that is no JSON has no row."""
     try:
         value = json.loads(raw.decode("utf-8"), parse_float=Decimal)
-    except (ValueError, RecursionError):
+    except (ValueError, ArithmeticError, RecursionError):
         return []
+    if type(value) is dict and type(value.get("markets")) is list and "id" not in value:
+        return value["markets"]
     return value if type(value) is list else [value]
+
+
+def next_cursor(raw: bytes) -> str | None:
+    """Where the source says that the list goes on; None on its last page."""
+    page = json.loads(raw.decode("utf-8"))
+    _require(type(page) is dict and type(page.get("markets")) is list, "PAGE_INVALID")
+    value = page.get("next_cursor")
+    _require(value is None or value == "" or text_of(value, CURSOR), "CURSOR_INVALID")
+    return value or None
 
 
 def _array(value: object) -> list | None:

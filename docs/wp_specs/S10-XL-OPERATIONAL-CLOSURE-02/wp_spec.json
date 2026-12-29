@@ -1,0 +1,1044 @@
+{
+  "schema_id": "polymarket-work-package-spec",
+  "schema_version": "1.0.0",
+  "identity": {
+    "wp_id": "S10-XL-OPERATIONAL-CLOSURE-02",
+    "title": "The page follows the paper system, a small local model only words technical notes, and measured rules decide who works and with how much room",
+    "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
+    "package_class": "OPERATIONAL_CLOSURE",
+    "package_size_class": "XL",
+    "risk_level": 4,
+    "base_branch": "main",
+    "suggested_branch": "claude/s10-xl-operational-closure-02",
+    "required_predecessor": {
+      "pr_number": 320,
+      "head_sha": "6e09d64bed0b0daac035922e23755d652eef0d35",
+      "merge_sha": "c7c18dd3f83e257f3c5c9b84b3c210460b00e324"
+    },
+    "objective": "Close the operational gaps that software can close before the paper system starts on the host. The Control Center shows the last closed and checked cycle and an honest state in every case. A small model on the host may word counted technical figures, checked by code, and nothing else. Every judgment that can change a result stays with the ChatGPT plan or waits for it. Measured rules give native work the first claim on memory and processor. The market list is read from the current address of the venue. No provider call, credential, account, real order or live capital is used in this package.",
+    "capital_at_risk_usd": 0,
+    "xl_explicit_authorization": true,
+    "xl_authorization_basis": "Karl on 2026-12-28 in the chat, with the attached owner package: 'Execute the attached SIDE27 S10-XL-OPERATIONAL-CLOSURE-02 work package under ADOPT LOOP 2.0. I explicitly approve all proposed paper trading parameters and authorize the complete implementation scope.' and 'complete the entire XL scope without unnecessary follow-up WPs.' He named no number there; it is his permanent rule of 2026-12-25: 'I authorize a permanent 50-file limit for explicitly authorized XL work packages'."
+  },
+  "scope": {
+    "required_changed_files": [
+      "docs/ai/codex/wp_outcomes.json",
+      "docs/autonomous_paper_system_contract.md",
+      "docs/context_map.md",
+      "docs/control_center_chat_contract.md",
+      "docs/deferred_items_log.md",
+      "docs/hybrid_intelligence_contract.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/research_technology_register.md",
+      "docs/status_entries/S10-XL-OPERATIONAL-CLOSURE-02.md",
+      "docs/wp_specs/S10-XL-OPERATIONAL-CLOSURE-02/draftability_certificate.json",
+      "docs/wp_specs/S10-XL-OPERATIONAL-CLOSURE-02/wp_prompt.txt",
+      "docs/wp_specs/S10-XL-OPERATIONAL-CLOSURE-02/wp_spec.json",
+      "src/data_layer/analytical_research/source_broker.py",
+      "src/data_layer/polymarket/market_truth.py",
+      "src/data_layer/polymarket/market_truth_data_api.py",
+      "src/data_layer/polymarket/market_truth_store.py",
+      "src/operator_cockpit.py",
+      "src/operator_cockpit_agent_ops.py",
+      "src/operator_cockpit_chat.py",
+      "src/operator_cockpit_frontend/src/api.ts",
+      "src/operator_cockpit_frontend/src/foundation.stories.tsx",
+      "src/operator_cockpit_frontend/src/styles.css",
+      "src/operator_cockpit_frontend/src/views/ops.tsx",
+      "src/operator_cockpit_frontend/src/views/overview.tsx",
+      "src/operator_cockpit_frontend/src/views/paper.tsx",
+      "src/operator_cockpit_frontend/src/views/research.tsx",
+      "src/operator_cockpit_paper.py",
+      "src/research_runtime/autonomous_paper.py",
+      "tests/data_layer/polymarket/test_market_truth_data_api.py",
+      "tests/deployment/test_autonomous_paper.py",
+      "tests/deployment/test_local_notes.py",
+      "tests/deployment/test_runtime_baseline.py",
+      "tests/test_operator_cockpit.py",
+      "tests/test_operator_cockpit_commands.py",
+      "tests/test_operator_cockpit_ops.py",
+      "tests/test_operator_cockpit_paper.py",
+      "tests/test_operator_cockpit_stream.py",
+      "tests/tools/alpha/test_source_broker.py",
+      "tests/tools/validation/test_check_skill_registry.py",
+      "tools/deployment/README.md",
+      "tools/deployment/run_autonomous_paper.py",
+      "tools/deployment/run_local_notes.py",
+      "tools/deployment/systemd/polymarket-control-center-owner.conf",
+      "tools/deployment/systemd/polymarket-local-model.service",
+      "tools/deployment/systemd/polymarket-local-notes.service",
+      "tools/deployment/systemd/polymarket-local-notes.timer",
+      "tools/deployment/systemd/polymarket-local.slice"
+    ],
+    "allowed_changed_files": [
+      "docs/ai/codex/wp_outcomes.json",
+      "docs/autonomous_paper_system_contract.md",
+      "docs/context_map.md",
+      "docs/control_center_chat_contract.md",
+      "docs/deferred_items_log.md",
+      "docs/hybrid_intelligence_contract.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/research_technology_register.md",
+      "docs/status_entries/S10-XL-OPERATIONAL-CLOSURE-02.md",
+      "docs/wp_specs/S10-XL-OPERATIONAL-CLOSURE-02/draftability_certificate.json",
+      "docs/wp_specs/S10-XL-OPERATIONAL-CLOSURE-02/wp_prompt.txt",
+      "docs/wp_specs/S10-XL-OPERATIONAL-CLOSURE-02/wp_spec.json",
+      "src/data_layer/analytical_research/source_broker.py",
+      "src/data_layer/polymarket/market_truth.py",
+      "src/data_layer/polymarket/market_truth_data_api.py",
+      "src/data_layer/polymarket/market_truth_store.py",
+      "src/operator_cockpit.py",
+      "src/operator_cockpit_agent_ops.py",
+      "src/operator_cockpit_chat.py",
+      "src/operator_cockpit_frontend/src/api.ts",
+      "src/operator_cockpit_frontend/src/foundation.stories.tsx",
+      "src/operator_cockpit_frontend/src/styles.css",
+      "src/operator_cockpit_frontend/src/views/ops.tsx",
+      "src/operator_cockpit_frontend/src/views/overview.tsx",
+      "src/operator_cockpit_frontend/src/views/paper.tsx",
+      "src/operator_cockpit_frontend/src/views/research.tsx",
+      "src/operator_cockpit_paper.py",
+      "src/research_runtime/autonomous_paper.py",
+      "tests/data_layer/polymarket/test_market_truth_data_api.py",
+      "tests/deployment/test_autonomous_paper.py",
+      "tests/deployment/test_local_notes.py",
+      "tests/deployment/test_runtime_baseline.py",
+      "tests/test_operator_cockpit.py",
+      "tests/test_operator_cockpit_commands.py",
+      "tests/test_operator_cockpit_ops.py",
+      "tests/test_operator_cockpit_paper.py",
+      "tests/test_operator_cockpit_stream.py",
+      "tests/tools/alpha/test_source_broker.py",
+      "tests/tools/validation/test_check_skill_registry.py",
+      "tools/deployment/README.md",
+      "tools/deployment/run_autonomous_paper.py",
+      "tools/deployment/run_local_notes.py",
+      "tools/deployment/systemd/polymarket-control-center-owner.conf",
+      "tools/deployment/systemd/polymarket-local-model.service",
+      "tools/deployment/systemd/polymarket-local-notes.service",
+      "tools/deployment/systemd/polymarket-local-notes.timer",
+      "tools/deployment/systemd/polymarket-local.slice"
+    ],
+    "forbidden_prefixes": [
+      ".agents/",
+      ".claude/",
+      ".github/",
+      "agent_memory/",
+      "agent_runtime/",
+      "config/",
+      "credentials/",
+      "local_data/",
+      "secrets/",
+      "src/data_layer/agent_context/",
+      "src/data_layer/local_research_value_measurement/",
+      "src/data_layer/point_in_time_market_research/",
+      "src/data_layer/wallet_intelligence/",
+      "src/execution_gateway/",
+      "src/live_pilot/",
+      "src/risk_engine/",
+      "src/strategy_lifecycle/",
+      "tools/git/",
+      "tools/hermes/",
+      "tools/security/",
+      "tools/wp/"
+    ],
+    "max_changed_files": 48,
+    "exact_scope_required": true,
+    "historical_compatibility_edits": [],
+    "rollback_surface": "Revert the pull request. Nothing is migrated. On a host: disable the notes timer, take --local-notes out of the drop-in and start the earlier release; the state folder of the notes may stay.",
+    "mode_boundaries": [
+      {
+        "boundary": "workflow_governance",
+        "crossed": true
+      },
+      {
+        "boundary": "local_offline_tooling",
+        "crossed": true
+      },
+      {
+        "boundary": "canonical_evidence_policy",
+        "crossed": true
+      },
+      {
+        "boundary": "docs",
+        "crossed": true
+      },
+      {
+        "boundary": "tests",
+        "crossed": true
+      },
+      {
+        "boundary": "source_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "workflow_files",
+        "crossed": false
+      },
+      {
+        "boundary": "dependencies",
+        "crossed": false
+      },
+      {
+        "boundary": "network",
+        "crossed": true
+      },
+      {
+        "boundary": "credentials",
+        "crossed": false
+      },
+      {
+        "boundary": "scheduler",
+        "crossed": true
+      },
+      {
+        "boundary": "hermes_runtime",
+        "crossed": false
+      },
+      {
+        "boundary": "strategy",
+        "crossed": false
+      },
+      {
+        "boundary": "paper",
+        "crossed": true
+      },
+      {
+        "boundary": "execution",
+        "crossed": false
+      },
+      {
+        "boundary": "live",
+        "crossed": false
+      }
+    ]
+  },
+  "authority": {
+    "workflow_governance": true,
+    "local_offline_tooling": true,
+    "canonical_evidence_policy": true,
+    "docs": true,
+    "tests": true,
+    "source_runtime": true,
+    "workflow_files": false,
+    "dependencies": false,
+    "network": true,
+    "credentials": false,
+    "scheduler": true,
+    "hermes_runtime": false,
+    "strategy": false,
+    "paper": true,
+    "execution": false,
+    "live": false
+  },
+  "api_matrix": {
+    "applicable": true,
+    "reason": "Scoped surfaces; older schemas and evidence keep their meaning through explicit versions.",
+    "items": [
+      {
+        "surface": "closed_account",
+        "before": "Not present or shown only from one fixed store",
+        "after": "the amounts come only from the last closed cycle that the checked journal names; report, plan, opening and store have the named digests and heads; a changed, linked, foreign, cut or exchanged file giv",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier options, stores, routes and records keep their meaning; without the new option the page behaves as before.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "system_state",
+        "before": "Not present or shown only from one fixed store",
+        "after": "health holds one word for the paper system and one for its account; before the first record both are a normal waiting state and no failure; an old, stopped or ended system shows its amounts as HISTORI",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier options, stores, routes and records keep their meaning; without the new option the page behaves as before.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "view_over_a_run",
+        "before": "Not present or shown only from one fixed store",
+        "after": "over a real fixture run with a restart, a stop and the end, page and status agree at each step.",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier options, stores, routes and records keep their meaning; without the new option the page behaves as before.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "page_states",
+        "before": "Not present or shown only from one fixed store",
+        "after": "every new state has a story with closed requests, and the stories themselves are run in a browser before the final review; no new route; amounts wait for the first state and stand only below the cycle",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier options, stores, routes and records keep their meaning; without the new option the page behaves as before.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "figures_only",
+        "before": "Not present or shown only from one fixed store",
+        "after": "the model is told counted technical figures and closed codes of the present only, an old file gives no state; no market, amount, forecast, idea or text of a source.",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier options, stores, routes and records keep their meaning; without the new option the page behaves as before.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "sentences_checked",
+        "before": "Not present or shown only from one fixed store",
+        "after": "a sentence stays only when it says one to three named figures one after the other, each with all its words, numbers and units in their order, and adds nothing but words of a fixed list that join; ever",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier options, stores, routes and records keep their meaning; without the new option the page behaves as before.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "start_gate",
+        "before": "Not present or shown only from one fixed store",
+        "after": "research cycle, source broker, too little free memory, memory pressure, CPU pressure or an unreadable host each refuse the start with their code. The task of the plan is looked at by the job while the",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier options, stores, routes and records keep their meaning; without the new option the page behaves as before.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "fixed_need",
+        "before": "Not present or shown only from one fixed store",
+        "after": "the needed memory is a number from 1 to 64 GiB; zero, a negative number, nan and infinity are refused.",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier options, stores, routes and records keep their meaning; without the new option the page behaves as before.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "answer_dropped",
+        "before": "Not present or shown only from one fixed store",
+        "after": "a running answer is dropped for native work, for a task of the ChatGPT plan, for memory, for an unreadable host and after its time, also when the cause comes before the connection.",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier options, stores, routes and records keep their meaning; without the new option the page behaves as before.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "no_note_is_normal",
+        "before": "Not present or shown only from one fixed store",
+        "after": "without a model, room or readable facts the reason is written, the earlier note stays as it was, and the end is normal.",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier options, stores, routes and records keep their meaning; without the new option the page behaves as before.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "note_shown",
+        "before": "Not present or shown only from one fixed store",
+        "after": "a written note carries its figures, the sentences left out and the measured time and memory; the page reads it.",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier options, stores, routes and records keep their meaning; without the new option the page behaves as before.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "changed_note_refused",
+        "before": "Not present or shown only from one fixed store",
+        "after": "a note with a foreign field, authority, figure, code or history is refused by the page.",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier options, stores, routes and records keep their meaning; without the new option the page behaves as before.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "units_and_isolation",
+        "before": "Not present or shown only from one fixed store",
+        "after": "model and job have exactly the named rights and a slice of their own with idle weight; no network, tool, port or permanent start; no other program in src or tools names the note.",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier options, stores, routes and records keep their meaning; without the new option the page behaves as before.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "owner_drop_in",
+        "before": "Not present or shown only from one fixed store",
+        "after": "the drop-in of the owner gets one more read-only file and no authority; the owner steps name check, stop and way back.",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier options, stores, routes and records keep their meaning; without the new option the page behaves as before.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "repo_truth",
+        "before": "Not present or shown only from one fixed store",
+        "after": "contracts, routing, status, deferred items and the outcome row of the merged predecessor only; no package judges itself.",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier options, stores, routes and records keep their meaning; without the new option the page behaves as before.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "market_list_address",
+        "before": "Not present or shown only from one fixed store",
+        "after": "the address, its options, its cursor and the form of its page are closed; every other option, form or too many rows is refused.",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier options, stores, routes and records keep their meaning; without the new option the page behaves as before.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "market_list_rounds",
+        "before": "Not present or shown only from one fixed store",
+        "after": "a round goes on over segments with the same ends, starts again after its last page and after a refused place; the lists of the tags are read one after the other, and a refused one does not keep the ot",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier options, stores, routes and records keep their meaning; without the new option the page behaves as before.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "topic_asks_for_facts",
+        "before": "Not present or shown only from one fixed store",
+        "after": "a topic with a lead among its fields refuses the whole record.",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier options, stores, routes and records keep their meaning; without the new option the page behaves as before.",
+        "authority": "READ_ONLY_SOFTWARE"
+      },
+      {
+        "surface": "ecb_decision_day",
+        "before": "Not present or shown only from one fixed store",
+        "after": "feed and list give the day in their real form; other languages, annexes and hidden text give none; the year is closed; no source of the Fed shares the field.",
+        "change_authorized": true,
+        "compatibility_requirement": "Earlier options, stores, routes and records keep their meaning; without the new option the page behaves as before.",
+        "authority": "READ_ONLY_SOFTWARE"
+      }
+    ]
+  },
+  "semantic_fields": {
+    "applicable": true,
+    "reason": "One invariant per required evidence node.",
+    "items": [
+      {
+        "path": "requirements.r001",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Page and account, 1 to 3: the amounts come only from the last closed cycle that the checked journal names; report, plan, opening and store have the named digests and heads; a changed, linked, foreign, cut or exchanged file gives no amount, also when it is exchanged between the look and the read and never the one of an earlier cycle; every answer names its cycle; the fixed store is read as before and wins when both are given.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Page and account, 1 to 3: the amounts come only from the last closed cycle that the checked journal names; report, plan, opening and store have the named digests and heads; a changed, linked, foreign, cut or exchanged file gives no amount, also when it is exchanged between the look and the read and never the one of an earlier cycle; every answer names its cycle; the fixed store is read as before and wins when both are given.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r002",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Page and account, 4: health holds one word for the paper system and one for its account; before the first record both are a normal waiting state and no failure; an old, stopped or ended system shows its amounts as HISTORICAL.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Page and account, 4: health holds one word for the paper system and one for its account; before the first record both are a normal waiting state and no failure; an old, stopped or ended system shows its amounts as HISTORICAL.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r003",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Page and account, 5: over a real fixture run with a restart, a stop and the end, page and status agree at each step.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Page and account, 5: over a real fixture run with a restart, a stop and the end, page and status agree at each step.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r004",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Page and account, 6: every new state has a story with closed requests, and the stories themselves are run in a browser before the final review; no new route; amounts wait for the first state and stand only below the cycle that they belong to; a state that cannot be read again is said beside them; the table shows the newest 50 cycles and says how many there are.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Page and account, 6: every new state has a story with closed requests, and the stories themselves are run in a browser before the final review; no new route; amounts wait for the first state and stand only below the cycle that they belong to; a state that cannot be read again is said beside them; the table shows the newest 50 cycles and says how many there are.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r005",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Local model, 1: the model is told counted technical figures and closed codes of the present only, an old file gives no state; no market, amount, forecast, idea or text of a source.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Local model, 1: the model is told counted technical figures and closed codes of the present only, an old file gives no state; no market, amount, forecast, idea or text of a source.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r006",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Local model, 2: a sentence stays only when it says one to three named figures one after the other, each with all its words, numbers and units in their order, and adds nothing but words of a fixed list that join; everything else is left out and counted.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Local model, 2: a sentence stays only when it says one to three named figures one after the other, each with all its words, numbers and units in their order, and adds nothing but words of a fixed list that join; everything else is left out and counted.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r007",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Room, 1: research cycle, source broker, too little free memory, memory pressure, CPU pressure or an unreadable host each refuse the start with their code. The task of the plan is looked at by the job while the model begins to load.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Room, 1: research cycle, source broker, too little free memory, memory pressure, CPU pressure or an unreadable host each refuse the start with their code. The task of the plan is looked at by the job while the model begins to load.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r008",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Room, 1: the needed memory is a number from 1 to 64 GiB; zero, a negative number, nan and infinity are refused.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Room, 1: the needed memory is a number from 1 to 64 GiB; zero, a negative number, nan and infinity are refused.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r009",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Room, 2: a running answer is dropped for native work, for a task of the ChatGPT plan, for memory, for an unreadable host and after its time, also when the cause comes before the connection.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Room, 2: a running answer is dropped for native work, for a task of the ChatGPT plan, for memory, for an unreadable host and after its time, also when the cause comes before the connection.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r010",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Local model, 3: without a model, room or readable facts the reason is written, the earlier note stays as it was, and the end is normal.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Local model, 3: without a model, room or readable facts the reason is written, the earlier note stays as it was, and the end is normal.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r011",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Local model, 3: a written note carries its figures, the sentences left out and the measured time and memory; the page reads it.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Local model, 3: a written note carries its figures, the sentences left out and the measured time and memory; the page reads it.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r012",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Local model, 4: a note with a foreign field, authority, figure, code or history is refused by the page.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Local model, 4: a note with a foreign field, authority, figure, code or history is refused by the page.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r013",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Sections Local model, 5 and Room, 3: model and job have exactly the named rights and a slice of their own with idle weight; no network, tool, port or permanent start; no other program in src or tools names the note.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Sections Local model, 5 and Room, 3: model and job have exactly the named rights and a slice of their own with idle weight; no network, tool, port or permanent start; no other program in src or tools names the note.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r014",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Page and account, 7: the drop-in of the owner gets one more read-only file and no authority; the owner steps name check, stop and way back.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Page and account, 7: the drop-in of the owner gets one more read-only file and no authority; the owner steps name check, stop and way back.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r015",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Routing: contracts, routing, status, deferred items and the outcome row of the merged predecessor only; no package judges itself.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Routing: contracts, routing, status, deferred items and the outcome row of the merged predecessor only; no package judges itself.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r016",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Market list, 1, 3 and 6: the address, its options, its cursor and the form of its page are closed; every other option, form or too many rows is refused.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Market list, 1, 3 and 6: the address, its options, its cursor and the form of its page are closed; every other option, form or too many rows is refused.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r017",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Market list, 2 to 5: a round goes on over segments with the same ends, starts again after its last page and after a refused place; the lists of the tags are read one after the other, and a refused one does not keep the others back; a waiting and a held market keep their event, also when their own page has none; choice and reasons stay.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Market list, 2 to 5: a round goes on over segments with the same ends, starts again after its last page and after a refused place; the lists of the tags are read one after the other, and a refused one does not keep the others back; a waiting and a held market keep their event, also when their own page has none; choice and reasons stay.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r018",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Official facts, 1: a topic with a lead among its fields refuses the whole record.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Official facts, 1: a topic with a lead among its fields refuses the whole record.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r019",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Section Official facts, 2 and 3: feed and list give the day in their real form; other languages, annexes and hidden text give none; the year is closed; no source of the Fed shares the field.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Section Official facts, 2 and 3: feed and list give the day in their real form; other languages, annexes and hidden text give none; the year is closed; no source of the Fed shares the field.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.market_list",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'Market list' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 6c75fd769e19f12bcf8108a5a38a41a078cfd9c3056e502c99df67466d179068",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'Market list' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 6c75fd769e19f12bcf8108a5a38a41a078cfd9c3056e502c99df67466d179068",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.official_facts",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'Official facts' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: a9cd74f2136759b6048a73abdc95ad3ae4de9880c46a85d3d9f0fa21487ade14",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'Official facts' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: a9cd74f2136759b6048a73abdc95ad3ae4de9880c46a85d3d9f0fa21487ade14",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.page_and_account",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'Page and account' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: d66d55378df7d8ccc055e50362b6cf56f09ff1e384be76b6ea8722b8e07ea870",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'Page and account' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: d66d55378df7d8ccc055e50362b6cf56f09ff1e384be76b6ea8722b8e07ea870",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.routing_of_intelligent_work",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'Routing of intelligent work' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 85586eb640ae7a18cb0d4ce866f4d53cb86885d7ad4ebb735aa520ae26f1c51a",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'Routing of intelligent work' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 85586eb640ae7a18cb0d4ce866f4d53cb86885d7ad4ebb735aa520ae26f1c51a",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.local_model",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'Local model' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 3c09d72483bd9e84b2fa36e8662062a635424d00cac37390dd5d34789d1203fa",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'Local model' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 3c09d72483bd9e84b2fa36e8662062a635424d00cac37390dd5d34789d1203fa",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.room",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'Room' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: df56a646cffe7923c6cc96c14bb3f064b53871bf58d0943301d39a04adbc1402",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'Room' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: df56a646cffe7923c6cc96c14bb3f064b53871bf58d0943301d39a04adbc1402",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "normative_sections.frozen_design_decisions",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "SHA-256 of section 'Frozen design decisions' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 071d05fb315862c9d753ecc619f3e4f07071bf51b9e68d5b5064f59ba0f47db9",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "SHA-256 of section 'Frozen design decisions' of wp_prompt.txt, from its heading line up to but not including the next line that begins with two number signs and a space, UTF-8, LF: 071d05fb315862c9d753ecc619f3e4f07071bf51b9e68d5b5064f59ba0f47db9",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      }
+    ]
+  },
+  "identity_derivations": {
+    "applicable": true,
+    "reason": "The example digest uses exact canonical bytes; native identities keep their derivations.",
+    "items": [
+      {
+        "rule_id": "claim_example_id",
+        "target_path": "claim_example_id",
+        "algorithm": "SHA256_CANONICAL_JSON",
+        "source_paths": [
+          "claim_example"
+        ],
+        "excluded_paths": [],
+        "prefix": "",
+        "canonicalization": {
+          "sort_keys": true,
+          "separators": [
+            ",",
+            ":"
+          ],
+          "ensure_ascii": false,
+          "allow_nan": false,
+          "encoding": "utf-8",
+          "preserve_explicit_nulls": true,
+          "preserve_array_order": true
+        }
+      }
+    ]
+  },
+  "examples": {
+    "applicable": true,
+    "reason": "Synthetic worked example of one point identity; full cases are in the evidence nodes.",
+    "items": [
+      {
+        "example_id": "local_note",
+        "input": {
+          "claim_example": {
+            "kind": "LOCAL_NOTE",
+            "ordinal": 1,
+            "authority": "WORDS_ONLY",
+            "narrowed": null
+          },
+          "claim_example_id": "08085646aeb46644847b93217d7c4087cfec4f838e2c30a344371019eb9012b6"
+        },
+        "expected_valid": true,
+        "expected_error_codes": [],
+        "intended_fault_count": 0,
+        "derivation_rule_ids": [
+          "claim_example_id"
+        ]
+      }
+    ]
+  },
+  "state_transitions": {
+    "applicable": true,
+    "reason": "Protected native certification precedes product edits; real operation separately authorized.",
+    "items": [
+      {
+        "from_state": "LOCAL_DRAFT",
+        "to_state": "DRAFTABILITY_PASS",
+        "condition": "Merged predecessor, refreshed facts, exact frozen pair and independent certificate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "DRAFTABILITY_PASS",
+        "to_state": "AUTHORIZED",
+        "condition": "Karl's order of 2026-12-28 with the amendment of 2026-12-29 and the independent certificate; no host effect from this software.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "AUTHORIZED",
+        "to_state": "IMPLEMENTED_LOCAL",
+        "condition": "All requirements of this pair and the final validation on the exact candidate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      }
+    ]
+  },
+  "failure_precedence": {
+    "applicable": true,
+    "reason": "Unchanged native spec guard diagnostic order.",
+    "items": [
+      {
+        "condition_id": "file_unreadable",
+        "category": "FILE_READ_ERROR",
+        "priority": 10
+      },
+      {
+        "condition_id": "json_invalid",
+        "category": "JSON_PARSE_INVALID",
+        "priority": 20
+      },
+      {
+        "condition_id": "schema_unsupported",
+        "category": "SCHEMA_UNSUPPORTED",
+        "priority": 30
+      },
+      {
+        "condition_id": "unknown_field",
+        "category": "UNKNOWN_FIELD",
+        "priority": 40
+      },
+      {
+        "condition_id": "field_missing",
+        "category": "FIELD_MISSING",
+        "priority": 50
+      },
+      {
+        "condition_id": "field_type_invalid",
+        "category": "FIELD_TYPE_INVALID",
+        "priority": 60
+      },
+      {
+        "condition_id": "field_value_invalid",
+        "category": "FIELD_VALUE_INVALID",
+        "priority": 70
+      },
+      {
+        "condition_id": "certificate_hash_mismatch",
+        "category": "CERTIFICATE_HASH_MISMATCH",
+        "priority": 80
+      },
+      {
+        "condition_id": "draftability_incomplete",
+        "category": "DRAFTABILITY_INCOMPLETE",
+        "priority": 90
+      },
+      {
+        "condition_id": "scope_policy_invalid",
+        "category": "SCOPE_POLICY_INVALID",
+        "priority": 100
+      },
+      {
+        "condition_id": "authority_contradiction",
+        "category": "AUTHORITY_CONTRADICTION",
+        "priority": 110
+      },
+      {
+        "condition_id": "semantic_contradiction",
+        "category": "SEMANTIC_CONTRADICTION",
+        "priority": 120
+      },
+      {
+        "condition_id": "identity_derivation_invalid",
+        "category": "IDENTITY_DERIVATION_INVALID",
+        "priority": 130
+      },
+      {
+        "condition_id": "failure_precedence_invalid",
+        "category": "FAILURE_PRECEDENCE_INVALID",
+        "priority": 140
+      },
+      {
+        "condition_id": "example_truth_invalid",
+        "category": "EXAMPLE_TRUTH_INVALID",
+        "priority": 150
+      }
+    ]
+  },
+  "evidence_plan": {
+    "applicable": true,
+    "reason": "Named new pytest nodes with direct positive and negative evidence.",
+    "items": [
+      {
+        "requirement_id": "R001",
+        "source": "pytest",
+        "test": "test_the_page_shows_the_last_closed_cycle_of_a_verified_chain_and_nothing_else",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_ops.py::test_the_page_shows_the_last_closed_cycle_of_a_verified_chain_and_nothing_else",
+        "expected_result": "Section Page and account, 1 to 3: the amounts come only from the last closed cycle that the checked journal names; report, plan, opening and store have the named digests and heads; a changed, linked, foreign, cut or exchanged file gives no amount, also when it is exchanged between the look and the read and never the one of an earlier cycle; every answer names its cycle; the fixed store is read as before and wins when both are given."
+      },
+      {
+        "requirement_id": "R002",
+        "source": "pytest",
+        "test": "test_one_word_for_the_system_and_no_failure_before_the_first_record",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_ops.py::test_one_word_for_the_system_and_no_failure_before_the_first_record",
+        "expected_result": "Section Page and account, 4: health holds one word for the paper system and one for its account; before the first record both are a normal waiting state and no failure; an old, stopped or ended system shows its amounts as HISTORICAL."
+      },
+      {
+        "requirement_id": "R003",
+        "source": "pytest",
+        "test": "test_the_view_follows_a_real_fixture_run_over_a_restart_a_stop_and_the_end",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_ops.py::test_the_view_follows_a_real_fixture_run_over_a_restart_a_stop_and_the_end",
+        "expected_result": "Section Page and account, 5: over a real fixture run with a restart, a stop and the end, page and status agree at each step."
+      },
+      {
+        "requirement_id": "R004",
+        "source": "pytest",
+        "test": "test_o18_storybook_closes_every_ops_request",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_ops.py::test_o18_storybook_closes_every_ops_request",
+        "expected_result": "Section Page and account, 6: every new state has a story with closed requests, and the stories themselves are run in a browser before the final review; no new route; amounts wait for the first state and stand only below the cycle that they belong to; a state that cannot be read again is said beside them; the table shows the newest 50 cycles and says how many there are."
+      },
+      {
+        "requirement_id": "R005",
+        "source": "pytest",
+        "test": "test_the_model_is_told_technical_figures_only",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_local_notes.py::test_the_model_is_told_technical_figures_only",
+        "expected_result": "Section Local model, 1: the model is told counted technical figures and closed codes of the present only, an old file gives no state; no market, amount, forecast, idea or text of a source."
+      },
+      {
+        "requirement_id": "R006",
+        "source": "pytest",
+        "test": "test_a_sentence_stays_only_when_its_figures_carry_it",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_local_notes.py::test_a_sentence_stays_only_when_its_figures_carry_it",
+        "expected_result": "Section Local model, 2: a sentence stays only when it says one to three named figures one after the other, each with all its words, numbers and units in their order, and adds nothing but words of a fixed list that join; everything else is left out and counted."
+      },
+      {
+        "requirement_id": "R007",
+        "source": "pytest",
+        "test": "test_the_model_starts_only_when_nothing_else_needs_the_room",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_local_notes.py::test_the_model_starts_only_when_nothing_else_needs_the_room",
+        "expected_result": "Section Room, 1: research cycle, source broker, too little free memory, memory pressure, CPU pressure or an unreadable host each refuse the start with their code. The task of the plan is looked at by the job while the model begins to load."
+      },
+      {
+        "requirement_id": "R008",
+        "source": "pytest",
+        "test": "test_the_needed_room_cannot_be_switched_off",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_local_notes.py::test_the_needed_room_cannot_be_switched_off",
+        "expected_result": "Section Room, 1: the needed memory is a number from 1 to 64 GiB; zero, a negative number, nan and infinity are refused."
+      },
+      {
+        "requirement_id": "R009",
+        "source": "pytest",
+        "test": "test_a_running_answer_is_dropped_for_native_work_and_for_memory",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_local_notes.py::test_a_running_answer_is_dropped_for_native_work_and_for_memory",
+        "expected_result": "Section Room, 2: a running answer is dropped for native work, for a task of the ChatGPT plan, for memory, for an unreadable host and after its time, also when the cause comes before the connection."
+      },
+      {
+        "requirement_id": "R010",
+        "source": "pytest",
+        "test": "test_without_a_model_the_reason_is_written_and_the_old_note_stays",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_local_notes.py::test_without_a_model_the_reason_is_written_and_the_old_note_stays",
+        "expected_result": "Section Local model, 3: without a model, room or readable facts the reason is written, the earlier note stays as it was, and the end is normal."
+      },
+      {
+        "requirement_id": "R011",
+        "source": "pytest",
+        "test": "test_a_note_is_written_checked_and_shown",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_local_notes.py::test_a_note_is_written_checked_and_shown",
+        "expected_result": "Section Local model, 3: a written note carries its figures, the sentences left out and the measured time and memory; the page reads it."
+      },
+      {
+        "requirement_id": "R012",
+        "source": "pytest",
+        "test": "test_the_page_refuses_a_changed_note",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_local_notes.py::test_the_page_refuses_a_changed_note",
+        "expected_result": "Section Local model, 4: a note with a foreign field, authority, figure, code or history is refused by the page."
+      },
+      {
+        "requirement_id": "R013",
+        "source": "pytest",
+        "test": "test_the_units_give_the_model_nothing_and_nothing_else_reads_the_note",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_local_notes.py::test_the_units_give_the_model_nothing_and_nothing_else_reads_the_note",
+        "expected_result": "Sections Local model, 5 and Room, 3: model and job have exactly the named rights and a slice of their own with idle weight; no network, tool, port or permanent start; no other program in src or tools names the note."
+      },
+      {
+        "requirement_id": "R014",
+        "source": "pytest",
+        "test": "test_the_owner_drop_in_adds_private_access_and_no_authority",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_runtime_baseline.py::test_the_owner_drop_in_adds_private_access_and_no_authority",
+        "expected_result": "Section Page and account, 7: the drop-in of the owner gets one more read-only file and no authority; the owner steps name check, stop and way back."
+      },
+      {
+        "requirement_id": "R015",
+        "source": "pytest",
+        "test": "test_package_lessons_need_two_failures_and_a_review",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/validation/test_check_skill_registry.py::test_package_lessons_need_two_failures_and_a_review",
+        "expected_result": "Section Routing: contracts, routing, status, deferred items and the outcome row of the merged predecessor only; no package judges itself."
+      },
+      {
+        "requirement_id": "R016",
+        "source": "pytest",
+        "test": "test_the_cursor_address_of_the_market_list",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/data_layer/polymarket/test_market_truth_data_api.py::test_the_cursor_address_of_the_market_list",
+        "expected_result": "Section Market list, 1, 3 and 6: the address, its options, its cursor and the form of its page are closed; every other option, form or too many rows is refused."
+      },
+      {
+        "requirement_id": "R017",
+        "source": "pytest",
+        "test": "test_markets_are_chosen_by_rule_with_a_reason_for_each",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_autonomous_paper.py::test_markets_are_chosen_by_rule_with_a_reason_for_each",
+        "expected_result": "Section Market list, 2 to 5: a round goes on over segments with the same ends, starts again after its last page and after a refused place; the lists of the tags are read one after the other, and a refused one does not keep the others back; a waiting and a held market keep their event, also when their own page has none; choice and reasons stay."
+      },
+      {
+        "requirement_id": "R018",
+        "source": "pytest",
+        "test": "test_nothing_runs_without_one_exact_root_owned_paper_record",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_autonomous_paper.py::test_nothing_runs_without_one_exact_root_owned_paper_record",
+        "expected_result": "Section Official facts, 1: a topic with a lead among its fields refuses the whole record."
+      },
+      {
+        "requirement_id": "R019",
+        "source": "pytest",
+        "test": "test_the_decisions_of_the_ecb_have_a_field_of_their_own",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_source_broker.py::test_the_decisions_of_the_ecb_have_a_field_of_their_own",
+        "expected_result": "Section Official facts, 2 and 3: feed and list give the day in their real form; other languages, annexes and hidden text give none; the year is closed; no source of the Fed shares the field."
+      }
+    ]
+  },
+  "successor_boundary": {
+    "next_wp": "S10-XL-OPERATIONAL-CLOSURE-02-HOST-PHASE",
+    "next_title": "Deployment, drills and, with clear rights and the typed record of the owner, paper cycles and 24 hours of watching, inside the same mission",
+    "separately_gated": true,
+    "feature_validator_moved_to": "S10-XL-OPERATIONAL-CLOSURE-02",
+    "forbidden_in_this_wp": [
+      "No provider, account or credential use, no venue data, no real paper session, no order or live capital, no local provider route for a role.",
+      "No change to risk engine, execution gateway, live pilot, stream or normal form of the recorder, rules of belief of the source broker, research tick, paper limits, role contracts, dependencies, lock files, workflow files, bootstrap or PR268."
+    ]
+  }
+}

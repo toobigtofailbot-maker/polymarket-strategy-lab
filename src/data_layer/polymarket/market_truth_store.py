@@ -201,7 +201,7 @@ _HTTP_SOURCE_PREFIX = {
 _POLYGON_SOURCE_PREFIX = "polygon:137:drpc:"
 _ENDPOINT_TOKENS = frozenset({
     "trades", "activity", "positions", "holders", "markets",
-    "market-by-id", "book", "fee-rate", "clob-market-info",
+    "market-by-id", "markets-keyset", "book", "fee-rate", "clob-market-info",
 })
 _RPC_METHODS = frozenset({"eth_chainId", "eth_blockNumber", "eth_getLogs", "eth_getBlockByNumber"})
 _UUID4_STR = r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
