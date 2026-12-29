@@ -1,0 +1,6 @@
+[Unit]
+Description=Local model beside the research slice: it gets only processor and disk time that nobody else wants
+
+[Slice]
+CPUWeight=idle
+IOWeight=1

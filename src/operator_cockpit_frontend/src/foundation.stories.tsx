@@ -18,6 +18,7 @@ import {
   type DiscoveryQueueResponse,
   type DiscoveryTriageResponse,
   type DiscoveryTriageSummary,
+  type ClosedCycle,
   type ContextStatus,
   type Experiment,
   type ExperimentDetail,
@@ -33,6 +34,7 @@ import {
   type OpsPortfolio,
   type OpsStrategyReservation,
   type Overview,
+  type PaperAccountState,
   type PaperFill,
   type PaperPerformance,
   type PaperOrder,
@@ -49,6 +51,7 @@ import {
 } from "./api";
 import { ControlCenter } from "./app";
 import { type ChatHistory, type ChatStatus } from "./chat_api";
+import { AccountState } from "./views/paper";
 
 // Deterministic reference states. Every /api request a story makes is answered by the MSW
 // handlers below; anything unmocked hits the preview's closed INTERNAL_ERROR catch-all and
@@ -274,6 +277,7 @@ const handlers = {
     http.get("/api/paper/positions", () => HttpResponse.json(list(paperPositions))),
     http.get("/api/paper/risk", () => HttpResponse.json(paperRisk)),
     http.get("/api/paper/performance", () => HttpResponse.json(paperPerformance)),
+    http.get("/api/health", () => HttpResponse.json(health)),
   ],
   paperUnavailable: http.get("/api/paper/*", () => closedError("SOURCE_UNAVAILABLE", 503)),
   health: http.get("/api/health", () => HttpResponse.json(health)),
@@ -1304,7 +1308,7 @@ type PlayContext = {
   userEvent: { click: (element: Element) => Promise<void> };
 };
 const openDiscoveryTab = async ({ canvas, userEvent }: PlayContext) => {
-  await userEvent.click(await canvas.findByRole("tab", { name: "Discovery Queue" }));
+  await userEvent.click(await canvas.findByRole("link", { name: "Discovery Queue" }));
   await canvas.findByText("Latest recorded discovery queue");
 };
 const openAlphaTriage = async (context: PlayContext) => {
@@ -1380,7 +1384,7 @@ export const AlphaDiscoverySourceUnavailable = meta.story({
   args: { path: "/alpha" },
   beforeEach: mock(alphaHandlers.memory, alphaHandlers.unavailable),
   play: async ({ canvas, userEvent }) => {
-    await userEvent.click(await canvas.findByRole("tab", { name: "Discovery Queue" }));
+    await userEvent.click(await canvas.findByRole("link", { name: "Discovery Queue" }));
     await canvas.findByText("SOURCE_UNAVAILABLE");
   },
 });
@@ -2064,6 +2068,200 @@ const paperSystem: PaperSystemResponse = {
     },
   },
 };
+
+// S10-XL-OPERATIONAL-CLOSURE-02: the states of the paper account and the words of the small local model; made values, no real run.
+const accountState: PaperAccountState = {
+  kind: "CYCLES",
+  system: "STOPPED",
+  account: "HISTORICAL",
+  reason: null,
+  source_label: "FIXTURE",
+  as_of: "2027-01-01T06:00:00Z",
+  cycle: 60,
+  closed_at_ns: 1798779660000000000,
+  active_cycle: null,
+  cycles_closed: 60,
+};
+const accountHealth = (change: Partial<PaperAccountState>, more: Partial<Health> = {}) =>
+  http.get("/api/health", () => HttpResponse.json({ ...health, ...more, paper_system: { ...accountState, ...change } }));
+/** The paper answers of one closed cycle. */
+const paperOf = (cycle: number) => {
+  const of = { cycle, account: "HISTORICAL" };
+  return [
+    http.get("/api/paper/summary", () => HttpResponse.json({ ...paperSummary, ...of })),
+    http.get("/api/paper/risk", () => HttpResponse.json({ ...paperRisk, ...of })),
+    http.get("/api/paper/positions", () => HttpResponse.json({ ...list(paperPositions), ...of })),
+    http.get("/api/paper/performance", () => HttpResponse.json({ ...paperPerformance, ...of })),
+  ];
+};
+const closedCycles: ClosedCycle[] = Array.from({ length: 60 }, (_, index) => index + 1).map((cycle) => ({
+  cycle,
+  at_ns: 1798779660000000000 - (60 - cycle) * 900_000_000_000,
+  orders: 1,
+  fills: cycle === 2 ? 0 : 1,
+  cash: `${1000 - (cycle % 5) * 2}`,
+  realized: "-0.25",
+  unrealized: cycle === 3 ? null : "0.5",
+  fees: "0.06",
+  equity: cycle === 3 ? null : `${1000 + (cycle % 7) / 4}`,
+}));
+
+export const PaperAccountHistorical = meta.story({
+  args: { path: "/paper?tab=performance" },
+  beforeEach: mock(
+    accountHealth({}),
+    http.get("/api/ops/research-loop", () => HttpResponse.json({ ...paperSystem, history: closedCycles })),
+    paperOf(60),
+  ),
+  play: async ({ canvas }) => {
+    await canvas.findByText("Historical, last closed cycle");
+    await canvas.findByText("Invented test data, simulated execution");
+    await canvas.findByRole("table", { name: "Closed paper cycles" });
+    await canvas.findByText("The newest 50 of 60 recorded cycles.");
+    await canvas.findByLabelText("Simulated paper account");
+    await canvas.findByText("None, this account is historical");
+    await canvas.findByText("Paper control at its end");
+  },
+});
+
+/** Every word that the server can say about the system, each with its own sentence. None of them is shown as good. */
+const EVERY_STATE: [Partial<PaperAccountState>, RegExp][] = [
+  [{ system: "CONFIGURED", account: "EMPTY", cycle: null }, /record is not valid yet/],
+  [{ system: "IDLE", account: "CLOSED_CYCLE" }, /waits for its next cycle/],
+  [{ system: "RUNNING", account: "CLOSED_CYCLE", active_cycle: 61 }, /Cycle 61, not in the amounts below/],
+  [{ system: "PAUSED", account: "CLOSED_CYCLE", reason: "LOSS_STOP" }, /Held positions may still be closed/],
+  [{ system: "REFUSED", account: "CLOSED_CYCLE", reason: "SEGMENT_CHANGED" }, /refused to go on/],
+  [{ system: "STOPPED" }, /operator stopped/],
+  [{ system: "ENDED" }, /record of the owner has ended/],
+  [{ system: "STALE" }, /has not reported for more than three minutes/],
+  [{ system: "FAILED", account: "FAILED", cycle: null, reason: "STATUS_NOT_READABLE" }, /cannot be read or one of its services is missing/],
+  [{ system: "NEW_WORD" }, /no words here yet/],
+];
+export const PaperAccountEveryState = meta.story({
+  beforeEach: mock(),
+  render: () => (
+    <>
+      {EVERY_STATE.map(([change]) => (
+        <AccountState key={change.system} health={{ ...health, paper_system: { ...accountState, ...change } }} failed={false} />
+      ))}
+    </>
+  ),
+  play: async ({ canvas }) => {
+    for (const [, words] of EVERY_STATE) await canvas.findByText(words);
+  },
+});
+
+export const PaperAccountOfAnotherCycle = meta.story({
+  args: { path: "/paper?tab=positions" },
+  beforeEach: mock(accountHealth({}), paperOf(59)),
+  play: async ({ canvas }) => {
+    await canvas.findByText("Loading paper positions…");
+    await delay(300);
+    if (canvas.queryByRole("table", { name: "Paper positions" }) !== null) throw new Error("positions of cycle 59 stand below the name of cycle 60");
+  },
+});
+
+/** Both answers are good at first; after a refresh the account is not verified and the history is not read. */
+let refreshed = false;
+export const PaperAccountFailsAfterItWasShown = meta.story({
+  args: { path: "/paper?tab=performance" },
+  beforeEach: mock(
+    http.get("/api/health", () =>
+      HttpResponse.json({ ...health, paper_system: { ...accountState, ...(refreshed ? { system: "FAILED", account: "FAILED", reason: "STATUS_NOT_READABLE", cycle: null, closed_at_ns: null } : {}) } }),
+    ),
+    http.get("/api/ops/research-loop", () => (refreshed ? closedError("SOURCE_UNAVAILABLE", 503) : HttpResponse.json({ ...paperSystem, history: closedCycles }))),
+    paperOf(60),
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await canvas.findByRole("table", { name: "Closed paper cycles" });
+    refreshed = true;
+    await userEvent.click(canvas.getByRole("button", { name: "Refresh" }));
+    await canvas.findByText(/could not be verified/);
+    await delay(300);
+    if (canvas.queryByRole("table", { name: "Closed paper cycles" }) !== null || canvas.queryByText("Equity after each closed cycle") !== null) throw new Error("old amounts stand below a failed account");
+    refreshed = false;
+  },
+});
+
+export const PaperAccountStateNotRead = meta.story({
+  args: { path: "/paper?tab=positions" },
+  beforeEach: mock(
+    http.get("/api/health", () => closedError("INTERNAL_ERROR", 500)),
+    paperOf(60),
+  ),
+  play: async ({ canvas }) => {
+    await canvas.findByText(/could not be read, so no amount is shown/);
+    if (canvas.queryByRole("table", { name: "Paper positions" }) !== null) throw new Error("amounts without a known state");
+  },
+});
+
+export const PaperAccountStateNotReadAgain = meta.story({
+  beforeEach: mock(),
+  render: () => <AccountState health={{ ...health, paper_system: accountState }} failed />,
+  play: async ({ canvas }) => {
+    await canvas.findByText(/could not be read again/);
+    await canvas.findByText("Historical, last closed cycle");
+  },
+});
+
+export const PaperAccountWaitsForTheRecord = meta.story({
+  args: { path: "/paper" },
+  beforeEach: mock(
+    accountHealth({ system: "WAITING_FOR_RECORD", account: "EMPTY", source_label: null, as_of: null, cycle: null, closed_at_ns: null, cycles_closed: null }),
+    handlers.paper,
+  ),
+  play: async ({ canvas }) => {
+    await canvas.findByText(/waits for the record of the owner/);
+    if (canvas.queryByText("Paper only") !== null) throw new Error("an account without a closed cycle shows amounts");
+  },
+});
+
+export const PaperAccountNotVerified = meta.story({
+  args: { path: "/paper" },
+  beforeEach: mock(accountHealth({ system: "RUNNING", account: "FAILED", reason: "CLOSED_CYCLE_NOT_VERIFIED", cycle: null, closed_at_ns: null }), handlers.paperUnavailable),
+  play: async ({ canvas }) => {
+    await canvas.findByText(/could not be verified/);
+  },
+});
+
+export const OpsLocalModelNote = meta.story({
+  args: { path: "/ops?tab=operations" },
+  beforeEach: mock(
+    accountHealth(
+      { system: "RUNNING", account: "CLOSED_CYCLE" },
+      {
+        local_notes: {
+          state: "READ",
+          model: "fixture-model",
+          last: { at_ns: 1798783200000000000, state: "NOT_WRITTEN", reason: "NATIVE_WORK_RUNS", used: null },
+          runs: [
+            {
+              at_ns: 1798761600000000000,
+              state: "WRITTEN",
+              reason: null,
+              used: { load_seconds: 12.5, answer_seconds: 21, peak_memory_gib: 3.4, prompt_tokens: 400, answer_tokens: 60 },
+            },
+            { at_ns: 1798783200000000000, state: "NOT_WRITTEN", reason: "NATIVE_WORK_RUNS", used: null },
+          ],
+          note: {
+            at_ns: 1798761600000000000,
+            left_out: 1,
+            lines: [{ text: "The disk is 45 percent full.", facts: ["disk"] }],
+            facts: { disk: "disk: 45 percent in use" },
+          },
+        },
+      },
+    ),
+    http.get("/api/ops/research-loop", () => HttpResponse.json({ ...paperSystem, condition: "ACTIVE" })),
+    opsHandlers.fallback,
+  ),
+  play: async ({ canvas }) => {
+    await canvas.findByText("Premium reasoning waits");
+    await canvas.findByText("The disk is 45 percent full.");
+    await canvas.findByText("Native work ran and comes first.");
+    await canvas.findByText("1 of 2");
+  },
+});
 
 // ---------------------------------------------------------------------------
 // S10-CC-UX-01 Obsidian Research full demo: one fixture-only story rooted at the overview that

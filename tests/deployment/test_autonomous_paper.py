@@ -63,7 +63,7 @@ def record(*path_and_value, fixture=True, provider=None, **change) -> dict:
                      cards=["fed-press-feed", "fed-calendar-page", "nws-observation"],
                      topics=[dict(topic_id="fed-decision", words=["fed"], need=dict(topic="MONETARY_POLICY", params={}, fields=["monetary_statement_date"], authority=None, max_age_seconds=7776000, min_origins=2, max_requests=2)),
                              dict(topic_id="weather-austin", words=["temperature", "austin"], need=dict(topic="WEATHER", params=dict(station="KAUS"), fields=["temperature_c"], authority="weather.gov", max_age_seconds=7200, min_origins=2, max_requests=1))]),
-        universe=dict(pages_per_scan=2, markets_per_segment=8, min_hours_to_end=1, max_hours_to_end=2000, min_open_interest="0", min_volume="0", excluded_words=["parlay"], rows_per_segment=60_000),
+        universe=dict(pages_per_scan=2, markets_per_segment=8, min_hours_to_end=1, max_hours_to_end=2000, min_open_interest="0", min_volume="0", excluded_words=["parlay"], tag_ids=[], rows_per_segment=60_000),
         paper=dict(shares="10", min_edge="0.02", latency_ms=1000, data_age_seconds=60, markout_seconds=30, holding_hours=48,
                    risk_limits=dict(initial_cash="1000", max_single_order_notional="100", max_per_market_gross_exposure="100", max_total_gross_exposure="600", max_session_drawdown="500",
                                     max_utc_day_loss="500", minimum_free_cash_reserve="0", max_open_orders=20, max_position_quantity="100"),
@@ -159,8 +159,8 @@ LEAVES = [
     ("RECORD_TIMES_INVALID", ("issued", "2027-01-01")), ("RECORD_TIMES_INVALID", ("issued", 1)),
     ("SOURCES_INVALID", ("sources.market.source", "OTHER")), ("SOURCES_INVALID", ("sources.market.rights_statement", " ")), ("SOURCES_INVALID", ("sources.cards", ["gdelt"])),
     ("TOPICS_INVALID", ("sources.topics", [])), ("TOPICS_INVALID", ("sources.topics.0.words", [])), ("TOPICS_INVALID", ("sources.topics.0.topic_id", "weather-austin")),
-    ("TOPICS_INVALID", ("sources.topics.1.need.params", dict(station="../x"))), ("TOPIC_WITHOUT_ADMITTED_SOURCE", ("sources.cards", ["nws-observation"])),
-    ("UNIVERSE_INVALID", ("universe.max_hours_to_end", 1)), ("UNIVERSE_INVALID", ("universe.rows_per_segment", 60_001)), ("UNIVERSE_INVALID", ("universe.excluded_words", ["A"])),
+    ("TOPICS_INVALID", ("sources.topics.1.need.params", dict(station="../x"))), ("TOPIC_WITHOUT_ADMITTED_SOURCE", ("sources.cards", ["nws-observation"])), ("TOPIC_ASKS_FOR_A_LEAD_ONLY", ("sources.topics.0.need.fields", ["headline"])), ("TOPIC_ASKS_FOR_A_LEAD_ONLY", ("sources.topics.0.need.fields", ["monetary_statement_date", "headline"])),
+    ("UNIVERSE_INVALID", ("universe.max_hours_to_end", 1)), *(("UNIVERSE_INVALID", ("universe.tag_ids", t)) for t in (["0"], ["x"], [159], ["1", "1"], "159", [str(n) for n in range(1, 10)], DROP)), ("UNIVERSE_INVALID", ("universe.rows_per_segment", 60_001)), ("UNIVERSE_INVALID", ("universe.excluded_words", ["A"])),
     ("MARKETS_FEWER_THAN_OPEN_ENTRIES", ("universe.markets_per_segment", 5)), ("RISK_LIMITS_INVALID", ("paper.risk_limits.max_session_drawdown", "1001")),
     ("RISK_LIMITS_INVALID", ("paper.risk_limits.max_position_quantity", DROP)), ("RISK_LIMITS_INVALID", ("paper.risk_limits.initial_cash", 1000)), ("RISK_LIMITS_INVALID", ("paper.risk_limits.max_open_orders", 51)),
     ("FEE_BOUND_INVALID", ("paper.fee_bound.fee_rate", "0")), ("FEE_BOUND_INVALID", ("paper.fee_bound.fee_rate", "0.21")), ("OPEN_ENTRIES_INVALID", ("paper.open_entries.all", 9)),
@@ -388,7 +388,7 @@ class Venue:
 
     def __init__(self, clock: Clock, rows: list[dict]) -> None:
         self.clock, self.rows, self.asked, self.status, self.lines, self.socket = clock, rows, [], {}, [], None
-        self.sizes, self.books, self.every, self.frames, self.drop_at, self.on_nap, self.down = {}, {}, 20, [], [], None, False
+        self.sizes, self.books, self.every, self.frames, self.drop_at, self.on_nap, self.down, self.forgets, self.said, self.unknown = {}, {}, 20, [], [], None, False, False, 0, ()
 
     def transport(self, url, _headers, _timeout):
         self.asked.append(url)
@@ -398,17 +398,33 @@ class Venue:
         self.clock.at += 1000
         if status != 200:
             return status, {}, b"refused"
-        if parts.path != "/markets":
+        if parts.path != "/markets/keyset":
             found = [r for r in self.rows if type(r) is dict and str(r.get("id")) == parts.path.rpartition("/")[2]]
-            return (200, {}, json.dumps(found[0]).encode()) if found else (404, {}, b"{}")
+            return (200, {}, json.dumps({k: v for k, v in found[0].items() if k != "events"}).encode()) if found else (404, {}, b"{}")  # as the source answers since 2026: no event
         asked = parse_qs(parts.query)
         rows = [r for r in self.rows if type(r) is not dict or r.get("closed") is not True]
-        return 200, {}, json.dumps(rows[int(asked["offset"][0]):][:int(asked["limit"][0])]).encode()
+        if "id" in asked:
+            assert set(asked) == {"limit", "closed", "id"}
+            if asked["id"][0] in self.unknown:
+                return 500, {}, b"error"
+            return 200, {}, json.dumps({"markets": [r for r in (rows if asked["closed"] == ["false"] else self.rows) if (type(r) is dict and r.get("closed") is True) is (asked["closed"] == ["true"]) and type(r) is dict and str(r.get("id")) == asked["id"][0]]}).encode()
+        # as the source answers since 2026: a cursor in place of an offset, and no cursor on the last page
+        assert set(asked) - {"after_cursor", "tag_id"} == {"limit", "active", "closed", "end_date_min", "end_date_max"} and asked["end_date_min"] < asked["end_date_max"]
+        if "tag_id" in asked:
+            if asked["tag_id"][0] in self.unknown:
+                return 422, {}, b'{"type":"validation error"}'
+            rows = [r for r in rows if asked["tag_id"][0] in r.get("tags", ())]
+        first, size = int(asked.get("after_cursor", ["place-0"])[0].removeprefix("place-")), int(asked["limit"][0])
+        if self.forgets and first:
+            return 422, {}, b'{"type":"validation error"}'
+        more = {"next_cursor": f"place-{first + size}"} if first + size < len(rows) else {}
+        return 200, {}, json.dumps({"markets": rows[first:first + size], **more}).encode()
 
     def book(self, asset: str) -> str:
         bid, ask = self.books.get(asset, ("0.40", "0.42"))
         market = (int(asset) - 7_000_000) // 10
-        return json.dumps(dict(event_type="book", asset_id=asset, market=f"0x{market:064x}", timestamp=str(self.clock.at // 1_000_000), bids=[dict(price=bid, size="500")], asks=[dict(price=ask, size=self.sizes.get(asset, "500"))]))
+        self.said += 1  # since December 2026 the digest is empty and a number takes its place
+        return json.dumps(dict(event_type="book", hash="", epoch="run-1", seq=self.said, asset_id=asset, market=f"0x{market:064x}", timestamp=str(self.clock.at // 1_000_000), bids=[dict(price=bid, size="500")], asks=[dict(price=ask, size=self.sizes.get(asset, "500"))]))
 
     def connection(self, _url, _max_size):
         venue = self
@@ -708,7 +724,7 @@ def test_markets_are_chosen_by_rule_with_a_reason_for_each(host):
     venue.rows[1] = row(2, "Changed words", acceptingOrders=False, feesEnabled=DROP)
     ask(held=[named(2)], signals=["5"], waiting=["7", "6"])
     collect(venue)
-    assert list(why(9).items()) == [("2", AP.HELD), ("5", AP.SIGNAL), ("7", AP.WAITING)]
+    assert list(why(9).items()) == [("2", AP.HELD), ("5", AP.SIGNAL), ("7", AP.WAITING)] and selection(9)["markets"][0]["facts"]["event_id"] == "902"
     ask(held=[named(2), named(9), named(3)], signals=["5"])
     collect(venue)  # a held market that the catalogue no longer knows stays in the stream
     assert list(why(10)) == ["2", "9", "3"] and selection(10)["markets"][1]["facts"] is None
@@ -732,7 +748,54 @@ def test_markets_are_chosen_by_rule_with_a_reason_for_each(host):
     venue.rows, venue.asked = [row(n) for n in range(100, 350)], []
     for _ in range(4):
         collect(venue)
-    assert [parse_qs(urlparse(u).query)["offset"][0] for u in venue.asked] == ["0", "100", "200", "0"]
+    asked = [parse_qs(urlparse(u).query) for u in venue.asked]
+    assert [a.get("after_cursor", [""])[0] for a in asked] == ["", "place-100", "place-200", ""]
+    ends = [(a["end_date_min"][0], a["end_date_max"][0]) for a in asked]
+    assert ends[0] == ends[1] == ends[2] < ends[3], "one round through the list keeps its ends"
+    # A place that the source no longer knows is not asked again; the list starts at its beginning.
+    venue.forgets, venue.asked = True, []
+    collect(venue)
+    clock.at += 60 * S  # it waits a minute after a failure
+    collect(venue)
+    assert [parse_qs(urlparse(u).query).get("after_cursor", [""])[0] for u in venue.asked] == ["place-100", ""]
+    venue.forgets = False
+
+    # With tags each of their lists is read to its end in every segment, and one that is refused does not keep the others back.
+    places = lambda: [tuple(parse_qs(urlparse(u).query).get(k, [""])[0] for k in ("tag_id", "after_cursor")) for u in venue.asked]  # noqa: E731
+    install(record(("universe.pages_per_scan", 5), ("universe.tag_ids", ["159", "100448"])))
+    (W.STATE_ROOT / "requests.json").unlink(missing_ok=True)
+    clock.at += 900 * S
+    everything, venue.rows = venue.rows, [row(n, tags=["159"]) for n in range(400, 520)] + [row(520, tags=["100448"]), row(521, tags=["159", "100448"]), row(522)]
+    for _ in range(2):
+        venue.asked = []
+        collect(venue)
+        assert places() == [("159", ""), ("159", "place-100"), ("100448", "")]
+    last = selection(len(W.segments()))["scan"]
+    assert last["markets_read"] == 123 and last["reasons"]["ALREADY_READ"] == 1 and last["stopped"] is None
+    venue.unknown, seen = ("159",), []
+    for _ in range(2):
+        venue.asked = []
+        collect(venue)
+        seen.append(places())
+        clock.at += 900 * S
+    assert seen == [[("159", "")], [("100448", "")]]
+    # One bad answer about one waiting market costs neither the list nor its place, and a held market that has closed keeps its event.
+    install(record(("universe.pages_per_scan", 1), ("universe.tag_ids", ["159"])))
+    venue.unknown, venue.asked = ("401",), []
+    ask(waiting=["401", "402"], held=[named(403), named(404)])
+    venue.rows[3] = resolved(403, tags=["159"])
+    collect(venue)
+    assert [p for p in places() if p[0]] == [("159", "")] and list(why(len(W.segments()))) [:4] == ["403", "404", "401", "402"]  # the list itself still gives 401
+    assert selection(len(W.segments()))["markets"][0]["facts"]["event_id"] == "1303"
+    clock.at += 900 * S
+    venue.asked, venue.status = [], {1: 500}  # the page of the held market itself
+    collect(venue)
+    assert [p for p in places() if p[0]] == [("159", "place-100")] and {"403", "404"} <= set(why(len(W.segments())))
+    venue.status = {}
+    ask()
+    (W.STATE_ROOT / "requests.json").unlink()
+    venue.unknown, venue.rows = (), everything
+    install(record(("universe.pages_per_scan", 1)))
 
     # Typed source needs: mapped to admitted cards, each asked once, and a cut read is not asked again.
     value = AP.check_record((W.RECORD_DIR / W.RECORD_NAME).read_bytes(), lambda _e: True)
@@ -781,7 +844,7 @@ def test_only_a_recorded_exact_resolution_settles(host):
     venue = Venue(clock, [row(1), row(2), row(3)])
     ask(held=[named(1)], watch=[named(n) for n in range(2, 10)])
     collect(venue)
-    by_id = [u.rpartition("/")[2] for u in venue.asked if "/markets/" in u]
+    by_id = [u.rpartition("/")[2] for u in venue.asked if "/markets/" in u and "keyset" not in u]
     assert by_id == ["1", "2", "3", "4", "5", "6"] and selection(1)["scan"]["stopped"] is None and W.ends_in(store_of(1), [names]) == []
     venue.rows = [resolved(1), *(row(n) for n in range(2, 10))]
     clock.at += 3600 * S
@@ -789,7 +852,7 @@ def test_only_a_recorded_exact_resolution_settles(host):
     start = clock.at
     collect(venue)
     (end,) = W.ends_in(store_of(2), [names, named(2)])
-    raw = json.dumps(resolved(1)).encode()
+    raw = json.dumps(resolved(1, events=DROP)).encode()
     assert (end["market_id"], end["winner_asset_id"], end["raw_sha256"]) == ("1", yes, sha(raw)) and start <= end["receive_time_ns"] <= start + S
     assert W.ends_in(store_of(2), [named(2)]) == [] and list(why(2).items())[0] == ("1", AP.HELD)
 

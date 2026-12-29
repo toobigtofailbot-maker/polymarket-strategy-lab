@@ -2749,3 +2749,10 @@ Exact 47-path PROTECTED/Risk 4 package on PR #319 merge `44128517039db3ae1e9e9fb
 `PaperEngine.create_continued`, shared allowance `reasoning_policy.py`, derived grants `oauth_plan_stage_b.py`, three units `tools/deployment/systemd/polymarket-autonomous-*.service`.
 Contracts: `docs/autonomous_paper_system_contract.md`, `docs/research_paper_forward_contract.md` (version 3), `docs/control_center_chat_contract.md`; runbook `tools/deployment/README.md` (Owner steps for the autonomous paper system).
 Tests: `tests/deployment/test_autonomous_paper.py` and the list in the contract. Frozen pair and certificate: `docs/wp_specs/S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01/`. Stable evidence: `docs/status_entries/S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01.md`. No product network, account, provider, order or capital. LIVE DISABLED.
+
+## S10-XL-OPERATIONAL-CLOSURE-02
+
+Exact 48-path PROTECTED/Risk 4 package on PR #320 merge `c7c18dd3f83e257f3c5c9b84b3c210460b00e324`. Account of the last closed cycle `src/operator_cockpit_paper.py`, state and note `src/operator_cockpit_agent_ops.py`, pages `src/operator_cockpit_frontend/src/views/`,
+notes program `tools/deployment/run_local_notes.py`, units `tools/deployment/systemd/polymarket-local*`, market list `src/data_layer/polymarket/market_truth_data_api.py` (`markets-keyset`), ECB decisions `src/data_layer/analytical_research/source_broker.py` (`ecb-decisions-page`).
+Contracts: `docs/hybrid_intelligence_contract.md` (who does which intelligent work, room on the host, comparison of models), `docs/autonomous_paper_system_contract.md` section 9 (the account on the page); runbook `tools/deployment/README.md` (Owner steps for the local model).
+Tests: `tests/deployment/test_local_notes.py`, `tests/test_operator_cockpit_paper.py`. Frozen pair and certificate: `docs/wp_specs/S10-XL-OPERATIONAL-CLOSURE-02/`. Stable evidence: `docs/status_entries/S10-XL-OPERATIONAL-CLOSURE-02.md`. No provider call, order or capital; venue data only in a technical trial. LIVE DISABLED.

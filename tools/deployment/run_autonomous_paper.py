@@ -421,8 +421,8 @@ class Collector:
         self.heard: list[tuple[int, str]] = []
         self.reader, self.reading = ThreadPoolExecutor(1), None  # type: ThreadPoolExecutor, Future | None
         path = self.folder / "state.json"
-        self.state = _load(path, "COLLECT_STATE_INVALID") if path.exists() else {"offset": 0, "failures": 0, "refused": 0, "watched": 0, "reason": None, "next_ns": 0}
-        _require(set(self.state) == {"offset", "failures", "refused", "watched", "reason", "next_ns"}, "COLLECT_STATE_INVALID")
+        self.state = _load(path, "COLLECT_STATE_INVALID") if path.exists() else {"after": None, "window": None, "tag": None, "failures": 0, "refused": 0, "watched": 0, "reason": None, "next_ns": 0}
+        _require(set(self.state) == {"after", "window", "tag", "failures", "refused", "watched", "reason", "next_ns"}, "COLLECT_STATE_INVALID")
         known = seals()
         if len(known) < len(segments()):  # a crash left the last one open
             self._seal(segments()[-1], "INTERRUPTED", known[-1][2] if known else None)
@@ -514,30 +514,55 @@ class Collector:
             return [], {}  # the source no longer has this market; the others are still read
         if bad is not None:
             raise PageStop("RATE_LIMITED" if said == 429 else "HTTP_REFUSED" if said == 403 else (bad.error_codes or ("PAGE_FAILED",))[0])
+        try:
+            self.next = AP.next_cursor(raw.raw_bytes) if endpoint == "markets-keyset" else None
+        except CycleStop:
+            raise PageStop("RESPONSE_INVALID") from None
         return records and AP.catalogue_rows(raw.raw_bytes), {"url": self.heard[-1][1], "page_sha256": raw.raw_sha256, "page_bytes": raw.byte_length, "read_at_ns": _micro_ns(raw.received_at)}
+
+    def _one(self, client: object, store: MarketTruthStore, endpoint: str, params: dict) -> tuple[list, dict]:
+        """The rows about one market. A bad answer about it leaves out this market alone; a refusal of the source still ends the scan."""
+        try:
+            return self._page(client, store, endpoint, params)
+        except PageStop as stop:
+            if str(stop) != "RESPONSE_INVALID":
+                raise
+            return [None], {}
 
     def _scan(self, client: object, store: MarketTruthStore, record: dict, request: dict, number: int, entries: bool) -> tuple[list[dict], dict]:
         """The rows of the held markets, of some that wait for their end, of the wanted ones and of the next catalogue pages."""
-        universe, read, pages, stopped, offset = record["universe"], [], 0, None, self.state["offset"]
+        universe, read, pages, stopped, after, window = record["universe"], [], 0, None, self.state["after"], self.state["window"]
+        lists = universe["tag_ids"] or [None]  # one list for each tag, or the whole one
+        at, after = (lists.index(self.state["tag"]), after) if self.state["tag"] in lists else (0, None)  # a place belongs to its list
         watch = request["watch"]
         turn = [watch[(self.state["watched"] + i) % len(watch)]["market_id"] for i in range(min(WATCHED, len(watch)))]
         self.state["watched"] = (self.state["watched"] + len(turn)) % max(1, len(watch))
         wanted = (request["signals"] + request["waiting"])[:universe["markets_per_segment"]] if entries else []
         held = [m["market_id"] for m in request["held"]]
         try:
-            for market in dict.fromkeys(held + turn + wanted):
-                rows, page = self._page(client, store, "market-by-id", {"id": market})
-                if market in held or market in wanted:
+            for market in dict.fromkeys(held + turn):  # this address also gives a closed market with its end, but since 2026 no event
+                rows, page = self._one(client, store, "market-by-id", {"id": market})
+                if market in held:
                     read += [AP.market_facts(row, record, page) for row in rows]
+            for market, closed in ((m, c) for m in dict.fromkeys(held + wanted) for c in ((False, True) if m in held else (False,))):  # a held one may have closed
+                rows, page = self._one(client, store, "markets-keyset", {"limit": 1, "closed": closed, "id": market})
+                read[:0] = [AP.market_facts(row, record, page) for row in rows]  # first, so that a held market that is refused keeps its event too
             while entries and pages < universe["pages_per_scan"]:
-                rows, page = self._page(client, store, "markets", {"limit": PAGE, "offset": offset, "active": True, "closed": False})
+                if after is None:  # one list keeps its first and last end
+                    window = [f"{_utc_micro(self.world.clock() + universe[k] * 3600 * AP.NS)[:19]}Z" for k in ("min_hours_to_end", "max_hours_to_end")]
+                rows, page = self._page(client, store, "markets-keyset", {"limit": PAGE, "active": True, "closed": False, "end_date_min": window[0], "end_date_max": window[1],
+                                                                          **({"tag_id": lists[at]} if lists[at] else {}), **({"after_cursor": after} if after else {})})
                 read += [AP.market_facts(row, record, page) for row in rows]
-                pages, offset = pages + 1, offset + PAGE if len(rows) == PAGE and offset < 100_000 else 0
-                if offset == 0:
-                    break
+                pages, after = pages + 1, self.next if self.next != after else None
+                if after is None:
+                    at = (at + 1) % len(lists)
+                    if at == 0:
+                        break
         except PageStop as stop:
             stopped = str(stop)
-        self.state["offset"] = offset
+            if stopped == "RESPONSE_INVALID":  # a place that the source refuses is not asked again
+                after, at = None, (at + (after is None)) % len(lists)  # a list that is refused at its beginning lets the next one go first
+        self.state.update(after=after, window=window, tag=lists[at])
         if stopped == "SOURCE_REFUSED":
             return [], {"pages": pages, "markets_read": len(read), "reasons": {}, "stopped": stopped}
         chosen, counts = AP.select_markets(read, request, number, universe["markets_per_segment"] if entries else len(held))
@@ -1556,7 +1581,7 @@ def status_of(step: Stepper, found: Standing | None, ended: str | None) -> dict:
     if record and not finished:
         money.update(cash=cash0, realized="0", unrealized="0", fees="0", equity=cash0)
     elif last:
-        money.update({k: last[k] for k in ("cash", "realized", "unrealized", "fees")})
+        money.update({k: last[k] for k in ("cash", "realized", "unrealized")}, fees=format(sum((Decimal(c["finished"]["fees"]) for c in finished), Decimal(0)), "f"))  # each cycle counts its own fees
         if last["unrealized"] != unknown:
             money["equity"] = format(Decimal(cash0) + Decimal(last["realized"]) + Decimal(last["unrealized"]), "f")
     topics = {t: {"state": s, "changes_ns": at, "ended_entries": sum(e["topic"] == t for e in book.closed)} for t, (s, at) in book.topics(now).items()} if record else {}

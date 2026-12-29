@@ -538,6 +538,34 @@ def load_research_status(path: Path, now_utc: str, stale_before_utc: str, paper_
     return {"status": data, "condition": condition, "label": STATUS_LABEL}
 
 
+def load_local_notes(path: Path) -> dict:
+    """What the small local model worded from counted figures, and how its last runs ended. The figures stand beside every sentence."""
+    if not os.path.lexists(path):
+        return {"state": "NOT_RUN_YET"}
+    try:
+        data = _strict(_read(path))
+        _keys(data, {"schema_id", "model", "authority", "last", "note", "runs"})
+        _need(data["schema_id"] == "polymarket-local-notes-v1" and data["authority"] == "WORDS_ONLY" and _is(data["model"], _WORD) and type(data["runs"]) is list and 0 < len(data["runs"]) <= 30)
+        for row in data["runs"]:
+            _keys(row, {"at_ns", "state", "reason", "used"})
+            _need(_time(row["at_ns"]) and row["at_ns"] is not None and _enum(row["state"], ("WRITTEN", "NOT_WRITTEN")) and _opt(row["reason"], CODE_RE) and (row["reason"] is None) == (row["state"] == "WRITTEN"))
+            if row["used"] is not None:
+                _keys(row["used"], {"load_seconds", "answer_seconds", "peak_memory_gib", "prompt_tokens", "answer_tokens"})
+                _need(all(v is None or type(v) in (int, float) and 0 <= v < 1e9 for v in row["used"].values()))
+        _need(data["last"] == data["runs"][-1])
+        note = data["note"]
+        if note is not None:
+            _keys(note, {"at_ns", "lines", "left_out", "facts"})
+            _need(_time(note["at_ns"]) and note["at_ns"] is not None and _count(note["left_out"]) and type(note["facts"]) is dict and 0 < len(note["facts"]) <= 16
+                  and all(_is(k, _WORD) and v is not None and _text(v) for k, v in note["facts"].items()) and type(note["lines"]) is list and 0 < len(note["lines"]) <= 5)
+            for line in note["lines"]:
+                _keys(line, {"text", "facts"})
+                _need(line["text"] is not None and _text(line["text"], 200) and type(line["facts"]) is list and 0 < len(line["facts"]) <= 3 and all(type(n) is str and n in note["facts"] for n in line["facts"]))
+    except (AgentOpsUnavailable, KeyError, TypeError, ValueError):
+        return {"state": "FAILED"}
+    return {"state": "READ", **{k: data[k] for k in ("model", "last", "note", "runs")}}
+
+
 def load_projection(path: Path, expected_sha256: str) -> dict:
     """Read on every request: the pinned bytes, then the closed schema. Never cached, never written."""
     raw = _read(path)

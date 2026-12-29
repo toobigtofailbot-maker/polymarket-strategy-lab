@@ -128,6 +128,7 @@ class CockpitConfig:
     chat_hermes_root: Path | None = None
     chat_offline_test: bool = False
     chat_provider_directory: Path | None = None  # hand-over to the attended chat command; alone it permits nothing
+    local_notes_path: Path | None = None  # S10-XL-OPERATIONAL-CLOSURE-02: words of the small local model about counted figures
 
     def __post_init__(self) -> None:
         agent_ops.check_config(
@@ -178,7 +179,7 @@ def _needs(config: CockpitConfig, path: str) -> str | None:
     for start, given, flag in (
             ("/api/market-truth/", config.market_truth_path, "--market-truth-store"),
             ("/api/experiments", config.experiment_registry_path, "--experiment-registry"),
-            ("/api/paper/", config.paper_store_path, "--paper-store"),
+            ("/api/paper/", config.paper_store_path if _paper_source(config)["kind"] == "NONE" else True, "--paper-store"),
             ("/api/gateway/", config.gateway_store_path, "--gateway-store"),
             ("/api/strategies", config.strategy_lifecycle_path, "--strategy-lifecycle-store"),
             ("/api/ops/portfolio", config.strategy_lifecycle_path, "--strategy-lifecycle-store"),
@@ -268,9 +269,76 @@ def _open_market(path: Path | None) -> sqlite3.Connection:
         raise CockpitError("SOURCE_UNAVAILABLE") from None
 
 
-def _paper_checked(path: Path | None) -> paper.PaperSnapshot:
+def _paper_source(config: CockpitConfig) -> dict[str, Any]:
+    """Which simulated account the page shows, in one word each for the system and for its account. ``store`` is for this server only."""
+    none = {"kind": "NONE", "system": "NOT_CONFIGURED", "account": "NOT_CONFIGURED", "reason": None, "source_label": None, "as_of": None,
+            "cycle": None, "closed_at_ns": None, "active_cycle": None, "cycles_closed": None, "store": None}
+    if config.paper_store_path is not None:  # the fixed store of a release without the autonomous system stays as it was
+        readable = _readable(_paper_summary, config.paper_store_path)
+        return {**none, "kind": "FIXED_STORE", "system": "CONFIGURED", "account": "FIXED_STORE" if readable else "FAILED", "store": config.paper_store_path}
+    if config.research_status_path is None:
+        return none
+    path = config.research_status_path
     try:
-        return paper.verified_paper(_validated_path(path))
+        if path.parent.is_dir() and not path.exists() and not path.is_symlink() and not (path.parent / "step" / "journal.jsonl").exists():
+            return {**none, "kind": "CYCLES", "system": "WAITING_FOR_RECORD", "account": "EMPTY"}  # nothing has started yet; that is no failure
+        found = _research_loop(path)
+        if found["status"]["schema_id"] != agent_ops.PAPER_STATUS_SCHEMA:
+            return none  # the research cycle has no simulated account of its own
+        status = found["status"]
+        system, reason = paper.system_state(found)
+        value = {**none, "kind": "CYCLES", "system": system, "reason": reason, "source_label": status["source_label"], "as_of": status["at"], "cycles_closed": status["cycles"]["finished"],
+                 "active_cycle": status["cycles"]["frozen"] if status["cycles"]["frozen"] > status["cycles"]["finished"] else None}
+    except (CockpitError, OSError):
+        return {**none, "kind": "CYCLES", "system": "FAILED", "account": "FAILED", "reason": "STATUS_NOT_READABLE"}
+    try:
+        closed = paper.closed_cycle(config.research_status_path, status)
+    except paper.PaperUnavailable:
+        return {**value, "account": "FAILED", "reason": "CLOSED_CYCLE_NOT_VERIFIED"}
+    if closed is None:
+        return {**value, "account": "EMPTY"}
+    store, row = closed
+    if value["active_cycle"] is not None and value["active_cycle"] <= row["cycle"]:  # the journal is written before the status: this cycle has just closed
+        value.update(active_cycle=None, cycles_closed=row["cycle"], system="IDLE" if system == "RUNNING" else system)
+    return {**value, "account": "HISTORICAL" if system in paper.OLD_STATES else "CLOSED_CYCLE", "cycle": row["cycle"], "closed_at_ns": row["at_ns"], "store": store}
+
+
+def _loop_view(config: CockpitConfig) -> dict[str, Any]:
+    """The checked status file and, for the paper system, one row for each closed cycle of the account that ``/api/health`` names."""
+    found = _research_loop(config.research_status_path)
+    if found["status"]["schema_id"] != agent_ops.PAPER_STATUS_SCHEMA:
+        return found
+    account = _paper_source(config)
+    try:
+        history = paper.cycle_history(config.research_status_path) if account["kind"] == "CYCLES" and account["cycle"] is not None else []
+    except paper.PaperUnavailable:
+        history = []  # changed since the look above; the next answer names it
+    return {**found, "history": history}
+
+
+def _paper_read(config: CockpitConfig, read: Any) -> dict[str, Any]:
+    """The answer of ``read`` for the store to show now. The account of a closed cycle carries its number and its state,
+    so that no reader can take it for another cycle or for the present."""
+    if config.paper_store_path is not None:
+        return read(config.paper_store_path)
+    found = _paper_source(config)
+    return {**read(found["store"]), "cycle": found["cycle"], "account": found["account"]}
+
+
+def _items(items: list[dict[str, Any]], limit: int) -> dict[str, Any]:
+    return {"items": items, "count": len(items), "limit": limit}
+
+
+def _paper_store(store: Path | paper.ClosedStore | None) -> Path | paper.ClosedStore:
+    if isinstance(store, paper.ClosedStore):
+        _validated_path(store.path)
+        return store
+    return _validated_path(store)
+
+
+def _paper_checked(path: Path | paper.ClosedStore | None) -> paper.PaperSnapshot:
+    try:
+        return paper.checked(_paper_store(path))
     except paper.PaperUnavailable:
         raise CockpitError("SOURCE_UNAVAILABLE") from None
 
@@ -279,9 +347,9 @@ def _paper_state(path: Path | None):
     return _paper_checked(path).state
 
 
-def _paper_performance(path: Path | None, report: Path | None) -> dict[str, Any]:
+def _paper_performance(path: Path | paper.ClosedStore | None, report: Path | None) -> dict[str, Any]:
     try:
-        return paper.performance(_validated_path(path), report)
+        return paper.performance(_paper_store(path), report)
     except paper.PaperUnavailable:
         raise CockpitError("SOURCE_UNAVAILABLE") from None
 
@@ -819,7 +887,7 @@ def _research_loop(path: Path) -> dict[str, Any]:
 
 def _chat_reads(config: CockpitConfig) -> dict[str, Any]:
     """The configured read projections of the page, by the names that the facts of a question carry."""
-    market, registry, store = config.market_truth_path, config.experiment_registry_path, config.paper_store_path
+    market, registry, store = config.market_truth_path, config.experiment_registry_path, config.paper_store_path or config.research_status_path
     lifecycle, hermes = config.strategy_lifecycle_path, config.hermes_strategy_manager_path
     improvement, status = config.agent_improvement_projection_path, config.research_status_path
     reads = {
@@ -827,10 +895,10 @@ def _chat_reads(config: CockpitConfig) -> dict[str, Any]:
         "market_recent": (market, lambda: _recent_market(market, MAX_LIMIT)),
         "experiments": (registry, lambda: _registry_summary(_registry_entries(registry))),
         "experiment_rows": (registry, lambda: _experiment_views(_registry_entries(registry))),
-        "paper": (store, lambda: _paper_summary(store)),
-        "paper_performance": (store, lambda: _paper_performance(store, None)),
-        "paper_positions": (store, lambda: _paper_positions(store, 5)),
-        "paper_risk": (store, lambda: _paper_risk(store)),
+        "paper": (store, lambda: _paper_read(config, _paper_summary)),
+        "paper_performance": (store, lambda: _paper_read(config, lambda path: _paper_performance(path, None))),
+        "paper_positions": (store, lambda: _paper_read(config, lambda path: _items(_paper_positions(path, 5), 5))),
+        "paper_risk": (store, lambda: _paper_read(config, _paper_risk)),
         "gateway": (config.gateway_store_path, lambda: _gateway_status(config.gateway_store_path)),
         "strategies": (lifecycle, lambda: research.strategy_list(lifecycle, hermes, MAX_LIMIT)),
         "assessments": (hermes, lambda: research.assessment_list(lifecycle, hermes, MAX_LIMIT)),
@@ -971,11 +1039,13 @@ def create_app(config: CockpitConfig) -> FastAPI:
         wp170_readable = _readable(_registry_entries, config.experiment_registry_path)
         paper_readable = _readable(_paper_summary, config.paper_store_path)
         gateway_readable = _readable(_gateway_status, config.gateway_store_path)
+        system = _paper_source(config)
         paper_ok = config.paper_store_path is None or paper_readable
         gateway_ok = config.gateway_store_path is None or gateway_readable
         return {
             "status": "OK"
             if wp169_readable and wp170_readable and paper_ok and gateway_ok
+            and system["system"] not in ("FAILED", "REFUSED", "STALE") and system["account"] != "FAILED"
             else "DEGRADED",
             "read_only": True,
             "wp169": {
@@ -994,6 +1064,8 @@ def create_app(config: CockpitConfig) -> FastAPI:
                 "configured": config.gateway_store_path is not None,
                 "readable": gateway_readable,
             },
+            **({} if config.research_status_path is None else {"paper_system": {k: v for k, v in system.items() if k != "store"}}),
+            **({} if config.local_notes_path is None else {"local_notes": agent_ops.load_local_notes(config.local_notes_path)}),
         }
 
     @app.get("/api/overview")
@@ -1006,8 +1078,8 @@ def create_app(config: CockpitConfig) -> FastAPI:
             "market_truth": market,
             "experiments": experiments,
             "paper": (
-                _paper_summary(config.paper_store_path)
-                if config.paper_store_path is not None
+                _paper_read(config, _paper_summary)
+                if _paper_source(config)["store"] is not None
                 else None
             ),
             "gateway": (
@@ -1054,41 +1126,37 @@ def create_app(config: CockpitConfig) -> FastAPI:
 
     @app.get("/api/paper/summary")
     def paper_summary() -> dict[str, Any]:
-        return _paper_summary(config.paper_store_path)
+        return _paper_read(config, _paper_summary)
 
     @app.get("/api/paper/performance")
     def paper_performance(request: Request) -> dict[str, Any]:
         if list(request.query_params.multi_items()):
             raise CockpitError("INVALID_INPUT")
-        return _paper_performance(config.paper_store_path, config.paper_report_path)
+        return _paper_read(config, lambda store: _paper_performance(store, store.report if isinstance(store, paper.ClosedStore) else config.paper_report_path))
 
     @app.get("/api/paper/orders")
     def paper_orders(request: Request) -> dict[str, Any]:
         limit = _request_limit(request)
-        items = _paper_orders(config.paper_store_path, limit)
-        return {"items": items, "count": len(items), "limit": limit}
+        return _paper_read(config, lambda store: _items(_paper_orders(store, limit), limit))
 
     @app.get("/api/paper/fills")
     def paper_fills(request: Request) -> dict[str, Any]:
         limit = _request_limit(request)
-        items = _paper_fills(config.paper_store_path, limit)
-        return {"items": items, "count": len(items), "limit": limit}
+        return _paper_read(config, lambda store: _items(_paper_fills(store, limit), limit))
 
     @app.get("/api/paper/positions")
     def paper_positions(request: Request) -> dict[str, Any]:
         limit = _request_limit(request)
-        items = _paper_positions(config.paper_store_path, limit)
-        return {"items": items, "count": len(items), "limit": limit}
+        return _paper_read(config, lambda store: _items(_paper_positions(store, limit), limit))
 
     @app.get("/api/paper/risk")
     def paper_risk() -> dict[str, Any]:
-        return _paper_risk(config.paper_store_path)
+        return _paper_read(config, _paper_risk)
 
     @app.get("/api/paper/audit")
     def paper_audit(request: Request) -> dict[str, Any]:
         limit = _request_limit(request)
-        items = _paper_audit(config.paper_store_path, limit)
-        return {"items": items, "count": len(items), "limit": limit}
+        return _paper_read(config, lambda store: _items(_paper_audit(store, limit), limit))
 
     @app.get("/api/gateway/status")
     def gateway_status() -> dict[str, Any]:
@@ -1206,13 +1274,12 @@ def create_app(config: CockpitConfig) -> FastAPI:
 
     # S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01: opt-in recorded state of the research cycle. GET only.
     if config.research_status_path is not None:
-        status_path = config.research_status_path
 
         @app.get("/api/ops/research-loop")
         def ops_research_loop(request: Request) -> dict[str, Any]:
             if list(request.query_params.multi_items()):
                 raise CockpitError("INVALID_INPUT")
-            return _research_loop(status_path)
+            return _loop_view(config)
 
     # S10-CC-STREAM-01: default-off same-origin refresh/resync signal transport. GET only; the
     # events carry transport metadata only and never canonical domain payloads. Existing GET
@@ -1424,6 +1491,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--agent-improvement-projection-sha256")
     parser.add_argument("--research-status", type=Path)
     parser.add_argument("--paper-report", type=Path)
+    parser.add_argument("--local-notes", type=Path)
     parser.add_argument("--owner-access-file", type=Path)
     parser.add_argument("--owner-public-origin")
     parser.add_argument("--chat-directory", type=Path)
@@ -1478,6 +1546,7 @@ def main(argv: list[str] | None = None) -> int:
                 agent_improvement_projection_path=args.agent_improvement_projection,
                 agent_improvement_projection_sha256=args.agent_improvement_projection_sha256,
                 research_status_path=args.research_status,
+                local_notes_path=args.local_notes,
                 paper_report_path=args.paper_report,
                 owner_access_path=args.owner_access_file,
                 owner_public_origin=args.owner_public_origin,

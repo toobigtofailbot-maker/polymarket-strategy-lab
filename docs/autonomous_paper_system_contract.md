@@ -50,6 +50,10 @@ service goes on from seals, journal and stores, and nothing is done twice. A cut
 
 - **A segment** is one new WP169 store over 300 to 3600 seconds, closed by one seal that names the digest of the store, of its selection and of the seal before. A crash seals it as `INTERRUPTED`. A stream on which nobody spoke at the end is
   sealed as `STREAM_LOST`, never as a full segment, and the next one waits longer.
+- **Topics** ask for facts. A record whose topic asks for a lead, such as a headline, is refused (`TOPIC_ASKS_FOR_A_LEAD_ONLY`): a lead is never delivered, so no market of it could ever be forecast.
+- **Pages.** The list is read from `/markets/keyset` with the cursor of the source, open markets only, with an end between the two hours of the record. The record may name up to eight tags of the source (`tag_ids`); then only their lists are read, one after the other, and a market must still fit a topic rule. On 2026-12-29 the tags 159 (Fed) and 100448 (ECB) held 61 fitting markets on two pages, while 157 pages of the whole list had not reached its end. One round keeps its two ends and goes on in the next segment. A place that the source refuses is dropped and the list
+  starts again. The older address refuses every offset above 2000 since 2026, so a round could not get past it.
+- **Single markets.** A held or waiting market is read from the same address by its number, because the page of one market gives no event since 2026, and a market without its event is refused. The page of one market is read for held and ended ones, whose end only it proves.
 - **Choice of markets.** Fixed rules: held positions, valid signals, longest waiting, then a turn by digest. Each market that was read is counted with its reason. Read pages are not all pages, and the status never says so.
 - **Fees.** Captured fee facts must lie under the owner's bound at every price step. Missing facts give `FEE_UNKNOWN`, never zero.
 - **Ends.** Only raw bytes of a sealed page with closed, resolved and prices of exactly one and zero settle a market. This needs no stream. Two different winners stop as `RESOLUTION_CONFLICT`.
@@ -106,6 +110,11 @@ ROLES_DISAGREE, an open question, a contradiction that stays, or a missing answe
 `step` writes `status.json`, schema `s10-autonomous-paper-status-v1`, at least every minute. The Control Center reads it with the existing option `--research-status` and route `/api/ops/research-loop`, by its schema; a status of the research tick is
 read as before.
 
+**The account on the page.** Overview and Paper Operations follow the paper system from cycle to cycle. The journal, checked row by row, names the last closed cycle; its report, plan, opening and store must have the digests and the head that
+journal and report name. The time of a file decides nothing. If one of them differs, Overview and Paper Operations show no amount, also not that of an earlier cycle; Operations still shows the figures of the status file, named as recorded and not verified. Of earlier cycles the history shows what the chained journal recorded; only the last one is compared with its report and store. A cycle that still runs is named and never read. The fixed store of `--paper-store` is read as before
+and wins when both are given. `/api/health` holds the state as `paper_system`: `WAITING_FOR_RECORD`, `CONFIGURED`, `IDLE`, `RUNNING`, `PAUSED`, `REFUSED`, `STOPPED`, `ENDED`, `STALE` or `FAILED`, and for the account `EMPTY`, `CLOSED_CYCLE`,
+`HISTORICAL` or `FAILED`. Amounts of a stopped, ended or old system are `HISTORICAL`. Fees and the curve inside a store cover one cycle; the status adds up the fees of all cycles, and the history has one row for each.
+
 | Condition | Meaning |
 |---|---|
 | `NO_RECORD` | nothing is allowed |
@@ -132,7 +141,7 @@ The parts that need the pinned Hermes and those that need Linux file rights skip
 
 ## 11. Limits
 
-- Proven on made pages, streams and answers. No real page, account, host or model was used. How venue pages look today is known from the merged recorder and its tests.
+- The tests prove it on made pages, streams and answers. On 2026-12-29 a bounded technical trial read real public pages, books and the stream on the host, in a folder of its own and marked FIXTURE: two rounds of 50 pages, segments of 300 seconds, one empty closed cycle, and one cycle with made signals that ended in two simulated fills. It had no record, account or model and is no evidence for a forecast or a result.
 - A simulated fill at recorded depth is no proof that an order would have filled. At most five levels of a side are used.
 - Terms of the market source, fees, entitlement and the visible model are statements of the owner.
 - A new start of the collector after a crash loses the rest of that segment.

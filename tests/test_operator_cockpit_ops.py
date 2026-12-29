@@ -10,7 +10,10 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import dataclasses
+from decimal import Decimal
 import hashlib
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -23,6 +26,7 @@ import src.operator_cockpit as cockpit
 import src.operator_cockpit_agent_ops as agent_ops
 import src.operator_cockpit_chat as chat
 import src.operator_cockpit_ops as ops
+import src.operator_cockpit_paper as cockpit_paper
 from src.strategy_lifecycle import (
     RISK_BANDS,
     StrategyLifecycleSnapshot,
@@ -35,7 +39,7 @@ from src.strategy_lifecycle import (
     initialize_strategy_lifecycle_store,
     load_strategy_lifecycle_store,
 )
-from tests.test_operator_cockpit import _asgi_call, _gateway_store, _get, _paper_store, page_source, run_page_code
+from tests.test_operator_cockpit import _asgi_call, _experiment_store, _gateway_store, _get, _market_store, _paper_store, page_source, run_page_code
 from tests.test_operator_cockpit_research import LIMITS, World, _health, _restriction, make_world
 from tests.tools.alpha import test_run_nine_role_coordination as B4T
 from tools.alpha import run_bot_improvement as A9CLI
@@ -705,11 +709,11 @@ def test_o18_storybook_closes_every_ops_request() -> None:
         assert intercepted in stories, intercepted
     for story in ("OpsAllSourcesAvailable", "OpsNoActivePolicy", "OpsCapacityRejectedRestriction",
                   "OpsGatewayUnavailable", "OpsPaperUnavailable", "OpsRecordedRestrictedLive",
-                  "OpsAgentImprovementVerified", "OpsAgentImprovementUnavailable", "OpsResearchLoopStopped"):
+                  "OpsAgentImprovementVerified", "OpsAgentImprovementUnavailable", "OpsResearchLoopStopped", "OpsLocalModelNote"):
         assert f"export const {story} = meta.story(" in stories, story
     # S10-CAP-BOT-IMPROVEMENT-01: +2 stories; research cycle: +1; S10-CAP-FINAL-CONTROL-CENTER-01: +1 and the tabs in the address.
-    assert re.findall(r'args: \{ path: "(/ops[^"]*)" \}', stories) == ["/ops"] * 6 + ["/ops?tab=improvement"] * 2 + ["/ops?tab=operations"] * 2
-    assert stories.count("opsHandlers.fallback") == 10
+    assert re.findall(r'args: \{ path: "(/ops[^"]*)" \}', stories) == ["/ops"] * 6 + ["/ops?tab=improvement"] * 2 + ["/ops?tab=operations"] * 3  # the last one: S10-XL-OPERATIONAL-CLOSURE-02
+    assert stories.count("opsHandlers.fallback") == 11
     assert not re.search(r"https?://", stories)
     preview = (ROOT / "src" / "operator_cockpit_frontend" / ".storybook" / "preview.ts").read_text(
         encoding="utf-8"
@@ -1443,7 +1447,7 @@ def test_the_autonomous_paper_view_tells_real_simulated_old_and_unknown_apart(tm
 
     def told() -> dict:
         reads = cockpit._chat_reads(cockpit.CockpitConfig(None, None, research_status_path=path))
-        assert set(reads) == {"research_loop"}
+        assert set(reads) == {"research_loop", "paper", "paper_performance", "paper_positions", "paper_risk"}  # the account of the page is the account of the conversation
         return {f["id"].removeprefix("research_loop."): f for f in chat.collect_facts(reads, None) if f["source"] == "research_loop"}
 
     assert _get(app, LOOP_ROUTE) == UNAVAILABLE and told()["source"]["reason"] == "SOURCE_UNAVAILABLE"
@@ -1501,7 +1505,7 @@ def test_the_autonomous_paper_view_tells_real_simulated_old_and_unknown_apart(tm
     path.write_bytes(agent_ops.canonical_bytes(_loop()))
     assert _get(app, LOOP_ROUTE)[1]["status"]["schema_id"] == "s10-research-status-v1" and told()["tick"]["value"] == "TRIAL_COMPLETE" and "data" not in told()
     api, page = (FRONTEND / "api.ts").read_text(encoding="utf-8"), (FRONTEND / "views/ops.tsx").read_text(encoding="utf-8")
-    assert api.count("/ops/research-loop") == 2 and "overviewLoop(await getJson<RecordedLoop>(" in api
+    assert api.count("/ops/research-loop") == 3 and "overviewLoop(await getJson<RecordedLoop>(" in api
     part = page[page.index("const CONDITION_WORDS"):page.index("function ResearchLoopPanel(")]
     assert set(re.findall(r"^  ([A-Z_]+): \[", part, re.M)) == {"ACTIVE", "EXITS_ONLY", "DEGRADED", "STALE", "STOPPED", "NOT_YET_VALID", "ENDED", "NO_RECORD"} and part.count('["success"') == 1 and 'ACTIVE: ["success"' in part
     assert {*re.findall(r"^  ([A-Z_]+): \"", part, re.M)} == set(agent_ops.PAPER_LABELS)
@@ -1518,7 +1522,7 @@ const tick = { status: { as_of: "x", tick: { status: "OK", code: null } }, condi
 const none = { ...GIVEN, learning: null, cycles: { ...GIVEN.cycles, last: null }, paper: { ...GIVEN.paper, entries: null, explore_entries: null } };
 const out = [overviewLoop(tick) === tick, overviewLoop({ status: GIVEN, condition: "ACTIVE" }), overviewLoop({ status: none, condition: "NO_RECORD" }).status];
 """.replace("GIVEN", "(" + json.dumps(_paper_system()) + ")"))
-    assert out[0] is True and out[1] == {"condition": "ACTIVE", "status": {"as_of": "2027-01-01T06:00:00Z", "tick": {"status": "PAPER_CYCLE_5_FINISHED", "code": None}, "next_tick_utc": "", "ideas": {"seen": 4, "ended": 1},
+    assert out[0] is True and out[1] == {"condition": "ACTIVE", "history": [], "status": {"as_of": "2027-01-01T06:00:00Z", "tick": {"status": "PAPER_CYCLE_5_FINISHED", "code": None}, "next_tick_utc": "", "ideas": {"seen": 4, "ended": 1},
                                                                              "paper": {"entries": 3, "explore_entries": 1}}}
     assert (out[2]["ideas"], out[2]["paper"], out[2]["tick"]["status"]) == ({"seen": "UNKNOWN", "ended": "UNKNOWN"}, None, "NO_PAPER_CYCLE_FINISHED_YET")
 
@@ -1535,6 +1539,11 @@ def test_the_view_follows_a_real_fixture_run_over_a_restart_a_stop_and_the_end(t
     app = cockpit.create_app(cockpit.CockpitConfig(None, None, research_status_path=path))
     monkeypatch.setattr(cockpit, "time", SimpleNamespace(**{k: getattr(real, k) for k in ("strftime", "gmtime", "time_ns", "monotonic", "sleep")}, time=lambda: clock.at / 10**9))
     seen = lambda: _get(app, LOOP_ROUTE)[1]  # noqa: E731
+
+    def agree(account: str = "CLOSED_CYCLE") -> None:  # the account, the status and the history name the same cycle and the same money
+        told, held, money = seen(), _get(app, "/api/health")[1]["paper_system"], _get(app, "/api/paper/summary")[1]
+        assert held["account"] == money["account"] == account and held["cycle"] == money["cycle"] == told["status"]["cycles"]["finished"] == told["history"][-1]["cycle"]
+        assert Decimal(money["cash"]) == Decimal(told["status"]["paper"]["cash"]) == Decimal(told["history"][-1]["cash"]) and Decimal(money["realized_pnl"]) == Decimal(told["status"]["paper"]["realized"])
     assert _get(app, LOOP_ROUTE) == UNAVAILABLE
     chain.turns()
     assert seen()["condition"] == "ACTIVE" and seen()["status"]["source_label"] == "FIXTURE" and {p["label"] for p in seen()["status"]["parts"].values()} <= {"FIXTURE", "UNKNOWN"}
@@ -1544,15 +1553,18 @@ def test_the_view_follows_a_real_fixture_run_over_a_restart_a_stop_and_the_end(t
         chain.turns()
         assert len(PAPER.W.seals()) < 9
     before = seen()["status"]
+    agree()
     assert before["cycles"]["fills"] >= 1 and [p["state"] for p in before["paper"]["positions"]] == ["HELD"] and before["learning"]["forecasts"] == 1 and before["signals"][0]["state"] == "USABLE"
     chain.step = PAPER.W.Stepper(chain.gate, chain.w)  # another process on the same files
     chain.step.last = None
     clock.at += 31 * PAPER.S
     chain.tick()
     after = seen()["status"]
+    agree()
     assert all(after[k] == before[k] for k in ("cycles", "paper", "signals", "learning", "roles", "sources")) and after["at"] > before["at"]
     clock.at += 181 * PAPER.S
     assert seen()["condition"] == "STALE"  # nobody has written
+    agree("HISTORICAL")
     chain.tick()
     clock.at += 2 * PAPER.H
     chain.tick()
@@ -1560,10 +1572,232 @@ def test_the_view_follows_a_real_fixture_run_over_a_restart_a_stop_and_the_end(t
     (PAPER.W.STATE_ROOT / PAPER.W.STOP_MARK).write_bytes(b"")
     chain.step.idle("STOPPED")
     assert seen()["condition"] == "STOPPED"
+    agree("HISTORICAL")
     (PAPER.W.STATE_ROOT / PAPER.W.STOP_MARK).unlink()
     chain.step.close("REVOKED")
     end = seen()
     assert end["condition"] == "ENDED" and [p["state"] for p in end["status"]["paper"]["positions"]] == ["HELD_UNMANAGED"] and end["status"]["record"]["sha256"] == record_sha256
+    agree("HISTORICAL")
+
+
+# ------------------------------------------------------------------ S10-XL-OPERATIONAL-CLOSURE-02: the account of the last closed cycle
+
+def test_one_word_for_the_system_and_no_failure_before_the_first_record(tmp_path, monkeypatch) -> None:
+    """X03: configured, waiting, idle, running, paused, refused, stopped, ended, stale and failed are told apart."""
+    say = lambda condition, *changes: cockpit_paper.system_state({"status": _paper_system(*changes), "condition": condition})  # noqa: E731
+    assert say("ACTIVE") == ("RUNNING", None) and say("ACTIVE", ("cycles.frozen", 5))[0] == "IDLE"
+    assert [say(c)[0] for c in ("NOT_YET_VALID", "EXITS_ONLY", "STOPPED", "ENDED", "STALE", "NO_RECORD")] == ["CONFIGURED", "PAUSED", "STOPPED", "ENDED", "STALE", "WAITING_FOR_RECORD"]
+    assert say("NEW_WORD")[0] == "NEW_WORD"  # the page has no words for it and never calls it good
+    assert say("DEGRADED", ("parts.step.refused", {"segments": "SEGMENT_CHANGED"})) == ("REFUSED", "SEGMENT_CHANGED")
+    assert say("DEGRADED", ("parts.collect.state", "STALE"), ("parts.collect.reason", "NO_SIGN_OF_LIFE")) == ("FAILED", "NO_SIGN_OF_LIFE")
+    root = tmp_path.resolve() / "paper"
+    config = cockpit.CockpitConfig(None, None, research_status_path=root / "status.json")
+    app = cockpit.create_app(config)
+    health = lambda: _get(app, "/api/health")[1]  # noqa: E731
+    said = lambda: tuple(health()["paper_system"][k] for k in ("system", "account", "reason"))  # noqa: E731
+    assert said() == ("FAILED", "FAILED", "STATUS_NOT_READABLE")  # not even the folder
+    root.mkdir()
+    assert said() == ("WAITING_FOR_RECORD", "EMPTY", None)
+    assert _get(app, "/api/paper/summary") == UNAVAILABLE  # no invented zero
+    (root / "status.json").write_bytes(b"{}")
+    assert health()["paper_system"]["system"] == "FAILED" and health()["status"] == "DEGRADED"
+    assert "paper_system" not in _get(cockpit.create_app(cockpit.CockpitConfig(None, None)), "/api/health")[1]
+    # A closed account of a system that is old, stopped or ended is history; of a working one it is the last closed cycle.
+    with monkeypatch.context() as made:
+        made.setattr(cockpit_paper, "closed_cycle", lambda _path, _status: ("store", {"cycle": 3, "at_ns": 1}))
+        made.setattr(cockpit, "_readable", lambda *_args: True)  # the other sources are fine
+        for condition, account in (("ACTIVE", "CLOSED_CYCLE"), ("EXITS_ONLY", "CLOSED_CYCLE"), ("STALE", "HISTORICAL"), ("STOPPED", "HISTORICAL"), ("ENDED", "HISTORICAL")):
+            made.setattr(cockpit, "_research_loop", lambda _path, condition=condition: {"status": _paper_system(), "condition": condition})
+            assert cockpit._paper_source(config)["account"] == account, condition
+            assert health()["status"] == ("DEGRADED" if condition == "STALE" else "OK"), condition
+        # The status of the research cycle has no account: the page names the option that is missing, as before.
+        made.setattr(cockpit, "_research_loop", lambda _path: {"status": {"schema_id": "another"}, "condition": "ACTIVE"})
+        assert cockpit._needs(config, "/api/paper/summary") == "--paper-store"
+    assert cockpit._needs(config, "/api/paper/summary") is None
+
+
+@pytest.mark.skipif(os.name != "posix", reason="the services run on Linux alone")
+def test_the_page_shows_the_last_closed_cycle_of_a_verified_chain_and_nothing_else(tmp_path, monkeypatch) -> None:
+    """X03 and X04: chosen by the journal, never by the time of a file; every changed, linked or foreign file closes the account."""
+    from tests.deployment import test_autonomous_paper as PAPER
+    PAPER.layout(tmp_path, monkeypatch)
+    PAPER.install(PAPER.record(provider=PAPER.route()))
+    clock = PAPER.Clock()
+    chain = PAPER.Chain(PAPER.Venue(clock, [PAPER.row(m, "Will the Fed r\u00e4ise \u2013 or hold?" if m == 3 else None) for m in (1, 2, 3)]))  # the journal hashes escaped text
+    root, real = PAPER.W.STATE_ROOT, cockpit.time
+    config = cockpit.CockpitConfig(_market_store(tmp_path), _experiment_store(tmp_path), research_status_path=root / "status.json")
+    app = cockpit.create_app(config)
+    monkeypatch.setattr(cockpit, "time", SimpleNamespace(**{k: getattr(real, k) for k in ("strftime", "gmtime", "time_ns", "monotonic", "sleep")}, time=lambda: clock.at / 10**9))
+    source = lambda: _get(app, "/api/health")[1]["paper_system"]  # noqa: E731
+    seen_running = []
+
+    def during() -> None:  # the collector has an event loop of its own, so the page is asked from another thread
+        with ThreadPoolExecutor(1) as pool:
+            pool.submit(ask).result()
+
+    def ask() -> None:
+        if (root / "status.json").exists():
+            now = source()
+            if now["active_cycle"] is not None:
+                seen_running.append((now["system"], now["cycle"], now["active_cycle"], _get(app, "/api/paper/summary")[0]))
+    chain.each = during
+    chain.turns()
+    chain.says(1)
+    while not chain.held():
+        chain.turns()
+        assert len(PAPER.W.seals()) < 9
+    chain.turns()  # one more cycle after the fill: its own fees are not those of the account
+    # The page closes and opens on the numbers of the journal, and a running cycle is only named.
+    last = chain.cycle()
+    account, body = source(), _get(app, LOOP_ROUTE)[1]
+    assert (account["account"], account["cycle"], account["cycles_closed"]) == ("CLOSED_CYCLE", last["cycle"], last["cycle"]) and account["source_label"] == "FIXTURE"
+    assert not {"store", "report"} & set(account) and str(root) not in json.dumps([body, _get(app, "/api/health")[1]])
+    assert seen_running and all(system == "RUNNING" and (closed or 0) == active - 1 and code == (200 if closed else 503) for system, closed, active, code in seen_running)
+    summary, performance = _get(app, "/api/paper/summary")[1], _get(app, "/api/paper/performance")[1]
+    assert summary["cash"] == last["finished"]["cash"] == body["history"][-1]["cash"] and body["status"]["cycles"]["fills"] >= 1 and len(_get(app, "/api/paper/positions")[1]["items"]) == 1
+    assert performance["run_report"]["state"] == "MATCHES_STORE" and [r["cycle"] for r in body["history"]] == list(range(1, last["cycle"] + 1))
+    assert _get(app, "/api/overview")[1]["paper"]["cash"] == summary["cash"] and _get(app, "/api/health")[1]["paper_system"]["account"] == "CLOSED_CYCLE"
+    fees = [Decimal(r["fees"]) for r in body["history"]]
+    assert Decimal(body["status"]["paper"]["fees"]) == sum(fees) != fees[-1]
+    assert all(_get(app, f"/api/paper/{name}")[1]["cycle"] == last["cycle"] for name in ("summary", "performance", "orders", "fills", "positions", "risk", "audit")) and summary["account"] == "CLOSED_CYCLE"
+    reads = cockpit._chat_reads(config)
+    moved = {f["id"]: f for f in chat.collect_facts({**reads, "paper_performance": lambda: {**reads["paper_performance"](), "cycle": last["cycle"] + 1}}, {"view": "paper", "id": None})}
+    assert moved["paper_performance.source"]["reason"] == "ANOTHER_CYCLE_CLOSED" and "paper_performance.drawdown" not in moved and moved["paper.cycle"]["value"] == str(last["cycle"])  # one question, one cycle
+    facts = {f["id"]: f for f in chat.collect_facts(reads, {"view": "paper", "id": None})}
+    assert facts["paper.cycle"]["value"] == str(last["cycle"]) and facts["paper.account"]["value"] == "CLOSED_CYCLE" and "within this cycle" in facts["paper_performance.drawdown"]["label"]
+
+    # An older cycle with a newer file time changes nothing.
+    first, folder = root / "cycles" / "000001", root / "cycles" / f"{last['cycle']:06d}"
+    os.utime(first / "run" / "paper_store.sqlite3")
+    assert source()["cycle"] == last["cycle"]
+
+    def closed(path, change, undo) -> None:
+        monkeypatch.setattr(cockpit_paper, "_chain", None)
+        monkeypatch.setattr(cockpit_paper, "_kept", None)
+        change()
+        try:
+            assert source()["account"] == "FAILED" and source()["cycle"] is None and _get(app, "/api/paper/summary") == UNAVAILABLE and _get(app, LOOP_ROUTE)[1]["history"] == [], path
+            assert _get(app, "/api/health")[1]["status"] == "DEGRADED"
+        finally:
+            undo()
+        monkeypatch.setattr(cockpit_paper, "_chain", None)
+        assert source()["account"] == "CLOSED_CYCLE", path
+
+    # The status file must name the same cycle, moment and record as the journal.
+    told = json.loads((root / "status.json").read_bytes())
+    # The journal is one step ahead of the status: the cycle has just closed and does not run any more.
+    ahead = json.loads(json.dumps(told))
+    earlier = body["history"][-2]
+    ahead["cycles"].update(finished=last["cycle"] - 1, frozen=last["cycle"], last={**told["cycles"]["last"], "cycle": earlier["cycle"], "finished_ns": earlier["at_ns"]})
+    (root / "status.json").write_bytes(agent_ops.canonical_bytes(ahead))
+    now = source()
+    assert (now["system"], now["cycle"], now["active_cycle"], now["cycles_closed"]) == ("IDLE", last["cycle"], None, last["cycle"])
+    for change in (("cycles", "last", "cycle", 99), ("cycles", "last", "cycle", last["cycle"] - 1), ("cycles", "last", "finished_ns", 7), ("cycles", "finished", last["cycle"] + 1), ("record", "sha256", "b" * 64)):
+        wrong = json.loads(json.dumps(told))
+        part = wrong
+        for name in change[:-2]:
+            part = part[name]
+        part[change[-2]] = change[-1]
+        (root / "status.json").write_bytes(agent_ops.canonical_bytes(wrong))
+        assert _get(app, "/api/health")[0] == 200 and source()["account"] == "FAILED" and _get(app, "/api/paper/summary") == UNAVAILABLE, change
+    (root / "status.json").write_bytes(agent_ops.canonical_bytes(told))
+    assert source()["account"] == "CLOSED_CYCLE"
+
+    # Rows that hash rightly and still do not belong together, and a journal that is shorter or changed in place, without a cleared memory.
+    journal_file = root / "step" / "journal.jsonl"
+    whole = journal_file.read_bytes()
+
+    def chained(change) -> bytes:
+        rows, before = [json.loads(line) for line in whole.splitlines()], None
+        change(rows)
+        for row in rows:
+            core = {**{k: row[k] for k in ("seq", "kind", "at_ns", "body")}, "before": before}
+            before = hashlib.sha256(json.dumps(core, sort_keys=True, separators=(",", ":")).encode("ascii")).hexdigest()
+            row.update(before=core["before"], hash=before)
+        return b"".join(json.dumps(row, sort_keys=True, separators=(",", ":")).encode("ascii") + b"\n" for row in rows)
+
+    def done(rows) -> dict:
+        return next(row for row in reversed(rows) if row["kind"] == "FINISHED")
+    assert chained(lambda rows: None) == whole
+    for name, raw in {
+        "one digit in an old row": whole.replace(b'"at_ns":1', b'"at_ns":2', 1), "cut in the middle": whole[:len(whole) // 2],
+        "other cash": chained(lambda rows: done(rows)["body"].update(cash="1.5")), "other result": chained(lambda rows: done(rows)["body"].update(realized="500")), "other fees": chained(lambda rows: done(rows)["body"].update(fees="77")),
+        "files without names": chained(lambda rows: [r for r in rows if r["kind"] == "FROZEN"][-1]["body"].update(sha256={})), "files as a text": chained(lambda rows: [r for r in rows if r["kind"] == "FROZEN"][-1]["body"].update(sha256="x")),
+        "no number as money": chained(lambda rows: done(rows)["body"].update(realized="x")),
+        "a moment before its predecessor": chained(lambda rows: rows[-1].update(at_ns=1)), "other text of the record": chained(lambda rows: next(r for r in rows if r["kind"] == "RECORD")["body"].update(sha256="c" * 64)),
+        "a missing cycle": chained(lambda rows: done(rows)["body"].update(cycle=last["cycle"] + 1)),
+    }.items():
+        journal_file.write_bytes(raw)
+        state = source()
+        assert state["account"] == "FAILED" and _get(app, LOOP_ROUTE)[1]["history"] == [], name
+        journal_file.write_bytes(whole)
+        assert source()["account"] == "CLOSED_CYCLE", name
+
+    # Each rule of the chain by itself, where no later check can hide that it is missing.
+    other_kind = next(json.loads(line) for line in whole.splitlines()[1:] if json.loads(line)["kind"] not in ("RECORD", "FROZEN", "FINISHED"))["seq"]
+    line = whole.splitlines(keepends=True)[other_kind]
+    for name, raw in {
+        "a changed row with its old hash": whole.replace(line, line.replace(b'"body":{', b'"body":{"added":1,', 1)),
+        "earlier than its predecessor": chained(lambda rows: rows[other_kind].update(at_ns=1)),
+        "text of the record": chained(lambda rows: next(r for r in rows if r["kind"] == "RECORD")["body"].update(sha256="c" * 64)),
+        "a number of a cycle left out": chained(lambda rows: done(rows)["body"].update(cycle=last["cycle"] + 1)),
+        "two beginnings of one cycle": chained(lambda rows: [r for r in rows if r["kind"] == "FROZEN"][-1]["body"].update(cycle=1)),
+    }.items():
+        journal_file.write_bytes(raw)
+        with pytest.raises(cockpit_paper.PaperUnavailable):
+            pytest.fail(name) if cockpit_paper._journal(root) else None
+    journal_file.write_bytes(whole)
+    assert len(cockpit_paper._journal(root).finished) == last["cycle"]
+
+    # A report that hashes rightly and names another end of the store; and a store that is exchanged between the look and the read.
+    named = json.loads((folder / "report.json").read_bytes())
+    kept_report, other_report = (folder / "report.json").read_bytes(), agent_ops.canonical_bytes({**named, "paper_head": {**named["paper_head"], "event_hash": "d" * 64}})
+    other_report = other_report if other_report.endswith(b"\n") else other_report + b"\n"
+    (folder / "report.json").write_bytes(other_report)
+    journal_file.write_bytes(chained(lambda rows: done(rows)["body"].update(report_sha256=hashlib.sha256(other_report[:-1]).hexdigest())))
+    assert source()["account"] == "FAILED"
+    (folder / "report.json").write_bytes(kept_report), journal_file.write_bytes(whole)
+    seen = cockpit._paper_source(config)["store"]
+    kept_store = seen.path.read_bytes()
+    seen.path.write_bytes((first / "run" / "paper_store.sqlite3").read_bytes())
+    with pytest.raises(cockpit.CockpitError):
+        cockpit._paper_summary(seen)
+    seen.path.write_bytes(kept_store)
+    assert cockpit._paper_performance(dataclasses.replace(seen, report_sha256="e" * 64), seen.report)["run_report"] == {"state": "UNREADABLE"}
+
+    # A fixed store beside the system wins, and its answers name no cycle.
+    fixed = cockpit.create_app(dataclasses.replace(config, paper_store_path=seen.path))
+    assert _get(fixed, "/api/health")[1]["paper_system"]["kind"] == "FIXED_STORE" and "cycle" not in _get(fixed, "/api/paper/summary")[1]
+
+    def shut(*_args, **_kwargs):
+        raise PermissionError
+    with monkeypatch.context() as patch:
+        patch.setattr(cockpit.Path, "is_dir", shut)
+        assert _get(app, "/api/health")[1]["paper_system"]["reason"] == "STATUS_NOT_READABLE"
+
+    store, report, journal = folder / "run" / "paper_store.sqlite3", folder / "report.json", root / "step" / "journal.jsonl"
+    for path in (store, report, journal, folder / "plan.json", folder / "opening.json"):
+        aside = path.with_name(path.name + ".aside")
+        closed(path, lambda: path.rename(aside), lambda: aside.rename(path))  # missing
+        closed(path, lambda: (path.rename(aside), path.symlink_to(aside)), lambda: (path.unlink(), aside.rename(path)))  # a link, also to the right bytes
+        closed(path, lambda: os.link(path, aside), aside.unlink)  # a second name
+        raw = path.read_bytes()
+        closed(path, lambda: path.write_bytes(raw.replace(b"0", b"1", 40)), lambda: path.write_bytes(raw))  # other bytes
+    raw = report.read_bytes()
+    closed("a readable report with one more field", lambda: report.write_bytes(raw.replace(b"{", b'{"more":1,', 1)), lambda: report.write_bytes(raw))  # its digest alone tells
+    other = (first / "run" / "paper_store.sqlite3").read_bytes()
+    raw = store.read_bytes()
+    closed("the store of another cycle", lambda: store.write_bytes(other), lambda: store.write_bytes(raw))
+    moved = folder.with_name("moved")
+    closed("a folder that is a link", lambda: (folder.rename(moved), folder.symlink_to(moved)), lambda: (folder.unlink(), moved.rename(folder)))
+
+    # A line that is still being written is not read; the account stays.
+    with open(journal, "ab") as handle:
+        handle.write(b'{"seq":')
+    assert source()["account"] == "CLOSED_CYCLE"
+    journal.write_bytes(journal.read_bytes()[:-7])
+    clock.at += 181 * PAPER.S
+    assert (source()["system"], source()["account"]) == ("STALE", "HISTORICAL") and _get(app, "/api/paper/summary")[1]["cash"] == summary["cash"]
 
 
 # ------------------------------------------------------------------ S10-CAP-FINAL-CONTROL-CENTER-01: the recorded operations section on the page

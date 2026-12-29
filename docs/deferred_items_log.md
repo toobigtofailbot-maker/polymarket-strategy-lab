@@ -1,5 +1,14 @@
 # Deferred Items Log
 
+## S10-XL-OPERATIONAL-CLOSURE-02 deferred items
+
+| ID | Issue | Status | Priority | Required closure | Evidence/containment |
+|---|---|---|---|---|---|
+| S10-XL-OPERATIONAL-CLOSURE-02-D001 | The terms of the venue do not clearly allow the planned automatic collection and use of its data | OWNER_ACTION_REQUIRED | P1 | The text of the answer of the venue is compared with the planned use, its conditions are kept, then the rights statement of Karl in the record | No collection runs. On 2026-12-28 its support confirmed that the public endpoints can be read without a key, gave no permission and passed the question on. On 2026-12-29 Karl reported that the responsible team has given the permission; its text was not seen when this package was written; S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01-D002 waits for the same answer |
+| S10-XL-OPERATIONAL-CLOSURE-02-D002 | A note says its figures almost word for word, because its check keeps no sentence in other words. The model chooses which figures stand first; whether that choice is good is not checked | ACCEPTED_LIMIT | P3 | A decision of the owner if a note shall ever serve for more than reading | The page shows the figures beside each sentence and says so; nothing else reads the note |
+| S10-XL-OPERATIONAL-CLOSURE-02-D003 | The live stream sends the name of its library, not one of this application; the support of the venue recommends a name that describes the application. The reads of pages already send one | DEFERRED_ON_DEMAND | P3 | The venue refuses the stream (403, 429 or 1010), or its written answer asks for a name: then a small package for the merged recorder | No stream runs before D001 is closed. The recorder and the closed list of imports of the collector stay as they are |
+| S10-XL-OPERATIONAL-CLOSURE-02-D004 | Two places of the market list that name each other would keep one round going without an end, so its two ends grow old and the next tag is not read. Only the same place twice in a row is recognized | ACCEPTED_LIMIT | P3 | The venue sends such places, or a round lasts longer than a day | Never seen. Each segment stays inside its number of pages, and with the two tags of the owner a whole round is two pages |
+
 ## S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01 deferred items
 
 | ID | Issue | Status | Priority | Required closure | Evidence/containment |

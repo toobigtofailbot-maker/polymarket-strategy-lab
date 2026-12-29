@@ -85,7 +85,7 @@ means that a market series was admitted for a study: that needs the owner's righ
 | D06 | Rocklabs historical dataset | `REJECT` | Its license excludes this use | Written rights |
 | D07 | Kalshi public data | `DEFER` | Read. No market question needs it now; terms and limits are not checked | The rule of a real market names it, its terms allow automated reading, and one real answer was checked |
 | D08 | GDELT DOC/GAL | `DEFER` | Refused the first request as too many (429) | One request is answered without a refusal, then terms are read |
-| D09 | Direct authority & publisher RSS | `ADAPT` | Cards `fed-press-feed`, `ecb-press-feed`; more publishers one by one | The form of the answer changes; the card then gives no row and the receipt says so |
+| D09 | Direct authority & publisher RSS | `ADAPT` | Cards `fed-press-feed`, `ecb-press-feed`, `ecb-decisions-page`; more publishers one by one | The form of the answer changes; the card then gives no row and the receipt says so |
 | D10 | Brave Search | `DEFER` | Paid beyond a monthly credit; needs a key | The owner approves the cost |
 | D11 | FRED/ALFRED | `DEFER` | Needs a key; series have rights of third parties | The owner accepts the terms and provides a key outside this repository |
 | D12 | BLS | `DEFER` | Host not reached from the test host | The host answers from the server |

@@ -1,10 +1,17 @@
 import { type ReactNode, useMemo, useState } from "react";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import {
+  type ClosedCycle,
+  type Health,
+  isPaperSystem,
   type ListResponse,
+  type OfCycle,
+  type PaperAccountState,
   paperFillsQuery,
   paperGatewayAuditQuery,
   paperGatewayStatusQuery,
+  paperHealthQuery,
+  paperLoopQuery,
   paperOrdersQuery,
   type PaperPerformance,
   paperPerformanceQuery,
@@ -33,6 +40,7 @@ import {
   type PlotPoint,
   QueryState,
   Source,
+  StateSurface,
   StatusPill,
   Tabs,
   Token,
@@ -47,6 +55,143 @@ import { RecordedGatewayEventsPanel, RecordedGatewayPanel } from "./ops";
 
 export const NO_PRICE = "a held position has no price";
 const reasonOf = (point: PaperPoint) => (point.reason === "HELD_POSITION_WITHOUT_PRICE" ? NO_PRICE : (point.reason ?? "not recorded"));
+
+const SYSTEM_WORDS: Record<string, string> = {
+  CONFIGURED: "The paper system is set up and its record is not valid yet.",
+  WAITING_FOR_RECORD: "The paper system waits for the record of the owner. Nothing runs and nothing is simulated.",
+  IDLE: "The paper system works and waits for its next cycle.",
+  RUNNING: "A paper cycle is running.",
+  PAUSED: "No new entries. Held positions may still be closed.",
+  REFUSED: "A part of the paper system refused to go on.",
+  STOPPED: "The operator stopped the paper system.",
+  ENDED: "The record of the owner has ended.",
+  STALE: "The paper system has not reported for more than three minutes. What stands here is old.",
+  FAILED: "The state of the paper system cannot be read, or one of its services or its stream is missing.",
+};
+
+/** True once the server has named a checked account to show. Without one the amounts are left out; they are never shown as zero. */
+export const hasAccount = (health: Health | undefined) =>
+  health !== undefined &&
+  (health.paper_system === undefined ||
+    health.paper_system.kind !== "CYCLES" ||
+    health.paper_system.account === "CLOSED_CYCLE" ||
+    health.paper_system.account === "HISTORICAL");
+
+/** An answer about another cycle than the one named above it counts as not there yet; the next refresh brings both together. */
+export function ofCycle<T extends OfCycle>(query: UseQueryResult<T>, state: PaperAccountState | undefined): UseQueryResult<T> {
+  if (state?.kind !== "CYCLES" || query.data === undefined || query.data.cycle === state.cycle) return query;
+  return { ...query, data: undefined, isPending: true } as unknown as UseQueryResult<T>;
+}
+
+/** Which account stands below, how far it has come, and what still runs. */
+export function AccountState({ health, failed }: { health: Health | undefined; failed: boolean }) {
+  const state = health?.paper_system;
+  if (health === undefined) {
+    if (failed) return <Notice>The state of the paper system could not be read, so no amount is shown.</Notice>;
+    return <StateSurface kind="loading">Loading the state of the paper account…</StateSurface>;
+  }
+  return (
+    <>
+      {failed && <Notice>The state of the paper system could not be read again. What stands here is the last known state; it may have stopped since.</Notice>}
+      {state !== undefined && state.kind === "CYCLES" && <CycleAccount state={state} />}
+    </>
+  );
+}
+
+function CycleAccount({ state }: { state: PaperAccountState }) {
+  const good = state.system === "RUNNING" || state.system === "IDLE";
+  const data = state.source_label === "REAL_PUBLIC_DATA" ? "Real public data" : state.source_label === "FIXTURE" ? "Invented test data" : "Source of the data not known";
+  return (
+    <Panel title="Autonomous paper account">
+      <p role="status">
+        <StatusPill tone={good ? "neutral" : "warning"}>{state.system}</StatusPill> {SYSTEM_WORDS[state.system] ?? "This state has no words here yet."}
+        {state.reason !== null && (
+          <>
+            {" "}
+            Reason: <Token>{state.reason}</Token>
+          </>
+        )}
+      </p>
+      {state.account === "EMPTY" && <StateSurface kind="empty">No paper cycle has closed yet, so there is no account to show.</StateSurface>}
+      {state.account === "FAILED" && (
+        <StateSurface kind="error">The last closed cycle could not be verified. No amount is shown, also not that of an earlier cycle.</StateSurface>
+      )}
+      {state.cycle !== null && (
+        <dl className="facts">
+          <div>
+            <dt>{state.account === "HISTORICAL" ? "Historical, last closed cycle" : "Shown below, last closed cycle"}</dt>
+            <dd>
+              {state.cycle}, closed at {utc(state.closed_at_ns) ?? "an unknown time"}
+            </dd>
+          </div>
+          <div>
+            <dt>Running now</dt>
+            <dd>{state.active_cycle === null ? "No cycle" : `Cycle ${state.active_cycle}, not in the amounts below`}</dd>
+          </div>
+          <div>
+            <dt>Data and execution</dt>
+            <dd>{data}, simulated execution</dd>
+          </div>
+        </dl>
+      )}
+    </Panel>
+  );
+}
+
+/** The equity of the account after each closed cycle; the charts of the account itself reach back only to the opening of one cycle. */
+export function CycleEquity({ rows }: { rows: readonly ClosedCycle[] }) {
+  const points = useMemo(() => rows.map((row) => ({ sequence: row.cycle, time_ns: row.at_ns, value: row.equity })), [rows]);
+  if (rows.length === 0) return null;
+  return <TimeChart title="Equity after each closed cycle" unit="pUSD" points={points} reasonAt={() => NO_PRICE} />;
+}
+
+const SHOWN_CYCLES = 50; // the page draws this again every few seconds; the chart keeps every row
+
+function CycleHistory({ state }: Shown) {
+  const loop = useQuery(paperLoopQuery);
+  const rows = loop.data !== undefined && isPaperSystem(loop.data) ? (loop.data.history ?? []) : [];
+  if (loop.isError) return <StateSurface kind="error">The closed cycles could not be read, so none is shown.</StateSurface>;
+  if (rows.length === 0 || rows[rows.length - 1].cycle !== state?.cycle) return null; // the state above says why, or the two answers are of different cycles
+  return (
+    <>
+      <CycleEquity rows={rows} />
+      <Panel title="Closed paper cycles">
+        <DataTable label="Closed paper cycles" headers={["Cycle", "Closed at", "Orders / fills in it", "Fees in it (pUSD)", "Cash after it (pUSD)", "Realized so far (pUSD)", "Unrealized (pUSD)", "Equity (pUSD)"]}>
+          {rows.slice(-SHOWN_CYCLES).reverse().map((row) => (
+            <tr key={row.cycle}>
+              <td className="num">{row.cycle}</td>
+              <td>{utc(row.at_ns) ?? "time unknown"}</td>
+              <td className="num">
+                {row.orders} / {row.fills}
+              </td>
+              <td className="num">
+                <Value plain shown={decimal(row.fees, "not recorded")} />
+              </td>
+              <td className="num">
+                <Value shown={decimal(row.cash, "not recorded")} />
+              </td>
+              <td className="num">
+                <Value shown={decimal(row.realized, "not recorded", { plus: true })} />
+              </td>
+              <td className="num">
+                <Value shown={decimal(row.unrealized, NO_PRICE, { plus: true })} />
+              </td>
+              <td className="num">
+                <Value shown={decimal(row.equity, NO_PRICE)} />
+              </td>
+            </tr>
+          ))}
+        </DataTable>
+        {rows.length > SHOWN_CYCLES && (
+          <p className="muted">
+            The newest {SHOWN_CYCLES} of {rows.length} recorded cycles.
+          </p>
+        )}
+        <Source name="verified journal of the paper system, simulated" last={`cycle ${rows[rows.length - 1].cycle}`} />
+      </Panel>
+    </>
+  );
+}
 
 /** What this account may do and how old its records are, the most limiting fact first. None of them is a permission. */
 export function AuthorityStrip({
@@ -66,14 +211,18 @@ export function AuthorityStrip({
   const [last, read] = [paper.last_market_receive_ns, now?.head.read_at_ns];
   const old = age(last, read);
   const late = last !== null && read !== undefined && limit !== undefined && read - last > limit;
-  const good = now !== undefined && !now.gaps.orders_blocked && !late ? "success" : "neutral";
+  // The store of a stopped or ended system still ends with the word RUNNING; that was so then and is not the present.
+  const past = paper.account === "HISTORICAL";
+  const good = now !== undefined && !now.gaps.orders_blocked && !late && !past ? "success" : "neutral";
   const kind = now?.run_report?.labels?.market_source;
   return (
     <dl className="strip" aria-label="Authority and age of the records">
       <div>
         <dt>New orders</dt>
         <dd>
-          {now === undefined ? (
+          {past ? (
+            "None, this account is historical"
+          ) : now === undefined ? (
             performance.isError ? "Source failed" : "Loading…"
           ) : now.gaps.orders_blocked ? (
             <StatusPill tone="warning">{`Blocked: ${now.gaps.positions_without_price.length} ${now.gaps.positions_without_price.length === 1 ? "position has" : "positions have"} no price`}</StatusPill>
@@ -96,13 +245,13 @@ export function AuthorityStrip({
         </dd>
       </div>
       <div>
-        <dt>Paper control</dt>
+        <dt>{past ? "Paper control at its end" : "Paper control"}</dt>
         <dd>
           <StatusPill tone={paper.control_state === "RUNNING" ? good : "warning"}>{paper.control_state}</StatusPill>
         </dd>
       </div>
       <div>
-        <dt>Reconciliation</dt>
+        <dt>{past ? "Reconciliation at its end" : "Reconciliation"}</dt>
         <dd>
           <StatusPill tone={paper.reconciliation_state === "OK" ? good : "danger"}>{paper.reconciliation_state}</StatusPill>
         </dd>
@@ -337,6 +486,8 @@ function ProgrammesPanel({ report }: { report: PaperRunReport | null }) {
   );
 }
 
+type Shown = { state: PaperAccountState | undefined };
+
 function AccountFigures({ data }: { data: PaperSummary }) {
   return (
     <dl className="figures" aria-label="Simulated paper account">
@@ -349,9 +500,9 @@ function AccountFigures({ data }: { data: PaperSummary }) {
   );
 }
 
-function PerformanceTab() {
-  const summary = useQuery(paperSummaryQuery);
-  const performance = useQuery(paperPerformanceQuery);
+function PerformanceTab({ state }: Shown) {
+  const summary = ofCycle(useQuery(paperSummaryQuery), state);
+  const performance = ofCycle(useQuery(paperPerformanceQuery), state);
   return (
     <>
       <QueryState query={summary} label="paper summary">
@@ -375,9 +526,9 @@ function PerformanceTab() {
   );
 }
 
-function OrdersTab() {
-  const orders = useQuery(paperOrdersQuery);
-  const fills = useQuery(paperFillsQuery);
+function OrdersTab({ state }: Shown) {
+  const orders = ofCycle(useQuery(paperOrdersQuery), state);
+  const fills = ofCycle(useQuery(paperFillsQuery), state);
   return (
     <>
       <QueryState query={orders} label="paper orders" isEmpty={isEmptyList}>
@@ -447,6 +598,7 @@ function RiskPanel({ data }: { data: PaperRisk }) {
   const rows: [string, ReactNode][] = [
     ["Open orders", `${data.utilization.open_orders} of ${data.utilization.max_open_orders} allowed`],
     ["Reserved cash", <Value shown={decimal(data.utilization.reserved_cash, "not recorded")} unit="pUSD" />],
+    ["Cash that always stays free", <Value shown={decimal(data.limits.minimum_free_cash_reserve, "not in this answer")} unit="pUSD" />],
     ["Limit for a loss in one session", <Value shown={decimal(data.limits.max_session_drawdown, "not in this answer")} unit="pUSD" />],
     ["Limit for a loss in one UTC day", <Value shown={decimal(data.limits.max_utc_day_loss, "not in this answer")} unit="pUSD" />],
     ["Limit for all positions together", <Value shown={decimal(data.limits.max_total_gross_exposure, "not in this answer")} unit="pUSD" />],
@@ -469,9 +621,9 @@ function RiskPanel({ data }: { data: PaperRisk }) {
   );
 }
 
-function PositionsTab() {
-  const risk = useQuery(paperRiskQuery);
-  const positions = useQuery(paperPositionsQuery);
+function PositionsTab({ state }: Shown) {
+  const risk = ofCycle(useQuery(paperRiskQuery), state);
+  const positions = ofCycle(useQuery(paperPositionsQuery), state);
   return (
     <>
       <QueryState query={positions} label="paper positions" isEmpty={isEmptyList}>
@@ -529,10 +681,10 @@ function LiveTab() {
   );
 }
 
-function PaperStrip() {
-  const summary = useQuery(paperSummaryQuery);
-  const performance = useQuery(paperPerformanceQuery);
-  const risk = useQuery(paperRiskQuery);
+function PaperStrip({ state }: Shown) {
+  const summary = ofCycle(useQuery(paperSummaryQuery), state);
+  const performance = ofCycle(useQuery(paperPerformanceQuery), state);
+  const risk = ofCycle(useQuery(paperRiskQuery), state);
   if (summary.data === undefined) return null; // the part below says that it loads or failed
   return <AuthorityStrip paper={summary.data} performance={performance} risk={risk} />;
 }
@@ -546,13 +698,19 @@ const PAPER_TABS = [
 
 export function PaperView() {
   const tab = useTab(PAPER_TABS.map(([name]) => name));
+  const health = useQuery(paperHealthQuery);
+  const state = health.data?.paper_system;
+  const shown = hasAccount(health.data);
   return (
     <>
       <Tabs label="Parts of paper operations" tabs={PAPER_TABS} active={tab} />
-      {tab !== "live" && <PaperStrip />}
-      {tab === "performance" && <PerformanceTab />}
-      {tab === "orders" && <OrdersTab />}
-      {tab === "positions" && <PositionsTab />}
+      {tab !== "live" && <AccountState health={health.data} failed={health.isError} />}
+      {tab !== "live" && shown && <PaperStrip state={state} />}
+      {tab === "performance" && shown && state?.kind === "CYCLES" && <CycleHistory state={state} />}
+      {tab === "performance" && shown && state?.kind === "CYCLES" && <h2 className="subsection-title">Inside the last closed cycle</h2>}
+      {tab === "performance" && shown && <PerformanceTab state={state} />}
+      {tab === "orders" && shown && <OrdersTab state={state} />}
+      {tab === "positions" && shown && <PositionsTab state={state} />}
       {tab === "live" && <LiveTab />}
     </>
   );

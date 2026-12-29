@@ -295,6 +295,7 @@ def test_s01_streaming_defaults_off_and_requires_explicit_enable(monkeypatch, tm
         "research_status_path",  # S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01: one more opt-in file, default None
         # S10-CAP-FINAL-CONTROL-CENTER-01: report file, owner access and conversation, all off by default
         *["paper_report_path", "owner_access_path", "owner_public_origin", "chat_directory", "chat_hermes_root", "chat_offline_test", "chat_provider_directory"],
+        "local_notes_path",  # S10-XL-OPERATIONAL-CLOSURE-02: one more opt-in file, default None
     ]
     assert cockpit.CockpitConfig(None, None).streaming_enabled is False and cockpit.CockpitConfig(None, None).research_status_path is None
     default = cockpit.CockpitConfig(None, None)
@@ -831,7 +832,8 @@ def test_s14_storybook_uses_shared_disabled_stream_handler_and_opens_no_real_str
     # S10-CAP-BOT-IMPROVEMENT-01 (F01-C): +2 fixture stories (OpsAgentImprovementVerified/Unavailable).
     # S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01: +1 fixture story (OpsResearchLoopStopped).
     # S10-CAP-FINAL-CONTROL-CENTER-01: +4 (paper gaps, conversation off and offline test, recorded operations).
-    assert stories.count("meta.story(") == stories.count("beforeEach: mock(") == 46
+    # S10-XL-OPERATIONAL-CLOSURE-02: +9 (paper account: historical, waiting, not verified, every state, another cycle, state not read and not read again; note of the local model).
+    assert stories.count("meta.story(") == stories.count("beforeEach: mock(") == 55
     literal = stories[stories.index("const streamStatusDisabled: StreamStatus = {") + len("const streamStatusDisabled: StreamStatus = "):]
     literal = literal[: literal.index("\n};\n") + 2]
     as_json = re.sub(r"(\w+):", r'"\1":', literal)

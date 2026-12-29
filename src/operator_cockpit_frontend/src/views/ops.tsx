@@ -11,6 +11,7 @@ import {
   type GatewayStatus,
   healthQuery,
   isPaperSystem,
+  opsHealthQuery,
   type ListResponse,
   type OpsActivePolicy,
   opsAgentImprovementQuery,
@@ -76,7 +77,11 @@ export function AuditView() {
             />
             <Metric label="Market-truth store readable" value={yesNo(data.wp169.readable)} />
             <Metric label="Experiment registry readable" value={yesNo(data.wp170.readable)} />
-            <Metric label="Paper store readable" value={yesNo(data.paper.readable)} />
+            {data.paper_system === undefined || data.paper_system.kind === "FIXED_STORE" ? (
+              <Metric label="Paper store readable" value={yesNo(data.paper.readable)} />
+            ) : (
+              <Metric label="Paper system / its account" value={`${data.paper_system.system} / ${data.paper_system.account}`} />
+            )}
           </MetricGrid>
         )}
       </QueryState>
@@ -848,6 +853,12 @@ function PaperSystemBody({ response }: { response: PaperSystemResponse }) {
           );
         })}
       </DataTable>
+      {!old && parts.models.state === "WAITING" && (
+        <p role="status">
+          <StatusPill tone="warning">Premium reasoning waits</StatusPill> Open questions for the nine roles were given back unasked and are asked again later with
+          fresh evidence. No local model answers in their place.
+        </p>
+      )}
       {Object.keys(parts.step.refused).length > 0 && (
         <p>
           <strong>Refused parts of the decisions:</strong>{" "}
@@ -1026,6 +1037,7 @@ function PaperSystemBody({ response }: { response: PaperSystemResponse }) {
 }
 
 function ResearchLoopPanel({ loop }: { loop: UseQueryResult<RecordedLoop> }) {
+  const waiting = useQuery(opsHealthQuery).data?.paper_system?.system === "WAITING_FOR_RECORD";
   const unconfigured = loop.data === undefined && loop.error !== null && toSafeErrorCode(loop.error) === "NOT_FOUND";
   if (loop.data !== undefined && isPaperSystem(loop.data)) {
     return (
@@ -1033,6 +1045,13 @@ function ResearchLoopPanel({ loop }: { loop: UseQueryResult<RecordedLoop> }) {
         <QueryState query={loop} label="paper system status">
           {(data) => isPaperSystem(data) && <PaperSystemBody response={data} />}
         </QueryState>
+      </Panel>
+    );
+  }
+  if (waiting) {
+    return (
+      <Panel title="Autonomous Paper System">
+        <StateSurface kind="empty">The paper system waits for the record of the owner. Nothing runs and nothing is recorded yet.</StateSurface>
       </Panel>
     );
   }
@@ -1139,6 +1158,66 @@ export function RecordedOperationsPanel({ projection }: { projection: UseQueryRe
   );
 }
 
+const LOCAL_REASONS: Record<string, string> = {
+  NATIVE_WORK_RUNS: "Native work ran and comes first.",
+  PREMIUM_WORK_RUNS: "The ChatGPT plan was answering a task and comes first.",
+  TOO_LITTLE_FREE_MEMORY: "Too little memory was free.",
+  MEMORY_PRESSURE: "Other work waited for memory.",
+  CPU_PRESSURE: "Other work waited for the processor.",
+  LOCAL_MODEL_NOT_STARTED: "The local model did not start in time.",
+  ANSWER_TOO_SLOW: "The answer took too long and was dropped.",
+  NO_SENTENCE_KEPT: "No sentence passed the check against its figures.",
+};
+
+/** The one thing the local model does: words for counted figures. The figures stand beside them, and nothing else reads this. */
+function LocalModelPanel() {
+  const notes = useQuery(opsHealthQuery).data?.local_notes;
+  if (notes === undefined) return null;
+  const used = notes.state === "READ" ? ([...notes.runs].reverse().find((run) => run.used !== null)?.used ?? null) : null; // of the last run that got an answer
+  return (
+    <Panel title="Local model, technical notes only">
+      <Notice>
+        <strong>Words of a small model on this server. They may be wrong and nothing acts on them.</strong> It sees no market, forecast or trade. All
+        research judgments come from the ChatGPT plan or wait for it.
+      </Notice>
+      {notes.state === "NOT_RUN_YET" && <StateSurface kind="empty">No note has been tried yet.</StateSurface>}
+      {notes.state === "FAILED" && <StateSurface kind="error">The file of the local model cannot be read.</StateSurface>}
+      {notes.state === "READ" && (
+        <>
+          {notes.note === null ? (
+            <StateSurface kind="empty">No note has been written yet.</StateSurface>
+          ) : (
+            <>
+              <p>
+                Note of <Moment ns={notes.note.at_ns} />
+              </p>
+              <ul>
+                {notes.note.lines.map((line, index) => (
+                  <li key={index}>
+                    {line.text} <span className="muted">({line.facts.map((name) => notes.note?.facts[name]).join("; ")})</span>
+                  </li>
+                ))}
+              </ul>
+              {notes.note.left_out > 0 && <p className="muted">Sentences left out because they did not match their figures: {notes.note.left_out}.</p>}
+            </>
+          )}
+          <MetricGrid>
+            <Metric label="Model" value={<Token>{notes.model}</Token>} />
+            <Metric label="Last try" value={<Moment ns={notes.last.at_ns} />} />
+            <Metric label="Result" value={notes.last.reason === null ? "Note written" : (LOCAL_REASONS[notes.last.reason] ?? <Token>{notes.last.reason}</Token>)} />
+            <Metric
+              label="Load / answer time, last answer"
+              value={used === null ? "no answer yet" : `${used.load_seconds} s / ${used.answer_seconds} s`}
+            />
+            <Metric label="Most memory, last answer" value={used?.peak_memory_gib == null ? "not known" : `${used.peak_memory_gib} GiB`} />
+            <Metric label="Written of the last tries" value={`${notes.runs.filter((run) => run.state === "WRITTEN").length} of ${notes.runs.length}`} />
+          </MetricGrid>
+        </>
+      )}
+    </Panel>
+  );
+}
+
 function AuthorityTab() {
   const portfolio = useQuery(opsPortfolioQuery);
   const gatewayStatus = useQuery(opsGatewayStatusQuery);
@@ -1169,6 +1248,7 @@ function RecordsTab({ part }: { part: "operations" | "improvement" }) {
   return part === "operations" ? (
     <>
       <ResearchLoopPanel loop={researchLoop} />
+      <LocalModelPanel />
       <RecordedOperationsPanel projection={agentImprovement} />
     </>
   ) : (

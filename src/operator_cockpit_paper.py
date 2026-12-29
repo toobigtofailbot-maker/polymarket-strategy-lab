@@ -43,7 +43,7 @@ from src.paper_trading.store import JournalEvent, PaperStore
 CHECK_SECONDS = 300
 MAX_POINTS = 2000
 NO_PRICE = "HELD_POSITION_WITHOUT_PRICE"
-REPORT_SCHEMAS = ("s10-paper-forward-report-v1", "s10-paper-forward-report-v2")
+REPORT_SCHEMAS = ("s10-paper-forward-report-v1", "s10-paper-forward-report-v2", "s10-paper-forward-report-v3")
 # The names of the gap rule of tools/alpha/run_paper_forward.py; a test keeps both equal.
 GAP_RULE, ADDED = "s10-paper-book-gap-v1", "book-gap-v1:"
 GAP_REASONS = ("EMPTY_BOOK", "EMPTY_BID", "EMPTY_ASK", "CROSSED", "LOCKED", "AWAITING_SNAPSHOT", "HEAL_HELD")
@@ -210,6 +210,24 @@ def verified_paper(path: Path) -> PaperSnapshot:
                 connection.close()
 
 
+@dataclass(frozen=True)
+class ClosedStore:
+    """The store of one closed cycle with the head and the report that its journal vouched for."""
+    path: Path
+    head: tuple[int, str]
+    report: Path
+    report_sha256: str
+
+
+def checked(store: Path | ClosedStore) -> PaperSnapshot:
+    """The checked state; of a closed cycle only while the store still ends where its report says."""
+    if not isinstance(store, ClosedStore):
+        return verified_paper(store)
+    snapshot = verified_paper(store.path)
+    _need((snapshot.events[-1].sequence, snapshot.events[-1].event_hash) == store.head)
+    return snapshot
+
+
 def thin(points: tuple[dict[str, Any], ...], most: int = MAX_POINTS) -> list[dict[str, Any]]:
     """The last point of each of ``most`` runs; a run that holds an unknown equity stays unknown."""
     if len(points) <= most:
@@ -286,10 +304,12 @@ def _programmes(value: object) -> dict[str, Any] | None:
             "closed": _counts(value["closed"]), "worst_result": _amounts(value["worst_result"], unknown=True), "left_out": _counts(value["left_out"])}
 
 
-def run_report(path: Path, snapshot: PaperSnapshot) -> dict[str, Any]:
+def run_report(path: Path, snapshot: PaperSnapshot, sha256: str | None = None) -> dict[str, Any]:
     """The closed part of a report file of the paper runner, as far as it belongs to this store."""
     try:
-        data = agent_ops._strict(agent_ops._read(path))
+        raw = agent_ops._read(path)
+        _need(sha256 is None or _sha256(raw[:-1]) == sha256)
+        data = agent_ops._strict(raw)
         _need(isinstance(data, dict) and data["schema"] in REPORT_SCHEMAS)
         head, funnel, claims = data["paper_head"], data["funnel"], data["claims"]
         _need(isinstance(head, dict) and type(head["sequence"]) is int and head["sequence"] > 0 and type(head["event_hash"]) is str
@@ -311,9 +331,9 @@ def run_report(path: Path, snapshot: PaperSnapshot) -> dict[str, Any]:
         return {"state": "UNREADABLE"}
 
 
-def performance(path: Path, report: Path | None = None) -> dict[str, Any]:
+def performance(path: Path | ClosedStore, report: Path | None = None) -> dict[str, Any]:
     """Recorded course of the simulated account: points, largest fall, gaps and the run report beside it."""
-    snapshot = verified_paper(path)
+    snapshot = checked(path)
     last = snapshot.events[-1]
     points = thin(snapshot.points)
     return {
@@ -322,6 +342,158 @@ def performance(path: Path, report: Path | None = None) -> dict[str, Any]:
                  "session_id": snapshot.state.session_id, "verified_at_ns": snapshot.verified_at_ns, "read_at_ns": time.time_ns()},
         "points": points, "point_count": len(snapshot.points), "thinned": len(points) < len(snapshot.points),
         "drawdown": drawdown(snapshot.points), "gaps": gaps(snapshot),
-        "run_report": None if report is None else run_report(report, snapshot),
+        "run_report": None if report is None else run_report(report, snapshot, path.report_sha256 if isinstance(path, ClosedStore) else None),
         "run_report_reason": "NOT_CONFIGURED" if report is None else None,
     }
+
+
+# ---------------------------------------------------------------- the account of the autonomous paper system
+
+# S10-XL-OPERATIONAL-CLOSURE-02: the system writes one native store for each cycle. Which one is shown follows from its verified
+# journal alone: the last FINISHED row names the report by its digest, and the report names the head of the store. The time of a
+# file decides nothing, and a cycle that still runs is named but never read.
+MAX_HISTORY = 500
+OLD_STATES = ("STALE", "STOPPED", "ENDED", "WAITING_FOR_RECORD")
+_MONEY_KEYS = ("cash", "realized", "unrealized", "fees")
+
+
+@dataclass
+class _Chain:
+    path: Path
+    digest: str = ""  # of the checked bytes
+    offset: int = 0
+    seq: int = 0
+    before: str | None = None
+    at_ns: int = 0
+    record_sha256: str | None = None
+    initial_cash: str | None = None
+    frozen: dict | None = None
+    finished: list | None = None
+
+
+_CHAIN_LOCK = threading.Lock()
+_chain: _Chain | None = None
+
+
+def _sha256(raw: bytes) -> str:
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _inside(root: Path, *parts: str) -> Path:
+    """One regular file with one name below ``root``. No step on the way there may be a link."""
+    path = Path(root).absolute()
+    try:
+        _need(not any(p.is_symlink() for p in (path, *path.parents)))
+        for number, part in enumerate(parts, 1):
+            path = path / part
+            _need(not path.is_symlink() and (path.is_dir() if number < len(parts) else path.is_file() and os.lstat(path).st_nlink == 1))
+    except OSError:
+        raise PaperUnavailable() from None
+    return path
+
+
+def _journal(root: Path) -> _Chain:
+    """The chain of the step journal, checked row by row. Later calls take up the rows whose bytes are still the same.
+    A last line without its end is still being written and is left for the next call."""
+    global _chain
+    path = _inside(root, "step", "journal.jsonl")
+    with _CHAIN_LOCK:
+        kept, _chain = _chain, None
+        try:
+            with open(path, "rb") as handle:
+                info, named = os.fstat(handle.fileno()), os.lstat(path)
+                _need((info.st_dev, info.st_ino) == (named.st_dev, named.st_ino))
+                raw = handle.read()
+            raw = raw[:raw.rfind(b"\n") + 1]
+            seen = hashlib.sha256(raw[:kept.offset] if kept is not None else b"")
+            if kept is None or kept.path != path or seen.hexdigest() != kept.digest:
+                kept, seen = _Chain(path, frozen={}, finished=[]), hashlib.sha256()
+            seen.update(raw[kept.offset:])  # each byte is hashed once
+            for line in raw[kept.offset:].splitlines(keepends=True):
+                row = json.loads(line)
+                core = {"seq": kept.seq, "before": kept.before, "kind": row["kind"], "at_ns": row["at_ns"], "body": row["body"]}
+                # The same rule as autonomous_paper.journal_row; that module loads far more than this page may hold.
+                _need(row["at_ns"] >= kept.at_ns and row == {**core, "hash": _sha256(json.dumps(core, sort_keys=True, separators=(",", ":")).encode("ascii"))})
+                body = row["body"]
+                if row["kind"] == "RECORD":
+                    _need(_sha256(body["text"].encode("utf-8")) == body["sha256"])
+                    kept.record_sha256, kept.initial_cash = body["sha256"], json.loads(body["text"])["paper"]["risk_limits"]["initial_cash"]
+                elif row["kind"] == "FROZEN":
+                    _need(body["cycle"] == len(kept.frozen) + 1)
+                    kept.frozen[body["cycle"]] = {name: body["sha256"][name] for name in ("plan", "opening")}
+                elif row["kind"] == "FINISHED":
+                    _need(body["cycle"] == len(kept.finished) + 1 and body["cycle"] in kept.frozen)
+                    kept.finished.append({"at_ns": row["at_ns"], **{k: body[k] for k in ("cycle", "report_sha256", "orders", "fills", *_MONEY_KEYS)}})
+                kept.offset, kept.seq, kept.before, kept.at_ns = kept.offset + len(line), kept.seq + 1, row["hash"], row["at_ns"]
+            kept.digest = seen.hexdigest()
+        except PaperUnavailable:
+            raise
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+            raise PaperUnavailable() from None
+        _chain = kept
+        return kept
+
+
+def _file(root: Path, *parts: str) -> bytes:
+    try:
+        return _inside(root, *parts).read_bytes()
+    except OSError:
+        raise PaperUnavailable() from None
+
+
+def closed_cycle(status_path: Path, status: dict[str, Any]) -> tuple[ClosedStore, dict[str, Any]] | None:
+    """(store, journal row) of the last closed cycle, or None before the first one. Status, journal, frozen files,
+    report and store have to agree; else nothing is shown, also not an earlier cycle."""
+    root, told = Path(status_path).parent, status["cycles"]
+    if status["record"] is None and told["finished"] == 0:
+        return None
+    chain = _journal(root)
+    _need(status["record"] is not None and status["record"]["sha256"] == chain.record_sha256 and told["finished"] <= len(chain.finished))
+    if told["last"] is not None:
+        _need(told["last"]["cycle"] == told["finished"] and chain.finished[told["finished"] - 1]["at_ns"] == told["last"]["finished_ns"])
+    if not chain.finished:
+        return None
+    row = chain.finished[-1]
+    folder = ("cycles", f"{row['cycle']:06d}")
+    for name in ("plan", "opening"):
+        _need(_sha256(_file(root, *folder, f"{name}.json")) == chain.frozen[row["cycle"]][name])
+    raw = _file(root, *folder, "report.json")
+    _need(raw.endswith(b"\n") and _sha256(raw[:-1]) == row["report_sha256"])
+    store = _inside(root, *folder, "run", "paper_store.sqlite3")
+    snapshot = verified_paper(store)
+    try:
+        report, last = json.loads(raw), snapshot.events[-1]
+        head, ends = report["paper_head"], report["outcomes"]
+        _need((row["realized"], row["unrealized"], row["fees"]) == (ends["realized"], ends["unrealized"], ends["fee_total"]))
+        _need((head["sequence"], head["event_hash"]) == (last.sequence, last.event_hash) and Decimal(row["cash"]) == Decimal(snapshot.state.account.cash))
+    except (KeyError, TypeError, ValueError, ArithmeticError):
+        raise PaperUnavailable() from None
+    return ClosedStore(store, (last.sequence, last.event_hash), _inside(root, *folder, "report.json"), row["report_sha256"]), row
+
+
+def system_state(found: dict[str, Any]) -> tuple[str, str | None]:
+    """(one word, reason) for the condition of a checked status file."""
+    status, condition = found["status"], found["condition"]
+    parts, cycles = status["parts"], status["cycles"]
+    if condition == "NO_RECORD":
+        return "WAITING_FOR_RECORD", None
+    if condition == "DEGRADED":
+        refused = next(iter(parts["step"]["refused"].values()), None)
+        return ("REFUSED" if refused or "REFUSED" in (parts["step"]["state"], parts["collect"]["state"]) else "FAILED"), refused or parts["step"]["reason"] or parts["collect"]["reason"]
+    if condition == "ACTIVE":
+        return ("RUNNING" if cycles["frozen"] > cycles["finished"] else "IDLE"), None
+    return {"EXITS_ONLY": "PAUSED", "NOT_YET_VALID": "CONFIGURED"}.get(condition, condition), parts["step"]["reason"]
+
+
+def cycle_history(status_path: Path) -> list[dict[str, Any]]:
+    """One row for each closed cycle, as its journal recorded it. Equity is null where a held position had no price."""
+    chain = _journal(Path(status_path).parent)
+    rows = []
+    for row in chain.finished[-MAX_HISTORY:]:
+        known = row["unrealized"] != "UNKNOWN"
+        try:
+            equity = format(Decimal(chain.initial_cash) + Decimal(row["realized"]) + Decimal(row["unrealized"]), "f") if known else None
+        except (TypeError, ValueError, ArithmeticError):
+            raise PaperUnavailable() from None
+        rows.append({**{k: row[k] for k in ("cycle", "at_ns", "orders", "fills", "cash", "realized", "fees")}, "unrealized": row["unrealized"] if known else None, "equity": equity})
+    return rows

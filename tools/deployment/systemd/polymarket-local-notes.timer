@@ -1,0 +1,10 @@
+[Unit]
+Description=A technical note every six hours, beside the hours of the research cycle
+
+[Timer]
+OnCalendar=*-*-* 02,08,14,20:10:00 UTC
+Persistent=false
+Unit=polymarket-local-notes.service
+
+[Install]
+WantedBy=polymarket-research.target

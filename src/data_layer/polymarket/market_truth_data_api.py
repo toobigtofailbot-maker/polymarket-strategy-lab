@@ -49,6 +49,8 @@ _CONDITION_RE = __import__("re").compile(r"^0x[0-9a-f]{64}$")
 _TOKEN_RE = __import__("re").compile(r"^(?:0|[1-9][0-9]{0,77})$")
 _DECIMAL_RE = __import__("re").compile(r"^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$")
 _EVENT_ID_RE = __import__("re").compile(r"^[1-9][0-9]*$")
+_CURSOR_RE = __import__("re").compile(r"[A-Za-z0-9_=+/.-]{1,2048}")
+_SECOND_RE = __import__("re").compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 
 _ACTIVITY_TYPES = frozenset(
     {
@@ -65,6 +67,7 @@ _ENDPOINTS: dict[str, dict[str, object]] = {
     "positions": {"base": DATA_BASE, "path": "/positions", "kind": "DATA", "paged": True, "offset_max": 10_000, "limit": (1, 500)},
     "holders": {"base": DATA_BASE, "path": "/holders", "kind": "DATA", "paged": False, "offset_max": None, "limit": (1, 20)},
     "markets": {"base": GAMMA_BASE, "path": "/markets", "kind": "GAMMA", "paged": False, "offset_max": 100_000, "limit": (1, 100)},
+    "markets-keyset": {"base": GAMMA_BASE, "path": "/markets/keyset", "kind": "GAMMA", "paged": False, "offset_max": None, "limit": (1, 100)},
     "market-by-id": {"base": GAMMA_BASE, "path": "/markets/{id}", "kind": "GAMMA", "paged": False, "offset_max": None, "limit": None},
     "book": {"base": CLOB_BASE, "path": "/book", "kind": "CLOB", "paged": False, "offset_max": None, "limit": None},
     "fee-rate": {"base": CLOB_BASE, "path": "/fee-rate", "kind": "CLOB", "paged": False, "offset_max": None, "limit": None},
@@ -318,6 +321,22 @@ def _validate_markets(params: Mapping[str, object], out: dict[str, str]) -> None
             out[flag] = value
 
 
+def _validate_markets_keyset(params: Mapping[str, object], out: dict[str, str]) -> None:
+    """The source refuses an offset above 2000 since 2026 and names this address for the pages behind it."""
+    _require_limit("markets-keyset", params, out)
+    for flag in ("active", "closed"):
+        if flag in params:
+            value = _bool_str(params[flag])
+            if value is None:
+                raise MarketTruthError("INPUT_INVALID")
+            out[flag] = value
+    for key, form in (("after_cursor", _CURSOR_RE), ("end_date_min", _SECOND_RE), ("end_date_max", _SECOND_RE), ("tag_id", _EVENT_ID_RE), ("id", _EVENT_ID_RE)):
+        if key in params:
+            if not isinstance(params[key], str) or form.fullmatch(params[key]) is None:
+                raise MarketTruthError("INPUT_INVALID")
+            out[key] = params[key]
+
+
 def _validate_market_by_id(params: Mapping[str, object], out: dict[str, str]) -> None:
     if "id" not in params or _EVENT_ID_RE.fullmatch(str(params["id"])) is None:
         raise MarketTruthError("INPUT_INVALID")
@@ -342,6 +361,7 @@ _ALLOWED_KEYS: dict[str, frozenset[str]] = {
     "positions": frozenset({"user", "market", "eventId", "sizeThreshold", "redeemable", "mergeable", "includeArchived", "limit", "offset", "sortBy", "sortDirection", "title"}),
     "holders": frozenset({"limit", "market", "minBalance"}),
     "markets": frozenset({"limit", "offset", "active", "closed"}),
+    "markets-keyset": frozenset({"limit", "after_cursor", "active", "closed", "end_date_min", "end_date_max", "tag_id", "id"}),
     "market-by-id": frozenset({"id"}),
     "book": frozenset({"token_id"}),
     "fee-rate": frozenset({"token_id"}),
@@ -353,6 +373,7 @@ _VALIDATORS: dict[str, Callable[[Mapping[str, object], dict[str, str]], None]] =
     "positions": _validate_positions,
     "holders": _validate_holders,
     "markets": _validate_markets,
+    "markets-keyset": _validate_markets_keyset,
     "market-by-id": _validate_market_by_id,
     "book": _validate_token_id,
     "fee-rate": _validate_token_id,
@@ -573,6 +594,12 @@ def archive_page_attempts(
         return [], None, store.receipt("FAILED", result.error_codes, "NONE")
     raw = result.attempts[result.successful_attempt_index]
     records = _extract_records(raw)
+    if endpoint == "markets-keyset":
+        page = records[0] if len(records) == 1 and isinstance(records[0], dict) else {}
+        records = page["markets"] if isinstance(page.get("markets"), list) and len(page["markets"]) <= limit else [None]
+        if records == [None]:
+            store.append(raw, (build_page_quarantine(raw, endpoint, "RESPONSE_INVALID"),))
+            return [], None, store.receipt("FAILED", ("RESPONSE_INVALID",), "NONE")
     # Enforce page/record bounds BEFORE normalization; on violation commit only the raw
     # envelope plus one sanitized quarantined observation (no partial children).
     bound_error = _page_bound_error(records, endpoint, limit, limits)

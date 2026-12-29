@@ -1167,7 +1167,7 @@ def test_frontend_modules_routes_groups_and_tabs_are_exact(tmp_path) -> None:
     assert groups == {"Overview": ["/overview"], "Trading": ["/paper", "/strategies"], "Markets": ["/markets"],
                       "Intelligence": ["/hermes", "/alpha", "/experiments"], "Operations": ["/ops", "/audit"]}
     tabs = {name: re.findall(r'\["([a-z]+)", "', body) for name, body in re.findall(r"const ([A-Z]+)_TABS = \[(.*?)\n\] as const;", page, re.S)}
-    assert tabs == {"PAPER": ["performance", "orders", "positions", "live"], "HERMES": ["conversation", "assessments", "roles"],
+    assert tabs == {"ALPHA": ["memory", "queue"], "PAPER": ["performance", "orders", "positions", "live"], "HERMES": ["conversation", "assessments", "roles"],
                     "OPS": ["authority", "operations", "improvement"]}
     # The address is the only place of the tab: a copied link, reload, back and forward show the same one.
     assert 'return oneOf(names, query.get("tab"));' in page and "to={`?tab=${name}`}" in page

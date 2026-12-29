@@ -703,3 +703,25 @@ def test_ts01_gamma_clob_link_and_negative_transport(tmp_path, monkeypatch):
     assert api.collect_trusted_research_pair(tmp_path / "rowbound.sqlite3", "42",
         transport=lambda url, *a: (200, {}, gamma if "/markets/" in url else book),
         clock=_clock(), limits=mt.AcquisitionLimits(max_store_rows=1))["status"] == "NOT_ADMITTED"
+
+
+def test_the_cursor_address_of_the_market_list(tmp_path) -> None:
+    """The source refuses an offset above 2000 and names this address. Its page is an object with the rows and the next place."""
+    from src.data_layer.polymarket.market_truth_data_api import archive_page_attempts
+
+    asked = {"limit": 2, "active": True, "closed": False, "end_date_min": "2026-12-29T06:00:00Z", "end_date_max": "2027-02-27T04:00:00Z", "after_cursor": "r_iV029l-P=="}
+    assert _normalize_params("markets-keyset", asked) == {**{k: str(v) for k, v in asked.items()}, "active": "true", "closed": "false"}
+    for wrong in ({"offset": 0}, {"after_cursor": ""}, {"after_cursor": "a b"}, {"after_cursor": "x" * 2049}, {"after_cursor": 7}, {"end_date_min": "2026-12-29"}, {"end_date_max": "2027-02-27T04:00:00Z\n"},
+                  {"limit": 101}, {"active": "maybe"}, {"order": "id"}, {"tag_id": "0"}, {"id": "x"}, {"tag_id": "1&x=1"}):
+        with pytest.raises(mt.MarketTruthError):
+            _normalize_params("markets-keyset", {**asked, **wrong})
+    limits = mt.AcquisitionLimits()
+    for i, (page, rows) in enumerate((({"markets": [{"id": "1"}, {"id": "2"}], "next_cursor": "x"}, 2), ({"markets": []}, 0), ({"markets": [{"id": "1"}] * 3}, None), ({"next_cursor": "x"}, None), ([{"id": "1"}], None), ({"markets": {}}, None), ("no", None))):
+        urls = []
+        client = PublicMarketDataClient(transport=lambda url, _h, _t, page=page: (urls.append(url), (200, {}, json.dumps(page).encode()))[1], clock=_clock())
+        store = MarketTruthStore(tmp_path / f"{i}.sqlite3", limits)
+        store.initialize()
+        records, raw, bad = archive_page_attempts(store, "markets-keyset", client.get_page("markets-keyset", asked), 2, limits)
+        assert urls[0].startswith("https://gamma-api.polymarket.com/markets/keyset?") and "after_cursor=r_iV029l-P%3D%3D" in urls[0]
+        assert (bad.error_codes, raw, records) == (("RESPONSE_INVALID",), None, []) if rows is None else (bad is None and len(records) == rows and raw is not None), page
+        store.close()

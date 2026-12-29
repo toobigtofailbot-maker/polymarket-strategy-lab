@@ -39,9 +39,11 @@ import {
   QueryState,
   RefList,
   StatusPill,
+  Tabs,
   TextList,
   Token,
   type Tone,
+  useTab,
   yesNo,
 } from "../ui";
 
@@ -1161,25 +1163,17 @@ function DiscoveryQueuePane() {
   );
 }
 
+const ALPHA_TABS = [
+  ["memory", "Research Memory"],
+  ["queue", "Discovery Queue"],
+] as const;
+
 export function AlphaView() {
-  const [tab, setTab] = useState<"memory" | "discovery">("memory");
+  const tab = useTab(ALPHA_TABS.map(([name]) => name));
   return (
     <>
-      <div className="tabs" role="tablist" aria-label="Alpha research workspace">
-        <button type="button" role="tab" aria-selected={tab === "memory"} className="tab" onClick={() => setTab("memory")}>
-          Research Memory
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "discovery"}
-          className="tab"
-          onClick={() => setTab("discovery")}
-        >
-          Discovery Queue
-        </button>
-      </div>
-      <div role="tabpanel">{tab === "memory" ? <ResearchMemoryPane /> : <DiscoveryQueuePane />}</div>
+      <Tabs label="Alpha research workspace" tabs={ALPHA_TABS} active={tab} />
+      {tab === "memory" ? <ResearchMemoryPane /> : <DiscoveryQueuePane />}
     </>
   );
 }
