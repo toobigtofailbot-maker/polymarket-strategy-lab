@@ -41,10 +41,10 @@ One file, `/etc/polymarket/autonomous-paper/authorization.json`, schema `s10-pap
 | `step` | freezes, works out and closes cycles, makes tasks, writes journal and status | none | none |
 | `models` | one role pair or one question of the owner at a time | the one approved provider host | custody and quota folder |
 
-The work folder of `models` is the private `/tmp` of its unit. A folder whose path names the account or its home is refused before a task is begun: the tasks go back unasked. When the runtime refuses with a list of closed codes, the result keeps the class and the journal of the service the codes.
-A book with an empty side is accepted when the venue names 0 as best bid or 1 as best ask for it; for the paper engine it stays a gap of that asset.
-
 They exchange files only. Each has one exclusive lock; a second process ends with `ALREADY_RUNNING`. No text of a model reaches a process, a path or a command.
+
+The work folder of `models` is the private `/tmp` of its unit. A folder whose path contains a private name, such as the home of the account, is refused before a task is begun: the tasks go back unasked. When the runtime refuses with a list of closed codes, the result keeps the class and the journal of the service the codes.
+A book with an empty side is accepted when the venue names 0 as best bid or 1 as best ask for it; for the paper engine it stays a gap of that asset.
 
 **State** is `/var/lib/polymarket/autonomous_paper`: `collect/segments/`, `cycles/`, `tasks/`, `results/`, the journal that only `step` writes, `status.json`. Files are written whole, the journal is a chain of digests. After a crash or restart each
 service goes on from seals, journal and stores, and nothing is done twice. A cut or changed file, a full disk or a clock that goes back stops the part it concerns, with its code; nothing is repaired by itself.

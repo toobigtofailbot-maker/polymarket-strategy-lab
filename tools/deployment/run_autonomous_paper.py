@@ -1213,7 +1213,7 @@ class Models:
             said = self.policy().claim_view(found.record["provider"]["quota_root"], need, AP.model_bounds(found.record, found.sha256), free, self.clock())
         except (self.custody.SpecialistRefused, self.policy().PolicyStop, CycleStop) as stop:
             return str(stop)
-        if said == "ADMISSIBLE_NOW":  # a folder that names the account or its home would fail every task, so none is begun
+        if said == "ADMISSIBLE_NOW":  # a folder with a private name in its path would fail every task, so none is begun
             DS = self.custody.DS
             said = DS.work_root_refusal(self.paths["work_root"], DS.private_canaries())
         return said
