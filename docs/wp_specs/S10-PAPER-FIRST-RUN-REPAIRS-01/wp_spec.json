@@ -1,0 +1,541 @@
+{
+  "schema_id": "polymarket-work-package-spec",
+  "schema_version": "1.0.0",
+  "identity": {
+    "wp_id": "S10-PAPER-FIRST-RUN-REPAIRS-01",
+    "title": "Three faults that the first real paper run showed: empty book side, name of the service account, work folder of the model calls",
+    "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
+    "package_class": "TARGETED_RUNTIME_DEFECT_REPAIR",
+    "package_size_class": "L",
+    "risk_level": 4,
+    "base_branch": "main",
+    "suggested_branch": "claude/s10-paper-first-run-repairs-01",
+    "required_predecessor": {
+      "pr_number": 322,
+      "head_sha": "3ed1150736880c3810f4e15d84f858f9138a13b0",
+      "merge_sha": "398f65c962c8d42f43b4e69954efbda6dda3cbef"
+    },
+    "objective": "The paper system keeps its live stream when one side of a book is empty, and its role pairs can ask the approved provider from the service account of the server. A book without bids or asks is accepted when the venue names the bound of the price range for the empty side. The name of the service account, which is also the name of the venue, is no longer taken for a private name; the home folder, the repository folder, every other account name and every other host name stay forbidden. The model calls work in the private temporary folder of their unit, and an unfit folder begins no task. No limit, address, record format, prompt, risk rule or authority changes. No order, wallet or live capital.",
+    "capital_at_risk_usd": 0,
+    "xl_explicit_authorization": false,
+    "xl_authorization_basis": null
+  },
+  "scope": {
+    "required_changed_files": [
+      "docs/ai/codex/wp_outcomes.json",
+      "docs/autonomous_paper_system_contract.md",
+      "docs/deferred_items_log.md",
+      "docs/hermes_delegated_specialists_contract.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/status_entries/S10-PAPER-FIRST-RUN-REPAIRS-01.md",
+      "docs/wp_specs/S10-PAPER-FIRST-RUN-REPAIRS-01/draftability_certificate.json",
+      "docs/wp_specs/S10-PAPER-FIRST-RUN-REPAIRS-01/wp_prompt.txt",
+      "docs/wp_specs/S10-PAPER-FIRST-RUN-REPAIRS-01/wp_spec.json",
+      "src/data_layer/polymarket/market_truth_websocket.py",
+      "src/research_runtime/hermes_controlled_runtime/delegated_specialists.py",
+      "tests/data_layer/polymarket/test_market_truth_websocket.py",
+      "tests/deployment/test_autonomous_paper.py",
+      "tests/deployment/test_runtime_baseline.py",
+      "tests/tools/alpha/test_hermes_provider_specialists.py",
+      "tests/tools/validation/test_check_skill_registry.py",
+      "tools/deployment/README.md",
+      "tools/deployment/run_autonomous_paper.py",
+      "tools/deployment/systemd/polymarket-autonomous-models.service"
+    ],
+    "allowed_changed_files": [
+      "docs/ai/codex/wp_outcomes.json",
+      "docs/autonomous_paper_system_contract.md",
+      "docs/deferred_items_log.md",
+      "docs/hermes_delegated_specialists_contract.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/status_entries/S10-PAPER-FIRST-RUN-REPAIRS-01.md",
+      "docs/wp_specs/S10-PAPER-FIRST-RUN-REPAIRS-01/draftability_certificate.json",
+      "docs/wp_specs/S10-PAPER-FIRST-RUN-REPAIRS-01/wp_prompt.txt",
+      "docs/wp_specs/S10-PAPER-FIRST-RUN-REPAIRS-01/wp_spec.json",
+      "src/data_layer/polymarket/market_truth_websocket.py",
+      "src/research_runtime/hermes_controlled_runtime/delegated_specialists.py",
+      "tests/data_layer/polymarket/test_market_truth_websocket.py",
+      "tests/deployment/test_autonomous_paper.py",
+      "tests/deployment/test_runtime_baseline.py",
+      "tests/tools/alpha/test_hermes_provider_specialists.py",
+      "tests/tools/validation/test_check_skill_registry.py",
+      "tools/deployment/README.md",
+      "tools/deployment/run_autonomous_paper.py",
+      "tools/deployment/systemd/polymarket-autonomous-models.service"
+    ],
+    "forbidden_prefixes": [
+      ".agents/",
+      ".claude/",
+      ".github/",
+      "agent_memory/",
+      "agent_runtime/",
+      "config/",
+      "credentials/",
+      "local_data/",
+      "secrets/",
+      "src/execution_feasibility/",
+      "src/execution_gateway/",
+      "src/exploratory_gate_c/",
+      "src/live_pilot/",
+      "src/operator_cockpit_frontend/",
+      "src/paper_trading/",
+      "src/risk_engine/",
+      "src/strategy_lifecycle/",
+      "tools/ci/",
+      "tools/git/",
+      "tools/hermes/",
+      "tools/security/",
+      "tools/validation/",
+      "tools/wp/"
+    ],
+    "max_changed_files": 20,
+    "exact_scope_required": true,
+    "historical_compatibility_edits": [],
+    "rollback_surface": "Revert the pull request. No stored format changes. The earlier release reconnects at thin books and asks no role on the server.",
+    "mode_boundaries": [
+      {
+        "boundary": "workflow_governance",
+        "crossed": true
+      },
+      {
+        "boundary": "local_offline_tooling",
+        "crossed": true
+      },
+      {
+        "boundary": "canonical_evidence_policy",
+        "crossed": true
+      },
+      {
+        "boundary": "docs",
+        "crossed": true
+      },
+      {
+        "boundary": "tests",
+        "crossed": true
+      },
+      {
+        "boundary": "source_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "workflow_files",
+        "crossed": false
+      },
+      {
+        "boundary": "dependencies",
+        "crossed": false
+      },
+      {
+        "boundary": "network",
+        "crossed": false
+      },
+      {
+        "boundary": "credentials",
+        "crossed": false
+      },
+      {
+        "boundary": "scheduler",
+        "crossed": true
+      },
+      {
+        "boundary": "hermes_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "strategy",
+        "crossed": false
+      },
+      {
+        "boundary": "paper",
+        "crossed": true
+      },
+      {
+        "boundary": "execution",
+        "crossed": false
+      },
+      {
+        "boundary": "live",
+        "crossed": false
+      }
+    ]
+  },
+  "authority": {
+    "workflow_governance": true,
+    "local_offline_tooling": true,
+    "canonical_evidence_policy": true,
+    "docs": true,
+    "tests": true,
+    "source_runtime": true,
+    "workflow_files": false,
+    "dependencies": false,
+    "network": false,
+    "credentials": false,
+    "scheduler": true,
+    "hermes_runtime": true,
+    "strategy": false,
+    "paper": true,
+    "execution": false,
+    "live": false
+  },
+  "api_matrix": {
+    "applicable": true,
+    "reason": "Scoped surfaces; older schemas and evidence keep their meaning through explicit versions.",
+    "items": [
+      {
+        "surface": "empty_book_side",
+        "before": "Every named best price of an empty side opens a gap and reconnects the whole stream",
+        "after": "The bound of the price range is accepted for an empty side, nothing else",
+        "change_authorized": true,
+        "compatibility_requirement": "Accepted messages, records, results, claims and reason codes stay.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "service_account_name",
+        "before": "On the server every role request is refused with PROVIDER_PRIVATE_CONTEXT_VISIBLE, because each question names the venue",
+        "after": "Exactly this one public name is left out",
+        "change_authorized": true,
+        "compatibility_requirement": "Accepted messages, records, results, claims and reason codes stay.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "private_work_folder",
+        "before": "The unit names a folder below the home of the account, which the runtime itself refuses",
+        "after": "The private /tmp of the unit",
+        "change_authorized": true,
+        "compatibility_requirement": "Accepted messages, records, results, claims and reason codes stay.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "no_task_lost_to_a_folder",
+        "before": "Each task is begun, fails and its market waits a day",
+        "after": "Tasks go back unasked with the reason",
+        "change_authorized": true,
+        "compatibility_requirement": "Accepted messages, records, results, claims and reason codes stay.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "closed_codes_in_the_journal",
+        "before": "The codes behind DELEGATION_REFUSED are thrown away",
+        "after": "Task number and closed codes in the journal of the service",
+        "change_authorized": true,
+        "compatibility_requirement": "Accepted messages, records, results, claims and reason codes stay.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "repo_truth",
+        "before": "PR 321 is the last row",
+        "after": "PR 322 is the last row; the records say what the first real run showed",
+        "change_authorized": true,
+        "compatibility_requirement": "Accepted messages, records, results, claims and reason codes stay.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      }
+    ]
+  },
+  "semantic_fields": {
+    "applicable": true,
+    "reason": "One invariant per required evidence node.",
+    "items": [
+      {
+        "path": "requirements.r001",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "A price change of a book with an empty side is applied when best_bid is 0 without bids or best_ask is 1 without asks. Any other value for an empty side, and 0 or 1 for a side that has levels, still opens a gap as before.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "A price change of a book with an empty side is applied when best_bid is 0 without bids or best_ask is 1 without asks. Any other value for an empty side, and 0 or 1 for a side that has levels, still opens a gap as before.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r002",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "private_canaries leaves out exactly the account name polymarket. Home folder, repository folder, any other account name and the host name, unless it is exactly this name too, stay in the list, and a request that shows one of them is refused as before.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "private_canaries leaves out exactly the account name polymarket. Home folder, repository folder, any other account name and the host name, unless it is exactly this name too, stay in the list, and a request that shows one of them is refused as before.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r003",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The unit of the model calls names /tmp, which PrivateTmp makes private to it, and no longer has the write right to the old folder /var/lib/polymarket/autonomous_work. Its other write rights stay.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The unit of the model calls names /tmp, which PrivateTmp makes private to it, and no longer has the write right to the old folder /var/lib/polymarket/autonomous_work. Its other write rights stay.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r004",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "A work folder that the runtime would refuse is found before a task is begun: the open tasks go back unasked with the reason PROVIDER_WORK_ROOT_NOT_NEUTRAL, and nothing is claimed.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "A work folder that the runtime would refuse is found before a task is begun: the open tasks go back unasked with the reason PROVIDER_WORK_ROOT_NOT_NEUTRAL, and nothing is claimed.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r005",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "When the runtime refuses with a list of closed codes, the service prints task number and codes to its own journal. The result file keeps the class only, as before.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "When the runtime refuses with a list of closed codes, the service prints task number and codes to its own journal. The result file keeps the class only, as before.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r006",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Contracts, runbook, status, routing and deferred items say what happened and what is accepted. The outcome row of the merged predecessor is added; this package writes no row of its own.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Contracts, runbook, status, routing and deferred items say what happened and what is accepted. The outcome row of the merged predecessor is added; this package writes no row of its own.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      }
+    ]
+  },
+  "identity_derivations": {
+    "applicable": true,
+    "reason": "The example digest uses exact canonical bytes; native identities keep their derivations.",
+    "items": [
+      {
+        "rule_id": "identity_example_id",
+        "target_path": "identity_example_id",
+        "algorithm": "SHA256_CANONICAL_JSON",
+        "source_paths": [
+          "identity_example"
+        ],
+        "excluded_paths": [],
+        "prefix": "",
+        "canonicalization": {
+          "sort_keys": true,
+          "separators": [
+            ",",
+            ":"
+          ],
+          "ensure_ascii": false,
+          "allow_nan": false,
+          "encoding": "utf-8",
+          "preserve_explicit_nulls": true,
+          "preserve_array_order": true
+        }
+      }
+    ]
+  },
+  "examples": {
+    "applicable": true,
+    "reason": "Synthetic worked example of one point identity; full cases are in the evidence nodes.",
+    "items": [
+      {
+        "example_id": "empty_ask_side",
+        "input": {
+          "identity_example": {
+            "bids": [
+              [
+                "0.4",
+                "12"
+              ]
+            ],
+            "asks": [],
+            "best_bid": "0.4",
+            "best_ask": "1",
+            "accepted": true
+          },
+          "identity_example_id": "362b77cc9690bbba91ae6ac4a08fb248a38bb092f53dc04f45d218c9a6f3b034"
+        },
+        "expected_valid": true,
+        "expected_error_codes": [],
+        "intended_fault_count": 0,
+        "derivation_rule_ids": [
+          "identity_example_id"
+        ]
+      }
+    ]
+  },
+  "state_transitions": {
+    "applicable": true,
+    "reason": "Protected native certification precedes product edits; real operation separately authorized.",
+    "items": [
+      {
+        "from_state": "LOCAL_DRAFT",
+        "to_state": "DRAFTABILITY_PASS",
+        "condition": "Merged predecessor, refreshed facts, exact frozen pair and independent certificate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "DRAFTABILITY_PASS",
+        "to_state": "AUTHORIZED",
+        "condition": "The continuation order after PR 322 of 2026-12-29, which asks for the repair of defects in scope, and the independent certificate; no host effect from this software.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "AUTHORIZED",
+        "to_state": "IMPLEMENTED_LOCAL",
+        "condition": "All requirements of this pair and the final validation on the exact candidate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      }
+    ]
+  },
+  "failure_precedence": {
+    "applicable": true,
+    "reason": "Unchanged native spec guard diagnostic order.",
+    "items": [
+      {
+        "condition_id": "file_unreadable",
+        "category": "FILE_READ_ERROR",
+        "priority": 10
+      },
+      {
+        "condition_id": "json_invalid",
+        "category": "JSON_PARSE_INVALID",
+        "priority": 20
+      },
+      {
+        "condition_id": "schema_unsupported",
+        "category": "SCHEMA_UNSUPPORTED",
+        "priority": 30
+      },
+      {
+        "condition_id": "unknown_field",
+        "category": "UNKNOWN_FIELD",
+        "priority": 40
+      },
+      {
+        "condition_id": "field_missing",
+        "category": "FIELD_MISSING",
+        "priority": 50
+      },
+      {
+        "condition_id": "field_type_invalid",
+        "category": "FIELD_TYPE_INVALID",
+        "priority": 60
+      },
+      {
+        "condition_id": "field_value_invalid",
+        "category": "FIELD_VALUE_INVALID",
+        "priority": 70
+      },
+      {
+        "condition_id": "certificate_hash_mismatch",
+        "category": "CERTIFICATE_HASH_MISMATCH",
+        "priority": 80
+      },
+      {
+        "condition_id": "draftability_incomplete",
+        "category": "DRAFTABILITY_INCOMPLETE",
+        "priority": 90
+      },
+      {
+        "condition_id": "scope_policy_invalid",
+        "category": "SCOPE_POLICY_INVALID",
+        "priority": 100
+      },
+      {
+        "condition_id": "authority_contradiction",
+        "category": "AUTHORITY_CONTRADICTION",
+        "priority": 110
+      },
+      {
+        "condition_id": "semantic_contradiction",
+        "category": "SEMANTIC_CONTRADICTION",
+        "priority": 120
+      },
+      {
+        "condition_id": "identity_derivation_invalid",
+        "category": "IDENTITY_DERIVATION_INVALID",
+        "priority": 130
+      },
+      {
+        "condition_id": "failure_precedence_invalid",
+        "category": "FAILURE_PRECEDENCE_INVALID",
+        "priority": 140
+      },
+      {
+        "condition_id": "example_truth_invalid",
+        "category": "EXAMPLE_TRUTH_INVALID",
+        "priority": 150
+      }
+    ]
+  },
+  "evidence_plan": {
+    "applicable": true,
+    "reason": "Named pytest nodes with direct positive and negative evidence.",
+    "items": [
+      {
+        "requirement_id": "R001",
+        "source": "pytest",
+        "test": "test_an_empty_side_is_named_by_the_bound_of_the_price_range",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/data_layer/polymarket/test_market_truth_websocket.py::test_an_empty_side_is_named_by_the_bound_of_the_price_range",
+        "expected_result": "A price change of a book with an empty side is applied when best_bid is 0 without bids or best_ask is 1 without asks. Any other value for an empty side, and 0 or 1 for a side that has levels, still opens a gap as before."
+      },
+      {
+        "requirement_id": "R002",
+        "source": "pytest",
+        "test": "test_w14b_blind_specialist_commitments",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/alpha/test_hermes_provider_specialists.py::test_w14b_blind_specialist_commitments",
+        "expected_result": "private_canaries leaves out exactly the account name polymarket. Home folder, repository folder, any other account name and the host name, unless it is exactly this name too, stay in the list, and a request that shows one of them is refused as before."
+      },
+      {
+        "requirement_id": "R003",
+        "source": "pytest",
+        "test": "test_the_autonomous_units_have_exact_rights_and_start_nothing_alone",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_runtime_baseline.py::test_the_autonomous_units_have_exact_rights_and_start_nothing_alone",
+        "expected_result": "The unit of the model calls names /tmp, which PrivateTmp makes private to it, and no longer has the write right to the old folder /var/lib/polymarket/autonomous_work. Its other write rights stay."
+      },
+      {
+        "requirement_id": "R004",
+        "source": "pytest",
+        "test": "test_a_work_folder_that_names_the_account_begins_no_task",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_autonomous_paper.py::test_a_work_folder_that_names_the_account_begins_no_task",
+        "expected_result": "A work folder that the runtime would refuse is found before a task is begun: the open tasks go back unasked with the reason PROVIDER_WORK_ROOT_NOT_NEUTRAL, and nothing is claimed."
+      },
+      {
+        "requirement_id": "R005",
+        "source": "pytest",
+        "test": "test_the_closed_codes_of_a_refusal_are_in_the_journal_only",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_autonomous_paper.py::test_the_closed_codes_of_a_refusal_are_in_the_journal_only",
+        "expected_result": "When the runtime refuses with a list of closed codes, the service prints task number and codes to its own journal. The result file keeps the class only, as before."
+      },
+      {
+        "requirement_id": "R006",
+        "source": "pytest",
+        "test": "test_package_lessons_need_two_failures_and_a_review",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/validation/test_check_skill_registry.py::test_package_lessons_need_two_failures_and_a_review",
+        "expected_result": "Contracts, runbook, status, routing and deferred items say what happened and what is accepted. The outcome row of the merged predecessor is added; this package writes no row of its own."
+      }
+    ]
+  },
+  "successor_boundary": {
+    "next_wp": "S10-XL-OPERATIONAL-CLOSURE-02-HOST-PHASE",
+    "next_title": "Deployment of the merged repair and the rest of the activation, inside the same mission",
+    "separately_gated": true,
+    "feature_validator_moved_to": "S10-PAPER-FIRST-RUN-REPAIRS-01",
+    "forbidden_in_this_wp": [
+      "No model request, no reading or change of a real credential, no host deployment, enabled unit, new record, live order or capital.",
+      "No change to addresses, limits, claims, prompts, record formats, risk, gateway, credentials, dependencies, workflow files or PR268."
+    ]
+  }
+}

@@ -162,7 +162,7 @@ def test_w14b_profile_and_route(provider_run, seeded, tmp_path, monkeypatch):
 # ============================================================================ R002
 
 
-def test_w14b_blind_specialist_commitments(provider_run, seeded, tmp_path):
+def test_w14b_blind_specialist_commitments(provider_run, seeded, tmp_path, monkeypatch):
     tasks, nonce = _tasks(), "0123456789abcdef"
     refusal = DS.provider_body_refusal
     assert refusal(0, tasks, "PEER-OUT", nonce, _body(0, tasks), ["secretuser"]) is None
@@ -197,6 +197,14 @@ def test_w14b_blind_specialist_commitments(provider_run, seeded, tmp_path):
     # A neutral work root names nothing private and is a real directory outside the repository.
     canaries = DS.private_canaries()
     assert str(Path.home()) in canaries and str(REPO_ROOT) in canaries
+    with monkeypatch.context() as patch:  # the service account has the name of the venue, which every question holds
+        patch.setattr("getpass.getuser", lambda: "polymarket")
+        patch.setattr(Path, "home", lambda: Path("/var/lib/polymarket"))
+        names = DS.private_canaries()
+        assert "polymarket" not in names and str(Path("/var/lib/polymarket")) in names
+        patch.setattr("getpass.getuser", lambda: "somebody")
+        patch.setattr("platform.node", lambda: "polymarket-host")
+        assert {"somebody", "polymarket-host"} <= set(DS.private_canaries())
     assert DS.work_root_refusal(Path.home(), canaries) == "PROVIDER_WORK_ROOT_NOT_NEUTRAL"
     assert DS.work_root_refusal(REPO_ROOT, canaries) == "PROVIDER_WORK_ROOT_NOT_NEUTRAL"
     assert DS.work_root_refusal(tmp_path / "missing", []) == "PROVIDER_WORK_ROOT_NOT_NEUTRAL"

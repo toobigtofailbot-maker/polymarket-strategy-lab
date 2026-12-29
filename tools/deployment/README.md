@@ -175,13 +175,15 @@ services and `status`, `stop`, `verify` run as the user `polymarket`; `authorize
 | `/etc/polymarket/autonomous-paper` | the one standing record and the list of revoked ones, written only by root through `P authorize` and `P revoke` |
 | `/var/lib/polymarket/autonomous_paper` | sealed segments, journal, cycles, tasks, results, status; user `polymarket`, 0700 |
 | `/var/lib/polymarket/model_quota` | `eligibility.json`, `policy.json`, `snapshot.json` and an empty `ledger.jsonl`; `polymarket`, 0700 |
-| `/var/lib/polymarket/autonomous_work` | neutral work folder of the model calls; `polymarket`, 0700 |
+
+The model calls work in the private `/tmp` of their unit. The path reaches the model, so a folder that names the home of the account, such as one below
+`/var/lib/polymarket`, is refused with `PROVIDER_WORK_ROOT_NOT_NEUTRAL` and no task is begun.
 
 | Step | Do | Check | Stop | Way back |
 |---|---|---|---|---|
 | A1 Pilot (PENDING) | Let the offline pilot of commit `bb025244573bf73e762fc426d3c697072ea5cfa5` finish its two ticks and keep its files | Both reports exist and are unchanged; nothing is made again | A failed tick or a damaged record | The stop of that kit |
 | A2 Backup and release (PENDING) | Steps 1, 2 and 13 of the section above with the accepted merge commit; then `daemon-reload` | `execution-host-currentness` passes and names this commit | Any mismatch | `current` back to the earlier release |
-| A3 Folders (PENDING) | Make the three folders below `/var/lib/polymarket` of the table above, and those of the Control Center | Owner `polymarket`, 0700, no link | Any other owner, mode or link | Remove only the new empty folders |
+| A3 Folders (PENDING) | Make the two folders below `/var/lib/polymarket` of the table above, and those of the Control Center | Owner `polymarket`, 0700, no link | Any other owner, mode or link | Remove only the new empty folders |
 | A4 Record without a provider (PENDING) | `P template > draft.json`; fill in every owner value, provider route `OFF`; `P authorize --record draft.json` in a real terminal and type the digest of the file | `RECORD_INSTALLED` with the same digest | A refusal: its code names the field | `P revoke`; it ends this record for good |
 | A5 Collector (PENDING) | Install the three unit files, `systemd-analyze verify` them, start only `polymarket-autonomous-collect` | After one segment (15 minutes in the template) one sealed segment with reason `SEGMENT_TIME` and rows above zero; the critical probe keeps its limit | `SOURCE_REFUSED`: the source said no. Never try again before the rights are clear | `systemctl stop`; sealed segments stay |
 | A6 Step (PENDING) | Start `polymarket-autonomous-step` | `P status` younger than one minute; a finished cycle that says `NO_SIGNAL`; `P verify` says `VERIFIED` | `step` is `REFUSED` with a code. It repairs nothing by itself | `systemctl stop`; keep all files for the question why |

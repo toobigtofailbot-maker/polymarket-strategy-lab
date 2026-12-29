@@ -1213,7 +1213,10 @@ class Models:
             said = self.policy().claim_view(found.record["provider"]["quota_root"], need, AP.model_bounds(found.record, found.sha256), free, self.clock())
         except (self.custody.SpecialistRefused, self.policy().PolicyStop, CycleStop) as stop:
             return str(stop)
-        return None if said == "ADMISSIBLE_NOW" else said
+        if said == "ADMISSIBLE_NOW":  # a folder with a private name in its path would fail every task, so none is begun
+            DS = self.custody.DS
+            said = DS.work_root_refusal(self.paths["work_root"], DS.private_canaries())
+        return said
 
     def rows(self, record: dict) -> list[dict]:
         try:
@@ -1378,6 +1381,8 @@ class Models:
         finally:
             for path in files.values():
                 path.unlink(missing_ok=True)
+            if ":" in (reason or ""):  # the closed codes of the runtime behind this class, for the journal of the service only
+                print(json.dumps({"task": ordinal, "reason": reason}), flush=True)
             self.result(ordinal, status, reason if reason is None else reason.partition(":")[0], sealed)
 
     # -------------------------------------------------------------- the owner's questions

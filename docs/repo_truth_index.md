@@ -2761,3 +2761,8 @@ Tests: `tests/deployment/test_local_notes.py`, `tests/test_operator_cockpit_pape
 
 PROTECTED/Risk 4 repair package on PR #321 merge `2e6d121d9e18482a44104813690f742281a5ecd5`. One identity check `siwc_identity` in `src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py`.
 Contract: `docs/hermes_real_provider_stage_b_contract.md` (section "Form of the ID token"). Tests: `tests/research_runtime/hermes_controlled_runtime/test_oauth_plan_stage_b.py`. Frozen pair and certificate: `docs/wp_specs/S10-HERMES-SIWC-IDENTITY-FORM-01/`. Stable evidence: `docs/status_entries/S10-HERMES-SIWC-IDENTITY-FORM-01.md`. LIVE DISABLED.
+
+## S10-PAPER-FIRST-RUN-REPAIRS-01
+
+PROTECTED/Risk 4 repair package on PR #322 merge `398f65c962c8d42f43b4e69954efbda6dda3cbef`. Empty book side: `src/data_layer/polymarket/market_truth_websocket.py` (`_apply_delta`). Private names: `src/research_runtime/hermes_controlled_runtime/delegated_specialists.py` (`private_canaries`). Work folder and refusal: `tools/deployment/run_autonomous_paper.py` (`Models`), `tools/deployment/systemd/polymarket-autonomous-models.service`.
+Contracts: `docs/hermes_delegated_specialists_contract.md`, `docs/autonomous_paper_system_contract.md`; runbook `tools/deployment/README.md`. Frozen pair and certificate: `docs/wp_specs/S10-PAPER-FIRST-RUN-REPAIRS-01/`. Stable evidence: `docs/status_entries/S10-PAPER-FIRST-RUN-REPAIRS-01.md`. LIVE DISABLED.

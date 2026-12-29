@@ -1551,6 +1551,48 @@ def test_work_for_each_look_stays_small_and_slow_sources_do_not_stop_forecasts(h
     assert refusal(W.seals) is not None and checked[2:] == [1, 2]
 
 
+def test_a_work_folder_that_names_the_account_begins_no_task(host, monkeypatch):
+    """The first real run (2026-12-29) lost 19 tasks to such a folder: now they go back unasked, with the reason."""
+    from src.research_runtime.hermes_controlled_runtime import delegated_specialists as DS
+    install(record(provider=route()))
+    work = host / "neutral"
+    work.mkdir()
+    w = world(custody=dict(pin_root="/x", selection="/x", work_root=str(work)))
+    monkeypatch.setattr(W.Models, "selection", lambda self, _record: ({"approved_storage_root": str(host)}, "a" * 64, True))
+    monkeypatch.setattr(W.Models, "policy", staticmethod(lambda: SimpleNamespace(PolicyStop=ValueError, claim_view=lambda *a: "ADMISSIBLE_NOW", parse_ledger=lambda raw: [], pause=lambda *a: None, rolling=lambda *a: [0, 0], end_lost_claims=lambda *a: None)))
+    begun = []
+    monkeypatch.setattr(W.Models, "campaign", lambda self, found, folder: begun.append(folder.name))
+    for number, names, reason, state in ((1, ["neutral"], "PROVIDER_WORK_ROOT_NOT_NEUTRAL", b"DROPPED"), (2, ["somebody"], None, None)):
+        monkeypatch.setattr(DS, "private_canaries", lambda names=names: names)
+        folder = W._folder("tasks", f"{number:06d}")
+        (folder / "task.json").write_bytes(W.canonical({"body": {"why": "NEW_FORECAST"}}))
+        (folder / "ready").write_bytes(b"")
+        models = W.Models(W.Gate(w), w)
+        models(models.gate.open())
+        assert models.reason == reason and ((folder / "taken").read_bytes() if (folder / "taken").exists() else None) == state
+    assert begun == ["000002"] and W._load(W.STATE_ROOT / "results" / "000001.json", "X")["status"] == "DROPPED"
+
+
+def test_the_closed_codes_of_a_refusal_are_in_the_journal_only(host, monkeypatch, capsys):
+    from tools.alpha import run_hermes_provider_specialists as OP
+    install(record(provider=route()))
+    w = world(custody=dict(pin_root="/x", selection="/x", work_root="/x"))
+    models = W.Models(W.Gate(w), w)
+    said = {1: "DELEGATION_REFUSED:CHILD_NOT_COMPLETED,PROVIDER_PRIVATE_CONTEXT_VISIBLE", 2: "PLAN_MISMATCH"}
+    for number, reason in said.items():
+        folder = W._folder("tasks", f"{number:06d}")
+        (folder / "task.json").write_bytes(W.canonical({}))
+        (folder / "role_case.json").write_bytes(b"{}")
+        monkeypatch.setattr(AP, "check_child", lambda *a, n=number: {"ordinal": n, "body": {"ordinal": n, "case_sha256": sha(b"{}")}})
+
+        def refuse(*_a, reason=reason, **_k):
+            raise models.custody.SpecialistRefused(reason)
+        monkeypatch.setattr(OP, "plan_real", refuse)
+        models.campaign(models.gate.first, folder)
+        assert W._load(W.STATE_ROOT / "results" / f"{number:06d}.json", "X") == {"ordinal": number, "reason": reason.partition(":")[0], "scratch": None, "status": "FAILED"}
+    assert [json.loads(line) for line in capsys.readouterr().out.splitlines()] == [{"task": 1, "reason": said[1]}]
+
+
 def test_a_receipt_of_another_need_and_an_unsafe_quota_folder_are_closed_reasons(host, monkeypatch):
     """R003, R015"""
     install(record(provider=route(quota_root=str(host / "nowhere"))))
