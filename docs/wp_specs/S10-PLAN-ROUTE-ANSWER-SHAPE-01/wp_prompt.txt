@@ -1,0 +1,157 @@
+Package Identity:
+  WP ID: S10-PLAN-ROUTE-ANSWER-SHAPE-01
+  Title: Two false refusals of the first live hour: the content type of a provider answer, and a market message with several changes of one book
+  Repository: toobigtofailbot-maker/polymarket-strategy-lab
+  Base branch: main
+  Required predecessor: PR323 accepted head 073ed44dece0d189f4efc4f90d43e5ce1df59aa0; merge 27a1936d225603d5d4db1f970c5b2f8ea079382c
+  Suggested branch: claude/s10-plan-route-answer-shape-01
+  Package class: TARGETED_RUNTIME_DEFECT_REPAIR
+  Package size class: L (15 exact paths; two product files, three test files, ten documents and package files)
+  Evidence mode expected: PUBLIC_VERIFIER_PASS
+  Governance track expected: PROTECTED
+  Product impact: the paper system and the conversation can read a real answer of the provider, and the market stream is not cut by a correct message
+  Runtime impact: none by this package; a deployment is a step of its own
+  Network impact: no new address, method or request; Git, CI and PR workflow
+  Credential impact: no credential, value, sign-in or renewal is touched; the module that keeps the credential only stops judging one header of an answer it has already received
+  Dependency impact: NONE
+  Trading impact: zero
+Recommended Claude/Codex Mode:
+  Model/reasoning: Opus 5.6, medium
+  Reason: two small corrections in known code; Ponytail LITE first
+  Escalate to higher reasoning or STOP if: a hard stop below applies
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 4
+workflow_governance: true
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: true
+workflow_files: false
+dependencies: false
+network: false
+credentials: true
+scheduler: false
+hermes_runtime: true
+strategy: false
+paper: false
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+## Exact changed-file scope
+- docs/ai/codex/wp_outcomes.json
+- docs/autonomous_paper_system_contract.md
+- docs/deferred_items_log.md
+- docs/hermes_delegated_specialists_contract.md
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/status_entries/S10-PLAN-ROUTE-ANSWER-SHAPE-01.md
+- docs/wp_specs/S10-PLAN-ROUTE-ANSWER-SHAPE-01/draftability_certificate.json
+- docs/wp_specs/S10-PLAN-ROUTE-ANSWER-SHAPE-01/wp_prompt.txt
+- docs/wp_specs/S10-PLAN-ROUTE-ANSWER-SHAPE-01/wp_spec.json
+- src/data_layer/polymarket/market_truth_websocket.py
+- src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py
+- tests/data_layer/polymarket/test_market_truth_websocket.py
+- tests/tools/alpha/test_hermes_provider_specialists.py
+- tests/tools/validation/test_check_skill_registry.py
+
+## Objective and ADOPT LOOP
+The activation order after PR 323 of 2026-12-29 says: "CC is authorized to fix material in-scope issues and continue independent lanes. [...] If code is genuinely necessary, follow the native protected gate and return a merge-ready PR to Side27; do not self-merge." This is that case.
+The content type header of a provider answer with status 200 no longer decides anything; the strict parser alone judges the body, as it does today. The first two real answers were refused for this header only, although the parser of the same release accepts both of them. In the market stream one message may carry several changes of one book, and each names the best prices that hold after all of them; so these prices are compared at the last change of the message and not at each one, and a message that fails leaves no level behind. No address, method, request, limit, prompt, record format, credential rule or authority changes. No order, wallet or live capital.
+KEEP: address, method, request body, one send per role, no retry, size, event, time and token limits, encoding check, status check, strict parser unchanged, bearer search, claims, records. ADAPT: when the best prices of a market message are compared. REJECT: a longer list of allowed header values, because the real value was not recorded and the header protects nothing that the parser does not; to change the parser; to drop the comparison with the best prices; to let a crossed book pass for a moment. DEFER: a price change that is as old as the book sent right after a new subscription, or a few milliseconds older, stays a gap. Find Skills found nothing that fits better; nothing was installed.
+
+## Authority / Non-Authority Posture
+Reference docs/ai/codex/PROTECTED_PATHS.md Centralized Boundary Group Reference. Authorized and only so far: source runtime and Hermes runtime, only the application of price changes in src/data_layer/polymarket/market_truth_websocket.py and the forwarder in src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py; credential boundary, only the removed judgement of the content type of a received answer in src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py and the headers of the in-memory answer of its tests; canonical evidence policy, only this package's own frozen files; workflow governance, only the outcome row of the merged predecessor and its test. All other groups stay untouched: credential values, sign-in, renewal, wallet and account behavior, scheduler and paper trading, orders and cancel, execution gateway, risk engine, dashboard, workflow files, dependencies and locks.
+
+Implementation authority: the exact scope above, after the independent certificate.
+Report/export authority: status and review texts that authorize nothing.
+Paper authority: NONE. Execution authority: NONE. Live authority: NONE. Dependency-change authority: NONE.
+Credential authority: NONE beyond the one judgement named above. Runtime/scheduler authority: NONE; no host effect, no enabled unit.
+Network authority: Git, CI and PR workflow.
+
+## Pre-draft facts (one pass, before this freeze)
+- PR323 is merged; its merge commit is the base and its tree equals the accepted head. PR268 is open, older and untouched.
+- On 2026-12-29 the merge commit was deployed on the host and the owner installed a new standing record for it.
+- Task 32 was then the first task whose requests reached the provider. The ledger counts 2 requests sent, 2 answered, 0 completed. The journal gives PROVIDER_CONTENT_TYPE_INVALID as the first cause; the other codes follow from it. The model service was stopped after this one task.
+- That code is set only for status 200, no foreign encoding, a body that was read to its end inside the limits, and a header that does not begin with text/event-stream. The header value itself was not recorded. Public reports of other projects name a missing header and text/plain on this route.
+- The two answers were kept in the private folder of the task. The unchanged parser of the merged release accepts both: closing event completed, one reasoning and one message in its output, the exact model, 2740 and 2732 tokens in, 422 and 779 out.
+- On the host, under the account of the service and without network, these two real bodies went through the whole native path of the frozen case with only this header no longer refused: 2 sent, 2 answered, 2 completed, result ACCEPTED, and the outcome of the pair is an abstention.
+- A page, an error object, plain words and an empty body are refused by the unchanged parser; the two label functions that read a body before it do not fail on them.
+- Before, an own trial also changed the parser, because reports of others describe an empty closing output on this route. The two real answers do not have it, so that change was taken back.
+- The first full live block of the merged release, 15 minutes, had 2 reconnects; the blocks before it had 34 to 81. Both were looked at in the raw frames: each was one message with three changes of one book, and all three named the same best bid, which was right after the third change only. Both were false.
+- In the recorded real blocks that were read for this, no message with several changes of one asset names unlike best prices.
+- The paper engine reads each change as a book of its own and takes a crossed book for a gap that only a whole new book ends. So the rule against a crossed book must hold at each change.
+- What is left in five older blocks was looked at in part, thirteen breaks: each comes one to three messages after a whole book of the same asset, with the time of that book or up to 16 milliseconds before it. Most of them take away a level which that book no longer has. They stay gaps.
+- The conversation uses the same forwarder and the same parser, so the correction holds for it too.
+- A trial of these corrections was made in a scratch work tree outside the repository before this freeze, as Phase 4 of the state machine allows. The branch gets its product code only after the certificate.
+
+## Frozen design
+D1 In the forwarder of the custody child the check of the content type and its code PROVIDER_CONTENT_TYPE_INVALID go away. The order of the other checks stays: encoding, size and events while reading, time, status.
+D2 custody_response and everything after it stays byte for byte.
+D3 The search for an echoed token still runs over every body before it leaves the forwarder.
+D4 The in-memory answers of the specialist tests carry no content type by default.
+D5 The frame logic of MarketBookState finds for each asset and message the last change that is not an exact repeat. Only there the named best_bid and best_ask are compared. Each change still needs a known level, a valid price and size, the level limit, the time order and a book that is not crossed. After a failure the levels from before the message are put back. The public methods and the checkpoint keep their form.
+D6 Record, journal, results, ledger, page and stored formats stay. A stored answer is read by the same parser again, so an old accepted one stays accepted.
+
+## Requirements
+- R001 content_type_not_judged: The forwarder of the custody child judges encoding, size, events, time and status of an answer, and no longer its content type. The same answer comes through with the header missing, empty or of any value.
+  Evidence: tests/tools/alpha/test_hermes_provider_specialists.py::test_w14bc_real_transport_boundary
+- R002 body_alone_decides: A body that is no complete event stream of the provider stays refused by the parser: a page, an error object, plain words and an empty body among them. The parser itself does not change.
+  Evidence: tests/tools/alpha/test_hermes_provider_specialists.py::test_w14bc_budget_and_provenance
+- R003 best_prices_of_a_message: The best prices that a price change names are compared with the book after the last change of the same asset in the same message. Every other rule holds at each change, also that a book is never crossed. When a change of a message fails, the asset has a gap and its levels are those from before the message.
+  Evidence: tests/data_layer/polymarket/test_market_truth_websocket.py::test_the_best_prices_of_a_message_hold_after_its_last_change
+- R004 repo_truth: Contract, status, routing and deferred items say what happened and what is accepted. The outcome row of the merged predecessor is added; this package writes no row of its own.
+  Evidence: tests/tools/validation/test_check_skill_registry.py::test_package_lessons_need_two_failures_and_a_review
+
+## Prior deferred items
+New: a price change that is not younger than the first book after a subscription still reconnects once. S10-PAPER-FIRST-RUN-REPAIRS-01-D001, the first real answer to a role pair, stays open until the deployment of this package. The exact header value of the plan route stays unknown and has no meaning any more.
+
+## Skills
+Ponytail LITE first, Spec Kit second, Find Skills third, proven by the receipt of this mission; then wp-predraft-inspector, wp-minimum-test-plan, systematic-debugging, wp-one-shot-review, wp-readiness-preflight, runtime-authority-boundary-review, verification-before-completion and pr-evidence-reconcile where they apply. Record what was really invoked and what was not.
+
+## Context Budget
+Read first: the startup files, then this package's sections and the scoped files. Read only if blocked: conversation.py. Do not read or touch: real owner files, credentials, execution, live, workflow and lock files.
+
+## Compatibility / Impossibility Check
+Every answer that was accepted stays accepted. Without the pinned Hermes, as on the hosted runner, the native role runs are left out there; they run on the server under the real account name with made-up answers and with the two stored real bodies, before the review. Whether a real pair completes live is known only after the deployment.
+
+## Hard stops
+- STOP if main drifted, the tree is dirty or the predecessor is missing, because the certificate binds the base commit.
+- STOP before any product edit on the branch without an independent certificate over these exact bytes, because this package is PROTECTED.
+- STOP if the replay of recorded real blocks shows a new break that the base code does not have, because the correction must only remove false ones.
+- STOP if the native role runs have not passed on Linux under the account name polymarket, because the hosted runner cannot show this fault.
+- STOP if an address, a request, a limit, a prompt, a claim rule or a record format must change, because none is authorized.
+- STOP if a changed file, dependency or lock file lies outside the exact scope, because scope changes need a new certificate.
+- STOP as blocked if a required final test, security check or hosted check cannot run, because an unverified head is not reviewable.
+
+## Evidence plan
+Red first: the new cases of R001 and R003 fail on the base code. The cases of R002 are guards; the parser is unchanged, so they pass on the base too. Negative-test matrix, in code:
+- R001: header missing, empty, text/event-stream, text/plain, application/json; wrong status, encoding, size, time and event count still refused
+- R002: a page, an error object with and without a blank line, plain words, an empty body
+- R003: the same changes in two messages; a wrong best bid or ask after the last change; a missing level; an unknown level; a crossed book on the way; an exact repeat
+- R004: this package not in its own list
+
+## Validation
+Focused tests while editing; the native role runs on the server under the real account name; a replay of recorded real blocks with the old and the new rule; removal of each correction, each found by a test; one full local suite on the stable candidate; diff, artifact, secret, static and scope checks; readiness with the certificate and with --check-diff; an independent final review of the code; exact-head hosted CI; posted evidence verification. Counts and results are reported as observed.
+
+## Successor boundary
+After the merge: deployment of the exact merge commit, a new record of the owner for it, then the activation goes on. This package starts none of it.
+
+## Report-back
+The PR with its evidence; the mission returns one consolidated ZIP later. No credentials, sealed data or large logs.
+
+## Identity example
+In wp_spec.json the example digest is SHA-256 over canonical JSON of the projected object {"identity_example": example}, UTF-8, sorted keys, compact separators, no NaN, explicit nulls preserved. It is synthetic.
+
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|custody_forward|content_type_not_judged|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r001|R001
+NR002|custody_response|body_alone_decides|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r002|R002
+NR003|book_message|best_prices_of_a_message|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r003|R003
+NR004|repo_truth|repo_truth|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r004|R004
+END_NORMATIVE_RULE_MATRIX_V1
+
+## Hard merge gate
+Before the branch: git fetch origin --prune; git pull --ff-only origin main on a clean main; git rev-parse main origin/main; git log -1 --oneline; git status --short --branch. Record that PR323 is merged with the head and merge commit above and that no newer pull request conflicts. Independent certificate on the exact frozen prompt and spec before product edits. Run the native wp_readiness_gate with --wp, --spec, --certificate and --format json; at the end with --check-diff --base origin/main --head HEAD. Native exact scope, required tests, hosted CI and posted evidence verification must pass on the exact head. The author never merges; the merge is the owner's, as AGENTS.md says, after the review of Side27.

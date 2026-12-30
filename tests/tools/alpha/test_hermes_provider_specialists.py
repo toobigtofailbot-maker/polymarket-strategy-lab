@@ -822,7 +822,6 @@ def test_w14bc_real_transport_boundary(custody_run, seeded, tmp_path, monkeypatc
                 (dict(ok, seconds=2.5), "PROVIDER_SEND_TIMEOUT", 1, 1),
                 (dict(ok, status=429), "PROVIDER_HTTP_ERROR", 1, 1),
                 (dict(ok, status=307, headers={"location": "https://auth.openai.com/x"}), "PROVIDER_HTTP_ERROR", 1, 1),
-                (dict(ok, headers={"content-type": "application/json"}), "PROVIDER_CONTENT_TYPE_INVALID", 1, 1),
                 (dict(ok, headers={"content-encoding": "gzip"}), "PROVIDER_ENCODING_INVALID", 1, 1),
                 (dict(ok, chunks=["x" * 1500] * 4), "WIRE_RESPONSE_OVERSIZE", 1, 1),
                 (dict(ok, chunks=["a\n", "\n"] * 9), "PROVIDER_STREAM_EVENT_CAP", 1, 1)):
@@ -832,6 +831,10 @@ def test_w14bc_real_transport_boundary(custody_run, seeded, tmp_path, monkeypatc
             assert steps[0][2] == code and steps[0][1] <= 4096 and world.counts()[2] == before + 1, (code, steps)
             assert (custody.effects["reserved"], custody.effects["sent"], custody.effects["answered"],
                     custody.effects["completed"]) == (1, sent, answered, 0), code
+        # The content type decides nothing: the same answer comes through under every value, and the parser judges the body.
+        for headers in ({}, {"content-type": ""}, *({"content-type": v} for v in ("text/event-stream", "text/plain; charset=utf-8", "application/json"))):
+            _, custody, steps = world.run(world.plan(), steps=one, mock=world.mock(dict(ok, headers=headers), ok))
+            assert steps[0][:3] == [200, sum(len(c.encode()) for c in ok["chunks"]), None], (headers, steps)
         # A second send of one role dies at its exclusive record, before the bearer or the transport.
         before = world.counts()[2]
         got, custody, _ = world.run(world.plan(), steps=(one[0], one[0]))
@@ -894,6 +897,9 @@ def test_w14bc_budget_and_provenance(custody_run, seeded, tmp_path, monkeypatch)
         ("PROVIDER_STREAM_MALFORMED", ok.replace(b"event: response.created", b"event: response.other")),
         ("PROVIDER_STREAM_MALFORMED", ok.replace(b'"input_tokens": 1500', b'"input_tokens": NaN')),
         ("PROVIDER_STREAM_MALFORMED", b"data: " + b"[" * 100000 + b"\n\n"),
+        # What a page or an error object looks like; no header check stands before the parser.
+        *(("PROVIDER_STREAM_TRUNCATED", b) for b in (b"<html>\n\n<body>blocked</body>\n\n</html>", b'{"error": {"code": "x"}}')),
+        *(("PROVIDER_STREAM_MALFORMED", b) for b in (b'{"error": {"code": "x"}}\n\n', b"plain words\n\n")),
         ("PROVIDER_STREAM_TERMINAL_INVALID", b""), ("PROVIDER_STREAM_TERMINAL_INVALID", stream(terminal=[])),
         ("PROVIDER_STREAM_TERMINAL_INVALID", stream(terminal=["response.completed"] * 2)),
         ("PROVIDER_STREAM_TERMINAL_INVALID", stream(terminal=["response.failed", "response.completed"])),

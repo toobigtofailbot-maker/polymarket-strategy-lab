@@ -217,6 +217,7 @@ The certified prompt `docs/wp_specs/S10-HERMES-SPECIALIST-CREDENTIAL-BRIDGE-01/w
 - `run_custody_specialists` builds the same worker request as section 8 and hands the launch to a caller-supplied launcher. The launcher is `SpecialistCustody.launch` in `oauth_plan_stage_b.py`: it starts the pinned custody child, which runs the same `_worker` in-process while it holds the slot lock.
 - The worker gets three injected functions: `reserve`, `forward` and `egress`. The SDK client keeps a placeholder key and an in-memory transport. Only `forward` attaches the bearer, inside the custody module. `delegated_specialists.py` imports no custody, OAuth or credential module, and the operator imports it in one function used only by `plan_real` and `run_real`.
 - Order per role: atomic gate, `CUSTODY_BOUNDS`, durable one-use send record, forward, strict parse (`custody_response`), write-once response, commitment. The first material failure stops every send that is not yet reserved.
+- The content type of an answer is not judged: the plan route may leave it out. Status, encoding, size, events and time are judged while the answer is received, and `custody_response` alone decides whether the body is an answer. The conversation reads its answers through the same two functions.
 - Modes `PROTECTED_CUSTODY_SYNTHETIC` and `PROTECTED_CUSTODY_REAL` have separate policy ids, witness, binding and receipt prefixes. The command line can only select the real mode; the synthetic mode needs a Python caller and an in-memory provider.
 
 ### 9.2 Operator

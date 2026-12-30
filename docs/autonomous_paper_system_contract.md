@@ -45,6 +45,7 @@ They exchange files only. Each has one exclusive lock; a second process ends wit
 
 The work folder of `models` is the private `/tmp` of its unit. A folder whose path contains a private name, such as the home of the account, is refused before a task is begun: the tasks go back unasked. When the runtime refuses with a list of closed codes, the result keeps the class and the journal of the service the codes.
 A book with an empty side is accepted when the venue names 0 as best bid or 1 as best ask for it; for the paper engine it stays a gap of that asset.
+A message may carry several changes of one book. Each names the best prices after all of them, so they are compared at the last one, and what an earlier change names is not compared; every other rule holds at each change. A message that fails is a gap and leaves no level behind in the book of the collector; the paper reader sees its changes and then the gap, as before.
 
 **State** is `/var/lib/polymarket/autonomous_paper`: `collect/segments/`, `cycles/`, `tasks/`, `results/`, the journal that only `step` writes, `status.json`. Files are written whole, the journal is a chain of digests. After a crash or restart each
 service goes on from seals, journal and stores, and nothing is done twice. A cut or changed file, a full disk or a clock that goes back stops the part it concerns, with its code; nothing is repaired by itself.

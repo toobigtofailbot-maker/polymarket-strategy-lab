@@ -2766,3 +2766,8 @@ Contract: `docs/hermes_real_provider_stage_b_contract.md` (section "Form of the 
 
 PROTECTED/Risk 4 repair package on PR #322 merge `398f65c962c8d42f43b4e69954efbda6dda3cbef`. Empty book side: `src/data_layer/polymarket/market_truth_websocket.py` (`_apply_delta`). Private names: `src/research_runtime/hermes_controlled_runtime/delegated_specialists.py` (`private_canaries`). Work folder and refusal: `tools/deployment/run_autonomous_paper.py` (`Models`), `tools/deployment/systemd/polymarket-autonomous-models.service`.
 Contracts: `docs/hermes_delegated_specialists_contract.md`, `docs/autonomous_paper_system_contract.md`; runbook `tools/deployment/README.md`. Frozen pair and certificate: `docs/wp_specs/S10-PAPER-FIRST-RUN-REPAIRS-01/`. Stable evidence: `docs/status_entries/S10-PAPER-FIRST-RUN-REPAIRS-01.md`. LIVE DISABLED.
+
+## S10-PLAN-ROUTE-ANSWER-SHAPE-01
+
+PROTECTED/Risk 4 repair package on PR #323 merge `27a1936d225603d5d4db1f970c5b2f8ea079382c`. What is judged before the parser: the forwarder of the custody child in `src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py`. Best prices of a market message: `src/data_layer/polymarket/market_truth_websocket.py` (`_apply_frame`).
+Contracts: `docs/hermes_delegated_specialists_contract.md`, section 9.1, and `docs/autonomous_paper_system_contract.md`, section 3. Frozen pair and certificate: `docs/wp_specs/S10-PLAN-ROUTE-ANSWER-SHAPE-01/`. Stable evidence: `docs/status_entries/S10-PLAN-ROUTE-ANSWER-SHAPE-01.md`. LIVE DISABLED.

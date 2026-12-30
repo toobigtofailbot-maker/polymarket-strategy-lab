@@ -550,6 +550,33 @@ def test_an_empty_side_is_named_by_the_bound_of_the_price_range() -> None:
         assert res[0].applied is applied and book.is_ready("7") is applied, change
 
 
+def test_the_best_prices_of_a_message_hold_after_its_last_change() -> None:
+    levels = [[{"price": p, "size": "5"} for p in side] for side in (("0.035", "0.04", "0.041"), ("0.05", "0.06"))]
+    before = [["0.041", "5"], ["0.04", "5"], ["0.035", "5"]]
+
+    def run(changes, best_bid="0.035", best_ask="0.05", split=False):
+        book = MarketBookState(["7"])
+        _apply(book, _book(0, *levels))
+        rows = [{"asset_id": "7", "price": p, "size": q, "side": s, "best_bid": best_bid, "best_ask": best_ask} for p, q, s in changes]
+        for n, part in enumerate([[r] for r in rows] if split else [rows]):
+            _apply(book, _ws(n + 1, {"event_type": "price_change", "market": CONDITION, "timestamp": "1720000001000", "price_changes": part}))
+        return book.is_ready("7"), sorted(json.loads(book.snapshot_json())["assets"]["7"]["bids"], reverse=True)
+
+    down = [("0.04", "0", "BUY"), ("0.041", "0", "BUY")]
+    # As the venue sends it: both changes name the best bid that holds after the second one.
+    assert run(down) == (True, [["0.035", "5"]])
+    assert run([("0.042", "1", "BUY"), ("0.043", "2", "BUY")], "0.043") == (True, [["0.043", "2"], ["0.042", "1"], *before])
+    assert run([("0.049", "1", "SELL"), ("0.048", "2", "SELL")], "0.041", "0.048") == (True, before)
+    # The same two changes in two messages contradict each other after the first one.
+    assert run(down, split=True)[0] is False
+    # A wrong best price after the last change, an unknown level and a crossed book stay gaps, and no level of the message is kept.
+    for changes, best_bid, best_ask in ((down, "0.034", "0.05"), (down, "0.035", "0.06"), (down[:1], "0.035", "0.05"),
+                                        ([*down, ("0.02", "0", "BUY")], "0.035", "0.05"), ([("0.042", "1", "BUY"), ("0.02", "0", "BUY")], "0.042", "0.05"),
+                                        ([("0.05", "1", "BUY"), ("0.05", "0", "SELL")], "0.05", "0.06"),
+                                        ([("0.042", "1", "BUY"), ("0.042", "1", "BUY")], "0.041", "0.05")):
+        assert run(changes, best_bid, best_ask) == (False, before)
+
+
 def test_from_checkpoint_recomputes_hash_and_validates_invariants(tmp_path) -> None:
     """SEED08: from_checkpoint recomputes the value hash and validates every book-state
     invariant before restore; a tampered value or a crossed book fails closed."""

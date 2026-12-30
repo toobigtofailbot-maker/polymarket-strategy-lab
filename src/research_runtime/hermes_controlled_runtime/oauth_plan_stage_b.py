@@ -1823,7 +1823,7 @@ def mock_handler(request):
         if "raise" in scenario:
             raise getattr(httpx, scenario["raise"])("mock transport error", request=request)
         time.sleep(scenario.get("seconds", 0))
-        return httpx.Response(scenario["status"], headers={"content-type": "text/event-stream", "x-request-id": "req_mock",
+        return httpx.Response(scenario["status"], headers={"x-request-id": "req_mock",  # no content type, as the plan route may answer
                               **scenario.get("headers", {})}, content=(c.encode("utf-8") for c in scenario["chunks"]))
     if host == C["api_host"] and path == C["responses_path"]:
         scenario = mock["responses"]
@@ -2094,8 +2094,7 @@ def custody_forwarder(url, bounds, bearer, patterns, exposed, count, labels):
                 if code or link["expired"]: break
             if link["expired"]: code = "PROVIDER_SEND_TIMEOUT"
             elif code is None and status != 200: code = "PROVIDER_HTTP_ERROR"
-            elif code is None and not response.headers.get("content-type","").startswith("text/event-stream"):
-                code = "PROVIDER_CONTENT_TYPE_INVALID"
+            # The content type is not judged: the plan route may leave it out, and custody_response judges the body itself.
         except Exception:
             code = "PROVIDER_SEND_TIMEOUT" if link["expired"] else "PROVIDER_TRANSPORT_FAILED"
         finally:
