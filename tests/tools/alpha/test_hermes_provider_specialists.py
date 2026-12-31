@@ -1767,6 +1767,58 @@ def test_mission_context_is_new_cases_only(seeded, monkeypatch):
         OP._batch_inputs(new, inputs)
 
 
+def test_a_result_of_a_named_earlier_release_is_checked_under_its_own_code(role_campaign, seeded, monkeypatch):
+    """S10-XL-FINAL-PAPER-ACTIVATION-03: ten answers were sealed by release 2a4946e. A release that changes one of these files still has to check
+    them: the same bytes again, with the recorded identity, and only for the releases that stand here by name."""
+    assert OP.SEALED_BY == {"code:sha256:d7986227af8604a476bd16663a6fbdd62115fe04e121414f34b3e1ecf47e705e": "bee1a02b5a5f938bf7e15742267a3f15e4ca4a9f1dc958dd99f0137b77db46a0"}
+    from src.data_layer.analytical_research import source_broker as SB
+    need = {"schema_id": SB.NEED_SCHEMA, "need_id": "sdk-release", "question": "Which release is the newest?", "role": "RESEARCHER", "market_id": None, "rule_sha256": None, "topic": "SOFTWARE_RELEASE",
+            "params": {"repository": "acme/tool", "package": "tool"}, "fields": ["release_version"], "authority": None, "cutoff": "2027-01-11T00:00:00Z", "max_age_seconds": 86400, "min_origins": 2, "max_requests": 6}
+    read_under = lambda digest: dict(SB.build(need, SB.CATALOG_ORDER, {}, [], {}, "0" * 64, SB.EARLIER_CATALOGS[0]), catalog_sha256=digest)  # noqa: E731
+    assert SB.EARLIER_CATALOGS == ("6308bb91b31f88924d9cf8976b3880bf76878cb5e5baa9c0803d903658346e7f",)  # the same for the catalogue of a source receipt
+    assert SB.verify(read_under(SB.EARLIER_CATALOGS[0]), {})
+    with pytest.raises(Exception, match="CATALOG_CHANGED"):
+        SB.verify(read_under("0" * 64), {})
+    now = (OP.code_identity(OP.REAL_CODE_FILES), OP.SG.sha256_hex(Path(DS.__file__).read_bytes()))
+    earlier, worker = next(iter(OP.SEALED_BY.items()))
+    assert OP._sealed_code(dict(code_identity=earlier, worker_sha256=worker)) == (earlier, worker)
+    for other in (dict(code_identity=earlier, worker_sha256=now[1] + "0"), dict(code_identity="code:sha256:" + "0" * 64, worker_sha256=worker), {}, dict(code_identity=[], worker_sha256=worker)):
+        assert OP._sealed_code(other) == now
+    path, _ = _contract_campaign(role_campaign, seeded, P2)
+    result, scratch = role_campaign.run(path, *(dict(status=200, chunks=_stream(a, role=i)) for i, a in enumerate(_batch_outputs(P2))))
+    assert result["status"] == "RUN_COMPLETE" and OP.verify_real(scratch, role_campaign.registry, mode=SYNTHETIC)["status"] == OP.REAL_GRADE
+    monkeypatch.setattr(OP, "REAL_CODE_FILES", (*OP.REAL_CODE_FILES, Path(__file__)))  # the next release
+    assert OP.verify_real(scratch, role_campaign.registry, mode=SYNTHETIC)["status"] == "TAMPER_DETECTED"
+    monkeypatch.setattr(OP, "SEALED_BY", {now[0]: now[1]})
+    assert OP.verify_real(scratch, role_campaign.registry, mode=SYNTHETIC)["status"] == OP.REAL_GRADE
+
+
+def test_a_guided_case_names_the_labels_and_keeps_the_closed_reason_of_each_claim(seeded):
+    """S10-XL-FINAL-PAPER-ACTIVATION-03: six real answers cited a supplied id, joined two quotes or put an address into one. The case now
+    says which labels exist, and a refusal keeps what was wrong. The check of a claim is the same as before."""
+    from src.data_layer.analytical_research import economic_review as ER
+    old = dict(_batch_case(seeded, P2), schema_id=OP.MISSION_CASE_SCHEMA, mission_sha256=ER.MISSION_SHA256)
+    labels = sorted(set(old["question"]["source_allowlist"]))
+    new = dict(old, schema_id=OP.GUIDED_CASE_SCHEMA, citing=labels)
+    assert OP.parse_real_case(json.dumps(new).encode("utf-8")) == new
+    inputs = {"context": W13._prompt(old)[1], "goals": ()}
+    before, after = OP._batch_inputs(old, inputs)["context"], OP._batch_inputs(new, inputs)["context"]
+    assert after != before and json.dumps(labels) in after and "never a source_label" in after and "never a source_label" not in before and OP._binding(new, "g") != OP._binding(old, "g")
+    for case, reason in ((dict(new, citing=[*labels, "source:need-1:x"]), "CASE_LABELS_INVALID"), (dict(new, citing=[]), "CASE_LABELS_INVALID"), (dict(new, schema_id=OP.MISSION_CASE_SCHEMA), "CASE_FIELDS_INVALID"),
+                         (dict(dict(_batch_case(seeded, P4), mission_sha256=ER.MISSION_SHA256), schema_id=OP.GUIDED_CASE_SCHEMA, citing=labels), "CASE_LABELS_INVALID")):
+        with pytest.raises(HC.CoopStop, match=reason):
+            OP.parse_real_case(json.dumps(case).encode("utf-8"))
+    good = json.loads(_batch_outputs(P2)[0])
+    wrong = json.loads(json.dumps(good))
+    wrong["claims"][0]["citations"][0]["source_label"] = "rule-01"
+    wrong["claims"].append(dict(json.loads(json.dumps(good["claims"][0])), claim_id="other"))
+    wrong["claims"][1]["citations"][0]["excerpt"] = "words that stand nowhere in the source"
+    ctx = _context(seeded)
+    said = OP.role_output(0, json.dumps(wrong), new, ctx)
+    assert (said["status"], said["reason"], said["detail"], said["output"]) == ("REFUSED", "CLAIM_NOT_GROUNDED", ["QUOTE_NOT_FOUND", "SOURCE_NOT_ALLOWLISTED"], None)
+    assert OP.role_output(0, json.dumps(good), new, ctx)["status"] == "ACCEPTED" and "detail" not in OP.role_output(0, json.dumps(good), new, ctx) and "detail" not in OP.role_output(0, json.dumps(wrong), old, ctx)
+
+
 def test_batch_that_would_add_nothing_is_skipped_without_a_plan(role_campaign, seeded):
     one = (("m1", "Market one"),)
     for contract, items, reason in ((P1, (one, ()), "NEEDS_TWO_MARKETS_OR_A_CONTRADICTION"), (P4, ((), ()), "NEEDS_A_NATIVE_RECEIPT"),

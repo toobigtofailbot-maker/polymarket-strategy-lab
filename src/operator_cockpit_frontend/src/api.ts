@@ -941,7 +941,7 @@ export type ResearchTickResponse = {
 // not known is the word UNKNOWN, a count that is not known is null; neither is ever a zero.
 export type PaperPart = { state: string; label: string; reason: string | null; last_ns: number | null; next_ns: number | null };
 export type PaperSystemStatus = {
-  schema_id: "s10-autonomous-paper-status-v1";
+  schema_id: "s10-autonomous-paper-status-v2";
   at: string;
   source_label: "REAL_PUBLIC_DATA" | "FIXTURE" | "UNKNOWN";
   result_label: "SIMULATED_EXECUTION";
@@ -1045,6 +1045,26 @@ export type PaperSystemStatus = {
     joined_themes: number;
     proposed_lessons: { role: string; trigger: string; text: string }[];
   } | null;
+  policy: {
+    adaptation: "OFF" | "BOUNDED";
+    knobs: Record<string, string>;
+    signed: Record<string, string>;
+    judged: number;
+    second_looks_open: number;
+    bootstrap: { known: boolean; attempts: number; max_attempts: number; fills: number; max_fills: number; ends_ns: number | null; closed: string | null };
+    tried: { at_ns: number; action: string; knob: string; value: string; before: string; reason: string | null }[];
+  } | null;
+  checked: {
+    status: "VERIFIED" | "REFUSED";
+    reason: string | null;
+    scope: "EVERYTHING" | "SINCE_THE_LAST" | null;
+    at_ns: number | null;
+    full_at_ns: number | null;
+    rows: number | null;
+    segments: number | null;
+    cycles: number | null;
+  } | null;
+  store: { used_bytes: number; max_bytes: number | null; free_bytes: number; packed: number | null };
 };
 export type PaperSystemResponse = {
   status: PaperSystemStatus;
@@ -1054,7 +1074,7 @@ export type PaperSystemResponse = {
 };
 export type RecordedLoop = ResearchTickResponse | PaperSystemResponse;
 export const isPaperSystem = (loop: RecordedLoop): loop is PaperSystemResponse =>
-  loop.status.schema_id === "s10-autonomous-paper-status-v1";
+  loop.status.schema_id === "s10-autonomous-paper-status-v2";
 
 /** The few facts of either file that the overview shows. */
 export type ResearchLoopResponse = {

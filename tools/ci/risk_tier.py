@@ -53,6 +53,7 @@ CRITICAL = (
     "tests/test_operator_cockpit_access.py", "tests/test_operator_cockpit_chat.py", "tests/test_operator_cockpit_stream.py",
     # The standing paper system: its rules, its services and their one test.
     "src/research_runtime/autonomous_paper.py", "tools/deployment/run_autonomous_paper.py", "tests/deployment/test_autonomous_paper.py",
+    "src/research_runtime/paper_policy.py", "tests/research_runtime/test_paper_policy.py",
 )
 SENSITIVE = re.compile(r"(?:^|[/_.-])(auth|credential|secret|signing|signer|order|orders|cancel|oms|"
                        r"risk|capital|economic|live|kill|safe_mode|gate_c|privilege|ingress|firewall|"

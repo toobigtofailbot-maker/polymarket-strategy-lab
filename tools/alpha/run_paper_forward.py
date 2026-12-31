@@ -31,7 +31,7 @@ from bisect import bisect_left, bisect_right
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
-from decimal import ROUND_FLOOR, Decimal, InvalidOperation
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, InvalidOperation
 from fractions import Fraction
 import hashlib
 from itertools import islice
@@ -47,12 +47,13 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from src.paper_trading import PaperEngine, PaperMarketEvent, PaperRiskLimits, PaperStore  # noqa: E402
-from src.paper_trading.engine import valid_marks  # noqa: E402
+from src.paper_trading.engine import _replay_journal, valid_marks  # noqa: E402
 from src.paper_trading.models import (  # noqa: E402
     PaperTradingError, build_paper_intent, build_research_strategy_binding, canonical_json_bytes, dataclass_from_mapping,
     decimal_value, validate_market_event,
 )
 from src.paper_trading.runtime import Wp169ReadOnlyTail  # noqa: E402
+from src.research_runtime import paper_policy as PP  # noqa: E402
 from src.research_runtime.paper_performance_bridge import (  # noqa: E402
     build_research_paper_performance_snapshot, snapshot_to_mapping,
 )
@@ -73,11 +74,14 @@ PLAN_SCHEMA_V2, CANDIDATES_SCHEMA_V2, REPORT_SCHEMA_V2 = (
     "s10-paper-forward-plan-v2", "s10-paper-forward-candidates-v2", "s10-paper-forward-report-v2")
 PLAN_SCHEMA_V3, CANDIDATES_SCHEMA_V3, REPORT_SCHEMA_V3 = (
     "s10-paper-forward-plan-v3", "s10-paper-forward-candidates-v3", "s10-paper-forward-report-v3")
+PLAN_SCHEMA_V4, CANDIDATES_SCHEMA_V4, REPORT_SCHEMA_V4, OPENING_SCHEMA_V2 = (
+    "s10-paper-forward-plan-v4", "s10-paper-forward-candidates-v4", "s10-paper-forward-report-v4", "s10-paper-forward-opening-v2")
 OPENING_SCHEMA, CHOICES_SCHEMA_V2, ENDS_SCHEMA = "s10-paper-forward-opening-v1", "s10-research-choices-v2", "s10-paper-forward-ends-v1"
 ENTRY, EXIT, HORIZON = ROW_KINDS = ("ENTRY", "EXIT", "HORIZON_REACHED")
 MAX_LEVELS, MARK_NS, MAX_OPEN_ENTRIES = 5, 60 * 1_000_000_000, 8
 EXPLORATION_SCHEMA, CHOICES_SCHEMA = "s10-paper-exploration-v1", "s10-research-choices-v1"
 STANDARD, EXPLORE = PROGRAMMES = ("STANDARD", "EXPLORE")
+BOOTSTRAP, SAME_BOOK, WINDOW_V4 = "BOOTSTRAP", Decimal("0.02"), 100  # the third is a tag of an uncertain entry, never a programme of its own
 MAX_MENU, MAX_REFERENCES = 16, 8
 MAX_NEW_EVENTS, ROUNDING = 5_000_000, Decimal("1e-12")  # the tick asks for less; a longer backlog is applied by hand
 RULE = "FAIR_VALUE_EDGE_V1"
@@ -106,6 +110,7 @@ _HYPOTHESIS_KEYS = {"claim", "rationale", "theme", "p_low", "p_high", "supports"
                     "alternative", "said"}
 _PLAN_KEYS_V3 = {"exploration", "opening_sha256", "choices_sha256", "segment", "assets", "open_entries"}
 _ROW_KEYS_V3 = {"programme", "menu_id", "hypothesis", "kind", "side", "pair_id", "theme", "topic", "holding_until_ns", "signal_sha256", "input_times_ns"}
+_PLAN_KEYS_V4, _ROW_KEYS_V4 = _PLAN_KEYS_V3 | {"policy"}, _ROW_KEYS_V3 | {"width", "review"}
 _ENTRY_KEYS = {"occurrence_id", "programme", "theme", "topic", "market_id", "asset_id", "quantity", "basis", "net", "days", "bought", "paid", "quote",
                "holding_until_ns"}
 
@@ -162,10 +167,11 @@ def _outside_repo(path: Path) -> Path:
 
 def load_plan(path: Path) -> tuple[dict, str, object, PaperRiskLimits]:
     plan, raw = _load_json(path, "PLAN_INVALID")
-    third = plan.get("schema") == PLAN_SCHEMA_V3
+    fourth = plan.get("schema") == PLAN_SCHEMA_V4
+    third = fourth or plan.get("schema") == PLAN_SCHEMA_V3
     second = third or plan.get("schema") == PLAN_SCHEMA_V2
-    _require(set(plan) == _PLAN_KEYS | (_PLAN_KEYS_V3 if third else {"exploration"} if second else set())
-             and plan["schema"] == (PLAN_SCHEMA_V3 if third else PLAN_SCHEMA_V2 if second else PLAN_SCHEMA) and _int_ns(plan["frozen_at_ns"])
+    _require(set(plan) == _PLAN_KEYS | (_PLAN_KEYS_V4 if fourth else _PLAN_KEYS_V3 if third else {"exploration"} if second else set())
+             and plan["schema"] == (PLAN_SCHEMA_V4 if fourth else PLAN_SCHEMA_V3 if third else PLAN_SCHEMA_V2 if second else PLAN_SCHEMA) and _int_ns(plan["frozen_at_ns"])
              and type(plan["session_label"]) is str and plan["session_label"]
              and plan["outcome_handling"] == "NATIVE_SETTLEMENT_ONLY"
              and (plan["strategy_version_id"] is None or type(plan["strategy_version_id"]) is str),
@@ -190,6 +196,7 @@ def load_plan(path: Path) -> tuple[dict, str, object, PaperRiskLimits]:
         _require(binding.execution_mode == "AGGRESSIVE_TAKER" and _exploration_ok(plan["exploration"]), "PLAN_INVALID")
     if third:
         _require(binding.order_ttl_ns is None and _third_ok(plan), "PLAN_INVALID")
+    _require(_fourth_ok(plan, binding) if fourth else binding.market_fee_rates is None, "PLAN_INVALID")
     return plan, _sha_bytes(raw), binding, limits
 
 
@@ -205,6 +212,15 @@ def _third_ok(plan: dict) -> bool:
         and segment["opened_ns"] < plan["frozen_at_ns"] < segment["decision_ns"] \
         and type(plan["assets"]) is dict and len(plan["assets"]) <= 2 * MAX_OPEN_ENTRIES and all(_short(a, 200) and _short(m, 200) for a, m in plan["assets"].items()) \
         and type(most) is dict and set(most) == {"theme", "topic", "all"} and all(type(v) is int and 1 <= v <= MAX_OPEN_ENTRIES for v in most.values())
+
+
+def _fourth_ok(plan: dict, binding) -> bool:
+    """The policy that a version 4 cycle decides with, and the exact fee and least order of every market in play."""
+    value, most = plan["policy"], plan["exploration"]
+    return type(value) is dict and set(value) == {"shrinkage", "ranking_weight", "bootstrap", "entries_until_ns", "least_notional"} and PP.knob_ok("shrinkage", value["shrinkage"]) \
+        and PP.knob_ok("ranking_weight", value["ranking_weight"]) and PP.bootstrap_ok(value["bootstrap"]) and _int_ns(value["entries_until_ns"]) and most["window"] == WINDOW_V4 \
+        and binding.market_fee_rates is not None and type(value["least_notional"]) is dict and tuple(sorted(value["least_notional"])) == binding.allowed_market_ids \
+        and all(v is None or _dec(v, "PLAN_INVALID") > 0 for v in value["least_notional"].values())
 
 
 def _exploration_ok(value: object) -> bool:
@@ -242,10 +258,10 @@ def fee_scenario(plan: dict, binding) -> str:
 def load_candidates_v3(path: Path, plan: dict) -> tuple[list[dict], str]:
     """The rows of one cycle. Every input is older than the freeze and every decision is later; both sides of a market come together."""
     value, raw = _load_json(path, "CANDIDATES_INVALID")
-    rows, code = value.get("candidates"), "CANDIDATES_INVALID"
-    _require(set(value) == {"schema", "candidates"} and value["schema"] == CANDIDATES_SCHEMA_V3 and type(rows) is list, code)
+    rows, code, fourth = value.get("candidates"), "CANDIDATES_INVALID", plan["schema"] == PLAN_SCHEMA_V4
+    _require(set(value) == {"schema", "candidates"} and value["schema"] == (CANDIDATES_SCHEMA_V4 if fourth else CANDIDATES_SCHEMA_V3) and type(rows) is list, code)
     for row in rows:
-        _require(type(row) is dict and set(row) == _CANDIDATE_KEYS | _ROW_KEYS_V3 and row["kind"] in ROW_KINDS and row["side"] in ("YES", "NO")
+        _require(type(row) is dict and set(row) == _CANDIDATE_KEYS | (_ROW_KEYS_V4 if fourth else _ROW_KEYS_V3) and row["kind"] in ROW_KINDS and row["side"] in ("YES", "NO")
                  and all(_short(row[k], 200) for k in ("occurrence_id", "market_id", "asset_id", "theme", "topic"))
                  and plan["assets"].get(row["asset_id"]) == row["market_id"] and _int_ns(row["source_time_ns"]) and _int_ns(row["holding_until_ns"])
                  and type(row["input_times_ns"]) is dict and set(row["input_times_ns"]) == {"signal", "source", "fee"}, code)
@@ -262,6 +278,7 @@ def load_candidates_v3(path: Path, plan: dict) -> tuple[list[dict], str]:
                                                                             and row["hypothesis"]["holding_until_ns"] == row["holding_until_ns"]), code)
         else:
             _require(row["programme"] == STANDARD and row["pair_id"] is None, code)
+        _require(not fourth or _looked_at_ok(row), code)
     _require(len({r["occurrence_id"] for r in rows}) == len({r["asset_id"] for r in rows}) == len(rows), "CANDIDATES_OCCURRENCE_COLLISION")
     pairs: dict[str, list[dict]] = {}
     for row in rows:
@@ -273,11 +290,21 @@ def load_candidates_v3(path: Path, plan: dict) -> tuple[list[dict], str]:
         _require(len(pair) == 2 and yes is not None and yes["occurrence_id"] == name and yes["market_id"] not in exits, code)
         no = next(r for r in pair if r is not yes)
         _require(no["side"] == "NO" and Decimal(no["fair_value"]) == 1 - Decimal(yes["fair_value"])
-                 and all(no[k] == yes[k] for k in ("market_id", "programme", "menu_id", "theme", "topic", "holding_until_ns", "signal_sha256", "input_times_ns", "source_time_ns")), code)
+                 and all(no[k] == yes[k] for k in ("market_id", "programme", "menu_id", "theme", "topic", "holding_until_ns", "signal_sha256", "input_times_ns", "source_time_ns", *(("width", "review") if fourth else ()))), code)
     _require(len({p[0]["market_id"] for p in pairs.values()}) == len(pairs) and len({r["menu_id"] for r in rows if r["programme"] == EXPLORE}) <= 1, code)
     order = [(row["kind"] == ENTRY, row["programme"] == EXPLORE, row["occurrence_id"]) for row in rows]
     _require(order == sorted(order), "CANDIDATES_NOT_IN_ORDER")
     return rows, _sha_bytes(raw)
+
+
+def _looked_at_ok(row: dict) -> bool:
+    """The width of the stated range and the second look at a forecast, both told for Yes. A row that only leaves has neither."""
+    if row["kind"] != ENTRY:
+        return row["width"] is None and row["review"] is None
+    second = row["review"]
+    return 0 <= _dec(row["width"], "CANDIDATES_INVALID") <= 1 and (second is None or type(second) is dict and set(second) == {"second", "primary", "fresh"} and type(second["primary"]) is int
+                                                                  and 0 <= second["primary"] <= MAX_MENU and type(second["fresh"]) is bool
+                                                                  and (second["second"] is None or 0 <= _dec(second["second"], "CANDIDATES_INVALID") <= 1))
 
 
 def load_candidates(path: Path, frozen_at_ns: int, second: bool = False) -> tuple[list[dict], str]:
@@ -726,6 +753,13 @@ def _committed_order(engine: PaperEngine, row: dict):
                  and o.market_id == row["market_id"] and o.created_time_ns == row["decision_time_ns"]), None)
 
 
+def _cost(binding, market_id: str, price: Decimal) -> Decimal:
+    """The fee of one share at this price: the exact rate of its market where the plan names it, else the flat bound."""
+    if binding.market_fee_rates is None:
+        return price * Decimal(binding.fee_rate_bps) / 10_000
+    return Decimal(dict(binding.market_fee_rates)[market_id]) * price * (1 - price)
+
+
 def decide(engine: PaperEngine, plan: dict, fee_label: str, row: dict) -> tuple[str, dict]:
     """Closed FAIR_VALUE_EDGE_V1 decision on the native book strictly before decision time."""
     state, binding = engine.state, engine.state.binding
@@ -748,7 +782,6 @@ def decide(engine: PaperEngine, plan: dict, fee_label: str, row: dict) -> tuple[
     if age > binding.max_data_age_ns:
         return "SOURCE_STALE", dict(reason="BOOK_OLDER_THAN_MAX_DATA_AGE", book_age_ns=age)
     fair, min_edge = Decimal(row["fair_value"]), Decimal(plan["rule"]["min_edge"])
-    bps = Decimal(binding.fee_rate_bps) / 10_000
     held = next((Decimal(p.quantity) for p in state.account.positions if p.asset_id == row["asset_id"]), Decimal(0))
     free = held - Decimal(dict(state.account.reserved_positions).get(row["asset_id"], "0"))
     detail = dict(book_lineage=book.lineage, book_age_ns=age)
@@ -757,14 +790,14 @@ def decide(engine: PaperEngine, plan: dict, fee_label: str, row: dict) -> tuple[
         if not book.asks:
             return "ABSTAINED_NO_TRADE", dict(detail, reason="NO_ASK")
         ask = Decimal(book.asks[0][0])
-        if fair - ask - ask * bps < min_edge:
+        if fair - ask - _cost(binding, row["market_id"], ask) < min_edge:
             return "ABSTAINED_NO_TRADE", dict(detail, reason="EDGE_BELOW_MIN")
         side, quantity, price = "BUY", plan["rule"]["max_quantity"], book.asks[0][0] if taker else book.bids[0][0]
     else:
         if not book.bids or free <= 0:
             return "ABSTAINED_NO_TRADE", dict(detail, reason="NO_BID" if free > 0 else "NO_FREE_POSITION")
         bid = Decimal(book.bids[0][0])
-        if bid - bid * bps - fair < min_edge:
+        if bid - _cost(binding, row["market_id"], bid) - fair < min_edge:
             return "ABSTAINED_NO_TRADE", dict(detail, reason="EDGE_BELOW_MIN")
         side, quantity, price = "SELL", format(free, "f"), book.bids[0][0] if taker else book.asks[0][0]
     intent = build_paper_intent(binding, market_id=row["market_id"], asset_id=row["asset_id"], side=side,
@@ -792,9 +825,14 @@ def _carried(opening: dict | None) -> dict:
                                        for e in opening["entries"]}
 
 
-def all_tags(opening: dict | None, done: list[dict]) -> list[str]:
-    """The programme of every entry of the portfolio in the order of the first fills, over all its stores."""
-    return ([] if opening is None else list(opening["tags"])) + [e["programme"] for e in done if not e.get("carried")]
+def all_tags(opening: dict | None, done: list[dict], reserved: Iterable[str] = ()) -> list[str]:
+    """The programme of every entry of the portfolio in the order of the first fills, over all its stores. One that used a place of the
+    bootstrap is named so: it counts as uncertain in every share, and only the hard check of the share itself leaves it out."""
+    return ([] if opening is None else list(opening["tags"])) + [BOOTSTRAP if e["occurrence_id"] in reserved else e["programme"] for e in done if not e.get("carried")]
+
+
+def _uncertain(tags: list[str]) -> int:
+    return len(tags) - tags.count(STANDARD)
 
 
 def episodes(store: PaperStore, engine: PaperEngine, rows: dict, opening: dict | None = None) -> list[dict]:
@@ -849,12 +887,12 @@ def share_allows(tags: list[str], waiting: int, limits: dict) -> bool:
         return False
     worst = [*tags, *[EXPLORE] * waiting]
     last = worst[-(limits["window"] - 1):]
-    return all((part.count(EXPLORE) + 1) * 100 <= limits["target_percent"] * (len(part) + 1) for part in (worst, last))
+    return all((_uncertain(part) + 1) * 100 <= limits["target_percent"] * (len(part) + 1) for part in (worst, last))
 
 
 def share_held(tags: list[str], limits: dict, since: int = 0) -> bool:
     """The hard limit again from the fills themselves, right after each uncertain entry of this run."""
-    return all(part.count(EXPLORE) * 100 <= limits["upper_percent"] * len(part) for i, tag in enumerate(tags) if tag == EXPLORE and i >= since
+    return all(_uncertain(part) * 100 <= limits["upper_percent"] * len(part) for i, tag in enumerate(tags) if tag == EXPLORE and i >= since
                for part in (tags[:i + 1], tags[:i + 1][-limits["window"]:]))
 
 
@@ -895,6 +933,23 @@ def programme_tag(plan: dict, row: dict, context: dict) -> dict:
     return dict(programme=EXPLORE, menu_id=row["menu_id"], arm=picked["arm"], propensity=picked["propensity"][row["occurrence_id"]], probability_map=context["map"], probability_used=format(used, "f"))
 
 
+def _lost_today(done: list[dict], opening: dict | None, at_ns: int) -> Decimal:
+    today = _day(at_ns)
+    return -sum((e["days"].get(today, Decimal(0)) for e in done if e["programme"] == EXPLORE), Decimal((opening or {"explore_days": {}})["explore_days"].get(today, "0")))
+
+
+def _exploration_room(engine: PaperEngine, limits: dict, row: dict, done: list[dict], mine: list[tuple], opening: dict | None) -> Decimal | None:
+    """What one more uncertain entry may lose under the limits of its thesis and of all of them; None when the day has lost enough."""
+    account = engine.state.account
+    equity = min(Decimal(account.initial_cash), Decimal(account.cash) + sum((Decimal(p.cost_basis) for p in account.positions), Decimal(0)))  # gains never raise a limit
+    if _lost_today(done, opening, row["decision_time_ns"]) >= equity * Decimal(limits["daily_loss_percent"]) / 100:
+        return None
+    ideas = [e for e in done if e["programme"] == EXPLORE]
+    at_risk = lambda theme: sum((e["basis"] for e in ideas if theme in (None, e["theme"])), Decimal(0)) + sum(  # noqa: E731
+        (Decimal(o.reserved_cash) for o, r in mine if theme in (None, r["hypothesis"]["theme"])), Decimal(0))
+    return min(equity * Decimal(limits["thesis_percent"]) / 100 - at_risk(row["hypothesis"]["theme"]), equity * Decimal(limits["aggregate_percent"]) / 100 - at_risk(None))
+
+
 def decide_programme(engine: PaperEngine, plan: dict, fee_label: str, row: dict, context: dict) -> tuple[str, dict]:
     """The unchanged native decision, and before an uncertain entry the frozen limits of its programme. One asset has one entry at
     a time, or a fill could not be booked to its own programme. An uncertain row only enters; a standard row leaves any position."""
@@ -928,16 +983,9 @@ def decide_programme(engine: PaperEngine, plan: dict, fee_label: str, row: dict,
         mine = [(o, r) for o in waiting if (r := rows[(o.asset_id, o.created_time_ns)])["programme"] == EXPLORE]
         if not share_allows(all_tags(opening, done), len(mine), limits):
             return left_out("EXPLORATION_SHARE_USED")
-        account = engine.state.account
-        equity = min(Decimal(account.initial_cash), Decimal(account.cash) + sum((Decimal(p.cost_basis) for p in account.positions), Decimal(0)))  # gains never raise a limit
-        ideas = [e for e in done if e["programme"] == EXPLORE]
-        today = _day(row["decision_time_ns"])
-        lost = -sum((e["days"].get(today, Decimal(0)) for e in ideas), Decimal((opening or {"explore_days": {}})["explore_days"].get(today, "0")))
-        if lost >= equity * Decimal(limits["daily_loss_percent"]) / 100:
+        room = _exploration_room(engine, limits, row, done, mine, opening)
+        if room is None:
             return left_out("EXPLORATION_DAILY_LOSS_REACHED")
-        at_risk = lambda theme: sum((e["basis"] for e in ideas if theme in (None, e["theme"])), Decimal(0)) + sum(  # noqa: E731
-            (Decimal(o.reserved_cash) for o, r in mine if theme in (None, r["hypothesis"]["theme"])), Decimal(0))
-        room = min(equity * Decimal(limits["thesis_percent"]) / 100 - at_risk(row["hypothesis"]["theme"]), equity * Decimal(limits["aggregate_percent"]) / 100 - at_risk(None))
         # The whole price can be lost, and the fill may cost more than the quote, so the worst price of one is assumed.
         quantity = min(Decimal(plan["rule"]["max_quantity"]), (room / (1 + bps)).to_integral_value(ROUND_FLOOR)) if room > 0 else Decimal(0)
         if quantity < 1:
@@ -959,9 +1007,25 @@ def best_side(engine: PaperEngine, pair: list[dict], context: dict) -> str | Non
     return max(found, key=lambda f: f[0])[1] if found else None
 
 
+def _waiting(state) -> list:
+    return [o for o in state.orders if o.side == "BUY" and o.status in ("PENDING_RISK", "OPEN", "PARTIALLY_FILLED")]
+
+
+def _no_place(engine: PaperEngine, row: dict, context: dict, limits: dict) -> str | None:
+    """Why the open entries leave no place for one more of this market, theme and topic."""
+    rows = _candidate_of(context["entries"])
+    entries = [e for e in episodes(engine.store, engine, rows, context["opening"]) if not e["closed"]] + [rows[(o.asset_id, o.created_time_ns)] for o in _waiting(engine.state)]
+    if any(e["market_id"] == row["market_id"] for e in entries):
+        return "MARKET_ALREADY_HELD"
+    for name in ("theme", "topic"):
+        if sum(e[name] == row[name] for e in entries) >= limits[name]:
+            return f"OPEN_ENTRIES_OF_{name.upper()}_REACHED"
+    return "OPEN_ENTRIES_REACHED" if len(entries) >= limits["all"] else None
+
+
 def decide_third(engine: PaperEngine, plan: dict, fee_label: str, row: dict, context: dict) -> tuple[str, dict]:
     """One row of a version 3 cycle: an exit of what is held, or the better side of a market. The native decision stays as it is."""
-    tag, state, limits = programme_tag(plan, row, context), engine.state, plan["open_entries"]
+    tag, state, limits = fourth_choice(context["judged"], row, context) if "judged" in context else programme_tag(plan, row, context), engine.state, plan["open_entries"]
 
     def left_out(reason: str, klass: str = "ABSTAINED_NO_TRADE") -> tuple[str, dict]:
         return klass, dict(tag, reason=reason)
@@ -978,7 +1042,7 @@ def decide_third(engine: PaperEngine, plan: dict, fee_label: str, row: dict, con
             return left_out("NOT_HELD")
         if row["kind"] == HORIZON:
             book = next((b for b in state.books if b.asset_id == row["asset_id"]), None)
-            if book is not None and book.bids and Decimal(book.bids[0][0]) * (1 - Decimal(state.binding.fee_rate_bps) / 10_000) <= 0:
+            if book is not None and book.bids and (bid := Decimal(book.bids[0][0])) - _cost(state.binding, row["market_id"], bid) <= 0:
                 return left_out("EDGE_BELOW_MIN")
             plan = dict(plan, rule=dict(plan["rule"], min_edge="0"))
         klass, detail = decide(engine, plan, fee_label, mapped)
@@ -988,20 +1052,227 @@ def decide_third(engine: PaperEngine, plan: dict, fee_label: str, row: dict, con
     side = best_side(engine, context["pair"], context)
     if side != row["occurrence_id"]:
         return left_out("NO_SIDE_WITH_A_BOOK", "SOURCE_GAP") if side is None else left_out("OTHER_SIDE_CHOSEN")
-    rows = _candidate_of(context["entries"])
-    waiting = [rows[(o.asset_id, o.created_time_ns)] for o in state.orders if o.side == "BUY" and o.status in ("PENDING_RISK", "OPEN", "PARTIALLY_FILLED")]
-    entries = [e for e in episodes(engine.store, engine, rows, context["opening"]) if not e["closed"]] + waiting
-    if any(e["market_id"] == row["market_id"] for e in entries):
-        return left_out("MARKET_ALREADY_HELD")
-    for name in ("theme", "topic"):
-        if sum(e[name] == row[name] for e in entries) >= limits[name]:
-            return left_out(f"OPEN_ENTRIES_OF_{name.upper()}_REACHED")
-    if len(entries) >= limits["all"]:
-        return left_out("OPEN_ENTRIES_REACHED")
+    if (reason := _no_place(engine, row, context, limits)) is not None:
+        return left_out(reason)
     if row["programme"] == EXPLORE:
         return decide_programme(engine, plan, fee_label, row, context)
     klass, detail = decide(engine, plan, fee_label, mapped)
     return klass, dict(tag, **detail)
+
+
+# ---------------------------------------------------------------- version 4: one judgement of every market before anything is sent
+
+def _fresh_book(state, asset_id: str, decision_ns: int):
+    book = next((b for b in state.books if b.asset_id == asset_id and b.asset_id not in state.gapped_assets), None)
+    return book if book is not None and 0 < decision_ns - book.receive_time_ns <= state.binding.max_data_age_ns else None
+
+
+def _middle(book) -> Decimal | None:
+    return None if book is None else PP.benchmark(*(Decimal(side[0][0]) if side else None for side in (book.bids, book.asks)))
+
+
+def _paid(book, quantity: Decimal) -> Decimal | None:
+    """What one share costs when the whole quantity is bought from the offers that the book shows; None when they are too few."""
+    left, money = quantity, Decimal(0)
+    for price, size in book.asks if book is not None else ():
+        take = min(left, Decimal(size))
+        left, money = left - take, money + take * Decimal(price)
+    return money / quantity if left == 0 else None
+
+
+def _smallest(price: Decimal, least: Decimal) -> Decimal:
+    return max(Decimal(1), (least / price).to_integral_value(ROUND_CEILING))
+
+
+def _judge_pair(state, plan: dict, yes: dict, no: dict, choice: dict) -> dict:
+    """Everything that decides about one market, told for Yes: the raw forecast, the market, what needs a review and what it gave, the value
+    after the learned map and the shrinkage, and the better side with its edge after the exact fee. ``reason`` is None when it may be tried."""
+    policy, exploring, text = plan["policy"], yes["programme"] == EXPLORE, lambda v: format(v, "f")
+    raw, rate = Decimal(yes["fair_value"]), Decimal(dict(state.binding.market_fee_rates)[yes["market_id"]])
+    out = dict(market_id=yes["market_id"], programme=yes["programme"], width=yes["width"], raw=yes["fair_value"], fee_rate=text(rate),
+               **dict.fromkeys(("market", "value", "mapped", "adjusted", "side", "price", "edge", "score", "reason", "detail")), triggers=[])
+
+    def stop(reason: str, detail: str | None = None) -> dict:
+        return dict(out, reason=reason, detail=detail)
+    books = {row["side"]: _fresh_book(state, row["asset_id"], row["decision_time_ns"]) for row in (yes, no)}
+    first, other = _middle(books["YES"]), _middle(books["NO"])
+    if first is None and other is None:
+        return stop("MARKET_BENCHMARK_MISSING")
+    if first is not None and other is not None and abs(first + other - 1) > SAME_BOOK:
+        return stop("BOOKS_DISAGREE")
+    market, weight = first if first is not None else 1 - other, Decimal(policy["shrinkage"])
+    value, mapped = raw, Decimal(mapped_value(choice, yes))
+    adjusted = PP.adjusted(mapped, market, weight)
+    hits = {name for v in (raw, mapped, adjusted) for name in PP.disagreement(v, market)}
+    out.update(market=text(market), value=text(value), mapped=text(mapped), adjusted=text(adjusted), triggers=[t for t in ("GAP", "ODDS", "TAIL") if t in hits])
+    if hits:
+        seen = yes["review"] or dict(second=None, primary=0, fresh=False)
+        found = PP.review(raw, None if seen["second"] is None else Decimal(seen["second"]), market, seen["primary"], seen["fresh"])
+        if found["reason"] is not None:
+            return stop("MARKET_DISAGREEMENT_UNRESOLVED", found["reason"])
+        value = found["value"]
+        mapped = Decimal(mapped_value(choice, dict(yes, fair_value=text(value))))
+        if (mapped - market) * (value - market) <= 0:  # the learned map turns against what was reviewed
+            return stop("MARKET_DISAGREEMENT_UNRESOLVED", "LEARNED_VALUE_TOO_FAR")
+        mapped = min(mapped, value) if value > market else max(mapped, value)  # and it never makes a reviewed idea look better
+        adjusted = PP.adjusted(mapped, market, weight)
+        out.update(value=text(value), mapped=text(mapped), adjusted=text(adjusted))
+    least, most = policy["least_notional"][yes["market_id"]], Decimal(plan["rule"]["max_quantity"])
+    offers = [(row, books[row["side"]]) for row in (yes, no) if books[row["side"]] is not None and books[row["side"]].asks]
+    if not offers:
+        return stop("NO_SIDE_WITH_A_BOOK")
+    if least is None:
+        return stop("LEAST_ORDER_UNKNOWN")
+    found = []
+    for row, book in offers:  # the better side first, then whether it can be bought: a side is never taken because the other one is too small
+        ask, fair = Decimal(book.asks[0][0]), adjusted if row["side"] == "YES" else 1 - adjusted
+        quantity = _smallest(ask, Decimal(least)) if exploring else most
+        paid = _paid(book, quantity)
+        price = ask if paid is None else paid
+        found.append((fair - price - rate * price * (1 - price), row["side"] == "YES", row["side"], price, "ORDER_BELOW_THE_LEAST_SIZE" if quantity > most or quantity * ask < Decimal(least) else
+                      "TOO_LITTLE_DEPTH" if paid is None else None))
+    edge, _yes, side, price, unfit = max(found, key=lambda f: f[:2])
+    out.update(side=side, price=text(price), edge=text(edge), score=text(PP.score(Decimal(yes["width"]), edge, Decimal(policy["ranking_weight"]))))
+    return stop(unfit) if unfit else stop("EDGE_BELOW_MIN") if edge < Decimal((plan["exploration"] if exploring else plan["rule"])["min_edge"]) else out
+
+
+def judge(state, plan: dict, rows: list[dict], choice: dict) -> dict:
+    """The judgement of all rows at the one moment of the cycle and the order in which they are tried: standard ones by their score, then
+    the uncertain ones that may be tried at all. In the fixed share of cycles that the seed names, any of these comes first with equal chance."""
+    pairs, exits = {}, {}
+    for row in rows:
+        if row["kind"] == ENTRY and row["side"] == "YES":
+            pairs[row["pair_id"]] = _judge_pair(state, plan, row, next(r for r in rows if r["pair_id"] == row["pair_id"] and r["side"] == "NO"), choice)
+        elif row["kind"] != ENTRY:
+            value, middle = Decimal(mapped_value(choice, row)), _middle(_fresh_book(state, row["asset_id"], row["decision_time_ns"]))
+            exits[row["occurrence_id"]] = format(value if row["kind"] == HORIZON or middle is None else PP.adjusted(value, middle, Decimal(plan["policy"]["shrinkage"])), "f")
+    place = lambda name: (pairs[name]["reason"] is not None, -Decimal(pairs[name]["score"] or 0), name)  # noqa: E731
+    order, limits = sorted(pairs, key=place), plan["exploration"]
+    able, arm = [n for n in order if pairs[n]["programme"] == EXPLORE and pairs[n]["reason"] is None], None
+    propensity = {}
+    if able:
+        draw = int(_sha_bytes(canonical([limits["seed"], next(r["menu_id"] for r in rows if r["pair_id"] == able[0])])), 16)
+        share, arm = Fraction(limits["comparator_percent"], 100), "SEEDED_COMPARATOR" if draw % 100 < limits["comparator_percent"] else "BEST_SCORE"
+        propensity = {n: str(share / len(able) + (1 - share) * (n == able[0])) for n in able}
+        if arm == "SEEDED_COMPARATOR":
+            able.insert(0, able.pop(able.index(sorted(able)[draw // 100 % len(able)])))
+    rest = [n for n in order if pairs[n]["programme"] == EXPLORE and n not in able]
+    return dict(pairs=pairs, exits=exits, order=[n for n in order if pairs[n]["programme"] == STANDARD] + able + rest, arm=arm, propensity=propensity)
+
+
+def _reserved(entries: list[dict]) -> set[str]:
+    """The entries of this run that took a place of the bootstrap; the row is written before the order, so a crash gives none back."""
+    return {e["body"]["occurrence_id"] for e in entries if e["kind"] == "RESERVED"}
+
+
+def _bootstrap_state(engine: PaperEngine, plan: dict, entries: list[dict], done: list[dict]) -> dict:
+    """The bootstrap of the whole portfolio as this run has it now. Its end is fixed when it starts and no later plan moves it."""
+    decision, policy, reserved, rows = plan["segment"]["decision_ns"], plan["policy"], _reserved(entries), _candidate_of(entries)
+    before = entries[0]["body"]["opening"]["bootstrap"] or dict(started_ns=decision, ends_ns=min(decision + policy["bootstrap"]["days"] * PP.DAY_NS, policy["entries_until_ns"]), attempts=0, fills=[], closed=None)
+    waiting = [rows[(o.asset_id, o.created_time_ns)] for o in _waiting(engine.state)]
+    named = lambda e: dict(occurrence_id=e["occurrence_id"], event=e["theme"], day=decision // PP.DAY_NS)  # noqa: E731
+    return dict(before, attempts=before["attempts"] + len(reserved), fills=[*before["fills"], *(named(e) for e in done if e["occurrence_id"] in reserved)],
+                pending=[named(r) for r in waiting if r["occurrence_id"] in reserved and not any(e["occurrence_id"] == r["occurrence_id"] for e in done)])
+
+
+def _bootstrap_money(engine: PaperEngine, done: list[dict], opening: dict, state: dict, at_ns: int) -> dict:
+    """What the bootstrap has at risk, what the day and the whole portfolio have lost at the bids of now, and whether every bid is known."""
+    bids = {b.asset_id: Decimal(b.bids[0][0]) for b in engine.state.books if b.bids and b.asset_id not in engine.state.gapped_assets}
+    account, names = engine.state.account, {f["occurrence_id"] for f in state["fills"]}
+    mine = [e for e in done if not e["closed"] and e["occurrence_id"] in names]
+    worth = sum((Decimal(p.quantity) * bids[p.asset_id] if p.asset_id in bids else Decimal(p.cost_basis) for p in account.positions), Decimal(0))
+    return dict(at_risk=sum((e["basis"] for e in mine), Decimal(0)), known=all(p.asset_id in bids for p in account.positions if Decimal(p.quantity) > 0),
+                lost_today=_lost_today(done, opening, at_ns) + sum((max(Decimal(0), e["basis"] - e["quantity"] * bids.get(e["asset_id"], Decimal(0))) for e in mine), Decimal(0)),
+                drawdown=max(Decimal(0), Decimal(account.initial_cash) - Decimal(account.cash) - worth))
+
+
+def bootstrap_left(engine: PaperEngine, plan: dict, entries: list[dict], done: list[dict], at_ns: int) -> dict:
+    """What the bootstrap leaves to the next run. Once an end is reached it stays closed."""
+    state, opening = _bootstrap_state(engine, plan, entries, done), entries[0]["body"]["opening"]
+    money = _bootstrap_money(engine, done, opening, state, at_ns)
+    refused = PP.bootstrap_refusal(state, plan["policy"]["bootstrap"], Decimal(engine.state.account.initial_cash), "", at_ns, Decimal(0), money["drawdown"])
+    return dict({k: v for k, v in state.items() if k != "pending"}, closed=refused[1] if refused and refused[0] == PP.BOOTSTRAP_CLOSED else None)
+
+
+def fourth_choice(judged: dict, row: dict, choice: dict) -> dict:
+    """What the ledger holds of a row before anything is sent."""
+    if row["kind"] != ENTRY:
+        return dict(programme=STANDARD, probability_map=choice["map"], probability_used=judged["exits"][row["occurrence_id"]])
+    said = judged["pairs"][row["pair_id"]]
+    value = Decimal(said["adjusted"] if said["adjusted"] is not None else said["raw"])
+    return dict(programme=row["programme"], probability_map=choice["map"], probability_used=format(value if row["side"] == "YES" else 1 - value, "f"),
+                **({} if row["programme"] == STANDARD else dict(menu_id=row["menu_id"], arm=judged["arm"], propensity=judged["propensity"].get(row["pair_id"], "0"))))
+
+
+def decide_fourth(engine: PaperEngine, plan: dict, fee_label: str, row: dict, context: dict) -> tuple[str, dict]:
+    """One row of a version 4 cycle, after the judgement of its market. The native decision and the native risk check stay as they are."""
+    judged, state = context["judged"], engine.state
+    tag = fourth_choice(judged, row, context)
+
+    def left_out(reason: str, detail: str | None = None, klass: str = "ABSTAINED_NO_TRADE") -> tuple[str, dict]:
+        return klass, dict(tag, reason=reason, **({} if detail is None else {"detail": detail}))
+    if row["kind"] != ENTRY:
+        return decide_third(engine, plan, fee_label, row, context)
+    if fee_label == "COST_UNKNOWN":
+        return left_out("FEE_NOT_PROVEN_UPPER_BOUND", klass="COST_UNKNOWN")
+    if row["decision_time_ns"] + state.binding.latency_ns > context["finish_ns"]:
+        return left_out("SEGMENT_ENDED", klass="SOURCE_GAP")
+    if row["market_id"] in context["ended"]:
+        return left_out("MARKET_ENDED")
+    said = judged["pairs"][row["pair_id"]]
+    if said["side"] not in (None, row["side"]):
+        return left_out("OTHER_SIDE_CHOSEN")
+    if said["reason"] is not None:
+        return left_out(said["reason"], said["detail"])
+    if (reason := _no_place(engine, row, context, plan["open_entries"])) is not None:
+        return left_out(reason)
+    mapped = dict(row, fair_value=tag["probability_used"])
+    if row["programme"] == EXPLORE:
+        reason, detail, quantity = _uncertain_quantity(engine, plan, row, context)
+        if reason is not None:
+            return left_out(reason, detail)
+        book, fair, limits = _fresh_book(state, row["asset_id"], row["decision_time_ns"]), Decimal(tag["probability_used"]), plan["exploration"]
+        price = _paid(book, quantity)
+        if price is None:
+            return left_out("TOO_LITTLE_DEPTH")
+        if fair - price - _cost(state.binding, row["market_id"], price) < Decimal(limits["min_edge"]):
+            return left_out("EDGE_BELOW_MIN")
+        tag.update(quoted_ask=book.asks[0][0])
+        plan = dict(plan, rule=dict(plan["rule"], min_edge=limits["min_edge"], max_quantity=format(quantity, "f")))
+        if detail == BOOTSTRAP:
+            context["ledger"].append("RESERVED", dict(occurrence_id=row["occurrence_id"]))
+    klass, detail = decide(engine, plan, fee_label, mapped)
+    return klass, dict(tag, **detail)
+
+
+def _uncertain_quantity(engine: PaperEngine, plan: dict, row: dict, context: dict) -> tuple[str | None, str | None, Decimal | None]:
+    """(why not, detail, shares) of an uncertain entry. The ordinary share comes first; where it has no place, the bootstrap may have one."""
+    entries, opening, rows, limits, policy = context["entries"], context["opening"], _candidate_of(context["entries"]), plan["exploration"], plan["policy"]
+    if any(e["kind"] == "TERMINAL" and e["body"].get("programme") == EXPLORE and e["body"]["terminal_class"] in INTENT_CLASSES for e in entries):
+        return "ANOTHER_IDEA_OF_THE_MENU_WAS_CHOSEN", None, None
+    if any(s["known_since_ns"] >= row["decision_time_ns"] for s in row["hypothesis"]["sources"]):
+        return "SOURCE_NOT_KNOWN_BEFORE_DECISION", None, None
+    done = episodes(engine.store, engine, rows, opening)
+    mine = [(o, r) for o in _waiting(engine.state) if (r := rows[(o.asset_id, o.created_time_ns)])["programme"] == EXPLORE]
+    room = _exploration_room(engine, limits, row, done, mine, opening)
+    if room is None:
+        return "EXPLORATION_DAILY_LOSS_REACHED", None, None
+    ask, least, most = Decimal(_fresh_book(engine.state, row["asset_id"], row["decision_time_ns"]).asks[0][0]), Decimal(policy["least_notional"][row["market_id"]]), Decimal(plan["rule"]["max_quantity"])
+    worst = 1 + Decimal(engine.state.binding.fee_rate_bps) / 10_000  # the whole price can be lost, and the fill may cost more than the quote
+    tags = all_tags(opening, done, _reserved(entries))
+    if share_allows(tags, len(mine), limits):
+        quantity = min(most, (max(room, Decimal(0)) / worst).to_integral_value(ROUND_FLOOR))
+        return ("EXPLORATION_LOSS_LIMIT", None, None) if quantity < _smallest(ask, least) else (None, None, quantity)
+    boot, state, equity = policy["bootstrap"], _bootstrap_state(engine, plan, entries, done), Decimal(engine.state.account.initial_cash)
+    money = _bootstrap_money(engine, done, opening, state, row["decision_time_ns"])
+    refused = PP.bootstrap_refusal(state, boot, equity, row["theme"], row["decision_time_ns"], money["lost_today"], money["drawdown"])
+    if refused is not None:
+        return "SHARE_CAP_REACHED" if refused[0] == PP.BOOTSTRAP_CLOSED and STANDARD in tags else refused[0], refused[1], None
+    if not money["known"]:
+        return PP.BOOTSTRAP_WAITS, "MARK_UNKNOWN", None
+    pending = sum((Decimal(o.reserved_cash) for o, r in mine if r["occurrence_id"] in _reserved(entries)), Decimal(0))
+    quantity = PP.bootstrap_quantity(ask, least, worst, most, equity * Decimal(boot["entry_percent"]) / 100, min(room, equity * Decimal(boot["aggregate_percent"]) / 100 - money["at_risk"] - pending))
+    return ("BOOTSTRAP_SIZE_NOT_POSSIBLE", None, None) if quantity is None else (None, BOOTSTRAP, quantity)
 
 
 def load_choices_v2(path: Path | None, plan: dict) -> dict:
@@ -1021,17 +1292,18 @@ def load_opening(path: Path | None, plan: dict) -> dict:
     _require(path is not None, "OPENING_INVALID")
     value, raw = _load_json(path, "OPENING_INVALID")
     _require(_sha_bytes(raw) == plan["opening_sha256"] and raw == canonical(value) + b"\n", "OPENING_CHANGED")
-    check_opening(value)
+    check_opening(value, plan["schema"] == PLAN_SCHEMA_V4)
     _require(value["as_of_ns"] < plan["frozen_at_ns"], "INPUT_NOT_KNOWN_BEFORE_THE_FREEZE")
     held = {e["asset_id"]: e["market_id"] for e in value["entries"]}
     _require(all(plan["assets"].get(a) == m for a, m in held.items()), "HELD_ASSET_NOT_IN_PLAY")
     return value
 
 
-def check_opening(value: dict) -> dict:
+def check_opening(value: dict, fourth: bool = False) -> dict:
     code, before = "OPENING_INVALID", value.get("previous")
-    _require(set(value) == {"schema", "previous", "as_of_ns", "entries", "tags", "closed_net", "explore_days", "pending"} and value["schema"] == OPENING_SCHEMA
-             and _int_ns(value["as_of_ns"]) and type(value["entries"]) is list and type(value["tags"]) is list and all(t in PROGRAMMES for t in value["tags"])
+    _require(set(value) == {"schema", "previous", "as_of_ns", "entries", "tags", "closed_net", "explore_days", "pending", *(("bootstrap",) if fourth else ())}
+             and value["schema"] == (OPENING_SCHEMA_V2 if fourth else OPENING_SCHEMA) and (not fourth or _bootstrap_state_ok(value["bootstrap"]))
+             and _int_ns(value["as_of_ns"]) and type(value["entries"]) is list and type(value["tags"]) is list and all(t in (*PROGRAMMES, *((BOOTSTRAP,) if fourth else ())) for t in value["tags"])
              and type(value["closed_net"]) is dict and set(value["closed_net"]) == set(PROGRAMMES) and type(value["explore_days"]) is dict
              and type(value["pending"]) is list and all(_short(m, 200) for m in value["pending"]), code)
     _require(before is None and not (value["entries"] or value["tags"] or value["pending"] or value["explore_days"]) or type(before) is dict
@@ -1046,16 +1318,25 @@ def check_opening(value: dict) -> dict:
     return value
 
 
-def first_opening() -> dict:
+def _bootstrap_state_ok(value: object) -> bool:
+    return value is None or type(value) is dict and set(value) == {"started_ns", "ends_ns", "attempts", "fills", "closed"} and all(_int_ns(value[k]) for k in ("started_ns", "ends_ns", "attempts")) \
+        and (value["closed"] is None or _short(value["closed"], 60)) and type(value["fills"]) is list and all(
+            type(f) is dict and set(f) == {"occurrence_id", "event", "day"} and _int_ns(f["day"]) and all(_short(f[k], 200) for k in ("occurrence_id", "event")) for f in value["fills"])
+
+
+def first_opening(fourth: bool = False) -> dict:
     """What the very first cycle of a portfolio starts from."""
-    return dict(schema=OPENING_SCHEMA, previous=None, as_of_ns=0, entries=[], tags=[], closed_net=dict.fromkeys(PROGRAMMES, "0"), explore_days={}, pending=[])
+    return dict(schema=OPENING_SCHEMA_V2 if fourth else OPENING_SCHEMA, previous=None, as_of_ns=0, entries=[], tags=[], closed_net=dict.fromkeys(PROGRAMMES, "0"), explore_days={}, pending=[],
+                **({"bootstrap": None} if fourth else {}))
 
 
-def closing_state(run_dir: Path) -> dict:
-    """The opening that the finished run in ``run_dir`` leaves to the next one, from its ledger and store alone."""
+def closing_state(run_dir: Path, fourth: bool = False) -> dict:
+    """The opening that the finished run in ``run_dir`` leaves to the next one, from its ledger and store alone. ``fourth``: for a plan of
+    version 4, which may follow a version 3 run. The other way round is refused: it would lose what the bootstrap has used."""
     entries = read_ledger(Path(run_dir) / LEDGER)
     frozen, last = entries[0]["body"], entries[-1]
-    _require(frozen["plan"]["schema"] == PLAN_SCHEMA_V3 and last["kind"] == "RUN_FINISHED", "PREVIOUS_RUN_NOT_FINISHED")
+    _require(frozen["plan"]["schema"] in (PLAN_SCHEMA_V3, PLAN_SCHEMA_V4) and last["kind"] == "RUN_FINISHED", "PREVIOUS_RUN_NOT_FINISHED")
+    _require(fourth or frozen["plan"]["schema"] == PLAN_SCHEMA_V3, "OPENING_INVALID")
     opening = frozen["opening"]
     with PaperStore(Path(run_dir) / PAPER) as store:
         engine = PaperEngine.open(store)
@@ -1066,12 +1347,15 @@ def closing_state(run_dir: Path) -> dict:
             for day, value in one["days"].items() if one["programme"] == EXPLORE else ():
                 days[day] = days.get(day, Decimal(0)) + value
         text = lambda value: format(value, "f")  # noqa: E731
+        more = {}
+        if fourth:
+            more["bootstrap"] = None if frozen["plan"]["schema"] == PLAN_SCHEMA_V3 else bootstrap_left(engine, frozen["plan"], entries, done, last["body"]["finish_time_ns"])
         return dict(
-            schema=OPENING_SCHEMA, as_of_ns=last["body"]["finish_time_ns"],
+            schema=OPENING_SCHEMA_V2 if fourth else OPENING_SCHEMA, as_of_ns=last["body"]["finish_time_ns"], **more,
             previous=dict(session_id=engine.state.session_id, last_sequence=head.last_sequence, last_event_hash=head.last_event_hash, state_hash=head.state_hash, ledger_hash=last["hash"]),
             entries=[dict({k: e[k] for k in _ENTRY_KEYS - {*_MONEY, "days"}}, days={d: text(v) for d, v in sorted(e["days"].items())}, **{k: text(e[k]) for k in _MONEY})
                      for e in done if not e["closed"]],
-            tags=all_tags(opening, done), explore_days={d: text(v) for d, v in sorted(days.items())}, pending=list(engine.state.resolution_pending),
+            tags=all_tags(opening, done, _reserved(entries)), explore_days={d: text(v) for d, v in sorted(days.items())}, pending=list(engine.state.resolution_pending),
             closed_net={p: text(sum((e["net"] for e in ended if e["programme"] == p), Decimal(opening["closed_net"][p]))) for p in PROGRAMMES})
 
 
@@ -1086,12 +1370,16 @@ def load_choices(path: Path | None) -> dict:
     return dict(map=value["idea_map"], labels=labels, sha256=_sha_bytes(raw))
 
 
+def _judged(entries: list[dict]) -> dict | None:
+    return next((e["body"] for e in entries if e["kind"] == "JUDGED"), None)
+
+
 def programme_report(entries: list[dict], store: PaperStore, engine: PaperEngine, snapshot) -> dict:
     """Shares, simulated results and every idea with its later end. All of it comes from the journal, none from a claim."""
     limits, rows = entries[0]["body"]["plan"]["exploration"], _candidate_of(entries)
     opening = entries[0]["body"].get("opening")
     done = episodes(store, engine, rows, opening)
-    tags, earlier = all_tags(opening, done), {p: Decimal(0) if opening is None else Decimal(opening["closed_net"][p]) for p in PROGRAMMES}
+    tags, earlier = all_tags(opening, done, _reserved(entries)), {p: Decimal(0) if opening is None else Decimal(opening["closed_net"][p]) for p in PROGRAMMES}
     _require(share_held(tags, limits, *(() if opening is None else (len(opening["tags"]),))), "EXPLORATION_SHARE_BROKEN")
     # Both sides round to 28 digits, each in its own order of sums, so only a difference that no rounding makes is refused.
     _require(abs(sum((e["net"] for e in done), sum(earlier.values())) - Decimal(engine.state.account.realized_pnl)) <= ROUNDING, "PROGRAMME_RECONCILIATION_BLOCKED")
@@ -1110,13 +1398,14 @@ def programme_report(entries: list[dict], store: PaperStore, engine: PaperEngine
                           label=None if end is None else end == row["asset_id"], net=format(one["net"], "f") if one and one["closed"] else None,
                           cost=round(float(one["paid"] / one["bought"] - one["quote"]), 9) if one else None,
                           said=[dict(role=s["role"], prediction=_number(s["prediction"])) for s in row["hypothesis"]["said"]]))
-    count = tags.count(EXPLORE)
+    count = _uncertain(tags)
     by = {p: [e for e in done if e["programme"] == p] for p in PROGRAMMES}
-    return dict(entries=len(tags), explore_entries=count, explore_share=None if not tags else round(count / len(tags), 6), window_share=None if not tags else round(tags[-limits["window"]:].count(EXPLORE) / len(tags[-limits["window"]:]), 6),
+    return dict(entries=len(tags), explore_entries=count, explore_share=None if not tags else round(count / len(tags), 6), window_share=None if not tags else round(_uncertain(tags[-limits["window"]:]) / len(tags[-limits["window"]:]), 6),
                 shortfall=max(0, limits["target_percent"] * len(tags) // 100 - count), target_percent=limits["target_percent"], upper_percent=limits["upper_percent"],
                 net={p: format(sum((e["net"] for e in g), earlier[p]), "f") for p, g in by.items()}, closed={p: sum(e["closed"] for e in g) for p, g in by.items()},
                 worst_result={p: None if not g else format(min(e["net"] for e in g), "f") for p, g in by.items()},
                 left_out={r: n for r in sorted({t.get("reason") for t in terminal.values() if t.get("programme") == EXPLORE and t.get("reason")}) if (n := sum(t.get("reason") == r and t.get("programme") == EXPLORE for t in terminal.values()))},
+                **({"bootstrap": bootstrap_left(engine, entries[0]["body"]["plan"], entries, done, entries[-1]["body"].get("finish_time_ns", engine.state.last_market_receive_ns or 0))} if _judged(entries) else {}),
                 ideas=ideas, no_trade_result="0", results="SIMULATED_NOT_EVIDENCE_OF_PROFIT")
 
 
@@ -1128,11 +1417,13 @@ def cycle_facts(run_dir: Path) -> dict:
     with PaperStore(Path(run_dir) / PAPER) as store:
         engine = PaperEngine.open(store)
         report = build_report(entries, store, engine)
+        judged = _judged(entries)
         ended = sorted((e for e in episodes(store, engine, rows, entries[0]["body"]["opening"]) if e["closed"]), key=lambda e: (e["ended_ns"], e["occurrence_id"]))
         return dict(ledger_hash=entries[-1]["hash"], orders=sum(report["orders_as_of"]["by_status"].values()), fills=sum(e.event_type == "PAPER_FILL" for e in store.events()),
                     settled=sum(e.event_type == "POSITION_SETTLED" for e in store.events()), risk_denied=report["funnel"]["risk_denied"],
                     exits_refused=sum(terminal[r["occurrence_id"]].get("risk_permitted") is False for r in rows.values() if r["kind"] != "ENTRY"), not_filled=report["orders_as_of"]["not_filled_quantity"],
                     fees=report["outcomes"]["fee_total"], realized=report["outcomes"]["realized"], unrealized=report["outcomes"]["unrealized"], cash=engine.state.account.cash,
+                    **({} if judged is None else {"judged": judged["pairs"], "bootstrap": report["programmes"]["bootstrap"]}),
                     reasons={t["occurrence_id"]: t.get("reason") or t["terminal_class"] for t in terminal.values()},
                     closed=[{**{k: e[k] for k in ("occurrence_id", "market_id", "asset_id", "programme", "theme", "topic", "ended_ns")}, "net": format(e["net"], "f")} for e in ended])
 
@@ -1174,11 +1465,11 @@ def _alone(run_dir: Path):
 def run(args) -> dict:
     run_dir = _outside_repo(args.run_dir)
     plan, plan_sha, binding, limits = load_plan(args.plan)
-    if plan["schema"] == PLAN_SCHEMA_V3:
+    if plan["schema"] in (PLAN_SCHEMA_V3, PLAN_SCHEMA_V4):
         rows, cand_sha = load_candidates_v3(args.candidates, plan)
         learned_choice, opening = load_choices_v2(args.choices, plan), load_opening(args.opening, plan)
         _require(args.finish_time_ns is not None and args.finish_time_ns > plan["segment"]["opened_ns"] and args.max_decisions >= len(rows), "SEGMENT_END_INVALID")
-        _require((args.previous_run is None) == (opening["previous"] is None) and (args.previous_run is None or closing_state(args.previous_run) == opening), "OPENING_NOT_OF_THE_RUN_BEFORE")
+        _require((args.previous_run is None) == (opening["previous"] is None) and (args.previous_run is None or closing_state(args.previous_run, plan["schema"] == PLAN_SCHEMA_V4) == opening), "OPENING_NOT_OF_THE_RUN_BEFORE")
         args.third = dict(opening=opening, plan=plan, ends=load_ends(args.ends))
         with _alone(run_dir):
             return _open_and_run(args, run_dir, plan, plan_sha, binding, limits, fee_scenario(plan, binding), rows, cand_sha, learned_choice)
@@ -1272,8 +1563,15 @@ def _resume_and_run(args, plan, fee_label, rows, cand_sha, ledger, store, engine
                 ended.add(events[position].market_id)
             position += 1
 
-    stopped_at = None
-    for index, row in enumerate(rows):
+    stopped_at, numbered = None, list(enumerate(rows))
+    if "policy" in plan:  # all rows are judged at their one moment, and that is written down before the first of them is started
+        if _judged(ledger.entries) is None:
+            engine.check_store_head()
+            feed(plan["segment"]["decision_ns"])
+            ledger.append("JUDGED", dict(judge(engine.state, plan, rows, learned_choice), paper_head=_head(store)))
+        place = {name: n for n, name in enumerate(_judged(ledger.entries)["order"], 1)}
+        numbered.sort(key=lambda item: (place.get(item[1]["pair_id"], 0), item[0]))
+    for index, row in numbered:
         if (cand_sha, index) in seen_rows:
             continue
         if row["occurrence_id"] in started:
@@ -1292,16 +1590,18 @@ def _resume_and_run(args, plan, fee_label, rows, cand_sha, ledger, store, engine
         if third is not None:
             context.update(opening=third["opening"], finish_ns=args.finish_time_ns, ended=ended, menu=[r for r in context["menu"] if r["side"] == "YES"],
                            pair=[r for r in rows if r["pair_id"] == row["pair_id"]], menu_repeated=False)
+        if "policy" in plan:
+            context.update(judged=_judged(ledger.entries), ledger=ledger)
         ledger.append("STARTED", dict(occurrence_id=row["occurrence_id"], candidates_sha256=cand_sha,
                                       row_index=index, candidate=row, paper_head=_head(store),
-                                      **({"choice": programme_tag(plan, row, context)} if context else {})))
+                                      **({"choice": fourth_choice(context["judged"], row, context) if "judged" in context else programme_tag(plan, row, context)} if context else {})))
         started[row["occurrence_id"]] = dict(candidate=row)
         engine.check_store_head()
         feed(row["decision_time_ns"])
         if learned_choice is None:
             klass, detail = decide(engine, plan, fee_label, row)
         else:
-            klass, detail = (decide_programme if third is None else decide_third)(engine, plan, fee_label, row, context)
+            klass, detail = (decide_programme if third is None else decide_fourth if "judged" in context else decide_third)(engine, plan, fee_label, row, context)
         ledger.append("TERMINAL", dict(occurrence_id=row["occurrence_id"], terminal_class=klass, **detail))
         decisions += 1
     feed(stopped_at)
@@ -1351,7 +1651,7 @@ def build_report(entries: list[dict], store: PaperStore, engine: PaperEngine) ->
     second = {} if "exploration" not in frozen["plan"] else dict(programmes=programme_report(entries, store, engine, snapshot))
     gaps = dict(market_gaps=gap_report(store, engine)) if _gap_rule(frozen) else {}
     return dict(
-        schema=REPORT_SCHEMA_V3 if "opening" in frozen else REPORT_SCHEMA_V2 if second else REPORT_SCHEMA, **second, **gaps, snapshot_id=snapshot.snapshot_id, paper_head=_head(store),
+        schema=REPORT_SCHEMA_V4 if "policy" in frozen["plan"] else REPORT_SCHEMA_V3 if "opening" in frozen else REPORT_SCHEMA_V2 if second else REPORT_SCHEMA, **second, **gaps, snapshot_id=snapshot.snapshot_id, paper_head=_head(store),
         plan_sha256=frozen["plan_sha256"],
         labels=dict(signal="IMPORTED_UNVERIFIED_SIGNAL", market_source=SOURCE_LABELS.get(source),
                     fills="SIMULATED_PAPER_FILL", fee=frozen["fee_label"],
@@ -1401,12 +1701,24 @@ def _verify_third(args, entries: list[dict], journal: list[PaperMarketEvent]) ->
     plan, opening = frozen["plan"], frozen["opening"]
     _require(_sha_bytes(canonical(opening) + b"\n") == plan["opening_sha256"], "OPENING_CHANGED")
     before = getattr(args, "previous_run", None)
-    _require((opening["previous"] is None or before is not None) and (before is None or closing_state(before) == opening), "OPENING_NOT_OF_THE_RUN_BEFORE")
+    _require((opening["previous"] is None or before is not None) and (before is None or closing_state(before, plan["schema"] == PLAN_SCHEMA_V4) == opening), "OPENING_NOT_OF_THE_RUN_BEFORE")
     invoked = next(e["body"] for e in entries if e["kind"] == "RUN_INVOKED")
     store, (ends, ends_sha) = getattr(args, "market_truth_store", None), load_ends(getattr(args, "ends", None))
     if store is not None:
         _require(invoked["market_source"] == dict(kind="WP169", sha256=None, ends_sha256=ends_sha), "MARKET_SOURCE_CHANGED")
         _require(third_feed(plan, recorded_rows(store, MAX_NEW_EVENTS), ends, invoked["finish_time_ns"]) == journal, "WP169_HISTORY_CHANGED")
+
+
+def _verify_judged(entries: list[dict], events: tuple) -> None:
+    """The judgement again from the native books of its moment and the rows that the ledger holds."""
+    found, plan = _judged(entries), entries[0]["body"]["plan"]
+    if "policy" not in plan:
+        return
+    _require(found is not None, "JUDGEMENT_CHANGED")
+    rows = [b["candidate"] for b in sorted(_claimed(entries)[0].values(), key=lambda b: b["row_index"])]
+    choice = next(e["body"]["choices"] for e in entries if e["kind"] == "RUN_INVOKED")
+    state = _replay_journal(tuple(e for e in events if e.sequence <= found["paper_head"]["sequence"]))
+    _require(dict(judge(state, plan, rows, choice), paper_head=found["paper_head"]) == found, "JUDGEMENT_CHANGED")
 
 
 def verify(args) -> dict:
@@ -1430,6 +1742,7 @@ def verify(args) -> dict:
                 _require(head is None or journal.get(head["sequence"]) == head["event_hash"], "PAPER_STORE_FOREIGN")
             if "opening" in frozen:
                 _verify_third(args, entries, _journal(store))
+                _verify_judged(entries, store.events())
             else:
                 _verify_gaps(frozen, _journal(store), _source_kind(entries), getattr(args, "market_truth_store", None))
             report = build_report(entries, store, engine)

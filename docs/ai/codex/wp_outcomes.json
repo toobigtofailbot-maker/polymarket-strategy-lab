@@ -80,6 +80,9 @@
     ]},
     {"wp": "S10-PAPER-FIRST-RUN-REPAIRS-01", "pr": 323, "failures": [
       {"code": "PAIR_REFUSED", "file": "docs/status_entries/S10-PAPER-FIRST-RUN-REPAIRS-01.md", "says": "The first independent review refused the pair"}
+    ]},
+    {"wp": "S10-PLAN-ROUTE-ANSWER-SHAPE-01", "pr": 324, "failures": [
+      {"code": "PAIR_REFUSED", "file": "docs/status_entries/S10-PLAN-ROUTE-ANSWER-SHAPE-01.md", "says": "The independent review refused the pair once"}
     ]}
   ],
   "adopted": [

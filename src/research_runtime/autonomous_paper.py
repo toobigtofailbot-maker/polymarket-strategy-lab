@@ -22,9 +22,10 @@ from src.data_layer.analytical_research import v2_prospective_campaign as VC
 from src.data_layer.analytical_research.oracle3_upstream_bridge import load_upstream
 from src.data_layer.analytical_research.research_optimization import CycleStop, _require, canonical, sha
 from src.data_layer.analytical_research.source_grounding import SECRET_RE
+from src.research_runtime import paper_policy as PP
 
 FEES = load_upstream()[0]  # the pinned upstream file: checked by its digest, and no bytecode is written beside it
-RECORD_SCHEMA, RECEIPT_SCHEMA = "s10-paper-standing-authorization-v1", "s10-autonomous-paper-receipt-v1"
+RECORD_SCHEMA, RECORD_SCHEMA_V2, RECEIPT_SCHEMA = "s10-paper-standing-authorization-v1", "s10-paper-standing-authorization-v2", "s10-autonomous-paper-receipt-v1"
 MODE, DERIVED = "PAPER_ONLY", "DERIVED_FROM_STANDING_AUTHORIZATION"
 PUBLIC_SOURCE, FIXTURE_SOURCE = "POLYMARKET_PUBLIC", "SYNTHETIC_FIXTURE"
 ROUTE_OFF, ROUTE_PLAN, ROUTE_FIXTURE = "OFF", "CHATGPT_PLAN_OAUTH", "SYNTHETIC_IN_MEMORY"
@@ -45,7 +46,7 @@ AMOUNT = {
     "paper": {"shares": ("1", "10000"), "min_edge": ("0.01", "0.50")},
 }
 RISK_AMOUNTS = ("max_single_order_notional", "max_per_market_gross_exposure", "max_total_gross_exposure", "max_session_drawdown", "max_utc_day_loss")
-MAX_ENTRIES, MAX_TOPICS, MAX_WORDS = 8, 32, 12
+MAX_ENTRIES, MAX_TOPICS, MAX_WORDS, POLICY_WINDOW = 8, 32, 12, 100
 MAX_TAGS, TAG_ID = 8, r"[1-9][0-9]{0,11}"  # the numbers under which the source files its markets; none means its whole list
 PROVIDER_WHOLE = {"campaigns_per_day": (0, 100), "turns_per_day": (0, 200), "forecast_valid_minutes": (5, 10_080)}
 CHILD_KINDS = ("MODEL_TASK", "SOURCE_NEED")
@@ -188,8 +189,9 @@ def _check_provider(value: object, fixture: bool) -> None:
 
 def check_record(raw: bytes, exploration_ok: Callable[[object], bool]) -> dict:
     """The closed schema of the record. ``exploration_ok`` is the native check of the paper runner; its limits are not copied here."""
-    record = closed(strict(raw, "RECORD_INVALID", MAX_RECORD_BYTES), _KEYS["record"], "RECORD_FIELDS_INVALID")
-    _require(record["schema_id"] == RECORD_SCHEMA, "RECORD_INVALID")
+    record = strict(raw, "RECORD_INVALID", MAX_RECORD_BYTES)
+    closed(record, _KEYS["record"] | ({"policy"} if has_policy(record) else set()), "RECORD_FIELDS_INVALID")
+    _require(record["schema_id"] in (RECORD_SCHEMA, RECORD_SCHEMA_V2), "RECORD_INVALID")
     _require(record["mode"] == MODE, "MODE_NOT_PAPER_ONLY")
     owner = closed(record["owner"], {"name", "owner_id"}, "OWNER_INVALID")
     _require(plain(owner["name"], 128) and type(owner["owner_id"]) is str and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}", owner["owner_id"], re.A) is not None, "OWNER_INVALID")
@@ -203,9 +205,18 @@ def check_record(raw: bytes, exploration_ok: Callable[[object], bool]) -> dict:
     _check_sources(record["sources"])
     _check_numbers(record)
     _require(exploration_ok(record["paper"]["exploration"]) is True, "EXPLORATION_INVALID")
+    if has_policy(record):
+        knobs, paper = PP.check_policy(record["policy"])["knobs"], record["paper"]
+        twice = (("min_edge", paper["min_edge"]), ("holding_hours", paper["holding_hours"]), ("exploration_min_edge", paper["exploration"]["min_edge"]), ("exploration_percent", paper["exploration"]["target_percent"]))
+        _require(all(Decimal(knobs[k]) == Decimal(v) for k, v in twice) and paper["exploration"]["window"] == POLICY_WINDOW, "POLICY_NOT_AS_IN_THE_PAPER_PART")
     RA.check_profile(record["learning"])
     _check_provider(record["provider"], record["sources"]["market"]["source"] == FIXTURE_SOURCE)
     return record
+
+
+def has_policy(record: dict) -> bool:
+    """A record of version 2 signs the paper policy; under one of version 1 every cycle stays as it was."""
+    return record.get("schema_id") == RECORD_SCHEMA_V2
 
 
 def is_fixture(record: dict) -> bool:
@@ -239,18 +250,21 @@ def model_bounds(record: dict, record_sha256: str) -> dict:
 
 def template(release: str, host_sha256: str, exploration: dict, policy_sha256: str) -> dict:
     """A record without the owner's values. It is refused as it is, so it grants nothing."""
+    knobs = {name: row[0] for name, row in PP.KNOBS.items()}
     topic = {"topic_id": "", "words": [], "need": {"topic": "", "params": {}, "fields": [], "authority": None, "max_age_seconds": 86_400, "min_origins": 1, "max_requests": 2}}
     return {
-        "schema_id": RECORD_SCHEMA, "authorization_id": "", "mode": MODE, "owner": {"name": "", "owner_id": ""}, "issued": "", "valid_from": "",
+        "schema_id": RECORD_SCHEMA_V2, "authorization_id": "", "mode": MODE, "owner": {"name": "", "owner_id": ""}, "issued": "", "valid_from": "",
         "entries_until": "", "valid_until": "", "release": release, "host_sha256": host_sha256,
         "sources": {"market": {"source": PUBLIC_SOURCE, "rights_statement": ""}, "cards": [], "topics": [topic]},
         "universe": {"pages_per_scan": 5, "markets_per_segment": 16, "min_hours_to_end": 2, "max_hours_to_end": 720, "min_open_interest": "0", "min_volume": "0",
                      "excluded_words": [], "tag_ids": [], "rows_per_segment": 120_000},
-        "paper": {"shares": "", "min_edge": "", "latency_ms": 1000, "data_age_seconds": 60, "markout_seconds": 60, "holding_hours": 72,
+        "paper": {"shares": "", "min_edge": knobs["min_edge"], "latency_ms": 1000, "data_age_seconds": 60, "markout_seconds": 60, "holding_hours": int(knobs["holding_hours"]),
                   "risk_limits": {"initial_cash": "", **dict.fromkeys(RISK_AMOUNTS, ""), "minimum_free_cash_reserve": "", "max_open_orders": 8, "max_position_quantity": ""},
                   "fee_bound": {"fee_rate": "", "fee_exponent": 1}, "exploration": exploration, "open_entries": {"theme": 1, "topic": 2, "all": 8}},
         "learning": {"schema_id": RA.PROFILE_SCHEMA_V2, "targets": [RA.IDEAS], "max_jobs": RA.MAX_JOBS, "policy_sha256": policy_sha256, "admitted_lessons": []},
-        "provider": {"route": ROUTE_OFF}, "storage": {"max_bytes": 20 << 30, "max_days": 30}, "timing": {"segment_seconds": 900}}
+        "provider": {"route": ROUTE_OFF}, "storage": {"max_bytes": 20 << 30, "max_days": 30}, "timing": {"segment_seconds": 900},
+        "policy": {"schema_id": PP.POLICY_SCHEMA, "bootstrap": {**{k: most for k, (_, most) in PP._BOOT_WHOLE.items()}, "min_events": PP._BOOT_WHOLE["min_events"][0], **PP._BOOT_PERCENT},
+                   "knobs": knobs, "adaptation": PP.BOUNDED, "size_multiplier_signed": False}}
 
 
 # ------------------------------------------------------------------ derived receipts
@@ -390,7 +404,7 @@ def market_facts(row: object, record: dict, page: dict) -> tuple[dict | None, st
     topics = topic_of(question, record["sources"]["topics"]) if readable else []
     facts = {**names, "question": question if readable else None, "rule": rule if readable else None, "rule_sha256": sha(rule.encode("utf-8")) if readable else None,
              "event_id": event if text_of(event, MARKET_ID) else None, "topic": topics[0] if len(topics) == 1 else None, "end_ns": end_ns, "tick": tick,
-             "fee_rate": fee[1] if fee[0] is None else None, "category": row["category"] if plain(row.get("category"), 80) else "uncategorized", **page}
+             "fee_rate": fee[1], "least_notional": least_order(row.get("orderMinSize")), "category": row["category"] if plain(row.get("category"), 80) else "uncategorized", **page}
     hours = None if end_ns is None else (end_ns - page["read_at_ns"]) / (3600 * NS)
     checks = (
         (row.get("active") is not True or row.get("closed") is not False or row.get("archived") is True, "NOT_OPEN"),
@@ -406,6 +420,12 @@ def market_facts(row: object, record: dict, page: dict) -> tuple[dict | None, st
         (not topics, "NO_TOPIC_RULE"), (len(topics) > 1, "MORE_THAN_ONE_TOPIC_RULE"),
         (tick is None, "PRICE_STEP_UNKNOWN"), (fee[0] is not None, fee[0]))
     return facts, next((code or found for found, code in checks if found), None)
+
+
+def least_order(value: object) -> str | None:
+    """The smallest order in money that the venue takes for this market. What it does not say stays unknown."""
+    found = _number(value)
+    return format(found, "f") if found is not None and 0 < found <= 10_000 else None
 
 
 def _too_low(value: object, least: str) -> bool:
@@ -510,7 +530,7 @@ def wait_after(failures: int) -> int:
 
 # ------------------------------------------------------------------ one chained journal and what follows from it
 
-ROW_KINDS = ("RECORD", "SELECTED", "FROZEN", "FINISHED", "PASSED", "NEED", "SOURCE", "TASK", "RESULT", "ENDED", "JOINED", "ADAPTED")
+ROW_KINDS = ("RECORD", "SELECTED", "FROZEN", "FINISHED", "PASSED", "NEED", "SOURCE", "TASK", "RESULT", "ENDED", "JOINED", "ADAPTED", "TUNED")
 STANDARD, EXPLORE = "STANDARD", "EXPLORE"
 ENTRY, EXIT, HORIZON = "ENTRY", "EXIT", "HORIZON_REACHED"
 MAX_IN_PLAY, WIDE = 8, Decimal("0.20")
@@ -570,6 +590,8 @@ class Book:
         self.needs, self.sources, self.tasks, self.results = {}, {}, {}, {}
         self.signals, self.last_end, self.closed, self.joins = [], {}, [], []
         self.ended, self.jobs, self.ideas, self.sets, self.ranking = {}, [], [], [], {}
+        self.knobs, self.unsettled, self._used = None, set(), {}  # the policy values in use, the forecasts that need a second look, and the forecasts of the frozen cycle
+        self.cases, self.tuned, self.last_promotion_ns = {}, [], None  # judged forecasts by their digest, and what was tried under this record
         self._routed: tuple[int, int, int, list] = (-1, 0, 0, [])  # (sets, from, until, questions): so long nothing about them changes
 
     def add(self, row: dict) -> None:
@@ -578,6 +600,8 @@ class Book:
 
     def _record(self, body: dict, row: dict) -> None:
         self.record, self.record_sha256 = strict(body["text"].encode("utf-8"), "JOURNAL_INVALID"), body["sha256"]
+        self.knobs = dict(self.record["policy"]["knobs"]) if has_policy(self.record) else None
+        self.tuned = []  # a new record begins with the values that it signs
 
     def _selected(self, body: dict, row: dict) -> None:
         self.selected[body["segment"]] = body
@@ -588,10 +612,17 @@ class Book:
 
     def _frozen(self, body: dict, row: dict) -> None:
         self.cycles[body["cycle"]] = {**body, "finished": None}
+        self._used = {s["condition_id"]: s for s in self.signals}
 
     def _finished(self, body: dict, row: dict) -> None:
         self.cycles[body["cycle"]]["finished"] = {**body, "at_ns": row["at_ns"]}
         self.closed += [{**e, "at_ns": row["at_ns"], "seq": row["seq"]} for e in body["closed"]]
+        for p in body.get("judged", {}).values():
+            signal = self._used[p["market_id"]]
+            if p["market"] is not None and self.cases.get(signal["signal_sha256"], {"waits": True})["waits"]:  # each forecast counts once: as it was first judged, or after its second look
+                self.cases[signal["signal_sha256"]] = {"at_ns": signal["accepted_ns"], "fits": p["reason"] in (None, "EDGE_BELOW_MIN"), "waits": p["detail"] == "SECOND_FORECAST_MISSING",
+                                                       **{k: p[k] for k in ("market_id", "programme", "mapped", "market", "side", "price", "fee_rate")}}
+        self.unsettled |= {self._used[p["market_id"]]["signal_sha256"] for p in body.get("judged", {}).values() if (p["reason"], p["detail"]) == ("MARKET_DISAGREEMENT_UNRESOLVED", "SECOND_FORECAST_MISSING")}
 
     def _passed(self, body: dict, row: dict) -> None:
         self.passed[body["segment"]] = body["reason"]
@@ -614,13 +645,18 @@ class Book:
         if task["contract"] == P1:
             for place, market in enumerate(roles["SCOUT"]["ranking"], 1) if "SCOUT" in roles else ():
                 self.ranking[market.removeprefix("market-")] = place
-        if task["contract"] == P2 and body["status"] != "DROPPED":
+        if task.get("reviews") is not None:
+            if body["status"] != "DROPPED":  # a second look changes no forecast; what it said stands beside the first one
+                first, (found, reason) = next(s for s in self.signals if s["signal_sha256"] == task["reviews"]), forecast_of(roles, task)
+                first["review"] = {"second": found["p_yes"] if reason is None else None, "origins": sorted(set(first["origins"]) & set(task["origins"])), "source_ns": min(first["source_ns"], task["source_ns"])}
+        elif task["contract"] == P2 and body["status"] != "DROPPED":
             self.last_end[task["market_id"]] = at
             found, reason = forecast_of(roles, task)
             if found is not None:
                 name = sha(canonical([task["ordinal"], body["result_sha256"]]))
                 known = {k: task[k] for k in ("market_id", "condition_id", "rule_sha256", "source_ns", "receipts")}
-                self.signals.append({"signal_sha256": name, "accepted_ns": at, "valid_until_ns": at + valid_minutes(self.record) * 60 * NS, "reason": reason, **known, **found})
+                self.signals.append({"signal_sha256": name, "accepted_ns": at, "valid_until_ns": at + valid_minutes(self.record) * 60 * NS, "reason": reason, **known, **found,
+                                     "origins": task.get("origins", []), "review": None})
 
     def _ended(self, body: dict, row: dict) -> None:
         self.ended.setdefault(body["condition_id"], {**body, "at_ns": row["at_ns"]})
@@ -634,6 +670,13 @@ class Book:
 
     def _adapted(self, body: dict, row: dict) -> None:
         self.jobs.append({**body, "ordinal": row["seq"]})
+
+    def _tuned(self, body: dict, row: dict) -> None:
+        self.tuned.append(body)
+        if body["action"] in (PROMOTED, ROLLED_BACK):
+            self.knobs[body["knob"]] = body["value"]
+        if body["action"] == PROMOTED:
+            self.last_promotion_ns = body["at_ns"]
 
     # -------------------------------------------------------------- questions over the rows
 
@@ -682,9 +725,74 @@ class Book:
                 out.setdefault(self.tasks[int(q["depends_on"]["set_id"])]["market_id"], []).append(q)
         return out
 
+    def waiting_reviews(self, now_ns: int) -> int:
+        """How many forecasts still wait for their second look."""
+        last = {s["condition_id"]: s for s in self.signals}
+        return sum(s["signal_sha256"] in self.unsettled and s["review"] is None and now_ns < s["valid_until_ns"] and now_ns - s["source_ns"] <= PP.DAY_NS and c not in self.ended for c, s in last.items())
+
     def signal(self, condition_id: str) -> dict | None:
         """The last forecast of this market, whether it may be used or not."""
         return next((s for s in reversed(self.signals) if s["condition_id"] == condition_id), None)
+
+
+# ------------------------------------------------------------------ the bounded learning of the policy
+
+PROPOSED, PROMOTED, REJECTED, ROLLED_BACK = "PROPOSED", "PROMOTED", "REJECTED", "ROLLED_BACK"
+
+
+def ended_cases(book: Book) -> list[dict]:
+    """Every judged forecast whose market has a winner, in the order of the forecasts. A market without a clear winner teaches nothing."""
+    out = []
+    for case in book.cases.values():
+        market, end = book.market(case["market_id"]), book.ended.get(case["market_id"])
+        if end is not None and end["winner_asset_id"] is not None:
+            out.append({**case, "event": book.group(f"event:{market['event_id']}")[0], "topic": market["topic"], "won": end["winner_asset_id"] == market["token_ids"][0]})
+    return sorted(out, key=lambda c: (c["at_ns"], c["market_id"]))
+
+
+INTENTS = ("ATTEMPTED_INTENT", "RECOVERED")  # an order, also one that a restart found
+
+
+def _violations(book: Book, since_ns: int) -> int:
+    """Orders since then for which the recorded judgement had said no."""
+    count = 0
+    for c in book.cycles.values():
+        if c["finished"] is None or c["frozen_ns"] <= since_ns:
+            continue
+        for name, p in c["finished"].get("judged", {}).items():
+            pair = {f"{name.rpartition(':')[0]}:{t}" for t in book.market(p["market_id"])["token_ids"]}
+            count += p["reason"] is not None and any(c["finished"]["reasons"].get(o) in INTENTS for o in pair)
+    return count
+
+
+def tuning(book: Book, at_ns: int) -> dict | None:
+    """The next step of the policy learning, or None. One challenger at a time: named from the past, judged once on markets that were
+    forecast after it was named, and taken back by itself when later markets speak against it."""
+    if book.knobs is None or book.record["policy"]["adaptation"] != PP.BOUNDED:
+        return None
+    cases, policy, last = ended_cases(book), book.record["policy"], book.tuned[-1] if book.tuned else None
+    step = lambda action, knob, value, before, reason, seen: {  # noqa: E731
+        "at_ns": at_ns, "action": action, "knob": knob, "value": value, "before": before, "reason": reason, "seen": seen, "cases_sha256": sha(canonical(cases)), "policy_code": "paper-policy-v1"}
+    done = next((t for t in reversed(book.tuned) if t["action"] in (PROMOTED, ROLLED_BACK)), None)
+    if done is not None and done["action"] == PROMOTED:
+        after = [c for c in cases if c["at_ns"] > done["at_ns"]]
+        back = PP.compare(after, book.knobs, done["knob"], done["before"])  # the value before against the one in use
+        seen = {"record_ok": True, "violations": _violations(book, done["at_ns"]), "telemetry": all("judged" in c["finished"] for c in book.cycles.values() if c["finished"] and c["frozen_ns"] > done["at_ns"]),
+                "outcomes": len(after), "upper_bound": -PP.lower_bound(back["by_event"], f"{done['knob']}:{done['at_ns']}") if after else 0.0}
+        if (reason := PP.rollback_reason(seen)) is not None:
+            return step(ROLLED_BACK, done["knob"], done["before"], done["value"], reason, seen)
+    if last is None or last["action"] != PROPOSED:
+        found = PP.proposal(cases, policy, book.knobs)
+        return None if found is None else step(PROPOSED, *found, book.knobs[found[0]], None, None)
+    new, since = [c for c in cases if c["at_ns"] > last["at_ns"]], last["at_ns"]
+    entered_after = lambda e: book.cycles[int(e["occurrence_id"].split(":")[0])]["frozen_ns"] > since  # noqa: E731
+    seen = {"forecasts": len({c["market_id"] for c in cases}), "closed": len(book.closed), "clusters": len({c["event"] for c in cases}), "held_out_clusters": len({c["event"] for c in new}),
+            "held_out_closed": sum(map(entered_after, book.closed)), "violations": _violations(book, since), "started_ns": since, "last_promotion_ns": book.last_promotion_ns, "new_outcomes": len(new)}
+    trial = PP.compare(new, book.knobs, last["knob"], last["value"])
+    by_event = trial.pop("by_event")
+    seen.update(trial, lower_bound=PP.lower_bound(by_event, f"{last['knob']}:{last['value']}:{since}") if by_event else 0.0)
+    reason = PP.promotion_refusal(seen, at_ns)
+    return None if reason in PP.WAITS else step(PROMOTED if reason is None else REJECTED, last["knob"], last["value"], last["before"], reason, seen)
 
 
 def valid_minutes(record: dict) -> int:
@@ -733,6 +841,12 @@ def why_not(book: Book, signal: dict | None, facts: dict | None, decision_ns: in
     return None if facts["rule_sha256"] == signal["rule_sha256"] else "RULE_CHANGED"
 
 
+def second_look(signal: dict, decision_ns: int) -> dict | None:
+    """What a row says about the review of its forecast. ``primary``: how many primary sources both pairs had; ``fresh``: read within a day."""
+    seen = signal["review"]
+    return None if seen is None else {"second": seen["second"], "primary": len(seen["origins"]), "fresh": decision_ns - seen["source_ns"] <= PP.DAY_NS}
+
+
 def cycle_rows(book: Book, record: dict, selection: dict, opening: dict, cycle: int, decision_ns: int, early: bool, allows: str) -> tuple[list[dict], dict, dict]:
     """(rows, {asset: condition id} in play, count of every reason) of one cycle, from what was known before its freeze."""
     now = {m["condition_id"]: m["facts"] for m in selection["markets"]}
@@ -744,6 +858,8 @@ def cycle_rows(book: Book, record: dict, selection: dict, opening: dict, cycle: 
     for name in dict.fromkeys([*entries, *now]):
         signal = book.signal(name)
         reason = why_not(book, signal, now.get(name), decision_ns, asking)
+        if reason is None and book.knobs and name not in entries and Decimal(now[name]["fee_rate"] or "1") > Decimal(record["paper"]["fee_bound"]["fee_rate"]):
+            reason = "FEE_ABOVE_BOUND"  # chosen under an earlier record that allowed more
         if reason is None:
             usable[name] = signal
         else:
@@ -759,7 +875,7 @@ def cycle_rows(book: Book, record: dict, selection: dict, opening: dict, cycle: 
         reasons["DECISION_TOO_LATE"] = 1
         return [], assets, reasons
     times = lambda name: {"signal": usable[name]["accepted_ns"], "source": usable[name]["source_ns"], "fee": now[name]["read_at_ns"]}  # noqa: E731
-    base = {"decision_time_ns": decision_ns, "programme": STANDARD, "menu_id": None, "hypothesis": None, "pair_id": None}
+    base = {"decision_time_ns": decision_ns, "programme": STANDARD, "menu_id": None, "hypothesis": None, "pair_id": None, **({"width": None, "review": None} if book.knobs else {})}
     for name, e in entries.items():
         side = "YES" if e["asset_id"] == book.market(name)["token_ids"][0] else "NO"
         row = {**base, "occurrence_id": f"{cycle:06d}:out:{e['asset_id']}", "market_id": name, "asset_id": e["asset_id"], "side": side, "theme": e["theme"], "topic": e["topic"],
@@ -779,12 +895,13 @@ def cycle_rows(book: Book, record: dict, selection: dict, opening: dict, cycle: 
         if reason is not None:
             reasons[reason] = reasons.get(reason, 0) + 1
             continue
-        until = decision_ns + record["paper"]["holding_hours"] * 3600 * NS
+        until = decision_ns + int(book.knobs["holding_hours"] if book.knobs else record["paper"]["holding_hours"]) * 3600 * NS
+        judged = {"width": format(high - low, "f"), "review": second_look(signal, decision_ns)} if book.knobs else {}
         explore, first = state == RETEST or high - low > WIDE, f"{cycle:06d}:in:{market['token_ids'][0]}"
         for side, token, ends in (("YES", market["token_ids"][0], (low, mid, high)), ("NO", market["token_ids"][1], (1 - high, 1 - mid, 1 - low))):
             a, b, c = (format(x, "f") for x in ends)
             row = {**base, "occurrence_id": f"{cycle:06d}:in:{token}", "market_id": name, "asset_id": token, "fair_value": b, "source_time_ns": signal["accepted_ns"], "kind": ENTRY, "side": side,
-                   "pair_id": first, "theme": theme, "topic": market["topic"], "holding_until_ns": until, "signal_sha256": signal["signal_sha256"], "input_times_ns": times(name)}
+                   "pair_id": first, "theme": theme, "topic": market["topic"], "holding_until_ns": until, "signal_sha256": signal["signal_sha256"], "input_times_ns": times(name), **judged}
             if explore:
                 row.update(programme=EXPLORE, menu_id=f"cycle-{cycle:06d}", hypothesis={
                     "claim": _line(f"{side} is worth {b} in: {market['question']}"), "rationale": "The accepted forecast of two blind roles over the exact rule and the admitted sources.",
@@ -795,8 +912,9 @@ def cycle_rows(book: Book, record: dict, selection: dict, opening: dict, cycle: 
     return sorted(rows, key=lambda r: (r["kind"] == ENTRY, r["programme"] == EXPLORE, r["occurrence_id"])), assets, reasons
 
 
-def cycle_plan(record: dict, selection: dict, segment: int, cycle: int, frozen_ns: int, decision_ns: int, assets: dict, digests: dict) -> dict:
-    """The version 3 plan. It names the owner's shares, limits and bound; nothing here chooses a number."""
+def cycle_plan(record: dict, selection: dict, segment: int, cycle: int, frozen_ns: int, decision_ns: int, assets: dict, digests: dict, knobs: dict | None = None) -> dict:
+    """The plan of one cycle. It names the owner's shares, limits and bound, and under a signed policy the values in use; nothing here
+    chooses a number. Version 3 without ``knobs``, version 4 with them."""
     paper, code = record["paper"], record["release"]
     markets = sorted(set(assets.values()) or {m["condition_id"] for m in selection["markets"]})
     end = selection["ends_at_ns"]
@@ -807,11 +925,25 @@ def cycle_plan(record: dict, selection: dict, segment: int, cycle: int, frozen_n
                "fee_rate_bps": format(Decimal(paper["fee_bound"]["fee_rate"]) * 10_000, "f"), "maker_rebate_bps": "0", "latency_ns": paper["latency_ms"] * 1_000_000, "order_ttl_ns": None,
                "queue_ahead_multiplier": "1", "markout_horizon_ns": paper["markout_seconds"] * NS, "max_data_age_ns": paper["data_age_seconds"] * NS,
                "reserved_evidence_policy": "NON_CONFIRMATORY_RESEARCH_PAPER", "reserved_evidence_refs": [], "admitted_scope_refs": [], "created_time_ns": selection["opened_ns"]}
-    return {"schema": "s10-paper-forward-plan-v3", "frozen_at_ns": frozen_ns, "session_label": f"autonomous-{cycle:06d}", "binding": binding,
+    rule, exploration, more = {"name": "FAIR_VALUE_EDGE_V1", "min_edge": paper["min_edge"], "max_quantity": paper["shares"]}, paper["exploration"], {}
+    fee_bound = dict(paper["fee_bound"])
+    if knobs is not None:
+        facts = {m["condition_id"]: m["facts"] or {} for m in selection["markets"]}
+        known = lambda m, key: facts.get(m, {}).get(key)  # noqa: E731 - a held market that the catalogue does not show pays the whole bound
+        bound = Decimal(paper["fee_bound"]["fee_rate"])
+        rates = {m: Decimal(known(m, "fee_rate") or bound) for m in markets}
+        fee_rate = max(bound, *rates.values())  # a held market may cost more than a bound that a new record lowered: it pays its real rate and that much is set aside
+        binding.update(market_fee_rates=[[m, format(r, "f")] for m, r in rates.items()], fee_rate_bps=format(fee_rate * 10_000, "f"))
+        fee_bound["fee_rate"] = format(fee_rate, "f")
+        rule.update(min_edge=knobs["min_edge"], max_quantity=format(min(Decimal(paper["shares"]) * Decimal(knobs["size_multiplier"]), Decimal(paper["risk_limits"]["max_position_quantity"])).normalize(), "f"))
+        exploration = {**exploration, "min_edge": knobs["exploration_min_edge"], "target_percent": int(knobs["exploration_percent"])}
+        more["policy"] = {**{k: knobs[k] for k in ("shrinkage", "ranking_weight")}, "bootstrap": record["policy"]["bootstrap"], "entries_until_ns": utc_ns(record["entries_until"]),
+                          "least_notional": {m: known(m, "least_notional") for m in markets}}
+    return {"schema": f"s10-paper-forward-plan-v{4 if more else 3}", "frozen_at_ns": frozen_ns, "session_label": f"autonomous-{cycle:06d}", "binding": binding,
             "risk_limits": {**paper["risk_limits"], "max_market_data_age_ns": paper["data_age_seconds"] * NS},
-            "rule": {"name": "FAIR_VALUE_EDGE_V1", "min_edge": paper["min_edge"], "max_quantity": paper["shares"]},
-            "fee": {"basis": "CONSERVATIVE_UPPER_BOUND_ESTIMATE", **paper["fee_bound"], "maker_rebate_bps": "0"}, "outcome_handling": "NATIVE_SETTLEMENT_ONLY", "strategy_version_id": None,
-            "exploration": paper["exploration"], **digests, "assets": dict(sorted(assets.items())), "open_entries": paper["open_entries"],
+            "rule": rule,
+            "fee": {"basis": "CONSERVATIVE_UPPER_BOUND_ESTIMATE", **fee_bound, "maker_rebate_bps": "0"}, "outcome_handling": "NATIVE_SETTLEMENT_ONLY", "strategy_version_id": None,
+            "exploration": exploration, **more, **digests, "assets": dict(sorted(assets.items())), "open_entries": paper["open_entries"],
             "segment": {"number": segment, "opened_ns": selection["opened_ns"], "decision_ns": decision_ns}}
 
 
@@ -857,8 +989,11 @@ def work(book: Book, record: dict, selection: dict | None, now_ns: int, held: li
         signal = book.signal(facts[m]["condition_id"])
         return why_not(book, signal, facts[m]["facts"], now_ns, {}) is not None or m in asking
     ends = {t: sum(book.markets[m]["topic"] == t for m in book.markets if book.markets[m]["condition_id"] in book.ended) for t in {m["topic"] for m in book.markets.values()}}
-    wants = [m for m in facts if stale(m) and waited(book, record, m, now_ns) or m in book.last_end and new_answer(book, m, now_ns)]
-    wants.sort(key=lambda m: (facts[m]["condition_id"] not in held, ends[book.markets[m]["topic"]], book.ranking.get(m, 99), book.first_seen[m], m))
+    last_of, asked_again = {m: book.signal(facts[m]["condition_id"]) for m in facts}, {t.get("reviews") for t in made.values()}
+    reviews = {m: s["signal_sha256"] for m, s in last_of.items() if s is not None and s["signal_sha256"] in book.unsettled - asked_again and not stale(m)
+               and now_ns - s["source_ns"] <= PP.DAY_NS}  # an older source cannot pass a review any more
+    wants = [m for m in facts if m in reviews or stale(m) and waited(book, record, m, now_ns) or m in book.last_end and new_answer(book, m, now_ns)]
+    wants.sort(key=lambda m: (m not in reviews, facts[m]["condition_id"] not in held, ends[book.markets[m]["topic"]], book.ranking.get(m, 99), book.first_seen[m], m))
     sourced = [m for m in wants if fresh_source(book, record, m, now_ns)]
     waits = {n["market_id"] for o, n in book.needs.items() if o not in book.sources}
     paused = {book.needs[o]["market_id"] for o, s in book.sources.items() if s["at_ns"] > now_ns - SOURCE_PAUSE and not s["delivered"]}
@@ -879,7 +1014,7 @@ def work(book: Book, record: dict, selection: dict | None, now_ns: int, held: li
         end = book.last_end.get(m, 0)
         due = end + valid_minutes(record) * 60 * NS if end and waited(book, record, m, now_ns) else end
         return max(due, min((s["at_ns"] for o, s in book.sources.items() if s["delivered"] and book.needs[o]["market_id"] == m and s["at_ns"] > end), default=0))
-    unranked = [m for m in sourced if facts[m]["condition_id"] not in held and since(m)]
+    unranked = [m for m in sourced if m not in reviews and facts[m]["condition_id"] not in held and since(m)]
     ranked_now = {m for t in open_of[P1] for m in t["markets"]}
     if open_of[P1]:
         skipped[P1] = "ALREADY_ASKED"
@@ -897,6 +1032,8 @@ def work(book: Book, record: dict, selection: dict | None, now_ns: int, held: li
     ready = [m for m in sourced if m not in ranked_now]
     if open_of[P2]:
         skipped[P2] = "ALREADY_ASKED"
+    elif ready and ready[0] in reviews:
+        batches.insert(0, {"contract": P2, "market_id": ready[0], "markets": [ready[0]], "why": "DISAGREEMENT_REVIEW", "reviews": reviews[ready[0]]})
     elif ready:
         batches.insert(0, {"contract": P2, "market_id": ready[0], "markets": [ready[0]], "why": "REPEAT_FOR_A_POSITION" if facts[ready[0]]["condition_id"] in held else "NEW_FORECAST"})
     else:
@@ -951,7 +1088,8 @@ def supplied(book: Book, batch: dict, rules: dict, source_facts: dict, now_ns: i
     elif contract == P2:
         claims = next(([c for role in r["roles"] if role["role"] == "RESEARCHER" and role["output"] for c in role["output"]["claims"]] for o, r in sorted(book.results.items(), reverse=True)
                        if book.tasks[o]["contract"] == P1 and book.tasks[o]["market_id"] == market), [])
-        items = {one: [*VC.rule_items(rules[market]), *source_facts.get(market, [])[:2], *(claim_fact(c) for c in claims[:2])], two: source_facts.get(market, [])[:2]}
+        known = source_facts.get(market, [])[:2 if book.knobs is None else 4]
+        items = {one: [*VC.rule_items(rules[market]), *known, *(claim_fact(c) for c in claims[:2])], two: list(known)}
     elif contract == P3:
         items = {one: [{"id": f"market-{m}", "text": _line(f"{book.markets[m]['question']} Rule: {rules.get(m, '')}")[:300]} for m in batch["markets"]],
                  two: [{"id": "wallet-facts", "text": "No verified wallet fact is supplied. This system collects none."}]}

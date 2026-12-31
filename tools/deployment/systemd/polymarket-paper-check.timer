@@ -1,0 +1,11 @@
+[Unit]
+Description=Regular check of the paper system every 6 hours (default off; only the owner enables it)
+
+[Timer]
+OnCalendar=*-*-* 00/6:20:00 UTC
+Persistent=true
+AccuracySec=1min
+Unit=polymarket-paper-check.service
+
+[Install]
+WantedBy=timers.target

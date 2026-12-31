@@ -13,6 +13,7 @@ Phase-B evidence semantics. None of it grants credential, order or live authorit
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import json
 import math
@@ -26,6 +27,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zlib
 from datetime import datetime, timezone
 from fractions import Fraction
 from typing import IO, Any, Callable, Iterable
@@ -61,7 +63,7 @@ _SECRET_PARTS = frozenset(
     {".env", "credentials", "private_keys", "secrets", "wallets"}
 )
 _SECRET_SUFFIXES = frozenset({".key", ".p12", ".pem", ".pfx"})
-_STATE_EXCLUSIONS = frozenset({"backups", "restore_drills"})
+_STATE_EXCLUSIONS = frozenset({"backups", "restore_drills", "owner_private"})  # the last one holds the sign-in: it is never copied anywhere
 _DATA03_PARTS = frozenset({"data-03", "data03", "data_03"})
 _SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$")
 _HEX40 = re.compile(r"^[0-9a-f]{40}$")
@@ -536,6 +538,47 @@ def collect_telemetry(
     }
 
 
+PAPER_UNITS = tuple(f"polymarket-autonomous-{part}.service" for part in ("collect", "step", "models"))
+
+
+def _paper_file(name: str) -> dict[str, Any]:
+    try:
+        value = json.loads((STATE_ROOT / "autonomous_paper" / name).read_bytes())
+    except (OSError, ValueError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def paper_sample() -> dict[str, Any]:
+    """What an observation over a day needs beside the host figures, in the same file, which goes on after a boot: the boot, the monotonic
+    time, the starts of the paper services and what their own status and last check say. What cannot be read is null, never a zero."""
+    try:
+        boot = pathlib.Path("/proc/sys/kernel/random/boot_id").read_text(encoding="ascii").strip()
+    except OSError:
+        boot = None
+    units: dict[str, Any] = {}
+    for unit in PAPER_UNITS:
+        try:
+            shown = dict(line.split("=", 1) for line in _run(["systemctl", "show", unit, "--property=ActiveState,NRestarts,ActiveEnterTimestampMonotonic"]).splitlines())
+            units[unit] = {"state": shown["ActiveState"], "restarts": int(shown["NRestarts"]), "started_monotonic_us": int(shown["ActiveEnterTimestampMonotonic"])}
+        except (BaselineError, KeyError, ValueError):
+            units[unit] = None
+    status, checked = _paper_file("status.json"), _paper_file("verified.json")
+    part = lambda name, *keys: {key: (status.get(name) or {}).get(key) for key in keys}  # noqa: E731
+    return {
+        "boot_id": boot,
+        "monotonic_seconds": round(time.monotonic(), 3),
+        "units": units,
+        "status_at": status.get("at"),
+        "record": part("record", "sha256", "release", "allows"),
+        "cycles": part("cycles", "frozen", "finished", "orders", "fills", "settled"),
+        "feed": part("feed", "segments_sealed", "last_reason", "last_event_ns"),
+        "check": {key: checked.get(key) for key in ("status", "scope", "at_ns", "full_at_ns", "journal_head", "rows")},
+        "used_bytes": (status.get("store") or {}).get("used_bytes"),
+        "free_bytes": shutil.disk_usage(STATE_ROOT).free if STATE_ROOT.exists() else None,
+    }
+
+
 def append_telemetry(output: pathlib.Path, payload: dict[str, Any]) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
     _rotate(output)
@@ -593,12 +636,17 @@ def release_identity(
 def _iter_state_files(
     state_root: pathlib.Path,
 ) -> Iterable[tuple[pathlib.Path, pathlib.PurePosixPath]]:
-    root = state_root.resolve(strict=True)
-    for path in sorted(root.rglob("*")):
+    def closed(error: OSError) -> None:
+        if not isinstance(error, FileNotFoundError):  # a folder that a service has just removed is no gap
+            raise BaselineError("BACKUP_FOLDER_NOT_READABLE") from error
+
+    root, found = state_root.resolve(strict=True), []
+    for folder, folders, files in os.walk(root, onerror=closed):
+        folders[:] = [name for name in folders if name.lower() not in _STATE_EXCLUSIONS]
+        found += [pathlib.Path(folder, name) for name in (*folders, *files) if name.lower() not in _STATE_EXCLUSIONS]
+    for path in sorted(found):
         relative = pathlib.PurePosixPath(path.relative_to(root).as_posix())
         lowered = {part.lower() for part in relative.parts}
-        if lowered & _STATE_EXCLUSIONS:
-            continue
         if lowered & _DATA03_PARTS:
             raise BaselineError("BACKUP_DATA03_PATH_REJECTED")
         if path.is_symlink():
@@ -609,9 +657,22 @@ def _iter_state_files(
             yield path, relative
 
 
+def _linked(source: pathlib.Path, target: pathlib.Path) -> bool:
+    try:
+        os.link(source, target)
+    except FileNotFoundError:
+        raise
+    except OSError:  # another file system, or a file of another account: it is copied
+        return False
+    return True
+
+
 def create_backup(
-    state_root: pathlib.Path, backup_root: pathlib.Path, backup_id: str
+    state_root: pathlib.Path, backup_root: pathlib.Path, backup_id: str, base: pathlib.Path | None = None
 ) -> dict[str, Any]:
+    """``base``: an earlier backup. A file that is still the same is shared with it by a hard link, after its bytes were read
+    again; both backups stay whole by themselves. A sealed file, which no service may write, is shared with the live state the
+    same way: that keeps it when the live one is removed, and is no second copy against a broken disk."""
     if not _SAFE_ID.fullmatch(backup_id):
         raise BaselineError("BACKUP_ID_INVALID")
     destination = backup_root.resolve() / backup_id
@@ -624,12 +685,34 @@ def create_backup(
             target = destination.joinpath(*relative.parts)
             target.parent.mkdir(parents=True, exist_ok=True)
             is_sqlite = source.suffix == ".sqlite3"
-            if is_sqlite:
-                with sqlite3.connect(f"file:{source}?mode=ro", uri=True) as source_db:
-                    with sqlite3.connect(target) as target_db:
-                        source_db.backup(target_db)
+            try:
+                sealed = not source.stat().st_mode & 0o222
+                if sealed or base is not None and not is_sqlite:
+                    digest, same = _sha256(source), source if sealed else None
+                    earlier = None if base is None else base.joinpath(*relative.parts)
+                    if earlier is not None and earlier.is_file() and not earlier.is_symlink() and _sha256(earlier) == digest:
+                        same = earlier
+                    if same is not None and _linked(same, target):
+                        inventory.append({"path": relative.as_posix(), "sha256": digest, "size": target.stat().st_size, "sqlite": is_sqlite})
+                        continue
+            except FileNotFoundError:
+                if source.exists():
+                    raise
+                continue  # a service has just moved or packed it
+            if is_sqlite and not sealed:
+                source_db, target_db = sqlite3.connect(f"file:{source}?mode=ro", uri=True), sqlite3.connect(target)
+                try:
+                    source_db.backup(target_db)
+                finally:
+                    target_db.close()
+                    source_db.close()
             else:
-                shutil.copyfile(source, target)
+                try:
+                    shutil.copyfile(source, target)
+                except FileNotFoundError:
+                    if source.exists():
+                        raise
+                    continue
             inventory.append(
                 {
                     "path": relative.as_posix(),
@@ -658,6 +741,137 @@ def create_backup(
         "file_count": len(inventory),
         "backup_manifest_sha256": manifest_hash,
     }
+
+
+def _whole_backup(folder: pathlib.Path) -> dict[str, dict[str, Any]] | None:
+    """The files of one backup by path, after every byte was read again; None when anything is missing, more or different."""
+    try:
+        manifest = json.loads((folder / BACKUP_MANIFEST_NAME).read_text(encoding="utf-8"))
+        payload = {key: manifest[key] for key in ("schema_id", "schema_version", "backup_id", "files")}
+        rows = {_safe_relative(entry["path"]).as_posix(): entry for entry in payload["files"]}
+        found = {path.relative_to(folder).as_posix() for path in folder.rglob("*") if path.is_symlink() or not path.is_dir()} - {BACKUP_MANIFEST_NAME}
+        whole = (
+            hashlib.sha256(_canonical_bytes(payload)).hexdigest() == manifest["backup_manifest_sha256"]
+            and len(rows) == len(payload["files"])
+            and found == set(rows)
+            and all(not (folder / name).is_symlink() and _sha256(folder / name) == entry["sha256"] for name, entry in rows.items())
+        )
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, BaselineError):
+        return None
+    return rows if whole else None
+
+
+def _begins_with(path: pathlib.Path, size: int, digest: str) -> bool:
+    """Whether a longer file starts with exactly these bytes: a log that has only grown."""
+    if path.stat().st_size <= size:
+        return False
+    seen, left = hashlib.sha256(), size
+    with path.open("rb") as handle:
+        while left and (block := handle.read(min(left, 1 << 20))):
+            seen.update(block)
+            left -= len(block)
+    return seen.hexdigest() == digest
+
+
+def _unpacks_to(path: pathlib.Path, digest: str) -> bool:
+    seen = hashlib.sha256()
+    try:
+        with gzip.open(path, "rb") as handle:
+            while block := handle.read(1 << 20):
+                seen.update(block)
+    except (OSError, EOFError, zlib.error):
+        return False
+    return seen.hexdigest() == digest
+
+
+_OPEN_STORE = re.compile(r"(autonomous_paper/collect/segments/\d{6})/store\.sqlite3")
+
+
+def retain_backups(backup_root: pathlib.Path, prefix: str, *, keep: int, apply: bool = False, rewritten: tuple[str, ...] = ()) -> dict[str, Any]:
+    """Keep the newest ``keep`` backups of one name and remove the older ones, but no byte that only they have: a file goes when a
+    kept backup has the same file, the same file packed, or the same log grown longer; any other is first saved below ``saved``.
+    ``rewritten``: exact paths that the services write anew all the time, whose older text is no evidence. The half-written store of
+    an open segment goes when a kept backup has the sealed segment. Only names of ``prefix`` and a day are looked at. A backup that is not
+    whole stays, and nothing goes unless every kept one is whole."""
+    if not re.fullmatch(r"[a-z][a-z0-9]*-", prefix):
+        raise BaselineError("RETENTION_PREFIX_INVALID")
+    if type(keep) is not int or keep < 2:
+        raise BaselineError("RETENTION_KEEP_INVALID")
+    root = backup_root.resolve(strict=True)
+    folders = sorted((p for p in root.iterdir() if re.fullmatch(prefix + r"\d{8}", p.name) and p.is_dir() and not p.is_symlink()), key=lambda p: p.name)
+    older, newest = folders[:-keep], folders[-keep:]
+    told: dict[str, Any] = {"status": "RETENTION_APPLIED" if apply else "RETENTION_PLANNED", "kept": [p.name for p in newest], "removable": [], "removed": [], "saved": [], "saved_bytes": 0, "not_whole": []}
+    if not older:
+        return told
+    kept = {p: _whole_backup(p) for p in newest}
+    if None in kept.values():
+        return {**told, "status": "RETENTION_BLOCKED", "not_whole": [p.name for p, rows in kept.items() if rows is None]}
+    digests = {entry["sha256"] for rows in kept.values() for entry in rows.values()}
+
+    def covered(name: str, entry: dict[str, Any], own: dict[str, Any]) -> bool:
+        seal = _OPEN_STORE.sub(r"\1/seal.json", name)
+        grown = seal != name and seal not in own  # it was still open in the older backup
+        return entry["sha256"] in digests or any(
+            grown and seal in rows and (name in rows or f"{name}.gz" in rows) or
+            name in rewritten and name in rows
+            or name in rows and _begins_with(folder / name, entry["size"], entry["sha256"])
+            or f"{name}.gz" in rows and _unpacks_to(folder / f"{name}.gz", entry["sha256"])
+            for folder, rows in kept.items()
+        )
+
+    for folder in older:
+        rows = _whole_backup(folder)
+        if rows is None:
+            told["not_whole"].append(folder.name)
+            continue
+        told["removable"].append(folder.name)
+        for name in sorted(name for name, entry in rows.items() if not covered(name, entry, rows)):
+            told["saved"].append(f"{folder.name}/{name}")
+            told["saved_bytes"] += rows[name]["size"]
+            target = root / "saved" / folder.name / name
+            if apply and not target.exists():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                os.link(folder / name, target)
+        if apply:
+            if folder.is_symlink() or folder.resolve() != root / folder.name:
+                raise BaselineError("RETENTION_PATH_CHANGED")
+            shutil.rmtree(folder)
+            told["removed"].append(folder.name)
+    return told
+
+
+# Written anew all the time by the services; their older text is no evidence, the journal and the seals are.
+REWRITTEN = (
+    *(f"autonomous_paper/{name}" for name in ("status.json", "verified.json", "requests.json", "collect/state.json", "models/state.json")),
+    "control_center/chat_provider/window.json",
+)
+
+
+def backup_daily(state_root: pathlib.Path, backup_root: pathlib.Path, *, keep: int) -> dict[str, Any]:
+    """One backup of this UTC day (a second call the same day makes none), read again as a whole, then the retention."""
+    try:
+        lock = _acquire_writer_lock(backup_root.resolve(strict=True) / ".daily.lock")
+    except BaselineError:
+        raise BaselineError("BACKUP_RUNNING") from None
+    with lock:
+        return _backup_daily(state_root, backup_root, keep)
+
+
+def _backup_daily(state_root: pathlib.Path, backup_root: pathlib.Path, keep: int) -> dict[str, Any]:
+    name = datetime.now(timezone.utc).strftime("daily-%Y%m%d")
+    earlier = []
+    for folder in sorted(p for p in backup_root.resolve(strict=True).iterdir() if re.fullmatch(r"daily-\d{8}", p.name) and p.is_dir() and not p.is_symlink()):
+        if not (folder / BACKUP_MANIFEST_NAME).exists():  # the manifest is written last, so this one was cut off and never was a backup
+            shutil.rmtree(folder)
+        elif folder.name < name:
+            earlier.append(folder)
+    made = None if (backup_root / name).exists() else create_backup(state_root, backup_root, name, earlier[-1] if earlier else None)
+    if made is not None and _whole_backup(backup_root / name) is None:
+        raise BaselineError("BACKUP_NOT_WHOLE")
+    told = retain_backups(backup_root, "daily-", keep=keep, apply=True, rewritten=REWRITTEN)
+    if told["status"] == "RETENTION_BLOCKED":  # a kept backup is not whole: the unit has to fail where a person sees it
+        raise BaselineError("RETENTION_BLOCKED")
+    return {**told, "backup": made}
 
 
 def restore_verify(
@@ -1656,6 +1870,8 @@ def _parser() -> argparse.ArgumentParser:
     telemetry.add_argument("--output", type=pathlib.Path, required=True)
     backup = commands.add_parser("backup")
     backup.add_argument("--backup-id", required=True)
+    daily = commands.add_parser("backup-daily", help="one backup of the day, then the older ones that a kept one proves away")
+    daily.add_argument("--keep", type=int, default=2)
     restore = commands.add_parser("restore-verify")
     restore.add_argument("--backup-dir", type=pathlib.Path, required=True)
     restore.add_argument("--drill-id", required=True)
@@ -1717,10 +1933,12 @@ def main(argv: list[str] | None = None) -> int:
             if args.output:
                 _write_json(args.output, result)
         elif args.command == "telemetry":
-            result = collect_telemetry(disk_path=args.disk_path)
+            result = {**collect_telemetry(disk_path=args.disk_path), "paper": paper_sample()}
             append_telemetry(args.output, result)
         elif args.command == "backup":
             result = create_backup(STATE_ROOT, BACKUP_ROOT, args.backup_id)
+        elif args.command == "backup-daily":
+            result = backup_daily(STATE_ROOT, BACKUP_ROOT, keep=args.keep)
         elif args.command == "restore-verify":
             result = restore_verify(args.backup_dir, RESTORE_ROOT, args.drill_id)
         elif args.command == "research-smoke-evaluate":

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import ast
+import contextlib
+import gzip
 import hashlib
 import inspect
 import math
@@ -155,7 +157,9 @@ def test_the_autonomous_units_have_exact_rights_and_start_nothing_alone() -> Non
     assert re.findall(r"--([a-z-]+)", units["models"].split("ExecStart=")[1].splitlines()[0]) == [name.replace("_", "-") for name in system.PRIVATE]
     folder = ROOT / "tools/deployment"
     named = [path.name for path in folder.rglob("*") if path.is_file() and path.suffix not in (".md", ".pyc") and path.name not in AUTONOMOUS.values() and "polymarket-autonomous" in path.read_text(encoding="utf-8")]
-    assert named == [] and not list(folder.rglob("*autonomous*.timer"))  # no bootstrap, target, timer or program names them
+    assert named == ["runtime_baseline.py"] and not list(folder.rglob("*autonomous*.timer"))  # no bootstrap, target or timer names them, and one program does:
+    sampler = (folder / "runtime_baseline.py").read_text(encoding="utf-8")  # the sample of the host reads their state and has no word to change it
+    assert sampler.count("polymarket-autonomous") == 1 and sampler.count("PAPER_UNITS") == 2 and set(re.findall(r'"systemctl", "([a-z-]+)"', sampler)) == {"is-active", "show", "--version"}
     assert "--research-status /var/lib/polymarket/autonomous_paper/status.json" in _unit("polymarket-control-center-owner.conf")
 
     runbook = (folder / "README.md").read_text(encoding="utf-8").split("## Owner steps for the autonomous paper system")[1].split("\n## ")[0]
@@ -169,6 +173,25 @@ def test_the_autonomous_units_have_exact_rights_and_start_nothing_alone() -> Non
     for part in ("Finished software is not a running system", "no\nevidence of performance", "unattended use", "purchased credits off", "right to use the market source", "bound of the fee", "two full turns", "UNKNOWN",
                  "max_single_order_notional", "PM_AP_PIN_ROOT=", "bb025244573bf73e762fc426d3c697072ea5cfa5", "share the one slot"):
         assert part in runbook, part
+
+
+def test_the_check_and_backup_timers_are_offline_low_and_start_nothing_alone() -> None:
+    """S10-XL-FINAL-PAPER-ACTIVATION-03: every line of both units; the backup needs one writable tree, since a link across two mounts is refused."""
+    lib = "/var/lib/polymarket"
+    hidden = " ".join(f"-{lib}/{name}" for name in ("owner_private", "autonomous_work", "control_center", "controlled_research", "backups", "restore_drills", "execution_host", "research_ops"))
+    own = {"check": ("run_autonomous_paper.py check", {"MemoryMax": "3G", "TimeoutStartSec": "60min", "ReadWritePaths": f"{lib}/autonomous_paper", "InaccessiblePaths": hidden}, "*-*-* 00/6:20:00 UTC"),
+           "backup": ("runtime_baseline.py backup-daily --keep 2", {"MemoryMax": "1G", "TimeoutStartSec": "120min", "ReadWritePaths": lib}, "*-*-* 09:40:00 UTC")}
+    guards = dict.fromkeys(("NoNewPrivileges", "PrivateTmp", "PrivateDevices", "PrivateNetwork", "ProtectHome", "ProtectKernelTunables", "ProtectKernelModules", "ProtectControlGroups", "RestrictSUIDSGID", "LockPersonality"), "true")
+    for name, (command, more, when) in own.items():
+        lines = [line for line in _unit(f"polymarket-paper-{name}.service").splitlines() if line and not line.startswith(("[", "Description="))]
+        assert len(lines) == len({line.partition("=")[0] for line in lines}) and dict(line.split("=", 1) for line in lines) == {
+            "After": "local-fs.target", "Type": "oneshot", "User": "polymarket", "Group": "polymarket", "Slice": "polymarket-research.slice", "Environment": "PYTHONDONTWRITEBYTECODE=1", "Nice": "19", "IOSchedulingClass": "idle",
+            "KillMode": "control-group", "UMask": "0077", "CapabilityBoundingSet": "", "ProtectSystem": "strict", **guards, **more,
+            "ExecStart": f"/opt/polymarket/current/.venv/bin/python -B /opt/polymarket/current/tools/deployment/{command}"}, name
+        lines = [line for line in _unit(f"polymarket-paper-{name}.timer").splitlines() if line and not line.startswith(("[", "Description="))]
+        assert lines == [f"OnCalendar={when}", "Persistent=true", "AccuracySec=1min", f"Unit=polymarket-paper-{name}.service", "WantedBy=timers.target"]
+    folder = ROOT / "tools/deployment"
+    assert not [path.name for path in folder.rglob("*") if path.is_file() and path.suffix not in (".md", ".pyc") and not path.name.startswith("polymarket-paper-") and "polymarket-paper-" in path.read_text(encoding="utf-8")]
 
 
 def test_prod01_base_bootstrap_and_ssh_only_baseline_unchanged() -> None:
@@ -382,6 +405,32 @@ def test_telemetry_schema_is_sanitized(tmp_path: pathlib.Path) -> None:
     assert not any(key in result for key in ("hostname", "ip", "environment", "command_line"))
 
 
+def test_a_sample_shows_a_boot_a_restart_and_the_paper_system_and_invents_nothing(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(baseline, "STATE_ROOT", tmp_path)
+    monkeypatch.setattr(baseline, "_run", lambda command, cwd=None: "NRestarts=2\nActiveEnterTimestampMonotonic=77\nActiveState=active")
+    empty = baseline.paper_sample()
+    assert empty["status_at"] is None and set(empty["cycles"].values()) == set(empty["check"].values()) == {None} and empty["free_bytes"] > 0
+    assert set(empty["units"]) == set(baseline.PAPER_UNITS) and set(map(str, empty["units"].values())) == {str({"state": "active", "restarts": 2, "started_monotonic_us": 77})}
+
+    (tmp_path / "autonomous_paper").mkdir()
+    status = {"at": "2027-01-01T06:00:00Z", "record": {"sha256": "a" * 64, "release": "b" * 40, "allows": "ACTIVE", "authorization_id": "x"}, "cycles": {"frozen": 8, "finished": 7, "orders": 0, "fills": 0, "settled": 0},
+              "feed": {"segments_sealed": 9, "last_reason": "ENDED", "last_event_ns": 5}, "store": {"used_bytes": 12}, "paper": {"cash": "10000"}}
+    (tmp_path / "autonomous_paper/status.json").write_text(json.dumps(status))
+    (tmp_path / "autonomous_paper/verified.json").write_text(json.dumps({"status": "VERIFIED", "rows": 3, "at_ns": 4}))
+    assert baseline.main(["telemetry", "--disk-path", str(tmp_path), "--output", str(tmp_path / "host.jsonl")]) == 0
+    row = json.loads((tmp_path / "host.jsonl").read_text())["paper"]
+    assert (row["status_at"], row["cycles"]["finished"], row["feed"]["segments_sealed"], row["check"]["status"], row["used_bytes"], row["record"]) == (
+        "2027-01-01T06:00:00Z", 7, 9, "VERIFIED", 12, {"sha256": "a" * 64, "release": "b" * 40, "allows": "ACTIVE"})
+    assert "10000" not in json.dumps(row) and "authorization_id" not in json.dumps(row)
+
+    def broken(command: list[str], cwd: object = None) -> str:
+        raise baseline.BaselineError("COMMAND_FAILED")
+    monkeypatch.setattr(baseline, "_run", broken)
+    (tmp_path / "autonomous_paper/status.json").write_text("{cut")
+    lost = baseline.paper_sample()
+    assert set(lost["units"].values()) == {None} and lost["status_at"] is None and lost["record"] == {"sha256": None, "release": None, "allows": None}
+
+
 def test_cpu_and_iowait_are_computed_from_interval_delta() -> None:
     first = (1000, 200, 300, 4000, 500, 60, 70, 80)
     second = (1040, 210, 310, 4020, 510, 60, 70, 80)
@@ -489,6 +538,170 @@ def test_backup_rejects_symlink_and_secret_paths(
     (state / "DATA-03" / "evidence.json").write_text("{}", encoding="utf-8")
     with pytest.raises(baseline.BaselineError, match="BACKUP_DATA03_PATH_REJECTED"):
         baseline.create_backup(state, backups, "backup-3")
+
+
+def _daily_state(tmp_path: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path, pathlib.Path]:
+    """A small state: a sealed store, a growing log, a file that is written anew, and one record."""
+    state, backups = tmp_path / "state", tmp_path / "backups"
+    (state / "segments" / "000001").mkdir(parents=True)
+    backups.mkdir()
+    store = state / "segments" / "000001" / "store.sqlite3"
+    with contextlib.closing(sqlite3.connect(store)) as connection, connection:
+        connection.execute("CREATE TABLE evidence (value TEXT)")
+        connection.execute("INSERT INTO evidence VALUES ('bounded')")
+    store.chmod(0o440)
+    (state / "journal.jsonl").write_text("1\n", encoding="utf-8")
+    (state / "status.json").write_text("first", encoding="utf-8")
+    (state / "record.json").write_text("{}", encoding="utf-8")
+    return state, backups, store
+
+
+def test_a_later_backup_shares_what_did_not_change(tmp_path: pathlib.Path) -> None:
+    """S10-XL-FINAL-PAPER-ACTIVATION-03: a daily backup costs only what is new, and each one still restores by itself."""
+    state, backups, _store = _daily_state(tmp_path)
+    baseline.create_backup(state, backups, "daily-20200101")
+    (state / "journal.jsonl").write_text("1\n2\n", encoding="utf-8")
+    baseline.create_backup(state, backups, "daily-20200102", backups / "daily-20200101")
+    same = lambda name: os.path.samefile(backups / "daily-20200101" / name, backups / "daily-20200102" / name)  # noqa: E731
+    assert same("record.json") and same("segments/000001/store.sqlite3") and not same("journal.jsonl")
+    assert not os.path.samefile(state / "record.json", backups / "daily-20200101" / "record.json")  # what may still be written is never shared with the live state
+    assert os.path.samefile(_store, backups / "daily-20200101" / "segments/000001/store.sqlite3")  # a sealed store is: its bytes are never written again
+    (tmp_path / "drills").mkdir()
+    assert baseline.restore_verify(backups / "daily-20200102", tmp_path / "drills", "d")["file_count"] == 4
+    # A shared file whose bytes changed in the earlier backup is not taken over.
+    (backups / "daily-20200101" / "record.json").write_text("[]", encoding="utf-8")
+    baseline.create_backup(state, backups, "daily-20200103", backups / "daily-20200101")
+    assert (backups / "daily-20200103" / "record.json").read_text(encoding="utf-8") == "{}"
+
+
+def test_a_backup_goes_only_when_every_byte_of_it_stands_in_a_kept_one(tmp_path: pathlib.Path) -> None:
+    state, backups, store = _daily_state(tmp_path)
+    for number in (1, 2, 3, 4):
+        baseline.create_backup(state, backups, f"daily-2020010{number}")
+        with (state / "journal.jsonl").open("a", encoding="utf-8") as log:
+            log.write(f"{number}\n")
+        (state / "status.json").write_text(f"told {number}", encoding="utf-8")
+        if number == 2:  # retention of the live state packs a store
+            (store.parent / "store.sqlite3.gz").write_bytes(gzip.compress(store.read_bytes()))
+            store.chmod(0o640)  # Windows removes no file that nobody may write
+            store.unlink()
+    for person in ("sa-release", "daily-01", "daily-before-upgrade"):  # backups of a person
+        (backups / person).mkdir()
+    look = lambda **more: baseline.retain_backups(backups, "daily-", keep=2, **more)  # noqa: E731
+    told = look()
+    assert told["status"] == "RETENTION_PLANNED" and told["kept"] == ["daily-20200103", "daily-20200104"] and told["removable"] == ["daily-20200101", "daily-20200102"] and told["saved"] == ["daily-20200101/status.json", "daily-20200102/status.json"]
+    told = look(rewritten=("status.json",))
+    assert told["saved"] == [] and not (backups / "saved").exists() and (backups / "daily-20200101").exists()
+
+    # What is not whole stays: a changed file, one that the manifest does not know, a missing manifest.
+    def stays(change, undo, name="daily-20200101") -> None:
+        change()
+        assert name not in look(apply=True, rewritten=("status.json",))["removed"] and (backups / name).exists()
+        undo()
+    whole = (backups / "daily-20200103" / "record.json").read_bytes()
+    text = lambda path, value: (backups / path).write_text(value, encoding="utf-8")  # noqa: E731
+    text("daily-20200103/record.json", "changed")
+    assert look(apply=True, rewritten=("status.json",))["status"] == "RETENTION_BLOCKED" and sorted(p.name for p in backups.iterdir()) == ["daily-01", "daily-20200101", "daily-20200102", "daily-20200103", "daily-20200104", "daily-before-upgrade", "sa-release"]
+    (backups / "daily-20200103" / "record.json").write_bytes(whole)
+    stays(lambda: text("daily-20200101/record.json", "changed"), lambda: text("daily-20200101/record.json", "{}"))
+    stays(lambda: text("daily-20200101/unknown.json", "{}"), lambda: (backups / "daily-20200101/unknown.json").unlink())
+    stays(lambda: (backups / "daily-20200101" / baseline.BACKUP_MANIFEST_NAME).rename(tmp_path / "m"), lambda: (tmp_path / "m").rename(backups / "daily-20200101" / baseline.BACKUP_MANIFEST_NAME))
+    assert (backups / "daily-20200102").exists() is False  # it was proven all the time
+    # Bytes that no kept backup has are saved beside them before their backup goes: here an older text of a file.
+    told = look(apply=True)
+    assert told["status"] == "RETENTION_APPLIED" and told["removed"] == ["daily-20200101"] and sorted(p.name for p in backups.iterdir()) == ["daily-01", "daily-20200103", "daily-20200104", "daily-before-upgrade", "sa-release", "saved"]
+    assert told["saved"] == ["daily-20200101/status.json"] and told["saved_bytes"] == 5 and (backups / "saved" / "daily-20200101" / "status.json").read_text(encoding="utf-8") == "first"
+    assert look(apply=True)["removed"] == [] and baseline.retain_backups(backups, "daily-", keep=5, apply=True)["status"] == "RETENTION_APPLIED"
+    for wrong in ("", "../", "sa*"):
+        with pytest.raises(baseline.BaselineError, match="RETENTION_PREFIX_INVALID"):
+            baseline.retain_backups(backups, wrong, keep=2)
+    with pytest.raises(baseline.BaselineError, match="RETENTION_KEEP_INVALID"):
+        baseline.retain_backups(backups, "daily-", keep=1)
+
+
+def test_no_backup_ever_holds_the_sign_in(tmp_path: pathlib.Path) -> None:
+    state, backups, _store = _daily_state(tmp_path)
+    (state / "owner_private/slot").mkdir(parents=True)
+    (state / "owner_private/slot/credential.json").write_text("SYNTHETIC", encoding="utf-8")
+    baseline.create_backup(state, backups, "by-hand")
+    baseline.backup_daily(state, backups, keep=2)
+    assert not [p for p in backups.rglob("*") if "SYNTHETIC" in (p.read_text(encoding="latin-1") if p.is_file() else "") or p.name in ("owner_private", "credential.json")]
+
+
+def test_a_folder_that_cannot_be_read_stops_the_backup(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    state, backups, _store = _daily_state(tmp_path)
+    for name in ("closed", "owner_private", "backups"):
+        (state / name).mkdir()
+    scan = os.scandir
+
+    def refuses(path="."):
+        if not isinstance(path, int) and pathlib.Path(path).name in ("closed", "owner_private", "backups") and pathlib.Path(path).parent == state.resolve():
+            raise PermissionError(13, "Permission denied", str(path))
+        return scan(path)
+    with monkeypatch.context() as shut:
+        shut.setattr(os, "scandir", refuses)
+        with pytest.raises(baseline.BaselineError, match="BACKUP_FOLDER_NOT_READABLE"):
+            baseline.create_backup(state, backups, "one")
+        (state / "closed").rmdir()
+        assert baseline.create_backup(state, backups, "two")["status"] == "BACKUP_COMPLETE"  # what is never copied is not even opened
+
+
+def test_the_store_of_an_open_segment_goes_when_its_sealed_form_is_kept(tmp_path: pathlib.Path) -> None:
+    folder = "autonomous_paper/collect/segments/000001"
+    for case, (seal_before, seal_after, saved) in enumerate(((False, True, False), (False, False, True), (True, True, True))):
+        state, backups = tmp_path / f"state{case}", tmp_path / f"backups{case}"
+        (state / folder).mkdir(parents=True)
+        backups.mkdir()
+        for day in (1, 2, 3):
+            store = sqlite3.connect(state / folder / "store.sqlite3")
+            store.execute(f"create table t{day} (x)")
+            store.close()
+            if seal_before if day == 1 else seal_after:
+                (state / folder / "seal.json").write_text("{}", encoding="utf-8")
+            baseline.create_backup(state, backups, f"daily-2020010{day}")
+        told = baseline.retain_backups(backups, "daily-", keep=2, apply=True)
+        assert told["removed"] == ["daily-20200101"] and told["saved"] == ([f"daily-20200101/{folder}/store.sqlite3"] if saved else [])
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Windows removes no file that nobody may write; the host is Linux")
+def test_the_daily_backup_is_made_once_read_again_and_bounded(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    state, backups, _store = _daily_state(tmp_path)
+    for day in (20200101, 20200102, 20200103):
+        baseline.create_backup(state, backups, f"daily-{day}")
+    told = baseline.backup_daily(state, backups, keep=2)
+    names = sorted(p.name for p in backups.glob("daily-*"))
+    assert told["backup"]["status"] == "BACKUP_COMPLETE" and told["status"] == "RETENTION_APPLIED" and len(names) == 2 and set(told["kept"]) == set(names)
+    assert baseline.backup_daily(state, backups, keep=2)["backup"] is None and sorted(p.name for p in backups.glob("daily-*")) == names
+    with baseline._acquire_writer_lock(backups / ".daily.lock"), pytest.raises(baseline.BaselineError, match="BACKUP_RUNNING"):
+        baseline.backup_daily(state, backups, keep=2)
+    whole_backup = baseline._whole_backup
+    with monkeypatch.context() as inside:  # held until the retention is done
+
+        def second(folder):
+            with pytest.raises(baseline.BaselineError, match="PROBE_WRITER_ACTIVE"):
+                baseline._acquire_writer_lock(backups / ".daily.lock")
+            return whole_backup(folder)
+        inside.setattr(baseline, "_whole_backup", second)
+        baseline.backup_daily(state, backups, keep=2)
+    # One that a kill cut off has no manifest: it never was a backup and is made again.
+    (backups / told["backup"]["backup_id"] / baseline.BACKUP_MANIFEST_NAME).unlink()
+    assert baseline.backup_daily(state, backups, keep=2)["backup"]["status"] == "BACKUP_COMPLETE" and sorted(p.name for p in backups.glob("daily-*")) == names
+    # A kept backup that is not whole makes the unit fail.
+    broken = backups / names[0] / "record.json"
+    whole = broken.read_bytes()
+    broken.unlink()
+    baseline.create_backup(state, backups, "daily-20200101")
+    with pytest.raises(baseline.BaselineError, match="RETENTION_BLOCKED"):
+        baseline.backup_daily(state, backups, keep=2)
+    broken.write_bytes(whole)
+    shutil.rmtree(backups / "daily-20200101")
+    # A new backup that does not read back is no backup, and then nothing older goes.
+    shutil.rmtree(backups / told["backup"]["backup_id"])
+    baseline.create_backup(state, backups, "daily-20200102")
+    monkeypatch.setattr(baseline, "_whole_backup", lambda folder: None)
+    with pytest.raises(baseline.BaselineError, match="BACKUP_NOT_WHOLE"):
+        baseline.backup_daily(state, backups, keep=2)
+    assert {"daily-20200102", "daily-20200103"} <= {p.name for p in backups.iterdir()}
 
 
 def _create_backup_fixture(tmp_path: pathlib.Path) -> pathlib.Path:
@@ -1246,7 +1459,7 @@ def test_critical_probe_has_no_network_credential_or_trading_surface(tmp_path: p
             imported.add((node.module or "").split(".")[0])
     assert imported <= {
         "__future__", "argparse", "hashlib", "json", "math", "os", "pathlib", "platform", "re", "shutil",
-        "sqlite3", "subprocess", "sys", "tempfile", "time", "datetime", "fractions", "typing", "fcntl", "msvcrt",
+        "sqlite3", "subprocess", "sys", "tempfile", "time", "datetime", "fractions", "typing", "fcntl", "msvcrt", "gzip", "zlib",
     }
     unit = (ROOT / "tools/deployment/systemd" / PROBE_UNIT).read_text(encoding="utf-8")
     assert "PrivateNetwork=true" in unit and "RestrictAddressFamilies=AF_UNIX" in unit

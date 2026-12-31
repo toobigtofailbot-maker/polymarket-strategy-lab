@@ -1,5 +1,20 @@
 # Deferred Items Log
 
+## S10-XL-FINAL-PAPER-ACTIVATION-03 deferred items
+
+| ID | Issue | Status | Priority | Required closure | Evidence/containment |
+|---|---|---|---|---|---|
+| S10-XL-FINAL-PAPER-ACTIVATION-03-D001 | No order, fill, exit or settlement of real market data has been seen; whether the forecasts are worth anything is not known | OPEN | P1 | F13 and F14 of the owner's package: a natural entry, exit and settlement, then the prospective sample of 30 days and 100 positions | No rule forces an entry. Tests and replays are marked as such |
+| S10-XL-FINAL-PAPER-ACTIVATION-03-D002 | Automatic system updates can restart the paper services and end an observation of 24 hours | OWNER_DECISION | P1 | Step B5 of the runbook | Seen on 2026-12-31 at 06:29:52 UTC: 14.5 seconds without data, nothing doubled |
+| S10-XL-FINAL-PAPER-ACTIVATION-03-D003 | What the plan of the provider has left is not known, so 6 campaigns and 8 turns a day stay | OPEN | P2 | Usage that the account shows, read by the owner, and a new record | Claims are counted by an upper estimate |
+| S10-XL-FINAL-PAPER-ACTIVATION-03-D004 | A daily backup shares unchanged files by hard links on the same disk | ACCEPTED_LIMIT | P2 | A copy on another machine | On 2026-12-31 the 194 sealed blocks were also copied to the PC of the owner and checked |
+| S10-XL-FINAL-PAPER-ACTIVATION-03-D005 | The short check reads old stores again only once a week | ACCEPTED_LIMIT | P3 | None | The chain and every seal are read each time; a new release and a refusal give a full check |
+| S10-XL-FINAL-PAPER-ACTIVATION-03-D006 | Share, holding hours and ranking weight have no paired comparison and are never changed by the system | ACCEPTED_LIMIT | P3 | A comparison that can show their effect | Refused as `NO_MATCHED_SAMPLE` |
+| S10-XL-FINAL-PAPER-ACTIVATION-03-D007 | The comparison of a challenger holds each share to the end of its market and so differs from the real exits | ACCEPTED_LIMIT | P2 | Enough closed positions for a comparison over real exits | Both sides are simplified alike; 30 real closed positions are needed as well |
+| S10-XL-FINAL-PAPER-ACTIVATION-03-D008 | The recovery console and a second way into the server are not tested | OWNER_ACTION_REQUIRED | P2 | A test together with the owner before any change of the SSH settings | No SSH setting was changed |
+| S10-XL-FINAL-PAPER-ACTIVATION-03-D009 | How long a daily backup takes on the host is not measured, and `backups/saved` is never emptied by a program | OPEN | P2 | Step B3 of the runbook: time against the 120 minutes of the unit, and the bytes of `saved` | Each run tells the bytes it moved; a unit that runs out of time leaves a folder without a manifest, which the next run makes again |
+| S10-XL-FINAL-PAPER-ACTIVATION-03-D010 | FreeLLMAPI is an optional helper of the developer for public or made-up low-risk tasks only and no part of the bot; as a route of the bot it stays rejected, see S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01-D013. It was not used in this package | DEFERRED | P3 | A setup of its own for this project, after this package | The only running instance on the PC of the owner belongs to another project and was not touched. Nothing here depends on it |
+
 ## S10-PLAN-ROUTE-ANSWER-SHAPE-01 deferred items
 
 | ID | Issue | Status | Priority | Required closure | Evidence/containment |

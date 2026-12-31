@@ -505,3 +505,9 @@ says `NOTHING_SAID`.
 
 `run_source_broker.py supply` puts the settled fields of one verified receipt into a role case as supplied facts, with the receipt as their source and the time from which they were known. A
 receipt that is younger than the cutoff of the case is refused. The role gets text of at most 300 characters and no tool, address or raw page.
+
+## 14. Labels of a citation and the reason of a refusal (S10-XL-FINAL-PAPER-ACTIVATION-03)
+
+- A case of schema `s10-hermes-role-batch-case-v4` names in `citing` the only labels that a citation may use, and the task text says how the host checks an excerpt. It is used for contracts with claims under a record of version 2. The check itself is unchanged.
+- When a claim of such a case is refused as `CLAIM_NOT_GROUNDED`, the role row has `detail`: the closed codes of the checks that refused, never what was said.
+- An answer that release 2a4946e sealed keeps its two code digests and is worked out again under them (`SEALED_BY`). Another digest is refused as before.

@@ -1,0 +1,31 @@
+[Unit]
+Description=Regular check of the journal, the cycles and the market segments of the paper system, without a network (S10-XL-FINAL-PAPER-ACTIVATION-03)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+User=polymarket
+Group=polymarket
+Slice=polymarket-research.slice
+ExecStart=/opt/polymarket/current/.venv/bin/python -B /opt/polymarket/current/tools/deployment/run_autonomous_paper.py check
+Environment=PYTHONDONTWRITEBYTECODE=1
+Nice=19
+IOSchedulingClass=idle
+KillMode=control-group
+TimeoutStartSec=60min
+MemoryMax=3G
+UMask=0077
+NoNewPrivileges=true
+CapabilityBoundingSet=
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/polymarket/autonomous_paper
+InaccessiblePaths=-/var/lib/polymarket/owner_private -/var/lib/polymarket/autonomous_work -/var/lib/polymarket/control_center -/var/lib/polymarket/controlled_research -/var/lib/polymarket/backups -/var/lib/polymarket/restore_drills -/var/lib/polymarket/execution_host -/var/lib/polymarket/research_ops
+PrivateNetwork=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true

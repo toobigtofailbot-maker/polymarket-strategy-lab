@@ -447,3 +447,17 @@ def test_a_continued_session_carries_the_exact_closed_portfolio(tmp_path) -> Non
     connection.execute("UPDATE paper_checkpoint SET state_json=?", (json.dumps(state, sort_keys=True, separators=(",", ":")),))
     connection.commit()
     refuses("PREVIOUS_SESSION_NOT_RUNNING", first.store, at=2_000)
+
+
+@pytest.mark.parametrize("rate, fee", [("0.04", "0.03998"), ("0.000001", "0.00001"), ("0", "0")])
+def test_a_fill_costs_the_exact_fee_of_its_own_market(tmp_path, rate, fee) -> None:
+    path, binding = tmp_path / "fees.sqlite3", _research_binding(fee_rate_bps="700", market_fee_rates=(("market:a", rate),))
+    with PaperStore(path, create=True) as store:
+        engine = PaperEngine.create_research(store, binding, generous_limits(), session_label="fees", created_time_ns=100)
+        engine.process_market_event(paper_book(100))
+        assert engine.submit(_research_intent(binding, decision_time_ns=101)).reserved_cash == "4.28"  # what is set aside stays the upper bound
+        engine.process_market_event(paper_book(111))
+        assert engine.state.fills[0].fee == engine.state.orders[0].fee_paid == fee  # 4 x 0.04 x 0.51 x 0.49
+        expected = engine.state
+    with PaperStore(path) as store:
+        assert PaperEngine.open(store).state == expected and PaperEngine.open(store).state.control_state == "RUNNING"

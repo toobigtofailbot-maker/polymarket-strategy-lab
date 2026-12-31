@@ -106,7 +106,7 @@ Fixed places, all of the user `polymarket`, folders 0700 and files 0600:
 | `/var/lib/polymarket/control_center/owner/access.json` | digest, id and end of the owner sign-in; the server reads it |
 | `/var/lib/polymarket/control_center/chat` | records of the conversation |
 | `/var/lib/polymarket/control_center/chat_provider` | hand-over between the server and the attended command, and the journal of each window |
-| `/var/lib/polymarket/owner_private` | credential slot, selection file, chat grant and the two operator records; the models service of the paper system adds and removes its derived ones. Nothing else and nowhere else |
+| `/var/lib/polymarket/owner_private` | credential slot, selection file, chat grant and the two operator records; the models service of the paper system adds and removes its derived ones. Nothing else and nowhere else: no backup holds this folder; after a restore the owner signs in again and puts back the same selection file, or signs a new record |
 
 The server and the attended command run as the same system user. The drop-in hides `/var/lib/polymarket/owner_private` from
 the server. That is an added barrier and no complete separation. The unit does not start while that folder is missing.
@@ -215,8 +215,24 @@ topics, sources and markets; shares of the allowance; the last day for entries a
 - An exit is an order as well. A new record with a smaller `max_single_order_notional` can refuse the sale of a larger position; it then
   stays until its market ends. Lower the limits only when no position is larger.
 - A new record may not select fewer markets than there are open entries; held markets are always read again.
+- Version 2 of the record signs the paper policy: the bootstrap, first values of what may be learned, `adaptation` and `size_multiplier_signed`. Its meaning is in section 12 of the contract. Read these numbers before signing; `adaptation` `OFF` keeps every value fixed.
+- Topics on the central banks should ask for the rate as well as the day: `fed_target_range` beside `monetary_statement_date`, `ecb_key_rates` beside `ecb_decision_date`.
+- Nothing recorded is deleted any more. When packing is not enough the collector waits as `STORAGE_LIMIT`: give it room or a higher `storage.max_bytes` in a new record.
 - `P stop` begins nothing new, sales neither. For sales only, let `entries_until` pass.
 - The offline tick and this system share the one slot and its lock. Do not run both with a provider.
+
+### Check, backup and long observation (S10-XL-FINAL-PAPER-ACTIVATION-03)
+
+| Step | Do | Check | Stop | Way back |
+|---|---|---|---|---|
+| B1 Room (PENDING) | `df -B1 /var/lib/polymarket` before the new release and again after its backup and restore test | At least 70 GiB free both times | Less | No deployment |
+| B2 Check (PENDING) | Install `polymarket-paper-check.service` and `.timer`, `daemon-reload`, start the service once, then `systemctl enable --now polymarket-paper-check.timer` | `P status` shows `checked` with `VERIFIED` and `EVERYTHING`; the next one says `SINCE_THE_LAST` | `REFUSED` on the page | `systemctl disable --now polymarket-paper-check.timer`; `P verify` by hand |
+| B3 Backup (PENDING) | First, as root, `runuser -u polymarket -- find /var/lib/polymarket ! -readable` outside `backups`, `restore_drills` and `owner_private` must list nothing: on 2026-12-31 it listed `raw_archive`, which moves out of the folder, and three `terminal_input.json` below `execution_host`, which get the group `polymarket`. Then the same with `polymarket-paper-backup.service` and `.timer`, never by hand as root; then `restore-verify` of the new backup | One backup `daily-` of the day in less than 60 minutes, its restore equals its manifest, `saved_bytes` is 0 or explained | Another result, a longer time or less than 70 GiB free | Disable the timer; the backups stay |
+| B4 Samples (PENDING) | Nothing to install: the timer of the host telemetry of this release writes them | The last line of `telemetry/host.jsonl` has `paper` with the boot of now and three units | `null` for a unit or the status | None needed |
+| B5 Updates of the system (PENDING, the owner decides) | On 2026-12-31 at 06:29:52 UTC an automatic update of a system library restarted all four services and ended an observation of 24 hours. Choose: keep it and accept such restarts, or name the `polymarket-` units in a file below `/etc/needrestart/conf.d` so that only their restart waits for a planned moment | `needrestart -r l`, which only lists, names the units and restarts none | Security updates themselves must stay on | Remove the file |
+| B6 New observation (PENDING) | After B1 to B5 and the drills, name one start time | 24 hours of samples with one boot, one start of each unit and one record, `VERIFIED` at both ends | Any restart ends it; the hours before do not count for a new one | A new start time |
+
+Backups and restore drills made before S10-XL-FINAL-PAPER-ACTIVATION-03 may hold a copy of `owner_private`; they belong to root with mode 0700, must stay so and must not leave the server. Backups with hard links share unchanged files with each other and with the live state. Copy one to another disk with its whole content before that disk is given away.
 
 ## Owner steps for the local model (S10-XL-OPERATIONAL-CLOSURE-02)
 

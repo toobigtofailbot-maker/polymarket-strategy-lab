@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, replace
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from .models import (
     PaperFill,
@@ -12,6 +12,17 @@ from .models import (
     decimal_text,
     decimal_value,
 )
+
+
+_FEE_STEP = Decimal("0.00001")
+
+
+def exact_fee(quantity: Decimal, price: Decimal, rate: Decimal) -> Decimal:
+    """The documented taker fee of one fill in the collateral: shares x rate x price x (1 - price), to five places, never below one step.
+    The one calculator of the decision and of the simulated fill."""
+    if quantity <= 0 or not 0 < price < 1 or rate < 0:
+        raise PaperTradingError("FEE_INVALID")
+    return max((quantity * rate * price * (1 - price)).quantize(_FEE_STEP, ROUND_HALF_UP), _FEE_STEP) if rate else Decimal(0)
 
 
 @dataclass(frozen=True)

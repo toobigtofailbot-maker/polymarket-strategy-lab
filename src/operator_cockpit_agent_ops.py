@@ -399,7 +399,7 @@ _WORD = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 _MONEY = re.compile(r"-?[0-9]{1,15}(\.[0-9]{1,20})?")
 
 
-PAPER_STATUS_SCHEMA = "s10-autonomous-paper-status-v1"
+PAPER_STATUS_SCHEMA = "s10-autonomous-paper-status-v2"
 PAPER_STATUS_LABEL = "RECORDED_BY_THE_AUTONOMOUS_PAPER_SYSTEM_NOT_VERIFIED_HERE_AND_EVERY_ORDER_AND_FILL_IS_SIMULATED"
 PAPER_STALE_SECONDS = 180  # its step service renews its file at least every minute
 PAPER_LABELS = ("REAL_PUBLIC_DATA", "SIMULATED_EXECUTION", "FIXTURE", "STALE", "UNKNOWN")
@@ -425,12 +425,31 @@ def _amounts(value: dict, *names: str) -> bool:
     return all(value[name] == "UNKNOWN" or _is(value[name], _AMOUNT) for name in names)
 
 
+def _paper_policy(value: object) -> None:
+    """The signed policy in use, or null under a record that signs none."""
+    if value is None:
+        return
+    knobs = {"min_edge", "exploration_min_edge", "exploration_percent", "shrinkage", "holding_hours", "ranking_weight", "size_multiplier"}
+    _keys(value, {"adaptation", "knobs", "signed", "judged", "second_looks_open", "bootstrap", "tried"})
+    _need(_enum(value["adaptation"], ("OFF", "BOUNDED")) and _count(value["judged"]) and _count(value["second_looks_open"]) and type(value["tried"]) is list and len(value["tried"]) <= 5)
+    for part in (value["knobs"], value["signed"]):
+        _keys(part, knobs)
+        _need(all(_is(v, _AMOUNT) for v in part.values()))
+    boot = value["bootstrap"]
+    _keys(boot, {"known", "attempts", "max_attempts", "fills", "max_fills", "ends_ns", "closed"})
+    _need(type(boot["known"]) is bool and all(_count(boot[k]) for k in ("attempts", "max_attempts", "fills", "max_fills"))  # a new record may allow less than was used
+          and _time(boot["ends_ns"]) and _opt(boot["closed"], CODE_RE))
+    for row in value["tried"]:
+        _keys(row, {"at_ns", "action", "knob", "value", "before", "reason"})
+        _need(_time(row["at_ns"]) and _is(row["action"], CODE_RE) and _enum(row["knob"], tuple(knobs)) and _is(row["value"], _AMOUNT) and _is(row["before"], _AMOUNT) and _opt(row["reason"], CODE_RE))
+
+
 def _paper_status(data: dict, now_utc: str, stale_before_utc: str) -> dict:
     """The closed status of the autonomous paper system. An unknown number stays UNKNOWN or null, never zero; a synthetic source is
     FIXTURE in each part; an old, stopped, ended or refused state never has a healthy condition."""
     word = lambda v: _is(v, _WORD)  # noqa: E731
     code = lambda v: _opt(v, CODE_RE)  # noqa: E731
-    _keys(data, {"schema_id", "at", "source_label", "result_label", "evidence_label", "record", "parts", "feed", "cycles", "paper", "roles", "signals", "sources", "learning"})
+    _keys(data, {"schema_id", "at", "source_label", "result_label", "evidence_label", "record", "parts", "feed", "cycles", "paper", "roles", "signals", "sources", "learning", "policy", "checked", "store"})
     source, record, parts = data["source_label"], data["record"], data["parts"]
     _need(_is(data["at"], MOMENT_RE) and data["at"] <= now_utc and _enum(source, ("REAL_PUBLIC_DATA", "FIXTURE", "UNKNOWN")) and data["result_label"] == "SIMULATED_EXECUTION"
           and data["evidence_label"] == "NON_CONFIRMATORY_RESEARCH_PAPER" and (record is None) == (source == "UNKNOWN"))
@@ -496,9 +515,20 @@ def _paper_status(data: dict, now_utc: str, stale_before_utc: str) -> dict:
         for lesson in learning["proposed_lessons"]:
             _keys(lesson, {"role", "trigger", "text"})
             _need(all(v is not None and _text(v) for v in lesson.values()))
+    _paper_policy(data["policy"])
+    checked, store = data["checked"], data["store"]
+    if checked is not None:
+        _keys(checked, {"status", "reason", "scope", "at_ns", "full_at_ns", "rows", "segments", "cycles"})
+        good = checked["status"] == "VERIFIED"
+        _need(_enum(checked["status"], ("VERIFIED", "REFUSED")) and code(checked["reason"]) and good == (checked["reason"] is None) and _time(checked["at_ns"]) and _time(checked["full_at_ns"])
+              and (_enum(checked["scope"], ("EVERYTHING", "SINCE_THE_LAST")) and checked["at_ns"] is not None and checked["full_at_ns"] is not None if good else checked["scope"] is None and checked["full_at_ns"] is None)
+              and all(_count(checked[k]) if good else checked[k] is None for k in ("rows", "segments", "cycles")))
+    _keys(store, {"used_bytes", "max_bytes", "free_bytes", "packed"})
+    size = lambda v: type(v) is int and 0 <= v < 1 << 63  # noqa: E731
+    _need(size(store["used_bytes"]) and size(store["free_bytes"]) and (store["max_bytes"] is None or size(store["max_bytes"])) and (store["packed"] is None or _count(store["packed"])) and (store["max_bytes"] is None) == (record is None))
     allows, step, collect = record and record["allows"], parts["step"]["state"], parts["collect"]["state"]
     condition = ("STALE" if data["at"] < stale_before_utc else "NO_RECORD" if record is None else allows if allows in ("STOPPED", "NOT_YET_VALID") else "ENDED" if allows not in ("ACTIVE", "EXITS_ONLY") or step == "ENDED"
-                 else "DEGRADED" if step != "RUNNING" or collect in ("REFUSED", "STALE", "UNKNOWN", "ENDED") or parts["collect"]["reason"] == "STREAM_LOST" else allows)
+                 else "DEGRADED" if step != "RUNNING" or checked is not None and checked["status"] != "VERIFIED" or collect in ("REFUSED", "STALE", "UNKNOWN", "ENDED") or parts["collect"]["reason"] == "STREAM_LOST" else allows)
     return {"status": data, "condition": condition, "label": PAPER_STATUS_LABEL}
 
 

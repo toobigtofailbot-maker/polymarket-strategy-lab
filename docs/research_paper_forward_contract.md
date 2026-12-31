@@ -105,6 +105,15 @@ A plan of schema `s10-paper-forward-plan-v3` is one cycle of the [autonomous pap
   equity between marks is not known.
 - **Rows** come in pairs for Yes and No, and the book at the decision chooses one side (`OTHER_SIDE_CHOSEN` for the other). A held asset gets one exit row in each cycle; `HORIZON_REACHED` sells at each bid above the fee, whatever map is in use.
 
+### Version 4: one judgement before anything is sent (S10-XL-FINAL-PAPER-ACTIVATION-03)
+
+A plan of schema `s10-paper-forward-plan-v4` adds `policy` and names the exact fee rate and least order of every market. The rules and their reasons are in section 12 of the [autonomous paper contract](autonomous_paper_system_contract.md). Versions 1 to 3 keep their commands, bytes, digests and results.
+
+- Rows add `width` and `review`. The ledger adds `JUDGED`, one for each run and before the first `STARTED`, and `RESERVED`, one for each place of the bootstrap and before its order.
+- The opening is `s10-paper-forward-opening-v2` with the state of the bootstrap. A version 4 run may follow one of version 3; the other way is refused, because the used places would be lost.
+- `verify` builds the books of the decision again from the native journal, judges again and refuses a difference with `JUDGEMENT_CHANGED`.
+- A binding with exact rates belongs to orders that take from the book, and no rate may lie above the flat bound that the order sets aside.
+
 ## Books that nobody can trade on (S10-CAP-PAPER-BOOK-GAP-CLOSURE-01)
 
 A recorded book may have an empty side or be crossed or locked, also for a moment inside one frame. The paper engine takes no such book. The rule `s10-paper-book-gap-v1` stands between the source and
@@ -144,6 +153,7 @@ the unchanged engine and gives the engine a native gap of that asset instead. Th
 | `STARTED` | Written before any engine call for one unique occurrence |
 | `TERMINAL` | One immutable terminal per started occurrence |
 | `DUPLICATE_SUPPRESSED` | A repeated row of a claimed occurrence. It has no STARTED and no submit, and records whether the content matches. |
+| `JUDGED`, `RESERVED` | Version 4 only: the judgement of all rows, and a used place of the bootstrap |
 | `RUN_FINISHED` | Snapshot id and paper head |
 
 The terminal classes are:

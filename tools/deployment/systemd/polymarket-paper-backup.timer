@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily backup of the state (default off; only the owner enables it)
+
+[Timer]
+OnCalendar=*-*-* 09:40:00 UTC
+Persistent=true
+AccuracySec=1min
+Unit=polymarket-paper-backup.service
+
+[Install]
+WantedBy=timers.target
