@@ -676,6 +676,33 @@ def _in_use(database: pathlib.Path) -> bool:
     return any(os.path.lexists(f"{database}{end}") for end in ("-journal", "-wal"))
 
 
+def _copy_by_sqlite(source: pathlib.Path, target: pathlib.Path) -> None:
+    source_db, target_db = sqlite3.connect(f"file:{source}?mode=ro", uri=True), sqlite3.connect(target)
+    try:
+        source_db.backup(target_db)
+        return
+    except sqlite3.OperationalError:
+        pair = [(source, target), (source.with_name(source.name + "-journal"), target.with_name(target.name + "-journal"))]
+        if not os.path.lexists(pair[1][0]):
+            raise
+    finally:
+        target_db.close()
+        source_db.close()
+    # A kill left a half-written change and its journal, and nobody has opened the database since. The live state is never
+    # changed: the change is taken back in the copy, as SQLite does it at the next start of a service.
+    for live, copy in pair:
+        shutil.copyfile(live, copy)
+    if any(_sha256(live) != _sha256(copy) for live, copy in pair):
+        raise OSError("the database changed during its copy")
+    target_db = sqlite3.connect(target)
+    try:
+        target_db.execute("SELECT count(*) FROM sqlite_master").fetchone()
+    finally:
+        target_db.close()
+    if os.path.lexists(pair[1][1]):
+        raise OSError("the journal was not played back")
+
+
 FIRST = pathlib.PurePosixPath("autonomous_paper/step/journal.jsonl")
 _MANIFEST = {"schema_id": "polymarket-research-backup-manifest", "schema_version": "1.0.0"}
 MAKING, REMOVING, NO_MANIFEST = ".making-", ".removing-", "no-manifest-"  # before its manifest stands; its removal has begun; set aside for a person
@@ -773,7 +800,7 @@ def create_backup(
             if not live:
                 try:
                     shutil.copyfile(source, target)
-                    live = is_sqlite and not sealed and (_sha256(source) != _sha256(target) or _in_use(source))
+                    live = is_sqlite and not sealed and (_in_use(source) or _sha256(source) != _sha256(target) or _in_use(source))
                 except FileNotFoundError:
                     if source.exists():
                         raise
@@ -782,12 +809,10 @@ def create_backup(
                     continue
             if live:
                 target.unlink(missing_ok=True)
-                source_db, target_db = sqlite3.connect(f"file:{source}?mode=ro", uri=True), sqlite3.connect(target)
                 try:
-                    source_db.backup(target_db)
-                finally:
-                    target_db.close()
-                    source_db.close()
+                    _copy_by_sqlite(source, target)
+                except (sqlite3.Error, OSError) as error:
+                    raise BaselineError(f"BACKUP_DATABASE_NOT_READABLE {relative.as_posix()}") from error
             inventory.append(
                 {
                     "path": relative.as_posix(),

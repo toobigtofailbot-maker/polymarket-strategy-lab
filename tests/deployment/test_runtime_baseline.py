@@ -1005,6 +1005,73 @@ def test_a_database_that_nobody_writes_keeps_its_exact_bytes_in_a_backup(tmp_pat
     assert rows(backups / "one/busy.sqlite3") == ["first", "only in the log beside it"] and rows(backups / "one/late.sqlite3") == ["first", "second"]
 
 
+def _half_written(path: pathlib.Path) -> sqlite3.Connection:
+    """A change that has put a part of its pages into the file and is not committed."""
+    with contextlib.closing(sqlite3.connect(path)) as connection, connection:
+        connection.execute("CREATE TABLE facts(value TEXT)")
+        connection.executemany("INSERT INTO facts VALUES(?)", [("old" * 300,)] * 400)
+    writer, before = sqlite3.connect(path), path.read_bytes()
+    writer.execute("PRAGMA cache_size=2")
+    writer.execute("UPDATE facts SET value=?", ("new" * 300,))
+    assert path.read_bytes() != before and pathlib.Path(f"{path}-journal").stat().st_size
+    return writer
+
+
+def _facts(path: pathlib.Path) -> set[str]:
+    with contextlib.closing(sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)) as connection:
+        return {value[:3] for (value,) in connection.execute("SELECT value FROM facts")}
+
+
+def test_a_half_written_database_is_never_kept_as_a_good_copy(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The change begins after the first look and ends after both digests were taken."""
+    state, writers = tmp_path / "state", []
+    state.mkdir()
+    copy, digest, look = shutil.copyfile, baseline._sha256, baseline._in_use
+
+    def copyfile(source, target):
+        if pathlib.Path(source).name == "facts.sqlite3" and not writers:
+            writers.append(_half_written(pathlib.Path(source)))
+        return copy(source, target)
+
+    def sha256(path):
+        out = digest(path)
+        if writers and ".making-" in path.as_posix():
+            writers[0].commit()
+        return out
+
+    def in_use(path):
+        out = look(path)
+        if writers and out:
+            writers[0].commit()
+        return out
+    (state / "facts.sqlite3").touch()
+    for name, value in (("_sha256", sha256), ("_in_use", in_use)):
+        monkeypatch.setattr(baseline, name, value)
+    monkeypatch.setattr(shutil, "copyfile", copyfile)
+    baseline.create_backup(state, tmp_path / "backups", "one")
+    writers[0].close()
+    assert _facts(tmp_path / "backups/one/facts.sqlite3") == {"new"}
+
+
+def test_a_journal_that_a_kill_left_does_not_stop_the_backup(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    state, backups, work = tmp_path / "state", tmp_path / "backups", tmp_path / "work"
+    state.mkdir()
+    work.mkdir()
+    writer = _half_written(work / "facts.sqlite3")
+    for name in ("facts.sqlite3", "facts.sqlite3-journal"):  # what stands on the disk after a kill at this moment
+        shutil.copyfile(work / name, state / name)
+    writer.close()
+    live = {path.name: path.read_bytes() for path in state.iterdir()}
+    baseline.create_backup(state, backups, "one")
+    assert baseline._standing(backups / "one") == {"facts.sqlite3"} and _facts(backups / "one/facts.sqlite3") == {"old"}
+    assert {path.name: path.read_bytes() for path in state.iterdir()} == live  # the live state is only read
+    assert baseline.restore_verify(backups / "one", tmp_path / "drills", "one")["status"] == "RESTORE_VERIFIED"
+    monkeypatch.setattr(baseline, "_copy_by_sqlite", lambda *_: (_ for _ in ()).throw(sqlite3.OperationalError("disk I/O error")))
+    with pytest.raises(baseline.BaselineError, match="BACKUP_DATABASE_NOT_READABLE facts.sqlite3"):
+        baseline.create_backup(state, backups, "two")
+    assert sorted(p.name for p in backups.iterdir()) == ["one"]
+
+
 def test_all_bytes_are_on_the_disk_before_a_manifest_stands_or_a_backup_goes(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Else a power cut could leave empty files under the name of a backup, and the unit would fail until a person has looked."""
     _state, backups = _three_days(tmp_path)
