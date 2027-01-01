@@ -6,7 +6,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from src.data_layer.analytical_research.oracle3.fees import PolymarketSchedule
+from src.data_layer.analytical_research.oracle3_upstream_bridge import load_upstream
 from src.data_layer.analytical_research.research_optimization import CycleStop
 from src.research_runtime import paper_policy as PP
 
@@ -125,7 +125,7 @@ def test_the_exact_fee_agrees_with_the_native_schedule_and_is_never_below_the_pa
     for rate in ("0.01", "0.04", "0.05", "0.07"):
         for cents in range(1, 100):
             for quantity in ("1", "5", "37", "50", "1000"):
-                native = PolymarketSchedule.from_gamma_market({"feeSchedule": {"rate": float(rate), "exponent": 1, "takerOnly": True}}).fee(D(cents) / 100, D(quantity))
+                native = load_upstream()[0].PolymarketSchedule.from_gamma_market({"feeSchedule": {"rate": float(rate), "exponent": 1, "takerOnly": True}}).fee(D(cents) / 100, D(quantity))
                 assert PP.exact_fee(D(quantity), D(cents) / 100, D(rate)) == native
 
 
