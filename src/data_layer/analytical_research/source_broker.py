@@ -42,6 +42,7 @@ DAY_FIELDS = ("monetary_statement_date", "ecb_decision_date", "fed_target_range"
 _FIGURE = re.compile(r"-?[0-9]{1,30}(\.[0-9]{1,30})?")  # of a field that is a number, also when the source gives it as text
 FIGURES = ("public_debt_usd", "temperature_c")
 _UNSEEN = re.compile(r"<!--.*?(?:-->|\Z)|<(script|style|template|noscript)\b.*?(?:</\1\s*>|\Z)", re.S | re.I)  # what a reader of the page never sees
+_HIDDEN = re.compile(r"<[^>]*(?:\bhidden\b|display\s*:\s*none)", re.I)
 MAX_FACT_TEXT = 300  # the limit of one supplied fact of a role case
 ROLES = tuple(SD.CONTRACT_OF)
 _UTC = "%Y-%m-%dT%H:%M:%SZ"
@@ -331,7 +332,7 @@ def _table_rows(c: dict, text: str) -> list[dict]:
     span, table = _span(c, text), c["rows"]["table"]
     first = None if span is None else re.compile(table["first"]).search(_seen(text), *span)
     row = None if first is None else re.compile(table["row"], re.S).match(_seen(text), first.start(), span[1])
-    if row is None:
+    if row is None or _HIDDEN.search(row[0]):  # a hidden newest row leaves a gap as well
         return []
     try:
         when = datetime.strptime(f"{row['year']} {row['month'][:3]} {row['day']}", "%Y %b %d").strftime(_UTC)

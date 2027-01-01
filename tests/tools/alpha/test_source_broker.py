@@ -267,6 +267,10 @@ def test_the_official_rate_tables_give_the_newest_rate_and_one_exact_piece_of_th
                               (fed_card, FED_RATES, "<h4>2026</h4>", "<h4>2026</h4><p>No change.</p>"), (fed_card, FED_RATES, "target federal funds rate or range", "rates"),
                               (ecb_card, ECB_RATES, "23 Dec.", "soon"), (ecb_card, ECB_RATES, "2.75", "-"), (ecb_card, ECB_RATES, "23 Dec.", "31 Feb."), (ecb_card, ECB_RATES, "Deposit facility:", "Rates:")):
         assert old in page and said(c, page.replace(old, new)) == ("NO_MATCHING_ROW", [])
+    newer = "<tr><td>December 30</td><td>25</td><td>0</td><td>9.00-9.25</td></tr>"
+    for unseen in (f"<!-- {newer} -->", newer.replace("<tr>", "<tr hidden>"), newer.replace("<tr>", '<tr style="display:none">')):
+        state, rows = said(fed_card, FED_RATES.replace("\t<tbody>\n", "\t<tbody>\n" + unseen))
+        assert (state, [r["value"] for r in rows]) in (("READ", ["4.00-4.25 percent"]), ("NO_MATCHING_ROW", [])), unseen
     piece = SB.part(fed_card, FED_RATES.encode("utf-8"))
     assert piece in FED_RATES.encode("utf-8") and piece.startswith(b"FOMC's target") and piece.endswith(b"</tr>") and b"December 11" in piece and b"navigation" not in piece
     long = FED_RATES.replace("</body>", "<table>" + "<tr><td>x</td></tr>" * 2000 + "</table></body>").encode("utf-8")

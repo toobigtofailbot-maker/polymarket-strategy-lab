@@ -8,6 +8,7 @@ import pytest
 
 from src.data_layer.analytical_research.oracle3_upstream_bridge import load_upstream
 from src.data_layer.analytical_research.research_optimization import CycleStop
+from src.paper_trading.models import PaperTradingError
 from src.research_runtime import paper_policy as PP
 
 NS = 1_000_000_000
@@ -119,6 +120,12 @@ def test_the_bootstrap_takes_the_smallest_order_the_venue_accepts(ask, least, wo
 ])
 def test_the_exact_fee_is_the_documented_formula(quantity, price, rate, found):
     assert PP.exact_fee(D(quantity), D(price), D(rate)) == D(found)
+
+
+@pytest.mark.parametrize("price", ["0", "1"])
+def test_a_price_at_either_end_has_no_fee_and_no_fill(price):
+    with pytest.raises(PaperTradingError, match="FEE_INVALID"):
+        PP.exact_fee(D("5"), D(price), D("0.05"))
 
 
 def test_the_exact_fee_agrees_with_the_native_schedule_and_is_never_below_the_page():

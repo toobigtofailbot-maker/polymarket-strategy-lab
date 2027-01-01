@@ -1526,6 +1526,7 @@ def test_the_autonomous_paper_view_tells_real_simulated_old_and_unknown_apart(tm
     for control in ("<button", "<Button", "onClick", "<form", "<input", "useMutation", "fetch(", "?? 0", "|| 0"):
         assert control not in part, control
     assert "HISTORICAL</StatusPill>" in page and '"HISTORICAL, window is over"' in page and "store.packed ?? \"an unknown number of\"" in part
+    assert 'store.free_bytes < DEPLOY_FLOOR ? <StatusPill tone="warning">' in page  # too little room for a new version is said
 
 
 def test_the_overview_takes_its_few_facts_from_either_file(tmp_path) -> None:
