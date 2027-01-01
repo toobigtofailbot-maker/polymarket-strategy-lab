@@ -799,6 +799,7 @@ def _write_manifest(folder: pathlib.Path, backup_id: str, inventory: list[dict[s
     digest = hashlib.sha256(_canonical_bytes(payload)).hexdigest()
     part = folder / (BACKUP_MANIFEST_NAME + ".part")
     _write_json(part, {**payload, "backup_manifest_sha256": digest})
+    getattr(os, "sync", lambda: None)()  # all that it names is on the disk before it stands, also after a power cut
     os.replace(part, folder / BACKUP_MANIFEST_NAME)
     return digest
 

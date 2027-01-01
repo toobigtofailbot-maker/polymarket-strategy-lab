@@ -975,6 +975,18 @@ def test_a_retention_that_is_cut_off_at_any_step_loses_nothing_and_is_ended_by_t
     assert ended and step > 5
 
 
+def test_all_bytes_are_on_the_disk_before_a_manifest_stands_or_a_backup_goes(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Else a power cut could leave empty files under the name of a backup, and the unit would fail until a person has looked."""
+    _state, backups = _three_days(tmp_path)
+    seen: list[str] = []
+    monkeypatch.setattr(os, "sync", lambda: seen.append("sync"), raising=False)
+    for name in ("link", "replace", "rename"):
+        monkeypatch.setattr(os, name, lambda *args, _real=getattr(os, name), _name=name: (seen.append(_name), _real(*args))[1])
+    assert _day(tmp_path / "state", backups, 4)["removed"] == ["daily-20200101", "daily-20200102"]
+    one_goes = ["link", "sync", "replace", "sync", "rename"]
+    assert seen == ["sync", "replace", "rename", *one_goes, *one_goes]
+
+
 def test_a_backup_that_a_kill_cut_off_never_has_the_name_of_one(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
     state, backups, _store = _daily_state(tmp_path)
 
