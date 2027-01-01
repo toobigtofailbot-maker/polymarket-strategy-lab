@@ -6,13 +6,13 @@
 - Branch: claude/project-thread-i333tp
 - PR and current live head: see GitHub PR metadata and PR body.
 - Base commit: 2a4946ef84d4c369887a9e66bd16cddfb3559eda (PR #324 merge).
-- Committed prompt SHA-256 a343129e86281ea05b181b1f70ff0c79f7f51ab0a708c63dba556f51e378ca35.
-- Committed spec SHA-256 dbb38650039a814fa6da5292e9d984fcaea73bca77feb6ba250c5976aad967ca.
-- Independent certificate SHA-256 1c2a4d5bae0c316d430f31a061d3945f56d0c3eb47abe24a93adfa8bc5331731, written by a separate review context and copied unchanged. It reviews the frozen pair, not the code.
+- Committed prompt SHA-256 d1d8bb94cc2a94074dbc6bc08a6b8766a4c56b98a1754d9fac0f750554cf7a88.
+- Committed spec SHA-256 b7149bfad459b35a2eaaf8e6973d9486eea0a048030afcd1479e73c46f0a2218.
+- Independent certificate SHA-256 88b7c2ce431fc26ded530544de77b11f85578c7f8c04e266f7e79a0241500f83, written by a separate review context and copied unchanged. It reviews the frozen pair, not the code.
 - Final suite, security and hosted result: see exact-head PR body.
 - Merge: the author never merges; the merge is the owner's, after the review of Side27. No self-certification.
 
-Exact 45 paths, PROTECTED/Risk 4, XL by the order of the owner. Pair and certificate are the first commit of the branch.
+Exact 46 paths, PROTECTED/Risk 4, XL by the order of the owner. Pair and certificate are the first commit of the branch. On 2027-01-01 the owner allowed one more file, the lock file of the page, only for ws 8.23.4; pair and certificate were renewed for it before that change was committed.
 Workflow network: Git synchronization, PR publication and CI. Product network: two more public pages, one of the Fed and one of the ECB, in the closed catalogue. No order, no capital, LIVE DISABLED, `PRODUCTION_METHODS` empty.
 
 ## Implementation and evidence
@@ -100,4 +100,4 @@ Revert the pull request. On a host: stop the services, disable the two new timer
 
 ## Deferred
 
-S10-XL-FINAL-PAPER-ACTIVATION-03-D001 to D012 in `docs/deferred_items_log.md`.
+S10-XL-FINAL-PAPER-ACTIVATION-03-D001 to D013 in `docs/deferred_items_log.md`.
