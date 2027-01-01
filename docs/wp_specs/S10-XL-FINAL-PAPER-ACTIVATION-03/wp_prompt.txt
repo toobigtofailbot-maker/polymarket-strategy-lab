@@ -1,0 +1,270 @@
+Package Identity:
+  WP ID: S10-XL-FINAL-PAPER-ACTIVATION-03
+  Title: A signed paper policy with a fixed guard and bounded learning, market data that is kept, and a paper system that checks itself
+  Repository: toobigtofailbot-maker/polymarket-strategy-lab
+  Base branch: main
+  Required predecessor: PR324 accepted head a632171d7aca6bea807067f66726c0882baebe1f; merge 2a4946ef84d4c369887a9e66bd16cddfb3559eda
+  Suggested branch: claude/project-thread-i333tp
+  Package class: PAPER_ACTIVATION
+  Package size class: XL (46 exact paths after the amendment of 2027-01-01, at most 50: the permanent rule of the owner of 2026-12-25 for authorized XL packages)
+  Evidence mode expected: PUBLIC_VERIFIER_PASS
+  Governance track expected: PROTECTED
+  Product impact: judgement, fee and learning of the paper system under a new record; its check, backup, samples and one page
+  Runtime impact: none on a host by this package; the new units are not enabled
+  Network impact: two more public pages in the closed catalogue of sources; Git, CI and PR workflow; public npm registry reads for the proof in Amendment
+  Credential impact: NONE
+  Dependency impact: one lock entry of the development tools of the page, see Amendment
+  Trading impact: simulated money only; no order, wallet or venue path
+Recommended Claude/Codex Mode:
+  Model/reasoning: Opus 5.6, medium
+  Reason: known modules, one boundary; Ponytail LITE first
+  Escalate to higher reasoning or STOP if: a hard stop below applies
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 4
+workflow_governance: true
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: true
+workflow_files: false
+dependencies: true
+network: true
+credentials: false
+scheduler: true
+hermes_runtime: true
+strategy: false
+paper: true
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+## Exact changed-file scope
+- docs/ai/codex/wp_outcomes.json
+- docs/autonomous_paper_system_contract.md
+- docs/deferred_items_log.md
+- docs/hermes_delegated_specialists_contract.md
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/research_paper_forward_contract.md
+- docs/status_entries/S10-XL-FINAL-PAPER-ACTIVATION-03.md
+- docs/wp_specs/S10-XL-FINAL-PAPER-ACTIVATION-03/draftability_certificate.json
+- docs/wp_specs/S10-XL-FINAL-PAPER-ACTIVATION-03/wp_prompt.txt
+- docs/wp_specs/S10-XL-FINAL-PAPER-ACTIVATION-03/wp_spec.json
+- src/data_layer/analytical_research/source_broker.py
+- src/operator_cockpit_agent_ops.py
+- src/operator_cockpit_frontend/package-lock.json
+- src/operator_cockpit_frontend/src/api.ts
+- src/operator_cockpit_frontend/src/foundation.stories.tsx
+- src/operator_cockpit_frontend/src/views/ops.tsx
+- src/paper_trading/accounting.py
+- src/paper_trading/engine.py
+- src/paper_trading/models.py
+- src/research_runtime/autonomous_paper.py
+- src/research_runtime/paper_policy.py
+- tests/deployment/test_autonomous_paper.py
+- tests/deployment/test_runtime_baseline.py
+- tests/paper_trading/test_engine.py
+- tests/paper_trading/test_models.py
+- tests/research_runtime/test_autonomous_opportunity_cycle.py
+- tests/research_runtime/test_paper_policy.py
+- tests/test_architecture_boundaries.py
+- tests/test_operator_cockpit_ops.py
+- tests/test_operator_cockpit_stream.py
+- tests/tools/alpha/test_hermes_provider_specialists.py
+- tests/tools/alpha/test_paper_forward.py
+- tests/tools/alpha/test_source_broker.py
+- tests/tools/ci/test_risk_tier.py
+- tests/tools/validation/test_check_skill_registry.py
+- tools/alpha/run_hermes_provider_specialists.py
+- tools/alpha/run_paper_forward.py
+- tools/ci/risk_tier.py
+- tools/deployment/README.md
+- tools/deployment/run_autonomous_paper.py
+- tools/deployment/runtime_baseline.py
+- tools/deployment/systemd/polymarket-paper-backup.service
+- tools/deployment/systemd/polymarket-paper-backup.timer
+- tools/deployment/systemd/polymarket-paper-check.service
+- tools/deployment/systemd/polymarket-paper-check.timer
+
+## Objective and ADOPT LOOP
+Karl ordered this package with its attached work package on 2026-12-30 and its continuation on 2026-12-31. Give the running paper system the policy that the owner signs: a fixed guard against forecasts far from the market, the exact fee of each market, one finite bootstrap of uncertain entries, and a closed table of values that may be learned one step at a time and go back by themselves. Keep all recorded market data, make the regular check, the daily backup and the long observation possible, and show old records as old. No provider call, credential, real order, wallet or live capital is used in this package.
+KEEP: native engine, risk engine, limits, role contracts, grounding check, daily model limits, routes and design of the page. ADAPT: record, plan, fee, ledger, storage rule, catalogue of sources, host telemetry, backup, runbook. ADOPT: nothing from outside. REJECT: any order of the system to enter, automatic change of limits, prompts, code or model, a second trader or scheduler. DEFER: a higher daily model limit until the owner knows what the plan has left; FreeLLMAPI, which is no part of the bot and of this scope: by the project rules of 2026-12-31 it is only an optional helper of a developer for public or made-up low-risk tasks, as a route of the bot it stays rejected (S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01-D013), and this package does not depend on it (D010 of this package).
+
+## Authority / Non-Authority Posture
+Reference docs/ai/codex/PROTECTED_PATHS.md Centralized Boundary Group Reference. Authorized and only so far: dependencies, the one lock entry named in Amendment; Hermes runtime, the case, the refusal detail and the sealed digests of the role runner, without any provider call; two source cards in the closed catalogue; paper, the simulated judgement, fee, plan and learning; deployment, one file of commands, two units with their timers, telemetry, backup and the runbook; dashboard, one page; workflow governance, the outcome row of the merged predecessor with its test and the risk tier of two new files; canonical evidence policy, only this package's own frozen pair, certificate and status entry.
+
+Implementation authority: the exact scope above, after the independent certificate.
+Report/export authority: status, reports and pages that authorize nothing.
+Canonical evidence authority: read only.
+Paper authority: software only; a session under the policy starts only after the merge with a new record typed by the owner. Execution authority: NONE. Live authority: NONE. Dependency-change authority: only the one entry named in Amendment. Credential authority: NONE.
+Runtime/scheduler authority: unit files that bootstrap does not enable; no host effect by this package.
+Network authority: Git, CI and PR workflow, and public npm registry reads for the proof in Amendment, only.
+
+## Pre-draft facts (one pass, before this freeze)
+- PR324 is merged at the base with accepted head a632171d7aca6bea807067f66726c0882baebe1f. PR268 is open, older and untouched.
+- On the host 193 cycles were finished by 2026-12-31 17:53 UTC under the record of the owner, without an order, fill or settlement. At the base an uncertain entry can never be the first one, because its share of zero filled entries is not known.
+- On 2026-12-30 one forecast of 0.30 stood against a market near 0.03. At the base nothing would stop an entry on such a difference but the least edge.
+- The observation of 24 hours that began on 2026-12-30 at 16:42:52 UTC ended after 13 h 47 min, when an automatic system update restarted the services. It stays NOT_MET.
+- 194 sealed blocks were packed, copied to a second folder and to the PC of the owner and compared with their seals before any old release folder was deleted. The owner approved that deletion on 2026-12-31; it is no part of this change.
+- The change was made and tried in a scratch clone outside the repository before this freeze, as the scope probe.
+- Result of the scope probe on 2026-12-31: the whole suite ran on Linux in three parts; the only failures left were the scope guards that wait for the certificate file. Fifteen thousand and more tests passed; the exact count of the final head stands in the PR body.
+- The complete state of the host of 2026-12-31 18:09 UTC, with 195 sealed stores, 194 finished cycles, 86 role results and 81 source rows, was checked on another machine with the new code: VERIFIED with the same journal head as on the host. A second regular check of the same state took 0.2 seconds.
+- Twenty-nine deliberate faults in guard, fee, bootstrap, learning and review were each noticed by a test. All 56 stories of the page passed in a browser at 1440 and at 390 pixels.
+- Three independent readings of the probe found defects, all repaired with a test before this freeze. The network was off in every test run.
+- The two real pages of the Fed and the ECB were read once on 2026-12-31 on the PC of the owner: the new reader found the newest row of each table, 4.00-4.25 percent of 2026-12-10 and 2.75, 2.90 and 3.15 percent of 2026-12-23. A later change of their form gives no value.
+
+## Signed policy
+1. The owner record of schema s10-paper-standing-authorization-v2 adds the section policy (s10-paper-policy-v1): the bootstrap, a first value for each learnable value, adaptation OFF or BOUNDED, and whether the size may move. The rules are in src/research_runtime/paper_policy.py, which opens no file, process or network.
+2. The first values lie inside the closed table of section Learning, 1. The bootstrap may be tighter than the proposal and never wider. Numbers that also stand in the paper part of the record must be equal there, else POLICY_NOT_AS_IN_THE_PAPER_PART.
+3. A version 1 record is still read and works as before. Once a record with a policy was in use, a record without one is refused with POLICY_TAKEN_AWAY.
+4. Cycles under a policy use plan, candidates and report version 4 and opening version 2. Versions 1 to 3 keep their commands, bytes, digests and results. A version 4 cycle may follow a version 3 portfolio, never the other way.
+5. Every limit of the record and the native risk engine stay above the policy and are not changed.
+
+## Judgement
+1. Benchmark: the midpoint of a fresh book with two open sides and a spread of at most 0.10. Without it MARKET_BENCHMARK_MISSING. When both outcomes have a book and their midpoints do not add up to 1 within 0.02, BOOKS_DISAGREE.
+2. The guard asks for a review when the gap between forecast and market is at least 0.15; or when the odds differ at least threefold and the gap is at least 0.03; or when the market is at most 0.05 or at least 0.95 and the gap is at least 0.05. The raw forecast, the value of the learned map and the moved forecast are all checked. The guard is fixed in code and cannot be learned.
+3. A review is one second forecast by a new blind pair. Neither is told the first answer. It passes only when both forecasts stand on the same side of the market, are at most 0.10 apart, and both rest on the same delivered source, the older of the two readings within one day; from a gap of 0.25 on, on two such sources that say the same. Otherwise MARKET_DISAGREEMENT_UNRESOLVED with one closed detail. A forecast is reviewed at most once, never when its source is older than one day, first in the queue and inside the unchanged daily limits. Two answers of one model are never called proof by two models.
+4. After a passed review the value that favours the chosen side less decides. The learned map may make it more careful, never less, and when it turns the value to the other side of the market the answer is LEARNED_VALUE_TOO_FAR.
+5. Shrinkage moves the forecast towards the benchmark by the share in use, never past it. Raw, learned and moved value are all recorded. An exit is judged with the same shrinkage, without one when there is no benchmark, and needs no review.
+6. All rows of a cycle are judged once and written as JUDGED before the first is started. Then follow places, share or bootstrap, and native risk. Cold verification builds the books again from the native journal, judges again and refuses a difference with JUDGEMENT_CHANGED.
+
+## Fee
+1. The fee of a fill is shares x rate x price x (1 - price), rounded half up to five places and never below one step, zero for a rate of zero. One function, exact_fee, serves the judgement and the simulated fill.
+2. The rate is that of the market in the catalogue row of the cycle. An unknown rate or least order leaves the market out. A held market that the catalogue does not show pays the whole bound of the owner. When a new record lowers the bound below the known rate of a held market, that market still pays its real rate and the bound of the cycle is raised to it for the money set aside; a new entry there is refused with FEE_ABOVE_BOUND. The bound stays the condition of entry.
+3. An order must reach the least size of the venue and find its depth within the book, else ORDER_BELOW_THE_LEAST_SIZE or TOO_LITTLE_DEPTH. Nothing is rounded up past a limit.
+
+## Bootstrap
+1. The share rule counts uncertain entries among filled ones and never lets a first one through. The bootstrap is the one exception: at most five fills, ten attempts and 14 days, one for each event and one for each UTC day, 0.25 percent of the first cash for each and 1 percent together. A loss of at least 0.5 percent of the first cash in a UTC day pauses it for that day with COLD_START_WAIT; a fall of more than 1 percent below the first cash closes it for good with BOOTSTRAP_EXHAUSTED.
+2. A place is written as RESERVED before its order and counts as an attempt whatever becomes of the order. An order that may still fill holds its place as a fill.
+3. The end is fixed at the start. Count and end are part of the opening of every cycle, so no crash, restart, new plan, new day or new record gives anything back or opens it again.
+4. All guards stand before it, and no rule forces an entry. The owner may sign three to five fills and three to ten attempts; min_events is kept by the one fill for each event. Standard entries never wait for it or for the share. Its own reasons are COLD_START_WAIT, BOOTSTRAP_EXHAUSTED, SHARE_CAP_REACHED and BOOTSTRAP_SIZE_NOT_POSSIBLE.
+
+## Learning
+1. KNOBS is the closed table of what may change, as first value, lowest to highest, one step: min_edge 0.030, 0.025 to 0.050, 0.005; exploration_min_edge 0.020, 0.020 to 0.035, 0.005; exploration_percent 10, 5 to 20, 5; shrinkage 0.25, 0.15 to 0.50, 0.05; holding_hours 72, 24 to 72, 12; ranking_weight 0.50, 0.35 to 0.65, 0.05; size_multiplier 1.00, 0.50 to 1.50, 0.25. A signed value stands on the grid of its first value and step. Share, holding hours and ranking weight have no paired comparison and are never tried. Size is tried only when the owner signed it.
+2. One challenger at a time moves one value by one step. It is named only from markets that ended before, and judged once, only on forecasts that were accepted after it was named. A forecast counts once, as first judged or, when it waited for a review, as judged after it.
+3. Promotion needs 50 ended forecasts, 30 closed positions and 20 events in all, of them 20 events and 10 closed positions new, seven days of trial and seven days since the last promotion with ten new outcomes, a one-sided 90 percent lower bound above zero over whole events with 2000 draws, a net result not below the old one, a squared error of the forecasts at most 0.005 worse, a fall at most a tenth larger, and no topic with at least five cases that got worse. A tie keeps the old value.
+4. A promoted value goes back by itself on a broken rule, a missing judgement, or when later markets speak against it. A new record starts with the values it signs.
+5. Each step is one TUNED row with its numbers, and verification works it out again. With adaptation OFF nothing is tried.
+6. Guard, fee, bootstrap, limits, sources, prompts, code, model and record can never be learned. The comparison is simplified, holds every share to the end of its market and is never shown as a result.
+
+## Sources and roles
+1. Two public pages are added to the closed catalogue: the target range of the Fed (fed_target_range) and the three rates of the ECB (ecb_key_rates), each with its day. Only the newest row of the table counts; another form of it gives nothing. A source receipt sealed under the catalogue of release 2a4946e (6308bb91b31f88924d9cf8976b3880bf76878cb5e5baa9c0803d903658346e7f) keeps that digest and is checked and rebuilt, because every card of that release stands unchanged; any other digest is refused with CATALOG_CHANGED as before.
+2. A role gets the one unbroken piece of the page around the table, byte for byte and at most 6000 characters.
+3. A case of version 4 names the only labels that a citation may use and says how an excerpt is checked. The check of a claim is unchanged.
+4. A refused claim of such a case leaves its closed reasons, never its words.
+5. An answer that release 2a4946e sealed keeps its two code digests and is worked out again under them. Any other digest is refused as before.
+6. Rights of a source, roles, routes, models and the daily limits of 6 campaigns and 8 turns are unchanged.
+
+## Kept data and check
+1. No recorded market data is deleted any more. At the limit of bytes or days the oldest finished stores are packed with gzip. The packed file is written beside the store, read back and compared with the digest of the seal; only then does the unpacked form go. A stop at any step leaves one whole form.
+2. When that is not enough, collection waits as STORAGE_LIMIT, while cycles, exits and ends go on. A store that an earlier release removed stays named as removed.
+3. The command check verifies regularly. It reads the chain of the whole journal and every seal each time, and rows and stores again when they are new. It builds only on a passed check of the same release and journal, and reads everything after seven days, for a new release and after a refusal. Its file authorizes nothing, and verify never reads it. A change inside an old store is so found by the next full check.
+4. The command backup-daily makes one backup a day, reads it again and keeps two. No backup holds owner_private, so the sign-in of the provider is never copied. What the unit may not read makes it fail. Unchanged files are shared by hard links after their bytes were compared. An older one goes only when a kept one proves each file by the same bytes or as the start of a file that grew. Status files that are always written anew are dropped, the unfinished store of a segment goes when a kept backup has the sealed one, and any other file is first moved to backups/saved, which the program never empties. Only names of daily- and eight digits are its own. A folder without a manifest is made again, and a kept backup that is not whole makes the unit fail.
+5. Four unit files, a service and a timer for each of the two, have no network, low priority and are not enabled by bootstrap.
+6. Each line of the host telemetry adds boot, monotonic time, state and starts of the three paper services, record, cycles, feed, last check and free bytes. What cannot be read is null.
+
+## Page
+1. Operations shows the policy in use, the last check and the store with used, allowed and free bytes, and warns below the 70 GiB that a new version needs.
+2. An ended lifecycle policy, ended reservations and recorded gateway events are named HISTORICAL with their time. It says that the paper system uses no gateway, so a missing one is no failure.
+3. A missing number stays missing and is never shown as zero. The page has no new route and changes nothing.
+
+## Prior deferred items
+New: D001 to D013 of this package in docs/deferred_items_log.md, among them no real entry, fill or settlement seen yet, automatic updates of the host, the unknown rest of the provider plan, the unmeasured time of a daily backup, and FreeLLMAPI. S10-PLAN-ROUTE-ANSWER-SHAPE-01-D001 stays open.
+
+## Skills
+Ponytail LITE first, Spec Kit second on an external scratch projection, Find Skills third, proven by the receipt of this mission of 2026-12-31; then the skills for preflight, authority, money, evidence and verification where they apply. Record what was really invoked and what was not.
+
+## Context Budget
+Read first: the startup files, then this package's sections and the scoped files. Read only if blocked: the risk engine, the stream recorder and the frozen files of earlier packages. Do not read or touch: every path outside the exact scope in src/, tools/, tests/ and docs/, above all execution, live, workflow, dependency and lock files except the one named in Amendment, real owner files and credentials. Search terms: autonomous_paper, paper_forward, source_broker, runtime_baseline.
+
+## Compatibility / Impossibility Check
+Earlier records, plans, stores, seals, receipts and answers keep their meaning and digests. Made markets prove the rules, the refusals and the order of work; they prove no market behaviour, no profit and no quality of a forecast. Hosted runners have no pinned Hermes and no Linux file rights on Windows; those parts skip there with their reason and run on Linux before the review.
+
+## Hard stops
+- STOP if main drifted, the tree is dirty or the predecessor is missing, because the certificate binds the base commit.
+- STOP before any product edit in the repository without an independent certificate over these exact bytes, because this package is PROTECTED.
+- STOP if a limit of the record or of the risk engine would become wider or an entry would be forced, because none is authorized.
+- STOP if a forecast far from the market could enter without its passed review, because the owner made this guard fixed.
+- STOP if the bootstrap could be used again by a restart, a new plan or a new record, because it is given once.
+- STOP if a value could be learned from a market that was already used to choose it, because the result would prove nothing.
+- STOP if recorded data could go before a compared copy exists, because it cannot be had again.
+- STOP if a provider, account, write address of the venue or credential would be needed, because only the owner can grant it.
+- STOP if a changed file, dependency or lock file lies outside the exact scope, because scope changes need a new certificate.
+- STOP as blocked if a required final test, security check or hosted check cannot run, because an unverified head is not reviewable.
+
+## Amendment of 2027-01-01: one lock entry, 45 to 46 paths
+The owner said in the project chat on 2027-01-01 at 03:35 UTC: "You can add one more file". The question was whether the lock file of the page may join the exact scope, only to move ws from 8.23.1 to 8.23.4.
+Reason: the first hosted run 53080220784 failed in cockpit-frontend at npm audit --audit-level=high alone. Four advisories for ws before 8.23.4 appeared after the base was merged: GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-8862-65x6-997w, GHSA-25qv-j4h4-x525. The lock file is the same on main, so the finding is inherited. Only the development tool Storybook uses ws; the built page does not hold it.
+Allowed: version, resolved address and integrity of node_modules/ws in the lock file, three lines. Not allowed: package.json, another package, an override, a forced fix, another threshold, a skipped audit or a changed workflow.
+Proof: npm ci, npm audit --audit-level=high with exit 0, typecheck, production build and Storybook build; the hosted job repeats all five. The moderate findings in glob and minimatch stay and are logged.
+R001 to R023 with their tests, every rule, limit and other authority stay as they were.
+
+## Evidence plan
+Negative-test matrix, in code:
+- R001: missing, foreign or wider value; numbers that differ from the paper part; earlier record after a policy; version 1 record with a policy
+- R002: 0.15 exactly and below; threefold odds with a gap below 0.03; tail with 0.05 exactly; 0 and 1; one side missing; spread over 0.10; two books more than 0.02 apart
+- R003: 0.30 against 0.03; missing, contrary, too distant, old or unsupported second forecast; the bootstrap as a way round
+- R004: second request for the same forecast; the first value in the question; an old first source beside a new second one; a source that disagrees
+- R005: the better of the two values; a value past the market
+- R006: unknown rate; rate above the flat bound; other market; price 0 and 1; many levels; smallest step
+- R007: stored binding from before; missing or doubled market; passive orders
+- R008: same event under another market; second one on a day; attempts used up; time over; day loss of exactly 0.5 percent; fall of exactly 1 percent and just above it; share rule afterwards
+- R009: stop between place and order; a plan that says it is open again; an earlier plan version after it
+- R010: changed value, reason, book or order of the rows with recomputed hashes
+- R011: the reverse order; an open position; an earlier digest
+- R012: adaptation off; thin data; tie; a market from before; new record; later loss; broken rule; doubled decision after a restart
+- R013: one below each floor; one event with many markets; a topic that gets worse; a second promotion within seven days
+- R014: new form of the first row; hidden or commented rows; older row; wrong month; cut page
+- R015: id in place of a label; joined excerpts; foreign label in the case
+- R016: one of the two digests changed; both of a foreign release
+- R017: short or changed copy; stop at every step; no room; running or used store; earlier removed store
+- R018: changed remembered answer; shortened journal; new release; changed seal; refused check before
+- R019: the sign-in folder; unique byte in the older one; backup made by a person; link in place of a file; second start on a day
+- R020: network; install by bootstrap; start of another unit; write access outside their folder
+- R021: no status; broken status; unit that does not answer; new boot; restart
+- R022: missing number; ended policy; old event; low disk; paper system without gateway
+- R023: this package in its own list
+
+## Validation
+Focused tests while editing; one full local suite on the stable candidate with bytecode on, the pinned Linux tests and the changed tests on Windows; type check, build and every story in a real browser at two sizes; mutation of the guards of this package; diff, artifact, secret and scope checks; readiness with the certificate and with --check-diff; independent final review with a look at authority and money; exact-head hosted CI; posted evidence verification. Counts and results are reported as observed.
+
+## Successor boundary
+After the owner merge, under the owner's mission and its own conditions: backup and restore test, at least 70 GiB free, deployment, drills, a new record typed by the owner, one new observation of 24 hours, and the empirical gates F12 to F14 of the owner's package. Until then nothing is called running, certified or profitable.
+
+## Report-back
+One consolidated ZIP for the mission with decision, PR, hashes, review, requirement table, every gate of the earlier returns one by one, the 36 capabilities, observation evidence, deletion record, open items and next step.
+
+## Identity example
+In wp_spec.json the example digest is SHA-256 over canonical JSON of the projected object {"claim_example": value}, UTF-8, sorted keys, compact separators, no NaN, explicit nulls preserved. It is synthetic. Native ids are separate.
+
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|paper_activation|record_carries_policy|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r001|R001
+NR002|paper_activation|guard_triggers|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r002|R002
+NR003|paper_activation|guard_blocks|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r003|R003
+NR004|paper_activation|one_blind_second_look|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r004|R004
+NR005|paper_activation|careful_value_trades|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r005|R005
+NR006|paper_activation|exact_fee|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r006|R006
+NR007|paper_activation|fee_at_fill|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r007|R007
+NR008|paper_activation|bootstrap_finite|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r008|R008
+NR009|paper_activation|bootstrap_survives|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r009|R009
+NR010|paper_activation|judged_and_cold|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r010|R010
+NR011|paper_activation|portfolio_goes_on|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r011|R011
+NR012|paper_activation|learning_bounded|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r012|R012
+NR013|paper_activation|learning_floors|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r013|R013
+NR014|paper_activation|official_rates|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r014|R014
+NR015|paper_activation|citation_labels|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r015|R015
+NR016|paper_activation|sealed_answers|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r016|R016
+NR017|paper_activation|data_kept|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r017|R017
+NR018|paper_activation|regular_check|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r018|R018
+NR019|paper_activation|daily_backup|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r019|R019
+NR020|paper_activation|quiet_units|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r020|R020
+NR021|paper_activation|long_samples|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r021|R021
+NR022|paper_activation|honest_page|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r022|R022
+NR023|paper_activation|repo_truth|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r023|R023
+END_NORMATIVE_RULE_MATRIX_V1
+
+## Hard merge gate
+Before the branch: git fetch origin --prune; git pull --ff-only origin main on a clean main; git rev-parse main origin/main; git log -1 --oneline; git status --short --branch. Record that PR324 is merged with the head and merge commit above that no newer pull request conflicts, and that neither the suggested branch nor an open pull request of this package exists on the remote with other work. Independent certificate on the exact frozen prompt and spec before product edits. Run the native wp_readiness_gate with --wp, --spec, --certificate and --format json; at the end with --check-diff --base origin/main --head HEAD. Native exact scope, required tests, hosted CI and posted evidence verification must pass on the exact head. Karl alone merges.

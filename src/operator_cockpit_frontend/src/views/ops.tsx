@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import {
   type AgentImprovementResponse,
@@ -27,6 +27,7 @@ import {
   type PaperRisk,
   type PaperSummary,
   type PaperSystemResponse,
+  type PaperSystemStatus,
   type RecordedLoop,
   type ResearchTickResponse,
   toSafeErrorCode,
@@ -146,7 +147,16 @@ const POLICY_LIMIT_LABELS: [keyof OpsPolicyLimits, string][] = [
   ["max_mutations_per_minute", "Max mutations per minute"],
 ];
 
-function ActivePolicy({ policy }: { policy: OpsActivePolicy | null }) {
+/** A record whose time is over: it stays readable and is never told as the state of now. */
+function Historical({ children }: { children: ReactNode }) {
+  return (
+    <p>
+      <StatusPill tone="warning">HISTORICAL</StatusPill> {children}
+    </p>
+  );
+}
+
+function ActivePolicy({ policy, now }: { policy: OpsActivePolicy | null; now: number }) {
   if (!policy) {
     return (
       <p className="muted">
@@ -157,6 +167,11 @@ function ActivePolicy({ policy }: { policy: OpsActivePolicy | null }) {
   }
   return (
     <>
+      {policy.expires_at_ns !== null && policy.expires_at_ns <= now && (
+        <Historical>
+          This policy ended at <Moment ns={policy.expires_at_ns} />.
+        </Historical>
+      )}
       <DetailList
         items={[
           ["Policy", policy.policy_label],
@@ -212,7 +227,7 @@ function PortfolioAuthorityPanel({ portfolio }: { portfolio: UseQueryResult<OpsP
             </MetricGrid>
             <section className="evidence-section">
               <h3>Active portfolio policy</h3>
-              <ActivePolicy policy={data.active_policy} />
+              <ActivePolicy policy={data.active_policy} now={data.evaluated_at_ns} />
             </section>
             <PolicyCommands portfolio={data} />
           </div>
@@ -229,6 +244,7 @@ export function RecordedGatewayPanel({ status }: { status: UseQueryResult<Gatewa
         <strong>Recorded gateway state — not a fresh account, host or network check.</strong> Persisted gateway evidence;
         not a fresh account, host or network eligibility check.
       </Notice>
+      <p className="muted">The paper system uses no gateway, so a disabled or missing gateway is its normal state and no failure.</p>
       <QueryState query={status} label="recorded gateway state">
         {(data) => (
           <div className="detail-stack">
@@ -306,13 +322,13 @@ function SimulatedPaperPanel({
   );
 }
 
-function ReservationWindow({ item }: { item: OpsStrategyReservation }) {
+function ReservationWindow({ item, now }: { item: OpsStrategyReservation; now: number }) {
   return (
     <>
       <Moment ns={item.valid_from_ns} /> → <Moment ns={item.valid_until_ns} none="open" />
       <br />
       <StatusPill tone={item.active_at_evaluation ? "neutral" : "warning"}>
-        {item.active_at_evaluation ? "Inside window at evaluation" : "Outside window at evaluation"}
+        {item.active_at_evaluation ? "Inside window at evaluation" : item.valid_until_ns !== null && item.valid_until_ns <= now ? "HISTORICAL, window is over" : "Outside window at evaluation"}
       </StatusPill>
     </>
   );
@@ -348,7 +364,7 @@ function StrategyReservationsPanel({ portfolio }: { portfolio: UseQueryResult<Op
                   <span className="muted">{item.allocation_basis}</span>
                 </td>
                 <td>
-                  <ReservationWindow item={item} />
+                  <ReservationWindow item={item} now={data.evaluated_at_ns} />
                 </td>
                 <td>
                   <StatusPill>{item.health_state ?? "Unknown"}</StatusPill>
@@ -396,6 +412,10 @@ export function RecordedGatewayEventsPanel({ audit }: { audit: UseQueryResult<Li
       <p className="muted">Persisted gateway audit metadata in recorded sequence order.</p>
       <QueryState query={audit} label="recorded gateway events" isEmpty={isEmptyList}>
         {(data) => (
+          <>
+          <Historical>
+            The newest event is of <Moment ns={Math.max(...data.items.map((item) => item.event_time_ns))} />.
+          </Historical>
           <DataTable
             label="Recent recorded gateway events"
             headers={["Sequence", "Event type", "Event time", "Event ID", "Event hash"]}
@@ -416,6 +436,7 @@ export function RecordedGatewayEventsPanel({ audit }: { audit: UseQueryResult<Li
               </tr>
             ))}
           </DataTable>
+          </>
         )}
       </QueryState>
     </Panel>
@@ -804,6 +825,103 @@ function CodeCounts({ title, counts }: { title: string; counts: Record<string, n
   );
 }
 
+const KNOB_WORDS: Record<string, string> = {
+  min_edge: "Smallest edge, standard entry",
+  exploration_min_edge: "Smallest edge, exploratory entry",
+  exploration_percent: "Exploratory share, percent",
+  shrinkage: "Pull of the forecast towards the market",
+  holding_hours: "Longest holding time, hours",
+  ranking_weight: "Weight of narrow forecasts in the ranking",
+  size_multiplier: "Size multiplier",
+};
+const DEPLOY_FLOOR = 70 * 2 ** 30;
+const gib = (bytes: number) => `${(bytes / 2 ** 30).toFixed(1)} GiB`;
+
+/** What the owner signed, what is in use now, and what the bounded learning tried. */
+function PolicyPart({ policy }: { policy: PaperSystemStatus["policy"] }) {
+  if (policy === null) return <p>The record in use signs no trading policy, so the first rules apply and no value is learned.</p>;
+  const { bootstrap } = policy;
+  return (
+    <>
+      <p>
+        {policy.adaptation === "BOUNDED" ? "Values may be learned inside the signed limits, one step at a time." : "Learning of values is switched off."}{" "}
+        {policy.judged} forecasts were judged, {policy.second_looks_open} wait for a second look because they are far from the market.
+      </p>
+      <DataTable label="Values of the policy" headers={["Value", "Signed", "In use"]}>
+        {Object.entries(policy.knobs).map(([name, value]) => (
+          <tr key={name}>
+            <td>{KNOB_WORDS[name] ?? <Token>{name}</Token>}</td>
+            <td className="num">{policy.signed[name]}</td>
+            <td className="num">{value === policy.signed[name] ? value : <StatusPill tone="warning">{`${value}, learned`}</StatusPill>}</td>
+          </tr>
+        ))}
+      </DataTable>
+      <p>
+        Start allowance for first small entries:{" "}
+        {bootstrap.known ? `${bootstrap.fills} of ${bootstrap.max_fills} fills, ${bootstrap.attempts} of ${bootstrap.max_attempts} tries` : "not known"}.{" "}
+        {bootstrap.closed !== null ? (
+          <>
+            Closed: <Token>{bootstrap.closed}</Token>
+          </>
+        ) : (
+          <>
+            Ends at <Moment ns={bootstrap.ends_ns} none="a time that is set with the first cycle" />
+          </>
+        )}
+      </p>
+      {policy.tried.length > 0 && (
+        <DataTable label="Changes that were tried" headers={["At", "Step", "Value", "From", "To", "Reason"]}>
+          {policy.tried.map((row, index) => (
+            <tr key={index}>
+              <td>
+                <Moment ns={row.at_ns} />
+              </td>
+              <td>
+                <Token>{row.action}</Token>
+              </td>
+              <td>{KNOB_WORDS[row.knob] ?? row.knob}</td>
+              <td className="num">{row.before}</td>
+              <td className="num">{row.value}</td>
+              <td>{row.reason === null ? "None" : <Token>{row.reason}</Token>}</td>
+            </tr>
+          ))}
+        </DataTable>
+      )}
+    </>
+  );
+}
+
+/** The last regular check of the whole record, and the room that is left. */
+function KeepingPart({ checked, store }: Pick<PaperSystemStatus, "checked" | "store">) {
+  return (
+    <>
+      <p>
+        {checked === null ? (
+          "The regular check has not run yet."
+        ) : checked.status === "REFUSED" ? (
+          <>
+            <StatusPill tone="danger">Check failed</StatusPill> At <Moment ns={checked.at_ns} />: <Token>{checked.reason}</Token>
+          </>
+        ) : (
+          <>
+            Last check at <Moment ns={checked.at_ns} />: {checked.rows} journal rows, {checked.segments} segments and {checked.cycles} cycles hold.{" "}
+            {checked.scope === "SINCE_THE_LAST" ? "It looked at what was new; everything was last worked out at " : "Everything was worked out again at "}
+            <Moment ns={checked.full_at_ns} />.
+          </>
+        )}
+      </p>
+      <p>
+        Records use {gib(store.used_bytes)}
+        {store.max_bytes === null ? "" : ` of ${gib(store.max_bytes)} allowed`}, {store.packed ?? "an unknown number of"} market segments are packed without loss, and{" "}
+        {store.free_bytes < DEPLOY_FLOOR ? <StatusPill tone="warning">{`only ${gib(store.free_bytes)}`}</StatusPill> : gib(store.free_bytes)} are free on the server. A new version needs{" "}
+        {gib(DEPLOY_FLOOR)}.
+      </p>
+    </>
+  );
+}
+
+const countOf = (words: readonly string[]) => Object.fromEntries([...new Set(words)].map((word) => [word, words.filter((other) => other === word).length]));
+
 function PaperSystemBody({ response }: { response: PaperSystemResponse }) {
   const { status, condition } = response;
   const { record, parts, feed, cycles, paper, learning } = status;
@@ -926,7 +1044,8 @@ function PaperSystemBody({ response }: { response: PaperSystemResponse }) {
             Cycle {cycles.last.cycle} decided at <Moment ns={cycles.last.decision_ns} /> on {cycles.last.rows} candidates and finished at{" "}
             <Moment ns={cycles.last.finished_ns} />. Map of ideas: <Token>{cycles.last.idea_map}</Token>
           </p>
-          <CodeCounts title="Why candidates were taken or left" counts={cycles.last.reasons} />
+          <CodeCounts title="Why markets became candidates or not" counts={cycles.last.reasons} />
+          <CodeCounts title="What became of the candidates" counts={countOf(Object.values(cycles.last.outcomes))} />
         </>
       )}
       {feed.scan !== null && (
@@ -986,6 +1105,10 @@ function PaperSystemBody({ response }: { response: PaperSystemResponse }) {
       <p>
         Source questions: {status.sources.asked} asked, {status.sources.delivered} answered, {status.sources.refused} refused.
       </p>
+      <h3>Trading policy</h3>
+      <PolicyPart policy={status.policy} />
+      <h3>Check and storage</h3>
+      <KeepingPart checked={status.checked} store={status.store} />
       {learning !== null && (
         <>
           <h3>What was learned</h3>

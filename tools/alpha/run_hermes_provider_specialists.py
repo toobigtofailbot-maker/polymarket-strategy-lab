@@ -78,6 +78,11 @@ MISSION_CASE_SCHEMA = "s10-hermes-role-batch-case-v2"  # new cases also bind the
 MISSION_CASE_KEYS = BATCH_CASE_KEYS | {"mission_sha256"}
 NOTED_CASE_SCHEMA = "s10-hermes-role-batch-case-v3"  # the mission case plus at most one working note for each role
 NOTED_CASE_KEYS = MISSION_CASE_KEYS | {"notes"}
+GUIDED_CASE_SCHEMA = "s10-hermes-role-batch-case-v4"  # the mission case of a contract with claims, which also names the only labels that a citation may use
+GUIDED_CASE_KEYS = MISSION_CASE_KEYS | {"citing"}
+CITING = ('\nHow a citation is checked, word for word by the host: "source_label" is one of %s and nothing else. An id of a supplied fact, such as one that begins '
+          'with "source:", "rule-", "claim:" or "request-", is never a source_label. Each excerpt is one unbroken piece of that one source text, 12 to 500 characters '
+          'long, copied exactly, without joining two places and without a web address. Leave out a claim that no excerpt proves.')
 MAX_ITEMS, MAX_ITEM_TEXT, MAX_OUTPUT_BYTES, MAX_CONTEXT_BYTES = 16, 300, 8192, 9000
 RELATION_KINDS, WALLET_READINGS = ("IMPLIES", "EXCLUDES", "EQUIVALENT"), ("COPYABLE_HYPOTHESIS", "NOT_COPYABLE", "INSUFFICIENT")
 CAUSES = ("EVIDENCE", "RULE_READING", "CALIBRATION", "TIMING", "COST", "CHANCE")
@@ -132,6 +137,19 @@ def code_identity(files: tuple = CODE_FILES) -> str:
     for path in files:
         digest.update(path.resolve().read_bytes())
     return "code:sha256:" + digest.hexdigest()
+
+
+# code_identity(REAL_CODE_FILES) and the digest of the worker at merged main 2a4946e (LF bytes), the last release before
+# S10-XL-FINAL-PAPER-ACTIVATION-03. The answers that it sealed are worked out again by this code and keep their own two digests.
+SEALED_BY = {"code:sha256:d7986227af8604a476bd16663a6fbdd62115fe04e121414f34b3e1ecf47e705e": "bee1a02b5a5f938bf7e15742267a3f15e4ca4a9f1dc958dd99f0137b77db46a0"}
+
+
+def _sealed_code(plan: dict) -> tuple[str, str]:
+    """The code identity and the worker digest under which a recorded plan is rebuilt: those of a named earlier release, else those of now."""
+    code, worker = plan.get("code_identity"), plan.get("worker_sha256")
+    if type(code) is str and code in SEALED_BY and worker == SEALED_BY[code]:
+        return code, worker
+    return code_identity(REAL_CODE_FILES), SG.sha256_hex(Path(DS.__file__).read_bytes())
 
 
 def policy() -> DS.ProviderSpecialistsPolicy:
@@ -467,7 +485,7 @@ def parse_real_case(raw: bytes) -> dict:
     case = SGCLI._strict_json(raw, "CASE_JSON_INVALID")
     _require(isinstance(case, dict) and (set(case), case.get("schema_id")) in (
         (REAL_CASE_KEYS, REAL_CASE_SCHEMA), (BATCH_CASE_KEYS, BATCH_CASE_SCHEMA),
-        (MISSION_CASE_KEYS, MISSION_CASE_SCHEMA), (NOTED_CASE_KEYS, NOTED_CASE_SCHEMA)), "CASE_FIELDS_INVALID")
+        (MISSION_CASE_KEYS, MISSION_CASE_SCHEMA), (NOTED_CASE_KEYS, NOTED_CASE_SCHEMA), (GUIDED_CASE_KEYS, GUIDED_CASE_SCHEMA)), "CASE_FIELDS_INVALID")
     _require("mission_sha256" not in case or case["mission_sha256"] == ER.MISSION_SHA256, "MISSION_MISMATCH")
     if "contract" in case:
         _supplied_ids(case["contract"], case["supplied"])
@@ -477,7 +495,13 @@ def parse_real_case(raw: bytes) -> dict:
              and type(case["control_plane_refresh"]) is int and case["control_plane_refresh"] in (0, 1),
              "CASE_FIELDS_INVALID")
     W13.parse_case(SG.canonical_bytes(_with_empty_script(case)))  # the unchanged question, secret and field checks
+    _require("citing" not in case or guided(case["contract"]) and case["citing"] == sorted(set(case["question"]["source_allowlist"])), "CASE_LABELS_INVALID")
     return case
+
+
+def guided(contract: str) -> bool:
+    """Whether a role of this contract states claims with citations."""
+    return any("claims" in keys for keys in DS.ROLE_CONTRACTS[contract][2])
 
 
 def _supplied_ids(contract: object, supplied: object) -> list[set]:
@@ -654,7 +678,11 @@ def role_output(index: int, text: str, case: dict, ctx: dict) -> dict:
             reason = str(stop)
         except (TypeError, ValueError, RecursionError):
             reason = "OUTPUT_FIELDS_INVALID"
-    return {"role": roles[index], "status": "REFUSED" if reason else "ACCEPTED", "reason": reason, "output": None if reason else out}
+    more = {}
+    if reason == "CLAIM_NOT_GROUNDED" and "citing" in case:  # which check refused, never what was said
+        seen: set = set()
+        more["detail"] = sorted({c["reason"] for c in [HC._claim(c, case["question"], ctx, seen) for c in out["claims"]] if c["reason"]})
+    return {"role": roles[index], "status": "REFUSED" if reason else "ACCEPTED", "reason": reason, "output": None if reason else out, **more}
 
 
 def _batch_row(body: dict, case: dict, ctx: dict) -> dict:
@@ -672,7 +700,7 @@ def _batch_row(body: dict, case: dict, ctx: dict) -> dict:
 def _binding(case: dict, grounding_receipt_id: str) -> str:
     """The one-attempt key: the native question binding, plus the contract and its facts for a role batch."""
     binding = W13.source_binding(case, grounding_receipt_id)
-    return _sha_json({"binding": binding, **{k: case[k] for k in ("contract", "supplied", "mission_sha256", "notes") if k in case}}) if "contract" in case else binding
+    return _sha_json({"binding": binding, **{k: case[k] for k in ("contract", "supplied", "mission_sha256", "notes", "citing") if k in case}}) if "contract" in case else binding
 
 
 def _with_empty_script(case: dict) -> dict:
@@ -726,6 +754,8 @@ def _batch_inputs(case: dict, inputs: dict) -> dict:
     context += "\nSupplied native facts by role, as untrusted data:\n" + json.dumps(case["supplied"], sort_keys=True, ensure_ascii=False)
     if context.startswith(prompt):
         context = context.replace('Return ONLY a JSON object {"claims": [...]}; each claim', "Each claim", 1) + inputs["context"][len(prompt):]
+    if "citing" in case:
+        context += CITING % json.dumps(case["citing"])
     if case.get("notes"):
         context += "\nWorking note by role: advice from earlier refused answers. It is no fact, no evidence and must not be cited:\n" + json.dumps(
             {role: note["text"] for role, note in case["notes"].items()}, sort_keys=True, ensure_ascii=False)
@@ -740,7 +770,8 @@ def _batch_inputs(case: dict, inputs: dict) -> dict:
 
 
 def _real_plan(scratch: Path, case: dict, ctx: dict, grounding_receipt_id: str, *, mode: str, nonce: str, source_commit: str,
-               runtime_profile_sha256: str, selection_sha256: str, work_root: str, reasoning: dict | None = None) -> tuple[bytes, list]:
+               runtime_profile_sha256: str, selection_sha256: str, work_root: str, reasoning: dict | None = None,
+               recorded: dict | None = None) -> tuple[bytes, list]:
     """(canonical plan bytes, both tasks): pure over the frozen case, the grounding and the recorded facts. ``reasoning``
     makes a version 2 plan, only for a version 2 contract; without it the bytes are those of version 1."""
     binding, contract = _binding(case, grounding_receipt_id), case.get("contract")
@@ -756,7 +787,7 @@ def _real_plan(scratch: Path, case: dict, ctx: dict, grounding_receipt_id: str, 
     plan = {"schema_id": DS.CUSTODY_PLAN_SCHEMA, "wp_id": DS.CUSTODY_WP_ID, "mode": mode, "nonce": nonce,
             "request_id": "w14bc-" + binding[:32], "source_commit": source_commit,
             "runtime_profile_sha256": runtime_profile_sha256, "hermes_commit": DS.PIN_COMMIT,
-            "code_identity": code_identity(REAL_CODE_FILES), "worker_sha256": SG.sha256_hex(Path(DS.__file__).read_bytes()),
+            **dict(zip(("code_identity", "worker_sha256"), _sealed_code(recorded or {}))),
             "policy_id": _custody_policy(mode, case, profile).policy_id, "route": route, "url": DS.PROVIDER_URL,
             "body": body, "roles": list(DS.ROLE_CONTRACTS[contract][0] if contract else DS.ROLE_BY_INDEX),
             "case_sha256": SG.sha256_hex((scratch / "inputs" / "case.json").read_bytes()),
@@ -784,7 +815,7 @@ def _recorded_plan(plan_bytes: bytes, mode: str, scratch: Path, grounded: tuple)
     case, ctx, grounding_receipt_id, _ = grounded
     reasoning = plan.get("reasoning")
     _require(reasoning is None and "reasoning" not in plan or type(reasoning) is dict and set(reasoning) == RP.REASONING_KEYS, "PLAN_INVALID")
-    return _real_plan(scratch, case, ctx, grounding_receipt_id, mode=mode, work_root=plan["work_root"], reasoning=reasoning,
+    return _real_plan(scratch, case, ctx, grounding_receipt_id, mode=mode, work_root=plan["work_root"], reasoning=reasoning, recorded=plan,
                       **{k: plan[k] for k in keys})
 
 
@@ -865,9 +896,9 @@ def _derive_custody(mode: str, scratch: Path, grounded: tuple):
 
 
 def _real_core(*, mode: str, sealed: dict, grounding_receipt_id: str, witness_id: str, body: dict, delegation: dict,
-               custody: dict, row: dict, episode_id: str, head_before: str, head_after: str) -> dict:
+               custody: dict, row: dict, episode_id: str, head_before: str, head_after: str, plan: dict | None = None) -> dict:
     lane = CUSTODY_LANES[mode]
-    return {"wp_id": DS.CUSTODY_WP_ID, "mode": mode, "code_identity": code_identity(REAL_CODE_FILES),
+    return {"wp_id": DS.CUSTODY_WP_ID, "mode": mode, "code_identity": _sealed_code(plan or {})[0],
             "input_sha256": sealed["files"], "input_dirs": sealed["dirs"], "grounding_receipt_id": grounding_receipt_id,
             "witness_id": witness_id, "witness_body": body, "delegation_receipt": delegation, "custody": custody,
             "cooperation": row, "episode_id": episode_id, "append_status": "REGISTRY_APPEND_COMMITTED",
@@ -1003,12 +1034,13 @@ def verify_real(scratch_dir: Path, registry_path: Path, *, mode: str = DS.CUSTOD
         row, episode = _derive_custody(mode, scratch, grounded)(body, case, ctx, grounding_receipt_id, scratch / "wire")
         if not _real_delegation_ok(core["delegation_receipt"], body, witness_id, mode):
             failures.append("DELEGATION_RECEIPT_MISMATCH")
-        if not _custody_facts_ok(core["custody"], json.loads((scratch / "wire" / "plan.json").read_bytes()), mode):
+        plan = json.loads((scratch / "wire" / "plan.json").read_bytes())
+        if not _custody_facts_ok(core["custody"], plan, mode):
             failures.append("CUSTODY_EFFECTS_INCONSISTENT")
         return episode, lambda before, after: _real_core(
             mode=mode, sealed=sealed, grounding_receipt_id=grounding_receipt_id, witness_id=witness_id, body=body,
             delegation=core["delegation_receipt"], custody=core["custody"], row=row,
-            episode_id=episode.research_episode_id, head_before=before, head_after=after)
+            episode_id=episode.research_episode_id, head_before=before, head_after=after, plan=plan)
 
     result = _cold_verify(scratch_dir, registry_path, CUSTODY_LANES[mode], rebuild)
     return dict(result, status=REAL_GRADE if result["status"] == "VERIFIED" else result["status"], mode=mode,

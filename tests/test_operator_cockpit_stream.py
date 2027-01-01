@@ -833,7 +833,8 @@ def test_s14_storybook_uses_shared_disabled_stream_handler_and_opens_no_real_str
     # S10-CAP-FINAL-PREDEPLOYMENT-INTELLIGENCE-01: +1 fixture story (OpsResearchLoopStopped).
     # S10-CAP-FINAL-CONTROL-CENTER-01: +4 (paper gaps, conversation off and offline test, recorded operations).
     # S10-XL-OPERATIONAL-CLOSURE-02: +9 (paper account: historical, waiting, not verified, every state, another cycle, state not read and not read again; note of the local model).
-    assert stories.count("meta.story(") == stories.count("beforeEach: mock(") == 55
+    # S10-XL-FINAL-PAPER-ACTIVATION-03: +1 (a policy that has ended is history).
+    assert stories.count("meta.story(") == stories.count("beforeEach: mock(") == 56
     literal = stories[stories.index("const streamStatusDisabled: StreamStatus = {") + len("const streamStatusDisabled: StreamStatus = "):]
     literal = literal[: literal.index("\n};\n") + 2]
     as_json = re.sub(r"(\w+):", r'"\1":', literal)

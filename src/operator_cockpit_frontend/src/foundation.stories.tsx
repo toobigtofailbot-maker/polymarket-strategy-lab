@@ -1623,6 +1623,21 @@ export const OpsAllSourcesAvailable = meta.story({
     await canvas.findByText("SIMULATED PAPER ONLY.");
     await canvas.findByText("Recorded gateway state — not a fresh account, host or network check.");
     await canvas.findByText("GATEWAY_DISABLED");
+    if ((await canvas.findAllByText("HISTORICAL")).length !== 1) throw new Error("only the recorded gateway events are history here");
+  },
+});
+
+export const OpsEndedPolicy = meta.story({
+  args: { path: "/ops" },
+  beforeEach: mock(
+    opsHandlers.portfolio({ ...opsPortfolio, active_policy: { ...opsActivePolicy, expires_at_ns: opsPortfolio.evaluated_at_ns } }),
+    opsHandlers.gateway(gatewayStatus),
+    opsHandlers.paper,
+    opsHandlers.fallback,
+  ),
+  play: async ({ canvas }) => {
+    await canvas.findByText("This policy ended at", { exact: false });
+    if ((await canvas.findAllByText("HISTORICAL")).length !== 2) throw new Error("an ended policy must be labelled as history");
   },
 });
 
@@ -1934,11 +1949,20 @@ export const OpsResearchLoopStopped = meta.story({
 
 // S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01: the paper system over a test feed; a lost feed, an unknown price and a paused model at once.
 const paperRole = { asked: 0, accepted: 0, refused: 0, failed: 0, waiting: 0, last_ns: null, skipped: "PAUSED_USAGE_LIMIT" };
+const signedKnobs = {
+  min_edge: "0.030",
+  exploration_min_edge: "0.020",
+  exploration_percent: "10",
+  shrinkage: "0.25",
+  holding_hours: "72",
+  ranking_weight: "0.50",
+  size_multiplier: "1.00",
+};
 const paperSystem: PaperSystemResponse = {
   condition: "DEGRADED",
   label: "RECORDED_BY_THE_AUTONOMOUS_PAPER_SYSTEM_NOT_VERIFIED_HERE_AND_EVERY_ORDER_AND_FILL_IS_SIMULATED",
   status: {
-    schema_id: "s10-autonomous-paper-status-v1",
+    schema_id: "s10-autonomous-paper-status-v2",
     at: "2027-01-01T06:00:00Z",
     source_label: "FIXTURE",
     result_label: "SIMULATED_EXECUTION",
@@ -2066,6 +2090,17 @@ const paperSystem: PaperSystemResponse = {
       joined_themes: 0,
       proposed_lessons: [{ role: "FALSIFIER", trigger: "OUTPUT_INVALID", text: "Answer with exactly the fields that are asked for." }],
     },
+    policy: {
+      adaptation: "BOUNDED",
+      knobs: { ...signedKnobs, min_edge: "0.035" },
+      signed: signedKnobs,
+      judged: 7,
+      second_looks_open: 1,
+      bootstrap: { known: true, attempts: 2, max_attempts: 10, fills: 1, max_fills: 5, ends_ns: 1799388000000000000, closed: null },
+      tried: [{ at_ns: 1798776000000000000, action: "PROMOTED", knob: "min_edge", value: "0.035", before: "0.030", reason: null }],
+    },
+    checked: { status: "REFUSED", reason: "SEGMENT_CHANGED", scope: null, at_ns: 1798776000000000000, full_at_ns: null, rows: null, segments: null, cycles: null },
+    store: { used_bytes: 5368709120, max_bytes: 21474836480, free_bytes: 85899345920, packed: 2 },
   },
 };
 

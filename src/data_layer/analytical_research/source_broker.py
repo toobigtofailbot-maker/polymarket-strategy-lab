@@ -37,10 +37,12 @@ FIELD_STATES = ("AUTHORITY", "CORROBORATED", "LISTED", "ONE_ORIGIN_ONLY", "CONFL
 DELIVERED = FIELD_STATES[:2]  # only these say what is so; a list holds leads that somebody still has to read
 LEADS = ("headline", "release_page", "tool_candidate", "tool_revision", "tool_license", "paper_title", "paper_page", "document_title", "document_page")
 MAX_ROWS, MAX_VALUE, MAX_REQUESTS, MAX_BYTES = 40, 240, 8, 2 << 20
-DAY_FIELDS = ("monetary_statement_date", "ecb_decision_date", "public_debt_usd")  # their source may state a day without a time
+MAX_PART = 6000  # characters of a page that stand around its table
+DAY_FIELDS = ("monetary_statement_date", "ecb_decision_date", "fed_target_range", "ecb_key_rates", "public_debt_usd")  # their source may state a day without a time
 _FIGURE = re.compile(r"-?[0-9]{1,30}(\.[0-9]{1,30})?")  # of a field that is a number, also when the source gives it as text
 FIGURES = ("public_debt_usd", "temperature_c")
 _UNSEEN = re.compile(r"<!--.*?(?:-->|\Z)|<(script|style|template|noscript)\b.*?(?:</\1\s*>|\Z)", re.S | re.I)  # what a reader of the page never sees
+_HIDDEN = re.compile(r"<[^>]*(?:\bhidden\b|display\s*:\s*none)", re.I)
 MAX_FACT_TEXT = 300  # the limit of one supplied fact of a role case
 ROLES = tuple(SD.CONTRACT_OF)
 _UTC = "%Y-%m-%dT%H:%M:%SZ"
@@ -64,13 +66,28 @@ _JSON, _XML, _HTML = ("application/json", "application/geo+json"), ("application
 _FOMC = r"/newsevents/pressreleases/monetary(\d{4})(\d{2})(\d{2})a\.htm"
 _ECB = r"/press/pr/date/(\d{4})/html/ecb\.mp\d{2}(\d{2})(\d{2})~[0-9a-f]+\.en\.html"  # a field of its own: the days of two banks are no two voices about one fact
 _FINAL = {"release_version": r"v?\d+(?:\.\d+)+"}  # a final release: no letters for alpha, beta, rc or dev behind the numbers
+_CELL = r"\s*<td[^>]*>\s*%s\s*</td>"
+_RATE, _BP = r"\d{1,2}(?:\.\d{1,3})?", r"\d{1,3}(?:\.\d{1,2})?"
+# ``part``: where the piece of the page begins. ``first``: what stands directly before the newest row. Only that row counts, so a new form
+# of it leaves a gap and never an older rate.
+_FED_RATES = {"part": r"FOMC(?:'|&#39;|&rsquo;|\u2019)s target federal funds rate or range", "first": r"<h4>\s*20\d\d\s*</h4>",
+              "row": r"<h4>\s*(?P<year>20\d\d)\s*</h4>\s*(?:<div[^>]*>\s*)?<table[^>]*>\s*<thead>(?:(?!</?table).)*</thead>\s*<tbody>\s*<tr[^>]*>" + _CELL % r"(?P<month>[A-Z][a-z]+) (?P<day>\d{1,2})"
+              + _CELL % _BP + _CELL % _BP + _CELL % f"(?P<low>{_RATE})-(?P<high>{_RATE})", "say": {"fed_target_range": "{low}-{high} percent"}}
+_ECB_RATES = {"part": r"<strong>Deposit facility:</strong>", "first": r"<tbody>",
+              "row": r"<tbody>\s*<tr[^>]*>" + _CELL % r"<strong>(?P<year>20\d\d)</strong>" + _CELL % r"(?P<day>\d{1,2}) (?P<month>[A-Z][a-z]+)\.?" + _CELL % f"(?P<deposit>-?{_RATE})"
+              + _CELL % f"(?P<main>{_RATE})" + _CELL % "-" + _CELL % f"(?P<marginal>{_RATE})",
+              "say": {"ecb_key_rates": "deposit facility {deposit}, main refinancing {main}, marginal lending {marginal} percent"}}
 CARDS = (
     _card("fed-press-feed", "federalreserve.gov", "MONETARY_POLICY", "FEED", "https://www.federalreserve.gov/feeds/press_monetary.xml", _XML,
           {"links": {"monetary_statement_date": _FOMC}, "link_title": "Federal Reserve issues FOMC statement", "items": {"headline": "title"}}, "Public domain unless marked otherwise"),
+    _card("fed-target-range-page", "federalreserve.gov", "MONETARY_POLICY", "HTML", "https://www.federalreserve.gov/monetarypolicy/openmarket.htm", _HTML,
+          {"table": _FED_RATES}, "Public domain unless marked otherwise"),
     _card("fed-calendar-page", "federalreserve.gov", "MONETARY_POLICY", "HTML", "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm", _HTML,
           {"links": {"monetary_statement_date": _FOMC + r'"[^>]*>\s*HTML\s*</a>'}}, "Public domain unless marked otherwise"),
     _card("ecb-press-feed", "ecb.europa.eu", "MONETARY_POLICY", "FEED", "https://www.ecb.europa.eu/rss/press.html", (*_XML, "text/html"),
           {"links": {"ecb_decision_date": _ECB}, "link_title": "Monetary policy decisions", "items": {"headline": "title"}}, "Free use with the ECB named as source"),
+    _card("ecb-key-rates-page", "ecb.europa.eu", "MONETARY_POLICY", "HTML", "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/key_ecb_interest_rates/html/index.en.html", _HTML,
+          {"table": _ECB_RATES}, "Free use with the ECB named as source"),
     _card("ecb-decisions-page", "ecb.europa.eu", "MONETARY_POLICY", "HTML", "https://www.ecb.europa.eu/press/govcdec/mopo/{year}/html/index_include.en.html", _HTML,
           {"links": {"ecb_decision_date": _ECB + r'"[^>]*>\s*Monetary policy decisions\s*</a>'}}, "Free use with the ECB named as source", params={"year": r"20\d{2}"}),
     _card("treasury-debt", "fiscaldata.treasury.gov", "PUBLIC_FINANCE", "JSON",
@@ -107,6 +124,7 @@ NOT_ADMITTED = {
 }
 TOPICS = tuple(dict.fromkeys(c["topic"] for c in CARDS))
 CATALOG_SHA256 = sha(canonical(list(CARDS)))
+EARLIER_CATALOGS = ("6308bb91b31f88924d9cf8976b3880bf76878cb5e5baa9c0803d903658346e7f",)  # of release 2a4946e: every card of it stands above unchanged, and no card added since answers one of its fields
 CATALOG_ORDER, OBSERVED_ORDER = "CATALOG_ORDER", "OBSERVED_ORDER"
 
 
@@ -117,7 +135,7 @@ def card(source_id: str) -> dict:
 
 
 def fields_of(c: dict) -> set[str]:
-    return {f for k in ("map", "links", "items") for f in c["rows"].get(k, {})}
+    return {f for k in ("map", "links", "items") for f in c["rows"].get(k, {})} | set(c["rows"].get("table", {}).get("say", {}))
 
 
 # ------------------------------------------------------------------ the need
@@ -291,6 +309,38 @@ def _linked(text: str, links: dict, locator: str) -> list[dict]:
     return out
 
 
+def _seen(text: str) -> str:
+    """The page without what a reader never sees; every other character keeps its place."""
+    return _UNSEEN.sub(lambda m: " " * len(m[0]), text)
+
+
+def _span(c: dict, text: str) -> tuple[int, int] | None:
+    table = c["rows"].get("table")
+    start = re.search(table["part"], _seen(text)) if table else None
+    end = -1 if start is None else text.rfind("</tr>", start.start(), start.start() + MAX_PART)
+    return None if end < 0 else (start.start(), end + len("</tr>"))
+
+
+def part(c: dict, raw: bytes) -> bytes | None:
+    """The one unbroken piece of a page around its table, byte for byte: a role can read and quote it, the whole page would be too long."""
+    text = raw.decode("utf-8", "replace")
+    span = _span(c, text)
+    return None if span is None else text[slice(*span)].encode("utf-8")
+
+
+def _table_rows(c: dict, text: str) -> list[dict]:
+    span, table = _span(c, text), c["rows"]["table"]
+    first = None if span is None else re.compile(table["first"]).search(_seen(text), *span)
+    row = None if first is None else re.compile(table["row"], re.S).match(_seen(text), first.start(), span[1])
+    if row is None or _HIDDEN.search(row[0]):  # a hidden newest row leaves a gap as well
+        return []
+    try:
+        when = datetime.strptime(f"{row['year']} {row['month'][:3]} {row['day']}", "%Y %b %d").strftime(_UTC)
+    except ValueError:
+        return []
+    return [{"field": f, "value": form.format(**row.groupdict()), "published_at": when, "locator": f"page@{row.start()}"} for f, form in table["say"].items()]
+
+
 def _feed_rows(raw: bytes, rows: dict) -> list[dict]:
     text = raw.decode("utf-8-sig")  # another encoding could hide a declaration from the next line
     if re.search(r"<!\s*(DOCTYPE|ENTITY)", text, re.I):  # no declared entity, so no expansion and no outside file
@@ -330,7 +380,7 @@ def extract(c: dict, raw: bytes) -> tuple[str, list[dict]]:
             low = text[:20000].lower()
             if any(s in low for s in (*BLOCK_SIGNATURES, *LOGIN_SIGNATURES)):
                 return "BLOCK_PAGE", []
-            rows = _linked(_UNSEEN.sub(lambda m: " " * len(m[0]), text), c["rows"]["links"], "page")
+            rows = _table_rows(c, text) if "table" in c["rows"] else _linked(_seen(text), c["rows"]["links"], "page")
         elif c["method"] == "FEED":
             rows = _feed_rows(raw, c["rows"])
         else:
@@ -426,7 +476,8 @@ def role_facts(core: dict) -> list[dict]:
 # ------------------------------------------------------------------ the receipt
 
 
-def build(need: dict, order: str, shares: dict[str, float], reads: list[dict], raws: dict[str, bytes], code_sha256: str) -> dict:
+def build(need: dict, order: str, shares: dict[str, float], reads: list[dict], raws: dict[str, bytes], code_sha256: str,
+          catalog_sha256: str = CATALOG_SHA256) -> dict:
     """The sealed answer. ``reads``: one row for each request in its order; ``raws``: bytes by digest."""
     check_need(need)
     chosen, rows = select(need, shares, order), []
@@ -441,7 +492,7 @@ def build(need: dict, order: str, shares: dict[str, float], reads: list[dict], r
             _require(sha(raw) == r["raw_sha256"] and len(raw) == r["raw_bytes"], "RAW_MISMATCH")
             content, found = extract(card(r["source_id"]), raw)
         rows.append({**r, "content": content, "rows": [x for x in found if x["field"] in need["fields"]][:MAX_ROWS]})
-    core = {"schema_id": RECEIPT_SCHEMA, "need": need, "need_sha256": sha(canonical(need)), "catalog_sha256": CATALOG_SHA256, "code_sha256": code_sha256,
+    core = {"schema_id": RECEIPT_SCHEMA, "need": need, "need_sha256": sha(canonical(need)), "catalog_sha256": catalog_sha256, "code_sha256": code_sha256,
             "order": order, "shares": shares, "chosen": chosen, "reads": rows, "fields": judge(need, rows), "authority": "RESEARCH_INPUT_ONLY"}
     core["known_since"] = max((r["received_at"] for r in reads), default=need["cutoff"])
     core["facts"] = role_facts(core)
@@ -452,8 +503,8 @@ def verify(receipt: object, raws: dict[str, bytes]) -> dict:
     """The receipt again from its own bytes, or a refusal. It proves what the bytes say, not that the source is right."""
     try:
         reads = [{k: r[k] for k in READ_KEYS} for r in receipt["reads"]]
-        _require(receipt["catalog_sha256"] == CATALOG_SHA256, "CATALOG_CHANGED")
-        again = build(receipt["need"], receipt["order"], receipt["shares"], reads, raws, receipt["code_sha256"])
+        _require(receipt["catalog_sha256"] in (CATALOG_SHA256, *EARLIER_CATALOGS), "CATALOG_CHANGED")
+        again = build(receipt["need"], receipt["order"], receipt["shares"], reads, raws, receipt["code_sha256"], receipt["catalog_sha256"])
     except (KeyError, TypeError, AttributeError):
         _require(False, "RECEIPT_INVALID")
     _require(canonical(again) == canonical(receipt), "RECEIPT_NOT_REPRODUCED")

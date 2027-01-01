@@ -664,6 +664,8 @@ def test_o15_to_o18_no_authority_promotion_or_realtime(world, fixed_clock) -> No
         "Recorded gateway state",
         "Recent Recorded Gateway Events",
         "Recent recorded gateway events",
+        "The paper system uses no gateway, so a disabled or missing gateway is its normal state and no failure.",
+        "HISTORICAL",
     ):
         assert wording in section, wording
     # Paper and reservation economics are never combined in one expression.
@@ -707,13 +709,13 @@ def test_o18_storybook_closes_every_ops_request() -> None:
                         '"/api/gateway/audit"', '"/api/gateway/*"', '"/api/paper/summary"',
                         '"/api/paper/risk"', '"/api/paper/*"'):
         assert intercepted in stories, intercepted
-    for story in ("OpsAllSourcesAvailable", "OpsNoActivePolicy", "OpsCapacityRejectedRestriction",
+    for story in ("OpsAllSourcesAvailable", "OpsEndedPolicy", "OpsNoActivePolicy", "OpsCapacityRejectedRestriction",
                   "OpsGatewayUnavailable", "OpsPaperUnavailable", "OpsRecordedRestrictedLive",
                   "OpsAgentImprovementVerified", "OpsAgentImprovementUnavailable", "OpsResearchLoopStopped", "OpsLocalModelNote"):
         assert f"export const {story} = meta.story(" in stories, story
     # S10-CAP-BOT-IMPROVEMENT-01: +2 stories; research cycle: +1; S10-CAP-FINAL-CONTROL-CENTER-01: +1 and the tabs in the address.
-    assert re.findall(r'args: \{ path: "(/ops[^"]*)" \}', stories) == ["/ops"] * 6 + ["/ops?tab=improvement"] * 2 + ["/ops?tab=operations"] * 3  # the last one: S10-XL-OPERATIONAL-CLOSURE-02
-    assert stories.count("opsHandlers.fallback") == 11
+    assert re.findall(r'args: \{ path: "(/ops[^"]*)" \}', stories) == ["/ops"] * 7 + ["/ops?tab=improvement"] * 2 + ["/ops?tab=operations"] * 3  # the last one: S10-XL-OPERATIONAL-CLOSURE-02
+    assert stories.count("opsHandlers.fallback") == 12
     assert not re.search(r"https?://", stories)
     preview = (ROOT / "src" / "operator_cockpit_frontend" / ".storybook" / "preview.ts").read_text(
         encoding="utf-8"
@@ -1403,9 +1405,10 @@ def _paper_system(*changes) -> dict:
     """One whole status of a running system; ``changes`` are pairs of a dotted place and a value, or no value to take it away."""
     ns = 1_798_783_200 * 10**9  # 2027-01-01T06:00:00Z
     part = {"state": "RUNNING", "label": "REAL_PUBLIC_DATA", "reason": None, "last_ns": ns, "next_ns": None}
+    knobs = {"min_edge": "0.030", "exploration_min_edge": "0.020", "exploration_percent": "10", "shrinkage": "0.25", "holding_hours": "72", "ranking_weight": "0.50", "size_multiplier": "1.00"}
     role = {"asked": 0, "accepted": 0, "refused": 0, "failed": 0, "waiting": 0, "last_ns": None, "skipped": "PAUSED_USAGE_LIMIT"}
     value = {
-        "schema_id": "s10-autonomous-paper-status-v1", "at": "2027-01-01T06:00:00Z", "source_label": "REAL_PUBLIC_DATA", "result_label": "SIMULATED_EXECUTION", "evidence_label": "NON_CONFIRMATORY_RESEARCH_PAPER",
+        "schema_id": "s10-autonomous-paper-status-v2", "at": "2027-01-01T06:00:00Z", "source_label": "REAL_PUBLIC_DATA", "result_label": "SIMULATED_EXECUTION", "evidence_label": "NON_CONFIRMATORY_RESEARCH_PAPER",
         "record": {"authorization_id": "paper-1", "sha256": "a" * 64, "allows": "ACTIVE", "entries_until": "2027-01-08T00:00:00Z", "valid_until": "2027-01-11T00:00:00Z", "release": "b" * 40},
         "parts": {"collect": dict(part), "step": dict(part, label="SIMULATED_EXECUTION", refused={}),
                   "models": dict(part, state="WAITING", reason="PAUSED_USAGE_LIMIT", next_ns=ns + HOUR, for_ever=False, chat="PAUSED_USAGE_LIMIT",
@@ -1420,7 +1423,12 @@ def _paper_system(*changes) -> dict:
         "signals": [{"market_id": "4", "question": "Will it rain?", "p_low": "0.55", "p_yes": "0.60", "p_high": "0.65", "valid_until_ns": ns + HOUR, "state": "USABLE"}],
         "sources": {"asked": 3, "delivered": 1, "refused": 2},
         "learning": {"idea_map": "PRICE_IS_RIGHT", "forecasts": 4, "labels": 2, "censored": 1, "jobs_used": 1, "max_jobs": 8, "waits_because": None, "groups": None, "groups_needed": None, "joined_themes": 0,
-                     "topics": {"fed": {"state": "QUARANTINED", "changes_ns": ns + HOUR, "ended_entries": 2}}, "proposed_lessons": [{"role": "FALSIFIER", "trigger": "OUTPUT_INVALID", "text": "Keep the form."}]}}
+                     "topics": {"fed": {"state": "QUARANTINED", "changes_ns": ns + HOUR, "ended_entries": 2}}, "proposed_lessons": [{"role": "FALSIFIER", "trigger": "OUTPUT_INVALID", "text": "Keep the form."}]},
+        "policy": {"adaptation": "BOUNDED", "knobs": dict(knobs, min_edge="0.035"), "signed": knobs, "judged": 7, "second_looks_open": 1,
+                   "bootstrap": {"known": True, "attempts": 2, "max_attempts": 10, "fills": 1, "max_fills": 5, "ends_ns": ns + HOUR, "closed": None},
+                   "tried": [{"at_ns": ns, "action": "PROMOTED", "knob": "min_edge", "value": "0.035", "before": "0.030", "reason": None}]},
+        "checked": {"status": "VERIFIED", "reason": None, "scope": "SINCE_THE_LAST", "at_ns": ns, "full_at_ns": ns - HOUR, "rows": 90, "segments": 6, "cycles": 5},
+        "store": {"used_bytes": 5 << 30, "max_bytes": 20 << 30, "free_bytes": 80 << 30, "packed": 2}}
     for place, *new in changes:
         at, keys = value, place.split(".")
         for key in keys[:-1]:
@@ -1459,11 +1467,12 @@ def test_the_autonomous_paper_view_tells_real_simulated_old_and_unknown_apart(tm
     assert all(f["kind"] == "RECORDED" and f["as_of"] == "2027-01-01T06:00:00Z" for f in facts.values()) and facts["signals"]["value"] == "1" and "tick" not in facts
 
     # Only a whole, current and allowed system is ACTIVE.
+    refused = dict.fromkeys(_paper_system()["checked"]) | {"status": "REFUSED", "reason": "SEGMENT_CHANGED", "at_ns": 5}
     for changes, word in (
             ((("record.allows", "EXITS_ONLY"),), "EXITS_ONLY"), ((("record.allows", "STOPPED"),), "STOPPED"), ((("record.allows", "NOT_YET_VALID"),), "NOT_YET_VALID"), ((("record.allows", "REVOKED"), ("parts.step.state", "ENDED")), "ENDED"), ((("record.allows", "EXPIRED"),), "ENDED"),
             ((("record.allows", "UNKNOWN"),), "ENDED"), ((("parts.collect.state", "STALE"), ("parts.collect.label", "STALE")), "DEGRADED"), ((("parts.collect.state", "REFUSED"), ("parts.collect.reason", "SOURCE_REFUSED")), "DEGRADED"),
-            ((("parts.step.state", "REFUSED"), ("parts.step.refused", {"segments": "SEGMENT_CHANGED"})), "DEGRADED"), ((("parts.models.state", "OFF"), ("parts.models.usage", None)), "ACTIVE"),
-            ((("record", None), ("source_label", "UNKNOWN"), ("learning", None), *((f"parts.{p}.{k}", "UNKNOWN") for p in ("collect", "step", "models") for k in ("state", "label"))), "NO_RECORD")):
+            ((("parts.step.state", "REFUSED"), ("parts.step.refused", {"segments": "SEGMENT_CHANGED"})), "DEGRADED"), ((("checked", refused),), "DEGRADED"), ((("checked", None), ("policy", None)), "ACTIVE"), ((("parts.models.state", "OFF"), ("parts.models.usage", None)), "ACTIVE"),
+            ((("record", None), ("source_label", "UNKNOWN"), ("learning", None), ("policy", None), ("store.max_bytes", None), *((f"parts.{p}.{k}", "UNKNOWN") for p in ("collect", "step", "models") for k in ("state", "label"))), "NO_RECORD")):
         assert shown(*changes)[:2] == (200, word), changes
         assert told()["condition"]["value"] == word
     # Written at least every minute: after three minutes it is old, whatever it says, and the conversation gives no state of a part from it.
@@ -1478,6 +1487,7 @@ def test_the_autonomous_paper_view_tells_real_simulated_old_and_unknown_apart(tm
 
     # What is not known has its reason and is no zero, in the file, on the page and in the conversation.
     blind = (("paper.unrealized", "UNKNOWN"), ("paper.equity", "UNKNOWN"), ("paper.entries", None), ("paper.explore_entries", None), ("parts.models.usage", None), ("feed.rows", None))
+    assert shown(("policy.bootstrap.max_fills", 1), ("policy.bootstrap.max_attempts", 1))[0] == 200  # a new record may allow less than was used
     assert shown(*blind)[2]["status"]["paper"]["equity"] == "UNKNOWN"
     assert [told()[k] | {"as_of": None} for k in ("equity", "campaigns")] == [
         {"id": "research_loop.equity", "label": "Virtual equity of the autonomous paper system", "value": None, "reason": "NOT_KNOWN", "source": "research_loop", "as_of": None, "kind": "RECORDED"},
@@ -1485,12 +1495,14 @@ def test_the_autonomous_paper_view_tells_real_simulated_old_and_unknown_apart(tm
     # A made source is never real, in no part of the file.
     fixture = (("source_label", "FIXTURE"), *((f"parts.{p}.label", "FIXTURE") for p in ("collect", "step", "models")))
     assert shown(*fixture)[:2] == (200, "ACTIVE") and told()["data"]["value"] == "FIXTURE"
-    bad = [(("source_label", "FIXTURE"),), fixture[:2], (("parts.collect.label", "FIXTURE"),), (("result_label", "REAL"),), (("evidence_label", "PROOF"),), (("schema_id", "s10-autonomous-paper-status-v2"),), (("schema_id", "s10-research-status-v1"),),
+    bad = [(("source_label", "FIXTURE"),), fixture[:2], (("parts.collect.label", "FIXTURE"),), (("result_label", "REAL"),), (("evidence_label", "PROOF"),), (("schema_id", "s10-autonomous-paper-status-v1"),), (("schema_id", "s10-research-status-v1"),),
            (("more", 1),), (("record", None),), (("source_label", "UNKNOWN"),), (("learning", None),), (("at", "2027-01-01T06:00:00.5Z"),), (("record.release", "main"),), (("parts.collect.state", "HEALTHY"),), (("parts.collect.state", "STALE"),),
            (("parts.collect.reason", "it broke"),), (("parts.step.refused", {"a/b": "X"}),), (("parts.models.usage.account_remaining", 50),), (("parts.models.usage.charged_bp", [1]),), (("feed.segments_sealed", None),), (("feed.markets_ended", 10),),
            (("cycles.finished", 7),), (("cycles.last", None),), (("cycles.fills", "3"),), (("cycles.orders", -1),), (("cycles.orders", True),), (("paper.equity", None),), (("paper.equity", 1001.25),), (("paper.equity", "1e3"),), (("paper.cash", "NaN"),),
            (("paper.unrealized", "UNKNOWN"),), (("paper.entries", None),), (("paper.explore_entries", 4),), (("paper.positions.0.state", "SOLD"),), (("paper.positions.0.question", "a\nb"),), (("paper.positions.0.cost", None),),
            (("roles.SCOUT.asked", 1),), (("roles.SCOUT", dict(_paper_system()["roles"]["SCOUT"], last_ns=5)),), (("roles.SCOUT", dict(_paper_system()["roles"]["SCOUT"], asked=1, last_ns=5)),), (("roles.TRADER", {}),), (("signals.0.p_yes", "1.5.0"),), (("signals.0.p_yes", "60"),), (("sources.refused", 3),),
+           (("checked", dict(refused, reason=None)),), (("checked", dict(refused, rows=5)),), (("checked.reason", "X"),), (("checked.full_at_ns", None),), (("store.max_bytes", None),), (("store.used_bytes", "5"),), (("store.free_bytes", -1),),
+           (("policy.knobs.min_edge", 0.03),), (("policy.knobs", {}),), (("policy.bootstrap.known", None),), (("policy.adaptation", "FREE"),), (("policy.tried.0.knob", "cash"),), (("policy.tried", [_paper_system()["policy"]["tried"][0]] * 6),),
            (("learning.labels", 5),), (("learning.censored", 3),), (("learning.topics.fed.state", "GOOD"),), (("learning.proposed_lessons.0.text", ""),), (("paper.positions.0.question", "password"),)]
     top = _paper_system()
     bad += [((f"{name}",),) for name in top] + [((f"{name}.{key}",),) for name, inner in top.items() if type(inner) is dict for key in inner]
@@ -1513,6 +1525,8 @@ def test_the_autonomous_paper_view_tells_real_simulated_old_and_unknown_apart(tm
         assert needed in part, needed
     for control in ("<button", "<Button", "onClick", "<form", "<input", "useMutation", "fetch(", "?? 0", "|| 0"):
         assert control not in part, control
+    assert "HISTORICAL</StatusPill>" in page and '"HISTORICAL, window is over"' in page and "store.packed ?? \"an unknown number of\"" in part
+    assert 'store.free_bytes < DEPLOY_FLOOR ? <StatusPill tone="warning">' in page  # too little room for a new version is said
 
 
 def test_the_overview_takes_its_few_facts_from_either_file(tmp_path) -> None:

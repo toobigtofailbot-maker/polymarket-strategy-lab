@@ -16,6 +16,7 @@ from .accounting import (
     account_from_mapping,
     account_to_mapping,
     apply_fill,
+    exact_fee,
     mark_account,
     new_account,
     release,
@@ -98,6 +99,10 @@ def state_to_mapping(state: PaperState) -> dict[str, object]:
             "admitted_scope_refs",
         ):
             binding[name] = list(binding[name])
+        if binding["market_fee_rates"] is None:
+            del binding["market_fee_rates"]
+        else:
+            binding["market_fee_rates"] = [list(item) for item in binding["market_fee_rates"]]
     return {
         "session_id": state.session_id,
         "binding": binding,
@@ -1057,6 +1062,9 @@ class PaperEngine:
         if order.order_style == "PASSIVE_MAKER":
             effective_bps -= Decimal(state.binding.maker_rebate_bps)
         fee = quantity * price * effective_bps / Decimal(10_000)
+        rates = getattr(state.binding, "market_fee_rates", None)
+        if rates is not None:  # one fill over several levels has their average price, where this fee is never too low
+            fee = exact_fee(quantity, price, Decimal(dict(rates)[order.market_id]))
         if order.order_style == "AGGRESSIVE_TAKER":
             arrival_mid = _mid(arrival_book)
             levels = arrival_book.asks if order.side == "BUY" else arrival_book.bids

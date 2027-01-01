@@ -135,6 +135,7 @@ def test_risk_tier_protected_boundaries_force_tier_three(repo, path):
 
 @pytest.mark.parametrize("path,tier", [
     ("src/research_runtime/autonomous_paper.py", 3), ("tools/deployment/run_autonomous_paper.py", 3), ("tests/deployment/test_autonomous_paper.py", 3),
+    ("src/research_runtime/paper_policy.py", 3), ("tests/research_runtime/test_paper_policy.py", 3),
     ("src/research_runtime/paper_notes.py", 2), ("tools/deployment/paper_notes.py", 2),
 ])
 def test_the_autonomous_paper_files_force_tier_three(repo, path, tier):

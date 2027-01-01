@@ -149,6 +149,10 @@ def test_a_sealed_answer_has_one_form(tmp_path, monkeypatch):
             SB.verify(bad, raws)
     with pytest.raises(CycleStop, match="CATALOG_CHANGED"):  # a card that changed since is told by its own name
         SB.verify(dict(got, catalog_sha256="0" * 64), raws)
+    old = SB.build(need(), SB.CATALOG_ORDER, {}, reads, raws, got["code_sha256"], SB.EARLIER_CATALOGS[0])  # sealed before a card was added
+    assert SB.EARLIER_CATALOGS == ("6308bb91b31f88924d9cf8976b3880bf76878cb5e5baa9c0803d903658346e7f",) and SB.verify(old, raws) is old and old["receipt_id"] != got["receipt_id"]
+    with pytest.raises(CycleStop, match="RECEIPT_NOT_REPRODUCED"):  # the name of an earlier catalogue changes nothing else
+        SB.verify(dict(got, catalog_sha256=SB.EARLIER_CATALOGS[0]), raws)
     with pytest.raises(CycleStop, match="SOURCE_UNKNOWN"):
         SB.card("mine")
     path = next((tmp_path / "receipts").glob("*.json"))
@@ -216,6 +220,65 @@ def test_what_may_be_believed():
     out = SB.judge(need(fields=["release_version", "release_page"]), both)
     assert (out["release_version"]["state"], out["release_page"]["state"]) == ("CORROBORATED", "LISTED") and {v["value"] for v in out["release_version"]["voices"]} == {"2.4.1"}
     assert state(weather, ("nws-observation", at, [("1.7", "2027-01-10T11:00:00Z")])) == "AUTHORITY"
+
+
+FED_RATES = """<html><script>x</script><body><p>navigation</p><h4 class="borderdash">FOMC's target federal funds rate or range, change <a href="#fn1">(basis points)</a> and level</h4>
+<p class="nospace"><a href="#2026">2026</a> | <a href="#2025">2025</a></p>
+<h4>2026</h4>
+
+<div class="data-table" id="data-table-0">
+<table class="pubtables">
+\t<thead>\t\t<tr><th class="colhead" scope="col">Date</th><th>Increase</th><th>Decrease</th><th>Level (%)</th></tr>\t</thead>
+\t<tbody>
+\t\t<tr>
+\t\t\t<td class="bold stub" nowrap="nowrap" scope="row">December 10</td>
+\t\t\t<td class="stub" nowrap="nowrap">25</td>
+\t\t\t<td class="stub" nowrap="nowrap">0</td>
+\t\t\t<td class="stub" nowrap="nowrap">4.00-4.25</td>
+\t\t</tr>
+\t\t<tr><td>September 17</td><td>25</td><td>0</td><td>3.75-4.00</td></tr>
+\t</tbody></table></div><h4>2025</h4><table><tbody><tr><td>December 11</td><td>0</td><td>25</td><td>3.50-3.75</td></tr></tbody></table></body></html>"""
+ECB_RATES = """<html><body><p>navigation</p><ul><li><strong>Deposit facility:</strong> The rate on the deposit facility.</li></ul>
+<table>
+  <thead><tr class="notitle"><th colspan="2">Date (with effect from)</th><th>Deposit facility</th></tr></thead>
+  <tbody>
+    <tr>
+      <td class="number"><strong>2026</strong></td>
+      <td class="number">23 Dec.</td>
+      <td class="number">2.75</td>
+      <td class="number">2.90</td>
+      <td class="number">-</td>
+      <td class="number">3.15</td>
+    </tr>
+    <tr><td><strong>2026</strong></td><td>16 Sep.</td><td>2.50</td><td>2.65</td><td>-</td><td>2.90</td></tr>
+  </tbody></table></body></html>"""
+
+
+def test_the_official_rate_tables_give_the_newest_rate_and_one_exact_piece_of_the_page():
+    """S10-XL-FINAL-PAPER-ACTIVATION-03: a date alone could not prove a rate. The newest row counts or none; an older row is never taken instead."""
+    fed_card, ecb_card = SB.card("fed-target-range-page"), SB.card("ecb-key-rates-page")
+    said = lambda c, page: SB.extract(c, page.encode("utf-8"))  # noqa: E731
+    state, rows = said(fed_card, FED_RATES)
+    assert state == "READ" and [(r["field"], r["value"], r["published_at"]) for r in rows] == [("fed_target_range", "4.00-4.25 percent", "2026-12-10T00:00:00Z")]
+    state, rows = said(ecb_card, ECB_RATES)
+    assert state == "READ" and [(r["field"], r["value"], r["published_at"]) for r in rows] == [
+        ("ecb_key_rates", "deposit facility 2.75, main refinancing 2.90, marginal lending 3.15 percent", "2026-12-23T00:00:00Z")]
+    for c, page, old, new in ((fed_card, FED_RATES, "December 10<", "December 10-11<"), (fed_card, FED_RATES, "4.00-4.25", "see note"), (fed_card, FED_RATES, "December 10<", "Smarch 10<"),
+                              (fed_card, FED_RATES, "<h4>2026</h4>", "<h4>2026</h4><p>No change.</p>"), (fed_card, FED_RATES, "target federal funds rate or range", "rates"),
+                              (ecb_card, ECB_RATES, "23 Dec.", "soon"), (ecb_card, ECB_RATES, "2.75", "-"), (ecb_card, ECB_RATES, "23 Dec.", "31 Feb."), (ecb_card, ECB_RATES, "Deposit facility:", "Rates:")):
+        assert old in page and said(c, page.replace(old, new)) == ("NO_MATCHING_ROW", [])
+    newer = "<tr><td>December 30</td><td>25</td><td>0</td><td>9.00-9.25</td></tr>"
+    for unseen in (f"<!-- {newer} -->", newer.replace("<tr>", "<tr hidden>"), newer.replace("<tr>", '<tr style="display:none">')):
+        state, rows = said(fed_card, FED_RATES.replace("\t<tbody>\n", "\t<tbody>\n" + unseen))
+        assert (state, [r["value"] for r in rows]) in (("READ", ["4.00-4.25 percent"]), ("NO_MATCHING_ROW", [])), unseen
+    piece = SB.part(fed_card, FED_RATES.encode("utf-8"))
+    assert piece in FED_RATES.encode("utf-8") and piece.startswith(b"FOMC's target") and piece.endswith(b"</tr>") and b"December 11" in piece and b"navigation" not in piece
+    long = FED_RATES.replace("</body>", "<table>" + "<tr><td>x</td></tr>" * 2000 + "</table></body>").encode("utf-8")
+    assert len(SB.part(fed_card, long)) <= SB.MAX_PART and SB.part(fed_card, long).endswith(b"</tr>")
+    assert SB.part(fed_card, b"nothing") is None and SB.part(SB.card("fed-calendar-page"), FED_RATES.encode("utf-8")) is None
+    ask = need(topic="MONETARY_POLICY", params={}, fields=["monetary_statement_date", "fed_target_range"], authority="federalreserve.gov", rule_sha256="a" * 64)
+    assert [c["source_id"] for c in SB.select(SB.check_need(ask), {})] == ["fed-press-feed", "fed-target-range-page", "fed-calendar-page"]
+    assert [c["source_id"] for c in SB.select(SB.check_need(fed()), {})] == ["fed-press-feed", "fed-calendar-page"]  # an earlier need is answered by the same cards
 
 
 def test_a_need_is_closed():

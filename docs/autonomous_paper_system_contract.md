@@ -1,7 +1,7 @@
 # Autonomous Paper System Contract (S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01)
 
 This is the one home of the system that runs paper cycles without a person: its record, its three services, its files and its limits. Rules of parts it uses stay where they are:
-[paper forward](research_paper_forward_contract.md) (plan version 3), [conversation](control_center_chat_contract.md), [specialists](hermes_delegated_specialists_contract.md),
+[paper forward](research_paper_forward_contract.md) (plan versions 3 and 4), [conversation](control_center_chat_contract.md), [specialists](hermes_delegated_specialists_contract.md),
 [public feed](public_market_truth_realtime_data_plane_contract.md). The steps of the owner on the host are in [the runbook](../tools/deployment/README.md).
 
 ## 1. Posture
@@ -14,16 +14,16 @@ This package reaches the first only.
 
 | Part | Where |
 |---|---|
-| Rules without file, process or network | `src/research_runtime/autonomous_paper.py` |
+| Rules without file, process or network | `src/research_runtime/autonomous_paper.py`; the paper policy in `src/research_runtime/paper_policy.py` |
 | Services and commands | `tools/deployment/run_autonomous_paper.py` |
-| Units | `tools/deployment/systemd/polymarket-autonomous-{collect,step,models}.service` |
-| Work of a cycle | `tools/alpha/run_paper_forward.py`, plan version 3, on the native paper engine |
+| Units | `tools/deployment/systemd/polymarket-autonomous-{collect,step,models}.service`; `polymarket-paper-{check,backup}` as service and timer |
+| Work of a cycle | `tools/alpha/run_paper_forward.py`, plan version 3 or 4, on the native paper engine |
 | One allowance | `src/research_runtime/hermes_controlled_runtime/reasoning_policy.py` |
 | Derived grants | `src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py` |
 
 ## 2. The standing record
 
-One file, `/etc/polymarket/autonomous-paper/authorization.json`, schema `s10-paper-standing-authorization-v1`. Without it nothing starts; the default is off. The code holds the closed list of fields and the range of each number.
+One file, `/etc/polymarket/autonomous-paper/authorization.json`, schema `s10-paper-standing-authorization-v2`; version 1, without a policy, is still read and its cycles stay as they were. Without it nothing starts; the default is off. The code holds the closed list of fields and the range of each number.
 
 - **Trust.** Folder and file belong to root, the file is regular, has one link, and group and others cannot write. `authorize` installs it only for root, at a terminal, after the owner typed the SHA-256 of the exact bytes. It names one
   release and one host. `template` prints it with empty owner values and grants nothing. No service writes it.
@@ -31,6 +31,7 @@ One file, `/etc/polymarket/autonomous-paper/authorization.json`, schema `s10-pap
   nothing starts. At an end the open segment is sealed at once and its frozen cycle is worked out up to that seal: `step` waits at most five minutes for it, and a start after the end
   does only what a crash left open. Held positions are shown as `HELD_UNMANAGED`.
 - **No valid record.** Each service then ends normally with `NOT_ALLOWED` and the reason, so systemd does not start it again. `ENDED` means that a record was there and is over. While stopped, a service waits and looks every ten seconds.
+- **Policy.** Version 2 signs the paper policy of section 12. Numbers that stand in two places must be equal (`POLICY_NOT_AS_IN_THE_PAPER_PART`). After it a record without a policy is refused as `POLICY_TAKEN_AWAY`, because what the bootstrap has used would be forgotten.
 - **Children.** Work under the record carries a derived receipt: digest of the record, kind, ordinal used once, narrower bounds, `DERIVED_FROM_STANDING_AUTHORIZATION`. It never says that the owner typed or saw it. Who uses it checks it again.
 
 ## 3. The three services
@@ -63,7 +64,8 @@ service goes on from seals, journal and stores, and nothing is done twice. A cut
 - **Ends.** Only raw bytes of a sealed page with closed, resolved and prices of exactly one and zero settle a market. This needs no stream. Two different winners stop as `RESOLUTION_CONFLICT`.
 - **Refusals.** HTTP 451, or 403 of the catalogue twice, stop the collector as `SOURCE_REFUSED` until the owner resumes. Other failures wait 1, 2, 4 up to 15 minutes.
 - **Totals.** The merged store counts all its rows for each frame. The collector keeps the same totals itself, because it is the only writer; a test compares both.
-- **Room.** At the limit only finished cycles without order, fill or settlement lose their market store and leave a seal. Else `STORAGE_LIMIT`.
+- **Room.** Nothing is deleted. At the limit of bytes or days the oldest finished stores are packed with gzip: the packed file is written, read back and compared with the digest of the seal, and only then does the first form go. What fails on the way stays as it was. When packing is not enough, collection waits as `STORAGE_LIMIT` and cycles, exits and ends go on. A store that an earlier release removed stays named as removed.
+- **Official rates.** Two more public pages give the target range of the Fed (`fed_target_range`) and the three rates of the ECB (`ecb_key_rates`) with their day. Only the newest row of the table counts; another form of it gives nothing, never an older rate. A role gets the one unbroken piece of the page around the table, byte for byte.
 
 ## 5. A cycle
 
@@ -95,7 +97,7 @@ Nine roles in the five merged pairs, asked on demand. The step service coordinat
 | Pair | Asked when | What a later step does with it |
 |---|---|---|
 | SCOUT, RESEARCHER | at least two markets wait | order of the next forecasts; claims and one question for the forecast |
-| FORECASTER, FALSIFIER | a waiting market has an admitted source | the signal, or abstention with its reason |
+| FORECASTER, FALSIFIER | a waiting market has an admitted source; once more when a forecast stands far from the market | the signal, or abstention with its reason; the second look of section 12 |
 | RELATIONS, WALLET | two linked markets | two themes share one limit from then on. No wallet facts are collected here, so WALLET answers INSUFFICIENT |
 | EXECUTION, LEARNING | a native paper receipt exists | notes for the last pair |
 | IMPROVEMENT, IMPROVEMENT_REVIEWER | something failed | one proposed lesson, shown to the owner. It changes nothing |
@@ -111,7 +113,7 @@ ROLES_DISAGREE, an open question, a contradiction that stays, or a missing answe
 
 ## 9. Status, page and commands
 
-`step` writes `status.json`, schema `s10-autonomous-paper-status-v1`, at least every minute. The Control Center reads it with the existing option `--research-status` and route `/api/ops/research-loop`, by its schema; a status of the research tick is
+`step` writes `status.json`, schema `s10-autonomous-paper-status-v2`, at least every minute. The Control Center reads it with the existing option `--research-status` and route `/api/ops/research-loop`, by its schema; a status of the research tick is
 read as before.
 
 **The account on the page.** Overview and Paper Operations follow the paper system from cycle to cycle. The journal, checked row by row, names the last closed cycle; its report, plan, opening and store must have the digests and the head that
@@ -129,14 +131,23 @@ and wins when both are given. `/api/health` holds the state as `paper_system`: `
 
 Each part has state, reason, last and next time and one label: `REAL_PUBLIC_DATA`, `SIMULATED_EXECUTION`, `FIXTURE`, `STALE` or `UNKNOWN`. A synthetic source or provider is `FIXTURE` everywhere. A missing number is `UNKNOWN`, never zero.
 
-Commands: `template`, `authorize`, `resume`, `revoke` (root), `stop`, `status`, `verify`, and the three services. `verify` writes nothing and works out seals, journal, stores, openings, choices and claims again from the first row.
+The status also holds the policy in use, the last check and the store: bytes used, allowed and free, and how many segments are packed. The page shows them, warns below the 70 GiB that a new version needs, and names an ended lifecycle policy, an ended reservation and gateway events `HISTORICAL` with their time. The paper system uses no gateway, so a missing or disabled one is no failure.
+
+Commands: `template`, `authorize`, `resume`, `revoke` (root), `stop`, `status`, `verify`, `check`, and the three services. `verify` writes nothing and works out seals, journal, stores, openings, choices and claims again from the first row; a packed store is unpacked for it.
+
+`check` is the same for the timer. It keeps its answer in `verified.json` and builds on it: the chain of the whole journal and every seal are read each time, rows and stores only when they are new. Everything is worked out again after seven days, for a new release, after a refusal and when the answer does not fit the journal. So a change inside an old store is found by the next full check, not by the next short one. The file is a memory of the check and no authority; `verify` never reads it.
+
+**Samples.** `polymarket-host-telemetry` writes one line each minute to `telemetry/host.jsonl` and goes on after a boot. Under `paper` it holds boot, monotonic time, state, restarts and start of the three services, record, cycles, feed, last check and free bytes. What cannot be read is null. No amount, market or forecast is in it.
+
+**Daily backup.** `runtime_baseline.py backup-daily` makes one backup a day, reads it again and keeps two. No backup of the program holds `owner_private`, so the sign-in of the provider is never copied; after a restore the owner signs in again and puts back the same selection file, or signs a new record. A folder or file that the unit may not read makes it fail and is never left out in silence. A file that did not change is shared with the daily backup before it by a hard link, so two backups are no second copy against a broken disk. No live file is ever linked: the reader of the market store refuses a store with a second name, and a link would stop the cycles and the check. So each store that still stands unpacked is on the disk twice. The services go on during a backup. A database that nobody writes is copied byte for byte, because the receipts of the model answers seal such files by digest; only one that is being written is copied by SQLite itself, and its journal or log is not put beside that copy. When a kill left a half-written change that nobody has taken back yet, it is taken back in the copy and never in the live state. A database that cannot be read stops the backup with `BACKUP_DATABASE_NOT_READABLE` and its name. The journal is copied first and names everything else, and a store that is packed meanwhile is taken in its packed form; a sealed store that is in neither form stops the backup with `BACKUP_STORE_LOST`. A restored state passes `verify` and can go on from there. Only names of `daily-` and a day of eight digits are its own; every other name belongs to a person and is never touched. An older backup of its own goes only when a kept one proves each file: the same bytes, or the start of a file that only grows. Three exceptions: the status files that the services write anew all the time (`REWRITTEN` in code) are dropped; the unfinished store of a segment that was still open goes when a kept backup has the sealed one; any other file without proof is first moved to `backups/saved/<backup>/`, which the program never empties. Each run tells the bytes it moved. Every run reads each of its backups and every file below `saved/` again, also when nothing is old enough to go: size, digest, no symlink, nothing unknown, nothing missing. The saved files of a backup have a manifest of their own beside them, because they are the only copies. When one thing is wrong, the unit fails with `RETENTION_BLOCKED` and the name, and nothing goes; it fails each day until a person has taken the named folder out or repaired it. A backup is built as `.making-<name>` and gets its name when its manifest stands. One that goes is first renamed to `.removing-<name>` and loses its manifest last. When its removal was cut off, the next run proves what is left against the backups of that day before it ends the removal. When the backup of today has lost its manifest, it is set aside as `no-manifest-<name>` and made again; an older one without a manifest counts as damaged. The run of a cycle that the copied journal does not call finished is left out (`open_cycles_without_run`), and the step service works it out again after a restore, also when only the packed store is there. A restore sets the whole history back to the copied journal, so an attempt of the bootstrap that was under way is made again there and is not counted twice.
 
 ## 10. Tests
 
 | What | Test |
 |---|---|
 | Record, ends, segments, choice, settlement, candidates, roles, learning, crashes, whole runs | `tests/deployment/test_autonomous_paper.py` |
-| Plan version 3, thinned feed, shares over stores | `tests/tools/alpha/test_paper_forward.py` |
+| Plan versions 3 and 4, thinned feed, shares over stores | `tests/tools/alpha/test_paper_forward.py` |
+| Guard, shrinkage, bootstrap, knobs, promotion and rollback | `tests/research_runtime/test_paper_policy.py` |
 | Allowance and pauses | `tests/research_runtime/hermes_controlled_runtime/test_reasoning_policy.py` |
 | No live import, order, wallet or signing | `tests/test_architecture_boundaries.py` |
 | Units and runbook | `tests/deployment/test_runtime_baseline.py` |
@@ -151,3 +162,26 @@ The parts that need the pinned Hermes and those that need Linux file rights skip
 - A new start of the collector after a crash loses the rest of that segment.
 - Measured in a container on a workstation, with made rows: the collector writes one frame of two changes in 1.4 ms, at each size of the segment, so about 700 frames a second. A segment of 180000 rows is read and thinned in 55 seconds with 1.5 GB.
   The host is not measured. A stream that is faster for long is read late; its rows then carry the later time of reading, and their age is counted from it. The time of the venue stands beside it in each row.
+
+## 12. The paper policy (S10-XL-FINAL-PAPER-ACTIVATION-03)
+
+It counts only under a record of version 2. All numbers are signed proposals for paper and no measured optimum. The owner may make the bootstrap tighter, never wider, and may sign other first values inside the closed ranges; the risk engine and every limit of the record stay above it.
+
+**Order of a judgement.** At the decision all rows are judged once and written to the ledger as `JUDGED`, before the first of them is started. The cold check judges again from the last book before the decision and refuses another book, order, reason or choice, and an uncertain order beyond the share without its place, with `JUDGEMENT_CHANGED`. A place that a crash left without an order has no trace in the native journal; the hash of the ledger in the journal of the paper system holds that one. For each market: a benchmark, the disagreement guard, the side with the better edge, size and depth, exact fee, least edge. Then places, share or bootstrap, and the native risk check.
+
+- **Benchmark.** The midpoint of a fresh book with two open sides, at most 10 cents wide. Without one the answer is `MARKET_BENCHMARK_MISSING`; when the books of Yes and No differ by more than 2 cents, `BOOKS_DISAGREE`.
+- **Disagreement guard, never learned.** A review is needed when forecast and market differ by 0.15 or more, when their odds differ threefold and the gap is at least 0.03, or when the market is at most 0.05 or at least 0.95 and the gap is at least 0.05. The raw forecast, the value that the learned map makes of it, and the moved forecast are all checked. The review is one second blind pair about the same market. It passes only when both forecasts lie on the same side of the market and within 0.10 of each other, and both rest on the same delivered source, the older reading within a day; from a gap of 0.25 on, on two such sources that say the same. Then the value that favours the chosen side less counts. The learned map may make it more careful, never less; when the map turns it to the other side of the market, the answer is `LEARNED_VALUE_TOO_FAR`. Everything else is `MARKET_DISAGREEMENT_UNRESOLVED` with its detail. A forecast is reviewed once, and not at all once its source is older than a day. Two pairs of the same model are no proof by two models.
+- **Shrinkage.** The forecast is moved towards the market by a signed share. Raw, learned and moved value stand beside each other in the ledger.
+- **Exact fee.** Shares x rate x price x (1 - price), to five places, with the rate of the market. Decision and simulated fill use the same function, `exact_fee`. A held market that the catalogue does not show pays the whole bound. When a new record lowers the bound below the rate of a held market, that market still pays its real rate, and the bound of the cycle is raised to it for the money set aside; a new entry there is refused with `FEE_ABOVE_BOUND`. An exit without a benchmark uses the forecast without shrinkage. An unknown rate or least order leaves the market out.
+- **Bootstrap.** It lets a few uncertain entries through while the share of them cannot be counted yet: at most five fills, one for each event and day, ten attempts and 14 days, 0.25 percent of the first cash for each and 1 percent together, a pause for the rest of the UTC day at a loss of 0.5 percent of the first cash, and the end for good at a fall of more than 1 percent below the first cash. The place is written down before the order, so no crash, restart, new day or new record gives one back. Its end is fixed at its start and it stays closed. No rule forces an entry. The owner may sign three to five fills and three to ten attempts. `min_events` names the events that the fills must cover; one fill for each event already keeps it. Reasons: `COLD_START_WAIT`, `BOOTSTRAP_EXHAUSTED`, `SHARE_CAP_REACHED`, `BOOTSTRAP_SIZE_NOT_POSSIBLE`.
+- **Order of ideas.** Standard ideas by their score, then uncertain ones. In the share of cycles that the seed names, any able uncertain idea comes first with equal chance.
+
+**What may be learned** is the closed table `KNOBS` with first value, range and one step for each: least edge of standard and of uncertain entries, share of uncertain entries, shrinkage, holding hours, weight of the ranking, size. Share, holding hours and ranking have no paired comparison, because a judged market shows nothing about them; they stay as signed. Size moves only when the owner signs that knob.
+
+- One challenger at a time, by one step, named from the past. It is judged once, only on markets that were forecast after it was named: 50 ended forecasts, 30 closed positions, 20 events, of these 20 events and 10 closed positions new, seven days, and a one-sided 90 percent lower bound above zero over whole events. A tie keeps the old value.
+- A forecast counts once, as it was first judged. One that waited for its review counts as it was judged after it.
+- A promoted value goes back by itself on a broken rule, a missing judgement, or when later markets speak against it. A new record begins with the values it signs.
+- Each step is a `TUNED` row with its numbers, and `verify` works it out again. A judged result is a simplified comparison and no result of a trade.
+- With `adaptation` `OFF`, or without enough ended markets, nothing changes. Guard, fee, bootstrap, limits, sources, prompts, code and record can never be learned.
+
+The allowance stays at 6 campaigns and 8 turns a day, because what the account has left is not known. A higher number needs a new record.

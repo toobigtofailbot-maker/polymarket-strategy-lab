@@ -1816,13 +1816,15 @@ class Cycles:
         self.root, self.markets, self.changes, self.dirs = root, markets, changes, []
         root.mkdir()
 
+    fourth = False
+
     def files(self, rows, events, *, ends=None, choices=None, opening=None, start=None, changes=None, name=None, ordered=True) -> tuple[dict, list[str]]:
         rows = sorted(rows, key=lambda r: (r["kind"] == "ENTRY", r["programme"] == "EXPLORE", r["occurrence_id"])) if ordered else rows
         n = len(self.dirs)
         start, folder = n * SEG if start is None else start, self.root / (name or f"{n:06d}")
         folder.mkdir()
         before = self.dirs[-1] if self.dirs else None
-        opening = opening or (forward.closing_state(before / "run") if before else forward.first_opening())
+        opening = opening or (forward.closing_state(before / "run", self.fourth) if before else forward.first_opening(self.fourth))
         choices = choices or dict(schema_id=forward.CHOICES_SCHEMA_V2, idea_map="AS_ESTIMATED", idea_labels=[0, 0], cutoff_ns=0, ledger_sha256=None)
         put = lambda file, value: (folder / file).write_bytes(forward.canonical(value) + b"\n") and sha_file(folder / file)  # noqa: E731
         whole = {**self.changes, **(changes or {})}
@@ -1832,11 +1834,14 @@ class Cycles:
         value = plan(binding, schema=forward.PLAN_SCHEMA_V3, frozen_at_ns=at(start + 20), session_label=f"cycle-{n}", exploration=forward_limits(),
                      opening_sha256=put("opening.json", opening), choices_sha256=put("choices.json", choices), assets=assets, open_entries=OPEN_ENTRIES,
                      segment=dict(number=n, opened_ns=at(start), decision_ns=at(start + 45)))
+        if self.fourth:
+            value.update(schema=forward.PLAN_SCHEMA_V4, exploration=forward_limits(window=100), policy=policy_4(least_notional={m: "1" for m in self.markets}))
+            value["binding"].update(market_fee_rates=[[m, "0.01"] for m in sorted(self.markets)])
         value["risk_limits"] = dict(value["risk_limits"], max_market_data_age_ns=60 * S)
         for key, change in whole.items():
             value[key] = dict(value[key], **change) if type(change) is dict and key != "assets" else change
         put("plan.json", value)
-        put("candidates.json", dict(schema=forward.CANDIDATES_SCHEMA_V3, candidates=rows))
+        put("candidates.json", dict(schema=forward.CANDIDATES_SCHEMA_V4 if self.fourth else forward.CANDIDATES_SCHEMA_V3, candidates=rows))
         put("replay.json", dict(schema=forward.REPLAY_SCHEMA, label="SYNTHETIC_TEST_ONLY", events=sorted(events, key=lambda e: e["receive_time_ns"])))
         argv = ["run", "--plan", "plan.json", "--candidates", "candidates.json", "--opening", "opening.json", "--choices", "choices.json", "--replay-events", "replay.json"]
         argv = [str(folder / a) if a.endswith(".json") else a for a in argv] + ["--run-dir", str(folder / "run"), "--max-decisions", "50", "--finish-time-ns", str(at(start + SEG))]
@@ -2172,3 +2177,309 @@ def test_shares_and_loss_limits_hold_over_continued_stores(tmp_path, capsys) -> 
     case.go(capsys, pair(A, "0.60"), both(A))
     case.go(capsys, pair(A, "0.30", tag="1", start=SEG), both(A, SEG))
     assert set(case.said().values()) == {"MARKET_ALREADY_HELD", "OTHER_SIDE_CHOSEN"}
+
+
+# ---------------------------------------------------------------- version 4: the guard, exact fees, the bootstrap and the ranking
+
+BOOT = dict(max_fills=5, min_events=3, max_attempts=10, days=14, entry_percent="0.25", aggregate_percent="1", daily_loss_percent="0.5", drawdown_percent="1")
+
+
+def policy_4(**change) -> dict:
+    return dict(dict(shrinkage="0.25", ranking_weight="0.50", bootstrap=dict(BOOT), entries_until_ns=at(40 * 86_400), least_notional={}), **change)
+
+
+class Fourth(Cycles):
+    """The same cycles under a plan of version 4, with a portfolio in which a quarter of a percent is worth an order."""
+
+    fourth = True
+
+    def __init__(self, root, markets=(A, B, C, D), **changes):
+        super().__init__(root, markets, **{**dict(risk_limits=dict(initial_cash="10000", max_single_order_notional="100", max_per_market_gross_exposure="100", max_total_gross_exposure="800",
+                                                                   max_session_drawdown="500", max_utc_day_loss="200", minimum_free_cash_reserve="0")), **changes})
+
+    def judged(self, n=-1) -> dict:
+        return next(e["body"] for e in forward.read_ledger(self.dirs[n] / "run" / forward.LEDGER) if e["kind"] == "JUDGED")
+
+
+def pair_4(market, p, *, width="0.10", review=None, **more) -> list[dict]:
+    return [dict(r, width=width, review=review) for r in pair(market, p, **more)]
+
+
+def leave_4(market, value, **more) -> dict:
+    return dict(leave(market, value, **more), width=None, review=None)
+
+
+def second_look(value, primary=1, fresh=True) -> dict:
+    return dict(second=value, primary=primary, fresh=fresh)
+
+
+def test_a_forecast_far_from_the_market_needs_its_review(tmp_path, capsys) -> None:
+    def said(name, p, review=None, y=("0.02", "0.04"), n=("0.96", "0.98")) -> tuple[str, dict]:
+        case = Fourth(tmp_path / name, policy=dict(least_notional={m: "0.4" for m in (A, B, C, D)}))
+        case.go(capsys, pair_4(A, p, review=review), both(A, y=y, n=n))
+        assert case.verify(capsys)[0] == 0
+        return case.said()[f"cycle:{A}:YES"], case.judged()["pairs"][f"cycle:{A}:YES"]
+    # The real case: 0.30 against a market of 0.03. Nothing is bought, however good the edge looks, and every value is kept.
+    reason, facts = said("powell", "0.30")
+    assert reason == "MARKET_DISAGREEMENT_UNRESOLVED" and facts["triggers"] == ["GAP", "ODDS", "TAIL"] and facts["detail"] == "SECOND_FORECAST_MISSING"
+    assert (facts["raw"], facts["market"], facts["adjusted"]) == ("0.30", "0.03", "0.2325")
+    assert said("one-source", "0.30", second_look("0.28"))[1]["detail"] == "NO_CORROBORATING_EVIDENCE"
+    assert said("old", "0.30", second_look("0.28", 2, False))[1]["detail"] == "PRIMARY_EVIDENCE_OLD"
+    assert said("far", "0.30", second_look("0.19", 2))[1]["detail"] == "FORECASTS_TOO_FAR_APART"
+    assert said("none", "0.30", second_look(None, 2))[1]["detail"] == "SECOND_FORECAST_MISSING"
+    # With its review the lower of both values decides, moved towards the market.
+    reason, facts = said("reviewed", "0.30", second_look("0.28", 2))
+    assert reason == "ATTEMPTED_INTENT" and facts["value"] == "0.28" and Decimal(facts["adjusted"]) == Decimal("0.75") * Decimal("0.28") + Decimal("0.25") * Decimal("0.03")
+    # Close to the market nothing needs a review.
+    reason, facts = said("near", "0.50", y=("0.40", "0.42"), n=("0.58", "0.60"))
+    assert reason == "ATTEMPTED_INTENT" and facts["triggers"] == [] and facts["edge"] is not None
+
+
+def test_a_learned_value_needs_the_same_review_and_never_helps_an_idea(tmp_path, capsys, monkeypatch) -> None:
+    """The map learned from outcomes stands between the forecast and the decision, so the guard looks at its value too."""
+    def said(name, p, learned, review=None) -> tuple[str, dict]:
+        monkeypatch.setattr(forward, "mapped_value", lambda _choice, row: learned if row["side"] == "YES" else format(1 - Decimal(learned), "f"))
+        case = Fourth(tmp_path / name, policy=dict(least_notional={m: "0.4" for m in (A, B, C, D)}))
+        case.go(capsys, pair_4(A, p, review=review), both(A, y=("0.49", "0.51"), n=("0.49", "0.51")))
+        return case.said()[f"cycle:{A}:YES"], case.judged()["pairs"][f"cycle:{A}:YES"]
+    reason, facts = said("map-alone", "0.50", "0.78")
+    assert (reason, facts["detail"], facts["triggers"]) == ("MARKET_DISAGREEMENT_UNRESOLVED", "SECOND_FORECAST_MISSING", ["GAP", "ODDS"])
+    assert said("turned", "0.66", "0.42", second_look("0.62"))[1]["detail"] == "LEARNED_VALUE_TOO_FAR"
+    assert said("nothing-left", "0.66", "0.50", second_look("0.62"))[1]["detail"] == "LEARNED_VALUE_TOO_FAR"
+    assert said("higher", "0.74", "0.82", second_look("0.72"))[1]["mapped"] == "0.72"
+    assert said("lower", "0.74", "0.65", second_look("0.72"))[1]["mapped"] == "0.65"
+    assert said("other-side", "0.30", "0.20", second_look("0.32"))[1]["mapped"] == "0.32"
+
+
+def test_without_a_market_to_compare_with_nothing_is_entered(tmp_path, capsys) -> None:
+    for name, y, n, reason in (("wide", ("0.30", "0.45"), ("0.55", "0.70"), "MARKET_BENCHMARK_MISSING"), ("apart", ("0.40", "0.42"), ("0.50", "0.52"), "BOOKS_DISAGREE")):
+        case = Fourth(tmp_path / name)
+        case.go(capsys, pair_4(A, "0.48"), both(A, y=y, n=n))
+        assert set(case.said().values()) == {reason}
+
+
+def test_the_decision_and_the_fill_pay_the_exact_fee_of_the_market(tmp_path, capsys) -> None:
+    rates = lambda rate: dict(binding=dict(market_fee_rates=[[m, rate if m == A else "0"] for m in (A, B, C, D)], fee_rate_bps="700"), fee=dict(fee_rate="0.07"))  # noqa: E731
+    feed = both(A, y=("0.40", "0.42"), n=("0.58", "0.60"))
+    case = Fourth(tmp_path / "paid", **rates("0.05"))
+    case.go(capsys, pair_4(A, "0.50"), feed)
+    fill = case.state().fills[0]
+    assert Decimal(fill.fee) == (Decimal(fill.quantity) * Decimal("0.05") * Decimal("0.42") * Decimal("0.58")).quantize(Decimal("0.00001"))
+    # 0.4775 is left of 0.50 after the shrinkage; 0.0575 before the fee. The flat bound of seven percent of the price would still pass,
+    # so the exact fee is seen at the limit: 0.05 x 0.42 x 0.58 = 0.01218.
+    edge = Decimal(case.judged()["pairs"][f"cycle:{A}:YES"]["edge"])
+    assert edge == Decimal("0.4775") - Decimal("0.42") - Decimal("0.01218")
+    for name, least, reason in (("at", edge, "ATTEMPTED_INTENT"), ("above", edge + Decimal("0.00001"), "EDGE_BELOW_MIN")):
+        case = Fourth(tmp_path / name, **rates("0.05"), rule=dict(min_edge=format(least, "f")))
+        case.go(capsys, pair_4(A, "0.50"), feed)
+        assert case.said()[f"cycle:{A}:YES"] == reason
+
+
+def test_an_order_needs_depth_and_the_least_size_of_the_venue(tmp_path, capsys) -> None:
+    feed = both(A, y=("0.40", "0.42"), n=("0.58", "0.60"))
+    for name, change, events, reason in (("unknown", dict(least_notional=dict.fromkeys((A, B, C, D))), feed, "LEAST_ORDER_UNKNOWN"),
+                                         ("small", dict(least_notional={m: "4.21" for m in (A, B, C, D)}), feed, "ORDER_BELOW_THE_LEAST_SIZE"),
+                                         ("exact", dict(least_notional={m: "4.2" for m in (A, B, C, D)}), feed, "ATTEMPTED_INTENT"),
+                                         ("thin", dict(), [dict(e, asks=[["0.42", "9"]]) if e["asset_id"] == yes(A) else dict(e, asks=[["0.60", "9"]]) for e in feed], "TOO_LITTLE_DEPTH")):
+        case = Fourth(tmp_path / name, policy=change)
+        case.go(capsys, pair_4(A, "0.50"), events)
+        assert case.said()[f"cycle:{A}:YES"] == reason, name
+
+
+def explore_4(market, p="0.50", **more) -> list[dict]:
+    return pair_4(market, p, programme="EXPLORE", width=more.pop("width", "0.30"), **more)
+
+
+DAYS = 86_400
+
+
+def test_the_bootstrap_buys_once_per_event_and_day_and_then_never_again(tmp_path, capsys) -> None:
+    case, quotes = Fourth(tmp_path / "boot"), dict(y=("0.40", "0.42"), n=("0.58", "0.60"))
+
+    def cycle(market, day, **more) -> str:
+        start, tag = day * DAYS + 100 * len(case.dirs) * 10, str(len(case.dirs))
+        case.go(capsys, explore_4(market, tag=tag, start=start, theme=more.get("theme")), [e for m in (A, B, C, D) for e in both(m, start, **quotes)], start=start)
+        assert case.verify(capsys)[0] == 0
+        return case.said()[f"cycle{tag}:{market}:YES"]
+    assert cycle(A, 0) == "ATTEMPTED_INTENT"
+    state = forward.closing_state(case.dirs[-1] / "run", True)
+    assert state["tags"] == ["BOOTSTRAP"] and state["bootstrap"]["attempts"] == 1 and [f["event"] for f in state["bootstrap"]["fills"]] == [f"event:{A}"]
+    assert Decimal(state["entries"][0]["quantity"]) == 3  # one unit of money at 0.42 needs three shares
+    assert cycle(B, 0) == "COLD_START_WAIT"  # one a day
+    assert cycle(C, 1, theme=f"event:{A}") == "OPEN_ENTRIES_OF_THEME_REACHED"
+    assert cycle(B, 1) == cycle(C, 2) == cycle(D, 3) == "ATTEMPTED_INTENT"
+    late = 15 * DAYS
+    case.go(capsys, [], both(A, late), start=late)
+    assert forward.closing_state(case.dirs[-1] / "run", True)["bootstrap"]["closed"] == "TIME_OVER"
+
+
+def test_a_closed_bootstrap_stays_closed_whatever_a_new_plan_says(tmp_path, capsys) -> None:
+    case = Fourth(tmp_path / "closed", policy=dict(bootstrap=dict(BOOT, max_fills=3, max_attempts=3, days=1)))
+    case.go(capsys, [], both(A))
+    first = forward.closing_state(case.dirs[-1] / "run", True)["bootstrap"]
+    assert first["started_ns"] == at(45) and first["ends_ns"] == at(45) + DAYS * S and first["closed"] is None
+    case.go(capsys, explore_4(A, tag="1", start=2 * DAYS), both(A, 2 * DAYS, y=("0.40", "0.42"), n=("0.58", "0.60")), start=2 * DAYS, changes=dict(policy=dict(bootstrap=dict(BOOT))))
+    assert case.said()[f"cycle1:{A}:YES"] == "BOOTSTRAP_EXHAUSTED"  # and with standard entries in the portfolio it would say SHARE_CAP_REACHED
+    closed = forward.closing_state(case.dirs[-1] / "run", True)["bootstrap"]
+    assert closed["closed"] == "TIME_OVER" and closed["ends_ns"] == first["ends_ns"] and not closed["fills"]
+
+
+def test_the_owner_record_ends_the_bootstrap_earlier(tmp_path, capsys) -> None:
+    case = Fourth(tmp_path / "record", policy=dict(entries_until_ns=at(500)))
+    case.go(capsys, [], both(A))
+    assert forward.closing_state(case.dirs[-1] / "run", True)["bootstrap"] == dict(started_ns=at(45), ends_ns=at(500), attempts=0, fills=[], closed="TIME_OVER")
+
+
+def test_a_crash_never_gives_a_bootstrap_attempt_back(tmp_path, capsys, monkeypatch) -> None:
+    case, feed = Fourth(tmp_path / "crash"), both(A, y=("0.40", "0.42"), n=("0.58", "0.60"))
+    _, argv = case.files(explore_4(A), feed)
+    real = PaperEngine.submit
+    monkeypatch.setattr(PaperEngine, "submit", lambda self, intent: (_ for _ in ()).throw(KeyboardInterrupt()))
+    with pytest.raises(KeyboardInterrupt):
+        forward.main(argv)
+    monkeypatch.setattr(PaperEngine, "submit", real)
+    capsys.readouterr()
+    assert cli(capsys, *argv)[0] == 0
+    case.dirs.append(case.folder)
+    state = forward.closing_state(case.dirs[-1] / "run", True)["bootstrap"]
+    assert state["attempts"] == 1 and state["fills"] == [] and case.verify(capsys)[0] == 0
+
+
+def test_a_standard_entry_never_waits_for_the_share_and_the_share_has_its_own_name(tmp_path, capsys) -> None:
+    case, quotes = Fourth(tmp_path / "share", policy=dict(bootstrap=dict(BOOT, max_fills=3, max_attempts=3, days=1))), dict(y=("0.40", "0.42"), n=("0.58", "0.60"))
+    case.go(capsys, pair_4(A, "0.50"), both(A, **quotes))
+    start = 2 * DAYS
+    case.go(capsys, explore_4(B, tag="1", start=start) + pair_4(C, "0.50", tag="1", start=start), both(B, start, **quotes) + both(C, start, **quotes), start=start)
+    assert case.said()[f"cycle1:{C}:YES"] == "ATTEMPTED_INTENT" and case.said()[f"cycle1:{B}:YES"] == "SHARE_CAP_REACHED"
+
+
+def test_the_ideas_are_tried_in_the_order_of_their_score(tmp_path, capsys, monkeypatch) -> None:
+    quotes = dict(y=("0.40", "0.42"), n=("0.58", "0.60"))
+    feed = both(A, **quotes) + both(B, **quotes) + both(C, y=("0.02", "0.04"), n=("0.96", "0.98"))
+    ideas = explore_4(A, "0.50", width="0.60") + explore_4(B, "0.50", width="0.25") + explore_4(C, "0.30", width="0.21")
+    case = Fourth(tmp_path / "ranked", exploration=dict(comparator_percent=10, seed="synthetic-seed-1"))
+    case.go(capsys, ideas, feed)
+    judged = case.judged()
+    # The idea that is refused never takes the place of one that may be tried.
+    assert case.said()[f"cycle:{C}:YES"] == "MARKET_DISAGREEMENT_UNRESOLVED" and judged["arm"] in ("BEST_SCORE", "SEEDED_COMPARATOR")
+    assert set(judged["propensity"]) == {f"cycle:{A}:YES", f"cycle:{B}:YES"} and sum(map(Fraction, judged["propensity"].values())) == 1
+    first = judged["order"][0]
+    other = ({f"cycle:{A}:YES", f"cycle:{B}:YES"} - {first}).pop()
+    assert case.said()[first] == "ATTEMPTED_INTENT" and case.said()[other] == "ANOTHER_IDEA_OF_THE_MENU_WAS_CHOSEN"
+    if judged["arm"] == "BEST_SCORE":
+        assert first == f"cycle:{B}:YES"
+    assert Decimal(judged["pairs"][f"cycle:{B}:YES"]["score"]) > Decimal(judged["pairs"][f"cycle:{A}:YES"]["score"])
+
+
+def test_a_version_4_plan_follows_a_version_3_portfolio_and_not_the_other_way(tmp_path, capsys) -> None:
+    case = Fourth(tmp_path / "change")
+    case.fourth = False
+    case.go(capsys, pair(A, "0.60"), both(A))
+    case.fourth = True
+    case.go(capsys, [leave_4(A, "0.10", tag="1", start=SEG)], both(A, SEG))
+    assert case.said() == {f"cycle1:{A}:EXIT": "ATTEMPTED_INTENT"} and not case.state().account.positions and case.verify(capsys)[0] == 0
+    with pytest.raises(forward.ForwardStop, match="OPENING_INVALID"):
+        forward.closing_state(case.dirs[-1] / "run")
+
+
+def test_an_exit_is_judged_with_the_same_shrinkage(tmp_path, capsys) -> None:
+    case = Fourth(tmp_path / "exit", exploration=dict(), rule=dict(min_edge="0.03"))
+    case.go(capsys, pair_4(A, "0.50"), both(A, y=("0.40", "0.42"), n=("0.58", "0.60")))
+    # A value of 0.365 against a market of 0.41 is 0.37625 after the shrinkage; the bid of 0.40 is not 0.03 better.
+    case.go(capsys, [leave_4(A, "0.365", tag="1", start=SEG)], both(A, SEG, y=("0.40", "0.42"), n=("0.58", "0.60")))
+    assert case.said()[f"cycle1:{A}:EXIT"] == "EDGE_BELOW_MIN"
+    done = terminals(forward.read_ledger(case.dirs[-1] / "run" / forward.LEDGER))[f"cycle1:{A}:EXIT"]
+    assert Decimal(done["probability_used"]) == Decimal("0.37625")
+
+
+def test_a_version_4_file_is_checked_part_by_part(tmp_path, capsys) -> None:
+    case, feed, good = Fourth(tmp_path / "parts"), both(A), pair_4(A, "0.45")
+    for change in (dict(shrinkage="0.10"), dict(shrinkage="0.26"), dict(ranking_weight="0.70"), dict(bootstrap=dict(BOOT, max_fills=6)), dict(bootstrap=dict(BOOT, days=15)),
+                   dict(entries_until_ns="1"), dict(least_notional={A: "1"}), dict(least_notional={m: 1 for m in (A, B, C, D)}), dict(least_notional={m: "0" for m in (A, B, C, D)}), dict(more=1)):
+        assert case.refuses(capsys, good, feed, changes=dict(policy=change)) == "PLAN_INVALID", change
+    assert case.refuses(capsys, good, feed, changes=dict(binding=dict(market_fee_rates=None))) == "PLAN_INVALID"
+    assert case.refuses(capsys, good, feed, changes=dict(exploration=dict(window=50))) == "PLAN_INVALID"
+    for change in (dict(width="-0.1"), dict(width="1.1"), dict(width=None), dict(review={}), dict(review=second_look("1.2")), dict(review=second_look("0.3", True)), dict(review=second_look("0.3", 1, 1))):
+        assert case.refuses(capsys, [dict(r, **change) for r in good], feed) == "CANDIDATES_INVALID", change
+    assert case.refuses(capsys, [good[0], dict(good[1], width="0.2")], feed) == "CANDIDATES_INVALID"
+
+
+def forged(path: Path, change) -> None:
+    """The ledger of a run with changed rows and every hash worked out again, as somebody who wants to hide the change would do."""
+    entries = change([dict(kind=e["kind"], body=json.loads(json.dumps(e["body"]))) for e in forward.read_ledger(path)])
+    prev, lines = None, []
+    for seq, entry in enumerate(entries):
+        whole = dict(seq=seq, prev=prev, kind=entry["kind"], body=entry["body"], hash=forward._entry_hash(seq, prev, entry["kind"], entry["body"]))
+        prev = whole["hash"]
+        lines.append(forward.canonical(whole) + b"\n")
+    path.write_bytes(b"".join(lines))
+
+
+def test_a_changed_judgement_is_found_cold(tmp_path, capsys) -> None:
+    """R010. A changed value, reason, book, place or order of the rows with recomputed hashes is refused."""
+    of = lambda entries, kind: [e for e in entries if e["kind"] == kind]  # noqa: E731
+    near = dict(y=("0.40", "0.42"), n=("0.58", "0.60"))
+
+    def refuses(name, rows, feed, change, answer="JUDGEMENT_CHANGED") -> None:
+        case = Fourth(tmp_path / name)
+        case.go(capsys, rows, feed)
+        path = case.dirs[0] / "run" / forward.LEDGER
+        honest = path.read_bytes()
+        assert case.verify(capsys)[1]["status"] == "VERIFIED"
+        forged(path, lambda entries: change(entries, case) or entries)
+        assert path.read_bytes() != honest and refused(case.verify(capsys)) == answer, name
+
+    def value(entries, _case):
+        of(entries, "JUDGED")[0]["body"]["pairs"][f"cycle:{A}:YES"]["market"] = "0.45"
+
+    def earlier_book(entries, case):  # a whole and true judgement of a book that was no longer the last one
+        found, plan = of(entries, "JUDGED")[0], entries[0]["body"]["plan"]
+        rows = [e["body"]["candidate"] for e in sorted(of(entries, "STARTED"), key=lambda e: e["body"]["row_index"])]
+        with PaperStore(case.dirs[0] / "run" / forward.PAPER) as store:
+            old = [e for e in store.events() if e.event_type == "MARKET_EVENT"][1]
+            state = forward._replay_journal(tuple(e for e in store.events() if e.sequence <= old.sequence))
+        choice = of(entries, "RUN_INVOKED")[0]["body"]["choices"]
+        again = dict(forward.judge(state, plan, rows, choice), paper_head=dict(found["body"]["paper_head"], sequence=old.sequence, event_hash=old.event_hash))
+        assert again["pairs"] != found["body"]["pairs"]
+        found["body"] = json.loads(json.dumps(again))
+
+    def judged_last(entries, _case):
+        found = entries.pop(next(n for n, e in enumerate(entries) if e["kind"] == "JUDGED"))
+        entries.insert(max(n for n, e in enumerate(entries) if e["kind"] == "TERMINAL") + 1, found)
+
+    def other_order(entries, _case):
+        first = next(n for n, e in enumerate(entries) if e["kind"] == "STARTED")
+        last = max(n for n, e in enumerate(entries) if e["kind"] == "TERMINAL")
+        pairs = [entries[n:n + 2] for n in range(first, last + 1, 2)]
+        entries[first:last + 1] = [e for two in reversed(pairs) for e in two]
+
+    def other_reason(entries, _case):
+        next(e for e in of(entries, "TERMINAL") if e["body"].get("reason") == "MARKET_DISAGREEMENT_UNRESOLVED")["body"]["reason"] = "EDGE_BELOW_MIN"
+
+    def other_choice(entries, _case):
+        next(e for e in of(entries, "TERMINAL") if e["body"]["terminal_class"] == "ATTEMPTED_INTENT")["body"]["probability_used"] = "0.99"
+
+    def no_place(entries, _case):
+        entries[:] = [e for e in entries if e["kind"] != "RESERVED"]
+
+    def late_place(entries, _case):
+        place = entries.pop(next(n for n, e in enumerate(entries) if e["kind"] == "RESERVED"))
+        entries.insert(max(n for n, e in enumerate(entries) if e["kind"] == "TERMINAL") + 1, place)
+
+    refuses("value", pair_4(A, "0.50"), both(A, **near), value)
+    refuses("book", pair_4(A, "0.50"), both(A, y=("0.30", "0.32"), n=("0.68", "0.70"), times=(1,)) + both(A, times=(44, 46, 599), **near), earlier_book)
+    refuses("last", pair_4(A, "0.50"), both(A, **near), judged_last)
+    refuses("order", pair_4(A, "0.50") + pair_4(B, "0.55"), both(A, **near) + both(B, **near), other_order)
+    refuses("reason", pair_4(A, "0.30"), both(A, y=("0.02", "0.04"), n=("0.96", "0.98")), other_reason)
+    refuses("choice", pair_4(A, "0.50"), both(A, **near), other_choice)
+    unfilled = both(A, times=(1, 44), **near)
+    refuses("place", explore_4(A), unfilled, no_place)
+    refuses("late", explore_4(A), unfilled, late_place)
+
+
+def test_what_a_cycle_leaves_for_learning_names_every_judged_market(tmp_path, capsys) -> None:
+    case = Fourth(tmp_path / "facts")
+    case.go(capsys, pair_4(A, "0.50") + explore_4(B), both(A, y=("0.40", "0.42"), n=("0.58", "0.60")))
+    facts = forward.cycle_facts(case.dirs[0] / "run")
+    assert facts["bootstrap"]["attempts"] == 0 and set(facts["judged"]) == {f"cycle:{A}:YES", f"cycle:{B}:YES"}
+    assert facts["judged"][f"cycle:{B}:YES"]["reason"] == "MARKET_BENCHMARK_MISSING" and facts["judged"][f"cycle:{A}:YES"]["reason"] is None

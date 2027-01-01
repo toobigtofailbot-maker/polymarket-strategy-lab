@@ -218,6 +218,8 @@ APPROVED_SRC_SCOPES = (
     # S10-CAP-AUTONOMOUS-PAPER-SYSTEM-01 (PROTECTED, risk 4) approves exactly the pure rules of the standing paper system: no
     # file, clock, process, network, credential, order or live access. It is no src/research_runtime wildcard.
     "src/research_runtime/autonomous_paper.py",
+    # S10-XL-FINAL-PAPER-ACTIVATION-03 (PROTECTED, risk 4) approves exactly the pure numbers and limits of its signed policy.
+    "src/research_runtime/paper_policy.py",
     # S10-ALPHA-AUTO-PILOT-01: exact default-off attended pilot family only.
     "src/live_pilot",
     "src/strategy_lifecycle",
@@ -877,12 +879,14 @@ def test_the_autonomous_paper_system_has_no_live_import_or_write_path(tmp_path) 
     rules, called, text = names_of("src/research_runtime/autonomous_paper.py")
     assert rules == stop | {("__future__", "annotations"), ("collections.abc", "Callable"), ("datetime", "datetime"), ("datetime", "timezone"), ("decimal", "Decimal"), ("decimal", "InvalidOperation"),
                             (None, "json"), (None, "re"), *((research, name) for name in ("research_adaptation", "source_broker", "specialist_delegation", "v2_prospective_campaign")),
-                            (f"{research}.oracle3_upstream_bridge", "load_upstream"), (f"{research}.source_grounding", "SECRET_RE")}
+                            ("src.research_runtime", "paper_policy"), (f"{research}.oracle3_upstream_bridge", "load_upstream"), (f"{research}.source_grounding", "SECRET_RE")}
     assert called & effects == set() and APPROVED_SRC_SCOPES.count("src/research_runtime/autonomous_paper.py") == 1
+    policy, called, numbers = names_of("src/research_runtime/paper_policy.py")
+    assert policy == {("__future__", "annotations"), ("decimal", "Decimal"), ("decimal", "ROUND_CEILING"), ("src.data_layer.analytical_research.research_optimization", "_require"), ("src.data_layer.analytical_research.research_optimization", "canonical"), ("src.data_layer.analytical_research.research_optimization", "sha"), ("src.paper_trading.accounting", "exact_fee"), (None, "random"), (None, "re")} and called & effects == set() and APPROVED_SRC_SCOPES.count("src/research_runtime/paper_policy.py") == 1
     command, called, source = names_of("tools/deployment/run_autonomous_paper.py")
     assert command == stop | {("__future__", "annotations"), ("collections.abc", "Callable"), ("concurrent.futures", "ThreadPoolExecutor"), ("contextlib", "closing"), ("dataclasses", "dataclass"),
                               ("dataclasses", "field"), ("datetime", "datetime"), ("datetime", "timezone"), ("decimal", "Decimal"), ("pathlib", "Path"),
-                              *((None, name) for name in ("argparse", "asyncio", "hashlib", "json", "os", "secrets", "shutil", "sqlite3", "stat", "sys", "time")),
+                              *((None, name) for name in ("argparse", "asyncio", "gzip", "hashlib", "json", "os", "secrets", "shutil", "sqlite3", "stat", "sys", "tempfile", "time", "zlib")),
                               ("src", "operator_cockpit_agent_ops"), ("src", "operator_cockpit_chat"), ("src.research_runtime", "autonomous_paper"),
                               *((research, name) for name in ("research_adaptation", "source_broker", "economic_review", "prospective_study")),
                               *(("src.data_layer.polymarket", name) for name in ("market_truth_data_api", "market_truth_websocket")),
@@ -893,7 +897,7 @@ def test_the_autonomous_paper_system_has_no_live_import_or_write_path(tmp_path) 
     assert called & effects == {"open", "write", "unlink", "mkdir", "chmod", "rename", "rmtree", "connect"}  # connect: read-only SQLite
     for forbidden in ("execution_gateway", "live_pilot", "exploratory_gate", "strategy_lifecycle", "SecureClient", "private_key", "mnemonic", "place_order", "create_order", "environ", "getenv",
                       "subprocess", "import socket", "httpx", "urllib", "auth.json", "access_token", "refresh_token"):
-        assert forbidden not in text.split('"""', 2)[2] and forbidden not in source.split('"""', 2)[2], forbidden
+        assert forbidden not in text.split('"""', 2)[2] and forbidden not in numbers and forbidden not in source.split('"""', 2)[2], forbidden
     if os.name != "posix":
         return
     from tests.deployment import test_autonomous_paper as chain

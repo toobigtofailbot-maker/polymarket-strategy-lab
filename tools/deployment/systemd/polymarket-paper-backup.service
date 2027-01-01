@@ -1,0 +1,30 @@
+[Unit]
+Description=One backup of the day and the retention of the daily backups, without a network (S10-XL-FINAL-PAPER-ACTIVATION-03)
+After=local-fs.target
+
+[Service]
+Type=oneshot
+User=polymarket
+Group=polymarket
+Slice=polymarket-research.slice
+ExecStart=/opt/polymarket/current/.venv/bin/python -B /opt/polymarket/current/tools/deployment/runtime_baseline.py backup-daily --keep 2
+Environment=PYTHONDONTWRITEBYTECODE=1
+Nice=19
+IOSchedulingClass=idle
+KillMode=control-group
+TimeoutStartSec=120min
+MemoryMax=1G
+UMask=0077
+NoNewPrivileges=true
+CapabilityBoundingSet=
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/polymarket
+PrivateNetwork=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true

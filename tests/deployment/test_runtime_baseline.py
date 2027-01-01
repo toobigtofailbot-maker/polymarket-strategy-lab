@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import ast
+import contextlib
+import gzip
 import hashlib
 import inspect
 import math
@@ -155,7 +157,9 @@ def test_the_autonomous_units_have_exact_rights_and_start_nothing_alone() -> Non
     assert re.findall(r"--([a-z-]+)", units["models"].split("ExecStart=")[1].splitlines()[0]) == [name.replace("_", "-") for name in system.PRIVATE]
     folder = ROOT / "tools/deployment"
     named = [path.name for path in folder.rglob("*") if path.is_file() and path.suffix not in (".md", ".pyc") and path.name not in AUTONOMOUS.values() and "polymarket-autonomous" in path.read_text(encoding="utf-8")]
-    assert named == [] and not list(folder.rglob("*autonomous*.timer"))  # no bootstrap, target, timer or program names them
+    assert named == ["runtime_baseline.py"] and not list(folder.rglob("*autonomous*.timer"))  # no bootstrap, target or timer names them, and one program does:
+    sampler = (folder / "runtime_baseline.py").read_text(encoding="utf-8")  # the sample of the host reads their state and has no word to change it
+    assert sampler.count("polymarket-autonomous") == 1 and sampler.count("PAPER_UNITS") == 2 and set(re.findall(r'"systemctl", "([a-z-]+)"', sampler)) == {"is-active", "show", "--version"}
     assert "--research-status /var/lib/polymarket/autonomous_paper/status.json" in _unit("polymarket-control-center-owner.conf")
 
     runbook = (folder / "README.md").read_text(encoding="utf-8").split("## Owner steps for the autonomous paper system")[1].split("\n## ")[0]
@@ -169,6 +173,25 @@ def test_the_autonomous_units_have_exact_rights_and_start_nothing_alone() -> Non
     for part in ("Finished software is not a running system", "no\nevidence of performance", "unattended use", "purchased credits off", "right to use the market source", "bound of the fee", "two full turns", "UNKNOWN",
                  "max_single_order_notional", "PM_AP_PIN_ROOT=", "bb025244573bf73e762fc426d3c697072ea5cfa5", "share the one slot"):
         assert part in runbook, part
+
+
+def test_the_check_and_backup_timers_are_offline_low_and_start_nothing_alone() -> None:
+    """S10-XL-FINAL-PAPER-ACTIVATION-03: every line of both units; the backup needs one writable tree, since a link across two mounts is refused."""
+    lib = "/var/lib/polymarket"
+    hidden = " ".join(f"-{lib}/{name}" for name in ("owner_private", "autonomous_work", "control_center", "controlled_research", "backups", "restore_drills", "execution_host", "research_ops"))
+    own = {"check": ("run_autonomous_paper.py check", {"MemoryMax": "3G", "TimeoutStartSec": "60min", "ReadWritePaths": f"{lib}/autonomous_paper", "InaccessiblePaths": hidden}, "*-*-* 00/6:20:00 UTC"),
+           "backup": ("runtime_baseline.py backup-daily --keep 2", {"MemoryMax": "1G", "TimeoutStartSec": "120min", "ReadWritePaths": lib}, "*-*-* 09:40:00 UTC")}
+    guards = dict.fromkeys(("NoNewPrivileges", "PrivateTmp", "PrivateDevices", "PrivateNetwork", "ProtectHome", "ProtectKernelTunables", "ProtectKernelModules", "ProtectControlGroups", "RestrictSUIDSGID", "LockPersonality"), "true")
+    for name, (command, more, when) in own.items():
+        lines = [line for line in _unit(f"polymarket-paper-{name}.service").splitlines() if line and not line.startswith(("[", "Description="))]
+        assert len(lines) == len({line.partition("=")[0] for line in lines}) and dict(line.split("=", 1) for line in lines) == {
+            "After": "local-fs.target", "Type": "oneshot", "User": "polymarket", "Group": "polymarket", "Slice": "polymarket-research.slice", "Environment": "PYTHONDONTWRITEBYTECODE=1", "Nice": "19", "IOSchedulingClass": "idle",
+            "KillMode": "control-group", "UMask": "0077", "CapabilityBoundingSet": "", "ProtectSystem": "strict", **guards, **more,
+            "ExecStart": f"/opt/polymarket/current/.venv/bin/python -B /opt/polymarket/current/tools/deployment/{command}"}, name
+        lines = [line for line in _unit(f"polymarket-paper-{name}.timer").splitlines() if line and not line.startswith(("[", "Description="))]
+        assert lines == [f"OnCalendar={when}", "Persistent=true", "AccuracySec=1min", f"Unit=polymarket-paper-{name}.service", "WantedBy=timers.target"]
+    folder = ROOT / "tools/deployment"
+    assert not [path.name for path in folder.rglob("*") if path.is_file() and path.suffix not in (".md", ".pyc") and not path.name.startswith("polymarket-paper-") and "polymarket-paper-" in path.read_text(encoding="utf-8")]
 
 
 def test_prod01_base_bootstrap_and_ssh_only_baseline_unchanged() -> None:
@@ -382,6 +405,32 @@ def test_telemetry_schema_is_sanitized(tmp_path: pathlib.Path) -> None:
     assert not any(key in result for key in ("hostname", "ip", "environment", "command_line"))
 
 
+def test_a_sample_shows_a_boot_a_restart_and_the_paper_system_and_invents_nothing(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(baseline, "STATE_ROOT", tmp_path)
+    monkeypatch.setattr(baseline, "_run", lambda command, cwd=None: "NRestarts=2\nActiveEnterTimestampMonotonic=77\nActiveState=active")
+    empty = baseline.paper_sample()
+    assert empty["status_at"] is None and set(empty["cycles"].values()) == set(empty["check"].values()) == {None} and empty["free_bytes"] > 0
+    assert set(empty["units"]) == set(baseline.PAPER_UNITS) and set(map(str, empty["units"].values())) == {str({"state": "active", "restarts": 2, "started_monotonic_us": 77})}
+
+    (tmp_path / "autonomous_paper").mkdir()
+    status = {"at": "2027-01-01T06:00:00Z", "record": {"sha256": "a" * 64, "release": "b" * 40, "allows": "ACTIVE", "authorization_id": "x"}, "cycles": {"frozen": 8, "finished": 7, "orders": 0, "fills": 0, "settled": 0},
+              "feed": {"segments_sealed": 9, "last_reason": "ENDED", "last_event_ns": 5}, "store": {"used_bytes": 12}, "paper": {"cash": "10000"}}
+    (tmp_path / "autonomous_paper/status.json").write_text(json.dumps(status))
+    (tmp_path / "autonomous_paper/verified.json").write_text(json.dumps({"status": "VERIFIED", "rows": 3, "at_ns": 4}))
+    assert baseline.main(["telemetry", "--disk-path", str(tmp_path), "--output", str(tmp_path / "host.jsonl")]) == 0
+    row = json.loads((tmp_path / "host.jsonl").read_text())["paper"]
+    assert (row["status_at"], row["cycles"]["finished"], row["feed"]["segments_sealed"], row["check"]["status"], row["used_bytes"], row["record"]) == (
+        "2027-01-01T06:00:00Z", 7, 9, "VERIFIED", 12, {"sha256": "a" * 64, "release": "b" * 40, "allows": "ACTIVE"})
+    assert "10000" not in json.dumps(row) and "authorization_id" not in json.dumps(row)
+
+    def broken(command: list[str], cwd: object = None) -> str:
+        raise baseline.BaselineError("COMMAND_FAILED")
+    monkeypatch.setattr(baseline, "_run", broken)
+    (tmp_path / "autonomous_paper/status.json").write_text("{cut")
+    lost = baseline.paper_sample()
+    assert set(lost["units"].values()) == {None} and lost["status_at"] is None and lost["record"] == {"sha256": None, "release": None, "allows": None}
+
+
 def test_cpu_and_iowait_are_computed_from_interval_delta() -> None:
     first = (1000, 200, 300, 4000, 500, 60, 70, 80)
     second = (1040, 210, 310, 4020, 510, 60, 70, 80)
@@ -489,6 +538,569 @@ def test_backup_rejects_symlink_and_secret_paths(
     (state / "DATA-03" / "evidence.json").write_text("{}", encoding="utf-8")
     with pytest.raises(baseline.BaselineError, match="BACKUP_DATA03_PATH_REJECTED"):
         baseline.create_backup(state, backups, "backup-3")
+
+
+def _daily_state(tmp_path: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path, pathlib.Path]:
+    """A small state: a sealed store, a growing log, a file that is written anew, and one record."""
+    state, backups = tmp_path / "state", tmp_path / "backups"
+    (state / "segments" / "000001").mkdir(parents=True)
+    backups.mkdir()
+    store = state / "segments" / "000001" / "store.sqlite3"
+    with contextlib.closing(sqlite3.connect(store)) as connection, connection:
+        connection.execute("CREATE TABLE evidence (value TEXT)")
+        connection.execute("INSERT INTO evidence VALUES ('bounded')")
+    store.chmod(0o440)
+    (state / "journal.jsonl").write_text("1\n", encoding="utf-8")
+    (state / "status.json").write_text("first", encoding="utf-8")
+    (state / "record.json").write_text("{}", encoding="utf-8")
+    return state, backups, store
+
+
+def test_a_later_backup_shares_what_did_not_change(tmp_path: pathlib.Path) -> None:
+    """S10-XL-FINAL-PAPER-ACTIVATION-03: a daily backup costs only what is new, and each one still restores by itself."""
+    state, backups, _store = _daily_state(tmp_path)
+    baseline.create_backup(state, backups, "daily-20200101")
+    (state / "journal.jsonl").write_text("1\n2\n", encoding="utf-8")
+    baseline.create_backup(state, backups, "daily-20200102", backups / "daily-20200101")
+    same = lambda name: os.path.samefile(backups / "daily-20200101" / name, backups / "daily-20200102" / name)  # noqa: E731
+    assert same("record.json") and same("segments/000001/store.sqlite3") and not same("journal.jsonl")
+    for live in ("record.json", "segments/000001/store.sqlite3"):  # nothing is shared with the live state: its reader refuses a store with a second name
+        assert not os.path.samefile(state / live, backups / "daily-20200101" / live) and (state / live).stat().st_nlink == 1
+    (tmp_path / "drills").mkdir()
+    assert baseline.restore_verify(backups / "daily-20200102", tmp_path / "drills", "d")["file_count"] == 4
+    # A shared file whose bytes changed in the earlier backup is not taken over.
+    (backups / "daily-20200101" / "record.json").write_text("[]", encoding="utf-8")
+    baseline.create_backup(state, backups, "daily-20200103", backups / "daily-20200101")
+    assert (backups / "daily-20200103" / "record.json").read_text(encoding="utf-8") == "{}"
+
+
+def test_a_backup_goes_only_when_every_byte_of_it_stands_in_a_kept_one(tmp_path: pathlib.Path) -> None:
+    state, backups, store = _daily_state(tmp_path)
+    for number in (1, 2, 3, 4):
+        baseline.create_backup(state, backups, f"daily-2020010{number}")
+        with (state / "journal.jsonl").open("a", encoding="utf-8") as log:
+            log.write(f"{number}\n")
+        (state / "status.json").write_text(f"told {number}", encoding="utf-8")
+        if number == 2:  # retention of the live state packs a store
+            (store.parent / "store.sqlite3.gz").write_bytes(gzip.compress(store.read_bytes()))
+            store.chmod(0o640)  # Windows removes no file that nobody may write
+            store.unlink()
+    for person in ("sa-release", "daily-01", "daily-before-upgrade"):  # backups of a person
+        (backups / person).mkdir()
+    look = lambda **more: baseline.retain_backups(backups, "daily-", keep=2, **more)  # noqa: E731
+    told = look()
+    assert told["status"] == "RETENTION_PLANNED" and told["kept"] == ["daily-20200103", "daily-20200104"] and told["removable"] == ["daily-20200101", "daily-20200102"] and told["saved"] == ["daily-20200101/status.json", "daily-20200102/status.json"]
+    told = look(rewritten=("status.json",))
+    assert told["saved"] == [] and not (backups / "saved").exists() and (backups / "daily-20200101").exists()
+
+    # Nothing goes while one is not whole, also an old one: a changed file, one that the manifest does not know, a missing manifest.
+    def stays(change, undo, name="daily-20200101") -> None:
+        change()
+        told = look(apply=True, rewritten=("status.json",))
+        assert told["status"] == "RETENTION_BLOCKED" and told["not_whole"] == [name] and told["removed"] == [] and (backups / name).exists() and (backups / "daily-20200102").exists()
+        undo()
+    whole = (backups / "daily-20200103" / "record.json").read_bytes()
+    text = lambda path, value: (backups / path).write_text(value, encoding="utf-8")  # noqa: E731
+    text("daily-20200103/record.json", "changed")
+    assert look(apply=True, rewritten=("status.json",))["status"] == "RETENTION_BLOCKED" and sorted(p.name for p in backups.iterdir()) == ["daily-01", "daily-20200101", "daily-20200102", "daily-20200103", "daily-20200104", "daily-before-upgrade", "sa-release"]
+    (backups / "daily-20200103" / "record.json").write_bytes(whole)
+    stays(lambda: text("daily-20200101/record.json", "changed"), lambda: text("daily-20200101/record.json", "{}"))
+    stays(lambda: text("daily-20200101/unknown.json", "{}"), lambda: (backups / "daily-20200101/unknown.json").unlink())
+    stays(lambda: (backups / "daily-20200101" / baseline.BACKUP_MANIFEST_NAME).rename(tmp_path / "m"), lambda: (tmp_path / "m").rename(backups / "daily-20200101" / baseline.BACKUP_MANIFEST_NAME))
+    # Bytes that no kept backup has are saved beside them before their backup goes: here an older text of a file.
+    told = look(apply=True)
+    assert told["status"] == "RETENTION_APPLIED" and told["removed"] == ["daily-20200101", "daily-20200102"] and sorted(p.name for p in backups.iterdir()) == ["daily-01", "daily-20200103", "daily-20200104", "daily-before-upgrade", "sa-release", "saved"]
+    assert told["saved"] == ["daily-20200101/status.json", "daily-20200102/status.json"] and told["saved_bytes"] == sum((backups / "saved" / name).stat().st_size for name in told["saved"]) and (backups / "saved" / "daily-20200101" / "status.json").read_text(encoding="utf-8") == "first"
+    assert look(apply=True)["removed"] == [] and baseline.retain_backups(backups, "daily-", keep=5, apply=True)["status"] == "RETENTION_APPLIED"
+    for wrong in ("", "../", "sa*"):
+        with pytest.raises(baseline.BaselineError, match="RETENTION_PREFIX_INVALID"):
+            baseline.retain_backups(backups, wrong, keep=2)
+    with pytest.raises(baseline.BaselineError, match="RETENTION_KEEP_INVALID"):
+        baseline.retain_backups(backups, "daily-", keep=1)
+
+
+def test_the_journal_is_copied_first_and_a_store_is_never_left_out(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    state, backups, store = _daily_state(tmp_path)
+    journal = state.joinpath(*baseline.FIRST.parts)
+    journal.parent.mkdir(parents=True)
+    journal.write_text("1\n", encoding="utf-8")
+    (store.parent / "seal.json").write_text("{}", encoding="utf-8")
+    raw, listed = store.read_bytes(), baseline._iter_state_files
+
+    def meanwhile(packed: bool):
+        def rows(root: pathlib.Path):
+            found = list(listed(root))
+            journal.write_text("1\n2\n", encoding="utf-8")
+            store.chmod(0o640)
+            store.unlink()
+            if packed:
+                (store.parent / "store.sqlite3.gz").write_bytes(gzip.compress(raw))
+            return found
+        return rows
+    monkeypatch.setattr(baseline, "_iter_state_files", meanwhile(True))
+    baseline.create_backup(state, backups, "daily-20200101")
+    inside = backups / "daily-20200101"
+    assert inside.joinpath(*baseline.FIRST.parts).read_text(encoding="utf-8") == "1\n" and not (inside / "segments/000001/store.sqlite3").exists()
+    assert gzip.decompress((inside / "segments/000001/store.sqlite3.gz").read_bytes()) == raw and baseline._whole_backup(inside) is not None
+    (store.parent / "store.sqlite3.gz").unlink()
+    store.write_bytes(raw)
+    monkeypatch.setattr(baseline, "_iter_state_files", meanwhile(False))
+    with pytest.raises(baseline.BaselineError, match="BACKUP_STORE_LOST"):
+        baseline.create_backup(state, backups, "daily-20200102")
+    assert not (backups / "daily-20200102").exists()
+
+
+def test_no_backup_ever_holds_the_sign_in(tmp_path: pathlib.Path) -> None:
+    state, backups, _store = _daily_state(tmp_path)
+    (state / "owner_private/slot").mkdir(parents=True)
+    (state / "owner_private/slot/credential.json").write_text("SYNTHETIC", encoding="utf-8")
+    baseline.create_backup(state, backups, "by-hand")
+    baseline.backup_daily(state, backups, keep=2)
+    assert not [p for p in backups.rglob("*") if "SYNTHETIC" in (p.read_text(encoding="latin-1") if p.is_file() else "") or p.name in ("owner_private", "credential.json")]
+
+
+def test_a_folder_that_cannot_be_read_stops_the_backup(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    state, backups, _store = _daily_state(tmp_path)
+    for name in ("closed", "owner_private", "backups"):
+        (state / name).mkdir()
+    scan = os.scandir
+
+    def refuses(path="."):
+        if not isinstance(path, int) and pathlib.Path(path).name in ("closed", "owner_private", "backups") and pathlib.Path(path).parent == state.resolve():
+            raise PermissionError(13, "Permission denied", str(path))
+        return scan(path)
+    with monkeypatch.context() as shut:
+        shut.setattr(os, "scandir", refuses)
+        with pytest.raises(baseline.BaselineError, match="BACKUP_FOLDER_NOT_READABLE"):
+            baseline.create_backup(state, backups, "one")
+        (state / "closed").rmdir()
+        assert baseline.create_backup(state, backups, "two")["status"] == "BACKUP_COMPLETE"  # what is never copied is not even opened
+
+
+def test_the_store_of_an_open_segment_goes_when_its_sealed_form_is_kept(tmp_path: pathlib.Path) -> None:
+    folder = "autonomous_paper/collect/segments/000001"
+    for case, (seal_before, seal_after, saved) in enumerate(((False, True, False), (False, False, True), (True, True, True))):
+        state, backups = tmp_path / f"state{case}", tmp_path / f"backups{case}"
+        (state / folder).mkdir(parents=True)
+        backups.mkdir()
+        for day in (1, 2, 3):
+            store = sqlite3.connect(state / folder / "store.sqlite3")
+            store.execute(f"create table t{day} (x)")
+            store.close()
+            if seal_before if day == 1 else seal_after:
+                (state / folder / "seal.json").write_text("{}", encoding="utf-8")
+            baseline.create_backup(state, backups, f"daily-2020010{day}")
+        told = baseline.retain_backups(backups, "daily-", keep=2, apply=True)
+        assert told["removed"] == ["daily-20200101"] and told["saved"] == ([f"daily-20200101/{folder}/store.sqlite3"] if saved else [])
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Windows removes no file that nobody may write; the host is Linux")
+def test_the_daily_backup_is_made_once_read_again_and_bounded(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    state, backups, _store = _daily_state(tmp_path)
+    for day in (20200101, 20200102, 20200103):
+        baseline.create_backup(state, backups, f"daily-{day}")
+    told = baseline.backup_daily(state, backups, keep=2)
+    names = sorted(p.name for p in backups.glob("daily-*"))
+    assert told["backup"]["status"] == "BACKUP_COMPLETE" and told["status"] == "RETENTION_APPLIED" and len(names) == 2 and set(told["kept"]) == set(names)
+    assert baseline.backup_daily(state, backups, keep=2)["backup"] is None and sorted(p.name for p in backups.glob("daily-*")) == names
+    with baseline._acquire_writer_lock(backups / ".daily.lock"), pytest.raises(baseline.BaselineError, match="BACKUP_RUNNING"):
+        baseline.backup_daily(state, backups, keep=2)
+    whole_backup = baseline._whole_backup
+    with monkeypatch.context() as inside:  # held until the retention is done
+
+        def second(folder, **how):
+            with pytest.raises(baseline.BaselineError, match="PROBE_WRITER_ACTIVE"):
+                baseline._acquire_writer_lock(backups / ".daily.lock")
+            return whole_backup(folder, **how)
+        inside.setattr(baseline, "_whole_backup", second)
+        baseline.backup_daily(state, backups, keep=2)
+    # One without a manifest is made again, and its files stay beside it.
+    (backups / told["backup"]["backup_id"] / baseline.BACKUP_MANIFEST_NAME).unlink()
+    assert baseline.backup_daily(state, backups, keep=2)["backup"]["status"] == "BACKUP_COMPLETE" and sorted(p.name for p in backups.glob("daily-*")) == names
+    assert (backups / f"no-manifest-{told['backup']['backup_id']}" / "record.json").exists()
+    # A kept backup that is not whole makes the unit fail.
+    broken = backups / names[0] / "record.json"
+    whole = broken.read_bytes()
+    broken.unlink()
+    baseline.create_backup(state, backups, "daily-20200101")
+    with pytest.raises(baseline.BaselineError, match="RETENTION_BLOCKED"):
+        baseline.backup_daily(state, backups, keep=2)
+    broken.write_bytes(whole)
+    shutil.rmtree(backups / "daily-20200101")
+    # A new backup that does not read back is no backup, and then nothing older goes.
+    shutil.rmtree(backups / told["backup"]["backup_id"])
+    baseline.create_backup(state, backups, "daily-20200102")
+    monkeypatch.setattr(baseline, "_whole_backup", lambda folder, **how: None)
+    with pytest.raises(baseline.BaselineError, match="BACKUP_NOT_WHOLE"):
+        baseline.backup_daily(state, backups, keep=2)
+    assert {"daily-20200102", "daily-20200103"} <= {p.name for p in backups.iterdir()}
+
+
+def _three_days(tmp_path: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path]:
+    """Three backups of three days; only the first one has the log as it was then, and that text is nowhere else."""
+    state, backups = tmp_path / "state", tmp_path / "backups"
+    (state / "logs").mkdir(parents=True)
+    backups.mkdir()
+    (state / "record.json").write_text("{}", encoding="utf-8")
+    for day in (1, 2, 3):
+        (state / "logs/only.txt").write_text(f"text of day {day}", encoding="utf-8")
+        baseline.create_backup(state, backups, f"daily-2020010{day}")
+    return state, backups
+
+
+def _tree(folder: pathlib.Path) -> dict[str, bytes | None]:
+    return {p.relative_to(folder).as_posix(): p.read_bytes() if p.is_file() else None for p in sorted(folder.rglob("*"))}
+
+
+@pytest.mark.parametrize("damage", ["changed", "missing", "more", "manifest"])
+def test_a_damaged_kept_backup_is_told_when_nothing_is_old_enough_to_go(tmp_path: pathlib.Path, damage: str) -> None:
+    """Side27 B01: with two backups there is nothing to remove, and a second call on the same day makes none."""
+    state, backups, _store = _daily_state(tmp_path)
+    baseline.create_backup(state, backups, "daily-20200101")
+    assert baseline.backup_daily(state, backups, keep=2)["status"] == "RETENTION_APPLIED"
+    again = baseline.backup_daily(state, backups, keep=2)
+    assert again["backup"] is None and again["status"] == "RETENTION_APPLIED" and again["not_whole"] == [] and len(again["kept"]) == 2
+    for name in again["kept"]:
+        folder, aside = backups / name, tmp_path / "aside"
+        if damage == "manifest" and name != "daily-20200101":
+            continue  # the one of today is made again, which the test of the daily backup shows
+        file = folder / {"more": "unknown.json", "manifest": baseline.BACKUP_MANIFEST_NAME}.get(damage, "record.json")
+        whole = file.read_bytes() if file.exists() else None
+        file.unlink(missing_ok=True)
+        if damage in ("changed", "more"):
+            file.write_text("[]", encoding="utf-8")
+        before = _tree(backups)
+        told = baseline.retain_backups(backups, "daily-", keep=2, apply=True)
+        assert told["status"] == "RETENTION_BLOCKED" and told["not_whole"] == [name]
+        for _ in range(2):  # each further run of the day says it again
+            with pytest.raises(baseline.BaselineError, match=f"RETENTION_BLOCKED {name}$"):
+                baseline.backup_daily(state, backups, keep=2)
+        assert _tree(backups) == before and not aside.exists()
+        file.unlink(missing_ok=True)
+        if whole is not None:
+            file.write_bytes(whole)
+    assert baseline.backup_daily(state, backups, keep=2)["status"] == "RETENTION_APPLIED"
+
+
+@pytest.mark.parametrize("found", ["nothing", "same", "other bytes", "shorter", "folder", "unknown file", "unknown in a folder"])
+def test_the_only_copy_of_a_file_goes_after_its_saved_form_was_read_again(tmp_path: pathlib.Path, found: str) -> None:
+    """Side27 B02: what already stands below ``saved`` counts by its bytes, never by its name."""
+    _state, backups = _three_days(tmp_path)
+    place = backups / "saved/daily-20200101"
+    target = place / "logs/only.txt"
+    if found != "nothing":
+        target.parent.mkdir(parents=True)
+    if found == "folder":
+        target.mkdir()
+    elif found == "unknown file":
+        (place / "other.txt").write_text("x", encoding="utf-8")
+    elif found == "unknown in a folder":
+        (place / "logs/other.txt").write_text("x", encoding="utf-8")
+    elif found != "nothing":
+        target.write_text({"same": "text of day 1", "other bytes": "text of day 9", "shorter": "text"}[found], encoding="utf-8")
+    before, good = _tree(backups), found in ("nothing", "same")
+    planned = baseline.retain_backups(backups, "daily-", keep=2)
+    assert _tree(backups) == before and planned["status"] == ("RETENTION_PLANNED" if good else "RETENTION_BLOCKED")
+    told = baseline.retain_backups(backups, "daily-", keep=2, apply=True)
+    if good:
+        assert told["status"] == "RETENTION_APPLIED" and told["removed"] == ["daily-20200101"] and target.read_text(encoding="utf-8") == "text of day 1"
+    else:
+        assert told["status"] == "RETENTION_BLOCKED" and told["removed"] == [] and told["saved_not_valid"] == ["daily-20200101"] and _tree(backups) == before
+
+
+def test_a_file_that_is_saved_wrongly_stops_the_removal(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _state, backups = _three_days(tmp_path)
+    monkeypatch.setattr(os, "link", lambda source, target: pathlib.Path(target).write_text("text of day 9", encoding="utf-8"))
+    told = baseline.retain_backups(backups, "daily-", keep=2, apply=True)
+    assert told["status"] == "RETENTION_BLOCKED" and told["removed"] == [] and told["saved_not_valid"] == ["daily-20200101"]
+    assert (backups / "daily-20200101/logs/only.txt").read_text(encoding="utf-8") == "text of day 1"
+
+
+def test_a_removal_that_was_cut_off_is_not_ended_over_a_wrong_saved_file(tmp_path: pathlib.Path) -> None:
+    _state, backups = _three_days(tmp_path)
+    left = backups / ".removing-daily-20200101"
+    (backups / "daily-20200101").rename(left)
+    wrong = backups / "saved/daily-20200101/logs/only.txt"
+    wrong.parent.mkdir(parents=True)
+    wrong.write_text("text of day 9", encoding="utf-8")
+    before = _tree(backups)
+    assert baseline.retain_backups(backups, "daily-", keep=2, apply=True)["status"] == "RETENTION_BLOCKED" and _tree(backups) == before
+    wrong.write_text("text of day 1", encoding="utf-8")
+    assert baseline.retain_backups(backups, "daily-", keep=2, apply=True)["status"] == "RETENTION_APPLIED" and not left.exists() and wrong.exists()
+
+
+def _day(state: pathlib.Path, backups: pathlib.Path, day: int) -> dict:
+    """The work of the timer on one more day."""
+    (state / "logs/only.txt").write_text(f"text of day {day}", encoding="utf-8")
+    baseline.create_backup(state, backups, f"daily-2020010{day}")
+    return baseline.retain_backups(backups, "daily-", keep=2, apply=True)
+
+
+@pytest.mark.parametrize("damage", ["changed", "manifest", "lost", "renamed", "size"])
+def test_damage_is_told_every_day_until_a_person_has_looked(tmp_path: pathlib.Path, damage: str) -> None:
+    """It does not become a success because newer backups came, whether it began before or after the last look."""
+    state, backups = _three_days(tmp_path)
+    folder = backups / "daily-20200102"
+    if damage == "changed":
+        (folder / "record.json").write_text("[]", encoding="utf-8")
+    elif damage == "lost":
+        (folder / "record.json").unlink()
+    elif damage == "manifest":
+        (folder / baseline.BACKUP_MANIFEST_NAME).unlink()
+    else:  # a manifest of another folder, or with a wrong size, whose own digest is right
+        rows = [dict(r, size=r["size"] + (damage == "size")) for r in baseline._listed(folder).values()]
+        baseline._write_manifest(folder, "daily-20200109" if damage == "renamed" else folder.name, rows)
+    for day in (4, 5, 6):
+        told = _day(state, backups, day)
+        assert told["status"] == "RETENTION_BLOCKED" and told["not_whole"] == ["daily-20200102"] and told["removed"] == []
+    assert sorted(p.name for p in backups.iterdir()) == [f"daily-2020010{n}" for n in range(1, 7)]
+    folder.rename(tmp_path / "looked at")  # a person has taken it out
+    assert _day(state, backups, 7)["status"] == "RETENTION_APPLIED"
+
+
+def test_a_removal_that_was_cut_off_is_proven_again_before_it_is_ended(tmp_path: pathlib.Path) -> None:
+    """The backup that proved it on that day can be damaged or taken out since then. What is left may be the last right copy."""
+    state, backups = _three_days(tmp_path)
+    for day in (1, 2):  # the same text in the first two backups only
+        shutil.rmtree(backups / f"daily-2020010{day}")
+        (state / "logs/only.txt").write_text("text of two days", encoding="utf-8")
+        baseline.create_backup(state, backups, f"daily-2020010{day}")
+    left = backups / ".removing-daily-20200101"
+    (backups / "daily-20200101").rename(left)
+    (left / "record.json").unlink()  # the cut came after the first file
+    (backups / "daily-20200102/logs/only.txt").unlink()
+    told = _day(state, backups, 4)
+    assert told["status"] == "RETENTION_BLOCKED" and told["not_whole"] == ["daily-20200102"] and left.exists()
+    (backups / "daily-20200102").rename(tmp_path / "looked at")
+    told = _day(state, backups, 5)
+    assert told["status"] == "RETENTION_APPLIED" and not left.exists() and told["saved"] == ["daily-20200101/logs/only.txt", "daily-20200103/logs/only.txt"]
+    assert (backups / "saved/daily-20200101/logs/only.txt").read_text(encoding="utf-8") == "text of two days"
+
+
+@pytest.mark.parametrize("damage", ["changed", "lost", "unknown", "manifest", "unknown folder"])
+def test_saved_files_are_read_again_on_every_day(tmp_path: pathlib.Path, damage: str) -> None:
+    """Their backup is gone, so they are the only copies. Their manifest stands beside them."""
+    state, backups = _three_days(tmp_path)
+    assert baseline.retain_backups(backups, "daily-", keep=2, apply=True)["status"] == "RETENTION_APPLIED" == _day(state, backups, 4)["status"]
+    place = backups / "saved/daily-20200101"
+    file = {"unknown": place / "logs/other.txt", "manifest": place / baseline.BACKUP_MANIFEST_NAME, "unknown folder": backups / "saved/other/x"}.get(damage, place / "logs/only.txt")
+    if damage in ("lost", "manifest"):
+        file.unlink()
+    else:
+        file.parent.mkdir(exist_ok=True)
+        file.write_text("text of day 9", encoding="utf-8")
+    for day in (5, 6):
+        told = _day(state, backups, day)
+        assert told["status"] == "RETENTION_BLOCKED" and told["saved_not_valid"] == ["other" if damage == "unknown folder" else "daily-20200101"] and told["removed"] == []
+
+
+def test_a_saved_file_that_is_lost_while_its_removal_is_cut_off_is_told(tmp_path: pathlib.Path) -> None:
+    _state, backups = _three_days(tmp_path)
+    (backups / "daily-20200101").rename(backups / ".removing-daily-20200101")
+    told = baseline.retain_backups(backups, "daily-", keep=2)
+    assert told["saved"] == ["daily-20200101/logs/only.txt"] and told["status"] == "RETENTION_PLANNED"
+    place = backups / "saved/daily-20200101"
+    place.mkdir(parents=True)
+    baseline._write_manifest(place, "daily-20200101", [baseline._listed(backups / ".removing-daily-20200101")["logs/only.txt"]])
+    before = _tree(backups)
+    told = baseline.retain_backups(backups, "daily-", keep=2, apply=True)
+    assert told["status"] == "RETENTION_BLOCKED" and told["saved_not_valid"] == ["daily-20200101"] and _tree(backups) == before
+
+
+def test_one_wrong_saved_file_keeps_every_older_backup(tmp_path: pathlib.Path) -> None:
+    state, backups = _three_days(tmp_path)
+    (state / "logs/only.txt").write_text("text of day 4", encoding="utf-8")
+    baseline.create_backup(state, backups, "daily-20200104")
+    wrong = backups / "saved/daily-20200102/logs/only.txt"
+    wrong.parent.mkdir(parents=True)
+    wrong.write_text("text of day 9", encoding="utf-8")
+    before = _tree(backups)
+    told = baseline.retain_backups(backups, "daily-", keep=2, apply=True)
+    assert told["status"] == "RETENTION_BLOCKED" and told["saved_not_valid"] == ["daily-20200102"] and told["removed"] == [] and _tree(backups) == before
+    with pytest.raises(baseline.BaselineError, match="RETENTION_BLOCKED"):
+        baseline.backup_daily(state, backups, keep=2)
+    assert {"daily-20200102", "daily-20200103", "daily-20200104"} <= {p.name for p in backups.iterdir()}
+
+
+@pytest.mark.skipif(os.name != "posix", reason="symlinks need rights on Windows; the host is Linux")
+@pytest.mark.parametrize("where", ["saved", "saved/daily-20200101", "saved/daily-20200101/logs", "saved/daily-20200101/logs/only.txt", "daily-20200103", "daily-20200102/logs/only.txt"])
+def test_no_symlink_stands_for_a_kept_or_saved_file(tmp_path: pathlib.Path, where: str) -> None:
+    """Even one that leads to the right bytes: what it names can go at any time."""
+    _state, backups = _three_days(tmp_path)
+    right = tmp_path / "elsewhere/daily-20200101/logs/only.txt"
+    right.parent.mkdir(parents=True)
+    right.write_text("text of day 1", encoding="utf-8")
+    path = backups / where
+    if where.startswith("saved"):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.symlink_to((tmp_path / "elsewhere").joinpath(*path.relative_to(backups).parts[1:]))
+    else:
+        path.rename(tmp_path / "moved")
+        path.symlink_to(tmp_path / "moved")
+    assert baseline.retain_backups(backups, "daily-", keep=2)["status"] == "RETENTION_BLOCKED"  # the plan tells it as well
+    told = baseline.retain_backups(backups, "daily-", keep=2, apply=True)
+    assert told["status"] == "RETENTION_BLOCKED" and told["removed"] == [] and (backups / "daily-20200101/logs/only.txt").read_text(encoding="utf-8") == "text of day 1"
+    assert right.read_text(encoding="utf-8") == "text of day 1" and path.is_symlink()
+
+
+def test_a_retention_that_is_cut_off_at_any_step_loses_nothing_and_is_ended_by_the_next(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    class Cut(BaseException):
+        pass
+    for step in range(20):
+        _state, backups = _three_days(tmp_path / str(step))
+        left = [step]
+
+        def cut(real):
+            def call(*args, **more):
+                if not left[0]:
+                    raise Cut
+                left[0] -= 1
+                return real(*args, **more)
+            return call
+        with monkeypatch.context() as power:
+            for name in ("link", "rename", "unlink", "rmdir", "mkdir", "replace"):  # every change that the retention makes on the disk
+                power.setattr(os, name, cut(getattr(os, name)))
+            try:
+                baseline.retain_backups(backups, "daily-", keep=2, apply=True)
+                ended = True
+            except Cut:
+                ended = False
+        only = [p for p in backups.rglob("only.txt") if p.read_text(encoding="utf-8") == "text of day 1"]
+        assert only, step
+        told = baseline.retain_backups(backups, "daily-", keep=2, apply=True)
+        assert told["status"] == "RETENTION_APPLIED" and told["not_whole"] == [] and sorted(p.name for p in backups.iterdir()) == ["daily-20200102", "daily-20200103", "saved"]
+        assert (backups / "saved/daily-20200101/logs/only.txt").read_text(encoding="utf-8") == "text of day 1"
+        if ended:
+            break
+    assert ended and step > 5
+
+
+def test_a_database_that_nobody_writes_keeps_its_exact_bytes_in_a_backup(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The receipts of the model answers seal such files by digest; a copy made by SQLite has the same rows and other bytes."""
+    state, backups = tmp_path / "state", tmp_path / "backups"
+    state.mkdir()
+    still, busy, late = (state / f"{name}.sqlite3" for name in ("still", "busy", "late"))
+    for path in (still, busy, late):
+        with contextlib.closing(sqlite3.connect(path)) as connection, connection:
+            connection.execute("CREATE TABLE facts(value TEXT)")
+            connection.execute("INSERT INTO facts VALUES('first')")
+    rows = lambda path: [value for (value,) in sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True).execute("SELECT value FROM facts")]  # noqa: E731
+    copy = shutil.copyfile
+
+    def copyfile(source, target):
+        out = copy(source, target)
+        if pathlib.Path(source).name == "late.sqlite3":  # a service writes it right after its bytes were taken
+            with contextlib.closing(sqlite3.connect(source)) as connection, connection:
+                connection.execute("INSERT INTO facts VALUES('second')")
+        return out
+    monkeypatch.setattr(shutil, "copyfile", copyfile)
+    with contextlib.closing(sqlite3.connect(busy)) as writer:
+        writer.execute("PRAGMA journal_mode=WAL")
+        writer.execute("INSERT INTO facts VALUES('only in the log beside it')")
+        writer.commit()
+        assert pathlib.Path(f"{busy}-wal").exists()
+        baseline.create_backup(state, backups, "one")
+    assert baseline._standing(backups / "one") == {"still.sqlite3", "busy.sqlite3", "late.sqlite3"}  # an old log beside a newer copy would change it
+    assert (backups / "one/still.sqlite3").read_bytes() == still.read_bytes()
+    assert rows(backups / "one/busy.sqlite3") == ["first", "only in the log beside it"] and rows(backups / "one/late.sqlite3") == ["first", "second"]
+
+
+def _half_written(path: pathlib.Path) -> sqlite3.Connection:
+    """A change that has put a part of its pages into the file and is not committed."""
+    with contextlib.closing(sqlite3.connect(path)) as connection, connection:
+        connection.execute("CREATE TABLE facts(value TEXT)")
+        connection.executemany("INSERT INTO facts VALUES(?)", [("old" * 300,)] * 400)
+    writer, before = sqlite3.connect(path), path.read_bytes()
+    writer.execute("PRAGMA cache_size=2")
+    writer.execute("UPDATE facts SET value=?", ("new" * 300,))
+    assert path.read_bytes() != before and pathlib.Path(f"{path}-journal").stat().st_size
+    return writer
+
+
+def _facts(path: pathlib.Path) -> set[str]:
+    with contextlib.closing(sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)) as connection:
+        return {value[:3] for (value,) in connection.execute("SELECT value FROM facts")}
+
+
+def test_a_half_written_database_is_never_kept_as_a_good_copy(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The change begins after the first look and ends after both digests were taken."""
+    state, writers = tmp_path / "state", []
+    state.mkdir()
+    copy, digest, look = shutil.copyfile, baseline._sha256, baseline._in_use
+
+    def copyfile(source, target):
+        if pathlib.Path(source).name == "facts.sqlite3" and not writers:
+            writers.append(_half_written(pathlib.Path(source)))
+        return copy(source, target)
+
+    def sha256(path):
+        out = digest(path)
+        if writers and ".making-" in path.as_posix():
+            writers[0].commit()
+        return out
+
+    def in_use(path):
+        out = look(path)
+        if writers and out:
+            writers[0].commit()
+        return out
+    (state / "facts.sqlite3").touch()
+    for name, value in (("_sha256", sha256), ("_in_use", in_use)):
+        monkeypatch.setattr(baseline, name, value)
+    monkeypatch.setattr(shutil, "copyfile", copyfile)
+    baseline.create_backup(state, tmp_path / "backups", "one")
+    writers[0].close()
+    assert _facts(tmp_path / "backups/one/facts.sqlite3") == {"new"}
+
+
+def test_a_journal_that_a_kill_left_does_not_stop_the_backup(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    state, backups, work = tmp_path / "state", tmp_path / "backups", tmp_path / "work"
+    state.mkdir()
+    work.mkdir()
+    writer = _half_written(work / "facts.sqlite3")
+    for name in ("facts.sqlite3", "facts.sqlite3-journal"):  # what stands on the disk after a kill at this moment
+        shutil.copyfile(work / name, state / name)
+    writer.close()
+    live = {path.name: path.read_bytes() for path in state.iterdir()}
+    baseline.create_backup(state, backups, "one")
+    assert baseline._standing(backups / "one") == {"facts.sqlite3"} and _facts(backups / "one/facts.sqlite3") == {"old"}
+    assert {path.name: path.read_bytes() for path in state.iterdir()} == live  # the live state is only read
+    assert baseline.restore_verify(backups / "one", tmp_path / "drills", "one")["status"] == "RESTORE_VERIFIED"
+    monkeypatch.setattr(baseline, "_copy_by_sqlite", lambda *_: (_ for _ in ()).throw(sqlite3.OperationalError("disk I/O error")))
+    with pytest.raises(baseline.BaselineError, match="BACKUP_DATABASE_NOT_READABLE facts.sqlite3"):
+        baseline.create_backup(state, backups, "two")
+    assert sorted(p.name for p in backups.iterdir()) == ["one"]
+
+
+def test_all_bytes_are_on_the_disk_before_a_manifest_stands_or_a_backup_goes(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Else a power cut could leave empty files under the name of a backup, and the unit would fail until a person has looked."""
+    _state, backups = _three_days(tmp_path)
+    seen: list[str] = []
+    monkeypatch.setattr(os, "sync", lambda: seen.append("sync"), raising=False)
+    for name in ("link", "replace", "rename"):
+        monkeypatch.setattr(os, name, lambda *args, _real=getattr(os, name), _name=name: (seen.append(_name), _real(*args))[1])
+    assert _day(tmp_path / "state", backups, 4)["removed"] == ["daily-20200101", "daily-20200102"]
+    one_goes = ["link", "sync", "replace", "sync", "rename"]
+    assert seen == ["sync", "replace", "rename", *one_goes, *one_goes]
+
+
+def test_a_backup_that_a_kill_cut_off_never_has_the_name_of_one(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    state, backups, _store = _daily_state(tmp_path)
+
+    class Cut(BaseException):
+        pass
+
+    def cut(*_args):
+        raise Cut
+    with monkeypatch.context() as power:
+        power.setattr(baseline, "_write_json", cut)
+        with pytest.raises(Cut):
+            baseline.backup_daily(state, backups, keep=2)
+    assert [p.name[:14] for p in backups.iterdir() if p.is_dir()] == [".making-daily-"]
+    with pytest.raises(baseline.BaselineError, match="BACKUP_ALREADY_EXISTS"):  # by hand nobody's unfinished work is taken over
+        baseline.create_backup(state, backups, next(p.name for p in backups.iterdir() if p.is_dir()).removeprefix(".making-"))
+    assert baseline.backup_daily(state, backups, keep=2)["backup"]["status"] == "BACKUP_COMPLETE"
+    assert [p.name[:6] for p in backups.iterdir() if p.is_dir()] == ["daily-"]
 
 
 def _create_backup_fixture(tmp_path: pathlib.Path) -> pathlib.Path:
@@ -1102,7 +1714,7 @@ def test_execution_host_currentness_strict_requires_ntp_and_ssh_only_firewall(
         "critical_probe_state", "telemetry_timer_state", "research_target_state", "ntp_state",
         "firewall_state", "persistent_state",
     }
-    encoded = json.dumps(strict)
+    encoded = re.sub("[0-9a-f]{64}", "", json.dumps(strict))  # a digest may hold the digits of the port by chance
     for raw in (MACHINE_ID, BOOT_ID, str(tmp_path), "2222"):
         assert raw not in encoded
     with pytest.raises(baseline.BaselineError, match="STRICT_SSH_PORT_REQUIRED"):
@@ -1246,7 +1858,7 @@ def test_critical_probe_has_no_network_credential_or_trading_surface(tmp_path: p
             imported.add((node.module or "").split(".")[0])
     assert imported <= {
         "__future__", "argparse", "hashlib", "json", "math", "os", "pathlib", "platform", "re", "shutil",
-        "sqlite3", "subprocess", "sys", "tempfile", "time", "datetime", "fractions", "typing", "fcntl", "msvcrt",
+        "sqlite3", "subprocess", "sys", "tempfile", "time", "datetime", "fractions", "typing", "fcntl", "msvcrt", "gzip", "zlib",
     }
     unit = (ROOT / "tools/deployment/systemd" / PROBE_UNIT).read_text(encoding="utf-8")
     assert "PrivateNetwork=true" in unit and "RestrictAddressFamilies=AF_UNIX" in unit

@@ -2771,3 +2771,8 @@ Contracts: `docs/hermes_delegated_specialists_contract.md`, `docs/autonomous_pap
 
 PROTECTED/Risk 4 repair package on PR #323 merge `27a1936d225603d5d4db1f970c5b2f8ea079382c`. What is judged before the parser: the forwarder of the custody child in `src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py`. Best prices of a market message: `src/data_layer/polymarket/market_truth_websocket.py` (`_apply_frame`).
 Contracts: `docs/hermes_delegated_specialists_contract.md`, section 9.1, and `docs/autonomous_paper_system_contract.md`, section 3. Frozen pair and certificate: `docs/wp_specs/S10-PLAN-ROUTE-ANSWER-SHAPE-01/`. Stable evidence: `docs/status_entries/S10-PLAN-ROUTE-ANSWER-SHAPE-01.md`. LIVE DISABLED.
+
+## S10-XL-FINAL-PAPER-ACTIVATION-03
+
+PROTECTED/Risk 4 XL package on PR #324 merge `2a4946ef84d4c369887a9e66bd16cddfb3559eda`. Paper policy: `src/research_runtime/paper_policy.py`, used by `src/research_runtime/autonomous_paper.py` (record version 2, `tuning`) and `tools/alpha/run_paper_forward.py` (plan version 4, `judge`). Exact fee: `src/paper_trading/accounting.py` (`exact_fee`). Packing and regular check: `tools/deployment/run_autonomous_paper.py` (`pack`, `cmd_check`). Daily backup and samples: `tools/deployment/runtime_baseline.py` (`backup_daily`, `paper_sample`).
+Contracts: `docs/autonomous_paper_system_contract.md`, section 12, `docs/research_paper_forward_contract.md` and `docs/hermes_delegated_specialists_contract.md`, section 14; runbook `tools/deployment/README.md`. Frozen pair and certificate: `docs/wp_specs/S10-XL-FINAL-PAPER-ACTIVATION-03/`. Stable evidence: `docs/status_entries/S10-XL-FINAL-PAPER-ACTIVATION-03.md`. LIVE DISABLED.

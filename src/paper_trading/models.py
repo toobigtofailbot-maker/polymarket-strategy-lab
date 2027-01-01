@@ -172,6 +172,8 @@ class ResearchPaperStrategyBinding:
     gate_c_eligible: bool
     live_promotion_eligible: bool
     real_capital_usd: str
+    # (market, taker fee rate) of every allowed market, or None: then each fill pays the flat fee_rate_bps, as before.
+    market_fee_rates: tuple[tuple[str, str], ...] | None = None
 
 
 PaperBinding = PaperStrategyBinding | ResearchPaperStrategyBinding
@@ -287,6 +289,8 @@ def _research_binding_preimage(
         "real_capital_usd",
     ):
         value.pop(key)
+    if value["market_fee_rates"] is None:  # a binding from before these rates keeps its identity
+        value.pop("market_fee_rates")
     return value
 
 
@@ -328,6 +332,7 @@ def build_research_strategy_binding(
     reserved_evidence_refs: Sequence[str],
     admitted_scope_refs: Sequence[str],
     created_time_ns: int,
+    market_fee_rates: Sequence[Sequence[str]] | None = None,
 ) -> ResearchPaperStrategyBinding:
     provisional = ResearchPaperStrategyBinding(
         SCHEMA_VERSION,
@@ -376,6 +381,7 @@ def build_research_strategy_binding(
         admitted_scope_refs=_ordered_unique_text(
             provisional.admitted_scope_refs, allow_empty=True
         ),
+        market_fee_rates=_fee_rates(market_fee_rates),
     )
     provisional = replace(
         provisional,
@@ -385,6 +391,14 @@ def build_research_strategy_binding(
     )
     validate_research_strategy_binding(provisional)
     return provisional
+
+
+def _fee_rates(value: object) -> tuple[tuple[str, str], ...] | None:
+    if value is None:
+        return None
+    if not isinstance(value, (tuple, list)) or any(not isinstance(item, (tuple, list)) or len(item) != 2 for item in value):
+        raise PaperTradingError("RESEARCH_BINDING_INVALID")
+    return tuple((_text(market), _text(rate)) for market, rate in value)
 
 
 def validate_research_strategy_binding(binding: object) -> None:
@@ -408,6 +422,14 @@ def validate_research_strategy_binding(binding: object) -> None:
     reserved = _ordered_unique_text(binding.reserved_evidence_refs, allow_empty=True)
     admitted = _ordered_unique_text(binding.admitted_scope_refs, allow_empty=True)
     if any(_ID_RE.fullmatch(item) is None for item in reserved + admitted):
+        raise PaperTradingError("RESEARCH_BINDING_INVALID")
+    rates = binding.market_fee_rates
+    if rates is not None and (  # rate x price x (1 - price) never costs more than the flat bound that the order sets aside
+        type(rates) is not tuple
+        or tuple(market for market, _rate in rates) != markets
+        or binding.execution_mode != "AGGRESSIVE_TAKER"
+        or any(decimal_value(rate, nonnegative=True) * 10_000 > decimal_value(binding.fee_rate_bps, nonnegative=True) for _market, rate in rates)
+    ):
         raise PaperTradingError("RESEARCH_BINDING_INVALID")
     for value in (
         binding.created_time_ns,
@@ -927,6 +949,8 @@ def dataclass_from_mapping(cls: type, value: Mapping[str, object]):
                 "admitted_scope_refs",
             ):
                 data[name] = tuple(data[name])
+            if "market_fee_rates" in data:
+                data["market_fee_rates"] = _fee_rates(data["market_fee_rates"])
         return cls(**data)
     except (KeyError, TypeError, ValueError):
         raise PaperTradingError("SERIALIZATION_INVALID") from None

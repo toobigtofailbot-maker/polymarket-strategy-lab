@@ -159,7 +159,7 @@ def test_research_binding_is_deterministic() -> None:
         "admitted_scope_refs", "created_time_ns", "research_paper_only",
         "simulated_paper_only", "qualification_claim", "executable_edge_claim",
         "wp173_qualified_evaluation_eligible", "gate_c_eligible",
-        "live_promotion_eligible", "real_capital_usd",
+        "live_promotion_eligible", "real_capital_usd", "market_fee_rates",
     )
     validate_research_strategy_binding(binding)
 
@@ -242,3 +242,22 @@ def test_reserved_evidence_requires_proven_non_overlap() -> None:
             reserved_evidence_refs=(reserved,), admitted_scope_refs=(proof,)
         )
     assert _research_binding().reserved_evidence_refs == ()
+
+
+def test_a_binding_without_market_rates_keeps_its_old_identity_and_form() -> None:
+    assert _research_binding().binding_id == "researchpaperbinding:sha256:dd79a7aa7706e6b68dd7ed0310b6d963d7fa9c11595756b27271f51b26c6cf2e"
+    assert _research_binding(market_fee_rates=(("market:a", "0.01"),)).binding_id != _research_binding().binding_id
+
+
+@pytest.mark.parametrize("rates", [
+    (), (("market:b", "0.01"),), (("market:a", "0.01"), ("market:a", "0.01")), (("market:a", "0.0101"),), (("market:a", "-0.01"),), (("market:a", 0.01),), (("market:a",),), "0.01",
+])
+def test_market_rates_name_every_allowed_market_once_and_stay_under_the_bound(rates) -> None:
+    with pytest.raises(PaperTradingError):
+        _research_binding(market_fee_rates=rates)
+    validate_research_strategy_binding(_research_binding(market_fee_rates=(("market:a", "0.01"),)))
+
+
+def test_market_rates_belong_to_taker_orders_only() -> None:
+    with pytest.raises(PaperTradingError, match="RESEARCH_BINDING_INVALID"):
+        _research_binding(execution_mode="PASSIVE_MAKER", order_ttl_ns=10, market_fee_rates=(("market:a", "0.01"),))
