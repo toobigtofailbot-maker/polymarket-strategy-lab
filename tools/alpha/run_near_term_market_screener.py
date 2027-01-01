@@ -99,6 +99,37 @@ FIELDS = {
                'network_attempts','provider_dispatches'),
     'source': ('request_index','receipt_sha256','raw_sha256'),
 }
+# Opt-in category-stratified mode (S10-ALPHA-STRAT-01): observed tag-query lanes,
+# not row-level taxonomy. v2 records above stay byte-identical.
+STRAT_SCHEMA = 'near-term-market-screen@3.0.0'
+LANES = (('84','Weather'),('100328','Economy'),('74','Science'),('1','Sports'))
+FIELDS.update(
+    strat_market=FIELDS['market']+('lane_tag_ids',),
+    strat_manifest=FIELDS['manifest']+('lanes',),
+    lane=('tag_id','label','pages','raw_rows','new_unique','identical_duplicates','conflicting_ids','stop_reason'))
+
+
+def strat_config(days):
+    require(type(days) is int and 1<=days<=30)
+    return dict(CONFIG,schema_version=STRAT_SCHEMA,window_s=days*86400,tag_lanes=[list(lane) for lane in LANES])
+
+
+def mode(config):
+    """Return (schema, all_horizons, horizon_days) for exactly one frozen config."""
+    if config==CONFIG:
+        return SCHEMA,False,None
+    if config==dict(CONFIG,window_s=0):
+        return SCHEMA,True,None
+    if config==V2_CONFIG:
+        return V2_SCHEMA,False,None
+    if config==V2_PRIORITY_CONFIG:
+        return V2_PRIORITY_SCHEMA,False,None
+    if config==V2_PIPELINE_CONFIG:
+        return V2_PIPELINE_SCHEMA,False,None
+    require(type(config) is dict and type(config.get('window_s')) is int)
+    days=config['window_s']//86400
+    require(config==strat_config(days))
+    return STRAT_SCHEMA,False,days
 
 
 class Refused(ValueError):
@@ -196,7 +227,7 @@ def timestamp(value):
     return seconds*NS + parsed.microsecond*1000
 
 
-def time_bucket(value, as_of):
+def time_bucket(value, as_of, window_s=7200):
     if value is None:
         return 'MISSING', None
     if type(value) is str and re.fullmatch(r'\d{4}-\d\d-\d\d', value):
@@ -207,7 +238,7 @@ def time_bucket(value, as_of):
         end = timestamp(value)
     except (ValueError, OverflowError, OSError):
         return 'MALFORMED', None
-    return ('EXPIRED' if end<=as_of else 'FUTURE_OUTSIDE' if end-as_of>7200*NS else 'IN_WINDOW'), end
+    return ('EXPIRED' if end<=as_of else 'FUTURE_OUTSIDE' if end-as_of>window_s*NS else 'IN_WINDOW'), end
 
 
 def discovery_url(offset, as_of, *, all_horizons=False):
@@ -222,10 +253,26 @@ def discovery_url(offset, as_of, *, all_horizons=False):
     return 'https://gamma-api.polymarket.com/markets?'+query
 
 
+def strat_url(tag, offset, as_of, days):
+    require(tag in dict(LANES) and type(offset) is int and 0<=offset<=1900 and offset%100==0)
+    require(type(as_of) is int and as_of>=0 and type(days) is int and 1<=days<=30)
+    return 'https://gamma-api.polymarket.com/markets?'+urllib.parse.urlencode((('closed','false'),
+        ('active','true'),('tag_id',tag),('end_date_min',utc(as_of)),('end_date_max',utc(as_of+days*86400*NS)),
+        ('order','endDate'),('ascending','true'),('limit','100'),('offset',str(offset))))
+
+
 def checked_url(url, as_of=None):
     require(type(url) is str and len(url)<=512)
     if url.startswith('https://gamma-api.polymarket.com/markets?'):
         query=urllib.parse.parse_qs(urllib.parse.urlsplit(url).query,strict_parsing=True)
+        if 'tag_id' in query:
+            require(all(len(v)==1 for v in query.values()) and set(query)=={'closed','active','tag_id',
+                'end_date_min','end_date_max','order','ascending','limit','offset'})
+            begin=timestamp(query['end_date_min'][0])
+            days,rest=divmod(timestamp(query['end_date_max'][0])-begin,86400*NS)
+            require(rest==0 and (as_of is None or begin==as_of))
+            require(url==strat_url(query['tag_id'][0],int(query['offset'][0]),begin,days))
+            return url
         if set(query) == {'closed', 'limit', 'offset'}:
             require(all(len(v)==1 for v in query.values()))
             require(url == discovery_url(int(query['offset'][0]), as_of or 0, all_horizons=True))
@@ -385,7 +432,55 @@ def category(value):
     return digest(canonical(value)), key.upper() if key in FEE_RATES else 'OPAQUE_CATEGORY', False
 
 
-def catalog(receipts, body, as_of, *, all_horizons=False, research_v2=False, priority=False):
+def lanes(receipts, body, as_of, days):
+    """Replay fair lane rotation over discovery receipts; return (lane states, pages, next URL).
+
+    The next page is the active lane with the fewest pages, ties in frozen lane order.
+    A lane still active once discovery stops is finalized by the caller.
+    """
+    state={tag:dict(tag_id=tag,label=label,pages=0,raw_rows=0,new_unique=0,identical_duplicates=0,
+                    conflicting_ids=0,stop_reason=None) for tag,label in LANES}
+    hashes={tag:set() for tag in state};last={};pages=[]
+
+    def pending():
+        active=[tag for tag,_ in LANES if state[tag]['stop_reason'] is None]
+        if len(pages)>=20 or not active:
+            return None
+        tag=min(active,key=lambda t:state[t]['pages'])
+        return tag,strat_url(tag,state[tag]['pages']*100,as_of,days)
+
+    for r in (r for r in receipts if r['endpoint_kind']=='DISCOVERY'):
+        planned=pending()
+        require(planned is not None and r['url']==planned[1])
+        lane=state[planned[0]];lane['pages']+=1;pages.append((r,planned[0]))
+        if r['body_state']!='AVAILABLE':
+            lane['stop_reason']=('SOURCE_INVALID' if r['body_state'] in ('INVALID','OVERSIZE')
+                else 'FILTER_CONTRACT_UNVERIFIED' if r['status_class']=='HTTP_4XX' else 'SOURCE_UNAVAILABLE')
+            continue
+        rows=source_body(r,body);lane['raw_rows']+=len(rows)
+        page_hash=digest(canonical(rows))
+        ordered=True;previous=last.get(lane['tag_id'])
+        for market in rows:
+            try:
+                end=timestamp(market.get('endDate'))
+            except (ValueError,OverflowError,OSError):
+                ordered=False;break
+            ordered=previous is None or previous<=end
+            if not ordered:break
+            previous=end
+        last[lane['tag_id']]=previous
+        if len(rows)==100 and page_hash in hashes[lane['tag_id']]:
+            lane['stop_reason']='SORT_OR_PAGINATION_UNVERIFIED'
+        elif not ordered:
+            lane['stop_reason']='ORDER_UNVERIFIED'
+        elif len(rows)<100:
+            lane['stop_reason']='PAGE_BOUND_REACHED'
+        hashes[lane['tag_id']].add(page_hash)
+    planned=pending()
+    return state,pages,None if planned is None else planned[1]
+
+
+def catalog(receipts, body, as_of, *, all_horizons=False, days=None, research_v2=False, priority=False):
     research_v2 = research_v2 or priority
     identify = v2_priority_identity if priority else v2_identity if research_v2 else identity
     entries, seen, conflicts, page_hashes = [], {}, set(), set()
@@ -393,8 +488,15 @@ def catalog(receipts, body, as_of, *, all_horizons=False, research_v2=False, pri
     pages = [r for r in receipts if r['endpoint_kind']=='DISCOVERY']
     raw_rows = duplicates = 0
     stop = 'SOURCE_UNAVAILABLE'
+    window_s = 7200 if days is None else days*86400
+    if days is not None:
+        lane_state,lane_pages,_=lanes(receipts,body,as_of,days)
+        lane_of={r['request_index']:lane_state[tag] for r,tag in lane_pages}
+        member,lane_conflicts={},{tag:set() for tag in lane_state}
     for r in pages:
+        lane=None if days is None else lane_of[r['request_index']]
         if r['body_state']!='AVAILABLE':
+            if lane:continue  # stratified lanes stop independently
             stop = 'SOURCE_INVALID' if r['body_state'] in ('INVALID','OVERSIZE') else 'FILTER_CONTRACT_UNVERIFIED' if r['status_class']=='HTTP_4XX' else 'SOURCE_UNAVAILABLE'
             break
         rows = source_body(r, body)
@@ -423,11 +525,14 @@ def catalog(receipts, body, as_of, *, all_horizons=False, research_v2=False, pri
             if key in seen:
                 if seen[key][0]==fingerprint:
                     duplicates += 1
+                    if lane:lane['identical_duplicates']+=1
                 else:
                     conflicts.add(key)
+                    if lane:lane_conflicts[lane['tag_id']].add(key)
+                if lane:member[key].add(lane['tag_id'])
                 continue
             ckey, label, malformed = category(market.get('category'))
-            bucket, end = time_bucket(market.get('endDate'),as_of)
+            bucket, end = time_bucket(market.get('endDate'),as_of,window_s)
             row = record('market',market_id=mid if valid_id else None,
                 source_request_index=r['request_index'],source_row_index=ordinal,category_key=ckey,
                 protocol_state=protocol,status_state=status(market),time_state=bucket,
@@ -437,12 +542,22 @@ def catalog(receipts, body, as_of, *, all_horizons=False, research_v2=False, pri
             item = (market,row,tokens,end,label,malformed)
             seen[key]=(fingerprint,item)
             entries.append(item)
+            if lane:
+                member[key]={lane['tag_id']};lane['new_unique']+=1
+        if lane:continue
         if repeated:
             stop = 'SORT_OR_PAGINATION_UNVERIFIED'
             break
         stop = 'PAGE_BOUND_REACHED' if len(rows)<100 else 'COVERAGE_TRUNCATED' if len(pages)==20 else 'ACQUISITION_BUDGET_EXHAUSTED'
         if len(rows)<100:
             break
+    if days is not None:
+        for tag,lane in lane_state.items():
+            lane['conflicting_ids']=len(lane_conflicts[tag])
+            if lane['stop_reason'] is None:
+                lane['stop_reason']='COVERAGE_TRUNCATED' if len(pages)==20 else 'ACQUISITION_BUDGET_EXHAUSTED'
+        incomplete=[lane_state[t]['stop_reason'] for t,_ in LANES if lane_state[t]['stop_reason']!='PAGE_BOUND_REACHED']
+        stop=incomplete[0] if incomplete else 'PAGE_BOUND_REACHED'
     for key, (_,item) in seen.items():
         market,row,tokens,end,label,malformed=item
         reasons=row['reason_codes']
@@ -458,6 +573,9 @@ def catalog(receipts, body, as_of, *, all_horizons=False, research_v2=False, pri
         if not all_horizons and row['time_state']!='IN_WINDOW': reasons.append('TIME_UNKNOWN_OR_OUTSIDE')
         if row['filter_state']=='FILTER_MISMATCH': reasons.append('FILTER_MISMATCH')
         if not reasons: row['selection_state']=V2_UNACQUIRED if research_v2 else 'NOT_ACQUIRED'
+        if days is not None:
+            row['lane_tag_ids']=[tag for tag,_ in LANES if tag in member[key]]
+            record('strat_market',**row)
     candidates = sorted((e for e in entries if not e[1]['reason_codes']),key=(lambda e:(e[3] if e[3] is not None and e[3]>as_of else 2**63, e[1]['market_id'])) if all_horizons else (lambda e:(e[3], int(e[1]['market_id']))) if research_v2 else (lambda e:e[3]))
     selected=candidates[:V2_PRIORITY_CONFIG['market_cap'] if priority else 10]
     if priority and selected:
@@ -469,6 +587,8 @@ def catalog(receipts, body, as_of, *, all_horizons=False, research_v2=False, pri
         invalid=sum(r['body_state'] in ('INVALID','OVERSIZE') for r in pages),raw_rows=raw_rows,
         unique_ids=sum(type(k) is str for k in seen),identical_duplicates=duplicates,
         conflicting_ids=len(conflicts),stop_reason=stop,external_universe_completeness='UNPROVEN')
+    if days is not None:
+        coverage['lanes']=[record('lane',**lane_state[t]) for t,_ in LANES]  # analyze moves these to the manifest
     return entries,selected,coverage
 
 
@@ -827,14 +947,14 @@ def v2_pipeline_counts(tokens, skipped):
 
 def analyze(root,started,receipts,evaluated,finished_monotonic_ns=None):
     config=read_record(root/'config.json')
-    require(config in (CONFIG, dict(CONFIG, window_s=0), V2_CONFIG, V2_PRIORITY_CONFIG, V2_PIPELINE_CONFIG))
-    pipeline = config == V2_PIPELINE_CONFIG
-    priority = pipeline or config == V2_PRIORITY_CONFIG
-    research_v2 = priority or config == V2_CONFIG
-    all_horizons=config['window_s']==0
+    schema,all_horizons,days=mode(config)
+    pipeline = schema == V2_PIPELINE_SCHEMA
+    priority = pipeline or schema == V2_PRIORITY_SCHEMA
+    research_v2 = priority or schema == V2_SCHEMA
     body=lambda name:read_bytes(root/'op-000001'/name,CONFIG['max_body_bytes'])
     entries,selected,coverage=catalog(receipts,body,started['as_of_ns'],
-                                      all_horizons=all_horizons,research_v2=research_v2,priority=priority)
+        all_horizons=all_horizons,days=days,research_v2=research_v2,priority=priority)
+    lane_rows=coverage.pop('lanes',None)
     rows=[item[1] for item in entries]
     books=[r for r in receipts if r['endpoint_kind']=='BOOK']
     expected_pairs=[(item,t) for item in selected for t in sorted(item[2],key=int)]
@@ -931,12 +1051,13 @@ def analyze(root,started,receipts,evaluated,finished_monotonic_ns=None):
         inconclusive_count=len(tokens) if research_v2 else sum(t['state']==UNKNOWN for t in tokens),
         resolution_within_120m_confirmed_count=0,
         external_universe_completeness='UNPROVEN',claim='RESEARCH_ONLY')
-    manifest=record('manifest',schema_version=config['schema_version'],config_sha256=started['config_sha256'],
+    values=dict(schema_version=schema,config_sha256=started['config_sha256'],
         started_sha256=digest(read_bytes(root/'op-000001/started.json')),as_of_utc=started['as_of_utc'],
         mechanics_evaluated_ns=evaluated,fee_policy_version=config['fee_policy_version'],
         sources=[record('source',request_index=r['request_index'],receipt_sha256=digest(canonical(r)+b'\n'),
                         raw_sha256=r['raw_sha256']) for r in receipts],coverage=record('coverage',**coverage),
         categories=category_rows,markets=rows,tokens=tokens,summary=summary)
+    manifest=record('manifest',**values) if days is None else record('strat_manifest',**values,lanes=lane_rows)
     if research_v2:
         manifest.update(research_gaps=list(V2_GAPS), acquisition_stop_reason=stopped or 'BOUNDED_COMPLETE',
                         finished_monotonic_ns=finished_monotonic_ns)
@@ -950,16 +1071,22 @@ def late(begun, received, started):
     return received-begun >= 15*NS or received-started['started_monotonic_ns'] >= 240*NS
 
 
-def terminal(status='BLOCKED',manifest_sha256=None,summary=None,*,schema=SCHEMA):
+def terminal(status='BLOCKED',manifest_sha256=None,summary=None,schema=SCHEMA):
     return record('terminal',schema_version=schema,status=status,
         error_codes=[] if status=='COMPLETED' else ['CAPTURE_REFUSED'],manifest_sha256=manifest_sha256,summary=summary)
 
 
 def run(scratch_dir, *, transport=None, clock_ns=time.time_ns, monotonic=time.monotonic,
-        all_horizons=False, research_v2=False, research_v2_priority=False, research_v2_pipeline=False):
+        all_horizons=False, horizon_days=None, research_v2=False, research_v2_priority=False,
+        research_v2_pipeline=False):
     root=None
     owned=False
+    schema=(V2_PIPELINE_SCHEMA if research_v2_pipeline is True else V2_PRIORITY_SCHEMA if research_v2_priority is True
+            else V2_SCHEMA if research_v2 is True else SCHEMA)
     try:
+        if horizon_days is not None:
+            require(all(flag is False for flag in (all_horizons,research_v2,research_v2_priority,research_v2_pipeline)))
+            config=strat_config(horizon_days);schema=STRAT_SCHEMA
         root=safe(scratch_dir)
         if not root.exists(): root.mkdir(mode=0o700)
         require(root.is_dir() and not any(root.iterdir()))
@@ -967,8 +1094,9 @@ def run(scratch_dir, *, transport=None, clock_ns=time.time_ns, monotonic=time.mo
         require(all(type(flag) is bool for flag in profiles) and sum(profiles) <= 1)
         pipeline = research_v2_pipeline
         priority = pipeline or research_v2_priority
-        config = V2_PIPELINE_CONFIG if pipeline else V2_PRIORITY_CONFIG if priority else V2_CONFIG if research_v2 else dict(CONFIG,window_s=0) if all_horizons else CONFIG
-        schema = config['schema_version']
+        if horizon_days is None:
+            config = V2_PIPELINE_CONFIG if pipeline else V2_PRIORITY_CONFIG if priority else V2_CONFIG if research_v2 else dict(CONFIG,window_s=0) if all_horizons else CONFIG
+            schema = config['schema_version']
         write(root/'config.json',config)
         op=root/'op-000001';op.mkdir(mode=0o700)
         owned=True
@@ -1023,11 +1151,16 @@ def run(scratch_dir, *, transport=None, clock_ns=time.time_ns, monotonic=time.mo
             write(op/f'receipt-{i:02d}.json',receipt);receipts.append(receipt)
             return receipt
 
-        page_hashes=set()
         body=lambda n:read_bytes(op/n,CONFIG['max_body_bytes'])
+        # shortcut: each page replays earlier pages (<=20, O(n^2) parses inside the 240 s budget); cache bodies if pages grow.
+        while horizon_days is not None and monotonic()<deadline:
+            planned=lanes(receipts,body,as_of,horizon_days)[2]
+            if planned is None:break
+            collect('DISCOVERY',planned)
+        page_hashes=set()
         halted=False
         selected=[]
-        for offset in range(0,2000,100):
+        for offset in range(0,2000,100) if horizon_days is None else ():
             if monotonic()>=deadline:break
             receipt=collect('DISCOVERY',discovery_url(offset,as_of,all_horizons=all_horizons))
             if priority:
@@ -1046,7 +1179,7 @@ def run(scratch_dir, *, transport=None, clock_ns=time.time_ns, monotonic=time.mo
             if len(page)<100 or page_hash in page_hashes:break
             page_hashes.add(page_hash)
         if not priority:
-            _,selected,_=catalog(receipts,body,as_of,all_horizons=all_horizons,research_v2=research_v2)
+            _,selected,_=catalog(receipts,body,as_of,all_horizons=all_horizons,days=horizon_days,research_v2=research_v2)
         pages=len(receipts)
         while pipeline and not halted and monotonic()<deadline:
             upcoming,_,_,_=v2_pipeline_books(selected,receipts[pages:],body,started)
@@ -1072,9 +1205,7 @@ def run(scratch_dir, *, transport=None, clock_ns=time.time_ns, monotonic=time.mo
         return result
     except Exception:
         # Never repair a partial operation or expose input/exception text.
-        result=terminal(schema=V2_PIPELINE_SCHEMA if research_v2_pipeline is True else
-                        V2_PRIORITY_SCHEMA if research_v2_priority is True else
-                        V2_SCHEMA if research_v2 is True else SCHEMA)
+        result=terminal(schema=schema)
         if owned:
             try:
                 if not (op/'terminal.json').exists():
@@ -1094,13 +1225,12 @@ def verify(scratch_dir):
         root=safe(scratch_dir);op=root/'op-000001'
         require({p.name for p in root.iterdir()}=={'config.json','op-000001','index-op-000001.json'})
         config=read_record(root/'config.json')
-        require(config in (CONFIG,dict(CONFIG,window_s=0),V2_CONFIG,V2_PRIORITY_CONFIG,V2_PIPELINE_CONFIG))
-        pipeline = config == V2_PIPELINE_CONFIG
-        priority = pipeline or config == V2_PRIORITY_CONFIG
-        research_v2 = priority or config == V2_CONFIG
-        schema = config['schema_version']
-        result['schema_version'] = schema
-        all_horizons=config['window_s']==0
+        schema,all_horizons,days=mode(config)
+        pipeline = schema == V2_PIPELINE_SCHEMA
+        priority = pipeline or schema == V2_PRIORITY_SCHEMA
+        research_v2 = priority or schema == V2_SCHEMA
+        if research_v2:
+            result['schema_version'] = schema
         started=read_record(op/'started.json')
         require(set(started)==set(FIELDS['started']) and started['schema_version']==schema
             and type(started['as_of_ns']) is int and utc(started['as_of_ns'])==started['as_of_utc']
@@ -1109,6 +1239,7 @@ def verify(scratch_dir):
         evaluated=manifest['mechanics_evaluated_ns']
         require(type(evaluated) is int and evaluated>=started['as_of_ns'])
         receipts=[];expected_files={'started.json','manifest.json','terminal.json'};books=False;pages=0
+        body=lambda n:read_bytes(op/n,CONFIG['max_body_bytes'])
         discovery_stopped=False;page_hashes=set()
         previous_received=started['started_monotonic_ns']
         paths=sorted(op.glob('receipt-*.json'));require(len(paths)<=config['request_cap'])
@@ -1117,7 +1248,9 @@ def verify(scratch_dir):
             receipt=read_record(path);require(set(receipt)==set(FIELDS['receipt']))
             require(type(receipt['request_index']) is int and receipt['request_index']==i
                 and receipt['schema_version']==schema and receipt['endpoint_kind'] in ('DISCOVERY','BOOK'))
-            if receipt['endpoint_kind']=='DISCOVERY':
+            if receipt['endpoint_kind']=='DISCOVERY' and days is not None:
+                require(not books and receipt['url']==lanes(receipts,body,started['as_of_ns'],days)[2])
+            elif receipt['endpoint_kind']=='DISCOVERY':
                 require(not books and not discovery_stopped and pages<20 and receipt['url']==discovery_url(pages*100,started['as_of_ns'],all_horizons=all_horizons));pages+=1
             else:
                 # analyze() re-derives the priority profile's exact earlier page boundary.
@@ -1193,14 +1326,17 @@ def main(argv=None):
         parser.add_argument('command',choices=['run','verify'])
         parser.add_argument('--scratch-dir',required=True)
         profile=parser.add_mutually_exclusive_group()
+        profile.add_argument('--horizon-days',type=int)
         profile.add_argument('--research-v2',action='store_true')
         profile.add_argument('--research-v2-priority',action='store_true')
         profile.add_argument('--research-v2-pipeline',action='store_true')
         args=parser.parse_args(argv)
-        require(args.command=='run' or not (args.research_v2 or args.research_v2_priority or args.research_v2_pipeline))
-        result=run(args.scratch_dir,research_v2=args.research_v2,
-                   research_v2_priority=args.research_v2_priority,
-                   research_v2_pipeline=args.research_v2_pipeline) if args.command=='run' else verify(args.scratch_dir)
+        require(args.command=='run' or not (args.horizon_days is not None or args.research_v2
+                or args.research_v2_priority or args.research_v2_pipeline))
+        horizon={} if args.horizon_days is None else dict(horizon_days=args.horizon_days)
+        result=(run(args.scratch_dir,research_v2=args.research_v2,research_v2_priority=args.research_v2_priority,
+                    research_v2_pipeline=args.research_v2_pipeline,**horizon)
+                if args.command=='run' else verify(args.scratch_dir))
     except Exception:
         result=terminal()
     print(canonical(result).decode('utf-8'))
