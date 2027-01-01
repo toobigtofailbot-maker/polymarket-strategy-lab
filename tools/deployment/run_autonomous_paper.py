@@ -1133,10 +1133,11 @@ class Stepper:
         need = AP.topic_need(topic, f"need-{ordinal:06d}", AP._line(market["question"]), market_id, market["rule_sha256"], _day_time(now))
         self.add("NEED", {"ordinal": ordinal, "market_id": market_id, "rule_sha256": market["rule_sha256"], "receipt": AP.child(found.record, found.sha256, "SOURCE_NEED", ordinal, {"need": need}, now)})
 
-    def task(self, found: Standing, batch: dict, selection: dict) -> bool:
-        """One native case in a folder of its own: exact rule, admitted sources, facts of earlier roles and the questions that go along."""
+    def task(self, found: Standing, batch: dict, selection: dict | None) -> bool:
+        """One native case in a folder of its own: exact rule, admitted sources, facts of earlier roles and the questions that go along.
+        A new segment has no selection while its markets are still being chosen; then no case is made."""
         book, record, now, ordinal = self.book, found.record, self.world.clock(), len(self.book.tasks) + 1
-        facts = {m["market_id"]: m["facts"] for m in selection["markets"] if m["facts"] is not None}
+        facts = {m["market_id"]: m["facts"] for m in (selection or {"markets": []})["markets"] if m["facts"] is not None}
         market = batch["market_id"]
         if market not in facts:
             return False

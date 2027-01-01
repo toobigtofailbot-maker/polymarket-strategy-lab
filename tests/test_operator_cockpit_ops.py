@@ -1565,7 +1565,7 @@ def test_the_view_follows_a_real_fixture_run_over_a_restart_a_stop_and_the_end(t
     chain.says(1)
     while not chain.held():
         chain.turns()
-        assert len(PAPER.W.seals()) < 9
+        assert len(PAPER.W.seals()) < 9, json.dumps(chain.cycle()["finished"])
     before = seen()["status"]
     agree()
     assert before["cycles"]["fills"] >= 1 and [p["state"] for p in before["paper"]["positions"]] == ["HELD"] and before["learning"]["forecasts"] == 1 and before["signals"][0]["state"] == "USABLE"
@@ -1632,14 +1632,22 @@ def test_one_word_for_the_system_and_no_failure_before_the_first_record(tmp_path
     assert cockpit._needs(config, "/api/paper/summary") is None
 
 
+def account_of(status) -> dict:
+    """What the page shows of the last closed cycle of one status file."""
+    found = json.loads(status.read_bytes())
+    closed = cockpit_paper.closed_cycle(status, found)
+    return cockpit_paper.performance(closed[0], closed[0].report)
+
+
 @pytest.mark.skipif(os.name != "posix", reason="the services run on Linux alone")
 def test_the_page_shows_the_last_closed_cycle_of_a_verified_chain_and_nothing_else(tmp_path, monkeypatch) -> None:
     """X03 and X04: chosen by the journal, never by the time of a file; every changed, linked or foreign file closes the account."""
     from tests.deployment import test_autonomous_paper as PAPER
     PAPER.layout(tmp_path, monkeypatch)
-    PAPER.install(PAPER.record(provider=PAPER.route()))
+    PAPER.install(PAPER.signed(provider=PAPER.route()))  # the form in use; its run report is version 4
     clock = PAPER.Clock()
-    chain = PAPER.Chain(PAPER.Venue(clock, [PAPER.row(m, "Will the Fed r\u00e4ise \u2013 or hold?" if m == 3 else None) for m in (1, 2, 3)]))  # the journal hashes escaped text
+    chain = PAPER.Chain(PAPER.Venue(clock, [PAPER.row(m, "Will the Fed r\u00e4ise \u2013 or hold?" if m == 3 else None, orderMinSize=5) for m in (1, 2, 3)]))  # the journal hashes escaped text
+    PAPER.offers(chain.venue, 1, 2, 3, yes=("0.48", "0.50"))
     root, real = PAPER.W.STATE_ROOT, cockpit.time
     config = cockpit.CockpitConfig(_market_store(tmp_path), _experiment_store(tmp_path), research_status_path=root / "status.json")
     app = cockpit.create_app(config)

@@ -43,7 +43,7 @@ from src.paper_trading.store import JournalEvent, PaperStore
 CHECK_SECONDS = 300
 MAX_POINTS = 2000
 NO_PRICE = "HELD_POSITION_WITHOUT_PRICE"
-REPORT_SCHEMAS = ("s10-paper-forward-report-v1", "s10-paper-forward-report-v2", "s10-paper-forward-report-v3")
+REPORT_SCHEMAS = ("s10-paper-forward-report-v1", "s10-paper-forward-report-v2", "s10-paper-forward-report-v3", "s10-paper-forward-report-v4")
 # The names of the gap rule of tools/alpha/run_paper_forward.py; a test keeps both equal.
 GAP_RULE, ADDED = "s10-paper-book-gap-v1", "book-gap-v1:"
 GAP_REASONS = ("EMPTY_BOOK", "EMPTY_BID", "EMPTY_ASK", "CROSSED", "LOCKED", "AWAITING_SNAPSHOT", "HEAL_HELD")

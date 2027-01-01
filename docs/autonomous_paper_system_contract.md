@@ -23,7 +23,7 @@ This package reaches the first only.
 
 ## 2. The standing record
 
-One file, `/etc/polymarket/autonomous-paper/authorization.json`, schema `s10-paper-standing-authorization-v2`; version 1, without a policy, is still read and its cycles stay as they were. Without it nothing starts; the default is off. The code holds the closed list of fields and the range of each number.
+One file, `/etc/polymarket/autonomous-paper/authorization.json`, schema `s10-paper-standing-authorization-v2`; version 1, without a policy, is still read and its cycles stay as they were. Every part that reads the record takes exactly these two versions, also the custody process of the model route (S10-PAPER-RECORD-V2-CUSTODY-01). Without it nothing starts; the default is off. The code holds the closed list of fields and the range of each number.
 
 - **Trust.** Folder and file belong to root, the file is regular, has one link, and group and others cannot write. `authorize` installs it only for root, at a terminal, after the owner typed the SHA-256 of the exact bytes. It names one
   release and one host. `template` prints it with empty owner values and grants nothing. No service writes it.
@@ -61,7 +61,8 @@ service goes on from seals, journal and stores, and nothing is done twice. A cut
 - **Single markets.** A held or waiting market is read from the same address by its number, because the page of one market gives no event since 2026, and a market without its event is refused. The page of one market is read for held and ended ones, whose end only it proves.
 - **Choice of markets.** Fixed rules: held positions, valid signals, longest waiting, then a turn by digest. Each market that was read is counted with its reason. Read pages are not all pages, and the status never says so.
 - **Fees.** Captured fee facts must lie under the owner's bound at every price step. Missing facts give `FEE_UNKNOWN`, never zero.
-- **Ends.** Only raw bytes of a sealed page with closed, resolved and prices of exactly one and zero settle a market. This needs no stream. Two different winners stop as `RESOLUTION_CONFLICT`.
+- **Before the selection.** A new segment has a folder before its markets are chosen. In that time the step service makes no role task (`NEEDS_FACTS_FOR_BOTH_ROLES`) and goes on.
+- **Ends.** Only raw bytes of a sealed page with closed, resolved and prices of exactly one and zero settle a market. A market with `version` `v2` says resolved in `resolutionStatus`, every other one in `umaResolutionStatus`; the field of the other version counts for nothing. This needs no stream. Two different winners stop as `RESOLUTION_CONFLICT`.
 - **Refusals.** HTTP 451, or 403 of the catalogue twice, stop the collector as `SOURCE_REFUSED` until the owner resumes. Other failures wait 1, 2, 4 up to 15 minutes.
 - **Totals.** The merged store counts all its rows for each frame. The collector keeps the same totals itself, because it is the only writer; a test compares both.
 - **Room.** Nothing is deleted. At the limit of bytes or days the oldest finished stores are packed with gzip: the packed file is written, read back and compared with the digest of the seal, and only then does the first form go. What fails on the way stays as it was. When packing is not enough, collection waits as `STORAGE_LIMIT` and cycles, exits and ends go on. A store that an earlier release removed stays named as removed.

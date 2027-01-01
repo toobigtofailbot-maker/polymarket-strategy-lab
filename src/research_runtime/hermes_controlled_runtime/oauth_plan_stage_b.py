@@ -1214,7 +1214,7 @@ def siwc_standing(ref, *, lane, now_ns, source_commit, mode):
         record = siwc_json(raw,65536)
         provider, source = record["provider"], record["sources"]["market"]["source"]
         said, share, kept = provider["statements"], provider["allowance_bp"], provider["chat_headroom_bp"]
-        if (record["schema_id"] != "s10-paper-standing-authorization-v1" or record["mode"] != "PAPER_ONLY"
+        if (record["schema_id"] not in ("s10-paper-standing-authorization-v1","s10-paper-standing-authorization-v2") or record["mode"] != "PAPER_ONLY"
                 or record["release"] != source_commit
                 or (provider["route"],source) != (("CHATGPT_PLAN_OAUTH","POLYMARKET_PUBLIC") if real else ("SYNTHETIC_IN_MEMORY","SYNTHETIC_FIXTURE"))
                 or set(said) != _STANDING_STATEMENTS or any(v is not True for v in said.values())
