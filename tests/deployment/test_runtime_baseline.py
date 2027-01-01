@@ -975,6 +975,35 @@ def test_a_retention_that_is_cut_off_at_any_step_loses_nothing_and_is_ended_by_t
     assert ended and step > 5
 
 
+def test_a_database_that_nobody_writes_keeps_its_exact_bytes_in_a_backup(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The receipts of the model answers seal such files by digest; a copy made by SQLite has the same rows and other bytes."""
+    state, backups = tmp_path / "state", tmp_path / "backups"
+    state.mkdir()
+    still, busy, late = (state / f"{name}.sqlite3" for name in ("still", "busy", "late"))
+    for path in (still, busy, late):
+        with contextlib.closing(sqlite3.connect(path)) as connection, connection:
+            connection.execute("CREATE TABLE facts(value TEXT)")
+            connection.execute("INSERT INTO facts VALUES('first')")
+    rows = lambda path: [value for (value,) in sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True).execute("SELECT value FROM facts")]  # noqa: E731
+    copy = shutil.copyfile
+
+    def copyfile(source, target):
+        out = copy(source, target)
+        if pathlib.Path(source).name == "late.sqlite3":  # a service writes it right after its bytes were taken
+            with contextlib.closing(sqlite3.connect(source)) as connection, connection:
+                connection.execute("INSERT INTO facts VALUES('second')")
+        return out
+    monkeypatch.setattr(shutil, "copyfile", copyfile)
+    with contextlib.closing(sqlite3.connect(busy)) as writer:
+        writer.execute("PRAGMA journal_mode=WAL")
+        writer.execute("INSERT INTO facts VALUES('only in the log beside it')")
+        writer.commit()
+        assert pathlib.Path(f"{busy}-wal").exists()
+        baseline.create_backup(state, backups, "one")
+    assert (backups / "one/still.sqlite3").read_bytes() == still.read_bytes()
+    assert rows(backups / "one/busy.sqlite3") == ["first", "only in the log beside it"] and rows(backups / "one/late.sqlite3") == ["first", "second"]
+
+
 def test_all_bytes_are_on_the_disk_before_a_manifest_stands_or_a_backup_goes(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Else a power cut could leave empty files under the name of a backup, and the unit would fail until a person has looked."""
     _state, backups = _three_days(tmp_path)

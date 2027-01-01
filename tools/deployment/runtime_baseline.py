@@ -668,6 +668,11 @@ def _linked(source: pathlib.Path, target: pathlib.Path) -> bool:
     return True
 
 
+def _in_use(database: pathlib.Path) -> bool:
+    """Whether a change to this database stands in a file beside it."""
+    return any(os.path.lexists(f"{database}{end}") for end in ("-journal", "-wal"))
+
+
 FIRST = pathlib.PurePosixPath("autonomous_paper/step/journal.jsonl")
 _MANIFEST = {"schema_id": "polymarket-research-backup-manifest", "schema_version": "1.0.0"}
 MAKING, REMOVING, NO_MANIFEST = ".making-", ".removing-", "no-manifest-"  # before its manifest stands; its removal has begun; set aside for a person
@@ -706,6 +711,9 @@ def create_backup(
     even listed: whatever it names stands in the backup. A store that is packed meanwhile is taken in its packed form. The run of a
     cycle that this journal does not call finished is left out, because its files could be of different moments; the step service
     works it out again from the frozen files and the sealed store.
+
+    A database that nobody writes is copied byte for byte, because receipts seal such files by their digest. Only one that is being
+    written is copied by SQLite itself: the same rows, but other bytes.
 
     The folder has another name until its manifest stands, so one under its own name without a manifest was damaged later."""
     if not _SAFE_ID.fullmatch(backup_id):
@@ -756,22 +764,25 @@ def create_backup(
                     raise
                 packed += _packed_instead(source, relative)
                 continue
-            if is_sqlite and not sealed:
-                source_db, target_db = sqlite3.connect(f"file:{source}?mode=ro", uri=True), sqlite3.connect(target)
-                try:
-                    source_db.backup(target_db)
-                finally:
-                    target_db.close()
-                    source_db.close()
-            else:
+            live = is_sqlite and not sealed and _in_use(source)
+            if not live:
                 try:
                     shutil.copyfile(source, target)
+                    live = is_sqlite and not sealed and (_sha256(source) != _sha256(target) or _in_use(source))
                 except FileNotFoundError:
                     if source.exists():
                         raise
                     target.unlink(missing_ok=True)
                     packed += _packed_instead(source, relative)
                     continue
+            if live:
+                target.unlink(missing_ok=True)
+                source_db, target_db = sqlite3.connect(f"file:{source}?mode=ro", uri=True), sqlite3.connect(target)
+                try:
+                    source_db.backup(target_db)
+                finally:
+                    target_db.close()
+                    source_db.close()
             inventory.append(
                 {
                     "path": relative.as_posix(),
