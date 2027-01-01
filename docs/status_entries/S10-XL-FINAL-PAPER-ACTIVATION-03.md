@@ -56,31 +56,33 @@ What each rule means for the owner is in `docs/autonomous_paper_system_contract.
 
 ## Negative test matrix
 
-| Guard | Boundary or negative case | Result |
+Each case is refused, left out with a closed code or shown as missing. It stands in the named test or in the tests beside it in the same file.
+
+| Guard | Boundary or negative case | Test |
 |---|---|---|
-| R001 | missing, foreign or wider value; numbers that differ from the paper part; earlier record after a policy; version 1 record with a policy | refused or left out with a closed code, or shown as missing |
-| R002 | 0.15 exactly and below; threefold odds with a gap below 0.03; tail with 0.05 exactly; 0 and 1; one side missing; spread over 0.10; two books more than 0.02 apart | refused or left out with a closed code, or shown as missing |
-| R003 | 0.30 against 0.03; missing, contrary, too distant, old or unsupported second forecast; the bootstrap as a way round | refused or left out with a closed code, or shown as missing |
-| R004 | second request for the same forecast; the first value in the question; an old first source beside a new second one; a source that disagrees | refused or left out with a closed code, or shown as missing |
-| R005 | the better of the two values; a value past the market | refused or left out with a closed code, or shown as missing |
-| R006 | unknown rate; rate above the flat bound; other market; price 0 and 1; many levels; smallest step | refused or left out with a closed code, or shown as missing |
-| R007 | stored binding from before; missing or doubled market; passive orders | refused or left out with a closed code, or shown as missing |
-| R008 | same event under another market; second one on a day; attempts used up; time over; day loss of exactly 0.5 percent; fall of exactly 1 percent and just above it; share rule afterwards | refused or left out with a closed code, or shown as missing |
-| R009 | stop between place and order; a plan that says it is open again; an earlier plan version after it | refused or left out with a closed code, or shown as missing |
-| R010 | changed value, reason, book or order of the rows with recomputed hashes | refused or left out with a closed code, or shown as missing |
-| R011 | the reverse order; an open position; an earlier digest | refused or left out with a closed code, or shown as missing |
-| R012 | adaptation off; thin data; tie; a market from before; new record; later loss; broken rule; doubled decision after a restart | refused or left out with a closed code, or shown as missing |
-| R013 | one below each floor; one event with many markets; a topic that gets worse; a second promotion within seven days | refused or left out with a closed code, or shown as missing |
-| R014 | new form of the first row; hidden or commented rows; older row; wrong month; cut page | refused or left out with a closed code, or shown as missing |
-| R015 | id in place of a label; joined excerpts; foreign label in the case | refused or left out with a closed code, or shown as missing |
-| R016 | one of the two digests changed; both of a foreign release | refused or left out with a closed code, or shown as missing |
-| R017 | short or changed copy; stop at every step; no room; running or used store; earlier removed store | refused or left out with a closed code, or shown as missing |
-| R018 | changed remembered answer; shortened journal; new release; changed seal; refused check before | refused or left out with a closed code, or shown as missing |
-| R019 | the sign-in folder; unique byte in the older one; backup made by a person; link in place of a file; second start on a day | refused or left out with a closed code, or shown as missing |
-| R020 | network; install by bootstrap; start of another unit; write access outside their folder | refused or left out with a closed code, or shown as missing |
-| R021 | no status; broken status; unit that does not answer; new boot; restart | refused or left out with a closed code, or shown as missing |
-| R022 | missing number; ended policy; old event; low disk; paper system without gateway | refused or left out with a closed code, or shown as missing |
-| R023 | this package in its own list | refused or left out with a closed code, or shown as missing |
+| R001 | missing, foreign or wider value; numbers that differ from the paper part; earlier record after a policy; version 1 record with a policy | `test_a_version_2_record_carries_the_signed_policy_and_nothing_wider` in `tests/deployment/test_autonomous_paper.py` |
+| R002 | 0.15 exactly and below; threefold odds with a gap below 0.03; tail with 0.05 exactly; 0 and 1; one side missing; spread over 0.10; two books more than 0.02 apart | `test_the_guard_names_every_trigger` in `tests/research_runtime/test_paper_policy.py` |
+| R003 | 0.30 against 0.03; missing, contrary, too distant, old or unsupported second forecast; the bootstrap as a way round | `test_a_forecast_far_from_the_market_needs_its_review` in `tests/tools/alpha/test_paper_forward.py` |
+| R004 | second request for the same forecast; the first value in the question; an old first source beside a new second one; a source that disagrees | `test_a_forecast_far_from_the_market_gets_one_blind_second_look` in `tests/deployment/test_autonomous_paper.py` |
+| R005 | the better of the two values; a value past the market | `test_a_second_look_lets_the_more_careful_value_trade` in `tests/deployment/test_autonomous_paper.py` |
+| R006 | unknown rate; rate above the flat bound; other market; price 0 and 1; many levels; smallest step | `test_the_decision_and_the_fill_pay_the_exact_fee_of_the_market` in `tests/tools/alpha/test_paper_forward.py` |
+| R007 | stored binding from before; missing or doubled market; passive orders | `test_a_fill_costs_the_exact_fee_of_its_own_market` in `tests/paper_trading/test_engine.py` |
+| R008 | same event under another market; second one on a day; attempts used up; time over; day loss of exactly 0.5 percent; fall of exactly 1 percent and just above it; share rule afterwards | `test_the_bootstrap_buys_once_per_event_and_day_and_then_never_again` in `tests/tools/alpha/test_paper_forward.py` |
+| R009 | stop between place and order; a plan that says it is open again; an earlier plan version after it | `test_a_crash_never_gives_a_bootstrap_attempt_back` in `tests/tools/alpha/test_paper_forward.py` |
+| R010 | changed value, reason, book or order of the rows with recomputed hashes | `test_a_changed_judgement_is_found_cold` in `tests/tools/alpha/test_paper_forward.py` |
+| R011 | the reverse order; an open position; an earlier digest | `test_a_portfolio_of_the_first_version_goes_on_under_the_policy` in `tests/deployment/test_autonomous_paper.py` |
+| R012 | adaptation off; thin data; tie; a market from before; new record; later loss; broken rule; doubled decision after a restart | `test_a_value_changes_only_after_untouched_markets_and_goes_back_by_itself` in `tests/deployment/test_autonomous_paper.py` |
+| R013 | one below each floor; one event with many markets; a topic that gets worse; a second promotion within seven days | `test_a_promotion_meets_every_floor` in `tests/research_runtime/test_paper_policy.py` |
+| R014 | new form of the first row; hidden or commented rows; older row; wrong month; cut page | `test_the_official_rate_tables_give_the_newest_rate_and_one_exact_piece_of_the_page` in `tests/tools/alpha/test_source_broker.py` |
+| R015 | id in place of a label; joined excerpts; foreign label in the case | `test_a_case_of_the_policy_shows_the_rate_and_how_to_quote_it` in `tests/deployment/test_autonomous_paper.py` |
+| R016 | one of the two digests changed; both of a foreign release | `test_a_result_of_a_named_earlier_release_is_checked_under_its_own_code` in `tests/tools/alpha/test_hermes_provider_specialists.py` |
+| R017 | short or changed copy; stop at every step; no room; running or used store; earlier removed store | `test_the_collector_seals_segments_over_failures_and_restarts` in `tests/deployment/test_autonomous_paper.py` |
+| R018 | changed remembered answer; shortened journal; new release; changed seal; refused check before | `test_a_later_cycle_uses_exactly_what_earlier_outcomes_taught` in `tests/deployment/test_autonomous_paper.py` |
+| R019 | the sign-in folder; unique byte in the older one; backup made by a person; link in place of a file; second start on a day | `test_a_backup_goes_only_when_every_byte_of_it_stands_in_a_kept_one` in `tests/deployment/test_runtime_baseline.py` |
+| R020 | network; install by bootstrap; start of another unit; write access outside their folder | `test_the_check_and_backup_timers_are_offline_low_and_start_nothing_alone` in `tests/deployment/test_runtime_baseline.py` |
+| R021 | no status; broken status; unit that does not answer; new boot; restart | `test_a_sample_shows_a_boot_a_restart_and_the_paper_system_and_invents_nothing` in `tests/deployment/test_runtime_baseline.py` |
+| R022 | missing number; ended policy; old event; low disk; paper system without gateway | `test_the_autonomous_paper_view_tells_real_simulated_old_and_unknown_apart` in `tests/test_operator_cockpit_ops.py` |
+| R023 | this package in its own list | `test_package_lessons_need_two_failures_and_a_review` in `tests/tools/validation/test_check_skill_registry.py` |
 
 A test that no deployment program names the paper units was narrowed: `runtime_baseline.py` may name them once, to read their state for the samples, and may use no verb that starts or stops anything.
 
@@ -98,4 +100,4 @@ Revert the pull request. On a host: stop the services, disable the two new timer
 
 ## Deferred
 
-S10-XL-FINAL-PAPER-ACTIVATION-03-D001 to D008 in `docs/deferred_items_log.md`.
+S10-XL-FINAL-PAPER-ACTIVATION-03-D001 to D011 in `docs/deferred_items_log.md`.

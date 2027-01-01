@@ -1719,6 +1719,44 @@ def _verify_judged(entries: list[dict], events: tuple) -> None:
     choice = next(e["body"]["choices"] for e in entries if e["kind"] == "RUN_INVOKED")
     state = _replay_journal(tuple(e for e in events if e.sequence <= found["paper_head"]["sequence"]))
     _require(dict(judge(state, plan, rows, choice), paper_head=found["paper_head"]) == found, "JUDGEMENT_CHANGED")
+    _require(_ran_as_judged(entries, events, found, choice), "JUDGEMENT_CHANGED")
+
+
+# Why a judged row may still end before its judgement is looked at, and the reasons that only a judgement gives.
+BEFORE_JUDGEMENT = ("FEE_NOT_PROVEN_UPPER_BOUND", "SEGMENT_ENDED", "MARKET_ENDED", "NO_COMMITTED_NATIVE_INTENT")
+ONLY_JUDGED = ("MARKET_BENCHMARK_MISSING", "BOOKS_DISAGREE", "MARKET_DISAGREEMENT_UNRESOLVED", "NO_SIDE_WITH_A_BOOK", "LEAST_ORDER_UNKNOWN", "OTHER_SIDE_CHOSEN")
+
+
+def _ran_as_judged(entries: list[dict], events: tuple, found: dict, choice: dict) -> bool:
+    """Whether the run did what was judged: once, at the last book before the decision and before any row; the rows in the judged order;
+    each row with the end that its judgement allows; and an uncertain order beyond the share only from a place written down before its
+    end. A place that was taken right before a crash, without an order, leaves no native trace: the caller's own record of the ledger
+    hash holds that."""
+    plan, opening = entries[0]["body"]["plan"], entries[0]["body"]["opening"]
+    at = {(e["kind"], e["body"].get("occurrence_id")): n for n, e in enumerate(entries)}
+    started, _rows, terminal = _claimed(entries)
+    order = {name: n for n, name in enumerate(found["order"], 1)}
+    ran = [(order.get(b["candidate"]["pair_id"], 0), b["row_index"]) for b in (e["body"] for e in entries if e["kind"] == "STARTED")]
+    if sum(e["kind"] == "JUDGED" for e in entries) != 1 or ran != sorted(ran) or any(kind in ("STARTED", "RESERVED", "TERMINAL") and n < at["JUDGED", None] for (kind, _), n in at.items()) \
+            or any((e.sequence <= found["paper_head"]["sequence"]) != (e.data["receive_time_ns"] < plan["segment"]["decision_ns"]) for e in events if e.event_type == "MARKET_EVENT"):
+        return False
+    share = share_allows(opening["tags"], 0, plan["exploration"])  # every row is sent at the one decision, before any fill of this run
+    if any(not at["STARTED", name] < at["RESERVED", name] < at["TERMINAL", name] or started[name]["candidate"]["programme"] != EXPLORE or share for name in _reserved(entries)):
+        return False
+    for name, body in started.items():
+        row, end = body["candidate"], terminal[name]
+        sent, reason = end["terminal_class"] in INTENT_CLASSES, end.get("reason")
+        if any(end.get(k) != v for k, v in fourth_choice(found, row, choice).items()):
+            return False
+        if row["kind"] != ENTRY or reason in BEFORE_JUDGEMENT:
+            continue
+        said = found["pairs"][row["pair_id"]]
+        asked = "OTHER_SIDE_CHOSEN" if said["side"] not in (None, row["side"]) else said["reason"]
+        if (sent or (reason, end.get("detail")) != (asked, None if asked == "OTHER_SIDE_CHOSEN" else said["detail"])) if asked is not None else reason in ONLY_JUDGED:
+            return False
+        if sent and row["programme"] == EXPLORE and not share and name not in _reserved(entries):
+            return False
+    return True
 
 
 def verify(args) -> dict:

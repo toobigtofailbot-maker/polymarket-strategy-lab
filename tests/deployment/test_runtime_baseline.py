@@ -564,8 +564,8 @@ def test_a_later_backup_shares_what_did_not_change(tmp_path: pathlib.Path) -> No
     baseline.create_backup(state, backups, "daily-20200102", backups / "daily-20200101")
     same = lambda name: os.path.samefile(backups / "daily-20200101" / name, backups / "daily-20200102" / name)  # noqa: E731
     assert same("record.json") and same("segments/000001/store.sqlite3") and not same("journal.jsonl")
-    assert not os.path.samefile(state / "record.json", backups / "daily-20200101" / "record.json")  # what may still be written is never shared with the live state
-    assert os.path.samefile(_store, backups / "daily-20200101" / "segments/000001/store.sqlite3")  # a sealed store is: its bytes are never written again
+    for live in ("record.json", "segments/000001/store.sqlite3"):  # nothing is shared with the live state: its reader refuses a store with a second name
+        assert not os.path.samefile(state / live, backups / "daily-20200101" / live) and (state / live).stat().st_nlink == 1
     (tmp_path / "drills").mkdir()
     assert baseline.restore_verify(backups / "daily-20200102", tmp_path / "drills", "d")["file_count"] == 4
     # A shared file whose bytes changed in the earlier backup is not taken over.
@@ -617,6 +617,37 @@ def test_a_backup_goes_only_when_every_byte_of_it_stands_in_a_kept_one(tmp_path:
             baseline.retain_backups(backups, wrong, keep=2)
     with pytest.raises(baseline.BaselineError, match="RETENTION_KEEP_INVALID"):
         baseline.retain_backups(backups, "daily-", keep=1)
+
+
+def test_the_journal_is_copied_first_and_a_store_is_never_left_out(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    state, backups, store = _daily_state(tmp_path)
+    journal = state.joinpath(*baseline.FIRST.parts)
+    journal.parent.mkdir(parents=True)
+    journal.write_text("1\n", encoding="utf-8")
+    (store.parent / "seal.json").write_text("{}", encoding="utf-8")
+    raw, listed = store.read_bytes(), baseline._iter_state_files
+
+    def meanwhile(packed: bool):
+        def rows(root: pathlib.Path):
+            found = list(listed(root))
+            journal.write_text("1\n2\n", encoding="utf-8")
+            store.chmod(0o640)
+            store.unlink()
+            if packed:
+                (store.parent / "store.sqlite3.gz").write_bytes(gzip.compress(raw))
+            return found
+        return rows
+    monkeypatch.setattr(baseline, "_iter_state_files", meanwhile(True))
+    baseline.create_backup(state, backups, "daily-20200101")
+    inside = backups / "daily-20200101"
+    assert inside.joinpath(*baseline.FIRST.parts).read_text(encoding="utf-8") == "1\n" and not (inside / "segments/000001/store.sqlite3").exists()
+    assert gzip.decompress((inside / "segments/000001/store.sqlite3.gz").read_bytes()) == raw and baseline._whole_backup(inside) is not None
+    (store.parent / "store.sqlite3.gz").unlink()
+    store.write_bytes(raw)
+    monkeypatch.setattr(baseline, "_iter_state_files", meanwhile(False))
+    with pytest.raises(baseline.BaselineError, match="BACKUP_STORE_LOST"):
+        baseline.create_backup(state, backups, "daily-20200102")
+    assert not (backups / "daily-20200102").exists()
 
 
 def test_no_backup_ever_holds_the_sign_in(tmp_path: pathlib.Path) -> None:

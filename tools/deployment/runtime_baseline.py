@@ -640,10 +640,11 @@ def _iter_state_files(
         if not isinstance(error, FileNotFoundError):  # a folder that a service has just removed is no gap
             raise BaselineError("BACKUP_FOLDER_NOT_READABLE") from error
 
-    root, found = state_root.resolve(strict=True), []
+    root, found, named = state_root.resolve(strict=True), [], set()
     for folder, folders, files in os.walk(root, onerror=closed):
         folders[:] = [name for name in folders if name.lower() not in _STATE_EXCLUSIONS]
         found += [pathlib.Path(folder, name) for name in (*folders, *files) if name.lower() not in _STATE_EXCLUSIONS]
+        named.update(pathlib.Path(folder, name) for name in files)
     for path in sorted(found):
         relative = pathlib.PurePosixPath(path.relative_to(root).as_posix())
         lowered = {part.lower() for part in relative.parts}
@@ -651,7 +652,7 @@ def _iter_state_files(
             raise BaselineError("BACKUP_DATA03_PATH_REJECTED")
         if path.is_symlink():
             raise BaselineError("BACKUP_SYMLINK_REJECTED")
-        if path.is_file():
+        if path.is_file() or path in named and not path.exists():  # one that went away since the listing is told, not left out
             if _credential_like(relative):
                 raise BaselineError("BACKUP_SECRET_PATH_REJECTED")
             yield path, relative
@@ -667,12 +668,29 @@ def _linked(source: pathlib.Path, target: pathlib.Path) -> bool:
     return True
 
 
+FIRST = pathlib.PurePosixPath("autonomous_paper/step/journal.jsonl")
+
+
+def _packed_instead(source: pathlib.Path, relative: pathlib.PurePosixPath) -> list[tuple[pathlib.Path, pathlib.PurePosixPath]]:
+    """What stands in the place of a file that went away during the backup. A sealed store must have its packed form; any other
+    file was a passing one of a service."""
+    end = source.with_name(source.name + ".gz")
+    if end.is_file():
+        return [(end, relative.with_name(end.name))]
+    if source.name == "store.sqlite3" and source.with_name("seal.json").exists():
+        raise BaselineError("BACKUP_STORE_LOST")
+    return []
+
+
 def create_backup(
     state_root: pathlib.Path, backup_root: pathlib.Path, backup_id: str, base: pathlib.Path | None = None
 ) -> dict[str, Any]:
     """``base``: an earlier backup. A file that is still the same is shared with it by a hard link, after its bytes were read
-    again; both backups stay whole by themselves. A sealed file, which no service may write, is shared with the live state the
-    same way: that keeps it when the live one is removed, and is no second copy against a broken disk."""
+    again; both backups stay whole by themselves. Nothing is ever linked from the live state: the reader of the market store
+    refuses a store with a second name, so a link would stop the paper cycles and the check.
+
+    The services go on meanwhile. The journal of the paper system names everything else, so it is copied before the folders are
+    even listed: whatever it names stands in the backup. A store that is packed meanwhile is taken in its packed form."""
     if not _SAFE_ID.fullmatch(backup_id):
         raise BaselineError("BACKUP_ID_INVALID")
     destination = backup_root.resolve() / backup_id
@@ -680,15 +698,28 @@ def create_backup(
         raise BaselineError("BACKUP_ALREADY_EXISTS")
     destination.mkdir(parents=True)
     inventory: list[dict[str, Any]] = []
+    root = state_root.resolve(strict=True)
+    done: set[pathlib.PurePosixPath] = set()
+
+    def rows() -> Iterable[tuple[pathlib.Path, pathlib.PurePosixPath]]:
+        if root.joinpath(*FIRST.parts).is_file():
+            yield root.joinpath(*FIRST.parts), FIRST
+        yield from _iter_state_files(state_root)
+        yield from packed  # it may still grow while the listed files are copied
+
+    packed: list[tuple[pathlib.Path, pathlib.PurePosixPath]] = []
     try:
-        for source, relative in _iter_state_files(state_root):
+        for source, relative in rows():
+            if relative in done:
+                continue
+            done.add(relative)
             target = destination.joinpath(*relative.parts)
             target.parent.mkdir(parents=True, exist_ok=True)
             is_sqlite = source.suffix == ".sqlite3"
             try:
                 sealed = not source.stat().st_mode & 0o222
                 if sealed or base is not None and not is_sqlite:
-                    digest, same = _sha256(source), source if sealed else None
+                    digest, same = _sha256(source), None
                     earlier = None if base is None else base.joinpath(*relative.parts)
                     if earlier is not None and earlier.is_file() and not earlier.is_symlink() and _sha256(earlier) == digest:
                         same = earlier
@@ -698,7 +729,8 @@ def create_backup(
             except FileNotFoundError:
                 if source.exists():
                     raise
-                continue  # a service has just moved or packed it
+                packed += _packed_instead(source, relative)
+                continue
             if is_sqlite and not sealed:
                 source_db, target_db = sqlite3.connect(f"file:{source}?mode=ro", uri=True), sqlite3.connect(target)
                 try:
@@ -712,6 +744,8 @@ def create_backup(
                 except FileNotFoundError:
                     if source.exists():
                         raise
+                    target.unlink(missing_ok=True)
+                    packed += _packed_instead(source, relative)
                     continue
             inventory.append(
                 {

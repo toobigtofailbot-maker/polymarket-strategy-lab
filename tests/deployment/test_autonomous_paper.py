@@ -2694,3 +2694,52 @@ else:
         assert MARK in T.json.dumps(said) and chain.cycle()["finished"]["fills"], [(r["body"]["status"], r["body"]["reason"]) for r in said]
         finish(chain, venue)
 '''
+
+
+def test_a_daily_backup_disturbs_no_cycle_and_gives_a_state_that_verifies_and_goes_on(host, tmp_path, monkeypatch):
+    """R019. The services run while the backup is made: the live stores stay usable, and the copy holds all that its journal names."""
+    from tools.deployment import runtime_baseline as RB
+    install(signed(provider=route()))
+    clock = Clock()
+    venue = Venue(clock, [row(1, orderMinSize=1)])
+    offers(venue, 1)
+    chain = Chain(venue)
+    chain.turns()
+    chain.says(1, "0.45", "0.50", "0.55")
+    chain.turns(2)
+    live, state, kept, drills = W.STATE_ROOT, tmp_path / "all", tmp_path / "kept", tmp_path / "drills"
+    for folder in (state, kept, drills):
+        folder.mkdir()
+    (state / "autonomous_paper").symlink_to(live)  # the name that it has on the host
+    monkeypatch.setattr(RB, "_iter_state_files", lambda root, real=RB._iter_state_files: ((p, RB.pathlib.PurePosixPath("autonomous_paper", r)) for p, r in real(root / "autonomous_paper")))
+    finished = lambda: sum(c["finished"] is not None for c in chain.step.book.cycles.values())  # noqa: E731
+
+    chain.collector(chain.gate.open())  # the backup falls between a seal and the work of the step service
+    RB.create_backup(state, kept, "daily-20200101")
+    assert all(p.stat().st_nlink == 1 for p in live.rglob("*") if p.is_file())
+    before = finished()
+    chain.tick()
+    assert chain.step.refused == {} and finished() == before + 1 and verified(monkeypatch)["status"] == "VERIFIED"
+
+    once, real = [], RB._sha256
+
+    def busy(path):  # while the files are copied a whole segment with its cycle ends, and the oldest store is packed
+        if not once and "/segments/000001/" in path.as_posix():
+            once.append(path)
+            chain.turns()
+            folder, one, _digest = W.seals()[1]
+            assert W.pack(folder, one) and not (folder / "store.sqlite3").exists()
+        return real(path)
+    monkeypatch.setattr(RB, "_sha256", busy)
+    RB.create_backup(state, kept, "daily-20200102", kept / "daily-20200101")
+    monkeypatch.setattr(RB, "_sha256", real)
+    assert once and verified(monkeypatch)["status"] == "VERIFIED"
+    assert (kept / "daily-20200102/autonomous_paper/collect/segments/000002/store.sqlite3.gz").exists()
+    RB.restore_verify(kept / "daily-20200102", drills, "d")
+    monkeypatch.setattr(W, "STATE_ROOT", drills / "d" / "autonomous_paper")
+    W._SEALS.clear()
+    told, cycles = verified(monkeypatch), finished()
+    assert told["status"] == "VERIFIED" and told["cycles"] == cycles - 1
+    again = Chain(venue)
+    again.turns(2)
+    assert again.step.refused == {} and verified(monkeypatch)["cycles"] >= cycles + 1

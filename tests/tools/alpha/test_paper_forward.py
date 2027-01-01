@@ -2404,21 +2404,77 @@ def test_a_version_4_file_is_checked_part_by_part(tmp_path, capsys) -> None:
     assert case.refuses(capsys, [good[0], dict(good[1], width="0.2")], feed) == "CANDIDATES_INVALID"
 
 
-def test_a_changed_judgement_is_found_cold(tmp_path, capsys) -> None:
-    case = Fourth(tmp_path / "judged")
-    case.go(capsys, pair_4(A, "0.50"), both(A, y=("0.40", "0.42"), n=("0.58", "0.60")))
-    path = case.dirs[0] / "run" / forward.LEDGER
+def forged(path: Path, change) -> None:
+    """The ledger of a run with changed rows and every hash worked out again, as somebody who wants to hide the change would do."""
+    entries = change([dict(kind=e["kind"], body=json.loads(json.dumps(e["body"]))) for e in forward.read_ledger(path)])
     prev, lines = None, []
-    for entry in forward.read_ledger(path):
-        body = entry["body"]
-        if entry["kind"] == "JUDGED":
-            body = json.loads(json.dumps(body))
-            body["pairs"][f"cycle:{A}:YES"]["market"] = "0.45"
-        whole = dict(seq=entry["seq"], prev=prev, kind=entry["kind"], body=body, hash=forward._entry_hash(entry["seq"], prev, entry["kind"], body))
+    for seq, entry in enumerate(entries):
+        whole = dict(seq=seq, prev=prev, kind=entry["kind"], body=entry["body"], hash=forward._entry_hash(seq, prev, entry["kind"], entry["body"]))
         prev = whole["hash"]
         lines.append(forward.canonical(whole) + b"\n")
     path.write_bytes(b"".join(lines))
-    assert refused(case.verify(capsys)) == "JUDGEMENT_CHANGED"
+
+
+def test_a_changed_judgement_is_found_cold(tmp_path, capsys) -> None:
+    """R010. A changed value, reason, book, place or order of the rows with recomputed hashes is refused."""
+    of = lambda entries, kind: [e for e in entries if e["kind"] == kind]  # noqa: E731
+    near = dict(y=("0.40", "0.42"), n=("0.58", "0.60"))
+
+    def refuses(name, rows, feed, change, answer="JUDGEMENT_CHANGED") -> None:
+        case = Fourth(tmp_path / name)
+        case.go(capsys, rows, feed)
+        path = case.dirs[0] / "run" / forward.LEDGER
+        honest = path.read_bytes()
+        assert case.verify(capsys)[1]["status"] == "VERIFIED"
+        forged(path, lambda entries: change(entries, case) or entries)
+        assert path.read_bytes() != honest and refused(case.verify(capsys)) == answer, name
+
+    def value(entries, _case):
+        of(entries, "JUDGED")[0]["body"]["pairs"][f"cycle:{A}:YES"]["market"] = "0.45"
+
+    def earlier_book(entries, case):  # a whole and true judgement of a book that was no longer the last one
+        found, plan = of(entries, "JUDGED")[0], entries[0]["body"]["plan"]
+        rows = [e["body"]["candidate"] for e in sorted(of(entries, "STARTED"), key=lambda e: e["body"]["row_index"])]
+        with PaperStore(case.dirs[0] / "run" / forward.PAPER) as store:
+            old = [e for e in store.events() if e.event_type == "MARKET_EVENT"][1]
+            state = forward._replay_journal(tuple(e for e in store.events() if e.sequence <= old.sequence))
+        choice = of(entries, "RUN_INVOKED")[0]["body"]["choices"]
+        again = dict(forward.judge(state, plan, rows, choice), paper_head=dict(found["body"]["paper_head"], sequence=old.sequence, event_hash=old.event_hash))
+        assert again["pairs"] != found["body"]["pairs"]
+        found["body"] = json.loads(json.dumps(again))
+
+    def judged_last(entries, _case):
+        found = entries.pop(next(n for n, e in enumerate(entries) if e["kind"] == "JUDGED"))
+        entries.insert(max(n for n, e in enumerate(entries) if e["kind"] == "TERMINAL") + 1, found)
+
+    def other_order(entries, _case):
+        first = next(n for n, e in enumerate(entries) if e["kind"] == "STARTED")
+        last = max(n for n, e in enumerate(entries) if e["kind"] == "TERMINAL")
+        pairs = [entries[n:n + 2] for n in range(first, last + 1, 2)]
+        entries[first:last + 1] = [e for two in reversed(pairs) for e in two]
+
+    def other_reason(entries, _case):
+        next(e for e in of(entries, "TERMINAL") if e["body"].get("reason") == "MARKET_DISAGREEMENT_UNRESOLVED")["body"]["reason"] = "EDGE_BELOW_MIN"
+
+    def other_choice(entries, _case):
+        next(e for e in of(entries, "TERMINAL") if e["body"]["terminal_class"] == "ATTEMPTED_INTENT")["body"]["probability_used"] = "0.99"
+
+    def no_place(entries, _case):
+        entries[:] = [e for e in entries if e["kind"] != "RESERVED"]
+
+    def late_place(entries, _case):
+        place = entries.pop(next(n for n, e in enumerate(entries) if e["kind"] == "RESERVED"))
+        entries.insert(max(n for n, e in enumerate(entries) if e["kind"] == "TERMINAL") + 1, place)
+
+    refuses("value", pair_4(A, "0.50"), both(A, **near), value)
+    refuses("book", pair_4(A, "0.50"), both(A, y=("0.30", "0.32"), n=("0.68", "0.70"), times=(1,)) + both(A, times=(44, 46, 599), **near), earlier_book)
+    refuses("last", pair_4(A, "0.50"), both(A, **near), judged_last)
+    refuses("order", pair_4(A, "0.50") + pair_4(B, "0.55"), both(A, **near) + both(B, **near), other_order)
+    refuses("reason", pair_4(A, "0.30"), both(A, y=("0.02", "0.04"), n=("0.96", "0.98")), other_reason)
+    refuses("choice", pair_4(A, "0.50"), both(A, **near), other_choice)
+    unfilled = both(A, times=(1, 44), **near)
+    refuses("place", explore_4(A), unfilled, no_place)
+    refuses("late", explore_4(A), unfilled, late_place)
 
 
 def test_what_a_cycle_leaves_for_learning_names_every_judged_market(tmp_path, capsys) -> None:
