@@ -35,6 +35,7 @@
       "docs/wp_specs/S10-XL-FINAL-PAPER-ACTIVATION-03/wp_spec.json",
       "src/data_layer/analytical_research/source_broker.py",
       "src/operator_cockpit_agent_ops.py",
+      "src/operator_cockpit_frontend/package-lock.json",
       "src/operator_cockpit_frontend/src/api.ts",
       "src/operator_cockpit_frontend/src/foundation.stories.tsx",
       "src/operator_cockpit_frontend/src/views/ops.tsx",
@@ -82,6 +83,7 @@
       "docs/wp_specs/S10-XL-FINAL-PAPER-ACTIVATION-03/wp_spec.json",
       "src/data_layer/analytical_research/source_broker.py",
       "src/operator_cockpit_agent_ops.py",
+      "src/operator_cockpit_frontend/package-lock.json",
       "src/operator_cockpit_frontend/src/api.ts",
       "src/operator_cockpit_frontend/src/foundation.stories.tsx",
       "src/operator_cockpit_frontend/src/views/ops.tsx",
@@ -138,7 +140,7 @@
       "tools/security/",
       "tools/wp/"
     ],
-    "max_changed_files": 45,
+    "max_changed_files": 46,
     "exact_scope_required": true,
     "historical_compatibility_edits": [],
     "rollback_surface": "Revert the pull request. On a host: stop the services, disable the two new timers and start the earlier release with a record of version 1 and a new portfolio folder; the earlier release refuses plans of version 4, packed stores and the added answers, so the folder of this release is kept beside it and never edited.",
@@ -173,7 +175,7 @@
       },
       {
         "boundary": "dependencies",
-        "crossed": false
+        "crossed": true
       },
       {
         "boundary": "network",
@@ -217,7 +219,7 @@
     "tests": true,
     "source_runtime": true,
     "workflow_files": false,
-    "dependencies": false,
+    "dependencies": true,
     "network": true,
     "credentials": false,
     "scheduler": true,
@@ -1157,7 +1159,7 @@
     "feature_validator_moved_to": "S10-XL-FINAL-PAPER-ACTIVATION-03",
     "forbidden_in_this_wp": [
       "No provider, account or credential use, no real paper session, no order, wallet or live capital.",
-      "No change to risk engine, execution gateway, live pilot, stream recorder, grounding check, role contracts, daily model limits, dependencies, lock files, workflow files, bootstrap of the host or PR268."
+      "No change to risk engine, execution gateway, live pilot, stream recorder, grounding check, role contracts, daily model limits, dependencies or lock files except the one ws entry named in Amendment, workflow files, bootstrap of the host or PR268."
     ]
   }
 }

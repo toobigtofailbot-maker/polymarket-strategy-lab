@@ -6,14 +6,14 @@ Package Identity:
   Required predecessor: PR324 accepted head a632171d7aca6bea807067f66726c0882baebe1f; merge 2a4946ef84d4c369887a9e66bd16cddfb3559eda
   Suggested branch: claude/project-thread-i333tp
   Package class: PAPER_ACTIVATION
-  Package size class: XL (45 exact paths, at most 50: the permanent rule of the owner of 2026-12-25 for authorized XL packages)
+  Package size class: XL (46 exact paths after the amendment of 2027-01-01, at most 50: the permanent rule of the owner of 2026-12-25 for authorized XL packages)
   Evidence mode expected: PUBLIC_VERIFIER_PASS
   Governance track expected: PROTECTED
   Product impact: judgement, fee and learning of the paper system under a new record; its check, backup, samples and one page
   Runtime impact: none on a host by this package; the new units are not enabled
-  Network impact: two more public pages in the closed catalogue of sources; Git, CI and PR workflow
+  Network impact: two more public pages in the closed catalogue of sources; Git, CI and PR workflow; public npm registry reads for the proof in Amendment
   Credential impact: NONE
-  Dependency impact: NONE
+  Dependency impact: one lock entry of the development tools of the page, see Amendment
   Trading impact: simulated money only; no order, wallet or venue path
 Recommended Claude/Codex Mode:
   Model/reasoning: Opus 5.6, medium
@@ -29,7 +29,7 @@ docs: true
 tests: true
 source_runtime: true
 workflow_files: false
-dependencies: false
+dependencies: true
 network: true
 credentials: false
 scheduler: true
@@ -54,6 +54,7 @@ END_GOVERNANCE_AUTHORITY_V1
 - docs/wp_specs/S10-XL-FINAL-PAPER-ACTIVATION-03/wp_spec.json
 - src/data_layer/analytical_research/source_broker.py
 - src/operator_cockpit_agent_ops.py
+- src/operator_cockpit_frontend/package-lock.json
 - src/operator_cockpit_frontend/src/api.ts
 - src/operator_cockpit_frontend/src/foundation.stories.tsx
 - src/operator_cockpit_frontend/src/views/ops.tsx
@@ -92,14 +93,14 @@ Karl ordered this package with its attached work package on 2026-12-30 and its c
 KEEP: native engine, risk engine, limits, role contracts, grounding check, daily model limits, routes and design of the page. ADAPT: record, plan, fee, ledger, storage rule, catalogue of sources, host telemetry, backup, runbook. ADOPT: nothing from outside. REJECT: any order of the system to enter, automatic change of limits, prompts, code or model, a second trader or scheduler. DEFER: a higher daily model limit until the owner knows what the plan has left; FreeLLMAPI, which is no part of the bot and of this scope: by the project rules of 2026-12-31 it is only an optional helper of a developer for public or made-up low-risk tasks, as a route of the bot it stays rejected (S10-CAP-EDGE-ICM-RUNTIME-COMPLETION-01-D013), and this package does not depend on it (D010 of this package).
 
 ## Authority / Non-Authority Posture
-Reference docs/ai/codex/PROTECTED_PATHS.md Centralized Boundary Group Reference. Authorized and only so far: Hermes runtime, the case, the refusal detail and the sealed digests of the role runner, without any provider call; two source cards in the closed catalogue; paper, the simulated judgement, fee, plan and learning; deployment, one file of commands, two units with their timers, telemetry, backup and the runbook; dashboard, one page; workflow governance, the outcome row of the merged predecessor with its test and the risk tier of two new files; canonical evidence policy, only this package's own frozen pair, certificate and status entry.
+Reference docs/ai/codex/PROTECTED_PATHS.md Centralized Boundary Group Reference. Authorized and only so far: dependencies, the one lock entry named in Amendment; Hermes runtime, the case, the refusal detail and the sealed digests of the role runner, without any provider call; two source cards in the closed catalogue; paper, the simulated judgement, fee, plan and learning; deployment, one file of commands, two units with their timers, telemetry, backup and the runbook; dashboard, one page; workflow governance, the outcome row of the merged predecessor with its test and the risk tier of two new files; canonical evidence policy, only this package's own frozen pair, certificate and status entry.
 
 Implementation authority: the exact scope above, after the independent certificate.
 Report/export authority: status, reports and pages that authorize nothing.
 Canonical evidence authority: read only.
-Paper authority: software only; a session under the policy starts only after the merge with a new record typed by the owner. Execution authority: NONE. Live authority: NONE. Dependency-change authority: NONE. Credential authority: NONE.
+Paper authority: software only; a session under the policy starts only after the merge with a new record typed by the owner. Execution authority: NONE. Live authority: NONE. Dependency-change authority: only the one entry named in Amendment. Credential authority: NONE.
 Runtime/scheduler authority: unit files that bootstrap does not enable; no host effect by this package.
-Network authority: Git, CI and PR workflow only.
+Network authority: Git, CI and PR workflow, and public npm registry reads for the proof in Amendment, only.
 
 ## Pre-draft facts (one pass, before this freeze)
 - PR324 is merged at the base with accepted head a632171d7aca6bea807067f66726c0882baebe1f. PR268 is open, older and untouched.
@@ -170,13 +171,13 @@ Network authority: Git, CI and PR workflow only.
 3. A missing number stays missing and is never shown as zero. The page has no new route and changes nothing.
 
 ## Prior deferred items
-New: D001 to D010 of this package in docs/deferred_items_log.md, among them no real entry, fill or settlement seen yet, automatic updates of the host, the unknown rest of the provider plan, the unmeasured time of a daily backup, and FreeLLMAPI. S10-PLAN-ROUTE-ANSWER-SHAPE-01-D001 stays open.
+New: D001 to D013 of this package in docs/deferred_items_log.md, among them no real entry, fill or settlement seen yet, automatic updates of the host, the unknown rest of the provider plan, the unmeasured time of a daily backup, and FreeLLMAPI. S10-PLAN-ROUTE-ANSWER-SHAPE-01-D001 stays open.
 
 ## Skills
 Ponytail LITE first, Spec Kit second on an external scratch projection, Find Skills third, proven by the receipt of this mission of 2026-12-31; then the skills for preflight, authority, money, evidence and verification where they apply. Record what was really invoked and what was not.
 
 ## Context Budget
-Read first: the startup files, then this package's sections and the scoped files. Read only if blocked: the risk engine, the stream recorder and the frozen files of earlier packages. Do not read or touch: every path outside the exact scope in src/, tools/, tests/ and docs/, above all execution, live, workflow, dependency and lock files, real owner files and credentials. Search terms: autonomous_paper, paper_forward, source_broker, runtime_baseline.
+Read first: the startup files, then this package's sections and the scoped files. Read only if blocked: the risk engine, the stream recorder and the frozen files of earlier packages. Do not read or touch: every path outside the exact scope in src/, tools/, tests/ and docs/, above all execution, live, workflow, dependency and lock files except the one named in Amendment, real owner files and credentials. Search terms: autonomous_paper, paper_forward, source_broker, runtime_baseline.
 
 ## Compatibility / Impossibility Check
 Earlier records, plans, stores, seals, receipts and answers keep their meaning and digests. Made markets prove the rules, the refusals and the order of work; they prove no market behaviour, no profit and no quality of a forecast. Hosted runners have no pinned Hermes and no Linux file rights on Windows; those parts skip there with their reason and run on Linux before the review.
@@ -192,6 +193,13 @@ Earlier records, plans, stores, seals, receipts and answers keep their meaning a
 - STOP if a provider, account, write address of the venue or credential would be needed, because only the owner can grant it.
 - STOP if a changed file, dependency or lock file lies outside the exact scope, because scope changes need a new certificate.
 - STOP as blocked if a required final test, security check or hosted check cannot run, because an unverified head is not reviewable.
+
+## Amendment of 2027-01-01: one lock entry, 45 to 46 paths
+The owner said in the project chat on 2027-01-01 at 03:35 UTC: "You can add one more file". The question was whether the lock file of the page may join the exact scope, only to move ws from 8.23.1 to 8.23.4.
+Reason: the first hosted run 53080220784 failed in cockpit-frontend at npm audit --audit-level=high alone. Four advisories for ws before 8.23.4 appeared after the base was merged: GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-8862-65x6-997w, GHSA-25qv-j4h4-x525. The lock file is the same on main, so the finding is inherited. Only the development tool Storybook uses ws; the built page does not hold it.
+Allowed: version, resolved address and integrity of node_modules/ws in the lock file, three lines. Not allowed: package.json, another package, an override, a forced fix, another threshold, a skipped audit or a changed workflow.
+Proof: npm ci, npm audit --audit-level=high with exit 0, typecheck, production build and Storybook build; the hosted job repeats all five. The moderate findings in glob and minimatch stay and are logged.
+R001 to R023 with their tests, every rule, limit and other authority stay as they were.
 
 ## Evidence plan
 Negative-test matrix, in code:
