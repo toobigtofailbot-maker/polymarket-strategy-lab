@@ -1,0 +1,536 @@
+{
+  "schema_id": "polymarket-work-package-spec",
+  "schema_version": "1.0.0",
+  "identity": {
+    "wp_id": "S10-PAPER-RECORD-V2-CUSTODY-01",
+    "title": "Versions in use are read everywhere, and a step without a selection ends nothing",
+    "repository": "toobigtofailbot-maker/polymarket-strategy-lab",
+    "package_class": "TARGETED_RUNTIME_DEFECT_REPAIR",
+    "package_size_class": "L",
+    "risk_level": 4,
+    "base_branch": "main",
+    "suggested_branch": "claude/project-thread-3okzsq",
+    "required_predecessor": {
+      "pr_number": 325,
+      "head_sha": "98ff3ea704f54821f0a5cee3b365ca9a1ee2403b",
+      "merge_sha": "b6fad798070c6dd8b705fc55ef56b14e510b4abb"
+    },
+    "objective": "The custody process of the model route takes the standing record in version 1 and version 2 and no other, as the paper service already does, the Control Center reads the run report of version 4, and the end of a market is read from the field of its protocol version. Until now every model task and every question under a signed version 2 record ended as STANDING_INVALID, and a market of protocol V2 never ended. A step of the paper service between the folder of a new segment and its selection makes no role task and no longer ends the service. No check of the record becomes weaker. No address, method, request, limit, prompt, policy, record format, credential rule or authority changes. No order, wallet or live capital.",
+    "capital_at_risk_usd": 0,
+    "xl_explicit_authorization": false,
+    "xl_authorization_basis": null
+  },
+  "scope": {
+    "required_changed_files": [
+      "docs/ai/codex/wp_outcomes.json",
+      "docs/autonomous_paper_system_contract.md",
+      "docs/deferred_items_log.md",
+      "docs/hermes_delegated_specialists_contract.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/status_entries/S10-PAPER-RECORD-V2-CUSTODY-01.md",
+      "docs/wp_specs/S10-PAPER-RECORD-V2-CUSTODY-01/draftability_certificate.json",
+      "docs/wp_specs/S10-PAPER-RECORD-V2-CUSTODY-01/wp_prompt.txt",
+      "docs/wp_specs/S10-PAPER-RECORD-V2-CUSTODY-01/wp_spec.json",
+      "src/operator_cockpit_paper.py",
+      "src/research_runtime/autonomous_paper.py",
+      "src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py",
+      "tests/deployment/test_autonomous_paper.py",
+      "tests/test_operator_cockpit_ops.py",
+      "tests/test_operator_cockpit_paper.py",
+      "tests/tools/validation/test_check_skill_registry.py",
+      "tools/deployment/run_autonomous_paper.py"
+    ],
+    "allowed_changed_files": [
+      "docs/ai/codex/wp_outcomes.json",
+      "docs/autonomous_paper_system_contract.md",
+      "docs/deferred_items_log.md",
+      "docs/hermes_delegated_specialists_contract.md",
+      "docs/project_status.md",
+      "docs/repo_truth_index.md",
+      "docs/status_entries/S10-PAPER-RECORD-V2-CUSTODY-01.md",
+      "docs/wp_specs/S10-PAPER-RECORD-V2-CUSTODY-01/draftability_certificate.json",
+      "docs/wp_specs/S10-PAPER-RECORD-V2-CUSTODY-01/wp_prompt.txt",
+      "docs/wp_specs/S10-PAPER-RECORD-V2-CUSTODY-01/wp_spec.json",
+      "src/operator_cockpit_paper.py",
+      "src/research_runtime/autonomous_paper.py",
+      "src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py",
+      "tests/deployment/test_autonomous_paper.py",
+      "tests/test_operator_cockpit_ops.py",
+      "tests/test_operator_cockpit_paper.py",
+      "tests/tools/validation/test_check_skill_registry.py",
+      "tools/deployment/run_autonomous_paper.py"
+    ],
+    "forbidden_prefixes": [
+      ".agents/",
+      ".claude/",
+      ".github/",
+      "agent_memory/",
+      "agent_runtime/",
+      "config/",
+      "credentials/",
+      "local_data/",
+      "secrets/",
+      "src/execution_feasibility/",
+      "src/execution_gateway/",
+      "src/exploratory_gate_c/",
+      "src/live_pilot/",
+      "src/operator_cockpit_frontend/",
+      "src/paper_trading/",
+      "src/risk_engine/",
+      "src/strategy_lifecycle/",
+      "tools/alpha/",
+      "tools/ci/",
+      "tools/deployment/systemd/",
+      "tools/git/",
+      "tools/hermes/",
+      "tools/security/",
+      "tools/validation/",
+      "tools/wp/"
+    ],
+    "max_changed_files": 18,
+    "exact_scope_required": true,
+    "historical_compatibility_edits": [],
+    "rollback_surface": "Revert the pull request. No stored format changes. The earlier release refuses every model task under a version 2 record.",
+    "mode_boundaries": [
+      {
+        "boundary": "workflow_governance",
+        "crossed": true
+      },
+      {
+        "boundary": "local_offline_tooling",
+        "crossed": true
+      },
+      {
+        "boundary": "canonical_evidence_policy",
+        "crossed": true
+      },
+      {
+        "boundary": "docs",
+        "crossed": true
+      },
+      {
+        "boundary": "tests",
+        "crossed": true
+      },
+      {
+        "boundary": "source_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "workflow_files",
+        "crossed": false
+      },
+      {
+        "boundary": "dependencies",
+        "crossed": false
+      },
+      {
+        "boundary": "network",
+        "crossed": false
+      },
+      {
+        "boundary": "credentials",
+        "crossed": true
+      },
+      {
+        "boundary": "scheduler",
+        "crossed": true
+      },
+      {
+        "boundary": "hermes_runtime",
+        "crossed": true
+      },
+      {
+        "boundary": "strategy",
+        "crossed": false
+      },
+      {
+        "boundary": "paper",
+        "crossed": true
+      },
+      {
+        "boundary": "execution",
+        "crossed": false
+      },
+      {
+        "boundary": "live",
+        "crossed": false
+      }
+    ]
+  },
+  "authority": {
+    "workflow_governance": true,
+    "local_offline_tooling": true,
+    "canonical_evidence_policy": true,
+    "docs": true,
+    "tests": true,
+    "source_runtime": true,
+    "workflow_files": false,
+    "dependencies": false,
+    "network": false,
+    "credentials": true,
+    "scheduler": true,
+    "hermes_runtime": true,
+    "strategy": false,
+    "paper": true,
+    "execution": false,
+    "live": false
+  },
+  "api_matrix": {
+    "applicable": true,
+    "reason": "Scoped surfaces; older schemas and evidence keep their meaning through explicit versions.",
+    "items": [
+      {
+        "surface": "custody_takes_both_versions",
+        "before": "Only version 1 is taken, so a record that the paper service accepts is refused as STANDING_INVALID",
+        "after": "Exactly versions 1 and 2 are taken",
+        "change_authorized": true,
+        "compatibility_requirement": "Accepted records, answers, results, claims, reports and reason codes stay.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "signed_record_runs_whole",
+        "before": "The runs with the pinned runtime used a version 1 record only",
+        "after": "Runs with the pinned runtime use version 2 by default; three named ones stay on version 1",
+        "change_authorized": true,
+        "compatibility_requirement": "Accepted records, answers, results, claims, reports and reason codes stay.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "page_reads_report",
+        "before": "A version 4 report is shown as UNREADABLE",
+        "after": "It is read like versions 1 to 3",
+        "change_authorized": true,
+        "compatibility_requirement": "Accepted records, answers, results, claims, reports and reason codes stay.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "v2_market_end",
+        "before": "A market of protocol V2 never ends, so a position in it stays open",
+        "after": "It ends like a market of V1",
+        "change_authorized": true,
+        "compatibility_requirement": "Accepted records, answers, results, claims, reports and reason codes stay.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "no_selection_yet",
+        "before": "A wanted role pair in that gap ends the whole service with a TypeError",
+        "after": "No task is made and the service goes on",
+        "change_authorized": true,
+        "compatibility_requirement": "Accepted records, answers, results, claims, reports and reason codes stay.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      },
+      {
+        "surface": "repo_truth",
+        "before": "PR 324 is the last row",
+        "after": "PR 325 is the last row; the records say what was found",
+        "change_authorized": true,
+        "compatibility_requirement": "Accepted records, answers, results, claims, reports and reason codes stay.",
+        "authority": "RESEARCH_SOFTWARE_ONLY"
+      }
+    ]
+  },
+  "semantic_fields": {
+    "applicable": true,
+    "reason": "One invariant per required evidence node.",
+    "items": [
+      {
+        "path": "requirements.r001",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The custody process takes a standing record of version 1 or version 2 for role tasks and for questions, gives the same bounds as the paper service, and refuses every other version. Each other check of the record holds alike for both versions.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The custody process takes a standing record of version 1 or version 2 for role tasks and for questions, gives the same bounds as the paper service, and refuses every other version. Each other check of the record holds alike for both versions.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r002",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Under a record in the form that the owner signed on 2027-01-01, with the same fields, pages, topics and knobs and made-up amounts, one run goes from the public page over an accepted role pair, a simulated purchase and an answered question to a passed cold check and a readable account on the page.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Under a record in the form that the owner signed on 2027-01-01, with the same fields, pages, topics and knobs and made-up amounts, one run goes from the public page over an accepted role pair, a simulated purchase and an answered question to a passed cold check and a readable account on the page.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r003",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The Control Center reads the run report of version 4, which each cycle under a version 2 record writes, with the same checks as the versions before. An unknown version stays unreadable.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The Control Center reads the run report of version 4, which each cycle under a version 2 record writes, with the same checks as the versions before. An unknown version stays unreadable.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r004",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "The end of a market is read from the field of its own protocol version: resolutionStatus for a market whose version is v2, umaResolutionStatus for every other one. Closed and the exact identity stay required for an end, and final prices of exactly one and zero to settle; the field of the other version counts for nothing.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "The end of a market is read from the field of its own protocol version: resolutionStatus for a market whose version is v2, umaResolutionStatus for every other one. Closed and the exact identity stay required for an end, and final prices of exactly one and zero to settle; the field of the other version counts for nothing.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r005",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "While the newest segment has no selection yet, the step service makes no role task and goes on. The pair is told as skipped and is asked when the markets are chosen.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "While the newest segment has no selection yet, the step service makes no role task and goes on. The pair is told as skipped and is asked when the markets are chosen.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      },
+      {
+        "path": "requirements.r006",
+        "source": "DERIVED",
+        "type": "object",
+        "required_rule": "Contracts, status, routing and deferred items say what happened and what is accepted. The outcome row of the merged predecessor is added; this package writes no row of its own.",
+        "mutable": false,
+        "identity_role": "NONE",
+        "exclusion_reason": null,
+        "validation_rule": "Contracts, status, routing and deferred items say what happened and what is accepted. The outcome row of the merged predecessor is added; this package writes no row of its own.",
+        "failure_category": "SEMANTIC_CONTRADICTION",
+        "safe_output": "Closed refusal, explicit unavailable/unknown or research-only evidence; never trading authority.",
+        "derivation_rule_id": null
+      }
+    ]
+  },
+  "identity_derivations": {
+    "applicable": true,
+    "reason": "The example digest uses exact canonical bytes; native identities keep their derivations.",
+    "items": [
+      {
+        "rule_id": "identity_example_id",
+        "target_path": "identity_example_id",
+        "algorithm": "SHA256_CANONICAL_JSON",
+        "source_paths": [
+          "identity_example"
+        ],
+        "excluded_paths": [],
+        "prefix": "",
+        "canonicalization": {
+          "sort_keys": true,
+          "separators": [
+            ",",
+            ":"
+          ],
+          "ensure_ascii": false,
+          "allow_nan": false,
+          "encoding": "utf-8",
+          "preserve_explicit_nulls": true,
+          "preserve_array_order": true
+        }
+      }
+    ]
+  },
+  "examples": {
+    "applicable": true,
+    "reason": "Synthetic worked example of one point identity; full cases are in the evidence nodes.",
+    "items": [
+      {
+        "example_id": "standing_record_version",
+        "input": {
+          "identity_example": {
+            "record_version": 2,
+            "lanes": [
+              "SPECIALIST",
+              "CHAT"
+            ],
+            "accepted": true,
+            "unknown_version": null
+          },
+          "identity_example_id": "715daab9f9211f117a0262afa9a7f2ff8b30a4912f15db309f0b0eb2600555b1"
+        },
+        "expected_valid": true,
+        "expected_error_codes": [],
+        "intended_fault_count": 0,
+        "derivation_rule_ids": [
+          "identity_example_id"
+        ]
+      }
+    ]
+  },
+  "state_transitions": {
+    "applicable": true,
+    "reason": "Protected native certification precedes product edits; real operation separately authorized.",
+    "items": [
+      {
+        "from_state": "LOCAL_DRAFT",
+        "to_state": "DRAFTABILITY_PASS",
+        "condition": "Merged predecessor, refreshed facts, exact frozen pair and independent certificate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "DRAFTABILITY_PASS",
+        "to_state": "AUTHORIZED",
+        "condition": "The owner's mandate of 2027-01-01, which orders the correction of remaining findings without a delay of the activation, and the independent certificate; no host effect from this software.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      },
+      {
+        "from_state": "AUTHORIZED",
+        "to_state": "IMPLEMENTED_LOCAL",
+        "condition": "All requirements of this pair and the final validation on the exact candidate.",
+        "failure_category": "DRAFTABILITY_INCOMPLETE"
+      }
+    ]
+  },
+  "failure_precedence": {
+    "applicable": true,
+    "reason": "Unchanged native spec guard diagnostic order.",
+    "items": [
+      {
+        "condition_id": "file_unreadable",
+        "category": "FILE_READ_ERROR",
+        "priority": 10
+      },
+      {
+        "condition_id": "json_invalid",
+        "category": "JSON_PARSE_INVALID",
+        "priority": 20
+      },
+      {
+        "condition_id": "schema_unsupported",
+        "category": "SCHEMA_UNSUPPORTED",
+        "priority": 30
+      },
+      {
+        "condition_id": "unknown_field",
+        "category": "UNKNOWN_FIELD",
+        "priority": 40
+      },
+      {
+        "condition_id": "field_missing",
+        "category": "FIELD_MISSING",
+        "priority": 50
+      },
+      {
+        "condition_id": "field_type_invalid",
+        "category": "FIELD_TYPE_INVALID",
+        "priority": 60
+      },
+      {
+        "condition_id": "field_value_invalid",
+        "category": "FIELD_VALUE_INVALID",
+        "priority": 70
+      },
+      {
+        "condition_id": "certificate_hash_mismatch",
+        "category": "CERTIFICATE_HASH_MISMATCH",
+        "priority": 80
+      },
+      {
+        "condition_id": "draftability_incomplete",
+        "category": "DRAFTABILITY_INCOMPLETE",
+        "priority": 90
+      },
+      {
+        "condition_id": "scope_policy_invalid",
+        "category": "SCOPE_POLICY_INVALID",
+        "priority": 100
+      },
+      {
+        "condition_id": "authority_contradiction",
+        "category": "AUTHORITY_CONTRADICTION",
+        "priority": 110
+      },
+      {
+        "condition_id": "semantic_contradiction",
+        "category": "SEMANTIC_CONTRADICTION",
+        "priority": 120
+      },
+      {
+        "condition_id": "identity_derivation_invalid",
+        "category": "IDENTITY_DERIVATION_INVALID",
+        "priority": 130
+      },
+      {
+        "condition_id": "failure_precedence_invalid",
+        "category": "FAILURE_PRECEDENCE_INVALID",
+        "priority": 140
+      },
+      {
+        "condition_id": "example_truth_invalid",
+        "category": "EXAMPLE_TRUTH_INVALID",
+        "priority": 150
+      }
+    ]
+  },
+  "evidence_plan": {
+    "applicable": true,
+    "reason": "Named pytest nodes with direct positive and negative evidence.",
+    "items": [
+      {
+        "requirement_id": "R001",
+        "source": "pytest",
+        "test": "test_the_custody_takes_every_form_of_the_record_that_the_service_takes",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_autonomous_paper.py::test_the_custody_takes_every_form_of_the_record_that_the_service_takes",
+        "expected_result": "The custody process takes a standing record of version 1 or version 2 for role tasks and for questions, gives the same bounds as the paper service, and refuses every other version. Each other check of the record holds alike for both versions."
+      },
+      {
+        "requirement_id": "R002",
+        "source": "pytest",
+        "test": "test_a_record_in_the_signed_form_runs_from_the_page_to_the_closed_account",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_autonomous_paper.py::test_a_record_in_the_signed_form_runs_from_the_page_to_the_closed_account",
+        "expected_result": "Under a record in the form that the owner signed on 2027-01-01, with the same fields, pages, topics and knobs and made-up amounts, one run goes from the public page over an accepted role pair, a simulated purchase and an answered question to a passed cold check and a readable account on the page."
+      },
+      {
+        "requirement_id": "R003",
+        "source": "pytest",
+        "test": "test_the_page_shows_the_last_closed_cycle_of_a_verified_chain_and_nothing_else",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/test_operator_cockpit_ops.py::test_the_page_shows_the_last_closed_cycle_of_a_verified_chain_and_nothing_else",
+        "expected_result": "The Control Center reads the run report of version 4, which each cycle under a version 2 record writes, with the same checks as the versions before. An unknown version stays unreadable."
+      },
+      {
+        "requirement_id": "R004",
+        "source": "pytest",
+        "test": "test_only_a_recorded_exact_resolution_settles",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_autonomous_paper.py::test_only_a_recorded_exact_resolution_settles",
+        "expected_result": "The end of a market is read from the field of its own protocol version: resolutionStatus for a market whose version is v2, umaResolutionStatus for every other one. Closed and the exact identity stay required for an end, and final prices of exactly one and zero to settle; the field of the other version counts for nothing."
+      },
+      {
+        "requirement_id": "R005",
+        "source": "pytest",
+        "test": "test_no_role_is_asked_while_a_new_segment_has_no_selection_yet",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/deployment/test_autonomous_paper.py::test_no_role_is_asked_while_a_new_segment_has_no_selection_yet",
+        "expected_result": "While the newest segment has no selection yet, the step service makes no role task and goes on. The pair is told as skipped and is asked when the markets are chosen."
+      },
+      {
+        "requirement_id": "R006",
+        "source": "pytest",
+        "test": "test_package_lessons_need_two_failures_and_a_review",
+        "command": "python -B -m pytest -q -p no:cacheprovider tests/tools/validation/test_check_skill_registry.py::test_package_lessons_need_two_failures_and_a_review",
+        "expected_result": "Contracts, status, routing and deferred items say what happened and what is accepted. The outcome row of the merged predecessor is added; this package writes no row of its own."
+      }
+    ]
+  },
+  "successor_boundary": {
+    "next_wp": "S10-XL-FINAL-PAPER-ACTIVATION-03-HOST-PHASE",
+    "next_title": "Deployment of the merged repair and the rest of the activation, inside the same mission",
+    "separately_gated": true,
+    "feature_validator_moved_to": "S10-PAPER-RECORD-V2-CUSTODY-01",
+    "forbidden_in_this_wp": [
+      "No model request, no reading or change of a real credential, no host deployment, enabled unit, new record, live order or capital.",
+      "No change to addresses, limits, claims, prompts, record formats, risk, gateway, credentials, dependencies, workflow files or PR268."
+    ]
+  }
+}

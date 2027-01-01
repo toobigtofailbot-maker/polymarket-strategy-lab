@@ -1,0 +1,169 @@
+Package Identity:
+  WP ID: S10-PAPER-RECORD-V2-CUSTODY-01
+  Title: Versions in use are read everywhere, and a step without a selection ends nothing
+  Repository: toobigtofailbot-maker/polymarket-strategy-lab
+  Base branch: main
+  Required predecessor: PR325 accepted head 98ff3ea704f54821f0a5cee3b365ca9a1ee2403b; merge b6fad798070c6dd8b705fc55ef56b14e510b4abb
+  Suggested branch: claude/project-thread-3okzsq
+  Package class: TARGETED_RUNTIME_DEFECT_REPAIR
+  Package size class: L (18 exact paths; four product files, four test files, ten documents and package files)
+  Evidence mode expected: PUBLIC_VERIFIER_PASS
+  Governance track expected: PROTECTED
+  Product impact: forecasts and answers become possible under the record that the owner signs; the page reads the run report of each cycle; an ended V2 market settles; the paper service no longer ends in the gap before a selection
+  Runtime impact: none by this package; a deployment is a step of its own
+  Network impact: no new address, method or request; Git, CI and PR workflow
+  Credential impact: no credential, value, sign-in or renewal is touched; the module that keeps the credential only takes one more version name of the standing record
+  Dependency impact: NONE
+  Trading impact: zero
+Recommended Claude/Codex Mode:
+  Model/reasoning: Opus 5.6, medium
+  Reason: four small corrections in known code; Ponytail LITE first
+  Escalate to higher reasoning or STOP if: a hard stop below applies
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 4
+workflow_governance: true
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: true
+workflow_files: false
+dependencies: false
+network: false
+credentials: true
+scheduler: true
+hermes_runtime: true
+strategy: false
+paper: true
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+## Exact changed-file scope
+- docs/ai/codex/wp_outcomes.json
+- docs/autonomous_paper_system_contract.md
+- docs/deferred_items_log.md
+- docs/hermes_delegated_specialists_contract.md
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/status_entries/S10-PAPER-RECORD-V2-CUSTODY-01.md
+- docs/wp_specs/S10-PAPER-RECORD-V2-CUSTODY-01/draftability_certificate.json
+- docs/wp_specs/S10-PAPER-RECORD-V2-CUSTODY-01/wp_prompt.txt
+- docs/wp_specs/S10-PAPER-RECORD-V2-CUSTODY-01/wp_spec.json
+- src/operator_cockpit_paper.py
+- src/research_runtime/autonomous_paper.py
+- src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py
+- tests/deployment/test_autonomous_paper.py
+- tests/test_operator_cockpit_ops.py
+- tests/test_operator_cockpit_paper.py
+- tests/tools/validation/test_check_skill_registry.py
+- tools/deployment/run_autonomous_paper.py
+
+## Objective and ADOPT LOOP
+The owner's mandate of 2027-01-01 orders the activation without delay and, beside it, "Correct minimum-order sizing and remaining recovery findings." This package holds what stops or spoils the activation: three readers that do not know a version in use, of which one stops every forecast, one keeps a position open for ever and one hides the report, and one gap in time that ended the paper service three times on the host, which would break the observation of 24 hours. The rest of that list stays with a later package. The coordinator of the project asked on the same day for one repaired release that covers every place of the running paper system with this gap, so that the owner signs only once more.
+The custody process of the model route takes the standing record in version 1 and version 2 and no other, as the paper service already does, the Control Center reads the run report of version 4, and the end of a market is read from the field of its protocol version. Until now every model task and every question under a signed version 2 record ended as STANDING_INVALID, and a market of protocol V2 never ended. A step of the paper service between the folder of a new segment and its selection makes no role task and no longer ends the service. No check of the record becomes weaker. No address, method, request, limit, prompt, policy, record format, credential rule or authority changes. No order, wallet or live capital.
+KEEP: every other check of the record in the custody process, its order and its codes; the check of the policy in the paper service; all formats. ADAPT: the closed list of versions in two places, the status field of a market end, the case of a segment without a selection in task(), and the record form of the runs with the pinned runtime. REJECT: to sign a version 1 record again, because its cycles would have no policy and a record without one is refused after one with it; to take any version name that begins alike; to catch every exception of a part, which would hide a fault; to check the policy a second time in the custody process, which does not use it; to import the list from the paper service, because the custody child runs from its own source text; to settle at prices other than one and zero, which needs authority over the paper engine. DEFER: everything of the next improvement package. Find Skills found nothing that fits better; nothing was installed.
+
+## Authority / Non-Authority Posture
+Reference docs/ai/codex/PROTECTED_PATHS.md Centralized Boundary Group Reference. Authorized and only so far: source runtime and Hermes runtime, only the accepted versions of the standing record in src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py; credential boundary, only that this same file also keeps the credential, whose handling does not change; dashboard, only the accepted versions of a run report in src/operator_cockpit_paper.py, read only; scheduler and paper trading, only the status field that over() in src/research_runtime/autonomous_paper.py reads and the missing selection in task() of tools/deployment/run_autonomous_paper.py; canonical evidence policy, only this package's own frozen files; workflow governance, only the outcome row of the merged predecessor and its test. All other groups stay untouched: credential values, sign-in, renewal, wallet and account behavior, orders and cancel, execution gateway, risk engine, workflow files, dependencies and locks.
+
+Implementation authority: the exact scope above, after the independent certificate.
+Report/export authority: status and review texts that authorize nothing.
+Paper authority: NONE beyond the software; the standing record of the owner stays the only permission. Execution authority: NONE. Live authority: NONE. Dependency-change authority: NONE.
+Credential authority: NONE beyond the version name above. Runtime/scheduler authority: NONE; no host effect, no enabled unit.
+Network authority: Git, CI and PR workflow.
+
+## Pre-draft facts (one pass, before this freeze)
+- PR325 is merged; its merge commit is the base and its tree equals the accepted head. PR268 is open, older and untouched. PR326 and PR327 are open, made by a bot, and change only dependencies.
+- At the base, src/research_runtime/autonomous_paper.py takes s10-paper-standing-authorization-v1 and -v2; siwc_standing in the custody source compares with -v1 alone. Both role tasks and questions go through siwc_standing.
+- In a clean clone of the base with the pinned Hermes and the in-memory fixtures of the repository the same chain ran twice: 5 of 5 tasks ACCEPTED with a version 1 record, 5 of 5 FAILED with STANDING_INVALID with a version 2 record. With the version name added both runs end with 5 of 5 ACCEPTED.
+- The thread of the activation read on the host on 2027-01-01 that the installed record has version 2 and that the release b6fad79 runs; its service for the models is stopped and disabled, and the observation of 24 hours has not begun. So no answer was sealed by release b6fad79, and its code digest needs no entry among the named earlier releases. Answers sealed by release 2a4946e keep their entry.
+- Six research readers outside the paper system also know only umaResolutionStatus: prospective_study.py, qualification_data_readiness.py, public_market_contract_parity.py, market_truth.py, run_shadow_alpha_cycle.py and wallet_seed.py. None settles a position of the running paper system; they are a deferred item.
+- A search over src and tools for every version name and every comparison of a schema found one more gap of this kind: REPORT_SCHEMAS of src/operator_cockpit_paper.py ends at version 3, while a cycle with a policy writes version 4. The store, its figures and the journal were read correctly; only the report beside them was UNREADABLE. Plan, candidates, opening, choices, request, receipt, status, backup manifest and page status have no such gap.
+- The tests of backup, restore, learning and paper entry already sign a version 2 record and pass at the base.
+- The documentation of Polymarket for its protocol V2 (migrate/polymarket-v2/api-integrations) says that resolutionStatus is inactive, active or resolved for V2 and that umaResolutionStatus stays for V1. Public rows read on 2027-01-01 agree: of the 800 markets that closed last, 771 are V2 with resolutionStatus resolved and no umaResolutionStatus, 29 are V1 with the opposite, and all have prices of exactly one and zero. 78 of 143 open markets with the two tags of the record are V2.
+- On the host the paper service of release b6fad79 ended three times on 2027-01-01 with a TypeError and was started again after 30 seconds, as the thread of the activation reports. The collector makes the folder of a segment before it chooses the markets and writes selection.json. In that gap coordinate() has no selection, AP.work can still want a pair that reads failures or receipts, and task() reads the markets of None. The new test gives the same TypeError on the base.
+- Every test that used the pinned Hermes had a version 1 record. The hosted runner has no pinned Hermes, so neither could show the fault.
+- With version 2 as the default of those runs three of them stop at their own setup: two ask for a holding time that the signed policy does not have, one has prices of both sides that do not fit together. These three stay on version 1 by name, so both versions are run.
+- Scope probe in a scratch clone with the first 17 files changed: the complete suite on Linux gave 15,950 passed, 146 skipped and none failed, in two parts, and the exact-scope check passed with 17 files. With the 18th file and its new test the complete suite runs on the final commit, before the review. The four corrections and their tests existed there as a trial before this freeze; they are an input of this draft and not the implementation.
+
+## Frozen design
+D1 siwc_standing takes the two names as a closed pair, compared whole. The line keeps its other conditions, and its code stays STANDING_INVALID.
+D2 The custody process does not read the field policy. The paper service checks the whole record with its policy before a task exists, and the digest binds the same bytes.
+D3 REPORT_SCHEMAS gains version 4; the closed reading of a report does not change, because version 4 keeps every field that the page reads.
+D4 The fixture world of the pinned runs signs version 2 by default and can be told to stay on version 1.
+D5 The form of the record that the owner signed stands once in the test file. Its amounts and allowance are made up, because the repository is public; the run with the exact signed amounts is made locally and only its result is reported.
+D6 The version of the market row chooses the one field that is read. A row without a version is read as before. No stored end is read differently: no market of V2 was among those that the running system had chosen, as the thread of the activation read there on 2027-01-01.
+D7 task() reads a missing selection as one without markets, so it makes nothing and says so with its existing reason. AP.work already takes a missing selection, _write_new puts a selection there whole, and freeze_next and see are reached only with one; no other place of the step reads it in that gap.
+D8 One case for each version name that the paper service has; a later name without a case fails on the hosted runner.
+D9 Record, journal, results, ledger, page and stored formats stay.
+
+## Requirements
+- R001 custody_takes_both_versions: The custody process takes a standing record of version 1 or version 2 for role tasks and for questions, gives the same bounds as the paper service, and refuses every other version. Each other check of the record holds alike for both versions.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_the_custody_takes_every_form_of_the_record_that_the_service_takes
+- R002 signed_record_runs_whole: Under a record in the form that the owner signed on 2027-01-01, with the same fields, pages, topics and knobs and made-up amounts, one run goes from the public page over an accepted role pair, a simulated purchase and an answered question to a passed cold check and a readable account on the page.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_a_record_in_the_signed_form_runs_from_the_page_to_the_closed_account
+- R003 page_reads_report: The Control Center reads the run report of version 4, which each cycle under a version 2 record writes, with the same checks as the versions before. An unknown version stays unreadable.
+  Evidence: tests/test_operator_cockpit_ops.py::test_the_page_shows_the_last_closed_cycle_of_a_verified_chain_and_nothing_else
+- R004 v2_market_end: The end of a market is read from the field of its own protocol version: resolutionStatus for a market whose version is v2, umaResolutionStatus for every other one. Closed and the exact identity stay required for an end, and final prices of exactly one and zero to settle; the field of the other version counts for nothing.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_only_a_recorded_exact_resolution_settles
+- R005 no_selection_yet: While the newest segment has no selection yet, the step service makes no role task and goes on. The pair is told as skipped and is asked when the markets are chosen.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_no_role_is_asked_while_a_new_segment_has_no_selection_yet
+- R006 repo_truth: Contracts, status, routing and deferred items say what happened and what is accepted. The outcome row of the merged predecessor is added; this package writes no row of its own.
+  Evidence: tests/tools/validation/test_check_skill_registry.py::test_package_lessons_need_two_failures_and_a_review
+
+## Prior deferred items
+New: S10-PAPER-RECORD-V2-CUSTODY-01-D001, the hosted check has no pinned Hermes, an accepted limit with the local Linux run as its containment; S10-PAPER-RECORD-V2-CUSTODY-01-D002, an end at prices other than one and zero settles nothing, deferred; S10-PAPER-RECORD-V2-CUSTODY-01-D003, the research readers of a market end, deferred. S10-PAPER-FIRST-RUN-REPAIRS-01-D001 and the items of S10-XL-FINAL-PAPER-ACTIVATION-03 stay as they are.
+
+## Skills
+Ponytail LITE first, Spec Kit second, Find Skills third, proven by the receipt of this mission; then wp-predraft-inspector, wp-minimum-test-plan, wp-one-shot-review, wp-readiness-preflight, runtime-authority-boundary-review, verification-before-completion and pr-evidence-reconcile where they apply. Record what was really invoked and what was not.
+
+## Context Budget
+Read first: the startup files, then this package's sections and the scoped files. Read only if blocked: conversation.py. Do not read or touch: real owner files, credentials, execution, live, workflow and lock files. Search terms: standing-authorization, siwc_standing, REPORT_SCHEMAS, over, coordinate, task.
+
+## Compatibility / Impossibility Check
+Every record, answer, store, end and report that was accepted stays accepted. Without the pinned Hermes, as on the hosted runner, R002 is left out there; it runs on Linux with the pinned Hermes before the review. Whether a real pair completes live is known only after the deployment.
+
+## Hard stops
+- STOP if main drifted, the tree is dirty or the predecessor is missing, because the certificate binds the base commit.
+- STOP before any product edit on the branch without an independent certificate over these exact bytes, because this package is PROTECTED.
+- STOP if a check of the record other than its version name would change, because only the version name is authorized.
+- STOP if the runs with the pinned Hermes have not passed on Linux with a version 2 record, because the hosted runner cannot show this fault.
+- STOP if an address, a request, a limit, a prompt, a claim rule or a record format must change, because none is authorized.
+- STOP if a changed file, dependency or lock file lies outside the exact scope, because scope changes need a new certificate.
+- STOP as blocked if a required final test, security check or hosted check cannot run, because an unverified head is not reviewable.
+
+## Evidence plan
+Red first: R001 to R005 fail on the base code. Negative-test matrix, in code:
+- R001: version 3, a cut, empty, missing, numeric or listed version; for version 2 also a live mode, another release, another route and a false statement
+- R002: the base code: no task is accepted
+- R003: the base code: UNREADABLE; changed, linked or foreign files close the account as before
+- R004: active, inactive, other case, empty, missing or listed status; another version name; a V2 market with only the older field; an open market; split prices; a foreign market
+- R005: the newest folder without a selection, a failure that came twice and a market with a fresh source: the base ends with a TypeError
+- R006: this package in its own list
+
+## Validation
+Focused tests while editing; every test that uses the pinned Hermes on Linux; removal of each of the four corrections, each found by a test; one full local suite on the stable candidate; diff, artifact, secret, static and scope checks; readiness with the certificate and with --check-diff; an independent final review of the code; exact-head hosted CI; posted evidence verification. Counts and results are reported as observed.
+
+## Successor boundary
+After the merge: one role task with the exact new record form in an isolated copy, deployment of the exact merge commit, a new record of the owner for it, then the drills and the observation. This package starts none of it.
+
+## Report-back
+The PR with its evidence; the mission returns one consolidated ZIP later. No credentials, sealed data or large logs.
+
+## Identity example
+In wp_spec.json the example digest is SHA-256 over canonical JSON of the projected object {"identity_example": example}, UTF-8, sorted keys, compact separators, no NaN, explicit nulls preserved. It is synthetic.
+
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|custody_record|custody_takes_both_versions|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r001|R001
+NR002|record_chain|signed_record_runs_whole|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r002|R002
+NR003|page_report|page_reads_report|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r003|R003
+NR004|market_end|v2_market_end|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r004|R004
+NR005|segment_gap|no_selection_yet|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r005|R005
+NR006|repo_truth|repo_truth|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r006|R006
+END_NORMATIVE_RULE_MATRIX_V1
+
+## Hard merge gate
+Before the branch: git fetch origin --prune; git pull --ff-only origin main on a clean main; git rev-parse main origin/main; git log -1 --oneline; git status --short --branch. Record that PR325 is merged with the head and merge commit above and that no newer pull request conflicts. Independent certificate on the exact frozen prompt and spec before product edits. Run the native wp_readiness_gate with --wp, --spec, --certificate and --format json; at the end with --check-diff --base origin/main --head HEAD. Native exact scope, required tests, hosted CI and posted evidence verification must pass on the exact head. The author never merges; the merge is the owner's, as AGENTS.md says. Side27 carries it out after its review, by the standing authorization that the owner gave on 2027-01-01.
