@@ -78,13 +78,17 @@ Each case is refused, left out with a closed code or shown as missing. It stands
 | R016 | one of the two digests changed; both of a foreign release | `test_a_result_of_a_named_earlier_release_is_checked_under_its_own_code` in `tests/tools/alpha/test_hermes_provider_specialists.py` |
 | R017 | short or changed copy; stop at every step; no room; running or used store; earlier removed store | `test_the_collector_seals_segments_over_failures_and_restarts` in `tests/deployment/test_autonomous_paper.py` |
 | R018 | changed remembered answer; shortened journal; new release; changed seal; refused check before | `test_a_later_cycle_uses_exactly_what_earlier_outcomes_taught` in `tests/deployment/test_autonomous_paper.py` |
-| R019 | the sign-in folder; unique byte in the older one; backup made by a person; link in place of a file; second start on a day | `test_a_backup_goes_only_when_every_byte_of_it_stands_in_a_kept_one` in `tests/deployment/test_runtime_baseline.py` |
+| R019 | the sign-in folder; unique byte in the older one; backup made by a person; link in place of a file; second start on a day; damaged kept backup with nothing to remove; saved file with other bytes, other size, as a folder, unknown or behind a link; removal cut off at each step; backup begun at each write of a cycle | `test_a_backup_goes_only_when_every_byte_of_it_stands_in_a_kept_one` in `tests/deployment/test_runtime_baseline.py`, with the tests beside it; also `tests/deployment/test_autonomous_paper.py` (restore and continuation) |
 | R020 | network; install by bootstrap; start of another unit; write access outside their folder | `test_the_check_and_backup_timers_are_offline_low_and_start_nothing_alone` in `tests/deployment/test_runtime_baseline.py` |
 | R021 | no status; broken status; unit that does not answer; new boot; restart | `test_a_sample_shows_a_boot_a_restart_and_the_paper_system_and_invents_nothing` in `tests/deployment/test_runtime_baseline.py` |
 | R022 | missing number; ended policy; old event; low disk; paper system without gateway | `test_the_autonomous_paper_view_tells_real_simulated_old_and_unknown_apart` in `tests/test_operator_cockpit_ops.py` |
 | R023 | this package in its own list | `test_package_lessons_need_two_failures_and_a_review` in `tests/tools/validation/test_check_skill_registry.py` |
 
 A test that no deployment program names the paper units was narrowed: `runtime_baseline.py` may name them once, to read their state for the samples, and may use no verb that starts or stops anything.
+
+## Correction after the review of Side27 (2027-01-01)
+
+The review of head 697f2a86 found two defects in the daily backup. B01: a damaged kept backup was not told when nothing was old enough to go. B02: a file that already stood below `saved` counted by its name, so the only right copy could be deleted. Both are repaired, and nothing goes before every kept backup and every saved file was read again. A backup from the middle of a cycle now goes on after its restore. Tests: `test_a_damaged_kept_backup_is_told_when_nothing_is_old_enough_to_go`, `test_the_only_copy_of_a_file_goes_after_its_saved_form_was_read_again`, `test_no_symlink_stands_for_a_kept_or_saved_file`, `test_a_retention_that_is_cut_off_at_any_step_loses_nothing_and_is_ended_by_the_next` in `tests/deployment/test_runtime_baseline.py`; `test_a_backup_from_every_moment_of_a_running_cycle_goes_on_after_its_restore`, `test_a_backup_overtaken_by_its_cycle_at_any_file_goes_on_after_its_restore` in `tests/deployment/test_autonomous_paper.py`. Scope, pair and certificate are unchanged.
 
 ## Skills
 
@@ -100,4 +104,4 @@ Revert the pull request. On a host: stop the services, disable the two new timer
 
 ## Deferred
 
-S10-XL-FINAL-PAPER-ACTIVATION-03-D001 to D013 in `docs/deferred_items_log.md`.
+S10-XL-FINAL-PAPER-ACTIVATION-03-D001 to D014 in `docs/deferred_items_log.md`.

@@ -669,6 +669,18 @@ def _linked(source: pathlib.Path, target: pathlib.Path) -> bool:
 
 
 FIRST = pathlib.PurePosixPath("autonomous_paper/step/journal.jsonl")
+MAKING, REMOVING, NO_MANIFEST = ".making-", ".removing-", "no-manifest-"  # before its manifest stands; its removal has begun; set aside for a person
+_RUN = re.compile(r"autonomous_paper/cycles/(\d{6})/run[./]")
+
+
+def _finished_cycles(journal: pathlib.Path) -> set[int] | None:
+    """The cycles that this copy of the journal calls finished; None without a journal that can be read, then nothing is left out.
+    Only whole lines count."""
+    try:
+        rows = [json.loads(line) for line in journal.read_bytes().split(b"\n")[:-1]]
+        return {row["body"]["cycle"] for row in rows if row["kind"] == "FINISHED"}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
 
 
 def _packed_instead(source: pathlib.Path, relative: pathlib.PurePosixPath) -> list[tuple[pathlib.Path, pathlib.PurePosixPath]]:
@@ -690,21 +702,33 @@ def create_backup(
     refuses a store with a second name, so a link would stop the paper cycles and the check.
 
     The services go on meanwhile. The journal of the paper system names everything else, so it is copied before the folders are
-    even listed: whatever it names stands in the backup. A store that is packed meanwhile is taken in its packed form."""
+    even listed: whatever it names stands in the backup. A store that is packed meanwhile is taken in its packed form. The run of a
+    cycle that this journal does not call finished is left out, because its files could be of different moments; the step service
+    works it out again from the frozen files and the sealed store.
+
+    The folder has another name until its manifest stands, so one under its own name without a manifest was damaged later."""
     if not _SAFE_ID.fullmatch(backup_id):
         raise BaselineError("BACKUP_ID_INVALID")
     destination = backup_root.resolve() / backup_id
-    if destination.exists():
+    making = destination.with_name(MAKING + backup_id)
+    if os.path.lexists(destination) or os.path.lexists(making):
         raise BaselineError("BACKUP_ALREADY_EXISTS")
-    destination.mkdir(parents=True)
+    making.mkdir(parents=True)
     inventory: list[dict[str, Any]] = []
     root = state_root.resolve(strict=True)
     done: set[pathlib.PurePosixPath] = set()
+    left_out: set[str] = set()
 
     def rows() -> Iterable[tuple[pathlib.Path, pathlib.PurePosixPath]]:
         if root.joinpath(*FIRST.parts).is_file():
             yield root.joinpath(*FIRST.parts), FIRST
-        yield from _iter_state_files(state_root)
+        finished = _finished_cycles(making.joinpath(*FIRST.parts))
+        for source, relative in _iter_state_files(state_root):
+            run = _RUN.match(relative.as_posix())
+            if run is None or finished is None or int(run[1]) in finished:
+                yield source, relative
+            else:
+                left_out.add(relative.parts[2])
         yield from packed  # it may still grow while the listed files are copied
 
     packed: list[tuple[pathlib.Path, pathlib.PurePosixPath]] = []
@@ -713,7 +737,7 @@ def create_backup(
             if relative in done:
                 continue
             done.add(relative)
-            target = destination.joinpath(*relative.parts)
+            target = making.joinpath(*relative.parts)
             target.parent.mkdir(parents=True, exist_ok=True)
             is_sqlite = source.suffix == ".sqlite3"
             try:
@@ -763,22 +787,26 @@ def create_backup(
         }
         manifest_hash = hashlib.sha256(_canonical_bytes(payload)).hexdigest()
         _write_json(
-            destination / BACKUP_MANIFEST_NAME,
+            making / BACKUP_MANIFEST_NAME,
             {**payload, "backup_manifest_sha256": manifest_hash},
         )
+        os.rename(making, destination)
     except Exception:
-        shutil.rmtree(destination, ignore_errors=True)
+        shutil.rmtree(making, ignore_errors=True)
         raise
     return {
         "status": "BACKUP_COMPLETE",
         "backup_id": backup_id,
         "file_count": len(inventory),
         "backup_manifest_sha256": manifest_hash,
+        "open_cycles_without_run": sorted(left_out),
     }
 
 
 def _whole_backup(folder: pathlib.Path) -> dict[str, dict[str, Any]] | None:
     """The files of one backup by path, after every byte was read again; None when anything is missing, more or different."""
+    if folder.is_symlink() or not folder.is_dir():
+        return None
     try:
         manifest = json.loads((folder / BACKUP_MANIFEST_NAME).read_text(encoding="utf-8"))
         payload = {key: manifest[key] for key in ("schema_id", "schema_version", "backup_id", "files")}
@@ -821,22 +849,40 @@ def _unpacks_to(path: pathlib.Path, digest: str) -> bool:
 _OPEN_STORE = re.compile(r"(autonomous_paper/collect/segments/\d{6})/store\.sqlite3")
 
 
+def _same_bytes(path: pathlib.Path, entry: dict[str, Any]) -> bool:
+    return not path.is_symlink() and path.is_file() and path.stat().st_size == entry["size"] and _sha256(path) == entry["sha256"]
+
+
+def _saved_is_valid(place: pathlib.Path, rows: dict[str, dict[str, Any]]) -> bool:
+    """Whether all that already stands below ``saved`` for one backup is a file of that backup with its exact bytes."""
+    for folder in (place.parent, place):
+        if folder.is_symlink() or folder.exists() and not folder.is_dir():
+            return False
+    for path in place.rglob("*") if place.exists() else ():
+        entry = rows.get(path.relative_to(place).as_posix())
+        if path.is_symlink() or (entry is not None if path.is_dir() else entry is None or not _same_bytes(path, entry)):
+            return False
+    return True
+
+
 def retain_backups(backup_root: pathlib.Path, prefix: str, *, keep: int, apply: bool = False, rewritten: tuple[str, ...] = ()) -> dict[str, Any]:
     """Keep the newest ``keep`` backups of one name and remove the older ones, but no byte that only they have: a file goes when a
     kept backup has the same file, the same file packed, or the same log grown longer; any other is first saved below ``saved``.
     ``rewritten``: exact paths that the services write anew all the time, whose older text is no evidence. The half-written store of
     an open segment goes when a kept backup has the sealed segment. Only names of ``prefix`` and a day are looked at. A backup that is not
-    whole stays, and nothing goes unless every kept one is whole."""
+    whole stays.
+
+    Every kept backup is read again on each call, also when nothing is old enough to go. Nothing goes unless each of them is whole and
+    each saved file, one from an earlier call too, was read again and has the size and digest that its backup names. A backup gets
+    another name before its first file goes, so a removal that was cut off is known and ended by the next call."""
     if not re.fullmatch(r"[a-z][a-z0-9]*-", prefix):
         raise BaselineError("RETENTION_PREFIX_INVALID")
     if type(keep) is not int or keep < 2:
         raise BaselineError("RETENTION_KEEP_INVALID")
     root = backup_root.resolve(strict=True)
-    folders = sorted((p for p in root.iterdir() if re.fullmatch(prefix + r"\d{8}", p.name) and p.is_dir() and not p.is_symlink()), key=lambda p: p.name)
+    folders = sorted((p for p in root.iterdir() if re.fullmatch(prefix + r"\d{8}", p.name)), key=lambda p: p.name)
     older, newest = folders[:-keep], folders[-keep:]
-    told: dict[str, Any] = {"status": "RETENTION_APPLIED" if apply else "RETENTION_PLANNED", "kept": [p.name for p in newest], "removable": [], "removed": [], "saved": [], "saved_bytes": 0, "not_whole": []}
-    if not older:
-        return told
+    told: dict[str, Any] = {"status": "RETENTION_APPLIED" if apply else "RETENTION_PLANNED", "kept": [p.name for p in newest], "removable": [], "removed": [], "saved": [], "saved_bytes": 0, "not_whole": [], "saved_not_valid": []}
     kept = {p: _whole_backup(p) for p in newest}
     if None in kept.values():
         return {**told, "status": "RETENTION_BLOCKED", "not_whole": [p.name for p, rows in kept.items() if rows is None]}
@@ -853,24 +899,46 @@ def retain_backups(backup_root: pathlib.Path, prefix: str, *, keep: int, apply: 
             for folder, rows in kept.items()
         )
 
+    plan = []
     for folder in older:
         rows = _whole_backup(folder)
         if rows is None:
             told["not_whole"].append(folder.name)
             continue
+        only_here = {name: entry for name, entry in sorted(rows.items()) if not covered(name, entry, rows)}
         told["removable"].append(folder.name)
-        for name in sorted(name for name, entry in rows.items() if not covered(name, entry, rows)):
-            told["saved"].append(f"{folder.name}/{name}")
-            told["saved_bytes"] += rows[name]["size"]
+        told["saved"] += [f"{folder.name}/{name}" for name in only_here]
+        told["saved_bytes"] += sum(entry["size"] for entry in only_here.values())
+        if not _saved_is_valid(root / "saved" / folder.name, rows):
+            told["saved_not_valid"].append(folder.name)
+        plan.append((folder, only_here))
+    if told["saved_not_valid"]:
+        return {**told, "status": "RETENTION_BLOCKED"}
+    if not apply:
+        return told
+    for folder, only_here in plan:
+        for name, entry in only_here.items():
             target = root / "saved" / folder.name / name
-            if apply and not target.exists():
+            if not target.exists():
                 target.parent.mkdir(parents=True, exist_ok=True)
                 os.link(folder / name, target)
-        if apply:
-            if folder.is_symlink() or folder.resolve() != root / folder.name:
-                raise BaselineError("RETENTION_PATH_CHANGED")
-            shutil.rmtree(folder)
-            told["removed"].append(folder.name)
+            if not _same_bytes(target, entry):
+                return {**told, "status": "RETENTION_BLOCKED", "saved_not_valid": [folder.name]}
+    for left in sorted(root.glob(REMOVING + prefix + "[0-9]" * 8)):  # its bytes were proven before it got this name
+        if left.is_symlink() or not left.is_dir():
+            raise BaselineError("RETENTION_PATH_CHANGED")
+        place = root / "saved" / left.name.removeprefix(REMOVING)
+        rest = {p.relative_to(left).as_posix(): {"size": p.stat().st_size, "sha256": _sha256(p)} for p in left.rglob("*") if p.is_file()}
+        if any(os.path.lexists(place / name) and not _same_bytes(place / name, entry) for name, entry in rest.items()):
+            return {**told, "status": "RETENTION_BLOCKED", "saved_not_valid": [place.name]}  # what is left may be the last right copy
+        shutil.rmtree(left)
+    for folder, _only_here in plan:
+        if folder.is_symlink() or folder.resolve() != root / folder.name:
+            raise BaselineError("RETENTION_PATH_CHANGED")
+        going = root / (REMOVING + folder.name)
+        os.rename(folder, going)
+        shutil.rmtree(going)
+        told["removed"].append(folder.name)
     return told
 
 
@@ -893,18 +961,19 @@ def backup_daily(state_root: pathlib.Path, backup_root: pathlib.Path, *, keep: i
 
 def _backup_daily(state_root: pathlib.Path, backup_root: pathlib.Path, keep: int) -> dict[str, Any]:
     name = datetime.now(timezone.utc).strftime("daily-%Y%m%d")
-    earlier = []
-    for folder in sorted(p for p in backup_root.resolve(strict=True).iterdir() if re.fullmatch(r"daily-\d{8}", p.name) and p.is_dir() and not p.is_symlink()):
-        if not (folder / BACKUP_MANIFEST_NAME).exists():  # the manifest is written last, so this one was cut off and never was a backup
+    real = sorted(p for p in backup_root.resolve(strict=True).iterdir() if p.is_dir() and not p.is_symlink())
+    for folder in real:
+        if re.fullmatch(re.escape(MAKING) + r"daily-\d{8}", folder.name):  # cut off before its manifest, so it never was a backup
             shutil.rmtree(folder)
-        elif folder.name < name:
-            earlier.append(folder)
-    made = None if (backup_root / name).exists() else create_backup(state_root, backup_root, name, earlier[-1] if earlier else None)
+        elif folder.name == name and not (folder / BACKUP_MANIFEST_NAME).exists() and not os.path.lexists(aside := folder.with_name(NO_MANIFEST + name)):
+            os.rename(folder, aside)  # it may have lost its manifest later: it is made again, and its files stay for a person
+    earlier = [p for p in real if re.fullmatch(r"daily-\d{8}", p.name) and p.name < name]
+    made = None if os.path.lexists(backup_root / name) else create_backup(state_root, backup_root, name, earlier[-1] if earlier else None)
     if made is not None and _whole_backup(backup_root / name) is None:
         raise BaselineError("BACKUP_NOT_WHOLE")
     told = retain_backups(backup_root, "daily-", keep=keep, apply=True, rewritten=REWRITTEN)
-    if told["status"] == "RETENTION_BLOCKED":  # a kept backup is not whole: the unit has to fail where a person sees it
-        raise BaselineError("RETENTION_BLOCKED")
+    if told["status"] == "RETENTION_BLOCKED":  # a kept backup is not whole or a saved file is another one: the unit has to fail where a person sees it
+        raise BaselineError(" ".join(["RETENTION_BLOCKED", *told["not_whole"], *(f"saved/{n}" for n in told["saved_not_valid"])]))
     return {**told, "backup": made}
 
 

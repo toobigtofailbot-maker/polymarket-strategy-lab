@@ -2743,3 +2743,131 @@ def test_a_daily_backup_disturbs_no_cycle_and_gives_a_state_that_verifies_and_go
     again = Chain(venue)
     again.turns(2)
     assert again.step.refused == {} and verified(monkeypatch)["cycles"] >= cycles + 1
+
+
+def _state_as_on_the_host(tmp_path, monkeypatch):
+    from tools.deployment import runtime_baseline as RB
+    state, kept, drills = tmp_path / "all", tmp_path / "kept", tmp_path / "drills"
+    for folder in (state, kept, drills):
+        folder.mkdir()
+    (state / "autonomous_paper").symlink_to(W.STATE_ROOT)
+    monkeypatch.setattr(RB, "_iter_state_files", lambda root, real=RB._iter_state_files: ((p, RB.pathlib.PurePosixPath("autonomous_paper", r)) for p, r in real(root / "autonomous_paper")))
+    return RB, state, kept, drills
+
+
+def _goes_on(RB, folder, drills, venue, monkeypatch) -> dict:
+    """Restore one backup, start both services on the copy alone and let two more segments pass."""
+    RB.restore_verify(folder, drills, folder.name)
+    monkeypatch.setattr(W, "STATE_ROOT", drills / folder.name / "autonomous_paper")
+    W._SEALS.clear()
+    before = verified(monkeypatch)
+    assert before["status"] == "VERIFIED", folder.name
+    again = Chain(venue)
+    again.turns(2)
+    after = verified(monkeypatch)
+    assert again.step.refused == {} and after["status"] == "VERIFIED" and after["open_cycles"] == 0 and after["cycles"] >= before["cycles"] + 2, (folder.name, again.step.refused, before, after)
+    once_only(journal())
+    return {"before": before, "after": after, "held": len(again.held())}
+
+
+def test_a_backup_from_every_moment_of_a_running_cycle_goes_on_after_its_restore(host, tmp_path, monkeypatch):
+    """Side27: a restore that only verifies is not enough. The backup begins at each durable write of a cycle that buys."""
+    install(signed(provider=route()))
+    clock = Clock()
+    venue = Venue(clock, [row(1, orderMinSize=1)])
+    offers(venue, 1)
+    chain = Chain(venue)
+    chain.turns()
+    chain.says(1, "0.45", "0.50", "0.55")
+    chain.collector(chain.gate.open())  # sealed and frozen; the run of the cycle comes with the next look
+    RB, state, kept, drills = _state_as_on_the_host(tmp_path, monkeypatch)
+    from src.paper_trading.store import PaperStore
+    made, busy = [], []
+
+    def moment(name: str) -> None:
+        if not busy:
+            busy.append(1)
+            told = RB.create_backup(state, kept, f"at-{len(made):03d}")
+            made.append((name, told["open_cycles_without_run"]))
+            busy.clear()
+
+    def around(real, name):
+        def call(*args, **how):
+            moment("before " + name)
+            out = real(*args, **how)
+            moment("after " + name)
+            return out
+        return call
+    with monkeypatch.context() as look:
+        for target, name in ((os, "fsync"), (os, "replace"), (os, "rename"), (PaperStore, "commit")):
+            look.setattr(target, name, around(getattr(target, name), name))
+        chain.tick()
+    assert chain.step.refused == {} and chain.cycle()["finished"]["fills"] == 1 and verified(monkeypatch)["status"] == "VERIFIED"
+    inside = [n for n, (_, left) in enumerate(made) if left]
+    assert len(made) > 40 and len(inside) > 20 and {"before commit", "after commit"} <= {made[n][0] for n in inside}
+    for n in inside:  # a run of an open cycle is never in a backup, and the operator is told which one
+        assert made[n][1] == [f"{chain.cycle()['cycle']:06d}"] and not (kept / f"at-{n:03d}/autonomous_paper/cycles" / made[n][1][0] / "run").exists()
+    live = W.STATE_ROOT
+    held = [_goes_on(RB, kept / f"at-{n:03d}", drills, venue, monkeypatch)["held"] for n in range(len(made))]
+    assert set(held) == {1}  # the interrupted purchase is made once, not twice and not never
+    monkeypatch.setattr(W, "STATE_ROOT", live)
+    W._SEALS.clear()
+    assert verified(monkeypatch)["status"] == "VERIFIED"
+
+
+def test_a_backup_overtaken_by_its_cycle_at_any_file_goes_on_after_its_restore(host, tmp_path, monkeypatch):
+    """The journal is copied, then the cycle ends and its store is packed while the other files are copied."""
+    install(signed(provider=route()))
+    clock = Clock()
+    venue = Venue(clock, [row(1, orderMinSize=1)])
+    offers(venue, 1)
+    chain = Chain(venue)
+    chain.turns()
+    chain.says(1, "0.45", "0.50", "0.55")
+    RB, state, kept, drills = _state_as_on_the_host(tmp_path, monkeypatch)
+    live, real, packed_only = W.STATE_ROOT, RB._sha256, 0
+    for turn in range(14):
+        monkeypatch.setattr(W, "STATE_ROOT", live)
+        W._SEALS.clear()
+        chain.collector(chain.gate.open())
+        seen = []
+
+        def busy(path):
+            seen.append(path)
+            if len(seen) == 1 + 4 * turn:  # one file later each time
+                chain.tick()
+                folder, one, _digest = W.seals()[-1]
+                assert chain.step.refused == {} and W.pack(folder, one)
+            return real(path)
+        monkeypatch.setattr(RB, "_sha256", busy)
+        RB.create_backup(state, kept, f"over-{turn:02d}")
+        monkeypatch.setattr(RB, "_sha256", real)
+        assert len(seen) > 4 * turn
+        last = kept / f"over-{turn:02d}/autonomous_paper/collect/segments" / W.seals()[-1][0].name
+        packed_only += (last / "store.sqlite3.gz").exists() and not (last / "store.sqlite3").exists()
+        _goes_on(RB, kept / f"over-{turn:02d}", drills, venue, monkeypatch)
+    assert packed_only  # the case in which the restored service has only the packed store of a cycle that it must still work out
+
+
+def test_a_packed_store_that_is_not_the_sealed_one_never_stands_again(host):
+    install(signed(provider=route()))
+    venue = Venue(Clock(), [row(1, orderMinSize=1)])
+    offers(venue, 1)
+    chain = Chain(venue)
+    chain.turns()
+    chain.collector(chain.gate.open())
+    folder, one, _digest = W.seals()[-1]
+    assert W.pack(folder, one)
+    whole = W.packed(folder).read_bytes()
+    for wrong in (whole[:-20], W.gzip.compress(b"another store")):
+        W.packed(folder).chmod(0o640)
+        W.packed(folder).write_bytes(wrong)
+        chain.tick()
+        assert chain.step.refused["segments"] == "SEGMENT_CHANGED" and not (folder / "store.sqlite3").exists() and chain.cycle()["finished"] is None
+    W.packed(folder).write_bytes(whole)
+    part = folder / "store.part"  # a kill between the last two steps leaves it read-only
+    part.unlink(missing_ok=True)
+    part.write_bytes(b"cut off")
+    part.chmod(0o440)
+    chain.tick()
+    assert not part.exists() and chain.step.refused == {} and chain.cycle()["finished"] and sha((folder / "store.sqlite3").read_bytes()) == one["store_sha256"]

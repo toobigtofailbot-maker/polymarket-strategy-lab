@@ -376,6 +376,24 @@ def pack(folder: Path, sealed: dict) -> bool:
     return True
 
 
+def stand_again(folder: Path, sealed: dict) -> None:
+    """The plain store of a sealed segment from its packed form. A restored backup can hold only that one, when the cycle ended and
+    the store was packed after the journal had been copied."""
+    store = folder / "store.sqlite3"
+    if store.exists() or not packed(folder).exists():
+        return
+    part = store.with_suffix(".part")
+    part.unlink(missing_ok=True)  # one that a kill left can be read-only
+    with open(part, "wb") as out:
+        same = unpack(packed(folder), out) == sealed["store_sha256"]
+        out.flush()
+        os.fsync(out.fileno())
+    _require(same, "SEGMENT_CHANGED")
+    part.chmod(0o440)
+    os.replace(part, store)
+    RR._fsync_dir(folder)
+
+
 _SEALS: dict[Path, tuple] = {}  # checked seals of this process: (time, size and place of the file, the seal before, seal, digest)
 
 
@@ -970,6 +988,7 @@ class Stepper:
             cycle = next((c for c in self.book.cycles.values() if c["segment"] == number), None)
             ends = []
             if sealed["store_sha256"] is not None:
+                stand_again(path, sealed)
                 _require((path / "store.sqlite3").exists() and _file_sha256(path / "store.sqlite3") == sealed["store_sha256"], "SEGMENT_CHANGED")
                 ends = ends_in(path / "store.sqlite3", list(self.book.markets.values()))
             closed_run = None if cycle is None else self.finish(path, sealed, cycle, [e for e in ends if e["winner_asset_id"] is not None])

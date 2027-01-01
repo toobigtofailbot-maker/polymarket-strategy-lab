@@ -714,9 +714,10 @@ def test_the_daily_backup_is_made_once_read_again_and_bounded(tmp_path: pathlib.
             return whole_backup(folder)
         inside.setattr(baseline, "_whole_backup", second)
         baseline.backup_daily(state, backups, keep=2)
-    # One that a kill cut off has no manifest: it never was a backup and is made again.
+    # One without a manifest is made again, and its files stay beside it.
     (backups / told["backup"]["backup_id"] / baseline.BACKUP_MANIFEST_NAME).unlink()
     assert baseline.backup_daily(state, backups, keep=2)["backup"]["status"] == "BACKUP_COMPLETE" and sorted(p.name for p in backups.glob("daily-*")) == names
+    assert (backups / f"no-manifest-{told['backup']['backup_id']}" / "record.json").exists()
     # A kept backup that is not whole makes the unit fail.
     broken = backups / names[0] / "record.json"
     whole = broken.read_bytes()
@@ -733,6 +734,185 @@ def test_the_daily_backup_is_made_once_read_again_and_bounded(tmp_path: pathlib.
     with pytest.raises(baseline.BaselineError, match="BACKUP_NOT_WHOLE"):
         baseline.backup_daily(state, backups, keep=2)
     assert {"daily-20200102", "daily-20200103"} <= {p.name for p in backups.iterdir()}
+
+
+def _three_days(tmp_path: pathlib.Path) -> tuple[pathlib.Path, pathlib.Path]:
+    """Three backups of three days; only the first one has the log as it was then, and that text is nowhere else."""
+    state, backups = tmp_path / "state", tmp_path / "backups"
+    (state / "logs").mkdir(parents=True)
+    backups.mkdir()
+    (state / "record.json").write_text("{}", encoding="utf-8")
+    for day in (1, 2, 3):
+        (state / "logs/only.txt").write_text(f"text of day {day}", encoding="utf-8")
+        baseline.create_backup(state, backups, f"daily-2020010{day}")
+    return state, backups
+
+
+def _tree(folder: pathlib.Path) -> dict[str, bytes | None]:
+    return {p.relative_to(folder).as_posix(): p.read_bytes() if p.is_file() else None for p in sorted(folder.rglob("*"))}
+
+
+@pytest.mark.parametrize("damage", ["changed", "missing", "more", "manifest"])
+def test_a_damaged_kept_backup_is_told_when_nothing_is_old_enough_to_go(tmp_path: pathlib.Path, damage: str) -> None:
+    """Side27 B01: with two backups there is nothing to remove, and a second call on the same day makes none."""
+    state, backups, _store = _daily_state(tmp_path)
+    baseline.create_backup(state, backups, "daily-20200101")
+    assert baseline.backup_daily(state, backups, keep=2)["status"] == "RETENTION_APPLIED"
+    again = baseline.backup_daily(state, backups, keep=2)
+    assert again["backup"] is None and again["status"] == "RETENTION_APPLIED" and again["not_whole"] == [] and len(again["kept"]) == 2
+    for name in again["kept"]:
+        folder, aside = backups / name, tmp_path / "aside"
+        if damage == "manifest" and name != "daily-20200101":
+            continue  # the one of today is made again, which the test of the daily backup shows
+        file = folder / {"more": "unknown.json", "manifest": baseline.BACKUP_MANIFEST_NAME}.get(damage, "record.json")
+        whole = file.read_bytes() if file.exists() else None
+        file.unlink(missing_ok=True)
+        if damage in ("changed", "more"):
+            file.write_text("[]", encoding="utf-8")
+        before = _tree(backups)
+        told = baseline.retain_backups(backups, "daily-", keep=2, apply=True)
+        assert told["status"] == "RETENTION_BLOCKED" and told["not_whole"] == [name]
+        for _ in range(2):  # each further run of the day says it again
+            with pytest.raises(baseline.BaselineError, match=f"RETENTION_BLOCKED {name}$"):
+                baseline.backup_daily(state, backups, keep=2)
+        assert _tree(backups) == before and not aside.exists()
+        file.unlink(missing_ok=True)
+        if whole is not None:
+            file.write_bytes(whole)
+    assert baseline.backup_daily(state, backups, keep=2)["status"] == "RETENTION_APPLIED"
+
+
+@pytest.mark.parametrize("found", ["nothing", "same", "other bytes", "shorter", "folder", "unknown file", "unknown in a folder"])
+def test_the_only_copy_of_a_file_goes_after_its_saved_form_was_read_again(tmp_path: pathlib.Path, found: str) -> None:
+    """Side27 B02: what already stands below ``saved`` counts by its bytes, never by its name."""
+    _state, backups = _three_days(tmp_path)
+    place = backups / "saved/daily-20200101"
+    target = place / "logs/only.txt"
+    if found != "nothing":
+        target.parent.mkdir(parents=True)
+    if found == "folder":
+        target.mkdir()
+    elif found == "unknown file":
+        (place / "other.txt").write_text("x", encoding="utf-8")
+    elif found == "unknown in a folder":
+        (place / "logs/other.txt").write_text("x", encoding="utf-8")
+    elif found != "nothing":
+        target.write_text({"same": "text of day 1", "other bytes": "text of day 9", "shorter": "text"}[found], encoding="utf-8")
+    before, good = _tree(backups), found in ("nothing", "same")
+    planned = baseline.retain_backups(backups, "daily-", keep=2)
+    assert _tree(backups) == before and planned["status"] == ("RETENTION_PLANNED" if good else "RETENTION_BLOCKED")
+    told = baseline.retain_backups(backups, "daily-", keep=2, apply=True)
+    if good:
+        assert told["status"] == "RETENTION_APPLIED" and told["removed"] == ["daily-20200101"] and target.read_text(encoding="utf-8") == "text of day 1"
+    else:
+        assert told["status"] == "RETENTION_BLOCKED" and told["removed"] == [] and told["saved_not_valid"] == ["daily-20200101"] and _tree(backups) == before
+
+
+def test_a_file_that_is_saved_wrongly_stops_the_removal(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _state, backups = _three_days(tmp_path)
+    monkeypatch.setattr(os, "link", lambda source, target: pathlib.Path(target).write_text("text of day 9", encoding="utf-8"))
+    told = baseline.retain_backups(backups, "daily-", keep=2, apply=True)
+    assert told["status"] == "RETENTION_BLOCKED" and told["removed"] == [] and told["saved_not_valid"] == ["daily-20200101"]
+    assert (backups / "daily-20200101/logs/only.txt").read_text(encoding="utf-8") == "text of day 1"
+
+
+def test_a_removal_that_was_cut_off_is_not_ended_over_a_wrong_saved_file(tmp_path: pathlib.Path) -> None:
+    _state, backups = _three_days(tmp_path)
+    left = backups / ".removing-daily-20200101"
+    (backups / "daily-20200101").rename(left)
+    wrong = backups / "saved/daily-20200101/logs/only.txt"
+    wrong.parent.mkdir(parents=True)
+    wrong.write_text("text of day 9", encoding="utf-8")
+    before = _tree(backups)
+    assert baseline.retain_backups(backups, "daily-", keep=2, apply=True)["status"] == "RETENTION_BLOCKED" and _tree(backups) == before
+    wrong.write_text("text of day 1", encoding="utf-8")
+    assert baseline.retain_backups(backups, "daily-", keep=2, apply=True)["status"] == "RETENTION_APPLIED" and not left.exists() and wrong.exists()
+
+
+def test_one_wrong_saved_file_keeps_every_older_backup(tmp_path: pathlib.Path) -> None:
+    state, backups = _three_days(tmp_path)
+    (state / "logs/only.txt").write_text("text of day 4", encoding="utf-8")
+    baseline.create_backup(state, backups, "daily-20200104")
+    wrong = backups / "saved/daily-20200102/logs/only.txt"
+    wrong.parent.mkdir(parents=True)
+    wrong.write_text("text of day 9", encoding="utf-8")
+    before = _tree(backups)
+    told = baseline.retain_backups(backups, "daily-", keep=2, apply=True)
+    assert told["status"] == "RETENTION_BLOCKED" and told["saved_not_valid"] == ["daily-20200102"] and told["removed"] == [] and _tree(backups) == before
+    with pytest.raises(baseline.BaselineError, match="RETENTION_BLOCKED"):
+        baseline.backup_daily(state, backups, keep=2)
+    assert {"daily-20200102", "daily-20200103", "daily-20200104"} <= {p.name for p in backups.iterdir()}
+
+
+@pytest.mark.skipif(os.name != "posix", reason="symlinks need rights on Windows; the host is Linux")
+@pytest.mark.parametrize("where", ["saved", "saved/daily-20200101", "saved/daily-20200101/logs", "saved/daily-20200101/logs/only.txt", "daily-20200103", "daily-20200102/logs/only.txt"])
+def test_no_symlink_stands_for_a_kept_or_saved_file(tmp_path: pathlib.Path, where: str) -> None:
+    """Even one that leads to the right bytes: what it names can go at any time."""
+    _state, backups = _three_days(tmp_path)
+    right = tmp_path / "elsewhere/daily-20200101/logs/only.txt"
+    right.parent.mkdir(parents=True)
+    right.write_text("text of day 1", encoding="utf-8")
+    path = backups / where
+    if where.startswith("saved"):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.symlink_to((tmp_path / "elsewhere").joinpath(*path.relative_to(backups).parts[1:]))
+    else:
+        path.rename(tmp_path / "moved")
+        path.symlink_to(tmp_path / "moved")
+    told = baseline.retain_backups(backups, "daily-", keep=2, apply=True)
+    assert told["status"] == "RETENTION_BLOCKED" and told["removed"] == [] and (backups / "daily-20200101/logs/only.txt").read_text(encoding="utf-8") == "text of day 1"
+    assert right.read_text(encoding="utf-8") == "text of day 1" and path.is_symlink()
+
+
+def test_a_retention_that_is_cut_off_at_any_step_loses_nothing_and_is_ended_by_the_next(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    class Cut(BaseException):
+        pass
+    for step in range(20):
+        _state, backups = _three_days(tmp_path / str(step))
+        left = [step]
+
+        def cut(real):
+            def call(*args, **more):
+                if not left[0]:
+                    raise Cut
+                left[0] -= 1
+                return real(*args, **more)
+            return call
+        with monkeypatch.context() as power:
+            for name in ("link", "rename", "unlink", "rmdir", "mkdir"):  # every change that the retention makes on the disk
+                power.setattr(os, name, cut(getattr(os, name)))
+            try:
+                baseline.retain_backups(backups, "daily-", keep=2, apply=True)
+                ended = True
+            except Cut:
+                ended = False
+        only = [p for p in backups.rglob("only.txt") if p.read_text(encoding="utf-8") == "text of day 1"]
+        assert only, step
+        told = baseline.retain_backups(backups, "daily-", keep=2, apply=True)
+        assert told["status"] == "RETENTION_APPLIED" and told["not_whole"] == [] and sorted(p.name for p in backups.iterdir()) == ["daily-20200102", "daily-20200103", "saved"]
+        assert (backups / "saved/daily-20200101/logs/only.txt").read_text(encoding="utf-8") == "text of day 1"
+        if ended:
+            break
+    assert ended and step > 5
+
+
+def test_a_backup_that_a_kill_cut_off_never_has_the_name_of_one(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    state, backups, _store = _daily_state(tmp_path)
+
+    class Cut(BaseException):
+        pass
+
+    def cut(*_args):
+        raise Cut
+    with monkeypatch.context() as power:
+        power.setattr(baseline, "_write_json", cut)
+        with pytest.raises(Cut):
+            baseline.backup_daily(state, backups, keep=2)
+    assert [p.name[:14] for p in backups.iterdir() if p.is_dir()] == [".making-daily-"]
+    with pytest.raises(baseline.BaselineError, match="BACKUP_ALREADY_EXISTS"):  # by hand nobody's unfinished work is taken over
+        baseline.create_backup(state, backups, next(p.name for p in backups.iterdir() if p.is_dir()).removeprefix(".making-"))
+    assert baseline.backup_daily(state, backups, keep=2)["backup"]["status"] == "BACKUP_COMPLETE"
+    assert [p.name[:6] for p in backups.iterdir() if p.is_dir()] == ["daily-"]
 
 
 def _create_backup_fixture(tmp_path: pathlib.Path) -> pathlib.Path:
@@ -1346,7 +1526,7 @@ def test_execution_host_currentness_strict_requires_ntp_and_ssh_only_firewall(
         "critical_probe_state", "telemetry_timer_state", "research_target_state", "ntp_state",
         "firewall_state", "persistent_state",
     }
-    encoded = json.dumps(strict)
+    encoded = re.sub("[0-9a-f]{64}", "", json.dumps(strict))  # a digest may hold the digits of the port by chance
     for raw in (MACHINE_ID, BOOT_ID, str(tmp_path), "2222"):
         assert raw not in encoded
     with pytest.raises(baseline.BaselineError, match="STRICT_SSH_PORT_REQUIRED"):
