@@ -2271,7 +2271,7 @@ def test_a_second_process_a_cut_file_a_full_disk_and_a_clock_that_goes_back_stop
     once_only(journal())
 
 
-def test_a_killed_model_call_is_never_asked_again(host, monkeypatch):
+def test_a_killed_model_call_is_never_asked_again(host, tmp_path, monkeypatch):
     """R018, the models service with the pinned runtime: a kill at each of its writes, from the claim on, costs one task and one claim."""
     from tests.research_runtime.hermes_controlled_runtime import test_oauth_plan_stage_b as STAGE_B
     with STAGE_B.siwc_posix_root() as folder:
@@ -2322,6 +2322,14 @@ def test_a_killed_model_call_is_never_asked_again(host, monkeypatch):
         lost = [r["body"] for r in rows if r["kind"] == "RESULT" and r["body"]["reason"] == "INTERRUPTED"]
         assert lost and all(b["status"] == "FAILED" and b["roles"] == [] for b in lost)
         assert [r for r in rows if r["kind"] == "RESULT" and r["body"]["status"] == "ACCEPTED"] and chain.step.refused == {}
+        assert W.cmd_verify()["status"] == "VERIFIED"
+        # The answers are sealed by the digests of their databases, so a backup has to keep the exact bytes.
+        from tools.deployment import runtime_baseline as RB
+        (tmp_path / "drills").mkdir()
+        RB.create_backup(W.STATE_ROOT, tmp_path / "backups", "one")
+        RB.restore_verify(tmp_path / "backups/one", tmp_path / "drills", "one")
+        monkeypatch.setattr(W, "STATE_ROOT", tmp_path / "drills/one")
+        W._SEALS.clear()
         assert W.cmd_verify()["status"] == "VERIFIED"
 
 

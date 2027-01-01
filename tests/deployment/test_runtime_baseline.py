@@ -1000,6 +1000,7 @@ def test_a_database_that_nobody_writes_keeps_its_exact_bytes_in_a_backup(tmp_pat
         writer.commit()
         assert pathlib.Path(f"{busy}-wal").exists()
         baseline.create_backup(state, backups, "one")
+    assert baseline._standing(backups / "one") == {"still.sqlite3", "busy.sqlite3", "late.sqlite3"}  # an old log beside a newer copy would change it
     assert (backups / "one/still.sqlite3").read_bytes() == still.read_bytes()
     assert rows(backups / "one/busy.sqlite3") == ["first", "only in the log beside it"] and rows(backups / "one/late.sqlite3") == ["first", "second"]
 

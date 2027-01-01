@@ -668,6 +668,9 @@ def _linked(source: pathlib.Path, target: pathlib.Path) -> bool:
     return True
 
 
+_BESIDE = (".sqlite3-journal", ".sqlite3-wal", ".sqlite3-shm")
+
+
 def _in_use(database: pathlib.Path) -> bool:
     """Whether a change to this database stands in a file beside it."""
     return any(os.path.lexists(f"{database}{end}") for end in ("-journal", "-wal"))
@@ -713,7 +716,7 @@ def create_backup(
     works it out again from the frozen files and the sealed store.
 
     A database that nobody writes is copied byte for byte, because receipts seal such files by their digest. Only one that is being
-    written is copied by SQLite itself: the same rows, but other bytes.
+    written is copied by SQLite itself: the same rows, but other bytes. Its journal or log is never copied beside it.
 
     The folder has another name until its manifest stands, so one under its own name without a manifest was damaged later."""
     if not _SAFE_ID.fullmatch(backup_id):
@@ -733,6 +736,8 @@ def create_backup(
             yield root.joinpath(*FIRST.parts), FIRST
         finished = _finished_cycles(making.joinpath(*FIRST.parts))
         for source, relative in _iter_state_files(state_root):
+            if relative.name.endswith(_BESIDE):  # the copy of its database holds what counts of it; beside that copy it would change it
+                continue
             run = _RUN.match(relative.as_posix())
             if run is None or finished is None or int(run[1]) in finished:
                 yield source, relative
