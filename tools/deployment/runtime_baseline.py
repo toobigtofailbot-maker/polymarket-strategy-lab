@@ -669,6 +669,7 @@ def _linked(source: pathlib.Path, target: pathlib.Path) -> bool:
 
 
 FIRST = pathlib.PurePosixPath("autonomous_paper/step/journal.jsonl")
+_MANIFEST = {"schema_id": "polymarket-research-backup-manifest", "schema_version": "1.0.0"}
 MAKING, REMOVING, NO_MANIFEST = ".making-", ".removing-", "no-manifest-"  # before its manifest stands; its removal has begun; set aside for a person
 _RUN = re.compile(r"autonomous_paper/cycles/(\d{6})/run[./]")
 
@@ -779,17 +780,7 @@ def create_backup(
                     "sqlite": is_sqlite,
                 }
             )
-        payload = {
-            "schema_id": "polymarket-research-backup-manifest",
-            "schema_version": "1.0.0",
-            "backup_id": backup_id,
-            "files": inventory,
-        }
-        manifest_hash = hashlib.sha256(_canonical_bytes(payload)).hexdigest()
-        _write_json(
-            making / BACKUP_MANIFEST_NAME,
-            {**payload, "backup_manifest_sha256": manifest_hash},
-        )
+        manifest_hash = _write_manifest(making, backup_id, inventory)
         os.rename(making, destination)
     except Exception:
         shutil.rmtree(making, ignore_errors=True)
@@ -803,24 +794,51 @@ def create_backup(
     }
 
 
-def _whole_backup(folder: pathlib.Path) -> dict[str, dict[str, Any]] | None:
-    """The files of one backup by path, after every byte was read again; None when anything is missing, more or different."""
-    if folder.is_symlink() or not folder.is_dir():
-        return None
+def _write_manifest(folder: pathlib.Path, backup_id: str, inventory: list[dict[str, Any]]) -> str:
+    payload = {**_MANIFEST, "backup_id": backup_id, "files": inventory}
+    digest = hashlib.sha256(_canonical_bytes(payload)).hexdigest()
+    part = folder / (BACKUP_MANIFEST_NAME + ".part")
+    _write_json(part, {**payload, "backup_manifest_sha256": digest})
+    os.replace(part, folder / BACKUP_MANIFEST_NAME)
+    return digest
+
+
+def _listed(folder: pathlib.Path) -> dict[str, dict[str, Any]] | None:
+    """The files that the manifest of this folder names, by path; None when the manifest is missing, broken or of another backup."""
     try:
         manifest = json.loads((folder / BACKUP_MANIFEST_NAME).read_text(encoding="utf-8"))
-        payload = {key: manifest[key] for key in ("schema_id", "schema_version", "backup_id", "files")}
+        payload = {key: manifest[key] for key in (*_MANIFEST, "backup_id", "files")}
         rows = {_safe_relative(entry["path"]).as_posix(): entry for entry in payload["files"]}
-        found = {path.relative_to(folder).as_posix() for path in folder.rglob("*") if path.is_symlink() or not path.is_dir()} - {BACKUP_MANIFEST_NAME}
-        whole = (
+        right = (
             hashlib.sha256(_canonical_bytes(payload)).hexdigest() == manifest["backup_manifest_sha256"]
             and len(rows) == len(payload["files"])
-            and found == set(rows)
-            and all(not (folder / name).is_symlink() and _sha256(folder / name) == entry["sha256"] for name, entry in rows.items())
+            and {**payload, **_MANIFEST, "backup_id": folder.name.removeprefix(REMOVING)} == payload
+            and all(type(entry["size"]) is int and type(entry["sha256"]) is str for entry in rows.values())
         )
     except (OSError, ValueError, KeyError, TypeError, AttributeError, BaselineError):
         return None
-    return rows if whole else None
+    return rows if right else None
+
+
+def _standing(folder: pathlib.Path) -> set[str]:
+    return {path.relative_to(folder).as_posix() for path in folder.rglob("*") if path.is_symlink() or not path.is_dir()} - {BACKUP_MANIFEST_NAME}
+
+
+def _whole_backup(folder: pathlib.Path, partly: bool = False) -> dict[str, dict[str, Any]] | None:
+    """The files of one backup by path, after every byte was read again; None when anything is missing, more or different.
+    ``partly``: its removal has begun, so files may be missing; the manifest goes last."""
+    if folder.is_symlink() or not folder.is_dir():
+        return None
+    try:
+        found = _standing(folder)
+        if partly and not found:
+            return {}
+        rows = _listed(folder)
+        if rows is None or not (found <= set(rows) if partly else found == set(rows)):
+            return None
+        return rows if all(_same_bytes(folder / name, rows[name]) for name in found) else None
+    except OSError:
+        return None
 
 
 def _begins_with(path: pathlib.Path, size: int, digest: str) -> bool:
@@ -853,39 +871,62 @@ def _same_bytes(path: pathlib.Path, entry: dict[str, Any]) -> bool:
     return not path.is_symlink() and path.is_file() and path.stat().st_size == entry["size"] and _sha256(path) == entry["sha256"]
 
 
-def _saved_is_valid(place: pathlib.Path, rows: dict[str, dict[str, Any]]) -> bool:
-    """Whether all that already stands below ``saved`` for one backup is a file of that backup with its exact bytes."""
-    for folder in (place.parent, place):
-        if folder.is_symlink() or folder.exists() and not folder.is_dir():
-            return False
-    for path in place.rglob("*") if place.exists() else ():
-        entry = rows.get(path.relative_to(place).as_posix())
-        if path.is_symlink() or (entry is not None if path.is_dir() else entry is None or not _same_bytes(path, entry)):
-            return False
-    return True
+def _saved_is_valid(place: pathlib.Path, going: dict[str, dict[str, Any]] | None) -> bool:
+    """Read again all that stands below ``saved`` for one backup. Its manifest names what was saved, so nothing of it may be missing.
+    ``going``: the files of that backup while it still stands or is half removed; then files that were just saved may not be named yet."""
+    if going is None:
+        return _whole_backup(place) is not None
+    if not os.path.lexists(place):
+        return True
+    if place.is_symlink() or not place.is_dir():
+        return False
+    try:
+        found, named = _standing(place) - {BACKUP_MANIFEST_NAME + ".part"}, _listed(place)
+        return (named is not None and set(named) <= found or not os.path.lexists(place / BACKUP_MANIFEST_NAME)) and found <= set(going) \
+            and not any((place / name).is_dir() for name in going) and all(_same_bytes(place / name, going[name]) for name in found)
+    except OSError:
+        return False
+
+
+def _remove(folder: pathlib.Path) -> None:
+    """Take one proven backup away. It gets another name first and loses its manifest last, so a removal that is cut off is known."""
+    if folder.is_symlink() or folder.resolve() != folder:
+        raise BaselineError("RETENTION_PATH_CHANGED")
+    if not folder.name.startswith(REMOVING):
+        os.rename(folder, folder := folder.with_name(REMOVING + folder.name))
+    for path in folder.iterdir():
+        if path.name != BACKUP_MANIFEST_NAME:
+            shutil.rmtree(path) if path.is_dir() else path.unlink()
+    shutil.rmtree(folder)
 
 
 def retain_backups(backup_root: pathlib.Path, prefix: str, *, keep: int, apply: bool = False, rewritten: tuple[str, ...] = ()) -> dict[str, Any]:
     """Keep the newest ``keep`` backups of one name and remove the older ones, but no byte that only they have: a file goes when a
     kept backup has the same file, the same file packed, or the same log grown longer; any other is first saved below ``saved``.
     ``rewritten``: exact paths that the services write anew all the time, whose older text is no evidence. The half-written store of
-    an open segment goes when a kept backup has the sealed segment. Only names of ``prefix`` and a day are looked at. A backup that is not
-    whole stays.
+    an open segment goes when a kept backup has the sealed segment. Only names of ``prefix`` and a day are looked at.
 
-    Every kept backup is read again on each call, also when nothing is old enough to go. Nothing goes unless each of them is whole and
-    each saved file, one from an earlier call too, was read again and has the size and digest that its backup names. A backup gets
-    another name before its first file goes, so a removal that was cut off is known and ended by the next call."""
+    Every backup and every file below ``saved`` is read again on each call, also when nothing is old enough to go. One that is not
+    whole, whatever its age, stops everything until a person has looked. What an earlier call left half removed is proven again
+    like an older backup, because the backup that proved it then may be gone or damaged now."""
     if not re.fullmatch(r"[a-z][a-z0-9]*-", prefix):
         raise BaselineError("RETENTION_PREFIX_INVALID")
     if type(keep) is not int or keep < 2:
         raise BaselineError("RETENTION_KEEP_INVALID")
     root = backup_root.resolve(strict=True)
-    folders = sorted((p for p in root.iterdir() if re.fullmatch(prefix + r"\d{8}", p.name)), key=lambda p: p.name)
-    older, newest = folders[:-keep], folders[-keep:]
+    named = lambda begin: sorted((p for p in root.iterdir() if re.fullmatch(re.escape(begin) + r"\d{8}", p.name)), key=lambda p: p.name)  # noqa: E731
+    left, folders = named(REMOVING + prefix), named(prefix)
+    older, newest = [*left, *folders[:-keep]], folders[-keep:]
     told: dict[str, Any] = {"status": "RETENTION_APPLIED" if apply else "RETENTION_PLANNED", "kept": [p.name for p in newest], "removable": [], "removed": [], "saved": [], "saved_bytes": 0, "not_whole": [], "saved_not_valid": []}
-    kept = {p: _whole_backup(p) for p in newest}
-    if None in kept.values():
-        return {**told, "status": "RETENTION_BLOCKED", "not_whole": [p.name for p, rows in kept.items() if rows is None]}
+    found = {p: _whole_backup(p, partly=p in left) for p in (*left, *folders)}
+    told["not_whole"] = [p.name for p, rows in found.items() if rows is None]
+    saved, going = root / "saved", {p.name.removeprefix(REMOVING): found[p] or None for p in reversed(older)}  # None: nothing of it stands any more
+    if os.path.lexists(saved):
+        sound = saved.is_dir() and not saved.is_symlink()
+        told["saved_not_valid"] = [p.name for p in sorted(saved.iterdir()) if not _saved_is_valid(p, going.get(p.name))] if sound else ["."]
+    if told["not_whole"] or told["saved_not_valid"]:
+        return {**told, "status": "RETENTION_BLOCKED"}
+    kept = {p: found[p] for p in newest}
     digests = {entry["sha256"] for rows in kept.values() for entry in rows.values()}
 
     def covered(name: str, entry: dict[str, Any], own: dict[str, Any]) -> bool:
@@ -899,46 +940,27 @@ def retain_backups(backup_root: pathlib.Path, prefix: str, *, keep: int, apply: 
             for folder, rows in kept.items()
         )
 
-    plan = []
     for folder in older:
-        rows = _whole_backup(folder)
-        if rows is None:
-            told["not_whole"].append(folder.name)
+        rows, name = found[folder], folder.name.removeprefix(REMOVING)
+        only_here = [n for n in sorted(_standing(folder)) if not covered(n, rows[n], rows)]
+        told["removable"].append(name)
+        told["saved"] += [f"{name}/{n}" for n in only_here]
+        told["saved_bytes"] += sum(rows[n]["size"] for n in only_here)
+        if not apply:
             continue
-        only_here = {name: entry for name, entry in sorted(rows.items()) if not covered(name, entry, rows)}
-        told["removable"].append(folder.name)
-        told["saved"] += [f"{folder.name}/{name}" for name in only_here]
-        told["saved_bytes"] += sum(entry["size"] for entry in only_here.values())
-        if not _saved_is_valid(root / "saved" / folder.name, rows):
-            told["saved_not_valid"].append(folder.name)
-        plan.append((folder, only_here))
-    if told["saved_not_valid"]:
-        return {**told, "status": "RETENTION_BLOCKED"}
-    if not apply:
-        return told
-    for folder, only_here in plan:
-        for name, entry in only_here.items():
-            target = root / "saved" / folder.name / name
-            if not target.exists():
-                target.parent.mkdir(parents=True, exist_ok=True)
-                os.link(folder / name, target)
-            if not _same_bytes(target, entry):
-                return {**told, "status": "RETENTION_BLOCKED", "saved_not_valid": [folder.name]}
-    for left in sorted(root.glob(REMOVING + prefix + "[0-9]" * 8)):  # its bytes were proven before it got this name
-        if left.is_symlink() or not left.is_dir():
-            raise BaselineError("RETENTION_PATH_CHANGED")
-        place = root / "saved" / left.name.removeprefix(REMOVING)
-        rest = {p.relative_to(left).as_posix(): {"size": p.stat().st_size, "sha256": _sha256(p)} for p in left.rglob("*") if p.is_file()}
-        if any(os.path.lexists(place / name) and not _same_bytes(place / name, entry) for name, entry in rest.items()):
-            return {**told, "status": "RETENTION_BLOCKED", "saved_not_valid": [place.name]}  # what is left may be the last right copy
-        shutil.rmtree(left)
-    for folder, _only_here in plan:
-        if folder.is_symlink() or folder.resolve() != root / folder.name:
-            raise BaselineError("RETENTION_PATH_CHANGED")
-        going = root / (REMOVING + folder.name)
-        os.rename(folder, going)
-        shutil.rmtree(going)
-        told["removed"].append(folder.name)
+        place = saved / name
+        for n in only_here:
+            if not (place / n).exists():
+                (place / n).parent.mkdir(parents=True, exist_ok=True)
+                os.link(folder / n, place / n)
+        if rows and place.exists():
+            (place / (BACKUP_MANIFEST_NAME + ".part")).unlink(missing_ok=True)
+            _write_manifest(place, name, [rows[n] for n in sorted(_standing(place))])
+            if not set(only_here) <= set(_whole_backup(place) or {}):  # read again with the manifest that guards it from now on
+                return {**told, "status": "RETENTION_BLOCKED", "saved_not_valid": [name]}
+        getattr(os, "sync", lambda: None)()  # the newer backup and the saved files are on the disk before this one goes
+        _remove(folder)
+        told["removed"].append(name)
     return told
 
 

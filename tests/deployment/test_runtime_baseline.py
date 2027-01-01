@@ -593,10 +593,11 @@ def test_a_backup_goes_only_when_every_byte_of_it_stands_in_a_kept_one(tmp_path:
     told = look(rewritten=("status.json",))
     assert told["saved"] == [] and not (backups / "saved").exists() and (backups / "daily-20200101").exists()
 
-    # What is not whole stays: a changed file, one that the manifest does not know, a missing manifest.
+    # Nothing goes while one is not whole, also an old one: a changed file, one that the manifest does not know, a missing manifest.
     def stays(change, undo, name="daily-20200101") -> None:
         change()
-        assert name not in look(apply=True, rewritten=("status.json",))["removed"] and (backups / name).exists()
+        told = look(apply=True, rewritten=("status.json",))
+        assert told["status"] == "RETENTION_BLOCKED" and told["not_whole"] == [name] and told["removed"] == [] and (backups / name).exists() and (backups / "daily-20200102").exists()
         undo()
     whole = (backups / "daily-20200103" / "record.json").read_bytes()
     text = lambda path, value: (backups / path).write_text(value, encoding="utf-8")  # noqa: E731
@@ -606,11 +607,10 @@ def test_a_backup_goes_only_when_every_byte_of_it_stands_in_a_kept_one(tmp_path:
     stays(lambda: text("daily-20200101/record.json", "changed"), lambda: text("daily-20200101/record.json", "{}"))
     stays(lambda: text("daily-20200101/unknown.json", "{}"), lambda: (backups / "daily-20200101/unknown.json").unlink())
     stays(lambda: (backups / "daily-20200101" / baseline.BACKUP_MANIFEST_NAME).rename(tmp_path / "m"), lambda: (tmp_path / "m").rename(backups / "daily-20200101" / baseline.BACKUP_MANIFEST_NAME))
-    assert (backups / "daily-20200102").exists() is False  # it was proven all the time
     # Bytes that no kept backup has are saved beside them before their backup goes: here an older text of a file.
     told = look(apply=True)
-    assert told["status"] == "RETENTION_APPLIED" and told["removed"] == ["daily-20200101"] and sorted(p.name for p in backups.iterdir()) == ["daily-01", "daily-20200103", "daily-20200104", "daily-before-upgrade", "sa-release", "saved"]
-    assert told["saved"] == ["daily-20200101/status.json"] and told["saved_bytes"] == 5 and (backups / "saved" / "daily-20200101" / "status.json").read_text(encoding="utf-8") == "first"
+    assert told["status"] == "RETENTION_APPLIED" and told["removed"] == ["daily-20200101", "daily-20200102"] and sorted(p.name for p in backups.iterdir()) == ["daily-01", "daily-20200103", "daily-20200104", "daily-before-upgrade", "sa-release", "saved"]
+    assert told["saved"] == ["daily-20200101/status.json", "daily-20200102/status.json"] and told["saved_bytes"] == sum((backups / "saved" / name).stat().st_size for name in told["saved"]) and (backups / "saved" / "daily-20200101" / "status.json").read_text(encoding="utf-8") == "first"
     assert look(apply=True)["removed"] == [] and baseline.retain_backups(backups, "daily-", keep=5, apply=True)["status"] == "RETENTION_APPLIED"
     for wrong in ("", "../", "sa*"):
         with pytest.raises(baseline.BaselineError, match="RETENTION_PREFIX_INVALID"):
@@ -708,10 +708,10 @@ def test_the_daily_backup_is_made_once_read_again_and_bounded(tmp_path: pathlib.
     whole_backup = baseline._whole_backup
     with monkeypatch.context() as inside:  # held until the retention is done
 
-        def second(folder):
+        def second(folder, **how):
             with pytest.raises(baseline.BaselineError, match="PROBE_WRITER_ACTIVE"):
                 baseline._acquire_writer_lock(backups / ".daily.lock")
-            return whole_backup(folder)
+            return whole_backup(folder, **how)
         inside.setattr(baseline, "_whole_backup", second)
         baseline.backup_daily(state, backups, keep=2)
     # One without a manifest is made again, and its files stay beside it.
@@ -730,7 +730,7 @@ def test_the_daily_backup_is_made_once_read_again_and_bounded(tmp_path: pathlib.
     # A new backup that does not read back is no backup, and then nothing older goes.
     shutil.rmtree(backups / told["backup"]["backup_id"])
     baseline.create_backup(state, backups, "daily-20200102")
-    monkeypatch.setattr(baseline, "_whole_backup", lambda folder: None)
+    monkeypatch.setattr(baseline, "_whole_backup", lambda folder, **how: None)
     with pytest.raises(baseline.BaselineError, match="BACKUP_NOT_WHOLE"):
         baseline.backup_daily(state, backups, keep=2)
     assert {"daily-20200102", "daily-20200103"} <= {p.name for p in backups.iterdir()}
@@ -829,6 +829,84 @@ def test_a_removal_that_was_cut_off_is_not_ended_over_a_wrong_saved_file(tmp_pat
     assert baseline.retain_backups(backups, "daily-", keep=2, apply=True)["status"] == "RETENTION_APPLIED" and not left.exists() and wrong.exists()
 
 
+def _day(state: pathlib.Path, backups: pathlib.Path, day: int) -> dict:
+    """The work of the timer on one more day."""
+    (state / "logs/only.txt").write_text(f"text of day {day}", encoding="utf-8")
+    baseline.create_backup(state, backups, f"daily-2020010{day}")
+    return baseline.retain_backups(backups, "daily-", keep=2, apply=True)
+
+
+@pytest.mark.parametrize("damage", ["changed", "manifest", "lost", "renamed", "size"])
+def test_damage_is_told_every_day_until_a_person_has_looked(tmp_path: pathlib.Path, damage: str) -> None:
+    """It does not become a success because newer backups came, whether it began before or after the last look."""
+    state, backups = _three_days(tmp_path)
+    folder = backups / "daily-20200102"
+    if damage == "changed":
+        (folder / "record.json").write_text("[]", encoding="utf-8")
+    elif damage == "lost":
+        (folder / "record.json").unlink()
+    elif damage == "manifest":
+        (folder / baseline.BACKUP_MANIFEST_NAME).unlink()
+    else:  # a manifest of another folder, or with a wrong size, whose own digest is right
+        rows = [dict(r, size=r["size"] + (damage == "size")) for r in baseline._listed(folder).values()]
+        baseline._write_manifest(folder, "daily-20200109" if damage == "renamed" else folder.name, rows)
+    for day in (4, 5, 6):
+        told = _day(state, backups, day)
+        assert told["status"] == "RETENTION_BLOCKED" and told["not_whole"] == ["daily-20200102"] and told["removed"] == []
+    assert sorted(p.name for p in backups.iterdir()) == [f"daily-2020010{n}" for n in range(1, 7)]
+    folder.rename(tmp_path / "looked at")  # a person has taken it out
+    assert _day(state, backups, 7)["status"] == "RETENTION_APPLIED"
+
+
+def test_a_removal_that_was_cut_off_is_proven_again_before_it_is_ended(tmp_path: pathlib.Path) -> None:
+    """The backup that proved it on that day can be damaged or taken out since then. What is left may be the last right copy."""
+    state, backups = _three_days(tmp_path)
+    for day in (1, 2):  # the same text in the first two backups only
+        shutil.rmtree(backups / f"daily-2020010{day}")
+        (state / "logs/only.txt").write_text("text of two days", encoding="utf-8")
+        baseline.create_backup(state, backups, f"daily-2020010{day}")
+    left = backups / ".removing-daily-20200101"
+    (backups / "daily-20200101").rename(left)
+    (left / "record.json").unlink()  # the cut came after the first file
+    (backups / "daily-20200102/logs/only.txt").unlink()
+    told = _day(state, backups, 4)
+    assert told["status"] == "RETENTION_BLOCKED" and told["not_whole"] == ["daily-20200102"] and left.exists()
+    (backups / "daily-20200102").rename(tmp_path / "looked at")
+    told = _day(state, backups, 5)
+    assert told["status"] == "RETENTION_APPLIED" and not left.exists() and told["saved"] == ["daily-20200101/logs/only.txt", "daily-20200103/logs/only.txt"]
+    assert (backups / "saved/daily-20200101/logs/only.txt").read_text(encoding="utf-8") == "text of two days"
+
+
+@pytest.mark.parametrize("damage", ["changed", "lost", "unknown", "manifest", "unknown folder"])
+def test_saved_files_are_read_again_on_every_day(tmp_path: pathlib.Path, damage: str) -> None:
+    """Their backup is gone, so they are the only copies. Their manifest stands beside them."""
+    state, backups = _three_days(tmp_path)
+    assert baseline.retain_backups(backups, "daily-", keep=2, apply=True)["status"] == "RETENTION_APPLIED" == _day(state, backups, 4)["status"]
+    place = backups / "saved/daily-20200101"
+    file = {"unknown": place / "logs/other.txt", "manifest": place / baseline.BACKUP_MANIFEST_NAME, "unknown folder": backups / "saved/other/x"}.get(damage, place / "logs/only.txt")
+    if damage in ("lost", "manifest"):
+        file.unlink()
+    else:
+        file.parent.mkdir(exist_ok=True)
+        file.write_text("text of day 9", encoding="utf-8")
+    for day in (5, 6):
+        told = _day(state, backups, day)
+        assert told["status"] == "RETENTION_BLOCKED" and told["saved_not_valid"] == ["other" if damage == "unknown folder" else "daily-20200101"] and told["removed"] == []
+
+
+def test_a_saved_file_that_is_lost_while_its_removal_is_cut_off_is_told(tmp_path: pathlib.Path) -> None:
+    _state, backups = _three_days(tmp_path)
+    (backups / "daily-20200101").rename(backups / ".removing-daily-20200101")
+    told = baseline.retain_backups(backups, "daily-", keep=2)
+    assert told["saved"] == ["daily-20200101/logs/only.txt"] and told["status"] == "RETENTION_PLANNED"
+    place = backups / "saved/daily-20200101"
+    place.mkdir(parents=True)
+    baseline._write_manifest(place, "daily-20200101", [baseline._listed(backups / ".removing-daily-20200101")["logs/only.txt"]])
+    before = _tree(backups)
+    told = baseline.retain_backups(backups, "daily-", keep=2, apply=True)
+    assert told["status"] == "RETENTION_BLOCKED" and told["saved_not_valid"] == ["daily-20200101"] and _tree(backups) == before
+
+
 def test_one_wrong_saved_file_keeps_every_older_backup(tmp_path: pathlib.Path) -> None:
     state, backups = _three_days(tmp_path)
     (state / "logs/only.txt").write_text("text of day 4", encoding="utf-8")
@@ -859,6 +937,7 @@ def test_no_symlink_stands_for_a_kept_or_saved_file(tmp_path: pathlib.Path, wher
     else:
         path.rename(tmp_path / "moved")
         path.symlink_to(tmp_path / "moved")
+    assert baseline.retain_backups(backups, "daily-", keep=2)["status"] == "RETENTION_BLOCKED"  # the plan tells it as well
     told = baseline.retain_backups(backups, "daily-", keep=2, apply=True)
     assert told["status"] == "RETENTION_BLOCKED" and told["removed"] == [] and (backups / "daily-20200101/logs/only.txt").read_text(encoding="utf-8") == "text of day 1"
     assert right.read_text(encoding="utf-8") == "text of day 1" and path.is_symlink()
@@ -879,7 +958,7 @@ def test_a_retention_that_is_cut_off_at_any_step_loses_nothing_and_is_ended_by_t
                 return real(*args, **more)
             return call
         with monkeypatch.context() as power:
-            for name in ("link", "rename", "unlink", "rmdir", "mkdir"):  # every change that the retention makes on the disk
+            for name in ("link", "rename", "unlink", "rmdir", "mkdir", "replace"):  # every change that the retention makes on the disk
                 power.setattr(os, name, cut(getattr(os, name)))
             try:
                 baseline.retain_backups(backups, "daily-", keep=2, apply=True)
