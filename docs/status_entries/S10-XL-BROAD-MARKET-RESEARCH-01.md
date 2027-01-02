@@ -99,7 +99,7 @@ Ten notes, none of which blocks. Closed here: the trimmed real answers of the ne
 
 ## Notes of the code review
 
-The first independent review of the code failed it with one blocking fault and three larger ones; all were shown with the real code and are corrected, each with a test that fails without the correction. The evidence of a family could come from questions that Yes ends early, or from more forecasts of losing markets: now each event counts once, from its named end (`test_neither_an_early_yes_nor_more_forecasts_of_a_loser_look_like_knowledge`). Markets that a running cycle may buy could lose their data in the next block when more than 16 were in play (`test_every_market_that_a_running_cycle_may_buy_keeps_its_data`). A waiting research forecast took the price of a later moment (`test_a_waiting_research_forecast_keeps_the_price_of_its_first_moment`). The envelope could give an old status the new release. Also: a hostile news list costs little time, an answer of another station is refused, and no number reads minus zero.
+The first independent review of the code failed it with one blocking fault and three larger ones; all were shown with the real code and are corrected, each with a test that fails without the correction. The evidence of a family could come from questions that Yes ends early, or from more forecasts of losing markets: now each event counts once, from its named end (`test_neither_an_early_yes_nor_more_forecasts_of_a_loser_look_like_knowledge`). Markets that a running cycle may buy could lose their data in the next block when more than 16 were in play (`test_every_market_that_a_running_cycle_may_buy_keeps_its_data`). A forecast that waits was scored at the price of a later moment; the first correction of this reached research markets only, and the second review found the rest (`test_a_waiting_forecast_is_scored_at_the_price_of_its_first_judgement`). The envelope could give an old status the new release. Also: a hostile news list costs little time, a weather report of another station is refused, and no number reads minus zero.
 
 ## Findings of the reports
 
@@ -107,4 +107,4 @@ The nine cloud reports, the JARVIS comparison and the open items were put into o
 
 ## Limits
 
-No edge is proven in any category, and nothing is called running, certified or profitable. The evidence value rules simulated entries of research topics only and replaces neither F13 nor F14. Deferred: S10-XL-BROAD-MARKET-RESEARCH-01-D001 to D013 in `docs/deferred_items_log.md`.
+No edge is proven in any category, and nothing is called running, certified or profitable. The evidence value rules simulated entries of research topics only and replaces neither F13 nor F14. Deferred: S10-XL-BROAD-MARKET-RESEARCH-01-D001 to D015 in `docs/deferred_items_log.md`.

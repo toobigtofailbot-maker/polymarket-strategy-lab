@@ -380,7 +380,7 @@ def _one(c: dict, need: dict, store: Path, clock, pause=None) -> dict:
             data, media = call_tool(c, need), "application/json"
         else:
             tag = {"If-None-Match": held["etag"]} if held and held.get("etag") else {}
-            status, headers, data = request(url, c["host"], form=SB.address_form(c, url), media=c["media"], max_bytes=c["max_bytes"], extra=tag)
+            status, headers, data = request(url, c["host"], form=SB.address_form(c), media=c["media"], max_bytes=c["max_bytes"], extra=tag)
             media = headers.get("content-type", "").partition(";")[0].strip().lower() or None
             if status == 304:
                 if not tag:

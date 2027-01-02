@@ -270,11 +270,8 @@ def allowed_url(url: str, host: str) -> bool:
         and not parts.fragment and url.isascii() and url.isprintable() and not re.search(r"[\s\\]", url) and len(url) <= 2000
 
 
-def address_form(c: dict, asked: str | None = None) -> str:
-    """The pattern of every address of one card. A redirect has to match it, so it cannot lead to another part of the host. For an airport
-    only the address that was ``asked`` is right, because another station is another number."""
-    if asked is not None and "airport" in c["params"]:
-        return re.escape(asked)
+def address_form(c: dict) -> str:
+    """The pattern of every address of one card. A redirect has to match it, so it cannot lead to another part of the host."""
     out = re.escape(c["url"]).replace(re.escape("{cell}"), r"[A-Z]{3}/\d{1,3},\d{1,3}")
     for name in c["params"]:
         out = out.replace(re.escape(f"{{{name}}}"), c["params"][name] if name != "words" else "[^/?&#]+")

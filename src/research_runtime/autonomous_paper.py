@@ -680,7 +680,7 @@ class Book:
         self.knobs, self.unsettled, self._used = None, set(), {}  # the policy values in use, the forecasts that need a second look, and the forecasts of the frozen cycle
         self.cases, self.tuned, self.last_promotion_ns = {}, [], None  # judged forecasts by their digest, and what was tried under this record
         self.researched: set[str] = set()  # the judged forecasts of markets that could get no entry
-        self.due: dict[str, int | None] = {}  # the end that the market named when its forecast was first judged
+        self.first: dict[str, dict] = {}  # each forecast as it was first judged, with the end that its market named then, in the order of judgement
         self._routed: tuple[int, int, int, list] = (-1, 0, 0, [])  # (sets, from, until, questions): so long nothing about them changes
 
     def add(self, row: dict) -> None:
@@ -711,11 +711,10 @@ class Book:
             signal = self._used[p["market_id"]]
             if p["market_id"] in only:
                 self.researched.add(signal["signal_sha256"])
-            known = self.cases.get(signal["signal_sha256"])
-            if p["market"] is not None and (known is None or known["waits"] and p["market_id"] not in only):  # each forecast counts once: as it was first judged, or after its second look, which a research market never gets
-                self.due.setdefault(signal["signal_sha256"], (self.market(p["market_id"]) or {}).get("end_ns"))
+            if p["market"] is not None and self.cases.get(signal["signal_sha256"], {"waits": True})["waits"]:  # each forecast counts once: as it was first judged, or after its second look
                 self.cases[signal["signal_sha256"]] = {"at_ns": signal["accepted_ns"], "fits": p["reason"] in (None, "EDGE_BELOW_MIN", "RESEARCH_ONLY"), "waits": p["detail"] == "SECOND_FORECAST_MISSING",
                                                        **{k: p[k] for k in ("market_id", "programme", "mapped", "market", "side", "price", "fee_rate")}}
+                self.first.setdefault(signal["signal_sha256"], {**self.cases[signal["signal_sha256"]], "due": self.market(p["market_id"]).get("end_ns")})
         self.unsettled |= {self._used[p["market_id"]]["signal_sha256"] for p in body.get("judged", {}).values() if (p["reason"], p["detail"]) == ("MARKET_DISAGREEMENT_UNRESOLVED", "SECOND_FORECAST_MISSING") and p["market_id"] not in only}
 
     def _passed(self, body: dict, row: dict) -> None:
@@ -834,12 +833,12 @@ class Book:
 PROPOSED, PROMOTED, REJECTED, ROLLED_BACK = "PROPOSED", "PROMOTED", "REJECTED", "ROLLED_BACK"
 
 
-def ended_cases(book: Book, research: bool = False) -> list[dict]:
+def ended_cases(book: Book) -> list[dict]:
     """Every judged forecast whose market has a winner, in the order of the forecasts. A market without a clear winner teaches nothing.
-    The policy learns only from markets that could get an entry; ``research``: also from the others."""
+    The policy learns only from markets that could get an entry."""
     out = []
     for name, case in book.cases.items():
-        if name in book.researched and not research:
+        if name in book.researched:
             continue
         market, end = book.market(case["market_id"]), book.ended.get(case["market_id"])
         if end is not None and end["winner_asset_id"] is not None:
@@ -854,17 +853,17 @@ def scores(book: Book) -> dict[str, dict]:
     """How the forecasts of each family of sources did against the market. PROVEN is no proof of profit and never replaces the economic
     gate. It is worked out anew each time, so a family that gets worse than the market loses its entries again by itself.
 
-    What counts must not depend on how it ends. So each event counts once, with its first judged forecast, and only from the end that was
-    named when it was judged: a question that Yes can end early would else bring its Yes first. An event whose end has passed without a
-    result counts as the worse of both results until it has one."""
+    What counts must not depend on how it ends. So each event counts once, with the forecast and the price of its first judgement, and only
+    from the end that was named then: a question that Yes can end early would else bring its Yes first, and a No that goes on would bring
+    its later price. An event whose end has passed without a result counts as the worse of both results until it has one."""
     families, first, out, voices = family_of(book.record), {}, {}, {}
     second = {(s["condition_id"], s["accepted_ns"]): s["falsifier"] for s in book.signals}
-    for name, c in sorted(book.cases.items(), key=lambda item: (item[1]["at_ns"], item[1]["market_id"])):
+    for c in book.first.values():
         market = book.market(c["market_id"])
         if (family := families.get(market["topic"])) is not None:
-            first.setdefault((family, book.group(f"event:{market['event_id']}")[0]), (name, c, market))
-    for (family, _event), (name, c, market) in first.items():
-        due, end = book.due.get(name), book.ended.get(c["market_id"])
+            first.setdefault((family, book.group(f"event:{market['event_id']}")[0]), (c, market))
+    for (family, _event), (c, market) in first.items():
+        due, end = c["due"], book.ended.get(c["market_id"])
         if due is not None and due > book.at_ns or end is not None and end["winner_asset_id"] is None:  # an end without a winner says nothing
             continue
         won = None if end is None else end["winner_asset_id"] == market["token_ids"][0]

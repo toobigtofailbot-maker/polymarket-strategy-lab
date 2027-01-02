@@ -1158,9 +1158,10 @@ def test_sixteen_places_and_a_research_market_through_the_whole_chain(host, monk
     venue.rows = [resolved(m) if m in (1, 12) else r for m, r in enumerate(venue.rows, 1)]
     chain.turns(3)
     assert chain.step.refused == {}, chain.step.refused
-    assert [c["event"] for c in AP.ended_cases(book)] == ["event:901"] and len(AP.ended_cases(book, research=True)) == 2
-    assert AP.scores(book) == {} and all(due > book.at_ns for due in book.due.values())  # both ended before the day that they had named: they count from that day on
-    book.due = {name: book.at_ns for name in book.due}
+    assert [c["event"] for c in AP.ended_cases(book)] == ["event:901"] and len(book.cases) == 2
+    assert AP.scores(book) == {} and all(c["due"] > book.at_ns for c in book.first.values())  # both ended before the day that they had named: they count from that day on
+    for case in book.first.values():
+        case["due"] = book.at_ns
     assert {f: (s["events"], s["state"]) for f, s in AP.scores(book).items()} == {"MONETARY_POLICY": (1, "LEARNING"), "WEATHER": (1, "LEARNING")}
     chain.step.told_ns = 0
     chain.tick()
@@ -1200,11 +1201,9 @@ def test_a_family_gets_entries_only_while_its_forecasts_beat_the_market(host):
     one = scored(20)
     for m in one.book.markets.values():
         m["event_id"] = "900"
-    for case in one.book.cases.values():
-        case["event"] = "event:900"
     assert AP.scores(one.book)["WEATHER"]["events"] == 1
     # It falls back by itself when later forecasts are worse.
-    for n, case in enumerate(good.book.cases.values()):
+    for n, case in enumerate(good.book.first.values()):
         case["mapped"] = "0.10"
     assert AP.scores(good.book)["WEATHER"]["state"] == "WORSE_THAN_THE_MARKET" and only(good)
     assert AP.research_only(good.book, signed(), [named(1)["condition_id"]]) == set()
@@ -1241,7 +1240,7 @@ def scored_book(events: list, day: int) -> AP.Book:
                 at = START + made * 24 * H + 100 * n + k
                 book.signals.append(dict(condition_id=f"c{n}", accepted_ns=at, falsifier=value))
                 book.cases[f"{n}:{k}"] = dict(at_ns=at, fits=True, waits=False, market_id=f"c{n}", programme="STANDARD", mapped=value, market=price, side="YES", price=price, fee_rate="0")
-                book.due[f"{n}:{k}"] = START + named_end * 24 * H
+                book.first[f"{n}:{k}"] = {**book.cases[f"{n}:{k}"], "due": START + named_end * 24 * H}
         if ended <= day:
             book.ended[f"c{n}"] = dict(winner_asset_id=f"{'y' if won else 'n'}{n}")
     book.at_ns = START + day * 24 * H + 23 * H
@@ -1274,7 +1273,8 @@ def test_an_event_counts_once_from_its_named_end_and_an_overdue_one_as_the_worse
     assert first["evidence"]["forecaster"] == "1.00"  # the later and better forecast of the same event adds nothing
 
 
-def test_a_waiting_research_forecast_keeps_the_price_of_its_first_moment(host):
+def test_a_waiting_forecast_is_scored_at_the_price_of_its_first_judgement(host):
+    """The price of a question that ends badly goes on moving for longer, so a later price would depend on the result."""
     told = Told(record_=third())
     told.markets(1, 2)
     told.book.markets["1"]["topic"] = "weather-austin"
@@ -1285,7 +1285,8 @@ def test_a_waiting_research_forecast_keeps_the_price_of_its_first_moment(host):
         told.add("FROZEN", cycle=number, segment=number, frozen_ns=told.at, decision_ns=told.at + S, entries=both, research=both[:1])
         judged = {f"{number:06d}:in:{token(m, 0)}": dict(market_id=both[m - 1], programme="STANDARD", mapped="0.95", market=price, side=None, price=None, fee_rate="0", reason="MARKET_DISAGREEMENT_UNRESOLVED", detail="SECOND_FORECAST_MISSING") for m in (1, 2)}
         told.add("FINISHED", cycle=number, segment=number, orders=0, exits_refused=0, judged=judged, reasons={}, closed=[])
-    assert {c["market_id"]: c["market"] for c in told.book.cases.values()} == dict(zip(both, ("0.50", "0.79")))  # the other one waits for its second look and is judged again after it
+    assert {c["market_id"]: c["market"] for c in told.book.first.values()} == dict.fromkeys(both, "0.50")
+    assert {c["market"] for c in told.book.cases.values()} == {"0.79"}  # what the policy learns from is the last look, as before
 
 
 def test_every_market_that_a_running_cycle_may_buy_keeps_its_data(host, monkeypatch):

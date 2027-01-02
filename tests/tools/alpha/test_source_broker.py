@@ -1085,10 +1085,6 @@ def test_a_redirect_keeps_the_form_of_its_card():
         assert R.re.fullmatch(SB.address_form(c), own)
         for other in (own + "&x=1", own + "/x", own.replace("https://", "https://x."), f"https://{c['host']}/login"):
             assert not R.re.fullmatch(SB.address_form(c), other), (c["source_id"], other)
-    for source in ("metar-day", "nws-forecast"):
-        own, other = (SB.address(SB.card(source), {"params": {"airport": a}}) for a in ("KAUS", "KLGA"))
-        form = SB.address_form(SB.card(source), own)
-        assert R.re.fullmatch(form, own) and not R.re.fullmatch(form, other) and R.re.fullmatch(SB.address_form(SB.card(source)), other)
     form = SB.address_form(SB.card("github-releases"))
     assert not any(R.re.fullmatch(form, f"https://api.github.com/repos/{r}/releases?per_page=30") for r in ("%2e%2e/%2e%2e", "../user", "a/b/c"))
 
