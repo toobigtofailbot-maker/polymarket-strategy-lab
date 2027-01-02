@@ -383,6 +383,11 @@ def resolved(market: int, prices='["1", "0"]', **change) -> dict:
     return row(market, **dict(dict(closed=True, acceptingOrders=False, umaResolutionStatus="resolved", outcomePrices=prices), **change))
 
 
+def resolved_v2(market: int, prices='["1", "0"]', **change) -> dict:
+    """The same end as a market of protocol V2 says it: no UMA status, its own ``resolutionStatus``."""
+    return resolved(market, prices, **dict(dict(version="v2", umaResolutionStatus=DROP, umaResolutionStatuses="[]", resolutionStatus="resolved", automaticallyResolved=True), **change))
+
+
 def read_row(value: object) -> object:
     """The row as the collector reads it back from the bytes of a page."""
     return AP.catalogue_rows(json.dumps([value]).encode())[0]
@@ -867,12 +872,20 @@ def test_markets_are_chosen_by_rule_with_a_reason_for_each(host):
 def test_only_a_recorded_exact_resolution_settles(host):
     names, yes, no = named(1), token(1, 0), token(1, 1)
     for text, winner in (('["1", "0"]', yes), ('["0", "1"]', no), ('["1.0", "0.000"]', yes), (["0", "1"], no)):
-        assert AP.resolution(read_row(resolved(1, text)), names) == winner
+        for end in (resolved, resolved_v2):
+            assert AP.resolution(read_row(end(1, text)), names) == winner
     stays_open = [resolved(1, umaResolutionStatus="proposed"), resolved(1, umaResolutionStatus="disputed"), resolved(1, umaResolutionStatus=DROP), resolved(1, conditionId=f"0x{2:064x}"),
                   resolved(1, clobTokenIds=json.dumps([token(2, 0), token(2, 1)])), resolved(2), row(1), row(1, umaResolutionStatus="resolved", outcomePrices='["1", "0"]'), "text", None,
                   *(resolved(1, p) for p in ('["0.5", "0.5"]', '["1", "1"]', '["0", "0"]', '["0.999", "0.001"]', '["1"]', '["1", "0", "0"]', '["NaN", "0"]', "[", None, '[true, false]'))]
+    stays_open += [resolved_v2(1, resolutionStatus=s) for s in ("active", "inactive", "Resolved", "", True, ["resolved"], None, DROP)]
+    stays_open += [resolved_v2(1, closed=False), resolved_v2(2), resolved_v2(1, '["0.5", "0.5"]'), resolved_v2(1, resolutionStatus="active", umaResolutionStatus="resolved"),  # each version has its own field
+                   *(resolved_v2(1, version=v) for v in ("v1", "V2", "v3", 2, None, DROP)), resolved(1, version="v1", umaResolutionStatus="proposed", resolutionStatus="resolved")]
     for value in stays_open:
         assert AP.resolution(read_row(value), names) is None, value
+    assert AP.resolution(read_row(resolved(1, version="v1")), names) == yes
+    half = [end(1, '["0.5", "0.5"]') for end in (resolved, resolved_v2)]
+    assert all(AP.over(read_row(r), names) and AP.resolution(read_row(r), names) is None for r in half)  # ended without a winner: nothing settles
+    assert not AP.over(read_row(resolved_v2(1, '["0.5", "0.5"]', resolutionStatus="active")), names)
 
     # Through the collector: the row is asked for each held market and in turn for those that wait for their end.
     install(record())
@@ -1151,6 +1164,29 @@ def test_a_review_counts_the_older_source_and_only_sources_that_agree(host):
     assert W.agreeing_origins({"x": dict(state="AUTHORITY", voices=voices), "y": dict(state="CONFLICT", voices=[dict(origin="d", value="1")])}) == ["a", "b"]
 
 
+def test_no_role_is_asked_while_a_new_segment_has_no_selection_yet(host, monkeypatch):
+    """The collector makes the folder first and chooses the markets a moment later; a step in between ended the whole service with a TypeError."""
+    need = dict(topic="MONETARY_POLICY", params={}, fields=["monetary_statement_date"], authority="federalreserve.gov", max_age_seconds=7776000, min_origins=2, max_requests=3)
+    install(signed(("sources.topics.0.need", need), provider=route()))
+    clock = Clock()
+    chain = Chain(Venue(clock, [row(1), row(2)]), broker=fed_pages(monkeypatch, clock))
+    chain.turns(3)
+    for ordinal in (len(chain.step.book.tasks) + 1, len(chain.step.book.tasks) + 2):  # the same refusal twice is what the improvement pair reads
+        chain.step.add("TASK", {**list(chain.step.book.tasks.values())[0], "ordinal": ordinal})
+        chain.step.add("RESULT", dict(W.Stepper.empty(ordinal, "REFUSED", None), roles=[dict(role=AP.PAIRS[AP.P2][0], status="REFUSED", reason=AP.RA.CODES[0], output=None)]))
+    clock.at += W.AP.PAIR_PAUSE
+    book, tasks, last = chain.step.book, len(chain.step.book.tasks), W.segments()[-1]
+    folder = last.with_name(f"{int(last.name) + 1:06d}")
+    folder.mkdir()
+    (batch,) = AP.work(book, book.record, None, clock.at, [])["batches"]
+    assert batch["contract"] == AP.P5 and batch["why"] == "NEW_FACTS"  # a role is wanted although no market is chosen yet
+    chain.tick()
+    assert chain.step.refused == {} and len(book.tasks) == tasks and chain.step.skipped[AP.P5] == "NEEDS_FACTS_FOR_BOTH_ROLES"
+    folder.rmdir()
+    chain.turns()  # the markets are chosen, and the same role is asked
+    assert chain.step.refused == {} and AP.P5 in [t["contract"] for t in list(book.tasks.values())[tasks:]]
+
+
 def test_an_end_from_a_killed_scan_is_proven(host, monkeypatch):
     """The page with the end was stored, then the collector was killed before it chose its markets: the seal opens after that row."""
     install(record(provider=route()))
@@ -1342,9 +1378,10 @@ class House:
     """One host of the test with a custody folder of its own: the synthetic slot, the selection, the usage ledger and the standing record.
 
     The pinned Hermes, the custody children and the ledger are the real ones; the answers come from ``self.answer`` through the
-    in-memory provider. The custody works on the clock of the computer, so the clock of the test starts at that time."""
+    in-memory provider. The custody works on the clock of the computer, so the clock of the test starts at that time.
+    The record is the form in use, version 2; ``make=record`` keeps a run on version 1."""
 
-    def __init__(self, folder: str, monkeypatch, *leaves, chat_directory=None, records=None, clock=None, **provider) -> None:
+    def __init__(self, folder: str, monkeypatch, *leaves, chat_directory=None, records=None, clock=None, make=None, **provider) -> None:
         from tests.research_runtime.hermes_controlled_runtime import test_oauth_plan_stage_b as STAGE_B
         from tests.research_runtime.hermes_controlled_runtime import test_reasoning_policy as QUOTA
         from tests.tools.alpha import test_hermes_provider_specialists as ROLES
@@ -1361,7 +1398,7 @@ class House:
         self.clock, self.answer, self.asked = clock or Clock(now), None, []
         provider = dict(dict(selection_sha256=sha(self.owner.selection.read_bytes()), quota_root=str(self.quota), campaigns_per_day=100, turns_per_day=200, allowance_bp=[8000, 8000], chat_headroom_bp=[300, 60]), **provider)
         times = dict(issued=utc(now - 60 * S), valid_from=utc(now - 60 * S), entries_until=utc(now + 20 * 24 * H), valid_until=utc(now + 21 * 24 * H), release=self.owner.release[0])
-        self.record = record(*leaves, provider=route(**provider), **times)
+        self.record = (make or signed)(*leaves, provider=route(**provider), **times)
         self.digest = install(self.record)
         self.custody = dict(pin_root=str(self.pin), selection=str(self.owner.selection), work_root=str(self.work), chat_directory=chat_directory, mock=self.mock, clock=time.time_ns)
 
@@ -1456,7 +1493,7 @@ def test_nine_roles_hand_over_disagree_and_are_skipped_with_reasons(host, monkey
     """R014. All five pairs through the pinned runtime; the feed, the pages and the answers are the fixtures."""
     from tests.research_runtime.hermes_controlled_runtime import test_oauth_plan_stage_b as STAGE_B
     with STAGE_B.siwc_posix_root() as folder:
-        house = House(folder, monkeypatch, ("sources.topics.0.need.authority", "federalreserve.gov"), ("paper.open_entries.topic", 6))
+        house = House(folder, monkeypatch, ("sources.topics.0.need.authority", "federalreserve.gov"), ("paper.open_entries.topic", 6), make=record)
         end = utc(house.clock.at + 10 * 24 * H)
         venue = Venue(house.clock, [row(1, endDate=end), row(2, f"Will the Fed cut? {OWN}", endDate=end, description=f"{OWN}. Resolves to Yes on a cut."), row(3, endDate=end), row(4, endDate=end)])
         chain = Full(venue, house, broker=fed_pages(monkeypatch, house.clock, title=OWN))
@@ -1715,7 +1752,7 @@ def test_a_later_cycle_uses_exactly_what_earlier_outcomes_taught(host, monkeypat
     book = chain.step.book
     assert book.jobs == [] and len(book.ideas) == 20 and chain.cycle()["idea_map"] == RA.FIRST[RA.IDEAS]  # five themes
     assert len(book.closed) == 5 and all(Decimal(e["net"]) < 0 for e in book.closed) and chain.cycle()["topics"]["fed-decision"] == AP.QUARANTINED and first["topics"].get("fed-decision", AP.ACTIVE) == AP.ACTIVE
-    venue.rows[5] = resolved(6, '["0", "1"]')
+    venue.rows[5] = resolved_v2(6, '["0", "1"]')  # the last position closes on the other protocol version
     clock.at += H
     chain.says(7, "0.90", "0.95", "0.97")
     chain.says(8, "0.55", "0.60", "0.65")
@@ -2384,7 +2421,7 @@ def test_many_cycles_run_unattended_from_public_page_to_learned_outcome(host, tm
     from tests.research_runtime.hermes_controlled_runtime import test_conversation as TALK
     from tests.research_runtime.hermes_controlled_runtime import test_oauth_plan_stage_b as STAGE_B
     with STAGE_B.siwc_posix_root() as folder:
-        house = House(folder, monkeypatch, *TEACH, ("paper.holding_hours", 5), ("sources.topics.0.need.authority", "federalreserve.gov"), chat_directory=str(tmp_path / "hand"),
+        house = House(folder, monkeypatch, *TEACH, ("paper.holding_hours", 5), ("sources.topics.0.need.authority", "federalreserve.gov"), make=record, chat_directory=str(tmp_path / "hand"),
                       chat=dict(model=TALK.MODEL, effort="medium", turns_per_claim=1))
         house.custody["chat_mock"] = house.owner.mock(models=dict(status=200, body=dict(models=[dict(slug=TALK.MODEL, visibility="list")])), chat=TALK.answered)
         clock, end = house.clock, utc(house.clock.at + 10 * 24 * H)
@@ -2482,6 +2519,80 @@ def test_many_cycles_run_unattended_from_public_page_to_learned_outcome(host, tm
                               candidates_sha256=entry["sha256"]["candidates"], intent=order["intent"]["intent_id"], fill=fill["fill_id"], result_page_sha256=ended["raw_sha256"], closed=closed)))
 
 
+# ------------------------------------------------------------------ S10-PAPER-RECORD-V2-CUSTODY-01
+
+
+def owner_form(*leaves, **change) -> dict:
+    """The form of the record that the owner signed on 2027-01-01: the same fields, pages, topics and knobs. The amounts and the allowance are made up, because this file is public."""
+    need = lambda authority, fields, **params: dict(topic="MONETARY_POLICY", params=params, fields=fields, authority=authority, max_age_seconds=86400, min_origins=2, max_requests=3)  # noqa: E731
+    return signed(
+        ("sources.cards", ["fed-press-feed", "fed-calendar-page", "ecb-press-feed", "ecb-decisions-page", "fed-target-range-page", "ecb-key-rates-page"]),
+        ("sources.topics", [dict(topic_id="fed-policy", words=["fed"], need=need("federalreserve.gov", ["monetary_statement_date", "fed_target_range"])),
+                            dict(topic_id="ecb-policy", words=["ecb"], need=need("ecb.europa.eu", ["ecb_decision_date", "ecb_key_rates"], year="2026"))]),
+        ("universe", dict(pages_per_scan=50, markets_per_segment=16, min_hours_to_end=2, max_hours_to_end=1440, min_open_interest="0", min_volume="0", excluded_words=[], tag_ids=["159", "100448"], rows_per_segment=120_000)),
+        ("paper", dict(shares="200", min_edge="0.025", latency_ms=1000, data_age_seconds=60, markout_seconds=60, holding_hours=72, fee_bound=dict(fee_rate="0.07", fee_exponent=1), open_entries=dict(theme=2, topic=5, all=7),
+                       risk_limits=dict(initial_cash="12000", max_open_orders=7, max_per_market_gross_exposure="250", max_position_quantity="200", max_session_drawdown="700", max_single_order_notional="250",
+                                        max_total_gross_exposure="1500", max_utc_day_loss="300", minimum_free_cash_reserve="4000"),
+                       exploration=exploration(target_percent=20, window=100))),
+        ("policy.knobs", dict(exploration_min_edge="0.020", exploration_percent="20", holding_hours="72", min_edge="0.025", ranking_weight="0.50", shrinkage="0.25", size_multiplier="1.00")),
+        ("timing.segment_seconds", 900), *leaves, **change)
+
+
+OWNER_ROUTE = dict(allowance_bp=[4000, 4000], chat_headroom_bp=[600, 300], campaigns_per_day=5, turns_per_day=7, forecast_valid_minutes=1440, chat=dict(model="gpt-6.2-sol", effort="medium", turns_per_claim=2))
+
+
+def test_the_custody_takes_every_form_of_the_record_that_the_service_takes(host):
+    """Release b6fad79 took version 2 in the service and refused it in the custody, so no model task could end. This needs no pinned runtime."""
+    from tests.research_runtime.hermes_controlled_runtime import test_oauth_plan_stage_b as STAGE_B
+    custody, now = STAGE_B.siwc_helpers()["siwc_standing"], START + H
+    told = lambda digest, lane="SPECIALIST": custody(dict(path=str(W.RECORD_DIR / W.RECORD_NAME), sha256=digest, ordinal=1), lane=lane, now_ns=now, source_commit=RELEASE, mode="PROTECTED_CUSTODY_SYNTHETIC")  # noqa: E731
+    made = {AP.RECORD_SCHEMA: record(provider=route()), AP.RECORD_SCHEMA_V2: owner_form(provider=route(**OWNER_ROUTE))}
+    assert set(made) == {v for k, v in vars(AP).items() if k.startswith("RECORD_SCHEMA")}  # a later form needs its own case here
+    for schema, value in made.items():
+        digest = install(value)
+        assert value["schema_id"] == schema and AP.check_record(raw_of(value), W._exploration_ok) == value
+        for lane in ("SPECIALIST", "CHAT"):
+            assert told(digest, lane) == (value["provider"], AP.model_bounds(value, digest))
+    for schema in ("s10-paper-standing-authorization-v3", "s10-paper-standing-authorization-v", "", None, 2, ["s10-paper-standing-authorization-v2"], DROP):
+        with pytest.raises(Exception, match="^STANDING_INVALID$"):
+            told(install(owner_form(("schema_id", schema), provider=route(**OWNER_ROUTE))))
+    for leaf in (("mode", "LIVE"), ("release", "0" * 40), ("provider.route", AP.ROUTE_PLAN), ("provider.statements.purchased_credits_disabled", False)):  # the second form is not checked less
+        with pytest.raises(Exception, match="^STANDING_INVALID$"):
+            told(install(owner_form(leaf, provider=route(**OWNER_ROUTE))))
+
+
+def test_a_record_in_the_signed_form_runs_from_the_page_to_the_closed_account(host, tmp_path, monkeypatch):
+    """One run over sources, model custody, chat, paper entry, cold check and page. The backup tests below sign version 2 as well."""
+    from tests import test_operator_cockpit_ops as PAGE
+    from tests.research_runtime.hermes_controlled_runtime import test_conversation as TALK
+    from tests.research_runtime.hermes_controlled_runtime import test_oauth_plan_stage_b as STAGE_B
+    with STAGE_B.siwc_posix_root() as folder:
+        house = House(folder, monkeypatch, make=owner_form, chat_directory=str(tmp_path / "hand"), **OWNER_ROUTE)
+        house.custody["chat_mock"] = house.owner.mock(models=dict(status=200, body=dict(models=[dict(slug=TALK.MODEL, visibility="list")])), chat=TALK.answered)
+        end = utc(house.clock.at + 10 * 24 * H)
+        venue = Venue(house.clock, [row(m, endDate=end, tags=["159"], orderMinSize=5) for m in range(1, 4)])
+        offers(venue, 1, 2, 3, yes=("0.48", "0.50"))
+        chain = Full(venue, house, broker=fed_pages(monkeypatch, house.clock))
+        house.answer = answers()
+        chain.turns(2)
+        book = chain.step.book
+        assert chain.step.refused == {} and book.results and {(r["status"], r["reason"]) for r in book.results.values()} == {("ACCEPTED", None)}, book.results
+        assert chain.held() and chain.cycle()["finished"]["fills"] >= 1, json.dumps(chain.cycle()["finished"])
+        request = TALK.ask_of(SimpleNamespace(custody=SimpleNamespace(grant_sha256=chain.models.offer), hand=chain.models.hand))
+        chain.models(chain.gate.open())
+        reply = chain.models.hand.get("answer")
+        assert (reply["request_id"], reply["state"]) == (request["request_id"], "ANSWERED") and {r["standing_sha256"] for r in house.rows() if r["kind"] == "CLAIMED"} == {house.digest}
+        assert {r["lane"] for r in house.rows() if r["kind"] == "CLAIMED"} == {"SPECIALIST", "CHAT"}
+        chain.turns(1)
+        cold = W.cmd_verify()
+        assert (cold["status"], cold["open_cycles"], cold["claims"]["open"]) == ("VERIFIED", 0, 1)  # the window of the owner has one more turn
+        report = json.loads((W.cycle_dir(chain.cycle()["cycle"]) / "report.json").read_bytes())
+        assert report["schema"] == W.PF.REPORT_SCHEMA_V4
+        account = PAGE.account_of(W.STATE_ROOT / "status.json")
+        assert account["run_report"]["state"] == "MATCHES_STORE" and account["run_report"]["schema"] == report["schema"] and account["head"]["sequence"] == report["paper_head"]["sequence"]
+        chain.models.hand.directory.release()
+
+
 # ------------------------------------------------------------------ R020
 
 
@@ -2572,7 +2683,7 @@ def test_without_rights_or_allowance_nothing_is_asked_and_the_rest_goes_on(tmp_p
         with monkeypatch.context() as patch, STAGE_B.siwc_posix_root() as folder:
             layout(tmp_path / str(n), patch)
             house = House(folder, patch, ("paper.holding_hours", 14), ("paper.open_entries.topic", 6), ("sources.topics.0.need.authority", "federalreserve.gov"),
-                          campaigns_per_day=1 if "NO_ALLOWANCE" in causes else 100, forecast_valid_minutes=600)
+                          make=record, campaigns_per_day=1 if "NO_ALLOWANCE" in causes else 100, forecast_valid_minutes=600)
             if "NO_RIGHTS" in causes:
                 (house.quota / "eligibility.json").unlink()
             house.answer = lambda _case: ("{}", "{}")  # the one call of the day brings nothing that may be used

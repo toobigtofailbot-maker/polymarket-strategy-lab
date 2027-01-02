@@ -312,7 +312,7 @@ def test_gaps_and_report_agree_with_the_native_runner(gapped, tmp_path) -> None:
     case, report, native = gapped
     store = case.run_dir / runs.forward.PAPER
     assert (paper.GAP_RULE, paper.ADDED, paper.GAP_REASONS) == (runs.forward.GAP_RULE, runs.forward.ADDED, tuple(runs.forward.GAP_REASONS))
-    assert set(paper.REPORT_SCHEMAS) == {runs.forward.REPORT_SCHEMA, runs.forward.REPORT_SCHEMA_V2, runs.forward.REPORT_SCHEMA_V3}
+    assert set(paper.REPORT_SCHEMAS) == {runs.forward.REPORT_SCHEMA, runs.forward.REPORT_SCHEMA_V2, runs.forward.REPORT_SCHEMA_V3, runs.forward.REPORT_SCHEMA_V4}
     app = cockpit.create_app(cockpit.CockpitConfig(None, None, store, paper_report_path=report))
     body = _get(app, "/api/paper/performance")[1]
     gaps, found = body["gaps"], body["run_report"]

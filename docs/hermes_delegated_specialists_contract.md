@@ -511,3 +511,7 @@ receipt that is younger than the cutoff of the case is refused. The role gets te
 - A case of schema `s10-hermes-role-batch-case-v4` names in `citing` the only labels that a citation may use, and the task text says how the host checks an excerpt. It is used for contracts with claims under a record of version 2. The check itself is unchanged.
 - When a claim of such a case is refused as `CLAIM_NOT_GROUNDED`, the role row has `detail`: the closed codes of the checks that refused, never what was said.
 - An answer that release 2a4946e sealed keeps its two code digests and is worked out again under them (`SEALED_BY`). Another digest is refused as before.
+
+## 15. The versions of the standing record (S10-PAPER-RECORD-V2-CUSTODY-01)
+
+The custody process reads the standing record itself. It takes version 1 and version 2 of `s10-paper-standing-authorization` and no other; every further check of release, host, route, time, statements, revocation and stop is the same for both. It does not read the policy of version 2, which the paper service checks before a task is made. At merged main b6fad79 only version 1 was taken, so every model task and every question under a version 2 record ended as `STANDING_INVALID`.

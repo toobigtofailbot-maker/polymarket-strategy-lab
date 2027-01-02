@@ -1,5 +1,13 @@
 # Deferred Items Log
 
+## S10-PAPER-RECORD-V2-CUSTODY-01 deferred items
+
+| ID | Issue | Status | Priority | Required closure | Evidence/containment |
+|---|---|---|---|---|---|
+| S10-PAPER-RECORD-V2-CUSTODY-01-D001 | The hosted check has no pinned Hermes, so a fault between the paper service and the custody process shows only in the local Linux run | ACCEPTED_LIMIT | P1 | None; the run with the pinned Hermes is part of the evidence of each package that changes the record, a plan or the custody process | The custody function alone is now tested on the hosted runner with every version of the record that the service names; a new version without a case fails there |
+| S10-PAPER-RECORD-V2-CUSTODY-01-D002 | A market that ends at two prices other than one and zero has no winner, so a position in it stays open | DEFERRED | P1 | A package with authority over the paper engine pays each side its final price | Seen in no row of the 800 markets that closed last before 2027-01-01; the position stays visible and nothing is settled wrongly |
+| S10-PAPER-RECORD-V2-CUSTODY-01-D003 | Research readers outside the paper system still know only `umaResolutionStatus`: `prospective_study.py`, `qualification_data_readiness.py`, `public_market_contract_parity.py`, `market_truth.py`, `run_shadow_alpha_cycle.py`, `wallet_seed.py` | DEFERRED | P2 | The next package that uses one of them on markets of protocol V2 reads the field of the version | None of them settles a position of the running paper system; a V2 end is missed there, not invented |
+
 ## S10-XL-FINAL-PAPER-ACTIVATION-03 deferred items
 
 | ID | Issue | Status | Priority | Required closure | Evidence/containment |

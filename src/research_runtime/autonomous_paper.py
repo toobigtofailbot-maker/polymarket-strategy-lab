@@ -495,7 +495,8 @@ def over(row: object, names: dict) -> bool:
             or sorted(_names(row)["token_ids"]) != sorted(names["token_ids"]):
         return False
     prices = [_number(p) for p in _array(row.get("outcomePrices")) or []]
-    return row.get("closed") is True and row.get("umaResolutionStatus") == "resolved" and len(prices) == 2 and None not in prices and sum(prices) == 1
+    status = row.get("resolutionStatus" if row.get("version") == "v2" else "umaResolutionStatus")  # a market of protocol V2 has no UMA status
+    return row.get("closed") is True and status == "resolved" and len(prices) == 2 and None not in prices and sum(prices) == 1
 
 
 def resolution(row: object, names: dict) -> str | None:
