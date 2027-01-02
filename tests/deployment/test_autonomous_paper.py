@@ -1158,7 +1158,7 @@ def test_sixteen_places_and_a_research_market_through_the_whole_chain(host, monk
     venue.rows = [resolved(m) if m in (1, 12) else r for m, r in enumerate(venue.rows, 1)]
     chain.turns(3)
     assert chain.step.refused == {}, chain.step.refused
-    assert [c["event"] for c in AP.ended_cases(book)] == ["event:901"] and len(book.cases) == 2
+    assert [c["event"] for c in AP.ended_cases(book)] == ["event:901"] and sum(c["market_id"] in book.ended for c in book.first.values()) == 2
     assert AP.scores(book) == {} and all(c["due"] > book.at_ns for c in book.first.values())  # both ended before the day that they had named: they count from that day on
     for case in book.first.values():
         case["due"] = book.at_ns
@@ -1900,6 +1900,24 @@ def test_a_case_of_the_policy_shows_the_rate_and_how_to_quote_it(host, monkeypat
     assert json.loads((place / "role_case.json").read_bytes())["schema_id"] == OP.MISSION_CASE_SCHEMA
 
 
+class Reader:
+    """The reader of the collector on the clock of the test: each source takes five seconds. A real thread beside a clock that only the
+    test moves would give another order of events each time."""
+
+    def __init__(self, clock: Clock) -> None:
+        self.clock, self.work, self.shutdown = clock, None, lambda **_how: None
+
+    def submit(self, work, *args):
+        self.work, self.ready = lambda: work(*args), self.clock.at + 5 * S
+        return self
+
+    def done(self) -> bool:
+        if self.work is not None and self.clock.at >= self.ready:
+            self.work, work = None, self.work
+            work()
+        return self.work is None
+
+
 class House:
     """One host of the test with a custody folder of its own: the synthetic slot, the selection, the usage ledger and the standing record.
 
@@ -1915,13 +1933,14 @@ class House:
         self.roles, self.pin, self.work = ROLES, ROLES.APPROVED, ROLES.WORK
         profile = STAGE_B.specialist_fixture_hooks(monkeypatch, self.pin)
         self.owner = STAGE_B.SpecialistWorld(folder, pin=self.pin, release=STAGE_B.specialist_release(profile), life=7200)
-        root, now = Path(folder), time.time_ns() // S * S
+        root, now = Path(folder), time.time_ns() // (60 * S) * 60 * S  # a whole minute: the step service works at each fifth second
         self.quota = QUOTA.owner_directory(root / "quota", now, records=records)
         for name, attribute in (("etc", "RECORD_DIR"), ("state", "STATE_ROOT")):
             (root / name).mkdir(mode=0o755)
             monkeypatch.setattr(W, attribute, root / name)
         monkeypatch.setattr(RR, "active_release", lambda: self.owner.release[0])
         self.clock, self.answer, self.asked = clock or Clock(now), None, []
+        monkeypatch.setattr(W, "ThreadPoolExecutor", lambda _workers: Reader(self.clock))
         provider = dict(dict(selection_sha256=sha(self.owner.selection.read_bytes()), quota_root=str(self.quota), campaigns_per_day=100, turns_per_day=200, allowance_bp=[8000, 8000], chat_headroom_bp=[300, 60]), **provider)
         times = dict(issued=utc(now - 60 * S), valid_from=utc(now - 60 * S), entries_until=utc(now + 20 * 24 * H), valid_until=utc(now + 21 * 24 * H), release=self.owner.release[0])
         self.record = (make or signed)(*leaves, provider=route(**provider), **times)
