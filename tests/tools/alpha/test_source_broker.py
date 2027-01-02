@@ -1006,6 +1006,12 @@ def test_a_number_of_another_series_place_or_day_is_never_taken():
     assert none("ons-cpi", {**ONS, "description": {**ONS["description"], "cdid": "MGSX"}}) and none("ons-unemployment", ONS)
     assert none("eurostat-hicp", {**ESTAT, "dimension": {**ESTAT["dimension"], "geo": dict(category=dict(index={"EU": 0}))}})
     assert none("metar-day", [*METAR, _report("x", "2027-01-01T19:51:00", station="KORD")]) and none("metar-day", [METAR[2]])
+    for airport, count in (("KLGA", 1), ("KAUS", 0)):  # the office answered for another station than the one that was asked for
+        ask = need(topic="WEATHER", params={"airport": airport}, fields=["metar_high_f"], authority="weather.gov", max_requests=1, rule_sha256="a" * 64)
+        raw = json.dumps(METAR).encode()
+        read = dict(source_id="metar-day", url="x", requested_at=ask["cutoff"], received_at=ask["cutoff"], status=200, media_type="application/json", raw_sha256=SB.sha(raw), raw_bytes=len(raw),
+                    first_seen_at=ask["cutoff"], cache="MISS", outcome="OK", elapsed_ms=1)
+        assert len(SB.build(ask, SB.CATALOG_ORDER, {}, [read], {SB.sha(raw): raw}, "0" * 64)["reads"][0]["rows"]) == count
     assert none("nws-forecast", dict(properties=dict(NWS["properties"], periods=[dict(p, temperatureUnit="C") for p in NWS["properties"]["periods"]])))
     high = lambda *reports: SB.extract(SB.card("metar-day"), json.dumps(reports).encode())[1][0]["value"]  # noqa: E731
     assert " 32 F " in high(_report("T00001000", "2027-01-01T17:51:00")) and " 31 F " in high(_report("T10061020", "2027-01-01T17:51:00")) and " -4 F " in high(_report("T12001220", "2027-01-01T17:51:00"))
@@ -1079,6 +1085,10 @@ def test_a_redirect_keeps_the_form_of_its_card():
         assert R.re.fullmatch(SB.address_form(c), own)
         for other in (own + "&x=1", own + "/x", own.replace("https://", "https://x."), f"https://{c['host']}/login"):
             assert not R.re.fullmatch(SB.address_form(c), other), (c["source_id"], other)
+    for source in ("metar-day", "nws-forecast"):
+        own, other = (SB.address(SB.card(source), {"params": {"airport": a}}) for a in ("KAUS", "KLGA"))
+        form = SB.address_form(SB.card(source), own)
+        assert R.re.fullmatch(form, own) and not R.re.fullmatch(form, other) and R.re.fullmatch(SB.address_form(SB.card(source)), other)
     form = SB.address_form(SB.card("github-releases"))
     assert not any(R.re.fullmatch(form, f"https://api.github.com/repos/{r}/releases?per_page=30") for r in ("%2e%2e/%2e%2e", "../user", "a/b/c"))
 
@@ -1317,6 +1327,14 @@ def test_command_line(tmp_path, monkeypatch, capsys):
     assert R.main(["read", "--need", str(path), "--store", str(store)]) == 1 and json.loads(capsys.readouterr().out) == {"status": "REFUSED", "code": "NEED_INVALID"}
     assert R.main(["cards"]) == 0 and json.loads(capsys.readouterr().out)["catalog_sha256"] == SB.CATALOG_SHA256 == sha(canonical(list(SB.CARDS)))
     assert len(R.code_sha256()) == 64 and CODE
+
+
+def test_a_hostile_news_list_costs_little_time_and_no_number_is_minus_zero():
+    card, begun = SB.card("ecb-press-feed"), time.process_time()
+    for raw in (b"<rss>" + b"<item " * 20_000 + b"</rss>", b"<rss><entry " + b"<item><link></link></item>" * 4_000 + b"</rss>", b"<rss><!--" + b"<item " * 20_000 + b"--><item>x</item></rss>"):
+        SB.feed_part(card, raw)
+    assert time.process_time() - begun < 5  # before: 18 seconds for the first one alone
+    assert SB._half_up(SB.Decimal("-0.02"), "0.1") == "0.0" and SB._half_up(SB.Decimal("-0.05"), "0.1") == "-0.1"
 
 
 def test_a_news_list_gives_the_entry_of_the_day_and_its_neighbours():

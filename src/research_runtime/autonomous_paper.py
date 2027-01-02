@@ -568,7 +568,7 @@ def check_request(raw: bytes) -> dict:
     named = lambda rows: type(rows) is list and len(rows) <= MAX_WANTED and all(  # noqa: E731
         type(r) is dict and set(r) == {"market_id", "condition_id", "token_ids"} and text_of(r["market_id"], MARKET_ID) and text_of(r["condition_id"], CONDITION_ID)
         and type(r["token_ids"]) is list and len(r["token_ids"]) == 2 and all(text_of(t, TOKEN_ID) for t in r["token_ids"]) for r in rows)
-    _require(value["schema_id"] == REQUEST_SCHEMA and hexed(value["standing_sha256"]) and named(value["held"]) and named(value["watch"]) and len(value["held"]) <= MAX_ENTRIES
+    _require(value["schema_id"] == REQUEST_SCHEMA and hexed(value["standing_sha256"]) and named(value["held"]) and named(value["watch"]) and len(value["held"]) <= PP.MAX_IN_PLAY
              and all(type(value[k]) is list and len(value[k]) <= MAX_WANTED and all(text_of(m, MARKET_ID) for m in value[k]) for k in ("signals", "waiting"))
              and type(value["needs"]) is list and len(value["needs"]) <= MAX_WANTED and all(type(n) is dict for n in value["needs"])
              and type(value["removable"]) is list and all(whole(n, 1, 1 << 40) for n in value["removable"]), code)
@@ -680,6 +680,7 @@ class Book:
         self.knobs, self.unsettled, self._used = None, set(), {}  # the policy values in use, the forecasts that need a second look, and the forecasts of the frozen cycle
         self.cases, self.tuned, self.last_promotion_ns = {}, [], None  # judged forecasts by their digest, and what was tried under this record
         self.researched: set[str] = set()  # the judged forecasts of markets that could get no entry
+        self.due: dict[str, int | None] = {}  # the end that the market named when its forecast was first judged
         self._routed: tuple[int, int, int, list] = (-1, 0, 0, [])  # (sets, from, until, questions): so long nothing about them changes
 
     def add(self, row: dict) -> None:
@@ -710,7 +711,9 @@ class Book:
             signal = self._used[p["market_id"]]
             if p["market_id"] in only:
                 self.researched.add(signal["signal_sha256"])
-            if p["market"] is not None and self.cases.get(signal["signal_sha256"], {"waits": True})["waits"]:  # each forecast counts once: as it was first judged, or after its second look
+            known = self.cases.get(signal["signal_sha256"])
+            if p["market"] is not None and (known is None or known["waits"] and p["market_id"] not in only):  # each forecast counts once: as it was first judged, or after its second look, which a research market never gets
+                self.due.setdefault(signal["signal_sha256"], (self.market(p["market_id"]) or {}).get("end_ns"))
                 self.cases[signal["signal_sha256"]] = {"at_ns": signal["accepted_ns"], "fits": p["reason"] in (None, "EDGE_BELOW_MIN", "RESEARCH_ONLY"), "waits": p["detail"] == "SECOND_FORECAST_MISSING",
                                                        **{k: p[k] for k in ("market_id", "programme", "mapped", "market", "side", "price", "fee_rate")}}
         self.unsettled |= {self._used[p["market_id"]]["signal_sha256"] for p in body.get("judged", {}).values() if (p["reason"], p["detail"]) == ("MARKET_DISAGREEMENT_UNRESOLVED", "SECOND_FORECAST_MISSING") and p["market_id"] not in only}
@@ -848,21 +851,32 @@ PROVEN_EVENTS = 20
 
 
 def scores(book: Book) -> dict[str, dict]:
-    """How the forecasts of each family of sources did against the market, over every judged market that has ended. Events count, not
-    markets. PROVEN also needs evidence that stays valid when it is read after every event; it is no proof of profit and never replaces the economic gate. It is worked out anew each time, so a family that gets worse than the market loses its entries again by itself."""
-    families, out, voices = family_of(book.record), {}, {}
+    """How the forecasts of each family of sources did against the market. PROVEN is no proof of profit and never replaces the economic
+    gate. It is worked out anew each time, so a family that gets worse than the market loses its entries again by itself.
+
+    What counts must not depend on how it ends. So each event counts once, with its first judged forecast, and only from the end that was
+    named when it was judged: a question that Yes can end early would else bring its Yes first. An event whose end has passed without a
+    result counts as the worse of both results until it has one."""
+    families, first, out, voices = family_of(book.record), {}, {}, {}
     second = {(s["condition_id"], s["accepted_ns"]): s["falsifier"] for s in book.signals}
-    for c in ended_cases(book, research=True):
-        if (family := families.get(c["topic"])) is not None:
-            net, _error = PP.outcome(c, book.knobs)
-            out.setdefault(family, {}).setdefault(c["event"], []).append(((Decimal(c["mapped"]) - c["won"]) ** 2, (Decimal(c["market"]) - c["won"]) ** 2, Decimal(repr(net))))
-            one, two = float(c["mapped"]), float(second[c["market_id"], c["at_ns"]])
-            voices.setdefault(family, {}).setdefault(c["event"], []).append((one, two, (one + two) / 2, float(c["market"]), c["won"]))
-    mean = lambda events, i: sum((sum(row[i] for row in rows) / len(rows) for rows in events.values()), Decimal(0)) / len(events)  # noqa: E731
+    for name, c in sorted(book.cases.items(), key=lambda item: (item[1]["at_ns"], item[1]["market_id"])):
+        market = book.market(c["market_id"])
+        if (family := families.get(market["topic"])) is not None:
+            first.setdefault((family, book.group(f"event:{market['event_id']}")[0]), (name, c, market))
+    for (family, _event), (name, c, market) in first.items():
+        due, end = book.due.get(name), book.ended.get(c["market_id"])
+        if due is not None and due > book.at_ns or end is not None and end["winner_asset_id"] is None:  # an end without a winner says nothing
+            continue
+        won = None if end is None else end["winner_asset_id"] == market["token_ids"][0]
+        one, two = float(c["mapped"]), float(second[c["market_id"], c["at_ns"]])
+        voices.setdefault(family, []).append((one, two, (one + two) / 2, float(c["market"]), won))
+        if won is not None:
+            net, _error = PP.outcome({**c, "won": won}, book.knobs)
+            out.setdefault(family, []).append(((Decimal(c["mapped"]) - won) ** 2, (Decimal(c["market"]) - won) ** 2, Decimal(repr(net))))
     told = {}
     for family, events in sorted(out.items()):
-        model, market, net = mean(events, 0), mean(events, 1), mean(events, 2)
-        speaks = [PP.evidence([[(row[i], row[3], row[4]) for row in rows] for rows in voices[family].values()]) for i in range(3)]
+        model, market, net = (sum(column, Decimal(0)) / len(events) for column in zip(*events))
+        speaks = [PP.evidence([(row[i], row[3], row[4]) for row in voices[family]]) for i in range(3)]
         worse, enough = not (model < market and net > 0), len(events) >= PROVEN_EVENTS
         told[family] = {"events": len(events), "model_error": format(model, ".4f"), "market_error": format(market, ".4f"), "net_per_share": format(net, ".4f"),
                         "evidence": {k: f"{min(v, 9999.0):.2f}" for k, v in zip(("forecaster", "falsifier", "both"), speaks)},

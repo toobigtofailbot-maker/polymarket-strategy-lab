@@ -1123,7 +1123,7 @@ class Stepper:
         if selection is not None:
             self.see(paths[-1])
         held = [e["market_id"] for e in self.opening()["entries"]]
-        coming = [m for c in book.cycles.values() if not c["finished"] for m in c["entries"]]
+        coming = [m for c in book.cycles.values() if not c["finished"] for m in c["entries"] if m not in c.get("research", ())]  # each of them may be bought before the next segment begins
         if found.allows == "ACTIVE":
             wanted = AP.work(book, record, selection, now, held, self.model_wait(record), self.models_left(record))
             for market in wanted["needs"]:
@@ -1142,7 +1142,7 @@ class Stepper:
                 signals.append(signal["market_id"])
         busy = {c["segment"]: c for c in book.cycles.values() if c["finished"]}
         open_needs = [n["receipt"] for o, n in sorted(book.needs.items()) if o not in book.sources and n["receipt"]["not_after_ns"] > now]
-        value = {"schema_id": AP.REQUEST_SCHEMA, "standing_sha256": found.sha256, "held": [self.names(c) for c in list(dict.fromkeys(held + coming))[:AP.MAX_ENTRIES]],
+        value = {"schema_id": AP.REQUEST_SCHEMA, "standing_sha256": found.sha256, "held": [self.names(c) for c in list(dict.fromkeys(held + coming))[:AP.PP.MAX_IN_PLAY]],
                  "signals": signals[:AP.MAX_WANTED], "waiting": wanted["waiting"][:AP.MAX_WANTED],
                  "watch": [self.names(c) for c in dict.fromkeys(s["condition_id"] for s in book.signals) if c not in book.ended and c not in held][-AP.MAX_WANTED:], "needs": open_needs,
                  "removable": sorted([*book.passed, *busy])}
@@ -1787,7 +1787,9 @@ def cmd_envelope() -> dict:
     """The last status as the small read-only envelope of ``src.status_envelope``."""
     path = STATE_ROOT / "status.json"
     _require(path.exists(), "NOTHING_TOLD_YET")
-    return envelope.of_status(_load(path, "STATUS_INVALID"), release())
+    told, own = _load(path, "STATUS_INVALID"), release()
+    _require(told["record"] is not None and told["record"]["release"] == own, "STATUS_OF_ANOTHER_RELEASE")  # after a deployment the last status may be older than the release
+    return envelope.of_status(told, own)
 
 
 def cmd_status() -> dict:

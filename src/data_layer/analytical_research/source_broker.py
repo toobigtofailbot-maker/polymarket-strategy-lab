@@ -270,8 +270,11 @@ def allowed_url(url: str, host: str) -> bool:
         and not parts.fragment and url.isascii() and url.isprintable() and not re.search(r"[\s\\]", url) and len(url) <= 2000
 
 
-def address_form(c: dict) -> str:
-    """The pattern of every address of one card. A redirect has to match it, so it cannot lead to another part of the host."""
+def address_form(c: dict, asked: str | None = None) -> str:
+    """The pattern of every address of one card. A redirect has to match it, so it cannot lead to another part of the host. For an airport
+    only the address that was ``asked`` is right, because another station is another number."""
+    if asked is not None and "airport" in c["params"]:
+        return re.escape(asked)
     out = re.escape(c["url"]).replace(re.escape("{cell}"), r"[A-Z]{3}/\d{1,3},\d{1,3}")
     for name in c["params"]:
         out = out.replace(re.escape(f"{{{name}}}"), c["params"][name] if name != "words" else "[^/?&#]+")
@@ -339,7 +342,7 @@ def _json_rows(raw: bytes, rows: dict) -> list[dict]:
 
 
 def _half_up(value: Decimal, places: str) -> str:
-    return format(value.quantize(Decimal(places), ROUND_HALF_UP), "f")
+    return format(value.quantize(Decimal(places), ROUND_HALF_UP) + 0, "f")  # never "-0.0"
 
 
 def _within(value: object, least: int, most: int) -> Decimal:
@@ -479,14 +482,20 @@ def feed_part(c: dict, raw: bytes, most: int = FEED_PART) -> bytes | None:
     """The entry of a news list that states the day, byte for byte, with its newer and then its older neighbours while there is room; without such an
     entry the newest ones. The whole list grows with the news of the bank and once took the place of the question."""
     text, days = raw.decode("utf-8", "replace"), list(c["rows"].get("links", {}).values())
-    entries = [m.span() for m in re.finditer(r"<(item|entry)\b.*?</\1>", text, re.S)]
+    entries, begun = [], {}
+    for m in re.finditer(r"<(item|entry)\b|</(item|entry)>", text):  # one way through: a list of beginnings without an end stays cheap
+        if m[1]:
+            begun.setdefault(m[1], m.start())
+        elif m[2] in begun:
+            entries.append((begun[m[2]], m.end()))
+            begun = {}
     if c["method"] != "FEED" or not entries:
         return None
     size = lambda a, b: len(_visible_text(text[entries[a][0]:entries[b][1]].encode("utf-8")) or "")  # noqa: E731 - some banks put words where a reader sees none
     first = last = next((n for n, (a, b) in enumerate(entries) if any(re.search(d, text[a:b]) for d in days)), 0)
-    while first and size(first - 1, last) <= most:
+    while first and last - first < MAX_ROWS and size(first - 1, last) <= most:
         first -= 1
-    while last + 1 < len(entries) and size(first, last + 1) <= most:
+    while last + 1 < len(entries) and last - first < MAX_ROWS and size(first, last + 1) <= most:
         last += 1
     return text[entries[first][0]:entries[last][1]].encode("utf-8") if size(first, last) >= MIN_TEXT_LEN else None  # too thin to be admitted alone
 
@@ -657,6 +666,8 @@ def build(need: dict, order: str, shares: dict[str, float], reads: list[dict], r
             raw = raws[r["raw_sha256"]]
             _require(sha(raw) == r["raw_sha256"] and len(raw) == r["raw_bytes"], "RAW_MISMATCH")
             content, found = extract(card(r["source_id"]), raw)
+            if "airport" in need["params"]:  # a report names its station; one of another station is no answer
+                found = [x for x in found if x["locator"] != "metar" or x["value"].startswith(need["params"]["airport"] + " ")]
         rows.append({**r, "content": content, "rows": [x for x in found if x["field"] in need["fields"]][:MAX_ROWS]})
     core = {"schema_id": RECEIPT_SCHEMA, "need": need, "need_sha256": sha(canonical(need)), "catalog_sha256": catalog_sha256, "code_sha256": code_sha256,
             "order": order, "shares": shares, "chosen": chosen, "reads": rows, "fields": judge(need, rows), "authority": "RESEARCH_INPUT_ONLY"}

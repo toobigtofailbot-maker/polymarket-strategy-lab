@@ -240,19 +240,18 @@ def outcome(case: dict, knobs: dict) -> tuple[float, float]:
 ENOUGH_EVIDENCE, MODEL_PART = 10.0, 0.25
 
 
-def evidence(events: list[list[tuple[float, float, bool]]]) -> float:
-    """How strongly ended events speak against the market price and for the forecasts; rows are (forecast, market price, won).
+def evidence(events: list[tuple[float, float, bool | None]]) -> float:
+    """How strongly events speak against the market price and for the forecasts; each is (forecast, market price, won), one for each event.
     Each event multiplies the value by how much likelier its result was under the price moved a quarter of the way to the forecast. If the
     price is right, every factor is one on average, so the value reaches ``ENOUGH_EVIDENCE`` in at most one of ten such series however
-    often somebody looks (Ville's inequality). Markets of one event are averaged, because they end together."""
+    often somebody looks (Ville's inequality). That holds only while neither the choice nor the order of the events depends on their
+    results, which the caller sees to. ``None``: due and without a result; the smaller factor stands, so the value is never too high."""
     total = 1.0
-    for rows in events:
-        factors = []
-        for p, m, won in rows:
-            m = min(max(m, 0.01), 0.99)
-            moved = m + MODEL_PART * (min(max(p, 0.01), 0.99) - m)
-            factors.append(moved / m if won else (1 - moved) / (1 - m))
-        total *= sum(factors) / len(factors)
+    for p, m, won in events:
+        m = min(max(m, 0.01), 0.99)
+        moved = m + MODEL_PART * (min(max(p, 0.01), 0.99) - m)
+        yes, no = moved / m, (1 - moved) / (1 - m)
+        total *= min(yes, no) if won is None else yes if won else no
     return total
 
 

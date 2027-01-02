@@ -1159,8 +1159,11 @@ def test_sixteen_places_and_a_research_market_through_the_whole_chain(host, monk
     chain.turns(3)
     assert chain.step.refused == {}, chain.step.refused
     assert [c["event"] for c in AP.ended_cases(book)] == ["event:901"] and len(AP.ended_cases(book, research=True)) == 2
+    assert AP.scores(book) == {} and all(due > book.at_ns for due in book.due.values())  # both ended before the day that they had named: they count from that day on
+    book.due = {name: book.at_ns for name in book.due}
     assert {f: (s["events"], s["state"]) for f, s in AP.scores(book).items()} == {"MONETARY_POLICY": (1, "LEARNING"), "WEATHER": (1, "LEARNING")}
-    chain.step.shown_ns = 0
+    chain.step.told_ns = 0
+    chain.tick()
     page = page_status()
     assert page["status"]["learning"]["families"]["WEATHER"]["events"] == 1 and page["status"]["feed"]["scan"]["survey"]["economy"] == {"ABLE": 10}
     assert verified(monkeypatch)["status"] == "VERIFIED"
@@ -1218,12 +1221,92 @@ def test_forecasts_without_knowledge_seldom_look_proven_however_often_one_looks(
             true = draw.uniform(0.05, 0.95)
             market = min(max(true + skill * draw.gauss(0, 0.15), 0.02), 0.98)
             forecast = true if skill else min(max(true + draw.gauss(0, 0.2), 0.02), 0.98)
-            value *= PP.evidence([[(forecast, market, draw.random() < true)]])
+            value *= PP.evidence([(forecast, market, draw.random() < true)])
             top = max(top, value)
         return top
     assert sum(highest(0) >= PP.ENOUGH_EVIDENCE for _ in range(1000)) <= 100
     assert sum(highest(1) >= PP.ENOUGH_EVIDENCE for _ in range(200)) >= 120  # real knowledge is found
-    assert PP.evidence([]) == 1 and PP.evidence([[(0.9, 0.5, True), (0.9, 0.5, False)]]) == pytest.approx(1)
+    assert PP.evidence([]) == 1 and PP.evidence([(0.9, 0.5, True)]) + PP.evidence([(0.9, 0.5, False)]) == pytest.approx(2)
+    assert PP.evidence([(0.9, 0.5, None)]) == PP.evidence([(0.9, 0.5, False)]) and PP.evidence([(0.1, 0.5, None)]) == PP.evidence([(0.1, 0.5, True)])
+
+
+def scored_book(events: list, day: int) -> AP.Book:
+    """What the book knows on one day; an event is (day named as its end, day of its result, won, forecasts), a forecast (day, value, price)."""
+    told = Told(record_=third())
+    book = told.book
+    for n, (named_end, ended, won, forecasts) in enumerate(events):
+        book.markets[str(n)] = dict(market_id=str(n), condition_id=f"c{n}", token_ids=[f"y{n}", f"n{n}"], topic="weather-austin", event_id=str(n))
+        for k, (made, value, price) in enumerate(forecasts):
+            if made <= day:
+                at = START + made * 24 * H + 100 * n + k
+                book.signals.append(dict(condition_id=f"c{n}", accepted_ns=at, falsifier=value))
+                book.cases[f"{n}:{k}"] = dict(at_ns=at, fits=True, waits=False, market_id=f"c{n}", programme="STANDARD", mapped=value, market=price, side="YES", price=price, fee_rate="0")
+                book.due[f"{n}:{k}"] = START + named_end * 24 * H
+        if ended <= day:
+            book.ended[f"c{n}"] = dict(winner_asset_id=f"{'y' if won else 'n'}{n}")
+    book.at_ns = START + day * 24 * H + 23 * H
+    return book
+
+
+@pytest.mark.parametrize("price, value, later", [("0.50", "0.64", 0), ("0.30", "0.44", 0), ("0.50", "0.64", 4)])
+def test_neither_an_early_yes_nor_more_forecasts_of_a_loser_look_like_knowledge(price, value, later):
+    """The price is right and the forecast knows nothing. Yes can end early, No only on the named day; or a loser is forecast again at its price."""
+    import random
+    draw, proven = random.Random(5), 0
+    for _ in range(40):
+        events = []
+        for n in range(150):
+            begin, won = n // 5, draw.random() < float(price)
+            again = [] if won else [(begin + 1, p, p) for p in ("0.30", "0.20", "0.10", "0.05")[:later]]
+            events.append((begin + 30, begin + (draw.randint(1, 30) if won else 30), won, [(begin, value, price), *again]))
+        proven += any(AP.scores(scored_book(events, day)).get("WEATHER", {}).get("state") == "PROVEN" for day in range(10, 63, 4))
+    assert proven <= 4
+
+
+def test_an_event_counts_once_from_its_named_end_and_an_overdue_one_as_the_worse_result():
+    good = [(1, 1, True, [(0, "0.80", "0.50")])] * 20
+    state = lambda events, day: AP.scores(scored_book(events, day)).get("WEATHER")  # noqa: E731
+    assert state(good, 1)["state"] == "PROVEN" and state([(9, *e[1:]) for e in good], 8) is None and state([(9, *e[1:]) for e in good], 9)["state"] == "PROVEN"
+    open_ones = [*good, *[(1, 99, True, [(0, "0.80", "0.50")])] * 5]
+    late, done = state(open_ones, 1), state(open_ones, 99)
+    assert late["events"] == 20 and done["events"] == 25 and float(late["evidence"]["forecaster"]) < float(state(good, 1)["evidence"]["forecaster"]) < float(done["evidence"]["forecaster"])
+    first = state([(1, 1, True, [(0, "0.50", "0.50"), (1, "0.99", "0.50")])] * 20, 1)
+    assert first["evidence"]["forecaster"] == "1.00"  # the later and better forecast of the same event adds nothing
+
+
+def test_a_waiting_research_forecast_keeps_the_price_of_its_first_moment(host):
+    told = Told(record_=third())
+    told.markets(1, 2)
+    told.book.markets["1"]["topic"] = "weather-austin"
+    told.forecast(1)
+    told.forecast(2)
+    both = [named(m)["condition_id"] for m in (1, 2)]
+    for number, price in enumerate(("0.50", "0.60", "0.79"), 1):
+        told.add("FROZEN", cycle=number, segment=number, frozen_ns=told.at, decision_ns=told.at + S, entries=both, research=both[:1])
+        judged = {f"{number:06d}:in:{token(m, 0)}": dict(market_id=both[m - 1], programme="STANDARD", mapped="0.95", market=price, side=None, price=None, fee_rate="0", reason="MARKET_DISAGREEMENT_UNRESOLVED", detail="SECOND_FORECAST_MISSING") for m in (1, 2)}
+        told.add("FINISHED", cycle=number, segment=number, orders=0, exits_refused=0, judged=judged, reasons={}, closed=[])
+    assert {c["market_id"]: c["market"] for c in told.book.cases.values()} == dict(zip(both, ("0.50", "0.79")))  # the other one waits for its second look and is judged again after it
+
+
+def test_every_market_that_a_running_cycle_may_buy_keeps_its_data(host, monkeypatch):
+    """24 markets are in play and the next segment begins before the step service has finished the cycle."""
+    install(third(("universe.markets_per_segment", 32), provider=route()))
+    clock = Clock()
+    venue = Venue(clock, [*(row(m, orderMinSize=5, tags=[dict(id="100328", slug="economy")]) for m in range(1, 24)), hot(24, tags=[dict(id="84", slug="weather")])])
+    offers(venue, *range(1, 25))
+    chain = Chain(venue)
+    chain.turns()
+    for m in range(1, 25):
+        chain.says(m, "0.45", "0.50" if m < 9 else "0.52", "0.55")
+    chain.collector(chain.gate.open())
+    asked = {m["market_id"] for m in json.loads((W.STATE_ROOT / "requests.json").read_bytes())["held"]}
+    assert asked == {str(m) for m in range(1, 24)}  # the research market is never bought
+    for listed in venue.rows:
+        listed["spread"] = 0.5
+    chain.collector(chain.gate.open())
+    chain.tick()
+    bought = {str(int(e["market_id"], 16)) for e in chain.held()}
+    assert chain.step.refused == {} and bought - {str(m) for m in range(1, 17)} and bought <= set(why(3)), (bought, chain.step.refused)
 
 
 def test_places_and_forecasts_go_round_the_families(host, monkeypatch):
@@ -1384,7 +1467,7 @@ def test_the_fee_and_size_without_the_live_path_give_the_same_answers():
     assert seen == {"SIZED", "PILOT_VENUE_INVALID", "MINIMUM_UNSATISFIABLE_WITHIN_FEE_INCLUSIVE_CAP", "DEPTH_BELOW_SIZE", "SECONDS_DELAY_UNSUPPORTED"}
 
 
-def test_the_status_goes_into_the_envelope_without_amounts(host, capsys):
+def test_the_status_goes_into_the_envelope_without_amounts(host, capsys, monkeypatch):
     from src import status_envelope as E
     assert W.main(["envelope"]) == 1 and json.loads(capsys.readouterr().out)["reason"] == "NOTHING_TOLD_YET"
     install(third())
@@ -1395,6 +1478,8 @@ def test_the_status_goes_into_the_envelope_without_amounts(host, capsys):
     value = json.loads(capsys.readouterr().out)
     assert E.take(value, {}, value["observed_at_utc"], RELEASE) == "NEW" and value["payload"]["record_state"] == "ACTIVE" and value["classification"] == "FIXTURE"
     assert not {"cash", "equity", "positions", "authorization_id"} & set(json.dumps(value).replace('"', " ").split())
+    monkeypatch.setattr(W, "release", lambda: "d" * 40)  # a deployment: the last status is still the one of the release before
+    assert W.main(["envelope"]) == 1 and json.loads(capsys.readouterr().out)["reason"] == "STATUS_OF_ANOTHER_RELEASE"
 
 
 def test_no_task_is_made_for_a_models_service_that_is_silent(host):
