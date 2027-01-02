@@ -5,6 +5,8 @@
   receipt --transcript FILE [--since UTC] [--until UTC] [--ledger FILE]
                               which startup skills really ran, in which order, read from the session file of Claude Code or
                               Codex; with a ledger, every row that claims a run is compared with it
+  confirm --receipt FILE --transcript FILE --wp ID --head SHA
+                              whether a kept receipt still says what its session file says, for this package, commit and computer
   candidate --file FILE       what one found skill still needs; it is never installed or adopted here
   lessons [--file FILE]       which mistakes came back in later packages, read from docs/ai/codex/wp_outcomes.json
   usage --skills-dir DIR --transcript FILE [FILE ...]
@@ -26,6 +28,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
+import platform
 import re
 import sys
 
@@ -308,6 +311,24 @@ def _beside(lines: list[dict], since: str | None, until: str | None) -> dict[str
     return out
 
 
+def _docs_read(lines: list[dict], since: str | None, until: str | None) -> list[list]:
+    """Each question to the library documents (Context7) in this period: time, library, version and whether it was answered. The words
+    of the question stay out. It shows that documents were read, not that a decision rests on them, and it changes no status."""
+    asked, answers = [], {}
+    for line in lines:
+        at, content = line.get("timestamp"), (line.get("message") or {}).get("content")
+        if type(at) is not str or line.get("isSidechain") is True or type(content) is not list:
+            continue
+        for part in content:
+            if part.get("type") == "tool_use" and re.fullmatch(r"mcp__[\w-]+__query-docs", str(part.get("name"))):
+                asked.append((at, part["id"], part.get("input") or {}))
+            elif part.get("type") == "tool_result":
+                answers[part.get("tool_use_id")] = part.get("is_error") is not True
+    name = lambda value, form, other: value if type(value) is str and re.fullmatch(form, value, re.A) else other  # noqa: E731
+    return [[at, name(own.get("libraryId"), r"(?:/[\w.-]{1,80}){2,3}", "UNREADABLE"), name(own.get("version"), r"[\w.^~-]{1,32}", None), "OK" if answers.get(one) else "FAILED"]
+            for at, one, own in asked if (since is None or _moment(at) >= _moment(since)) and (until is None or _moment(at) <= _moment(until))]
+
+
 def receipt(lines: list[dict], since: str | None = None, until: str | None = None, ledger: list | None = None) -> dict:
     """The three startup steps as they really ran: the first good run of each that began after the one before it (for the records
     of Codex, which alone tell an end: after that one had ended), so a failed step may be
@@ -340,7 +361,7 @@ def receipt(lines: list[dict], since: str | None = None, until: str | None = Non
         claimed.append({"skill": row["skill"], "claimed": row["claimed"], "actual": "INVOKED" if actual else "NOT_INVOKED"})
     problems += [f"CLAIM_WITHOUT_RUN:{r['skill']}" for r in claimed if (r["claimed"], r["actual"]) == ("INVOKED", "NOT_INVOKED")]
     return {"status": BLOCKED if problems else "STARTUP_COMPLETE", "ran": ran, "ponytail_level": level, "problems": problems, "ledger": claimed,
-            "next_step": next((n for n in ORDER if ran[n] is None), None), "beside": _beside(lines, since, until),
+            "next_step": next((n for n in ORDER if ran[n] is None), None), "beside": _beside(lines, since, until), "docs_read": _docs_read(lines, since, until),
             "all_runs": [[c["at"], c["skill"], "OK" if c["ok"] else "FAILED"] for c in calls]}
 
 
@@ -381,6 +402,25 @@ def disposition(candidate: object, value: dict) -> dict:
 
 class OutcomesStop(ValueError):
     """A list of outcomes that nobody may learn from; the text is one closed code."""
+
+
+def bound(found: dict, wp: str, head: str) -> dict:
+    """A receipt that names what it is for. Which skills a package needs beyond the startup stands in its ledger."""
+    if not _match(re.compile(r"[A-Z0-9][A-Z0-9-]{2,79}"), wp) or not _match(re.compile(r"[0-9a-f]{40}"), head):
+        raise ValueError("BINDING_INVALID")
+    return {**found, "for": {"wp": wp, "head": head, "system": platform.system(), "computer_sha256": hashlib.sha256(platform.node().encode()).hexdigest()[:16]}}
+
+
+def confirm(kept: object, again: dict) -> dict:
+    """``again``: the same receipt worked out now from the session file. A kept one that is missing, of another package, commit or
+    computer, or different in any word proves nothing. That a skill ran does not say that it helped."""
+    if type(kept) is not dict or "for" not in kept:
+        reason = "RECEIPT_MISSING"
+    elif kept["for"] != again["for"]:
+        reason = "RECEIPT_OF_ANOTHER_WORK"
+    else:
+        reason = None if kept == again else "RECEIPT_CHANGED"
+    return {"status": BLOCKED, "reason": reason} if reason else {"status": "CONFIRMED" if again["status"] == "STARTUP_COMPLETE" else BLOCKED, "reason": None, "for": again["for"]}
 
 
 def lessons(value: dict, repo: Path = REPO_ROOT) -> dict:
@@ -456,9 +496,15 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("check").add_argument("--skills-dir", type=Path)
     p = sub.add_parser("receipt")
     p.add_argument("--transcript", type=Path, required=True)
-    p.add_argument("--ledger", type=Path)
-    for name in ("--since", "--until"):
-        p.add_argument(name)
+    q = sub.add_parser("confirm")
+    q.add_argument("--receipt", type=Path, required=True)
+    q.add_argument("--transcript", type=Path, required=True)
+    for one in (p, q):
+        one.add_argument("--ledger", type=Path)
+        for name in ("--since", "--until"):
+            one.add_argument(name)
+        for name in ("--wp", "--head"):
+            one.add_argument(name, required=one is q)
     sub.add_parser("candidate").add_argument("--file", type=Path, required=True)
     sub.add_parser("lessons").add_argument("--file", type=Path, default=OUTCOMES)
     p = sub.add_parser("usage")
@@ -471,12 +517,19 @@ def main(argv: list[str] | None = None) -> int:
             tracked = {} if args.command == "check" and args.skills_dir else {f"tracked:{k}": v for k, v in check(REPO_ROOT / ".agents" / "skills", value).items()}
             result = {"skills": {**tracked, **(install(value) if args.command == "install" else check(args.skills_dir or claude_skills(), value))}}
             result["status"] = "READY" if set(result["skills"].values()) == {"PINNED"} else BLOCKED
-        elif args.command == "receipt":
+        elif args.command in ("receipt", "confirm"):
             if any(t is not None and not _match(_UTC, t) for t in (args.since, args.until)):
                 raise ValueError("TIME_INVALID")
             raw = args.transcript.read_bytes()
             result = receipt([json.loads(line) for line in raw.splitlines() if line.strip()], args.since, args.until, None if args.ledger is None else json.loads(args.ledger.read_text(encoding="utf-8")))
-            result["transcript_sha256"] = hashlib.sha256(raw).hexdigest()
+            if args.wp is None and args.head is None:
+                result["transcript_sha256"] = hashlib.sha256(raw).hexdigest()
+            else:  # the session file goes on growing, so what is kept is bound to an end of the period and not to the digest of the file
+                if args.until is None:
+                    raise ValueError("TIME_INVALID")
+                result = bound(result, args.wp or "", args.head or "")
+            if args.command == "confirm":
+                result = confirm(json.loads(args.receipt.read_text(encoding="utf-8")) if args.receipt.is_file() else None, result)
         elif args.command == "lessons":
             result = lessons(json.loads(args.file.read_text(encoding="utf-8")))
         elif args.command == "usage":
@@ -488,7 +541,7 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as stop:
         result = {"status": "REFUSED", "reason": str(stop) if isinstance(stop, OutcomesStop) else "INPUT_INVALID"}
     print(json.dumps(result, sort_keys=True))
-    return 0 if result["status"] in ("READY", "STARTUP_COMPLETE", "RECOMMENDED_FOR_INDEPENDENT_REVIEW", "READ") else 1
+    return 0 if result["status"] in ("READY", "STARTUP_COMPLETE", "CONFIRMED", "RECOMMENDED_FOR_INDEPENDENT_REVIEW", "READ") else 1
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@ The guard, the fees, the bootstrap and every risk limit are fixed. What may be l
 
 from __future__ import annotations
 
-from decimal import ROUND_CEILING, Decimal
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal, localcontext
 import random
 import re
 
@@ -16,6 +16,8 @@ GAP, ODDS, ODDS_GAP = Decimal("0.15"), Decimal(3), Decimal("0.03")
 TAIL, TAIL_GAP, EXTREME = Decimal("0.05"), Decimal("0.05"), Decimal("0.25")
 NEAR, WIDEST_BOOK = Decimal("0.10"), Decimal("0.10")  # the venue itself shows no midpoint of a book that is wider than ten cents
 DAY_NS = 86_400 * 1_000_000_000
+# Simultaneous entries, and markets in play beside them: first what a record of version 1 or 2 and a plan up to version 4 allow, then the newer ones.
+OLD_ENTRIES, OLD_IN_PLAY, MAX_ENTRIES, MAX_IN_PLAY = 8, 8, 16, 24
 
 
 # ------------------------------------------------------------------ the market as a benchmark
@@ -102,14 +104,50 @@ def score(width: Decimal, edge: Decimal, weight: Decimal) -> Decimal:
     return weight * (1 - min(max(width, Decimal(0)), Decimal(1))) + (1 - weight) * min(max(edge, Decimal(0)), EDGE_SCALE) / EDGE_SCALE
 
 
+# ------------------------------------------------------------------ fee and size of one order from public numbers
+# The hunter pilot keeps its own copy, because its bytes are pinned by its gate; a test holds both to the same answers.
+
+SHARE_QUANTUM = Decimal("0.01")
+USD_QUANTUM = Decimal("0.00001")
+
+
+def fee_max(shares: Decimal, price: Decimal, rate: Decimal, exponent: int) -> Decimal:
+    """``q x r x (p(1-p))^e`` rounded UP to 0.00001 (native ``_taker_fee`` form)."""
+    with localcontext() as context:
+        context.prec = 64
+        factor = (price * (1 - price)) ** exponent if exponent else Decimal(1)
+        return (shares * rate * factor).quantize(USD_QUANTUM, rounding=ROUND_CEILING)
+
+
+def size_order(*, ask, depth, rate, exponent, cap, floor, gamma_min, book_min, seconds_delay) -> tuple[Decimal, Decimal]:
+    """Largest 0.01-share q with q*ask + fee_max(q) <= cap at the fresh best ask; else a closed abstain."""
+    _require(0 < ask < 1, "PILOT_VENUE_INVALID")
+    hi = int((cap / ask / SHARE_QUANTUM).to_integral_value(rounding=ROUND_FLOOR))
+    lo = 0
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        q = SHARE_QUANTUM * mid
+        if q * ask + fee_max(q, ask, rate, exponent) <= cap:
+            lo = mid
+        else:
+            hi = mid - 1
+    q = SHARE_QUANTUM * lo
+    fee = fee_max(q, ask, rate, exponent)
+    _require(lo > 0 and q * ask + fee >= floor and q * ask >= gamma_min and q >= book_min, "MINIMUM_UNSATISFIABLE_WITHIN_FEE_INCLUSIVE_CAP")
+    _require(depth >= q, "DEPTH_BELOW_SIZE")
+    _require(seconds_delay == 0, "SECONDS_DELAY_UNSUPPORTED")
+    return q, fee
+
+
 # ------------------------------------------------------------------ the signed policy and its closed table of knobs
 
-POLICY_SCHEMA = "s10-paper-policy-v1"
+POLICY_SCHEMA, POLICY_SCHEMA_V2 = "s10-paper-policy-v1", "s10-paper-policy-v2"  # version 2 differs only in SHRINKAGE_V2, and only an owner signs it
 OFF, BOUNDED = ADAPTATION = ("OFF", "BOUNDED")
 # name -> (first value, lowest, highest, one step). Nothing outside this table can ever be learned.
 KNOBS = {"min_edge": ("0.030", "0.025", "0.050", "0.005"), "exploration_min_edge": ("0.020", "0.020", "0.035", "0.005"), "exploration_percent": ("10", "5", "20", "5"),
          "shrinkage": ("0.25", "0.15", "0.50", "0.05"), "holding_hours": ("72", "24", "72", "12"), "ranking_weight": ("0.50", "0.35", "0.65", "0.05"),
          "size_multiplier": ("1.00", "0.50", "1.50", "0.25")}
+SHRINKAGE_V2 = ("0.25", "0.15", "0.80", "0.05")
 UNMATCHED = ("exploration_percent", "holding_hours", "ranking_weight")  # one judged market shows nothing about these, so no paired comparison exists yet
 _BOOT_WHOLE = {"max_fills": (3, 5), "min_events": (3, 5), "max_attempts": (3, 10), "days": (1, 14)}
 _BOOT_PERCENT = {"entry_percent": "0.25", "aggregate_percent": "1", "daily_loss_percent": "0.5", "drawdown_percent": "1"}
@@ -119,13 +157,14 @@ def _amount(value: object) -> Decimal | None:
     return Decimal(value) if type(value) is str and re.fullmatch(r"\d{1,6}(\.\d{1,6})?", value, re.A) else None
 
 
-def _place(knob: str, value: Decimal) -> str | None:
-    first, low, high, step = map(Decimal, KNOBS[knob])
+def _place(knob: str, value: Decimal, second: bool = False) -> str | None:
+    first, low, high, step = map(Decimal, SHRINKAGE_V2 if second and knob == "shrinkage" else KNOBS[knob])
     return "OUTSIDE_THE_RANGE" if not low <= value <= high else "NOT_ON_THE_GRID" if (value - first) % step else None
 
 
-def knob_ok(knob: str, value: object) -> bool:
-    return (found := _amount(value)) is not None and _place(knob, found) is None
+def knob_ok(knob: str, value: object, second: bool = False) -> bool:
+    """``second``: under a policy of version 2."""
+    return (found := _amount(value)) is not None and _place(knob, found, second) is None
 
 
 def bootstrap_ok(value: object) -> bool:
@@ -136,9 +175,9 @@ def bootstrap_ok(value: object) -> bool:
 
 def check_policy(value: object) -> dict:
     """The policy section of a signed record. The owner may tighten the bootstrap and choose inside the table; nothing here can widen it."""
-    _require(type(value) is dict and set(value) == {"schema_id", "bootstrap", "knobs", "adaptation", "size_multiplier_signed"} and value["schema_id"] == POLICY_SCHEMA
+    _require(type(value) is dict and set(value) == {"schema_id", "bootstrap", "knobs", "adaptation", "size_multiplier_signed"} and value["schema_id"] in (POLICY_SCHEMA, POLICY_SCHEMA_V2)
              and type(value["adaptation"]) is str and value["adaptation"] in ADAPTATION and type(value["size_multiplier_signed"]) is bool and bootstrap_ok(value["bootstrap"])
-             and type(value["knobs"]) is dict and set(value["knobs"]) == set(KNOBS) and all(knob_ok(k, v) for k, v in value["knobs"].items())
+             and type(value["knobs"]) is dict and set(value["knobs"]) == set(KNOBS) and all(knob_ok(k, v, value["schema_id"] == POLICY_SCHEMA_V2) for k, v in value["knobs"].items())
              and (value["size_multiplier_signed"] or Decimal(value["knobs"]["size_multiplier"]) == 1), "POLICY_INVALID")
     return value
 
@@ -156,7 +195,7 @@ def challenger_refusal(policy: dict, now: dict, knob: str, value: str) -> str | 
     found = _amount(value)
     if found is None:
         return "VALUE_INVALID"
-    if (reason := _place(knob, found)) is not None:
+    if (reason := _place(knob, found, policy["schema_id"] == POLICY_SCHEMA_V2)) is not None:
         return reason
     step = abs(found - Decimal(now[knob]))
     return "KNOB_UNCHANGED" if step == 0 else "STEP_TOO_WIDE" if step > Decimal(KNOBS[knob][3]) else None
@@ -196,6 +235,25 @@ def outcome(case: dict, knobs: dict) -> tuple[float, float]:
     if not case["fits"] or edge < Decimal(knobs["min_edge" if standard else "exploration_min_edge"]):
         return 0.0, error
     return float((int(case["won"] is (case["side"] == "YES")) - cost) * (Decimal(knobs["size_multiplier"]) if standard else 1)), error
+
+
+ENOUGH_EVIDENCE, MODEL_PART = 10.0, 0.25
+
+
+def evidence(events: list[list[tuple[float, float, bool]]]) -> float:
+    """How strongly ended events speak against the market price and for the forecasts; rows are (forecast, market price, won).
+    Each event multiplies the value by how much likelier its result was under the price moved a quarter of the way to the forecast. If the
+    price is right, every factor is one on average, so the value reaches ``ENOUGH_EVIDENCE`` in at most one of ten such series however
+    often somebody looks (Ville's inequality). Markets of one event are averaged, because they end together."""
+    total = 1.0
+    for rows in events:
+        factors = []
+        for p, m, won in rows:
+            m = min(max(m, 0.01), 0.99)
+            moved = m + MODEL_PART * (min(max(p, 0.01), 0.99) - m)
+            factors.append(moved / m if won else (1 - moved) / (1 - m))
+        total *= sum(factors) / len(factors)
+    return total
 
 
 def _drawdown(results: list[float]) -> float:

@@ -200,6 +200,9 @@ APPROVED_SRC_SCOPES = (
     # write, network, credential, scheduler, paper, execution or live authority. It is not a
     # src/operator_cockpit* wildcard approval.
     "src/operator_cockpit_agent_ops.py",
+    # S10-XL-BROAD-MARKET-RESEARCH-01 (PROTECTED, risk 4) approves exactly the read-only form of a status envelope: standard
+    # library only, no file, process, network, store, credential or authority.
+    "src/status_envelope.py",
     # S10-CAP-FINAL-CONTROL-CENTER-01 (PROTECTED, risk 4) approves exactly three modules: the verified read-only view
     # of one paper store, the default-off owner sign-in, and the default-off broker of the tool-free conversation. They
     # have no provider, credential, order, command, scheduler or live authority. It is no src/operator_cockpit* wildcard.
@@ -882,12 +885,12 @@ def test_the_autonomous_paper_system_has_no_live_import_or_write_path(tmp_path) 
                             ("src.research_runtime", "paper_policy"), (f"{research}.oracle3_upstream_bridge", "load_upstream"), (f"{research}.source_grounding", "SECRET_RE")}
     assert called & effects == set() and APPROVED_SRC_SCOPES.count("src/research_runtime/autonomous_paper.py") == 1
     policy, called, numbers = names_of("src/research_runtime/paper_policy.py")
-    assert policy == {("__future__", "annotations"), ("decimal", "Decimal"), ("decimal", "ROUND_CEILING"), ("src.data_layer.analytical_research.research_optimization", "_require"), ("src.data_layer.analytical_research.research_optimization", "canonical"), ("src.data_layer.analytical_research.research_optimization", "sha"), ("src.paper_trading.accounting", "exact_fee"), (None, "random"), (None, "re")} and called & effects == set() and APPROVED_SRC_SCOPES.count("src/research_runtime/paper_policy.py") == 1
+    assert policy == {("__future__", "annotations"), ("decimal", "Decimal"), ("decimal", "ROUND_CEILING"), ("decimal", "ROUND_FLOOR"), ("decimal", "localcontext"), ("src.data_layer.analytical_research.research_optimization", "_require"), ("src.data_layer.analytical_research.research_optimization", "canonical"), ("src.data_layer.analytical_research.research_optimization", "sha"), ("src.paper_trading.accounting", "exact_fee"), (None, "random"), (None, "re")} and called & effects == set() and APPROVED_SRC_SCOPES.count("src/research_runtime/paper_policy.py") == 1
     command, called, source = names_of("tools/deployment/run_autonomous_paper.py")
     assert command == stop | {("__future__", "annotations"), ("collections.abc", "Callable"), ("concurrent.futures", "ThreadPoolExecutor"), ("contextlib", "closing"), ("dataclasses", "dataclass"),
                               ("dataclasses", "field"), ("datetime", "datetime"), ("datetime", "timezone"), ("decimal", "Decimal"), ("pathlib", "Path"),
-                              *((None, name) for name in ("argparse", "asyncio", "gzip", "hashlib", "json", "os", "secrets", "shutil", "sqlite3", "stat", "sys", "tempfile", "time", "zlib")),
-                              ("src", "operator_cockpit_agent_ops"), ("src", "operator_cockpit_chat"), ("src.research_runtime", "autonomous_paper"),
+                              *((None, name) for name in ("argparse", "asyncio", "gzip", "hashlib", "json", "os", "secrets", "shutil", "sqlite3", "stat", "sys", "tempfile", "time", "traceback", "zlib")),
+                              ("src", "operator_cockpit_agent_ops"), ("src", "operator_cockpit_chat"), ("src", "status_envelope"), ("src.research_runtime", "autonomous_paper"),
                               *((research, name) for name in ("research_adaptation", "source_broker", "economic_review", "prospective_study")),
                               *(("src.data_layer.polymarket", name) for name in ("market_truth_data_api", "market_truth_websocket")),
                               *(("src.data_layer.polymarket.market_truth", name) for name in ("AcquisitionLimits", "MarketTruthError")), ("src.data_layer.polymarket.market_truth_store", "MarketTruthStore"),

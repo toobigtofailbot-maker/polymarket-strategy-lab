@@ -474,7 +474,9 @@ def _paper_status(data: dict, now_utc: str, stale_before_utc: str) -> dict:
     _need(all(_count(feed[k]) for k in ("segments_sealed", "passed", "markets_known", "markets_ended")) and all(feed[k] is None or _count(feed[k]) for k in ("open_segment", "rows"))
           and code(feed["last_reason"]) and _time(feed["last_event_ns"]) and feed["markets_ended"] <= feed["markets_known"])
     if feed["scan"] is not None:
-        _keys(feed["scan"], {"pages", "markets_read", "reasons", "stopped"})
+        _keys(feed["scan"], {"pages", "markets_read", "reasons", "stopped", *(("survey",) if "survey" in feed["scan"] else ())})  # only a look under a record of version 3 has one
+        survey = feed["scan"].get("survey", {})
+        _need(type(survey) is dict and len(survey) <= 32 and all(_is(k, TOKEN_RE) and _counts(v) for k, v in survey.items()))
         _need(_count(feed["scan"]["pages"]) and _count(feed["scan"]["markets_read"]) and _counts(feed["scan"]["reasons"]) and code(feed["scan"]["stopped"]))
     _keys(cycles, {"frozen", "finished", "last", "orders", "fills", "settled", "risk_denied", "exits_refused"})
     _need(all(_count(v) for k, v in cycles.items() if k != "last") and cycles["finished"] <= cycles["frozen"] and (cycles["last"] is None) == (cycles["finished"] == 0))
@@ -505,13 +507,17 @@ def _paper_status(data: dict, now_utc: str, stale_before_utc: str) -> dict:
     learning = data["learning"]
     _need((learning is None) == (record is None))
     if learning is not None:
-        _keys(learning, {"idea_map", "forecasts", "labels", "censored", "jobs_used", "max_jobs", "waits_because", "groups", "groups_needed", "topics", "joined_themes", "proposed_lessons"})
+        _keys(learning, {"idea_map", "forecasts", "labels", "censored", "jobs_used", "max_jobs", "waits_because", "groups", "groups_needed", "topics", "families", "joined_themes", "proposed_lessons"})
         _need(word(learning["idea_map"]) and code(learning["waits_because"]) and all(_count(learning[k]) for k in ("forecasts", "labels", "censored", "jobs_used", "max_jobs", "joined_themes"))
               and all(learning[k] is None or _count(learning[k]) for k in ("groups", "groups_needed")) and learning["censored"] <= learning["labels"] <= learning["forecasts"]
-              and type(learning["topics"]) is dict and len(learning["topics"]) <= 32 and type(learning["proposed_lessons"]) is list and len(learning["proposed_lessons"]) <= 3)
+              and type(learning["topics"]) is dict and len(learning["topics"]) <= 64 and type(learning["families"]) is dict and len(learning["families"]) <= 32 and type(learning["proposed_lessons"]) is list and len(learning["proposed_lessons"]) <= 3)
         for name, topic in learning["topics"].items():
             _keys(topic, {"state", "changes_ns", "ended_entries"})
             _need(word(name) and _enum(topic["state"], ("ACTIVE", "QUARANTINED", "RETEST")) and _time(topic["changes_ns"]) and _count(topic["ended_entries"]))
+        for name, one in learning["families"].items():
+            _keys(one, {"events", "model_error", "market_error", "net_per_share", "evidence", "state"})
+            _keys(one["evidence"], {"forecaster", "falsifier", "both"})
+            _need(_is(name, CODE_RE) and _count(one["events"]) and _amounts(one, "model_error", "market_error", "net_per_share") and _amounts(one["evidence"], "forecaster", "falsifier", "both") and _enum(one["state"], ("LEARNING", "PROVEN", "WORSE_THAN_THE_MARKET")))
         for lesson in learning["proposed_lessons"]:
             _keys(lesson, {"role", "trigger", "text"})
             _need(all(v is not None and _text(v) for v in lesson.values()))

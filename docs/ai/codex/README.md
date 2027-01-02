@@ -52,7 +52,8 @@ Binding on every later WP and follow-up. The skill-first step above stays first.
 2. **Agent autonomy.** Choose the smallest sound implementation, fix related in-scope defects, refactor and test without
    asking. `FAST` and `RUNTIME` corrections use the bounded path in the state machine. Escalate only a genuine blocker, a
    material scope or protected change, an owner decision on operations or capital, or independent acceptance. Stop at
-   independent review; only the owner merges.
+   independent review; only the owner merges, or Side27 after its review under the standing delegation of the owner of
+   2027-01-01; who wrote the change never merges it.
 3. **Skills.** Account individually for every project skill and installed extra, and apply every applicable one. This is
    not a quota, and no second specification authority competes with the native frozen pair.
 4. **Context budget.** Read the exact relevant sources and summarize logs. Targeted effect-boundary tests and adjacent

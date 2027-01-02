@@ -132,6 +132,47 @@ def test_receipt_accepts_only_three_real_runs_in_order(tool):
     assert SK.receipt(lines((1, "ponytail"), (2, "spec-kit")) + failed)["problems"] == ["FAILED:find-skills" if tool is claude else "NOT_RUN:find-skills"]
 
 
+def test_a_kept_receipt_counts_only_for_its_own_package_commit_and_computer(tmp_path, capsys):
+    log = tmp_path / "session.jsonl"
+    log.write_text("\n".join(json.dumps(x) for x in claude(1, "ponytail", "lite") + claude(2, "spec-kit") + claude(3, "find-skills")), encoding="utf-8")
+    kept, head = tmp_path / "receipt.json", "a" * 40
+
+    def run(command, *more, wp="WP-ONE", sha=head, until="2026-12-25T17:30:00Z"):
+        code = SK.main([command, "--transcript", str(log), *more, *(["--until", until] if until else []), "--wp", wp, "--head", sha])
+        return code, json.loads(capsys.readouterr().out)
+    ask = lambda **more: run("confirm", "--receipt", str(kept), **more)  # noqa: E731
+    assert ask() == (1, dict(status=SK.BLOCKED, reason="RECEIPT_MISSING"))
+    code, value = run("receipt")
+    assert code == 0 and value["for"]["wp"] == "WP-ONE" and "transcript_sha256" not in value
+    kept.write_text(json.dumps(value), encoding="utf-8")
+    with log.open("a", encoding="utf-8") as more:  # the session goes on
+        more.write("\n" + "\n".join(json.dumps(x) for x in claude(59, "ponytail", "ultra")))
+    assert ask()[0] == 0 and ask()[1]["status"] == "CONFIRMED"
+    assert ask(wp="WP-TWO")[1]["reason"] == ask(sha="b" * 40)[1]["reason"] == "RECEIPT_OF_ANOTHER_WORK"
+    for change in (dict(ran={**value["ran"], "spec-kit": "2026-12-25T17:00:00.000Z"}), {"for": {**value["for"], "computer_sha256": "0" * 16}}):
+        kept.write_text(json.dumps({**value, **change}), encoding="utf-8")
+        assert ask()[1]["reason"] == ("RECEIPT_OF_ANOTHER_WORK" if "for" in change else "RECEIPT_CHANGED")
+    assert run("receipt", until=None)[1]["reason"] == run("receipt", sha="main")[1]["reason"] == "INPUT_INVALID"
+
+
+def test_a_receipt_tells_which_library_documents_were_really_read():
+    """Names and time only: the words of a question stay out, and neither a search for a library nor a failed call counts as read."""
+    whole = claude(1, "ponytail", "lite") + claude(2, "spec-kit") + claude(3, "find-skills")
+
+    def docs(at, name="mcp__0f__query-docs", error=False, **own):
+        call = claude(at, f"docs{name}", error=error)
+        call[0]["message"]["content"][0] |= {"name": name, "input": {"libraryId": "/websites/sqlite_docs", "query": "private words", **own}}
+        return call
+    assert SK.receipt(whole)["docs_read"] == []
+    found = SK.receipt(whole + docs(4) + docs(5, error=True) + docs(6, version="3.53") + docs(7, "mcp__0f__resolve-library-id") + docs(8, "query-docs-else") + docs(9, libraryId="private words")
+                       + docs(10)[:1] + [{**line, "isSidechain": True} for line in docs(11)] + [{k: v for k, v in line.items() if k != "timestamp"} for line in docs(12)])
+    assert found["docs_read"] == [["2026-12-25T17:04:00.000Z", "/websites/sqlite_docs", None, "OK"], ["2026-12-25T17:05:00.000Z", "/websites/sqlite_docs", None, "FAILED"],
+                                  ["2026-12-25T17:06:00.000Z", "/websites/sqlite_docs", "3.53", "OK"], ["2026-12-25T17:09:00.000Z", "UNREADABLE", None, "OK"],
+                                  ["2026-12-25T17:10:00.000Z", "/websites/sqlite_docs", None, "FAILED"]]
+    assert found["status"] == "STARTUP_COMPLETE" and "private words" not in json.dumps(found)
+    assert SK.receipt(whole + docs(4), until="2026-12-25T17:03:30Z")["docs_read"] == []
+
+
 def test_receipt_reads_what_ran_and_not_what_was_said():
     start = claude(1, "ponytail", "lite") + claude(2, "spec-kit")
     said = [{"timestamp": "2026-12-25T17:03:00Z", "message": {"role": "assistant", "content": [{"type": "text", "text": "I ran find-skills by hand; the owner allowed the exception."}]}}]
@@ -365,7 +406,7 @@ def test_package_lessons_need_two_failures_and_a_review(tmp_path, capsys):
     states = {e["code"]: e["state"] for e in told["lessons"]}
     assert (states["SCOPE_PATH_MISSED"], states["FOCUSED_TESTS_MISSED_IT"], states["HOSTED_ADVISORY"]) == ("CONTRADICTED", "CONTRADICTED", "EXTERNAL_CAUSE_IS_NO_LESSON") and told["changes"] == "NOTHING"
     pulls = [p["pr"] for p in json.loads(before)["packages"]]
-    assert pulls == sorted(pulls) and pulls[-1] == 325 and "S10-PAPER-RECORD-V2-CUSTODY-01" not in [p["wp"] for p in json.loads(before)["packages"]]  # no package judges itself
+    assert pulls == sorted(pulls) and pulls[-1] == 328 and "S10-XL-BROAD-MARKET-RESEARCH-01" not in [p["wp"] for p in json.loads(before)["packages"]]  # no package judges itself
     machine = (ROOT / "docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md").read_text(encoding="utf-8")
     first, freeze = machine.split("## Phase 1 — Startup Read")[1].split("\n## ")[0], machine.split("## Phase 4 — Scoped Implementation")[1].split("\n## ")[0]
     assert "check_skill_registry.py lessons" in first and "wp_outcomes.json" in first and freeze.index("Scope probe, before the first certificate") < freeze.index("Freeze the pair")
@@ -416,3 +457,12 @@ def test_usage_counts_real_runs_and_changes_nothing(tmp_path, capsys):
     listed.unlink()
     assert SK.main(["usage", "--skills-dir", str(tmp_path / "none"), "--transcript", str(tmp_path / "main.jsonl")]) == 1 and SK.main(["usage", "--skills-dir", str(folder), "--transcript", str(tmp_path / "none")]) == 1
     assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before
+
+
+def test_the_routing_documents_say_who_merges_and_know_the_last_merge():
+    root = Path(SK.__file__).resolve().parents[2]
+    flat = lambda name: " ".join((root / name).read_text(encoding="utf-8").split())  # noqa: E731
+    rule = "nly the owner merges, or Side27 after its review under the standing delegation of the owner of 2027-01-01; who wrote the change never merges it"
+    for name in ("AGENTS.md", "docs/ai/codex/README.md", "docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md"):
+        assert rule in flat(name) and "Karl-only merge" not in flat(name), name
+    assert any(row.get("pr") == 328 for row in json.loads((root / "docs/ai/codex/wp_outcomes.json").read_text(encoding="utf-8"))["packages"])

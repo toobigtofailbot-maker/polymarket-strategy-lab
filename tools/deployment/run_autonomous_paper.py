@@ -37,6 +37,7 @@ import stat
 import sys
 import tempfile
 import time
+import traceback
 import zlib
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -51,6 +52,7 @@ from src.data_layer.polymarket import market_truth_websocket as WS  # noqa: E402
 from src.data_layer.polymarket.market_truth import AcquisitionLimits, MarketTruthError  # noqa: E402
 from src.data_layer.polymarket.market_truth_store import MarketTruthStore  # noqa: E402
 from src import operator_cockpit_agent_ops as VIEW  # noqa: E402
+from src import status_envelope as envelope  # noqa: E402
 from src.research_runtime import autonomous_paper as AP  # noqa: E402
 from tools.alpha import run_paper_forward as PF  # noqa: E402
 from tools.alpha import run_source_broker as BR  # noqa: E402
@@ -609,12 +611,12 @@ class Collector:
                 if market in held:
                     read += [AP.market_facts(row, record, page) for row in rows]
             for market, closed in ((m, c) for m in dict.fromkeys(held + wanted) for c in ((False, True) if m in held else (False,))):  # a held one may have closed
-                rows, page = self._one(client, store, "markets-keyset", {"limit": 1, "closed": closed, "id": market})
+                rows, page = self._one(client, store, "markets-keyset", {"limit": 1, "closed": closed, "id": market, **({"include_tag": True} if AP.is_third(record) else {})})
                 read[:0] = [AP.market_facts(row, record, page) for row in rows]  # first, so that a held market that is refused keeps its event too
             while entries and pages < universe["pages_per_scan"]:
                 if after is None:  # one list keeps its first and last end
                     window = [f"{_utc_micro(self.world.clock() + universe[k] * 3600 * AP.NS)[:19]}Z" for k in ("min_hours_to_end", "max_hours_to_end")]
-                rows, page = self._page(client, store, "markets-keyset", {"limit": PAGE, "active": True, "closed": False, "end_date_min": window[0], "end_date_max": window[1],
+                rows, page = self._page(client, store, "markets-keyset", {"limit": PAGE, "active": True, "closed": False, "end_date_min": window[0], "end_date_max": window[1], **({"include_tag": True} if AP.is_third(record) else {}),
                                                                           **({"tag_id": lists[at]} if lists[at] else {}), **({"after_cursor": after} if after else {})})
                 read += [AP.market_facts(row, record, page) for row in rows]
                 pages, after = pages + 1, self.next if self.next != after else None
@@ -630,7 +632,7 @@ class Collector:
         if stopped == "SOURCE_REFUSED":
             return [], {"pages": pages, "markets_read": len(read), "reasons": {}, "stopped": stopped}
         chosen, counts = AP.select_markets(read, request, number, universe["markets_per_segment"] if entries else len(held))
-        return chosen, {"pages": pages, "markets_read": len(read), "reasons": counts, "stopped": stopped}
+        return chosen, {"pages": pages, "markets_read": len(read), "reasons": counts, "stopped": stopped, **({"survey": AP.survey(read)} if AP.is_third(record) else {})}
 
     # -------------------------------------------------------------- one segment
 
@@ -747,13 +749,20 @@ class Collector:
                     _write_new(path, canonical({"ordinal": int(path.stem), "status": "REFUSED", "reason": str(stop), "receipt": None}))
                 continue
             RR._write_once(path.with_suffix(".begun"), b"")
-            self.reading = self.reader.submit(self._ask, need, path)
+            self.reading = self.reader.submit(self._ask, need, path, self._pause if AP.is_third(found.record) else None)
             return
 
-    def _ask(self, need: dict, path: Path) -> None:
+    def _pause(self, seconds: float) -> bool:
+        """The short pause that one card keeps between two questions is waited out; a longer one is not."""
+        if seconds > SHORT_PAUSE:
+            return False
+        self.world.sleep(seconds)
+        return True
+
+    def _ask(self, need: dict, path: Path, pause: Callable | None = None) -> None:
         store = _folder("collect", "sources")
         try:
-            receipt = (self.world.broker or BR.read)(need, store)
+            receipt = self.world.broker(need, store) if self.world.broker else BR.read(need, store, pause=pause)
             out = {"status": "READ", "reason": None, "receipt": f"{receipt['receipt_id'].rpartition(':')[2]}.json"}
         except Exception as error:  # noqa: BLE001 - a lost read is a counted result with a closed code; it is not repeated
             out = {"status": "FAILED", "reason": str(error) if isinstance(error, CycleStop) else "SOURCE_READ_FAILED", "receipt": None}
@@ -762,7 +771,7 @@ class Collector:
 
 # ------------------------------------------------------------------ step
 
-STEP_PAUSE, STATUS_SECONDS, SEAL_LOOKS = 5, 60, 60
+STEP_PAUSE, STATUS_SECONDS, SEAL_LOOKS, SHORT_PAUSE = 5, 60, 60, 10
 CYCLE_FILES = ("plan", "candidates", "choices", "opening")
 
 
@@ -794,13 +803,14 @@ def freeze(book: AP.Book, record: dict, selection: dict, opening: dict, segment:
     cycle = len(book.cycles) + 1
     decision, early = AP.decision_time(selection["opened_ns"], frozen_ns, record["timing"]["segment_seconds"])
     rows, assets, reasons = AP.cycle_rows(book, record, selection, opening, cycle, decision, early, allows)
+    research = sorted(AP.research_only(book, record, sorted({r["market_id"] for r in rows if r["kind"] == AP.ENTRY})))
     files = {"candidates": {"schema": PF.CANDIDATES_SCHEMA_V4 if book.knobs else PF.CANDIDATES_SCHEMA_V3, "candidates": rows}, "choices": book.choices(), "opening": opening}
     raw = {k: canonical(v) + b"\n" for k, v in files.items()}
-    plan = AP.cycle_plan(record, selection, segment, cycle, frozen_ns, decision, assets, {"opening_sha256": sha(raw["opening"]), "choices_sha256": sha(raw["choices"])}, book.knobs)
+    plan = AP.cycle_plan(record, selection, segment, cycle, frozen_ns, decision, assets, {"opening_sha256": sha(raw["opening"]), "choices_sha256": sha(raw["choices"])}, book.knobs, research)
     raw["plan"] = canonical(plan) + b"\n"
     topics = {t: s[0] for t, s in book.topics(decision).items()}
     return raw, {"cycle": cycle, "segment": segment, "frozen_ns": frozen_ns, "decision_ns": decision, "allows": allows, "rows": len(rows), "entries": sorted({r["market_id"] for r in rows if r["kind"] == AP.ENTRY}),
-                 "reasons": reasons, "idea_map": files["choices"]["idea_map"], "topics": topics, "sha256": {k: sha(raw[k]) for k in CYCLE_FILES}, **({"knobs": dict(book.knobs)} if book.knobs else {})}
+                 "reasons": reasons, "idea_map": files["choices"]["idea_map"], "topics": topics, "sha256": {k: sha(raw[k]) for k in CYCLE_FILES}, **({"knobs": dict(book.knobs)} if book.knobs else {}), **({"research": research} if AP.is_third(record) else {})}
 
 
 def opening_after(cycle: int, policy: bool) -> dict:
@@ -818,8 +828,8 @@ def run_paths(number: int, store: Path | None) -> dict:
     return {"plan": folder / "plan.json", "run_dir": folder / "run", "market_truth_store": store, "ends": folder / "ends.json", "previous_run": cycle_dir(number - 1) / "run" if number > 1 else None}
 
 
-def source_row(asked: dict, ordinal: int) -> dict:
-    """What the receipt of one need proves; the words of the collector decide nothing."""
+def source_row(asked: dict, ordinal: int, third: bool = False) -> dict:
+    """What the receipt of one need proves; the words of the collector decide nothing. ``third``: also a digest of what its origins say, without any time."""
     store = STATE_ROOT / "collect" / "sources"
     said = AP.closed(_load(STATE_ROOT / "collect" / "needs" / f"{ordinal:06d}.json", "SOURCE_RESULT_INVALID"), {"ordinal", "status", "reason", "receipt"}, "SOURCE_RESULT_INVALID")
     out = {"ordinal": ordinal, "status": said["status"], "reason": said["reason"], "delivered": False, "known_ns": 0, "receipt": said["receipt"]}
@@ -829,6 +839,8 @@ def source_row(asked: dict, ordinal: int) -> dict:
             _require(all(receipt["need"][k] == asked[k] for k in ("market_id", "rule_sha256")), "RECEIPT_OF_ANOTHER_NEED")
             out.update(delivered=all(f["state"] in SB.DELIVERED for f in receipt["fields"].values()), known_ns=AP.utc_ns(receipt["known_since"]))
             out["reason"] = None if out["delivered"] else "FIELD_NOT_DELIVERED"
+            if third:
+                out["says"] = sha(canonical({k: [f["state"], sorted([v["origin"], v["value"]] for v in f["voices"])] for k, f in receipt["fields"].items()}))
         except (CycleStop, OSError) as stop:
             out.update(status="REFUSED", reason=str(stop) if isinstance(stop, CycleStop) else "RECEIPT_MISSING", receipt=None)
     return out
@@ -929,6 +941,7 @@ class Stepper:
             _require(AP.is_fixture(self.book.record) == AP.is_fixture(found.record), "FIXTURE_AND_REAL_MIXED")
             _require(not self.book.cycles or Decimal(self.book.record["paper"]["risk_limits"]["initial_cash"]) == Decimal(found.record["paper"]["risk_limits"]["initial_cash"]), "INITIAL_CASH_CHANGED")
             _require(self.book.knobs is None or AP.has_policy(found.record), "POLICY_TAKEN_AWAY")  # what the bootstrap has used would be forgotten
+            _require(not AP.is_third(self.book.record) or AP.is_third(found.record), "RECORD_OLDER_THAN_THE_LAST")  # an earlier form has no place for what may be held now
         self.add("RECORD", {"text": raw.decode("utf-8"), "sha256": found.sha256})
 
     def take_sources(self) -> None:
@@ -938,7 +951,7 @@ class Stepper:
                 if self.world.clock() > self.book.needs[ordinal]["at_ns"] + 2 * AP.CHILD_LIFE:  # its receipt has ended, so nobody asks it any more
                     self.add("SOURCE", {"ordinal": ordinal, "status": "FAILED", "reason": "NOBODY_ASKED_IN_TIME", "delivered": False, "known_ns": 0, "receipt": None})
                 continue
-            self.add("SOURCE", source_row(self.book.needs[ordinal], ordinal))
+            self.add("SOURCE", source_row(self.book.needs[ordinal], ordinal, AP.is_third(self.book.record)))
 
     def take_results(self) -> None:
         for ordinal, task in sorted(self.book.tasks.items()):
@@ -1059,6 +1072,8 @@ class Stepper:
         selection = self.see(paths[-1])
         if not selection["markets"]:
             return  # it is sealed at once and passed
+        if self.world.clock() <= self.book.at_ns:
+            return  # a freeze at the very moment of the last row would read what is not older than itself
         raw, body = freeze(self.book, found.record, selection, self.opening(), number, self.world.clock(), found.allows)
         folder = cycle_dir(body["cycle"])
         if folder.exists():  # written before a crash and never named in the journal: it is kept aside and decides nothing
@@ -1090,7 +1105,17 @@ class Stepper:
             return "PROVIDER_OFF"
         path = STATE_ROOT / "models" / "state.json"
         said = _load(path, "MODELS_STATE_INVALID") if path.exists() else {}
-        return said.get("reason") if AP.whole(said.get("until_ns"), 0, 1 << 63) and said["until_ns"] > self.world.clock() else None
+        now, seen = self.world.clock(), said.get("at_ns")
+        if AP.whole(said.get("until_ns"), 0, 1 << 63) and said["until_ns"] > now:
+            return said.get("reason")
+        late = AP.is_third(record) and AP.whole(seen, 1, 1 << 63) and now > seen + (TELL_LATE if said.get("running_task") is None else CAMPAIGN_LATE)
+        return "MODELS_SERVICE_SILENT" if late else None  # a task that nobody takes would only expire
+
+    def models_left(self, record: dict) -> int | None:
+        """How many more batches the provider's own rules take today, as the models service has told it."""
+        path = STATE_ROOT / "models" / "state.json"
+        usage = _load(path, "MODELS_STATE_INVALID").get("usage") if AP.is_third(record) and record["provider"]["route"] != AP.ROUTE_OFF and path.exists() else None
+        return None if usage is None else max(0, usage["campaigns_per_day"] - usage["campaigns_today"])
 
     def coordinate(self, found: Standing) -> None:
         book, record, now, paths = self.book, found.record, self.world.clock(), segments()
@@ -1100,7 +1125,7 @@ class Stepper:
         held = [e["market_id"] for e in self.opening()["entries"]]
         coming = [m for c in book.cycles.values() if not c["finished"] for m in c["entries"]]
         if found.allows == "ACTIVE":
-            wanted = AP.work(book, record, selection, now, held, self.model_wait(record))
+            wanted = AP.work(book, record, selection, now, held, self.model_wait(record), self.models_left(record))
             for market in wanted["needs"]:
                 self.need(found, market, now)
             for batch in wanted["batches"]:
@@ -1185,6 +1210,17 @@ def _day_time(ns: int) -> str:
     return datetime.fromtimestamp(ns // AP.NS, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+SHORTER = (700, 500, 350)  # readable characters of a source text beside a long rule; under 200 it would not be admitted
+
+
+def _piece(SB, source: str, raw: bytes, most: int | None) -> bytes | None:
+    """What of one source goes into a case. ``most`` is None under an older record, whose cases keep their bytes."""
+    card = SB.card(source)
+    if most is None:
+        return SB.part(card, raw)
+    return SB.part(card, raw, SB.MAX_PART if most == SB.FEED_PART else most) or SB.feed_part(card, raw, most)
+
+
 def build_case(folder: Path, contract: str, facts: dict, items: dict, receipt: dict, store: Path, record: dict, now_ns: int) -> str:
     """The merged grounding and the native case of one batch in ``folder``. A source is admitted by its card, which the owner named."""
     from src.data_layer.analytical_research import economic_review as ER
@@ -1200,7 +1236,11 @@ def build_case(folder: Path, contract: str, facts: dict, items: dict, receipt: d
     entries, rights, pieces = [], [record["sources"]["market"]["rights_statement"]], {}
     reads = list({r["raw_sha256"]: r for r in receipt["reads"] if r["raw_sha256"] is not None and r["outcome"] in ("OK", "NOT_MODIFIED")}.values())
     if AP.has_policy(record):  # a whole page is longer than a case may be: its one piece around the table goes in, and a page of links only while nothing else stands there
-        pieces = {r["source_id"]: p for r in reads if (p := SB.part(SB.card(r["source_id"]), (store / "raw" / f"{r['raw_sha256']}.bin").read_bytes())) is not None}
+        room = OP.room_for_sources(contract, facts["question"], items) if AP.is_third(record) else None
+        for most in (SB.FEED_PART, *SHORTER) if room is not None else (None,):
+            pieces = {r["source_id"]: p for r in reads if (p := _piece(SB, r["source_id"], (store / "raw" / f"{r['raw_sha256']}.bin").read_bytes(), most)) is not None}
+            if room is None or sum(OP._wire(SB._visible_text(p) or "") for p in pieces.values()) <= room:
+                break  # else the texts get shorter; what is too long after the last step is refused by the plan, before any claim
         reads = [r for r in reads if r["source_id"] in pieces or SB.card(r["source_id"])["method"] != "HTML"] or reads
     for read in reads:
         basis = f"{read['source_id']}: {SB.card(read['source_id'])['rights']}"
@@ -1214,10 +1254,10 @@ def build_case(folder: Path, contract: str, facts: dict, items: dict, receipt: d
             entries[-1].update(file=str(piece), declared_sha256=_file_sha256(piece))
     try:
         VB._registry(folder / "alpha.sqlite3", [told])
-        VB._case({"plan": {"evidence_origin": PS.FIXTURE if AP.is_fixture(record) else PS.CAPTURED}}, told, entries, " ".join(rights)[:1000], folder, folder / "alpha.sqlite3")
+        VB._case({"plan": {"evidence_origin": PS.FIXTURE if AP.is_fixture(record) else PS.CAPTURED}}, told, entries, " ".join(rights)[:1000], folder, folder / "alpha.sqlite3", last=False)
         case = {**json.loads((folder / "case.json").read_bytes()), "schema_id": OP.MISSION_CASE_SCHEMA, "mission_sha256": ER.MISSION_SHA256, "contract": contract, "supplied": items}
         if AP.has_policy(record) and OP.guided(contract):
-            case.update(schema_id=OP.GUIDED_CASE_SCHEMA, citing=sorted(set(case["question"]["source_allowlist"])))
+            case.update(schema_id=OP.LONG_CASE_SCHEMA if AP.is_third(record) else OP.GUIDED_CASE_SCHEMA, citing=sorted(set(case["question"]["source_allowlist"])))
         raw = canonical(case)
         OP.parse_real_case(raw)
     except CycleStop:
@@ -1356,8 +1396,8 @@ class Models:
         refused = "ENTRIES_CLOSED" if found.allows != "ACTIVE" else self.refusal(found, need)
         if refused is not None and refused not in NOW_ONLY:
             return self.wait_all(refused, self.until(found, refused), found)
-        self.reason, self.until_ns = None, 0
-        folder = None if refused else self.next_task()
+        self.reason, self.until_ns = (None, 0) if refused is None or not AP.is_third(record) else (refused, self.world.clock() + SHORT_PAUSE * AP.NS)  # no new task is made in that moment
+        folder = None if refused else self.next_task(record)
         if folder is not None:
             self.publish(found, busy="CAMPAIGN")
             self.tell(found, running=folder.name)
@@ -1425,9 +1465,9 @@ class Models:
     def result(ordinal: int, status: str, reason: str | None, scratch: Path | None = None) -> None:
         _write_new(STATE_ROOT / "results" / f"{ordinal:06d}.json", canonical({"ordinal": ordinal, "status": status, "reason": reason, "scratch": None if scratch is None else scratch.relative_to(STATE_ROOT).as_posix()}))
 
-    def next_task(self) -> Path | None:
-        """A repeat for a held market goes first, then a new forecast, then the other pairs in the order in which they were made."""
-        rank = {"REPEAT_FOR_A_POSITION": 0, "NEW_FORECAST": 1}
+    def next_task(self, record: dict) -> Path | None:
+        """A repeat for a held market goes first, then a forecast (under a record of version 3 also its second look), then the other pairs in the order in which they were made."""
+        rank = {"REPEAT_FOR_A_POSITION": 0, "NEW_FORECAST": 1, **({"DISAGREEMENT_REVIEW": 1} if AP.is_third(record) else {})}
         ready = [(rank.get(_load(f / "task.json", "TASK_INVALID")["body"].get("why"), 2), f.name, f) for f in self.tasks("READY")]
         return min(ready)[2] if ready else None
 
@@ -1739,8 +1779,15 @@ def status_of(step: Stepper, found: Standing | None, ended: str | None) -> dict:
         "sources": {"asked": len(book.needs), "delivered": sum(s["delivered"] for s in book.sources.values()), "refused": sum(not s["delivered"] for s in book.sources.values())},
         "learning": None if learning is None else {"idea_map": learning["subjects"][0]["version_in_use"] or RA.FIRST[RA.IDEAS], "forecasts": len(book.signals), "labels": len(book.ideas), "censored": sum(i["label"] == "CENSORED" for i in book.ideas),
                                                    "jobs_used": learning["jobs_used"], "max_jobs": learning["max_jobs"], "waits_because": learning["subjects"][0]["waits_because"], "groups": learning["subjects"][0]["groups"],
-                                                   "groups_needed": learning["subjects"][0]["groups_needed"], "topics": topics, "joined_themes": len(book.joins),
+                                                   "groups_needed": learning["subjects"][0]["groups_needed"], "topics": topics, "families": AP.scores(book) if AP.is_third(record) else {}, "joined_themes": len(book.joins),
                                                    "proposed_lessons": [{k: _told(r["output"]["lesson"][k]) for k in ("role", "trigger", "text")} for x in book.results.values() for r in x["roles"] if r["output"] and r["output"].get("lesson")][-3:]}}
+
+
+def cmd_envelope() -> dict:
+    """The last status as the small read-only envelope of ``src.status_envelope``."""
+    path = STATE_ROOT / "status.json"
+    _require(path.exists(), "NOTHING_TOLD_YET")
+    return envelope.of_status(_load(path, "STATUS_INVALID"), release())
 
 
 def cmd_status() -> dict:
@@ -1839,7 +1886,7 @@ def _rows_again(rows: list[dict], book: AP.Book, sealed: dict, stores: _Stores, 
         elif kind == "ENDED":
             stores.proves(body, book.markets[body["market_id"]])
         elif kind == "SOURCE":
-            _require(body["reason"] == "NOBODY_ASKED_IN_TIME" or source_row(book.needs[body["ordinal"]], body["ordinal"]) == body, "SOURCE_NOT_REPRODUCED")
+            _require(body["reason"] == "NOBODY_ASKED_IN_TIME" or source_row(book.needs[body["ordinal"]], body["ordinal"], AP.is_third(book.record)) == body, "SOURCE_NOT_REPRODUCED")
         elif kind == "RESULT":
             _require(body["result_sha256"] is None or json.loads(canonical(result_row(book, book.tasks[body["ordinal"]]))) == body, "RESULT_NOT_REPRODUCED")
         elif kind == "JOINED":
@@ -1936,17 +1983,23 @@ def _claims(rows: list[dict], book: AP.Book) -> dict:
 PRIVATE = ("pin_root", "selection", "work_root", "chat_directory")
 
 
+def places_of(error: BaseException) -> list[str]:
+    """Where an error arose: file, line and function of the last own frames. Its text and every value stay out, they may hold what nobody should read."""
+    frames = [f for f in traceback.extract_tb(error.__traceback__) if Path(f.filename).is_relative_to(REPO_ROOT)]
+    return [f"{Path(f.filename).relative_to(REPO_ROOT).as_posix()}:{f.lineno} {f.name}" for f in frames[-4:]]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("template", "status", "verify", "check", "stop", "resume", "revoke", "collect", "step"):
+    for name in ("template", "status", "envelope", "verify", "check", "stop", "resume", "revoke", "collect", "step"):
         commands.add_parser(name)
     models = commands.add_parser("models")
     for name in PRIVATE:
         models.add_argument("--" + name.replace("_", "-"), required=True, type=Path)
     commands.add_parser("authorize").add_argument("--record", required=True, type=Path)
     args = parser.parse_args(argv)
-    run = {"template": cmd_template, "status": cmd_status, "verify": cmd_verify, "check": cmd_check, "stop": cmd_stop, "resume": cmd_resume, "revoke": cmd_revoke, "authorize": lambda: cmd_authorize(args.record),
+    run = {"template": cmd_template, "status": cmd_status, "envelope": cmd_envelope, "verify": cmd_verify, "check": cmd_check, "stop": cmd_stop, "resume": cmd_resume, "revoke": cmd_revoke, "authorize": lambda: cmd_authorize(args.record),
            "collect": lambda: serve("collect", Collector, World()), "step": lambda: serve("step", Stepper, World()),
            "models": lambda: serve("models", Models, World(custody={k: str(getattr(args, k)) for k in PRIVATE}))}
     try:
@@ -1954,7 +2007,7 @@ def main(argv: list[str] | None = None) -> int:
     except CycleStop as stop:
         out, code = {"status": "REFUSED", "reason": str(stop)}, 1
     except Exception as error:  # noqa: BLE001 - the kind of the error only, never its text
-        out, code = {"status": "REFUSED", "reason": "COMMAND_FAILED", "kind": type(error).__name__}, 1
+        out, code = {"status": "REFUSED", "reason": "COMMAND_FAILED", "kind": type(error).__name__, "at": places_of(error)}, 1
     print(json.dumps(out, sort_keys=True, indent=2 if args.command == "template" else None))
     return code
 

@@ -324,7 +324,7 @@ def _validate_markets(params: Mapping[str, object], out: dict[str, str]) -> None
 def _validate_markets_keyset(params: Mapping[str, object], out: dict[str, str]) -> None:
     """The source refuses an offset above 2000 since 2026 and names this address for the pages behind it."""
     _require_limit("markets-keyset", params, out)
-    for flag in ("active", "closed"):
+    for flag in ("active", "closed", "include_tag"):
         if flag in params:
             value = _bool_str(params[flag])
             if value is None:
@@ -361,7 +361,7 @@ _ALLOWED_KEYS: dict[str, frozenset[str]] = {
     "positions": frozenset({"user", "market", "eventId", "sizeThreshold", "redeemable", "mergeable", "includeArchived", "limit", "offset", "sortBy", "sortDirection", "title"}),
     "holders": frozenset({"limit", "market", "minBalance"}),
     "markets": frozenset({"limit", "offset", "active", "closed"}),
-    "markets-keyset": frozenset({"limit", "after_cursor", "active", "closed", "end_date_min", "end_date_max", "tag_id", "id"}),
+    "markets-keyset": frozenset({"limit", "after_cursor", "active", "closed", "end_date_min", "end_date_max", "tag_id", "id", "include_tag"}),
     "market-by-id": frozenset({"id"}),
     "book": frozenset({"token_id"}),
     "fee-rate": frozenset({"token_id"}),

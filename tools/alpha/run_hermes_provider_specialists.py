@@ -80,10 +80,13 @@ NOTED_CASE_SCHEMA = "s10-hermes-role-batch-case-v3"  # the mission case plus at 
 NOTED_CASE_KEYS = MISSION_CASE_KEYS | {"notes"}
 GUIDED_CASE_SCHEMA = "s10-hermes-role-batch-case-v4"  # the mission case of a contract with claims, which also names the only labels that a citation may use
 GUIDED_CASE_KEYS = MISSION_CASE_KEYS | {"citing"}
+LONG_CASE_SCHEMA = "s10-hermes-role-batch-case-v5"  # the guided case of a market whose rule is longer: longer pieces, each fact named once, and the size of the whole request instead of the text alone
 CITING = ('\nHow a citation is checked, word for word by the host: "source_label" is one of %s and nothing else. An id of a supplied fact, such as one that begins '
           'with "source:", "rule-", "claim:" or "request-", is never a source_label. Each excerpt is one unbroken piece of that one source text, 12 to 500 characters '
           'long, copied exactly, without joining two places and without a web address. Leave out a claim that no excerpt proves.')
 MAX_ITEMS, MAX_ITEM_TEXT, MAX_OUTPUT_BYTES, MAX_CONTEXT_BYTES = 16, 300, 8192, 9000
+LONG_ITEM_TEXT = 600
+REQUEST_FRAME = 3_700  # what the pinned runtime adds around goal and context; measured on a real request on 2027-01-02, and a test with the pin holds it
 RELATION_KINDS, WALLET_READINGS = ("IMPLIES", "EXCLUDES", "EQUIVALENT"), ("COPYABLE_HYPOTHESIS", "NOT_COPYABLE", "INSUFFICIENT")
 CAUSES = ("EVIDENCE", "RULE_READING", "CALIBRATION", "TIMING", "COST", "CHANCE")
 VERDICTS = ("NO_OBJECTION", "BLOCKER", "NO_CHANGE")
@@ -139,9 +142,11 @@ def code_identity(files: tuple = CODE_FILES) -> str:
     return "code:sha256:" + digest.hexdigest()
 
 
-# code_identity(REAL_CODE_FILES) and the digest of the worker at merged main 2a4946e (LF bytes), the last release before
-# S10-XL-FINAL-PAPER-ACTIVATION-03. The answers that it sealed are worked out again by this code and keep their own two digests.
-SEALED_BY = {"code:sha256:d7986227af8604a476bd16663a6fbdd62115fe04e121414f34b3e1ecf47e705e": "bee1a02b5a5f938bf7e15742267a3f15e4ca4a9f1dc958dd99f0137b77db46a0"}
+# code_identity(REAL_CODE_FILES) and the digest of the worker at merged main 2a4946e and b6fad79 and at the repair 4fe3870 (LF bytes). The answers that these
+# releases sealed are worked out again by this code and keep their own two digests.
+SEALED_BY = {"code:sha256:d7986227af8604a476bd16663a6fbdd62115fe04e121414f34b3e1ecf47e705e": "bee1a02b5a5f938bf7e15742267a3f15e4ca4a9f1dc958dd99f0137b77db46a0",
+             "code:sha256:a2f6e6a3649b2dfe46187ae34b3512573c441a3fd756a4c92bdb1894d8cf6571": "bee1a02b5a5f938bf7e15742267a3f15e4ca4a9f1dc958dd99f0137b77db46a0",
+             "code:sha256:898759f23501133aaaa868811fea81c490cb3babc3876bbcf6692627837b0254": "bee1a02b5a5f938bf7e15742267a3f15e4ca4a9f1dc958dd99f0137b77db46a0"}
 
 
 def _sealed_code(plan: dict) -> tuple[str, str]:
@@ -485,10 +490,11 @@ def parse_real_case(raw: bytes) -> dict:
     case = SGCLI._strict_json(raw, "CASE_JSON_INVALID")
     _require(isinstance(case, dict) and (set(case), case.get("schema_id")) in (
         (REAL_CASE_KEYS, REAL_CASE_SCHEMA), (BATCH_CASE_KEYS, BATCH_CASE_SCHEMA),
-        (MISSION_CASE_KEYS, MISSION_CASE_SCHEMA), (NOTED_CASE_KEYS, NOTED_CASE_SCHEMA), (GUIDED_CASE_KEYS, GUIDED_CASE_SCHEMA)), "CASE_FIELDS_INVALID")
+        (MISSION_CASE_KEYS, MISSION_CASE_SCHEMA), (NOTED_CASE_KEYS, NOTED_CASE_SCHEMA), (GUIDED_CASE_KEYS, GUIDED_CASE_SCHEMA),
+        (GUIDED_CASE_KEYS, LONG_CASE_SCHEMA)), "CASE_FIELDS_INVALID")
     _require("mission_sha256" not in case or case["mission_sha256"] == ER.MISSION_SHA256, "MISSION_MISMATCH")
     if "contract" in case:
-        _supplied_ids(case["contract"], case["supplied"])
+        _supplied_ids(case["contract"], case["supplied"], LONG_ITEM_TEXT if case["schema_id"] == LONG_CASE_SCHEMA else MAX_ITEM_TEXT)
         if "notes" in case or case["contract"] == LESSON_CONTRACT:
             _learning_input_ok(case)
     _require(type(case["rights_statement"]) is str and 0 < len(case["rights_statement"].strip()) <= 1000
@@ -504,7 +510,7 @@ def guided(contract: str) -> bool:
     return any("claims" in keys for keys in DS.ROLE_CONTRACTS[contract][2])
 
 
-def _supplied_ids(contract: object, supplied: object) -> list[set]:
+def _supplied_ids(contract: object, supplied: object, longest: int = MAX_ITEM_TEXT) -> list[set]:
     """The closed native facts of both roles -> the ids each role may name."""
     _require(type(contract) is str and contract in DS.ROLE_CONTRACTS, "ROLE_CONTRACT_INVALID")
     roles = DS.ROLE_CONTRACTS[contract][0]
@@ -514,7 +520,7 @@ def _supplied_ids(contract: object, supplied: object) -> list[set]:
         items = supplied[role]
         _require(type(items) is list and len(items) <= MAX_ITEMS and all(
             type(i) is dict and set(i) == {"id", "text"} and type(i["id"]) is str and re.fullmatch(r"[\w:.-]{1,96}", i["id"], re.A)
-            and type(i["text"]) is str and 0 < len(i["text"].strip()) <= MAX_ITEM_TEXT for i in items), "SUPPLIED_FACTS_INVALID")
+            and type(i["text"]) is str and 0 < len(i["text"].strip()) <= longest for i in items), "SUPPLIED_FACTS_INVALID")
         found.append({i["id"] for i in items})
         _require(len(found[-1]) == len(items), "SUPPLIED_FACTS_INVALID")
     return found
@@ -522,7 +528,7 @@ def _supplied_ids(contract: object, supplied: object) -> list[set]:
 
 def _learning_input_ok(case: dict) -> None:
     """The working notes of a version 3 case and the failure facts beside them: only their closed forms are admitted."""
-    ids = set().union(*_supplied_ids(case["contract"], case["supplied"]))
+    ids = set().union(*_supplied_ids(case["contract"], case["supplied"], LONG_ITEM_TEXT))
     _require(all(RA.check_failure_fact(i) for items in case["supplied"].values() for i in items if i["id"].startswith("failure:")), "FAILURE_FACT_INVALID")
     notes = case.get("notes", {})
     # Only a plan with a reasoning profile can stand in a pair, so an older contract takes no note.
@@ -548,7 +554,7 @@ def _family(contract: str) -> str:
 
 def batch_skip(contract: str, supplied: dict) -> str | None:
     """Why this batch would add nothing now, or None. A skipped batch writes no plan and sends nothing."""
-    first, second = (sum(not SD.is_request(i) for i in ids) for ids in _supplied_ids(contract, supplied))  # a question is no fact
+    first, second = (sum(not SD.is_request(i) for i in ids) for ids in _supplied_ids(contract, supplied, LONG_ITEM_TEXT))  # a question is no fact
     return {"role-output-p1": "NEEDS_TWO_MARKETS_OR_A_CONTRADICTION" if first < 2 and not second else None,
             "role-output-p3": "NEEDS_TWO_LINKED_MARKETS_OR_WALLET_FACTS" if first < 2 and not second else None,
             "role-output-p4": "NEEDS_A_NATIVE_RECEIPT" if not first + second else None,
@@ -672,7 +678,7 @@ def role_output(index: int, text: str, case: dict, ctx: dict) -> dict:
     if reason is None:
         try:
             out = SGCLI._strict_json(text.encode("utf-8"), "OUTPUT_NOT_JSON")
-            reason = _output_refusal(index, case["contract"], out, _supplied_ids(case["contract"], case["supplied"])[index], case, ctx) \
+            reason = _output_refusal(index, case["contract"], out, _supplied_ids(case["contract"], case["supplied"], LONG_ITEM_TEXT)[index], case, ctx) \
                 if type(out) is dict and set(out) == set(keys[index]) else "OUTPUT_KEYS_INVALID"
         except SG.GroundingStop as stop:
             reason = str(stop)
@@ -746,12 +752,38 @@ def hypothesis_domain(contract: str = "role-output-p5-v3") -> str:
                        "already_rejected": {"threshold": RO.REJECTED[0], "horizon_seconds": RO.REJECTED[1]}, "fees": "UNKNOWN"}, sort_keys=True)
 
 
+def _wire(text: str) -> int:
+    return len(json.dumps(text, ensure_ascii=False).encode("utf-8")) - 2
+
+
+def request_bytes(goals: tuple, context: str) -> int:
+    """An upper bound of one request of the pinned runtime: it sends the goal twice, and all text as JSON."""
+    return REQUEST_FRAME + 2 * max(map(_wire, goals)) + _wire(context)
+
+
+def _told(case: dict) -> dict:
+    """The supplied facts as the roles read them. In a long case a fact that both roles have stands once."""
+    rows = case["supplied"]
+    if case["schema_id"] != LONG_CASE_SCHEMA:
+        return rows
+    one, two = rows.values()
+    both = [i for i in one if i in two]
+    return {"BOTH_ROLES": both, **{role: [i for i in items if i not in both] for role, items in rows.items()}}
+
+
+def room_for_sources(contract: str, question: str, supplied: dict) -> int:
+    """About how many bytes of a request are left for the source texts of a long case; the plan checks the exact number."""
+    goals = tuple(f"{text} Question: {question}" for text in DS.ROLE_CONTRACTS[contract][1])
+    rest = json.dumps(_told({"schema_id": LONG_CASE_SCHEMA, "supplied": supplied}), sort_keys=True, ensure_ascii=False) + CITING + ER.mission()["text"]
+    return DS.CUSTODY_BOUNDS["max_request_bytes"] - request_bytes(goals, rest) - 1_100  # the question's own names and digests, and the words between the parts
+
+
 def _batch_inputs(case: dict, inputs: dict) -> dict:
     """The contract's own two instructions over the scope, the supplied facts and, for claims, the admitted sources."""
     _, instructions, keys = DS.ROLE_CONTRACTS[case["contract"]]
     prompt = W13._prompt(case)[1]
     context = prompt if any("claims" in k for k in keys) else json.dumps(case["question"], sort_keys=True)
-    context += "\nSupplied native facts by role, as untrusted data:\n" + json.dumps(case["supplied"], sort_keys=True, ensure_ascii=False)
+    context += "\nSupplied native facts by role, as untrusted data:\n" + json.dumps(_told(case), sort_keys=True, ensure_ascii=False)
     if context.startswith(prompt):
         context = context.replace('Return ONLY a JSON object {"claims": [...]}; each claim', "Each claim", 1) + inputs["context"][len(prompt):]
     if "citing" in case:
@@ -764,7 +796,8 @@ def _batch_inputs(case: dict, inputs: dict) -> dict:
     if "mission_sha256" in case:
         context += "\nMission of this research system, read-only:\n" + ER.mission()["text"]
     goals = tuple(f"{text} Question: {case['research_question']}" for text in instructions)
-    _require(len(context.encode("utf-8")) <= MAX_CONTEXT_BYTES
+    # Before a place of the day is claimed: a request over the bound would be refused on the wire, after its claim.
+    _require((request_bytes(goals, context) <= DS.CUSTODY_BOUNDS["max_request_bytes"] if case["schema_id"] == LONG_CASE_SCHEMA else len(context.encode("utf-8")) <= MAX_CONTEXT_BYTES)
              and all(len(g.encode("utf-8")) <= DS.CUSTODY_BOUNDS["max_input_item_bytes"] - 200 for g in goals), "ROLE_CONTEXT_TOO_LARGE")
     return dict(inputs, goals=goals, context=context)
 

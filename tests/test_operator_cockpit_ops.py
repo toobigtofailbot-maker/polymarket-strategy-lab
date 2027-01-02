@@ -1423,7 +1423,8 @@ def _paper_system(*changes) -> dict:
         "signals": [{"market_id": "4", "question": "Will it rain?", "p_low": "0.55", "p_yes": "0.60", "p_high": "0.65", "valid_until_ns": ns + HOUR, "state": "USABLE"}],
         "sources": {"asked": 3, "delivered": 1, "refused": 2},
         "learning": {"idea_map": "PRICE_IS_RIGHT", "forecasts": 4, "labels": 2, "censored": 1, "jobs_used": 1, "max_jobs": 8, "waits_because": None, "groups": None, "groups_needed": None, "joined_themes": 0,
-                     "topics": {"fed": {"state": "QUARANTINED", "changes_ns": ns + HOUR, "ended_entries": 2}}, "proposed_lessons": [{"role": "FALSIFIER", "trigger": "OUTPUT_INVALID", "text": "Keep the form."}]},
+                     "topics": {"fed": {"state": "QUARANTINED", "changes_ns": ns + HOUR, "ended_entries": 2}},
+                     "families": {"WEATHER": {"events": 21, "model_error": "0.1210", "market_error": "0.1430", "net_per_share": "-0.0120", "evidence": {"forecaster": "0.41", "falsifier": "1.10", "both": "0.72"}, "state": "WORSE_THAN_THE_MARKET"}}, "proposed_lessons": [{"role": "FALSIFIER", "trigger": "OUTPUT_INVALID", "text": "Keep the form."}]},
         "policy": {"adaptation": "BOUNDED", "knobs": dict(knobs, min_edge="0.035"), "signed": knobs, "judged": 7, "second_looks_open": 1,
                    "bootstrap": {"known": True, "attempts": 2, "max_attempts": 10, "fills": 1, "max_fills": 5, "ends_ns": ns + HOUR, "closed": None},
                    "tried": [{"at_ns": ns, "action": "PROMOTED", "knob": "min_edge", "value": "0.035", "before": "0.030", "reason": None}]},
@@ -1465,6 +1466,13 @@ def test_the_autonomous_paper_view_tells_real_simulated_old_and_unknown_apart(tm
     facts = told()
     assert (facts["condition"]["value"], facts["data"]["value"], facts["results"]["value"], facts["equity"]["value"], facts["models.reason"]["value"]) == ("ACTIVE", "REAL_PUBLIC_DATA", "SIMULATED_EXECUTION", "1001.25", "PAUSED_USAGE_LIMIT")
     assert all(f["kind"] == "RECORDED" and f["as_of"] == "2027-01-01T06:00:00Z" for f in facts.values()) and facts["signals"]["value"] == "1" and "tick" not in facts
+
+    # A look under a record of version 3 tells what each category offers; an earlier one has no such part.
+    survey = {"weather": {"ABLE": 2, "RULE_NOT_SUPPLIABLE_TO_P2": 1}, "sports": {"NO_TOPIC_RULE": 40}}
+    assert shown(("feed.scan.survey", survey))[:2] == (200, "ACTIVE")
+    for bad in (("feed.scan.survey", None), ("feed.scan.survey", {"a b": {}}), ("feed.scan.survey", {"weather": {"ABLE": -1}}), ("feed.scan.survey", {f"c{n}": {} for n in range(33)}), ("learning.families.WEATHER.state", "GOOD"),
+                ("learning.families.WEATHER.events", -1), ("learning.families.WEATHER.net_per_share", "much"), ("learning.families.WEATHER.more", 1), ("learning.families.WEATHER.evidence.both", "much"), ("learning.families.WEATHER.evidence.more", "1"), ("learning.families", []), ("learning.families",)):
+        assert shown(bad)[0] == 503, bad
 
     # Only a whole, current and allowed system is ACTIVE.
     refused = dict.fromkeys(_paper_system()["checked"]) | {"status": "REFUSED", "reason": "SEGMENT_CHANGED", "at_ns": 5}

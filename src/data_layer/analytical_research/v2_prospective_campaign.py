@@ -877,20 +877,22 @@ def unreachable(state: dict, event: dict, moment: datetime) -> str | None:
 P2_CONTRACT, P2_LABELS = "role-output-p2-v1", ["Yes", "No"]
 P2_INELIGIBLE = "PROPOSITION_NOT_INDEX_0_YES"
 P2_RULE_REASON, P2_RULE_BYTES, P2_ITEM = "RULE_NOT_SUPPLIABLE_TO_P2", 3000, 300
+P2_LONG_RULE_BYTES, P2_LONG_ITEM = 5000, 600  # only for a caller that says so; its case has a schema of its own
 P2_HOST_SECONDS = 180  # the native custody host limit of one batch; batches run one after another
 
 
-def p2_ineligible(labels: list, question: str, rule: str) -> str | None:
+def p2_ineligible(labels: list, question: str, rule: str, most: int = P2_RULE_BYTES) -> str | None:
     """Declared before any price is read. The forecaster must see the whole question and rule, and the index-0 event must be Yes."""
     if list(labels) != P2_LABELS:
         return P2_INELIGIBLE
     plainly = SG.SECRET_RE.search(question + "\n" + rule) is None and all(x["text"].strip() for x in rule_items(rule))
-    return None if plainly and len(rule.encode("utf-8")) <= P2_RULE_BYTES else P2_RULE_REASON
+    return None if plainly and len(rule.encode("utf-8")) <= most else P2_RULE_REASON
 
 
 def rule_items(rule: str) -> list[dict]:
-    """The exact rule text as native supplied facts; joining the pieces gives the same bytes back."""
-    return [{"id": f"rule-{i // P2_ITEM + 1:02d}", "text": rule[i:i + P2_ITEM]} for i in range(0, len(rule), P2_ITEM)]
+    """The exact rule text as native supplied facts; joining the pieces gives the same bytes back. Only a long rule has longer pieces."""
+    size = P2_ITEM if len(rule.encode("utf-8")) <= P2_RULE_BYTES else P2_LONG_ITEM
+    return [{"id": f"rule-{i // size + 1:02d}", "text": rule[i:i + size]} for i in range(0, len(rule), size)]
 
 
 def chunk_capacity(workflow: object, cadence_seconds: int) -> int:

@@ -971,7 +971,7 @@ export type PaperSystemStatus = {
     rows: number | null;
     last_event_ns: number | null;
     passed: number;
-    scan: { pages: number; markets_read: number; reasons: Record<string, number>; stopped: string | null } | null;
+    scan: { pages: number; markets_read: number; reasons: Record<string, number>; stopped: string | null; survey?: Record<string, Record<string, number>> } | null;
     markets_known: number;
     markets_ended: number;
   };
@@ -1042,6 +1042,7 @@ export type PaperSystemStatus = {
     groups: number | null;
     groups_needed: number | null;
     topics: Record<string, { state: string; changes_ns: number | null; ended_entries: number }>;
+    families: Record<string, { events: number; model_error: string; market_error: string; net_per_share: string; evidence: { forecaster: string; falsifier: string; both: string }; state: "LEARNING" | "PROVEN" | "WORSE_THAN_THE_MARKET" }>;
     joined_themes: number;
     proposed_lessons: { role: string; trigger: string; text: string }[];
   } | null;

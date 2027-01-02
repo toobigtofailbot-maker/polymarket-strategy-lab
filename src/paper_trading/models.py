@@ -606,6 +606,15 @@ class PaperRiskLimits:
     minimum_free_cash_reserve: str
     max_market_data_age_ns: int
     max_position_quantity: str | None = None
+    unpriced_holdings: str | None = None  # None: any holding without a mark refuses every order; WORST_CASE: see risk.evaluate_risk
+
+
+def limits_mapping(limits: PaperRiskLimits) -> dict[str, object]:
+    """The limits as they are stored and hashed. A limit that was not named is left out, so earlier stores keep their exact bytes."""
+    value = asdict(limits)
+    if limits.unpriced_holdings is None:
+        del value["unpriced_holdings"]
+    return value
 
 
 def validate_risk_limits(limits: object) -> None:
@@ -635,7 +644,7 @@ def validate_risk_limits(limits: object) -> None:
     if (
         limits.max_position_quantity is not None
         and decimal_value(limits.max_position_quantity, nonnegative=True) <= 0
-    ):
+    ) or limits.unpriced_holdings not in (None, "WORST_CASE"):
         raise PaperTradingError("RISK_LIMITS_INVALID")
 
 

@@ -1770,13 +1770,15 @@ def test_mission_context_is_new_cases_only(seeded, monkeypatch):
 def test_a_result_of_a_named_earlier_release_is_checked_under_its_own_code(role_campaign, seeded, monkeypatch):
     """S10-XL-FINAL-PAPER-ACTIVATION-03: ten answers were sealed by release 2a4946e. A release that changes one of these files still has to check
     them: the same bytes again, with the recorded identity, and only for the releases that stand here by name."""
-    assert OP.SEALED_BY == {"code:sha256:d7986227af8604a476bd16663a6fbdd62115fe04e121414f34b3e1ecf47e705e": "bee1a02b5a5f938bf7e15742267a3f15e4ca4a9f1dc958dd99f0137b77db46a0"}
+    assert OP.SEALED_BY == {"code:sha256:d7986227af8604a476bd16663a6fbdd62115fe04e121414f34b3e1ecf47e705e": "bee1a02b5a5f938bf7e15742267a3f15e4ca4a9f1dc958dd99f0137b77db46a0",
+                            "code:sha256:a2f6e6a3649b2dfe46187ae34b3512573c441a3fd756a4c92bdb1894d8cf6571": "bee1a02b5a5f938bf7e15742267a3f15e4ca4a9f1dc958dd99f0137b77db46a0",  # b6fad79
+                            "code:sha256:898759f23501133aaaa868811fea81c490cb3babc3876bbcf6692627837b0254": "bee1a02b5a5f938bf7e15742267a3f15e4ca4a9f1dc958dd99f0137b77db46a0"}  # the repair of its record reader
     from src.data_layer.analytical_research import source_broker as SB
     need = {"schema_id": SB.NEED_SCHEMA, "need_id": "sdk-release", "question": "Which release is the newest?", "role": "RESEARCHER", "market_id": None, "rule_sha256": None, "topic": "SOFTWARE_RELEASE",
             "params": {"repository": "acme/tool", "package": "tool"}, "fields": ["release_version"], "authority": None, "cutoff": "2027-01-11T00:00:00Z", "max_age_seconds": 86400, "min_origins": 2, "max_requests": 6}
-    read_under = lambda digest: dict(SB.build(need, SB.CATALOG_ORDER, {}, [], {}, "0" * 64, SB.EARLIER_CATALOGS[0]), catalog_sha256=digest)  # noqa: E731
-    assert SB.EARLIER_CATALOGS == ("6308bb91b31f88924d9cf8976b3880bf76878cb5e5baa9c0803d903658346e7f",)  # the same for the catalogue of a source receipt
-    assert SB.verify(read_under(SB.EARLIER_CATALOGS[0]), {})
+    read_under = lambda digest: SB.build(need, SB.CATALOG_ORDER, {}, [], {}, "0" * 64, digest)  # noqa: E731
+    assert SB.EARLIER_CATALOGS == ("6308bb91b31f88924d9cf8976b3880bf76878cb5e5baa9c0803d903658346e7f", "d729c46f906700e9a1f7c10d0c7265a5e23ff3550b8ca43422bd8588bb73b5aa")  # the same for the catalogue of a source receipt
+    assert all(SB.verify(read_under(digest), {}) for digest in SB.EARLIER_CATALOGS)
     with pytest.raises(Exception, match="CATALOG_CHANGED"):
         SB.verify(read_under("0" * 64), {})
     now = (OP.code_identity(OP.REAL_CODE_FILES), OP.SG.sha256_hex(Path(DS.__file__).read_bytes()))

@@ -8,7 +8,7 @@ no live module imports this file. Fees of the source are unknown, so every figur
 
 from __future__ import annotations
 
-from dataclasses import asdict, replace
+from dataclasses import replace
 from decimal import ROUND_DOWN, Decimal
 
 from .accounting import PaperAccount, apply_fill, free_cash, mark_account, new_account, reserve
@@ -21,6 +21,7 @@ from .models import (
     content_id,
     decimal_text,
     decimal_value,
+    limits_mapping,
 )
 from .risk import evaluate_risk, limits_hash
 
@@ -39,7 +40,7 @@ def profile_record(name: str) -> dict:
     """The closed identity of one profile: its mode, limits and the native digest of the limits."""
     if name not in PROFILES:
         raise PaperTradingError("SIMULATION_PROFILE_INVALID")
-    return {"profile": name, "mode": MODE, "limits": asdict(PROFILES[name]), "limits_hash": limits_hash(PROFILES[name]), "live_eligible": False}
+    return {"profile": name, "mode": MODE, "limits": limits_mapping(PROFILES[name]), "limits_hash": limits_hash(PROFILES[name]), "live_eligible": False}
 
 
 def _checked(rows: list[dict]) -> list[dict]:

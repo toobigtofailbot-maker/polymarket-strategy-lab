@@ -186,3 +186,29 @@ It counts only under a record of version 2. All numbers are signed proposals for
 - With `adaptation` `OFF`, or without enough ended markets, nothing changes. Guard, fee, bootstrap, limits, sources, prompts, code and record can never be learned.
 
 The allowance stays at 6 campaigns and 8 turns a day, because what the account has left is not known. A higher number needs a new record.
+
+## 13. Record version 3: more places, research in every category (S10-XL-BROAD-MARKET-RESEARCH-01)
+
+Everything of this section asks `is_third(record)`. Under version 1 or 2 every row, plan, limit and choice stays as it was, and the digests of earlier journals stay the same. No category has a proven edge, so a new one starts as research. There is no way back: after a record of version 3 this release refuses one of version 1 or 2 (`RECORD_OLDER_THAN_THE_LAST`), and an earlier release cannot read the new record. Whoever signs it has to know that; a stop or a revocation works as before.
+
+| Part | Rule |
+|---|---|
+| Places | Up to 16 open entries and 24 markets in play (`paper_policy.MAX_ENTRIES`, `MAX_IN_PLAY`; the plan, the record, the request and the page read the same constants). Plan version 5 |
+| Topics | Up to 64, each with a stage. `PAPER`: entries as before. `RESEARCH_FIRST`: forecast, judged and scored, and no entry (`RESEARCH_ONLY`) until its family of sources is `PROVEN` |
+| Sources | Cards for BLS, Eurostat, ONS, Bank of Canada, USGS, NWS and aviation weather beside the two central banks. A card whose page changes its form is refused |
+| Topic numbers | Up to 32 numbers under which the source files its markets; 8 under an older record |
+| Choice | Families take turns by weight: 4 for one that may trade, 2 while it learns, 1 while it is worse than the market; in a family the market with the better `quality` goes first; every fourth place goes by turn alone. A named spread over ten cents is `BOOK_EMPTY_OR_WIDE` and takes no place; an unknown spread is not guessed |
+| Least order | `least_shares`: the venue counts its smallest order in shares. Plans up to version 4 keep the older reading |
+| Rules | Up to 5,000 bytes, in longer pieces, in a case of schema version 5. A fact that both roles have stands once, of a news list only the entry of the day and its neighbours go in, and a source text gets shorter when the rule is long. The size of the whole request is checked while it is planned, so a task that is too long claims no place of the day. That includes a rule of less than 5,000 bytes with very many signs that a request writes longer. The older bound of 9,000 bytes for the text alone holds for the earlier schemas only; the custody bound of a request stays and holds for all |
+| Second looks | The last daily places are kept for forecasts that no cycle has judged yet and for reviews that wait (`KEPT_FOR_A_SECOND_LOOK`). Nothing is kept when no such forecast exists |
+| Repeats | A held market is forecast again only when its source says something else than before its last forecast, its rule changed, or a role answered a question. A second look that is open for it still comes. Its exit at the holding time does not depend on this |
+| Weight of the market | A policy of schema `s10-paper-policy-v2` lets `shrinkage` be signed and learned up to 0.80 and changes nothing else. The template offers version 1, which ends at 0.50; only the owner can choose version 2 |
+| Other pairs | At most one of four batches, unless a role asked |
+
+**Score against the market.** For each family: squared error of the forecasts and of the market price at the same moment, the simulated result for one share, and `evidence`. An event counts once. `evidence` multiplies, event by event, how much likelier the result was under the price moved a quarter of the way to the forecast. If the price is right, it reaches ten in at most one of ten such series, however often it is read; this holds for each family alone and supposes that events end independently. With several families the chance that one of them looks proven by luck is higher. `PROVEN` needs 20 events, a smaller error than the market, a positive result and evidence of ten, and falls back by itself. The same number is shown for the falsifier and for the mean of both, for reading only. It is a rule for simulated entries. It is no proof of profit and replaces neither F13 nor F14.
+
+**A holding without a price.** Before, one held market with a one-sided book stopped every order of the account, sales too. Under plan version 5 the limits name `unpriced_holdings: WORST_CASE`: such a holding counts one unit for each share against the exposure limits and nothing in the equity of the loss limit. No price is invented, no limit changes, and the traded market still needs its own fresh book.
+
+**Borders.** The services load no module of the live path or the gateway; a test reads the loaded modules. Of Gate C only the data forms are loaded, for one error class, never what judges or permits. An unexpected error tells its kind and the last own places (file, line, function), never its text.
+
+**Envelope.** `run_autonomous_paper.py envelope` prints the last status in the read-only form of `src/status_envelope.py`: states and digests without amounts, positions or the record. The reader refuses another project, a stale or missing release, old facts, a changed event, an unknown version, an own review or one that was changed after it was made, and every scope but `READ_ONLY`. An envelope has no signature: who sent it is shown only by where it was read, and it authorizes nothing. There is no endpoint and no dependency on another project.

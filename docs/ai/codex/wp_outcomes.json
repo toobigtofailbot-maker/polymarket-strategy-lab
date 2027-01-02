@@ -86,6 +86,9 @@
     ]},
     {"wp": "S10-XL-FINAL-PAPER-ACTIVATION-03", "pr": 325, "failures": [
       {"code": "HOSTED_ADVISORY", "file": "docs/status_entries/S10-XL-FINAL-PAPER-ACTIVATION-03.md", "says": "the owner allowed one more file, the lock file of the page, only for ws 8.23.4"}
+    ]},
+    {"wp": "S10-PAPER-RECORD-V2-CUSTODY-01", "pr": 328, "failures": [
+      {"code": "PAIR_REFUSED", "file": "docs/status_entries/S10-PAPER-RECORD-V2-CUSTODY-01.md", "says": "The independent review refused the pair once"}
     ]}
   ],
   "adopted": [

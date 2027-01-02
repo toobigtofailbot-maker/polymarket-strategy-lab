@@ -34,6 +34,7 @@ from src.data_layer.analytical_research import (
 )
 from src.paper_trading.accounting import mark_account
 from src.paper_trading.engine import valid_marks
+from src.paper_trading.models import limits_mapping
 from src.execution_gateway.store import GatewayStoreError, read_gateway_projection
 from src.execution_gateway.gateway import GatewayError, read_gate_b_evidence
 from src import operator_cockpit_access as access
@@ -471,7 +472,7 @@ def _paper_risk(path: Path | None) -> dict[str, Any]:
     ]
     denied = [item for item in state.risk_decisions if item.result == "DENY"]
     return {
-        "limits": asdict(state.limits),
+        "limits": limits_mapping(state.limits),
         "utilization": {
             "open_orders": len(active),
             "max_open_orders": state.limits.max_open_orders,

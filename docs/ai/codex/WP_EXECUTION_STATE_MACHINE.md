@@ -164,7 +164,7 @@ fact: check `git log --merges` before going on.
 
 Then the three startup skills of `docs/ai/codex/README.md`, in order, before any other skill and before any edit; the receipt checks the skills, the reviewer the edits. **Check:**
 `python -B tools/validation/check_skill_registry.py receipt --transcript <session file> --since <start of this WP or follow-up>` says
-`STARTUP_COMPLETE`. Anything else is `BLOCKED_MANDATORY_SKILL`: stop.
+`STARTUP_COMPLETE`. Anything else is `BLOCKED_MANDATORY_SKILL`: stop. Its `docs_read` lists each question to the library documents (Context7); the question, the decision and the check that was run stand in the evidence return.
 
 Then learn from the packages before this one: run `python -B tools/validation/check_skill_registry.py lessons`. Its answer names each mistake that came
 back, the rule that answers it, and every rule that did not hold (`CONTRADICTED`). A `CANDIDATE_LESSON` becomes a rule only through a reviewed package
@@ -476,7 +476,7 @@ If any item is not met, Ready for review: NO.
 ## Phase 11 — Review/Merge Decision
 
 **Input:** Ready for review: YES set; PR posted.
-**Action:** The reviewer inspects the PR and accepts it or requests changes. Only the owner merges.
+**Action:** The reviewer inspects the PR and accepts it or requests changes. Only the owner merges, or Side27 after its review under the standing delegation of the owner of 2027-01-01; who wrote the change never merges it.
 **Output:** PR merged or changes requested.
 **Stop condition:** Reviewer finds evidence defect, scope violation, or test failure.
 **Verifier:** Human reviewer.
@@ -565,8 +565,8 @@ success is insufficient: inspect actual expanded runner rows and resolved audit
 logs on the exact head. The two Python audits preserve only CVE-2026-104851, and
 strict DuckDB/native/SDK/NDFD checks and locked frontend npm audit stay intact.
 
-Exact-head changes invalidate previous evidence. Final Side18 review and Karl-only
-merge remain separate; neither readiness nor a green CI plan grants activation.
+Exact-head changes invalidate previous evidence. The final review and the
+merge (Phase 11) remain separate; neither readiness nor a green CI plan grants activation.
 The first five eligible postactivation PRs disclose actual summed raw runner-minutes,
 tier and executed legs against the eight-run 36.3-minute baseline, distinguishing
 billed minutes. No dashboard, scheduler, policy registry or second workflow is added.
