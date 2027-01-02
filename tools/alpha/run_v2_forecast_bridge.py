@@ -256,8 +256,9 @@ def _registry(path: Path, all_facts: list[dict]) -> None:
     PS.require(AFR.initialize_alpha_factory_registry(path).is_valid and AFR.append_alpha_factory_records(path, records).is_valid, "NATIVE_STORE_REFUSED")
 
 
-def _case(c: dict, facts: dict, entries: list, rights: str, out: Path, alpha: Path) -> dict:
-    """The native record store, grounding and case of one market inside ``out``."""
+def _case(c: dict, facts: dict, entries: list, rights: str, out: Path, alpha: Path, last: bool = True) -> dict:
+    """The native record store, grounding and case of one market inside ``out``. ``last``: this case is the one that is asked. The paper
+    system makes another one from it, which has room for a longer rule, and checks that one."""
     captured = c["plan"]["evidence_origin"] == PS.CAPTURED
     pit, rule = out / "pit.sqlite3", out / "rule.txt"
     PS.require(PIT.initialize_point_in_time_record_store(pit).is_valid and PIT.append_point_in_time_records(pit, _pit_records(facts, captured)).is_valid,
@@ -273,7 +274,8 @@ def _case(c: dict, facts: dict, entries: list, rights: str, out: Path, alpha: Pa
     case = p2_case(facts, sorted(e["source_label"] for e in entries), rights)
     target = _target(facts, SP.load_grounding(out / "grounding"), case)
     R._seal_raw(out / "case.json", SG.canonical_bytes(case))
-    OP.parse_real_case((out / "case.json").read_bytes())
+    if last:
+        OP.parse_real_case((out / "case.json").read_bytes())
     return {"case_sha256": SG.sha256_hex((out / "case.json").read_bytes()), "grounding_receipt_id": target["grounding_receipt_id"]}
 
 

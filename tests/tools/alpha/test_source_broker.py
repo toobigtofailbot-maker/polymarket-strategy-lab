@@ -150,7 +150,7 @@ def test_a_sealed_answer_has_one_form(tmp_path, monkeypatch):
     with pytest.raises(CycleStop, match="CATALOG_CHANGED"):  # a card that changed since is told by its own name
         SB.verify(dict(got, catalog_sha256="0" * 64), raws)
     old = SB.build(need(), SB.CATALOG_ORDER, {}, reads, raws, got["code_sha256"], SB.EARLIER_CATALOGS[0])  # sealed before a card was added
-    assert SB.EARLIER_CATALOGS == ("6308bb91b31f88924d9cf8976b3880bf76878cb5e5baa9c0803d903658346e7f",) and SB.verify(old, raws) is old and old["receipt_id"] != got["receipt_id"]
+    assert SB.EARLIER_CATALOGS == ("6308bb91b31f88924d9cf8976b3880bf76878cb5e5baa9c0803d903658346e7f", "d729c46f906700e9a1f7c10d0c7265a5e23ff3550b8ca43422bd8588bb73b5aa") and SB.verify(old, raws) is old and old["receipt_id"] != got["receipt_id"]
     with pytest.raises(CycleStop, match="RECEIPT_NOT_REPRODUCED"):  # the name of an earlier catalogue changes nothing else
         SB.verify(dict(got, catalog_sha256=SB.EARLIER_CATALOGS[0]), raws)
     with pytest.raises(CycleStop, match="SOURCE_UNKNOWN"):
@@ -296,7 +296,7 @@ def test_a_need_is_closed():
     with pytest.raises(CycleStop, match="NEED_PARAMS_INVALID"):
         SB.check_need(words)
     for c in SB.CARDS:
-        assert SB.allowed_url(SB.address(c, {"params": {"station": "KNYC", "repository": "a/b", "package": "p", "words": "a b", "year": "2026"}}), c["host"]), c["source_id"]
+        assert SB.allowed_url(SB.address(c, {"params": {"station": "KNYC", "repository": "a/b", "package": "p", "words": "a b", "year": "2026", "airport": "KAUS"}}), c["host"]), c["source_id"]
         assert c["rights"] and c["media"] and SB.fields_of(c)
     assert not set(SB.NOT_ADMITTED) & {c["source_id"] for c in SB.CARDS}
 
@@ -939,6 +939,120 @@ def test_dates_come_from_the_official_pages():
     assert [r["value"] for r in SB.extract(SB.card("fed-calendar-page"), page)[1]] == ["2027-01-05"]
 
 
+def _bls(series: str, *months, status="REQUEST_SUCCEEDED") -> dict:
+    return dict(status=status, responseTime=18, message=[], Results=dict(series=[dict(seriesID=series, data=[dict(year=m[:4], period=f"M{m[5:]}", periodName="x", value=v, footnotes=[{}]) for m, v in months])]))
+
+
+def _report(raw: str, at: str, temp=6.0, kind="METAR", station="KLGA") -> dict:
+    return dict(icaoId=station, obsTime=int(datetime.fromisoformat(at + "+00:00").timestamp()), temp=temp, metarType=kind, rawOb=f"{kind} {station} {raw}")
+
+
+ESTAT = dict(version="2.0", updated="2026-12-17T11:00:00+0100", value={"0": 3.8, "2": 3.7}, dimension=dict(
+    geo=dict(category=dict(index={"EA": 0})), unit=dict(category=dict(index={"RCH_A": 0})), coicop18=dict(category=dict(index={"TOTAL": 0})), time=dict(category=dict(index={"2026-09": 0, "2026-10": 1, "2026-11": 2}))))
+ONS = dict(months=[dict(label=f"2026 {m}", value=v) for m, v in (("AUG", "3.9"), ("SEP", "3.8"), ("OCT", "3.8"), ("NOV", "3.6"))], description=dict(cdid="D7G7", nextRelease="20 January 2027", releaseDate="2026-12-16T00:00:00.000Z"))
+BOC = dict(observations=[dict(d=d, V39079=dict(v=v)) for d, v in (("2026-12-09", "2.50"), ("2026-12-10", "2.75"), ("2026-12-30", "2.75"))])
+QUAKES = dict(metadata=dict(generated=1_798_835_450_000), features=[dict(properties=dict(time=int(datetime.fromisoformat(d + "+00:00").timestamp() * 1000), mag=m, type=t)) for d, m, t in (
+    ("2027-01-01T00:00:00", 5.5, "earthquake"), ("2026-12-31T23:59:59", 5.49, "earthquake"), ("2026-12-28T12:00:00", 6.5, "earthquake"), ("2026-12-28T13:00:00", 7.0, "explosion"), ("2026-12-10T00:00:00", 5.9, "earthquake"), ("2026-12-29T00:00:00", None, "earthquake"))])
+NWS = dict(properties=dict(updateTime="2027-01-01T18:10:00+00:00", periods=[dict(startTime=f"2027-01-0{d}T06:00:00-05:00", isDaytime=day, temperature=t, temperatureUnit="F") for d, day, t in ((1, True, 44), (1, False, 30), (2, True, 42))]))
+METAR = [_report("011951Z 06003KT T00611056", "2027-01-01T19:51:00"), _report("011751Z T00721056", "2027-01-01T17:51:00"), _report("011830Z T02001056", "2027-01-01T18:30:00", kind="SPECI"), _report("010451Z T01501056", "2027-01-01T04:51:00")]
+
+
+# What the sources really answered on 2027-01-01 (payrolls on 2027-01-02), cut to the fields and rows that the reader uses. The expected text was worked out from the whole answers.
+REAL = [
+    ("bls-cpi-year", _bls("CUUR0000SA0", ("2026-11", "336.040"), ("2026-10", "337.511"), ("2026-09", "336.940"), ("2026-08", "334.980"), ("2026-07", "333.918"), ("2026-06", "333.952"), ("2026-05", "335.123"), ("2026-04", "333.020"), ("2026-03", "330.213"), ("2026-02", "326.785"), ("2026-01", "325.252"), ("2025-12", "324.054"), ("2025-11", "324.122"), ("2025-10", "-"), ("2025-09", "324.800"), ("2025-08", "323.976")), {"us_cpi_yoy": "2026-11 3.7%, 2026-09 3.7%, 2026-08 3.4%"}),
+    ("bls-cpi-month", _bls("CUSR0000SA0", ("2026-11", "337.196"), ("2026-10", "337.476"), ("2026-09", "336.298"), ("2026-08", "334.131")), {"us_cpi_mom": "2026-11 -0.1%, 2026-10 0.4%, 2026-09 0.6%"}),
+    ("bls-unemployment", _bls("LNS14000000", ("2026-11", "4.0")), {"us_unemployment": "2026-11 4.0%"}),
+    ("bls-payrolls", _bls("CES0000000001", ("2026-11", "159209"), ("2026-10", "159215"), ("2026-09", "159071"), ("2026-08", "159068")), {"us_payroll_change": "2026-11 -6k, 2026-10 +144k, 2026-09 +3k"}),
+    ("bls-job-openings", _bls("JTS000000000000000JOL", ("2026-10", "7739"), ("2026-09", "7525"), ("2026-08", "7190")), {"us_job_openings": "2026-10 7739k, 2026-09 7525k, 2026-08 7190k"}),
+    ("eurostat-hicp", {"version": "2.0", "updated": "2026-12-17T11:00:00+0100", "value": {"0": 3.8, "1": 4.0, "2": 3.7}, "dimension": {"unit": {"category": {"index": {"RCH_A": 0}}}, "coicop18": {"category": {"index": {"TOTAL": 0}}}, "geo": {"category": {"index": {"EA": 0}}}, "time": {"category": {"index": {"2026-09": 0, "2026-10": 1, "2026-11": 2}}}}}, {"euro_hicp_yoy": "2026-11 3.7%, 2026-10 4.0%, 2026-09 3.8%"}),
+    ("ons-cpi", {"months": [{"label": "2026 SEP", "value": "3.5"}, {"label": "2026 OCT", "value": "3.6"}, {"label": "2026 NOV", "value": "3.6"}], "description": {"cdid": "D7G7", "nextRelease": "20 January 2027", "releaseDate": "2026-12-16T00:00:00.000Z"}}, {"uk_cpi_yoy": "2026 NOV 3.6%, 2026 OCT 3.6%, 2026 SEP 3.5%; next release 20 January 2027"}),
+    ("boc-overnight-rate", {"observations": [{"d": "2026-12-30", "V39079": {"v": "2.75"}}, {"d": "2026-12-29", "V39079": {"v": "2.75"}}, {"d": "2026-12-28", "V39079": {"v": "2.75"}}]}, {"boc_overnight_rate": "2.75% on 2026-12-30, unchanged since 2026-12-28"}),
+    ("usgs-quakes", dict(metadata=dict(generated=1798835450000), features=[dict(properties=dict(time=t, mag=m, type="earthquake")) for t, m in (
+        (1798683420127, 6), (1798636121538, 6), (1798441724591, 5.6), (1798407813640, 5.7), (1798406959461, 5.8), (1798319317510, 5.5), (1798235543612, 5.5), (1797886024311, 5.5), (1797728418662, 5.8), (1797716182332, 5.8), (1797660181622, 5.7), (1797656206701, 5.5), (1797622975695, 5.5), (1797598485853, 7.1), (1797577608168, 5.9), (1797455582197, 5.7), (1797382848563, 5.7), (1797242903499, 5.7), (1797074438879, 5.5), (1796827744774, 5.9), (1796612427524, 5.5), (1796559693714, 5.5), (1796536998401, 5.6), (1796449776498, 6), (1796422557511, 6.4), (1796295586712, 5.7), (1796266624233, 5.6))]), {"quakes_m55": "M5.5+: 27 in 30 days; each UTC day from 2026-12-26 to 2027-01-01: 1 2 1 0 1 1 0", "quakes_m65": "M6.5+: 1 in 30 days, the last on 2026-12-18"}),
+    ("nws-forecast", dict(properties=dict(updateTime="2027-01-01T19:34:54+00:00", periods=[dict(startTime=s, isDaytime=True, temperature=t, temperatureUnit="F") for s, t in (
+        ("2027-01-01T15:00:00-05:00", 44), ("2027-01-02T06:00:00-05:00", 42), ("2027-01-03T06:00:00-05:00", 40), ("2027-01-04T06:00:00-05:00", 43), ("2027-01-05T06:00:00-05:00", 44), ("2027-01-06T06:00:00-05:00", 49), ("2027-01-07T06:00:00-05:00", 51))])), {"nws_forecast_highs_f": "daytime highs in F, a first day only for its rest: 01-01 44, 01-02 42, 01-03 40, 01-04 43, 01-05 44, 01-06 49"}),
+    ("metar-day", [dict(icaoId="KLGA", obsTime=at, temp=t, metarType=kind, rawOb=f"{kind} KLGA {raw}") for at, t, kind, raw in (
+        (1798833060, 6.1, "METAR", "011951Z T00611056"), (1798829460, 6.1, "METAR", "011851Z T00611072"), (1798825860, 5.6, "METAR", "011751Z T00561072"), (1798822260, 5, "METAR", "011651Z T00501067"), (1798818660, 4.4, "METAR", "011551Z T00441056"), (1798815060, 3.3, "METAR", "011451Z T00331050"), (1798811460, 2.8, "METAR", "011351Z T00281044"), (1798807860, 2.2, "METAR", "011251Z T00221044"), (1798804260, 2.2, "METAR", "011151Z T00221044"), (1798800660, 2.2, "METAR", "011051Z T00221050"), (1798797060, 2.2, "METAR", "010951Z T00221056"), (1798793460, 2.2, "METAR", "010851Z T00221044"), (1798789860, 2.8, "METAR", "010751Z T00281044"), (1798786260, 3.3, "METAR", "010651Z T00331044"), (1798782660, 3.3, "METAR", "010551Z T00331044"), (1798779060, 3.9, "METAR", "010451Z T00391050"), (1798775460, 4.4, "METAR", "010351Z T00441061"), (1798771860, 4.4, "METAR", "010251Z T00441050"), (1798768260, 5.6, "METAR", "010151Z T00561050"), (1798764660, 6.1, "METAR", "010051Z T00611050"), (1798761060, 7.2, "METAR", "312351Z T00721050"), (1798757460, 7.8, "METAR", "312251Z T00781056"), (1798753860, 8.3, "METAR", "312151Z T00831050"), (1798750260, 8.9, "METAR", "312051Z T00891072"))], {"metar_high_f": "KLGA on 2027-01-01 so far 43 F in 15 routine reports until 14:51 local time"})]
+
+
+@pytest.mark.parametrize("source, value, said", [
+    # from 300.000 to 309.450 is 3.15 percent: a half is rounded up, as the office does it
+    ("bls-cpi-year", _bls("CUUR0000SA0", ("2026-11", "309.450"), ("2026-10", "-"), ("2026-09", "306.000"), ("2025-11", "300.000"), ("2025-10", "299.000"), ("2025-09", "300.000"), ("2025-13", "1.0")), {"us_cpi_yoy": "2026-11 3.2%, 2026-09 2.0%"}),
+    ("bls-cpi-month", _bls("CUSR0000SA0", ("2026-01", "301.5"), ("2025-12", "300"), ("2025-10", "299")), {"us_cpi_mom": "2026-01 0.5%"}),
+    ("bls-unemployment", _bls("LNS14000000", ("2026-11", "4.0")), {"us_unemployment": "2026-11 4.0%"}),
+    ("bls-payrolls", _bls("CES0000000001", ("2026-11", "159000"), ("2026-10", "159006"), ("2026-09", "158900")), {"us_payroll_change": "2026-11 -6k, 2026-10 +106k"}),
+    ("bls-job-openings", _bls("JTS000000000000000JOL", ("2026-10", "7739")), {"us_job_openings": "2026-10 7739k"}),
+    ("eurostat-hicp", ESTAT, {"euro_hicp_yoy": "2026-11 3.7%, 2026-09 3.8%"}),
+    ("ons-cpi", ONS, {"uk_cpi_yoy": "2026 NOV 3.6%, 2026 OCT 3.8%, 2026 SEP 3.8%; next release 20 January 2027"}),
+    ("boc-overnight-rate", BOC, {"boc_overnight_rate": "2.75% on 2026-12-30, last day at 2.50% was 2026-12-09"}),
+    ("usgs-quakes", QUAKES, {"quakes_m55": "M5.5+: 3 in 30 days; each UTC day from 2026-12-26 to 2027-01-01: 0 0 1 0 0 0 1", "quakes_m65": "M6.5+: 1 in 30 days, the last on 2026-12-28"}),
+    ("nws-forecast", NWS, {"nws_forecast_highs_f": "daytime highs in F, a first day only for its rest: 01-01 44, 01-02 42"}),
+    # 7.2 C is 44.96 F; the special report and the one before midnight in New York do not count
+    ("metar-day", METAR, {"metar_high_f": "KLGA on 2027-01-01 so far 45 F in 2 routine reports until 14:51 local time"}), *REAL])
+def test_each_new_source_says_its_number_as_the_market_reads_it(source, value, said):
+    """S10-XL-BROAD-MARKET-RESEARCH-01: edge cases with invented numbers in the real form first, then what the sources really answered (REAL)."""
+    c, raw = SB.card(source), json.dumps(value).encode()
+    state, rows = SB.extract(c, raw)
+    assert (state, {r["field"]: r["value"] for r in rows}) == ("READ", said) and all(len(r["value"]) <= 300 for r in rows) and SB.fields_of(c) == set(said)
+    for bad in (b"{}", b"[]", b"null", b"<html>", json.dumps({**value, "Results": {}, "dimension": {}, "months": [], "observations": [], "metadata": {}, "properties": {}} if type(value) is dict else [{}]).encode()):
+        state, rows = SB.extract(c, bad)
+        assert rows == [] and state != "READ", bad
+
+
+def test_a_number_of_another_series_place_or_day_is_never_taken():
+    none = lambda source, value: SB.extract(SB.card(source), json.dumps(value).encode())[1] == []  # noqa: E731
+    assert none("bls-cpi-year", _bls("CUUR0000SA0L1E", ("2026-11", "309"), ("2025-11", "300"))) and none("bls-cpi-year", _bls("CUUR0000SA0", ("2026-11", "309"), ("2025-11", "300"), status="REQUEST_NOT_PROCESSED"))
+    assert none("bls-cpi-year", _bls("CUUR0000SA0", ("2026-11", "309"), ("2025-10", "300")))  # the same month of the year before is missing
+    assert none("ons-cpi", {**ONS, "description": {**ONS["description"], "cdid": "MGSX"}}) and none("ons-unemployment", ONS)
+    assert none("eurostat-hicp", {**ESTAT, "dimension": {**ESTAT["dimension"], "geo": dict(category=dict(index={"EU": 0}))}})
+    assert none("metar-day", [*METAR, _report("x", "2027-01-01T19:51:00", station="KORD")]) and none("metar-day", [METAR[2]])
+    for airport, count in (("KLGA", 1), ("KAUS", 0)):  # the office answered for another station than the one that was asked for
+        ask = need(topic="WEATHER", params={"airport": airport}, fields=["metar_high_f"], authority="weather.gov", max_requests=1, rule_sha256="a" * 64)
+        raw = json.dumps(METAR).encode()
+        read = dict(source_id="metar-day", url="x", requested_at=ask["cutoff"], received_at=ask["cutoff"], status=200, media_type="application/json", raw_sha256=SB.sha(raw), raw_bytes=len(raw),
+                    first_seen_at=ask["cutoff"], cache="MISS", outcome="OK", elapsed_ms=1)
+        assert len(SB.build(ask, SB.CATALOG_ORDER, {}, [read], {SB.sha(raw): raw}, "0" * 64)["reads"][0]["rows"]) == count
+    assert none("nws-forecast", dict(properties=dict(NWS["properties"], periods=[dict(p, temperatureUnit="C") for p in NWS["properties"]["periods"]])))
+    high = lambda *reports: SB.extract(SB.card("metar-day"), json.dumps(reports).encode())[1][0]["value"]  # noqa: E731
+    assert " 32 F " in high(_report("T00001000", "2027-01-01T17:51:00")) and " 31 F " in high(_report("T10061020", "2027-01-01T17:51:00")) and " -4 F " in high(_report("T12001220", "2027-01-01T17:51:00"))
+    assert " 43 F " in high(_report("no tenths", "2027-01-01T17:51:00", temp=6.1)) and "2026-07-01 so far" in high(_report("T02001000", "2026-07-02T03:59:00")) and "2026-07-02 so far" in high(_report("T02001000", "2026-07-02T04:00:00"))
+    for day, summer in (("2026-03-07", False), ("2026-03-08", True), ("2026-10-31", True), ("2026-11-01", False), ("2027-03-14", True), ("2027-11-07", False)):
+        assert SB._summer(SB.date.fromisoformat(day)) is summer, day
+
+
+def test_an_impossible_number_or_time_makes_the_whole_answer_unreadable():
+    """A source that says something impossible once is not believed in its other rows either."""
+    said = lambda source, value: SB.extract(SB.card(source), json.dumps(value).encode())  # noqa: E731
+    report = _report("T00611056", "2027-01-01T19:51:00")
+    for bad in (dict(obsTime=0), dict(obsTime=10**15), dict(obsTime=-1), dict(obsTime=True), dict(temp=200, rawOb="x"), dict(temp=-91, rawOb="x"), dict(rawOb="METAR KLGA T09990000")):
+        assert said("metar-day", [METAR[1], {**report, **bad}]) == ("UNREADABLE", []), bad
+    assert said("metar-day", [METAR[1], {**report, "temp": None, "rawOb": "METAR KLGA M/M"}])[1][0]["value"].startswith("KLGA on 2027-01-01 so far 45 F in 1 routine")  # a report without a temperature is none
+    first, *others = QUAKES["features"]
+    for bad in (dict(mag=99), dict(mag="Infinity"), dict(time=0), dict(time=first["properties"]["time"] + 86_400_000), dict(time=10**18)):
+        assert said("usgs-quakes", {**QUAKES, "features": [dict(properties={**first["properties"], **bad}), *others]}) == ("UNREADABLE", []), bad
+    assert said("usgs-quakes", {**QUAKES, "metadata": dict(generated=10**18)}) == ("UNREADABLE", [])
+    for rate in ("NaN", "Infinity", "380", "-51"):
+        assert said("ons-cpi", {**ONS, "months": [*ONS["months"], dict(label="2026 DEC", value=rate)]}) == ("UNREADABLE", []), rate
+        assert said("eurostat-hicp", {**ESTAT, "value": {"0": 3.8, "2": rate}}) == ("UNREADABLE", []), rate
+        assert said("boc-overnight-rate", dict(observations=[*BOC["observations"], dict(d="2026-12-31", V39079=dict(v=rate))])) == ("UNREADABLE", []), rate
+    hot = [dict(p, temperature=151) for p in NWS["properties"]["periods"]]
+    assert said("nws-forecast", dict(properties=dict(NWS["properties"], periods=hot))) == ("UNREADABLE", [])
+
+
+def test_the_piece_of_a_new_source_stays_short_and_holds_its_newest_number():
+    rows = _bls("CUUR0000SA0", ("2026-11", "309.450"), *((f"{y}-{m:02d}", "300.000") for y in (2026, 2025, 2024) for m in range(10, 0, -1)))
+    for source, value, text in (("bls-cpi-year", rows, b"309.450"), ("ons-cpi", ONS, b"20 January 2027"), ("metar-day", METAR * 40, b"T00611056"), ("nws-forecast", {"@context": "x" * 9000, **NWS}, b"T06:00:00")):
+        raw = json.dumps(value).encode()
+        piece = SB.part(SB.card(source), raw.replace(b'"description": {', b'"description":{'))
+        assert piece is not None and text in piece and len(piece) <= SB.card(source)["rows"]["piece"][1], source
+    assert SB.part(SB.card("bls-cpi-year"), b"{}") is None
+    ask = need(topic="WEATHER", params={"airport": "KAUS"}, fields=["metar_high_f", "nws_forecast_highs_f"], authority="weather.gov", rule_sha256="a" * 64)
+    assert [c["source_id"] for c in SB.select(SB.check_need(ask), {})] == ["metar-day", "nws-forecast"]
+    for bad in ("KXXX", "KAUS&ids=KLGA", "kaus", ""):
+        with pytest.raises(CycleStop, match="NEED_PARAMS_INVALID"):
+            SB.check_need({**ask, "params": {"airport": bad}})
+
+
 def test_only_final_releases_count():
     tags = ("v2.4.1", "2.5.0rc1", "v2.5.0-beta", "2.5", "nightly", "v3", "2.4.1.post1", "V2.6.0", "release-2.7.0", "2.4.1.")
     raw = json.dumps([{"tag_name": t, "published_at": "2027-01-05T00:00:00Z", "prerelease": False} for t in tags] + [{"tag_name": "v9.9", "published_at": "2027-01-05T00:00:00Z", "prerelease": True}]).encode()
@@ -967,7 +1081,7 @@ def test_the_decisions_of_the_ecb_have_a_field_of_their_own():
 
 def test_a_redirect_keeps_the_form_of_its_card():
     for c in SB.CARDS:
-        own = SB.address(c, {"params": {"station": "KNYC", "repository": "a/b", "package": "p", "words": "a b", "year": "2026"}})
+        own = SB.address(c, {"params": {"station": "KNYC", "repository": "a/b", "package": "p", "words": "a b", "year": "2026", "airport": "KAUS"}})
         assert R.re.fullmatch(SB.address_form(c), own)
         for other in (own + "&x=1", own + "/x", own.replace("https://", "https://x."), f"https://{c['host']}/login"):
             assert not R.re.fullmatch(SB.address_form(c), other), (c["source_id"], other)
@@ -1209,3 +1323,26 @@ def test_command_line(tmp_path, monkeypatch, capsys):
     assert R.main(["read", "--need", str(path), "--store", str(store)]) == 1 and json.loads(capsys.readouterr().out) == {"status": "REFUSED", "code": "NEED_INVALID"}
     assert R.main(["cards"]) == 0 and json.loads(capsys.readouterr().out)["catalog_sha256"] == SB.CATALOG_SHA256 == sha(canonical(list(SB.CARDS)))
     assert len(R.code_sha256()) == 64 and CODE
+
+
+def test_a_hostile_news_list_costs_little_time_and_no_number_is_minus_zero():
+    card, begun = SB.card("ecb-press-feed"), time.process_time()
+    for raw in (b"<rss>" + b"<item " * 20_000 + b"</rss>", b"<rss><entry " + b"<item><link></link></item>" * 4_000 + b"</rss>", b"<rss><!--" + b"<item " * 20_000 + b"--><item>x</item></rss>"):
+        SB.feed_part(card, raw)
+    assert time.process_time() - begun < 5  # before: 18 seconds for the first one alone
+    assert SB._half_up(SB.Decimal("-0.02"), "0.1") == "0.0" and SB._half_up(SB.Decimal("-0.05"), "0.1") == "-0.1"
+
+
+def test_a_news_list_gives_the_entry_of_the_day_and_its_neighbours():
+    from src.data_layer.analytical_research import source_grounding as SG
+    card, entry = SB.card("ecb-press-feed"), lambda n, kind="inter": f"<item><title>News {n}</title><link>https://www.ecb.europa.eu//press/pr/date/2026/html/ecb.{kind}261217~e2c981aef6.en.html</link>{'x' * 200}</item>"
+    feed = lambda day: "<rss><channel>" + "".join(entry(n, "mp" if n == day else "inter") for n in range(12)) + "</channel></rss>"  # noqa: E731
+    for day, kept in ((0, range(0, 3)), (7, range(5, 8)), (11, range(9, 12)), (None, range(0, 3))):
+        raw = feed(day).encode()
+        part = SB.feed_part(card, raw)
+        assert part in raw and len(SG._visible_text(part)) <= SB.FEED_PART and [n for n in range(12) if f"News {n}<".encode() in part] == list(kept), day
+    long = f"<rss>{entry(1, 'mp').replace('xx', 'yy' * 20)}{entry(2)}</rss>".encode()
+    assert SB.feed_part(card, long).count(b"<item>") == 1  # the entry itself is never cut
+    hidden = feed(7).replace("x" * 200, "<![CDATA[" + "x" * 200 + "]]>").encode()
+    assert SB.feed_part(card, hidden).count(b"<item>") == 9  # words that a reader does not see take no room
+    assert SB.feed_part(card, b"<rss></rss>") is SB.feed_part(card, b"<rss><item>short</item></rss>") is SB.feed_part(SB.card("usgs-quakes"), feed(1).encode()) is None

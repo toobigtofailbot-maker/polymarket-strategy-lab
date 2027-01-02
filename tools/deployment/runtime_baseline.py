@@ -676,6 +676,9 @@ def _in_use(database: pathlib.Path) -> bool:
     return any(os.path.lexists(f"{database}{end}") for end in ("-journal", "-wal"))
 
 
+AGAIN_SECONDS = 2
+
+
 def _copy_by_sqlite(source: pathlib.Path, target: pathlib.Path) -> None:
     source_db, target_db = sqlite3.connect(f"file:{source}?mode=ro", uri=True), sqlite3.connect(target)
     try:
@@ -807,12 +810,16 @@ def create_backup(
                     target.unlink(missing_ok=True)
                     packed += _packed_instead(source, relative)
                     continue
-            if live:
+            for left in (1, 0) if live else ():
                 target.unlink(missing_ok=True)
                 try:
                     _copy_by_sqlite(source, target)
+                    break
                 except (sqlite3.Error, OSError) as error:
-                    raise BaselineError(f"BACKUP_DATABASE_NOT_READABLE {relative.as_posix()}") from error
+                    if not left:
+                        raise BaselineError(f"BACKUP_DATABASE_NOT_READABLE {relative.as_posix()}") from error
+                    target.with_name(target.name + "-journal").unlink(missing_ok=True)
+                    time.sleep(AGAIN_SECONDS)  # a service that has just started again heals its database in this moment
             inventory.append(
                 {
                     "path": relative.as_posix(),

@@ -2087,6 +2087,7 @@ const paperSystem: PaperSystemResponse = {
       groups: null,
       groups_needed: null,
       topics: { fed: { state: "QUARANTINED", changes_ns: 1799388000000000000, ended_entries: 2 } },
+      families: { WEATHER: { events: 21, model_error: "0.1210", market_error: "0.1430", net_per_share: "0.0120", evidence: { forecaster: "12.40", falsifier: "1.10", both: "6.02" }, state: "PROVEN" } },
       joined_themes: 0,
       proposed_lessons: [{ role: "FALSIFIER", trigger: "OUTPUT_INVALID", text: "Answer with exactly the fields that are asked for." }],
     },

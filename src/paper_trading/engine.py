@@ -40,6 +40,7 @@ from .models import (
     build_strategy_binding,
     content_id,
     dataclass_from_mapping,
+    limits_mapping,
     decimal_text,
     validate_market_event,
     validate_fill,
@@ -106,7 +107,7 @@ def state_to_mapping(state: PaperState) -> dict[str, object]:
     return {
         "session_id": state.session_id,
         "binding": binding,
-        "limits": asdict(state.limits),
+        "limits": limits_mapping(state.limits),
         "control_state": state.control_state,
         "account": account_to_mapping(state.account),
         "orders": [asdict(item) for item in state.orders],
@@ -633,7 +634,7 @@ class PaperEngine:
             "papersession:sha256:",
             {
                 "binding_id": binding.binding_id,
-                "limits": asdict(limits),
+                "limits": limits_mapping(limits),
                 "session_label": session_label,
                 "created_time_ns": created_time_ns,
             },
@@ -661,7 +662,7 @@ class PaperEngine:
             {
                 "session_id": session_id,
                 "binding_id": binding.binding_id,
-                "limits": asdict(limits),
+                "limits": limits_mapping(limits),
                 "simulated_paper_only": True,
             },
             state,
@@ -696,7 +697,7 @@ class PaperEngine:
             {
                 "binding_id": binding.binding_id,
                 "binding_kind": binding.binding_kind,
-                "limits": asdict(limits),
+                "limits": limits_mapping(limits),
                 "session_label": session_label,
                 "created_time_ns": created_time_ns,
             },
@@ -729,7 +730,7 @@ class PaperEngine:
                 "simulated_paper_only": True,
                 "qualification_claim": False,
                 "gate_c_eligible": False,
-                "limits": asdict(limits),
+                "limits": limits_mapping(limits),
             },
             state,
         )
@@ -778,7 +779,7 @@ class PaperEngine:
             {
                 "binding_id": binding.binding_id,
                 "binding_kind": binding.binding_kind,
-                "limits": asdict(limits),
+                "limits": limits_mapping(limits),
                 "session_label": session_label,
                 "created_time_ns": created_time_ns,
                 "continued_from": source,
@@ -812,7 +813,7 @@ class PaperEngine:
                 "simulated_paper_only": True,
                 "qualification_claim": False,
                 "gate_c_eligible": False,
-                "limits": asdict(limits),
+                "limits": limits_mapping(limits),
                 "continued_from": source,
             },
             state,

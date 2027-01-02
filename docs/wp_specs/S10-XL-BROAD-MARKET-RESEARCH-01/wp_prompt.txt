@@ -1,0 +1,305 @@
+Package Identity:
+  WP ID: S10-XL-BROAD-MARKET-RESEARCH-01
+  Title: More paper places, research in every category, and a score against the market
+  Repository: toobigtofailbot-maker/polymarket-strategy-lab
+  Base branch: main
+  Required predecessor: PR328 accepted head 4fe3870e68d443c16c3a6816b9c07511e7a279e3; merge b7d2661c3c81a3e9047090f2e3c5ec58f4380f77
+  Suggested branch: claude/project-thread-xsss18
+  Package class: PAPER_RESEARCH_EXPANSION
+  Package size class: XL (50 exact paths, at most 50: the permanent rule of the owner of 2026-12-25 for authorized XL packages; this package was ordered by the owner on 2027-01-01)
+  Evidence mode expected: PUBLIC_VERIFIER_PASS
+  Governance track expected: PROTECTED
+  Product impact: more places, more categories, more sources and an honest score, all only under a new record of version 3
+  Runtime impact: none on a host by this package
+  Network impact: public read-only addresses of official sources in the closed catalogue, one more public query field of the market catalogue; Git, CI and PR workflow
+  Credential impact: no credential, value, sign-in or renewal is touched; the module that keeps the credential only takes one more version name of the standing record
+  Dependency impact: NONE
+  Trading impact: simulated money only; no order, wallet or venue path
+Recommended Claude/Codex Mode:
+  Model/reasoning: Opus 5.6, medium
+  Reason: known modules with protected paper and risk code; Ponytail LITE first
+  Escalate to higher reasoning or STOP if: a hard stop below applies
+
+BEGIN_GOVERNANCE_AUTHORITY_V1
+risk_level: 4
+workflow_governance: true
+local_offline_tooling: true
+canonical_evidence_policy: true
+docs: true
+tests: true
+source_runtime: true
+workflow_files: false
+dependencies: false
+network: true
+credentials: true
+scheduler: true
+hermes_runtime: true
+strategy: false
+paper: true
+execution: false
+live: false
+END_GOVERNANCE_AUTHORITY_V1
+
+## Exact changed-file scope
+- AGENTS.md
+- docs/ai/codex/README.md
+- docs/ai/codex/WP_EXECUTION_STATE_MACHINE.md
+- docs/ai/codex/wp_outcomes.json
+- docs/autonomous_paper_system_contract.md
+- docs/deferred_items_log.md
+- docs/hermes_delegated_specialists_contract.md
+- docs/project_status.md
+- docs/repo_truth_index.md
+- docs/status_entries/S10-XL-BROAD-MARKET-RESEARCH-01.md
+- docs/wp_specs/S10-XL-BROAD-MARKET-RESEARCH-01/draftability_certificate.json
+- docs/wp_specs/S10-XL-BROAD-MARKET-RESEARCH-01/wp_prompt.txt
+- docs/wp_specs/S10-XL-BROAD-MARKET-RESEARCH-01/wp_spec.json
+- src/data_layer/analytical_research/source_broker.py
+- src/data_layer/analytical_research/v2_prospective_campaign.py
+- src/data_layer/polymarket/market_truth_data_api.py
+- src/operator_cockpit.py
+- src/operator_cockpit_agent_ops.py
+- src/operator_cockpit_frontend/src/api.ts
+- src/operator_cockpit_frontend/src/foundation.stories.tsx
+- src/operator_cockpit_frontend/src/views/ops.tsx
+- src/paper_trading/engine.py
+- src/paper_trading/models.py
+- src/paper_trading/risk.py
+- src/paper_trading/simulated_risk.py
+- src/research_runtime/autonomous_paper.py
+- src/research_runtime/hermes_controlled_runtime/oauth_plan_stage_b.py
+- src/research_runtime/paper_policy.py
+- src/status_envelope.py
+- tests/deployment/test_autonomous_paper.py
+- tests/deployment/test_runtime_baseline.py
+- tests/paper_trading/test_risk_accounting.py
+- tests/research_runtime/test_autonomous_opportunity_cycle.py
+- tests/research_runtime/test_paper_policy.py
+- tests/test_architecture_boundaries.py
+- tests/test_operator_cockpit_ops.py
+- tests/test_status_envelope.py
+- tests/tools/alpha/test_hermes_provider_specialists.py
+- tests/tools/alpha/test_paper_forward.py
+- tests/tools/alpha/test_source_broker.py
+- tests/tools/validation/test_check_skill_registry.py
+- tools/alpha/run_hermes_provider_specialists.py
+- tools/alpha/run_near_term_market_screener.py
+- tools/alpha/run_paper_forward.py
+- tools/alpha/run_v2_forecast_bridge.py
+- tools/deployment/README.md
+- tools/deployment/run_autonomous_paper.py
+- tools/deployment/runtime_baseline.py
+- tools/deployment/systemd/polymarket-paper-backup.service
+- tools/validation/check_skill_registry.py
+
+## Objective and ADOPT LOOP
+The owner ordered this package on 2027-01-01: 16 simultaneous paper positions; broad research and qualification in all promising categories; correct least orders and remaining findings; research throughput inside the verified allowances; stronger continuous research and bounded self-improvement; one register of all cloud reports and JARVIS findings with implementation of what is validated and in scope; risk-based acceptance through native review.
+Under a new record of version 3 the paper system may hold up to 16 positions, looks at markets of every category as research first, reads official sources with clear rights, counts the least order in shares, keeps daily places for second looks, forecasts a held market again only for new evidence, and scores every family of forecasts against the market price with a reading that stays valid when it is read daily. One held market without a price no longer stops the sale or the purchase of another one; it counts at its worst against every limit. Beside it: a read-only status envelope, skill receipts bound to package, commit and computer, an operational acceptance of 12 hours that is never told as the 24 hours of F12, and no module of the live path or the gateway in any paper service. No rule that changes what is chosen, forecast, scored or bought acts under a record of version 1 or 2; only the aids act for every record: the place of an error, the second attempt of a backup, a freeze that waits until the clock is past the last row, the envelope, the receipts and the runbook. No order, wallet, credential or live capital.
+KEEP: native paper and risk engine, every signed limit, role contracts, grounding check, second look, bootstrap, bounded learning, routes and daily allowances. ADAPT: record, plan, case and policy by one version each; the choice of markets; the catalogue of sources; the worst case of a holding without a price; runbook; skill receipt. ADOPT: a likelihood-ratio reading after the method of always valid tests, as a formula of a few lines without a package; the envelope rules of the project instructions V5. REJECT: a looser disagreement guard, price-sum arbitrage, sources whose terms do not allow an automated reader, a second router, scheduler or ledger, and trafilatura for reading facts. DEFER: what the deferred items name. The register with all findings and reasons is part of the evidence return.
+
+## Authority / Non-Authority Posture
+Reference docs/ai/codex/PROTECTED_PATHS.md Centralized Boundary Group Reference. Authorized and only so far: paper engine, the field unpriced_holdings in the limits of the simulated account, its mapping (also where a simulation profile writes its limits) and its use in the risk check, and nothing else of the engine; paper, plan, record, choice, score and learning range; Hermes runtime, one version name in siwc_standing, the case of schema version 5 and the sealed digests, without any provider call; credential boundary, only that the file of siwc_standing also keeps the credential, whose handling does not change; network, the named public source cards and the field include_tag of the public market catalogue; deployment, one file of commands, the backup's second attempt, two stricter lines in the unit file of the daily backup and the runbook; dashboard, one page; workflow governance, the merge sentence that states the owner's standing delegation, the skill receipt and the outcome row of the merged predecessor; canonical evidence policy, only this package's own frozen files.
+
+Mode separation proof for the paper engine: the new limit exists only in a plan of version 5, which only a record of version 3 makes; a plan up to version 4 that names it is refused; the stored limits of older accounts keep their bytes, because the field is written only when it is set. The live path, its gateway and its pinned files are unchanged, and a test shows that the paper services load none of them.
+
+Implementation authority: the exact scope above, after the independent certificate.
+Report/export authority: status, envelope, reports and pages that authorize nothing.
+Paper authority: software only; no new rule of choice, score or entry acts before the owner signs a record of version 3. Execution authority: NONE. Live authority: NONE. Dependency-change authority: NONE. Credential authority: NONE beyond the version name above.
+Runtime/scheduler authority: NONE; one unit file gets two stricter lines; no host effect.
+Network authority: Git, CI and PR workflow for this package; the running system reads the named cards only under a signed record.
+
+## Pre-draft facts (one pass, before this freeze)
+- PR328 is merged; its merge commit is the base. PR268 is open, older and untouched. PR326 and PR327 are open, made by a bot, and change only dependencies.
+- A census of 4,500 busy public markets on 2027-01-01: the program at the base can forecast 19. No topic rule fits 3,784, the rule text is longer than 3,000 bytes for 406, and 291 have other labels than Yes and No.
+- 1,200 public books and 4,000 public trades of the same day agree that the venue counts its least order of five in shares. The official page still said USDC on that day, as on 2026-10-27, so here the data decided against the page; the pinned live modules keep the reading of the page (D012); the simulated account asks for that number of shares and for one dollar.
+- In a simulation with the real selection code and six daily places a forecast far from the market got no second look in any of eight cases at the base, and in seven of nine with kept places.
+- At the base a held market with a one-sided book makes the equity unknown, and the risk check then refuses every order of the account. Shown by the new test on both plan versions.
+- Each new source was read once in its real form on 2027-01-01, and its saved answer is the fixture of its test. The statistics office answers 25 questions a day without a key; six cards that each wait six hours ask at most 24.
+- The pinned runtime adds about 3,700 bytes of its own and sends the question twice, inside one bound of 16,384 bytes. A weather task with a rule of 4,557 bytes went over it on the wire, after its place of the day was claimed. Now it fits, and a longer one is refused while it is planned; the usage record of a run with the pin shows one claim for two such tasks. Of the 4,500 markets 31 have a rule longer than 5,000 bytes.
+- A refusal by the older size check of the text alone never claimed a place.
+- Under systemd 255 a read-only folder alone could still be moved with its parent; with the parent as a mount of its own neither can be moved, and the links between backups still work.
+- No edge is proven in any category. A family that looks proven by luck alone is held to at most one of ten series by the evidence value.
+- The change was made and tried in a scratch clone outside the repository before this freeze, as the scope probe.
+- Probe result: the complete Linux suite of the trial, in seven parts, passed 16,008 tests and left out 147. Three scope guards failed, and only because the certificate file does not exist yet; no other path outside the scope was asked for. One guard on imports found a new import of the paper command; the import was taken out and the guard passes. With the real pinned Hermes the 74 tests of the specialists and the conversation pass, and a weather task with the longest allowed rule is asked and answered inside the signed bounds. All 56 stories of the page opened in a browser without an error.
+- Each guard of the earlier trial, fifteen in all, was removed one at a time and made a test fail. The guards added since then are tried the same way on the final head. Every number of the final head is measured again after the certificate; no result of the trial counts as evidence of the head.
+
+## Frozen design
+D1 Every new rule that changes what is chosen, asked, scored or bought asks is_third(record), also where a requirement does not repeat it: R002 to R012, R015 and R017 speak of a record of version 3 and its plan of version 5. That includes the order of waiting tasks and the scores on the page. Journals, plans, stores, receipts and answers of earlier releases are worked out again with the same bytes and digests.
+D2 MAX_ENTRIES and MAX_IN_PLAY stand once; record, plan, request and page read them.
+D3 A research topic runs the same way up to the order, so its score is comparable; RESEARCH_ONLY stands before places, share, bootstrap and risk and uses no attempt.
+D4 The evidence value multiplies, event by event, how much likelier the result was under the market price moved a quarter of the way to the forecast. Markets of one event are averaged. It is a rule for simulated entries and no proof of profit; F13 and F14 keep their sample and time.
+D5 The score of the falsifier and of the mean of both is shown for reading and decides nothing.
+D6 WORST_CASE invents no price. The exposure of an unpriced holding is its greatest possible value and its equity its smallest one, so each limit can only become tighter than with a true price. Before, such a holding refused every order; now a sale and a purchase of another market are possible inside all limits, and the traded asset still needs its own fresh book.
+D7 A policy of version 2 differs from version 1 only in the upper end of one knob. The template offers version 1.
+D8 The envelope has no client, no store and no command that writes, and no dependency on another project.
+D9 The pinned live module keeps its own copy of the arithmetic, because its bytes are part of a gate; a test holds both equal.
+D10 The sentence on the merge states what the owner decided; the author of a change still never merges it.
+D11 OA-12 and F12 start at the same T0 and are reported apart. No frozen gate becomes shorter: the shorter lengths of row B7 of the runbook are for later releases and never stand in the place of F12 where F12 is required.
+D12 No bound of the custody process moves for a longer rule. Under a record of version 3 the source texts get shorter instead, down to what the grounding check still admits; what does not fit then is refused while it is planned.
+
+## Requirements
+- R001 record_version_3: A record of version 3 may name up to 16 open entries and 64 topics, each with a stage PAPER or RESEARCH_FIRST, and a policy of version 1 or 2. Records of version 1 and 2 keep exactly what they allowed.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_a_version_3_record_has_more_places_and_a_stage_for_each_topic
+- R002 sixteen_through_the_chain: Collector, step service and paper runner carry more than eight positions at once, follow, end and show them, and a research market in the same cycles is judged and never bought.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_sixteen_places_and_a_research_market_through_the_whole_chain
+- R003 least_order_in_shares: A plan of version 5 reads the least order as shares and keeps one dollar as the smallest amount; earlier plans keep their reading.
+  Evidence: tests/tools/alpha/test_paper_forward.py::test_version_5_reads_the_least_order_as_shares_and_keeps_one_dollar
+- R004 research_is_never_sent: A market of a research topic is judged like every other one and its order is refused as RESEARCH_ONLY, in the standard way, in the learning share and in the bootstrap.
+  Evidence: tests/tools/alpha/test_paper_forward.py::test_a_research_market_is_judged_like_every_other_and_never_sent
+- R005 version_5_alone: Only a plan of version 5 has the new places and names; each missing, doubled, foreign or older field is refused.
+  Evidence: tests/tools/alpha/test_paper_forward.py::test_only_a_version_5_plan_has_the_new_places_and_names
+- R006 unpriced_holding: Under a plan of version 5 a held market without a price counts one unit for each share against every exposure limit and nothing in the equity of the loss limits; it no longer stops an order in another market, whose own fresh book stays required.
+  Evidence: tests/tools/alpha/test_paper_forward.py::test_a_held_market_without_a_price_no_longer_stops_the_sale_of_another
+- R007 places_for_second_looks: The last daily model places are kept for open second looks and for forecasts that no cycle has judged yet, and for nothing else.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_the_last_places_of_a_day_are_kept_for_second_looks_only
+- R008 held_only_when_new: A held market is forecast again only when its source says something else, its rule changed or a role answered a question; the sale at its holding time does not depend on it.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_what_is_held_is_forecast_again_only_when_something_is_new
+- R009 no_usable_book: A market whose known spread is over ten cents is counted as BOOK_EMPTY_OR_WIDE and takes no place; an unknown spread is not guessed.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_a_market_without_a_usable_book_takes_no_place
+- R010 families_take_turns: Places and forecasts go round the families; in a family the better readable market goes first, and every fourth place goes by turn alone.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_places_and_forecasts_go_round_the_families
+- R011 score_against_market: Each ended forecast is scored against the market price of its own moment, each event once. A family is PROVEN only with 20 events, a smaller error, a positive result and evidence of ten, and falls back by itself.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_a_family_gets_entries_only_while_its_forecasts_beat_the_market
+- R012 seldom_proven_by_luck: Forecasts that know nothing reach the evidence value in at most one of ten series, however often it is read.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_forecasts_without_knowledge_seldom_look_proven_however_often_one_looks
+- R013 official_sources: Each new source card says its number as the market reads it, from one saved real answer; a changed shape or an impossible number or time gives nothing.
+  Evidence: tests/tools/alpha/test_source_broker.py::test_each_new_source_says_its_number_as_the_market_reads_it
+- R014 no_foreign_number: A number of another series, place or day is never taken.
+  Evidence: tests/tools/alpha/test_source_broker.py::test_a_number_of_another_series_place_or_day_is_never_taken
+- R015 long_rules: A rule of up to 5,000 bytes reaches the forecaster whole in a case of schema version 5, and a case of an earlier schema refuses its longer pieces.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_a_long_rule_reaches_the_forecaster_whole_in_a_case_of_its_own
+- R016 custody_takes_version_3: The custody process takes the standing record in versions 1 to 3 with the same checks and refuses every other version.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_the_custody_takes_every_form_of_the_record_that_the_service_takes
+- R017 silent_models: No role task is made while the models service gives no sign of life, and the reason is told.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_no_task_is_made_for_a_models_service_that_is_silent
+- R018 error_place: An unexpected error tells its kind and its last own places and never its text.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_an_unexpected_error_tells_its_place_and_nothing_else
+- R019 no_live_module: No paper service loads a module of the live path or the gateway, also not late; of Gate C only the data forms are loaded, for one error class.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_the_paper_services_load_no_module_of_the_live_path
+- R020 same_size_arithmetic: The fee and size arithmetic outside the live path gives the same answers and refusals as the pinned one.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_the_fee_and_size_without_the_live_path_give_the_same_answers
+- R021 status_envelope: The reader of the status envelope takes the same event once and refuses a changed one, another project, a stale or missing release, old facts, an unknown version and every scope but READ_ONLY.
+  Evidence: tests/test_status_envelope.py::test_what_does_not_fit_is_refused
+- R022 no_own_review: An old, foreign, own or forged review in an envelope is refused.
+  Evidence: tests/test_status_envelope.py::test_old_foreign_and_own_reviews_are_refused
+- R023 envelope_command: The command envelope prints the last status with states and digests and without amounts, positions or the record.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_the_status_goes_into_the_envelope_without_amounts
+- R024 bound_receipts: A kept skill receipt counts only for its own package, commit and computer and only when the session file still shows the same runs. It also tells which library documents were really read, without the words of a question.
+  Evidence: tests/tools/validation/test_check_skill_registry.py::test_a_kept_receipt_counts_only_for_its_own_package_commit_and_computer
+- R025 acceptance_names: The runbook names the first operational acceptance of 12 hours and F12 of 24 hours apart, with one start, and the length for each kind of change.
+  Evidence: tests/deployment/test_runtime_baseline.py::test_the_first_acceptance_is_never_told_as_the_24_hours
+- R026 market_weight: Only a policy of version 2, which only an owner signs under a record of version 3, lets the weight of the market be learned up to 0.80; version 1 ends at 0.50.
+  Evidence: tests/research_runtime/test_paper_policy.py::test_only_a_policy_of_version_2_lets_the_market_weigh_more_than_half
+- R027 repo_truth: Contracts, status, routing and deferred items say what is true now, and the three routing documents of this scope name the same merge rule; two older copies are named as an open item. The outcome row of the merged predecessor is added; this package writes no row of its own.
+  Evidence: tests/tools/validation/test_check_skill_registry.py::test_the_routing_documents_say_who_merges_and_know_the_last_merge
+- R028 backup_second_attempt: A database that changes or is healed by its service during its copy costs one more attempt after two seconds; a second failure still ends the backup with its reason, and no half copy is kept.
+  Evidence: tests/deployment/test_runtime_baseline.py::test_a_journal_that_a_kill_left_does_not_stop_the_backup
+- R029 room_in_a_task: Under a record of version 3 the task text of every family keeps its room with the longest rule: of a news list only the entry that states the day and its neighbours go in. The size of the whole request is checked before a place of the day is claimed, so a task that is too long costs none.
+  Evidence: tests/deployment/test_autonomous_paper.py::test_the_text_of_a_task_keeps_its_room_for_every_family
+- R030 sources_read_only: The unit of the daily backup can read the folder of the research sources and can neither change, remove nor rename it or its parent.
+  Evidence: tests/deployment/test_runtime_baseline.py::test_the_check_and_backup_timers_are_offline_low_and_start_nothing_alone
+
+## Prior deferred items
+New: S10-XL-BROAD-MARKET-RESEARCH-01-D001 to D013 in docs/deferred_items_log.md. S10-PAPER-RECORD-V2-CUSTODY-01-D002 stays open as D004 here; D001 and D003 of that package stay as they are.
+
+## Skills
+Ponytail LITE first, Spec Kit second on an external scratch projection, Find Skills third, proven by the receipt of this mission; then wp-predraft-inspector, wp-minimum-test-plan, wp-one-shot-review, wp-readiness-preflight, runtime-authority-boundary-review, financial-invariant-check, verification-before-completion and pr-evidence-reconcile where they apply. Record what was really invoked and what was not.
+
+## Context Budget
+Read first: the startup files, then this package's sections and the scoped files. Read only if blocked: the stream recorder, the research cycle and the frozen files of earlier packages. Do not read or touch: every path outside the exact scope in src/, tools/, tests/ and docs/, above all live, gateway, workflow, dependency and lock files, real owner files and credentials. Search terms: is_third, RESEARCH_ONLY, unpriced_holdings, evidence, least_shares, status_envelope.
+
+## Compatibility / Impossibility Check
+Every record, plan, journal, store, receipt and answer that was accepted stays accepted with the same digest. Made markets prove the rules and refusals; they prove no market behaviour and no profit. Without the pinned Hermes, as on the hosted runner, the whole role task with a long rule is left out there; it runs on Linux with the pinned Hermes before the review.
+
+## Hard stops
+- STOP if main drifted, the tree is dirty or the predecessor is missing, because the certificate binds the base commit.
+- STOP before any product edit on the branch without an independent certificate over these exact bytes, because this package is PROTECTED.
+- STOP if any row, plan or limit under a record of version 1 or 2 would change, because running evidence rests on them.
+- STOP if a signed limit, the disagreement guard, the grounding check or the bootstrap would become wider, because none is authorized.
+- STOP if a research market could be bought before its family is PROVEN, because no category has shown an edge.
+- STOP if a live, gateway, wallet, dependency, lock or workflow file must change, or anything in oauth_plan_stage_b.py other than the version name in siwc_standing, because none is authorized.
+- STOP if a source would need a key, a new account, payment or a way round a refusal, because only the owner can grant it.
+- STOP if a changed file lies outside the exact scope, because scope changes need a new certificate.
+- STOP as blocked if a required final test, security check or hosted check cannot run, because an unverified head is not reviewable.
+
+## Evidence plan
+Negative-test matrix, in code:
+- R001: 17 entries; a stage that is missing, empty or unknown; 65 topics; fewer markets than entries; nine entries, 33 topics, a stage or policy version 2 under version 2
+- R002: the ninth position; a research market with an edge
+- R003: unknown least order; one tenth of a share too few; five shares for 20 cents; the older plan
+- R004: the same edge in a paper market; the bootstrap, whose attempt stays unused
+- R005: 17 entries; a missing market; zero; a foreign market; names of version 5 in version 4
+- R006: version 4 with the same books still keeps both; a limit that the worst case breaks
+- R007: no open look and no fresh forecast: nothing is kept
+- R008: the same source read again; a new reading with the same words
+- R009: ten cents exactly; no spread given
+- R010: one family with many markets
+- R011: 19 events; many markets of one event; faint evidence; later losses
+- R012: a look after every event
+- R013: refused answer, missing month, special weather report, half a degree
+- R014: another series, area, unit, station or day
+- R015: one piece over the older length in an older case
+- R016: version 4, a cut, empty, missing or listed version; live mode, other release, other route
+- R017: an old sign; a long running task
+- R018: a planted text in the error
+- R019: a process that loads every late import
+- R020: price 0 and 1; too little depth; delay; least order over the cap
+- R021: each field changed alone
+- R022: the writer as its own reviewer
+- R023: no status yet; a search for cash, equity, positions and the record id
+- R024: missing, changed, other package, commit or computer; no end time
+- R025: a missing drill; one name for both
+- R026: 0.55 under version 1; 0.85 and 0.57 under version 2; another knob past its range
+- R027: one document with the old sentence
+- R028: a second failure; a half-written copy from the first attempt
+- R029: the older record with the whole list; the longest rule in each family; a text that fits by itself but not on the wire
+- R030: each line of the unit; the parent without a mount of its own
+
+## Validation
+Focused tests while editing; one full local suite on the stable candidate with bytecode on; the pinned Hermes tests on Linux; the changed tests on Windows; type check, build and every story of the page; removal of each new guard, found by a test; diff, artifact, secret, static and scope checks; readiness with the certificate and with --check-diff; an independent final review of the code with a look at authority and money; exact-head hosted CI; posted evidence verification. Counts and results are reported as observed.
+
+## Successor boundary
+After the merge: deployment of the exact merge commit, a record of version 3 that only the owner types, the drills, OA-12, then F12 to F14. This package starts none of it.
+
+## Report-back
+One consolidated ZIP for the mission with decision, PR, hashes, review, requirement table, the adoption register, tests, open items and next step. No credentials, signed amounts, sealed data or large logs.
+
+## Identity example
+In wp_spec.json the example digest is SHA-256 over canonical JSON of the projected object {"claim_example": value}, UTF-8, sorted keys, compact separators, no NaN, explicit nulls preserved. It is synthetic. Native ids are separate.
+
+BEGIN_NORMATIVE_RULE_MATRIX_V1
+RULE_ID|DOMAIN|SUBJECT|CONDITION|ACTION|CANONICAL_EFFECT|SPEC_PATH|EVIDENCE_ID
+NR001|paper_research|record_version_3|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r001|R001
+NR002|paper_research|sixteen_through_the_chain|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r002|R002
+NR003|paper_research|least_order_in_shares|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r003|R003
+NR004|paper_research|research_is_never_sent|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r004|R004
+NR005|paper_research|version_5_alone|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r005|R005
+NR006|paper_research|unpriced_holding|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r006|R006
+NR007|paper_research|places_for_second_looks|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r007|R007
+NR008|paper_research|held_only_when_new|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r008|R008
+NR009|paper_research|no_usable_book|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r009|R009
+NR010|paper_research|families_take_turns|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r010|R010
+NR011|paper_research|score_against_market|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r011|R011
+NR012|paper_research|seldom_proven_by_luck|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r012|R012
+NR013|paper_research|official_sources|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r013|R013
+NR014|paper_research|no_foreign_number|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r014|R014
+NR015|paper_research|long_rules|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r015|R015
+NR016|paper_research|custody_takes_version_3|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r016|R016
+NR017|paper_research|silent_models|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r017|R017
+NR018|paper_research|error_place|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r018|R018
+NR019|paper_research|no_live_module|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r019|R019
+NR020|paper_research|same_size_arithmetic|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r020|R020
+NR021|paper_research|status_envelope|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r021|R021
+NR022|paper_research|no_own_review|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r022|R022
+NR023|paper_research|envelope_command|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r023|R023
+NR024|paper_research|bound_receipts|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r024|R024
+NR025|paper_research|acceptance_names|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r025|R025
+NR026|paper_research|market_weight|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r026|R026
+NR027|paper_research|repo_truth|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r027|R027
+NR028|paper_research|backup_second_attempt|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r028|R028
+NR029|paper_research|room_in_a_task|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r029|R029
+NR030|paper_research|sources_read_only|versioned_bounded_operation|REQUIRE|verified_or_refused|requirements.r030|R030
+END_NORMATIVE_RULE_MATRIX_V1
+
+## Hard merge gate
+Before the branch: git fetch origin --prune; git pull --ff-only origin main on a clean main; git rev-parse main origin/main; git log -1 --oneline; git status --short --branch. Record that PR328 is merged with the head and merge commit above and that no newer pull request conflicts. Independent certificate on the exact frozen prompt and spec before product edits. Run the native wp_readiness_gate with --wp, --spec, --certificate and --format json; at the end with --check-diff --base origin/main --head HEAD. Native exact scope, required tests, hosted CI and posted evidence verification must pass on the exact head. The author never merges. Side27 merges after its review, by the standing delegation that the owner gave on 2027-01-01.

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict
 from decimal import Decimal
 
 from .accounting import (
@@ -21,13 +20,14 @@ from .models import (
     RISK_REASON_CODES,
     content_id,
     decimal_value,
+    limits_mapping,
     validate_risk_limits,
 )
 
 
 def limits_hash(limits: PaperRiskLimits) -> str:
     validate_risk_limits(limits)
-    return content_id("paperlimits:sha256:", asdict(limits))
+    return content_id("paperlimits:sha256:", limits_mapping(limits))
 
 
 def _open(orders: tuple[PaperOrder, ...]) -> tuple[PaperOrder, ...]:
@@ -121,6 +121,7 @@ def evaluate_risk(
         )
         return remaining * unit_value
 
+    unknown = "1" if limits.unpriced_holdings == "WORST_CASE" else "0"
     market_open = sum(
         buy_exposure(order)
         for order in open_orders
@@ -129,13 +130,13 @@ def evaluate_risk(
     total_open = sum((buy_exposure(order) for order in open_orders), Decimal(0))
     candidate_buy = intended_notional if intent.side == "BUY" else Decimal(0)
     position_market = sum(
-        Decimal(position.quantity) * Decimal(marks.get(position.asset_id, "0"))
+        Decimal(position.quantity) * Decimal(marks.get(position.asset_id, unknown))
         for position in account.positions
         if position.market_id == intent.market_id
     )
     position_total = sum(
         (
-            Decimal(position.quantity) * Decimal(marks.get(position.asset_id, "0"))
+            Decimal(position.quantity) * Decimal(marks.get(position.asset_id, unknown))
             for position in account.positions
         ),
         Decimal(0),
@@ -148,6 +149,8 @@ def evaluate_risk(
         limits.max_total_gross_exposure
     ):
         reasons.append("MAX_TOTAL_GROSS_EXPOSURE")
+    if limits.unpriced_holdings == "WORST_CASE":  # no mark is invented: an unknown holding is worth nothing here and one unit a share above
+        marks = {**{p.asset_id: "0" for p in account.positions}, **marks}
     marked = mark_account(account, marks)
     if marked["equity"] is None:
         if "MARKET_DATA_UNAVAILABLE" not in reasons:

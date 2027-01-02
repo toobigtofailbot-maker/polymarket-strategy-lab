@@ -301,6 +301,12 @@ BOT_IMPROVEMENT_ARCH_BLOCKS = (
         '    network, credential, scheduler, paper, execution or live authority).\n'
     ),
     (
+        # S10-XL-BROAD-MARKET-RESEARCH-01: one reviewed literal block, exactly once
+        '    # S10-XL-BROAD-MARKET-RESEARCH-01 (PROTECTED, risk 4) approves exactly the read-only form of a status envelope: standard\n'
+        '    # library only, no file, process, network, store, credential or authority.\n'
+        '    "src/status_envelope.py",\n'
+    ),
+    (
         # S10-CAP-FINAL-CONTROL-CENTER-01: one reviewed literal block, exactly once
         '    # S10-CAP-FINAL-CONTROL-CENTER-01 (PROTECTED, risk 4) approves exactly three modules: the verified read-only view\n'
         '    # of one paper store, the default-off owner sign-in, and the default-off broker of the tool-free conversation. They\n'
@@ -447,12 +453,12 @@ BOT_IMPROVEMENT_ARCH_BLOCKS = (
         '                            ("src.research_runtime", "paper_policy"), (f"{research}.oracle3_upstream_bridge", "load_upstream"), (f"{research}.source_grounding", "SECRET_RE")}\n'
         '    assert called & effects == set() and APPROVED_SRC_SCOPES.count("src/research_runtime/autonomous_paper.py") == 1\n'
         '    policy, called, numbers = names_of("src/research_runtime/paper_policy.py")\n'
-        '    assert policy == {("__future__", "annotations"), ("decimal", "Decimal"), ("decimal", "ROUND_CEILING"), ("src.data_layer.analytical_research.research_optimization", "_require"), ("src.data_layer.analytical_research.research_optimization", "canonical"), ("src.data_layer.analytical_research.research_optimization", "sha"), ("src.paper_trading.accounting", "exact_fee"), (None, "random"), (None, "re")} and called & effects == set() and APPROVED_SRC_SCOPES.count("src/research_runtime/paper_policy.py") == 1\n'
+        '    assert policy == {("__future__", "annotations"), ("decimal", "Decimal"), ("decimal", "ROUND_CEILING"), ("decimal", "ROUND_FLOOR"), ("decimal", "localcontext"), ("src.data_layer.analytical_research.research_optimization", "_require"), ("src.data_layer.analytical_research.research_optimization", "canonical"), ("src.data_layer.analytical_research.research_optimization", "sha"), ("src.paper_trading.accounting", "exact_fee"), (None, "random"), (None, "re")} and called & effects == set() and APPROVED_SRC_SCOPES.count("src/research_runtime/paper_policy.py") == 1\n'
         '    command, called, source = names_of("tools/deployment/run_autonomous_paper.py")\n'
         '    assert command == stop | {("__future__", "annotations"), ("collections.abc", "Callable"), ("concurrent.futures", "ThreadPoolExecutor"), ("contextlib", "closing"), ("dataclasses", "dataclass"),\n'
         '                              ("dataclasses", "field"), ("datetime", "datetime"), ("datetime", "timezone"), ("decimal", "Decimal"), ("pathlib", "Path"),\n'
-        '                              *((None, name) for name in ("argparse", "asyncio", "gzip", "hashlib", "json", "os", "secrets", "shutil", "sqlite3", "stat", "sys", "tempfile", "time", "zlib")),\n'
-        '                              ("src", "operator_cockpit_agent_ops"), ("src", "operator_cockpit_chat"), ("src.research_runtime", "autonomous_paper"),\n'
+        '                              *((None, name) for name in ("argparse", "asyncio", "gzip", "hashlib", "json", "os", "secrets", "shutil", "sqlite3", "stat", "sys", "tempfile", "time", "traceback", "zlib")),\n'
+        '                              ("src", "operator_cockpit_agent_ops"), ("src", "operator_cockpit_chat"), ("src", "status_envelope"), ("src.research_runtime", "autonomous_paper"),\n'
         '                              *((research, name) for name in ("research_adaptation", "source_broker", "economic_review", "prospective_study")),\n'
         '                              *(("src.data_layer.polymarket", name) for name in ("market_truth_data_api", "market_truth_websocket")),\n'
         '                              *(("src.data_layer.polymarket.market_truth", name) for name in ("AcquisitionLimits", "MarketTruthError")), ("src.data_layer.polymarket.market_truth_store", "MarketTruthStore"),\n'

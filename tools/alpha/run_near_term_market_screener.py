@@ -23,7 +23,7 @@ REPO = Path(__file__).resolve().parents[2]
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 from src.execution_feasibility import public_market as venue  # noqa: E402
-from src.live_pilot.hunter_cycle import fee_max, size_order  # noqa: E402
+from src.research_runtime.paper_policy import fee_max, size_order  # noqa: E402
 from tools.alpha.run_alpha_hunter import is_v2  # noqa: E402
 
 SCHEMA = 'near-term-market-screen@2.0.0'
@@ -553,7 +553,7 @@ def economics(item, token, outcome, receipt, body, evaluated):
             q,fee=size_order(ask=ask,depth=depth,rate=rate,exponent=1,cap=D('5'),floor=D('2'),
                             gamma_min=gamma_min,book_min=book_min,seconds_delay=snapshot.seconds_delay)
         except Exception as error:
-            if getattr(error,'code',None)==MINIMUM:
+            if str(error)==MINIMUM:
                 row.update(state=MINIMUM,first_reason=MINIMUM)
                 dimensions['minimum']='FAIL'
             else:

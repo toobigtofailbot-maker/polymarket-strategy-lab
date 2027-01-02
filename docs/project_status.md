@@ -2638,3 +2638,12 @@ Predecessor PR265 is merged at 7b8d2c895122682bcba915325dd3dd9dafdaa770 (head f7
 - **And.** A step of the paper service between the folder of a new segment and its selection, which is the time of the page scan, ended the service with a TypeError, three times on the host; it was started again each time.
 - **Software.** All three places take the version in use, and a step without a selection makes no role task and goes on. A run with a record in the signed form goes from the public page over forecast, simulated purchase and a question to the cold check and the page.
 - **Authority.** Paper only. No limit, prompt, route, request or right changes. LIVE DISABLED, `PRODUCTION_METHODS` empty. The record names its release, so the owner signs once more after the merge.
+
+## S10-XL-BROAD-MARKET-RESEARCH-01 — more places, research in every category, and a score against the market
+
+- **Base and authority.** PR #328 merged at b7d2661c3c81a3e9047090f2e3c5ec58f4380f77. The owner ordered one XL package on 2027-01-01 (mandate, cloud research, resource message and project instructions V5). PROTECTED/Risk 4; pair and certificate hashes are in the status entry. The author never merges; Side27 reviews and merges by the standing delegation.
+- **Why.** The running system could forecast only 19 of 4,500 busy markets, gave its daily model places to held markets before new ones, left forecasts far from the market without their second look, and stopped every sale when one held market had no price.
+- **Software.** Record version 3: up to 16 positions; topics in every category with a stage, research first; official sources for statistics, central banks, weather and earthquakes; least order in shares; longer rules; second looks with kept places; one score per family against the market price that may be read daily.
+- **Also.** A read-only status envelope for a later Hermes, skill receipts bound to package, commit and computer, an operational acceptance of 12 hours beside the unchanged 24 hours of F12, and no module of the live path or the gateway in any paper service.
+- **Not shown.** No edge is proven in any category. Nothing here is running, certified or profitable. A record of version 3 is the owner's to sign; until then the running release behaves as before.
+- **Authority.** Paper only. No signed limit, prompt, route or right changes. LIVE DISABLED, `PRODUCTION_METHODS` empty.

@@ -1816,7 +1816,7 @@ class Cycles:
         self.root, self.markets, self.changes, self.dirs = root, markets, changes, []
         root.mkdir()
 
-    fourth = False
+    fourth = fifth = False
 
     def files(self, rows, events, *, ends=None, choices=None, opening=None, start=None, changes=None, name=None, ordered=True) -> tuple[dict, list[str]]:
         rows = sorted(rows, key=lambda r: (r["kind"] == "ENTRY", r["programme"] == "EXPLORE", r["occurrence_id"])) if ordered else rows
@@ -1837,7 +1837,9 @@ class Cycles:
         if self.fourth:
             value.update(schema=forward.PLAN_SCHEMA_V4, exploration=forward_limits(window=100), policy=policy_4(least_notional={m: "1" for m in self.markets}))
             value["binding"].update(market_fee_rates=[[m, "0.01"] for m in sorted(self.markets)])
-        value["risk_limits"] = dict(value["risk_limits"], max_market_data_age_ns=60 * S)
+        if self.fifth:
+            value.update(schema=forward.PLAN_SCHEMA_V5, policy=policy_5(least_shares={m: "5" for m in self.markets}))
+        value["risk_limits"] = dict(value["risk_limits"], max_market_data_age_ns=60 * S, **({"unpriced_holdings": "WORST_CASE"} if self.fifth else {}))
         for key, change in whole.items():
             value[key] = dict(value[key], **change) if type(change) is dict and key != "assets" else change
         put("plan.json", value)
@@ -2402,6 +2404,70 @@ def test_a_version_4_file_is_checked_part_by_part(tmp_path, capsys) -> None:
     for change in (dict(width="-0.1"), dict(width="1.1"), dict(width=None), dict(review={}), dict(review=second_look("1.2")), dict(review=second_look("0.3", True)), dict(review=second_look("0.3", 1, 1))):
         assert case.refuses(capsys, [dict(r, **change) for r in good], feed) == "CANDIDATES_INVALID", change
     assert case.refuses(capsys, [good[0], dict(good[1], width="0.2")], feed) == "CANDIDATES_INVALID"
+
+
+def policy_5(**change) -> dict:
+    return {**{k: v for k, v in policy_4().items() if k != "least_notional"}, "least_shares": {}, "research_only": [], **change}
+
+
+class Fifth(Fourth):
+    fifth = True
+
+
+def test_version_5_reads_the_least_order_as_shares_and_keeps_one_dollar(tmp_path, capsys) -> None:
+    feed, every = both(A, y=("0.40", "0.42"), n=("0.58", "0.60")), (A, B, C, D)
+    for name, least, p, events, reason in (("unknown", None, "0.50", feed, "LEAST_ORDER_UNKNOWN"), ("more", "10.1", "0.50", feed, "ORDER_BELOW_THE_LEAST_SIZE"), ("exact", "10", "0.50", feed, "ATTEMPTED_INTENT"),
+                                           # five shares are allowed here, and ten of them for four cents each are still no whole dollar
+                                           ("cents", "5", "0.10", both(A, y=("0.02", "0.04"), n=("0.96", "0.98")), "ORDER_BELOW_THE_LEAST_SIZE")):
+        case = Fifth(tmp_path / name, policy=dict(least_shares={m: least for m in every}))
+        case.go(capsys, pair_4(A, p, review=second_look(p, 2)), events)
+        assert case.said()[f"cycle:{A}:YES"] == reason and case.verify(capsys)[0] == 0, name
+    # An entry of the learning share takes the smallest order: 5 shares, or as many as one dollar buys.
+    for price, other, shares in ((("0.40", "0.42"), ("0.58", "0.60"), "5"), (("0.08", "0.10"), ("0.90", "0.92"), "10")):
+        assert forward._smallest(policy_5(least_shares={A: "5"}), A, Decimal(price[1])) == Decimal(shares)
+    assert forward._smallest(policy_4(least_notional={A: "5"}), A, Decimal("0.42")) == 12  # an older plan keeps its own reading
+    boot = Fifth(tmp_path / "boot")
+    boot.go(capsys, explore_4(A), feed)
+    bought = list(boot.state().orders)
+    assert [Decimal(o.quantity) for o in bought] == [Decimal(5)], bought
+
+
+def test_a_research_market_is_judged_like_every_other_and_never_sent(tmp_path, capsys) -> None:
+    feed = [e for m in (A, B, C) for e in both(m, y=("0.40", "0.42"), n=("0.58", "0.60"))]
+    case = Fifth(tmp_path / "research", policy=dict(research_only=sorted((A, C))))
+    rows = pair_4(A, "0.50") + pair_4(B, "0.50") + pair_4(C, "0.42")
+    case.go(capsys, rows, feed)
+    said, pairs = case.said(), case.judged()["pairs"]
+    assert (said[f"cycle:{A}:YES"], said[f"cycle:{B}:YES"], said[f"cycle:{C}:YES"]) == ("RESEARCH_ONLY", "ATTEMPTED_INTENT", "EDGE_BELOW_MIN")
+    assert {k: v for k, v in pairs[f"cycle:{A}:YES"].items() if k not in ("market_id", "reason")} == {k: v for k, v in pairs[f"cycle:{B}:YES"].items() if k not in ("market_id", "reason")}
+    assert {o.market_id for o in case.state().orders} == {B} and case.verify(capsys)[0] == 0
+    # The learning share and its bootstrap send nothing either, and no attempt is used.
+    boot = Fifth(tmp_path / "boot", policy=dict(research_only=[A]))
+    boot.go(capsys, explore_4(A), both(A, y=("0.40", "0.42"), n=("0.58", "0.60")))
+    assert boot.said()[f"cycle:{A}:YES"] == "RESEARCH_ONLY" and not boot.state().orders and not forward.closing_state(boot.dirs[-1] / "run", True)["bootstrap"]["attempts"]
+
+
+def test_a_held_market_without_a_price_no_longer_stops_the_sale_of_another(tmp_path, capsys) -> None:
+    """R006. Two positions; in the second cycle only one of them has a book. Version 4 kept both, version 5 sells the one that can be sold."""
+    near = dict(y=("0.40", "0.42"), n=("0.58", "0.60"))
+    for kind, left in ((Fourth, {A, B}), (Fifth, {B})):
+        case = kind(tmp_path / kind.__name__)
+        case.go(capsys, pair_4(A, "0.50") + pair_4(B, "0.50"), both(A, **near) + both(B, **near))
+        assert {p.market_id for p in case.state().account.positions} == {A, B}
+        case.go(capsys, [leave_4(A, "0.10", tag="1", start=SEG)], both(A, SEG, **near))
+        assert {p.market_id for p in case.state().account.positions} == left and case.verify(capsys)[0] == 0
+        assert ("MARKET_DATA_UNAVAILABLE" in {r for d in case.state().risk_decisions for r in d.reason_codes}) is (kind is Fourth)
+
+
+def test_only_a_version_5_plan_has_the_new_places_and_names(tmp_path, capsys) -> None:
+    feed, good, every = both(A), pair_4(A, "0.45"), (A, B, C, D)
+    new, old = Fifth(tmp_path / "new"), Fourth(tmp_path / "old")
+    new.go(capsys, good, feed, changes=dict(open_entries=dict(theme=2, topic=6, all=16)))
+    for change in (dict(open_entries=dict(theme=2, topic=6, all=17)), dict(policy=dict(least_shares={A: "5"})), dict(policy=dict(least_shares={m: "0" for m in every})), dict(policy=dict(least_notional={m: "5" for m in every})),
+                   dict(policy=dict(research_only=None)), dict(policy=dict(research_only=[1])), dict(policy=dict(research_only=[A, A])), dict(policy=dict(research_only=sorted((A, B))[::-1])), dict(policy=dict(research_only=["0xother"])), dict(risk_limits=dict(unpriced_holdings=None)), dict(risk_limits=dict(unpriced_holdings="IGNORE"))):
+        assert new.refuses(capsys, good, feed, changes=change) == "PLAN_INVALID", change
+    for change in (dict(open_entries=dict(theme=2, topic=6, all=9)), dict(policy=dict(research_only=[])), dict(policy=dict(least_shares={m: "5" for m in every})), dict(risk_limits=dict(unpriced_holdings="WORST_CASE"))):
+        assert old.refuses(capsys, good, feed, changes=change) == "PLAN_INVALID", change
 
 
 def forged(path: Path, change) -> None:

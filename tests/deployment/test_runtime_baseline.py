@@ -175,12 +175,25 @@ def test_the_autonomous_units_have_exact_rights_and_start_nothing_alone() -> Non
         assert part in runbook, part
 
 
+def test_the_first_acceptance_is_never_told_as_the_24_hours() -> None:
+    """S10-XL-BROAD-MARKET-RESEARCH-01: two names, two lengths and one start; a change names the strictest kind that it touches."""
+    runbook = (ROOT / "tools/deployment/README.md").read_text(encoding="utf-8")
+    steps = {m[1]: m[0] for m in re.finditer(r"^\| (B[67]) .*$", runbook, re.M)}
+    first, later = steps["B6"], steps["B7"]
+    assert all(step.count(" | ") == 4 for step in (first, later))
+    for part in ("OA-12, the first operational acceptance: 12 hours from T0", "F12: the same run over 24 hours from the same T0", "OA-12 is not F12", "neither says anything about F13 or F14", "a hard kill of each unit", "its restore", "one reboot"):
+        assert part in first, part
+    for part in ("targeted tests only", "2 hours", "6 hours", "12 hours, then on to 24", "No change may name a kind below the strictest path that it touches"):
+        assert part in later, part
+
+
 def test_the_check_and_backup_timers_are_offline_low_and_start_nothing_alone() -> None:
-    """S10-XL-FINAL-PAPER-ACTIVATION-03: every line of both units; the backup needs one writable tree, since a link across two mounts is refused."""
+    """S10-XL-FINAL-PAPER-ACTIVATION-03: every line of both units; the backup needs one writable tree, since a link across two mounts is refused.
+    The research sources in it are for reading only; their parent is a mount of its own, because it could otherwise be renamed (tried under systemd 255 on 2027-01-02)."""
     lib = "/var/lib/polymarket"
     hidden = " ".join(f"-{lib}/{name}" for name in ("owner_private", "autonomous_work", "control_center", "controlled_research", "backups", "restore_drills", "execution_host", "research_ops"))
     own = {"check": ("run_autonomous_paper.py check", {"MemoryMax": "3G", "TimeoutStartSec": "60min", "ReadWritePaths": f"{lib}/autonomous_paper", "InaccessiblePaths": hidden}, "*-*-* 00/6:20:00 UTC"),
-           "backup": ("runtime_baseline.py backup-daily --keep 2", {"MemoryMax": "1G", "TimeoutStartSec": "120min", "ReadWritePaths": lib}, "*-*-* 09:40:00 UTC")}
+           "backup": ("runtime_baseline.py backup-daily --keep 2", {"MemoryMax": "1G", "TimeoutStartSec": "120min", "ReadWritePaths": lib, "BindPaths": f"{lib}/local_data", "ReadOnlyPaths": f"{lib}/local_data/research_sources"}, "*-*-* 09:40:00 UTC")}
     guards = dict.fromkeys(("NoNewPrivileges", "PrivateTmp", "PrivateDevices", "PrivateNetwork", "ProtectHome", "ProtectKernelTunables", "ProtectKernelModules", "ProtectControlGroups", "RestrictSUIDSGID", "LockPersonality"), "true")
     for name, (command, more, when) in own.items():
         lines = [line for line in _unit(f"polymarket-paper-{name}.service").splitlines() if line and not line.startswith(("[", "Description="))]
@@ -1066,10 +1079,27 @@ def test_a_journal_that_a_kill_left_does_not_stop_the_backup(tmp_path: pathlib.P
     assert baseline._standing(backups / "one") == {"facts.sqlite3"} and _facts(backups / "one/facts.sqlite3") == {"old"}
     assert {path.name: path.read_bytes() for path in state.iterdir()} == live  # the live state is only read
     assert baseline.restore_verify(backups / "one", tmp_path / "drills", "one")["status"] == "RESTORE_VERIFIED"
+    # A service that heals its database in this very moment costs one attempt and not the backup of the day; a second failure does.
+    real, tries, waits = baseline._copy_by_sqlite, [], []
+    monkeypatch.setattr(baseline.time, "sleep", waits.append)
+
+    def heals(source, target):
+        tries.append(1)
+        if len(tries) == 1:
+            pathlib.Path(f"{target}-journal").write_bytes(b"half")
+            with contextlib.closing(sqlite3.connect(source)) as service:  # the service starts again and plays the journal back
+                service.execute("SELECT count(*) FROM facts").fetchone()
+            raise OSError("the database changed during its copy")
+        return real(source, target)
+    monkeypatch.setattr(baseline, "_copy_by_sqlite", heals)
+    baseline.create_backup(state, backups, "healed")
+    assert (len(tries), waits) == (2, [baseline.AGAIN_SECONDS]) and baseline._standing(backups / "healed") == {"facts.sqlite3"} and _facts(backups / "healed/facts.sqlite3") == {"old"}
+    for name in ("facts.sqlite3", "facts.sqlite3-journal"):
+        (state / name).write_bytes(live[name])
     monkeypatch.setattr(baseline, "_copy_by_sqlite", lambda *_: (_ for _ in ()).throw(sqlite3.OperationalError("disk I/O error")))
     with pytest.raises(baseline.BaselineError, match="BACKUP_DATABASE_NOT_READABLE facts.sqlite3"):
         baseline.create_backup(state, backups, "two")
-    assert sorted(p.name for p in backups.iterdir()) == ["one"]
+    assert sorted(p.name for p in backups.iterdir()) == ["healed", "one"]
 
 
 def test_all_bytes_are_on_the_disk_before_a_manifest_stands_or_a_backup_goes(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:

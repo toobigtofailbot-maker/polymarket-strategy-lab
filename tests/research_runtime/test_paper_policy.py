@@ -166,6 +166,16 @@ def test_the_owner_may_tighten_the_policy_and_nothing_widens_it(change):
         PP.check_policy(policy(**change))
 
 
+def test_only_a_policy_of_version_2_lets_the_market_weigh_more_than_half():
+    wide = lambda value, schema=PP.POLICY_SCHEMA_V2: policy(schema_id=schema, knobs={**policy()["knobs"], "shrinkage": value})  # noqa: E731
+    assert PP.check_policy(wide("0.80")) and PP.check_policy(wide("0.55"))
+    for value in (wide("0.85"), wide("0.57"), wide("0.55", PP.POLICY_SCHEMA), policy(schema_id=PP.POLICY_SCHEMA_V2, knobs={**policy()["knobs"], "min_edge": "0.055"})):
+        with pytest.raises(CycleStop, match="POLICY_INVALID"):
+            PP.check_policy(value)
+    half = {**policy()["knobs"], "shrinkage": "0.50"}
+    assert PP.challenger_refusal(policy(), half, "shrinkage", "0.55") == "OUTSIDE_THE_RANGE" and PP.challenger_refusal(wide("0.50"), half, "shrinkage", "0.55") is None
+
+
 def test_a_tighter_bootstrap_and_a_signed_size_are_valid():
     PP.check_policy(policy(bootstrap={**BOOT, "max_fills": 3, "max_attempts": 4, "days": 1, "entry_percent": "0.1"}))
     PP.check_policy(policy(size_multiplier_signed=True, knobs={**policy()["knobs"], "size_multiplier": "1.25"}))

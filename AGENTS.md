@@ -24,7 +24,7 @@ For each material change, one pass, as often as needed:
 - **Skills first.** Every WP and every follow-up starts with Ponytail LITE, then Spec Kit, then Find Skills, each really invoked. Without one of them the work is `BLOCKED_MANDATORY_SKILL`; no manual replacement counts. Steps and proof: `docs/ai/codex/README.md`.
 - **Context is structured, not collected** (after Jake Van Clief's Interpretable Context Methodology). Routing files are short and point; each fact has one home and is linked, not copied; a step names its inputs, its output and one check; rules, which are stable, stay apart from the evidence of a run; load only what the step needs. A person can read and correct every file.
 - **Autonomy.** Inside the certified scope decide, repair, refactor and test without asking. Ask only for a genuine blocker, a wider or protected scope, an owner decision on operations or capital, or independent acceptance.
-- **One of each.** One WP has one branch, one PR, one consolidated validation, one independent final review and one return ZIP. Only the owner merges.
+- **One of each.** One WP has one branch, one PR, one consolidated validation, one independent final review and one return ZIP. Only the owner merges, or Side27 after its review under the standing delegation of the owner of 2027-01-01; who wrote the change never merges it.
 
 ## Repo Truth
 

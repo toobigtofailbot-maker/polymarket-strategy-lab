@@ -1060,6 +1060,22 @@ function PaperSystemBody({ response }: { response: PaperSystemResponse }) {
             )}
           </p>
           <CodeCounts title="Why markets were chosen or left" counts={feed.scan.reasons} />
+          {feed.scan.survey !== undefined && (
+            <DataTable label="What each category offers" headers={["Category", "Read", "Could be chosen", "Most frequent reason against"]}>
+              {Object.entries(feed.scan.survey).map(([category, found]) => {
+                const { ABLE: able = 0, ...against } = found;
+                const most = Object.entries(against).sort((a, b) => b[1] - a[1])[0];
+                return (
+                  <tr key={category}>
+                    <td>{category}</td>
+                    <td className="num">{Object.values(found).reduce((sum, count) => sum + count, 0)}</td>
+                    <td className="num">{able}</td>
+                    <td>{most === undefined ? "none" : <Token>{most[0]}</Token>}</td>
+                  </tr>
+                );
+              })}
+            </DataTable>
+          )}
         </>
       )}
       <h3>Forecasts</h3>
@@ -1134,6 +1150,25 @@ function PaperSystemBody({ response }: { response: PaperSystemResponse }) {
                   <td className="num">{row.ended_entries}</td>
                   <td>
                     <Moment ns={row.changes_ns} none="no date" />
+                  </td>
+                </tr>
+              ))}
+            </DataTable>
+          )}
+          {Object.keys(learning.families).length > 0 && (
+            <DataTable label="Forecasts against the market" headers={["Family of sources", "State", "Ended events", "Error of the forecasts", "Error of the market", "Simulated result for one share", "Evidence: forecaster, falsifier, both (10 is enough)"]}>
+              {Object.entries(learning.families).map(([family, row]) => (
+                <tr key={family}>
+                  <td>{family}</td>
+                  <td>
+                    <StatusPill tone={row.state === "WORSE_THAN_THE_MARKET" ? "warning" : "neutral"}>{row.state}</StatusPill>
+                  </td>
+                  <td className="num">{row.events}</td>
+                  <td className="num">{row.model_error}</td>
+                  <td className="num">{row.market_error}</td>
+                  <td className="num">{row.net_per_share}</td>
+                  <td className="num">
+                    {row.evidence.forecaster} / {row.evidence.falsifier} / {row.evidence.both}
                   </td>
                 </tr>
               ))}

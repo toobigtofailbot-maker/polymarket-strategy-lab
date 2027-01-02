@@ -76,9 +76,11 @@ PLAN_SCHEMA_V3, CANDIDATES_SCHEMA_V3, REPORT_SCHEMA_V3 = (
     "s10-paper-forward-plan-v3", "s10-paper-forward-candidates-v3", "s10-paper-forward-report-v3")
 PLAN_SCHEMA_V4, CANDIDATES_SCHEMA_V4, REPORT_SCHEMA_V4, OPENING_SCHEMA_V2 = (
     "s10-paper-forward-plan-v4", "s10-paper-forward-candidates-v4", "s10-paper-forward-report-v4", "s10-paper-forward-opening-v2")
+PLAN_SCHEMA_V5 = "s10-paper-forward-plan-v5"  # a version 4 plan with more places, the least order in shares and markets that are only judged
+WITH_POLICY = (PLAN_SCHEMA_V4, PLAN_SCHEMA_V5)
 OPENING_SCHEMA, CHOICES_SCHEMA_V2, ENDS_SCHEMA = "s10-paper-forward-opening-v1", "s10-research-choices-v2", "s10-paper-forward-ends-v1"
 ENTRY, EXIT, HORIZON = ROW_KINDS = ("ENTRY", "EXIT", "HORIZON_REACHED")
-MAX_LEVELS, MARK_NS, MAX_OPEN_ENTRIES = 5, 60 * 1_000_000_000, 8
+MAX_LEVELS, MARK_NS = 5, 60 * 1_000_000_000
 EXPLORATION_SCHEMA, CHOICES_SCHEMA = "s10-paper-exploration-v1", "s10-research-choices-v1"
 STANDARD, EXPLORE = PROGRAMMES = ("STANDARD", "EXPLORE")
 BOOTSTRAP, SAME_BOOK, WINDOW_V4 = "BOOTSTRAP", Decimal("0.02"), 100  # the third is a tag of an uncertain entry, never a programme of its own
@@ -167,11 +169,11 @@ def _outside_repo(path: Path) -> Path:
 
 def load_plan(path: Path) -> tuple[dict, str, object, PaperRiskLimits]:
     plan, raw = _load_json(path, "PLAN_INVALID")
-    fourth = plan.get("schema") == PLAN_SCHEMA_V4
+    fourth = plan.get("schema") in WITH_POLICY
     third = fourth or plan.get("schema") == PLAN_SCHEMA_V3
     second = third or plan.get("schema") == PLAN_SCHEMA_V2
     _require(set(plan) == _PLAN_KEYS | (_PLAN_KEYS_V4 if fourth else _PLAN_KEYS_V3 if third else {"exploration"} if second else set())
-             and plan["schema"] == (PLAN_SCHEMA_V4 if fourth else PLAN_SCHEMA_V3 if third else PLAN_SCHEMA_V2 if second else PLAN_SCHEMA) and _int_ns(plan["frozen_at_ns"])
+             and plan["schema"] == (plan["schema"] if fourth else PLAN_SCHEMA_V3 if third else PLAN_SCHEMA_V2 if second else PLAN_SCHEMA) and _int_ns(plan["frozen_at_ns"])
              and type(plan["session_label"]) is str and plan["session_label"]
              and plan["outcome_handling"] == "NATIVE_SETTLEMENT_ONLY"
              and (plan["strategy_version_id"] is None or type(plan["strategy_version_id"]) is str),
@@ -197,6 +199,7 @@ def load_plan(path: Path) -> tuple[dict, str, object, PaperRiskLimits]:
     if third:
         _require(binding.order_ttl_ns is None and _third_ok(plan), "PLAN_INVALID")
     _require(_fourth_ok(plan, binding) if fourth else binding.market_fee_rates is None, "PLAN_INVALID")
+    _require(limits.unpriced_holdings == ("WORST_CASE" if plan["schema"] == PLAN_SCHEMA_V5 else None), "PLAN_INVALID")
     return plan, _sha_bytes(raw), binding, limits
 
 
@@ -207,20 +210,27 @@ def _hex(value: object) -> bool:
 def _third_ok(plan: dict) -> bool:
     """The parts that bind one cycle to its opening portfolio, its learned choice and its segment."""
     segment, most = plan["segment"], plan["open_entries"]
+    entries, in_play = (PP.MAX_ENTRIES, PP.MAX_IN_PLAY) if plan["schema"] == PLAN_SCHEMA_V5 else (PP.OLD_ENTRIES, PP.OLD_IN_PLAY)
     return _hex(plan["opening_sha256"]) and _hex(plan["choices_sha256"]) \
         and type(segment) is dict and set(segment) == {"number", "opened_ns", "decision_ns"} and all(map(_int_ns, segment.values())) \
         and segment["opened_ns"] < plan["frozen_at_ns"] < segment["decision_ns"] \
-        and type(plan["assets"]) is dict and len(plan["assets"]) <= 2 * MAX_OPEN_ENTRIES and all(_short(a, 200) and _short(m, 200) for a, m in plan["assets"].items()) \
-        and type(most) is dict and set(most) == {"theme", "topic", "all"} and all(type(v) is int and 1 <= v <= MAX_OPEN_ENTRIES for v in most.values())
+        and type(plan["assets"]) is dict and len(plan["assets"]) <= 2 * in_play and all(_short(a, 200) and _short(m, 200) for a, m in plan["assets"].items()) \
+        and type(most) is dict and set(most) == {"theme", "topic", "all"} and all(type(v) is int and 1 <= v <= entries for v in most.values())
 
 
 def _fourth_ok(plan: dict, binding) -> bool:
     """The policy that a version 4 cycle decides with, and the exact fee and least order of every market in play."""
-    value, most = plan["policy"], plan["exploration"]
-    return type(value) is dict and set(value) == {"shrinkage", "ranking_weight", "bootstrap", "entries_until_ns", "least_notional"} and PP.knob_ok("shrinkage", value["shrinkage"]) \
+    value, most, fifth = plan["policy"], plan["exploration"], plan["schema"] == PLAN_SCHEMA_V5
+    least = "least_shares" if fifth else "least_notional"
+    if type(value) is not dict or set(value) != {"shrinkage", "ranking_weight", "bootstrap", "entries_until_ns", least, *(("research_only",) if fifth else ())}:
+        return False
+    only = value["research_only"] if fifth else []
+    if type(only) is not list or not all(type(m) is str for m in only) or only != sorted(set(only) & set(binding.allowed_market_ids)):
+        return False
+    return PP.knob_ok("shrinkage", value["shrinkage"], fifth) \
         and PP.knob_ok("ranking_weight", value["ranking_weight"]) and PP.bootstrap_ok(value["bootstrap"]) and _int_ns(value["entries_until_ns"]) and most["window"] == WINDOW_V4 \
-        and binding.market_fee_rates is not None and type(value["least_notional"]) is dict and tuple(sorted(value["least_notional"])) == binding.allowed_market_ids \
-        and all(v is None or _dec(v, "PLAN_INVALID") > 0 for v in value["least_notional"].values())
+        and binding.market_fee_rates is not None and type(value[least]) is dict and tuple(sorted(value[least])) == binding.allowed_market_ids \
+        and all(v is None or _dec(v, "PLAN_INVALID") > 0 for v in value[least].values())
 
 
 def _exploration_ok(value: object) -> bool:
@@ -258,7 +268,7 @@ def fee_scenario(plan: dict, binding) -> str:
 def load_candidates_v3(path: Path, plan: dict) -> tuple[list[dict], str]:
     """The rows of one cycle. Every input is older than the freeze and every decision is later; both sides of a market come together."""
     value, raw = _load_json(path, "CANDIDATES_INVALID")
-    rows, code, fourth = value.get("candidates"), "CANDIDATES_INVALID", plan["schema"] == PLAN_SCHEMA_V4
+    rows, code, fourth = value.get("candidates"), "CANDIDATES_INVALID", plan["schema"] in WITH_POLICY
     _require(set(value) == {"schema", "candidates"} and value["schema"] == (CANDIDATES_SCHEMA_V4 if fourth else CANDIDATES_SCHEMA_V3) and type(rows) is list, code)
     for row in rows:
         _require(type(row) is dict and set(row) == _CANDIDATE_KEYS | (_ROW_KEYS_V4 if fourth else _ROW_KEYS_V3) and row["kind"] in ROW_KINDS and row["side"] in ("YES", "NO")
@@ -1080,8 +1090,18 @@ def _paid(book, quantity: Decimal) -> Decimal | None:
     return money / quantity if left == 0 else None
 
 
-def _smallest(price: Decimal, least: Decimal) -> Decimal:
-    return max(Decimal(1), (least / price).to_integral_value(ROUND_CEILING))
+def _smallest(policy: dict, market: str, price: Decimal) -> Decimal | None:
+    """The smallest whole number of shares for one order, or None while the venue did not say. Up to version 4 its least order was read
+    as money. It is a number of shares, and an order of less than one dollar is not tried."""
+    if "least_shares" in policy:
+        least = policy["least_shares"][market]
+        return None if least is None else max(Decimal(least), 1 / price).to_integral_value(ROUND_CEILING)
+    least = policy["least_notional"][market]
+    return None if least is None else max(Decimal(1), (Decimal(least) / price).to_integral_value(ROUND_CEILING))
+
+
+def _below(policy: dict, market: str, price: Decimal, quantity: Decimal) -> bool:
+    return quantity < _smallest(policy, market, price) if "least_shares" in policy else quantity * price < Decimal(policy["least_notional"][market])
 
 
 def _judge_pair(state, plan: dict, yes: dict, no: dict, choice: dict) -> dict:
@@ -1117,23 +1137,25 @@ def _judge_pair(state, plan: dict, yes: dict, no: dict, choice: dict) -> dict:
         mapped = min(mapped, value) if value > market else max(mapped, value)  # and it never makes a reviewed idea look better
         adjusted = PP.adjusted(mapped, market, weight)
         out.update(value=text(value), mapped=text(mapped), adjusted=text(adjusted))
-    least, most = policy["least_notional"][yes["market_id"]], Decimal(plan["rule"]["max_quantity"])
+    name, most = yes["market_id"], Decimal(plan["rule"]["max_quantity"])
     offers = [(row, books[row["side"]]) for row in (yes, no) if books[row["side"]] is not None and books[row["side"]].asks]
     if not offers:
         return stop("NO_SIDE_WITH_A_BOOK")
-    if least is None:
+    if _smallest(policy, name, Decimal(1)) is None:
         return stop("LEAST_ORDER_UNKNOWN")
     found = []
     for row, book in offers:  # the better side first, then whether it can be bought: a side is never taken because the other one is too small
         ask, fair = Decimal(book.asks[0][0]), adjusted if row["side"] == "YES" else 1 - adjusted
-        quantity = _smallest(ask, Decimal(least)) if exploring else most
+        quantity = _smallest(policy, name, ask) if exploring else most
         paid = _paid(book, quantity)
         price = ask if paid is None else paid
-        found.append((fair - price - rate * price * (1 - price), row["side"] == "YES", row["side"], price, "ORDER_BELOW_THE_LEAST_SIZE" if quantity > most or quantity * ask < Decimal(least) else
+        found.append((fair - price - rate * price * (1 - price), row["side"] == "YES", row["side"], price, "ORDER_BELOW_THE_LEAST_SIZE" if quantity > most or _below(policy, name, ask, quantity) else
                       "TOO_LITTLE_DEPTH" if paid is None else None))
     edge, _yes, side, price, unfit = max(found, key=lambda f: f[:2])
     out.update(side=side, price=text(price), edge=text(edge), score=text(PP.score(Decimal(yes["width"]), edge, Decimal(policy["ranking_weight"]))))
-    return stop(unfit) if unfit else stop("EDGE_BELOW_MIN") if edge < Decimal((plan["exploration"] if exploring else plan["rule"])["min_edge"]) else out
+    if unfit or edge < Decimal((plan["exploration"] if exploring else plan["rule"])["min_edge"]):
+        return stop(unfit or "EDGE_BELOW_MIN")
+    return stop("RESEARCH_ONLY") if name in policy.get("research_only", ()) else out  # judged like every other market, and never sent
 
 
 def judge(state, plan: dict, rows: list[dict], choice: dict) -> dict:
@@ -1257,12 +1279,13 @@ def _uncertain_quantity(engine: PaperEngine, plan: dict, row: dict, context: dic
     room = _exploration_room(engine, limits, row, done, mine, opening)
     if room is None:
         return "EXPLORATION_DAILY_LOSS_REACHED", None, None
-    ask, least, most = Decimal(_fresh_book(engine.state, row["asset_id"], row["decision_time_ns"]).asks[0][0]), Decimal(policy["least_notional"][row["market_id"]]), Decimal(plan["rule"]["max_quantity"])
+    ask, most = Decimal(_fresh_book(engine.state, row["asset_id"], row["decision_time_ns"]).asks[0][0]), Decimal(plan["rule"]["max_quantity"])
+    least = _smallest(policy, row["market_id"], ask)
     worst = 1 + Decimal(engine.state.binding.fee_rate_bps) / 10_000  # the whole price can be lost, and the fill may cost more than the quote
     tags = all_tags(opening, done, _reserved(entries))
     if share_allows(tags, len(mine), limits):
         quantity = min(most, (max(room, Decimal(0)) / worst).to_integral_value(ROUND_FLOOR))
-        return ("EXPLORATION_LOSS_LIMIT", None, None) if quantity < _smallest(ask, least) else (None, None, quantity)
+        return ("EXPLORATION_LOSS_LIMIT", None, None) if quantity < least else (None, None, quantity)
     boot, state, equity = policy["bootstrap"], _bootstrap_state(engine, plan, entries, done), Decimal(engine.state.account.initial_cash)
     money = _bootstrap_money(engine, done, opening, state, row["decision_time_ns"])
     refused = PP.bootstrap_refusal(state, boot, equity, row["theme"], row["decision_time_ns"], money["lost_today"], money["drawdown"])
@@ -1271,7 +1294,7 @@ def _uncertain_quantity(engine: PaperEngine, plan: dict, row: dict, context: dic
     if not money["known"]:
         return PP.BOOTSTRAP_WAITS, "MARK_UNKNOWN", None
     pending = sum((Decimal(o.reserved_cash) for o, r in mine if r["occurrence_id"] in _reserved(entries)), Decimal(0))
-    quantity = PP.bootstrap_quantity(ask, least, worst, most, equity * Decimal(boot["entry_percent"]) / 100, min(room, equity * Decimal(boot["aggregate_percent"]) / 100 - money["at_risk"] - pending))
+    quantity = PP.bootstrap_quantity(ask, least * ask if "least_shares" in policy else Decimal(policy["least_notional"][row["market_id"]]), worst, most, equity * Decimal(boot["entry_percent"]) / 100, min(room, equity * Decimal(boot["aggregate_percent"]) / 100 - money["at_risk"] - pending))
     return ("BOOTSTRAP_SIZE_NOT_POSSIBLE", None, None) if quantity is None else (None, BOOTSTRAP, quantity)
 
 
@@ -1292,7 +1315,7 @@ def load_opening(path: Path | None, plan: dict) -> dict:
     _require(path is not None, "OPENING_INVALID")
     value, raw = _load_json(path, "OPENING_INVALID")
     _require(_sha_bytes(raw) == plan["opening_sha256"] and raw == canonical(value) + b"\n", "OPENING_CHANGED")
-    check_opening(value, plan["schema"] == PLAN_SCHEMA_V4)
+    check_opening(value, plan["schema"] in WITH_POLICY)
     _require(value["as_of_ns"] < plan["frozen_at_ns"], "INPUT_NOT_KNOWN_BEFORE_THE_FREEZE")
     held = {e["asset_id"]: e["market_id"] for e in value["entries"]}
     _require(all(plan["assets"].get(a) == m for a, m in held.items()), "HELD_ASSET_NOT_IN_PLAY")
@@ -1335,7 +1358,7 @@ def closing_state(run_dir: Path, fourth: bool = False) -> dict:
     version 4, which may follow a version 3 run. The other way round is refused: it would lose what the bootstrap has used."""
     entries = read_ledger(Path(run_dir) / LEDGER)
     frozen, last = entries[0]["body"], entries[-1]
-    _require(frozen["plan"]["schema"] in (PLAN_SCHEMA_V3, PLAN_SCHEMA_V4) and last["kind"] == "RUN_FINISHED", "PREVIOUS_RUN_NOT_FINISHED")
+    _require(frozen["plan"]["schema"] in (PLAN_SCHEMA_V3, *WITH_POLICY) and last["kind"] == "RUN_FINISHED", "PREVIOUS_RUN_NOT_FINISHED")
     _require(fourth or frozen["plan"]["schema"] == PLAN_SCHEMA_V3, "OPENING_INVALID")
     opening = frozen["opening"]
     with PaperStore(Path(run_dir) / PAPER) as store:
@@ -1465,11 +1488,11 @@ def _alone(run_dir: Path):
 def run(args) -> dict:
     run_dir = _outside_repo(args.run_dir)
     plan, plan_sha, binding, limits = load_plan(args.plan)
-    if plan["schema"] in (PLAN_SCHEMA_V3, PLAN_SCHEMA_V4):
+    if plan["schema"] in (PLAN_SCHEMA_V3, *WITH_POLICY):
         rows, cand_sha = load_candidates_v3(args.candidates, plan)
         learned_choice, opening = load_choices_v2(args.choices, plan), load_opening(args.opening, plan)
         _require(args.finish_time_ns is not None and args.finish_time_ns > plan["segment"]["opened_ns"] and args.max_decisions >= len(rows), "SEGMENT_END_INVALID")
-        _require((args.previous_run is None) == (opening["previous"] is None) and (args.previous_run is None or closing_state(args.previous_run, plan["schema"] == PLAN_SCHEMA_V4) == opening), "OPENING_NOT_OF_THE_RUN_BEFORE")
+        _require((args.previous_run is None) == (opening["previous"] is None) and (args.previous_run is None or closing_state(args.previous_run, plan["schema"] in WITH_POLICY) == opening), "OPENING_NOT_OF_THE_RUN_BEFORE")
         args.third = dict(opening=opening, plan=plan, ends=load_ends(args.ends))
         with _alone(run_dir):
             return _open_and_run(args, run_dir, plan, plan_sha, binding, limits, fee_scenario(plan, binding), rows, cand_sha, learned_choice)
@@ -1701,7 +1724,7 @@ def _verify_third(args, entries: list[dict], journal: list[PaperMarketEvent]) ->
     plan, opening = frozen["plan"], frozen["opening"]
     _require(_sha_bytes(canonical(opening) + b"\n") == plan["opening_sha256"], "OPENING_CHANGED")
     before = getattr(args, "previous_run", None)
-    _require((opening["previous"] is None or before is not None) and (before is None or closing_state(before, plan["schema"] == PLAN_SCHEMA_V4) == opening), "OPENING_NOT_OF_THE_RUN_BEFORE")
+    _require((opening["previous"] is None or before is not None) and (before is None or closing_state(before, plan["schema"] in WITH_POLICY) == opening), "OPENING_NOT_OF_THE_RUN_BEFORE")
     invoked = next(e["body"] for e in entries if e["kind"] == "RUN_INVOKED")
     store, (ends, ends_sha) = getattr(args, "market_truth_store", None), load_ends(getattr(args, "ends", None))
     if store is not None:

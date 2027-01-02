@@ -496,3 +496,40 @@ def test_utc_day_loss_resets_by_day_without_erasing_session_loss() -> None:
         "last_market_receive_ns": 86_400_000_000_100,
     }
     assert "MAX_UTC_DAY_LOSS" not in evaluate_risk(**next_day).reason_codes
+
+
+def test_a_holding_without_a_mark_is_counted_at_its_worst_and_stops_no_other_sale() -> None:
+    from src.paper_trading.models import PaperTradingError, limits_mapping
+    from src.paper_trading.risk import limits_hash
+
+    binding = edge_stack()[-1]
+    account = replace(
+        PaperAccount("100", "60", "0", (), (), "0", ()),
+        positions=(
+            PaperPosition("market:a", "asset:a", "4", "2", "0"),
+            PaperPosition("market:b", "asset:b", "40", "38", "0"),
+        ),
+    )
+
+    def ask(mode, marks, side="SELL", **limits):
+        return evaluate_risk(
+            intent=_intent(binding, side=side, quantity="2"), limits=replace(generous_limits(**limits), unpriced_holdings=mode), account=account, orders=(), marks=marks,
+            control_state="RUNNING", reconciliation_blocked=False, resolution_pending=set(), last_market_receive_ns=100, decided_time_ns=101,
+        )
+    known = {"asset:a": "0.5"}
+    assert ask(None, known).reason_codes == ("MARKET_DATA_UNAVAILABLE",)
+    assert ask("WORST_CASE", known).result == "ALLOW"
+    # The traded asset itself still needs its own book.
+    assert "MARKET_DATA_UNAVAILABLE" in ask("WORST_CASE", {"asset:b": "0.9"}).reason_codes
+    # A new entry sees one unit for each unknown share, and the loss limit sees nothing for it.
+    assert ask("WORST_CASE", known, "BUY").result == "ALLOW"
+    assert "MAX_TOTAL_GROSS_EXPOSURE" in ask("WORST_CASE", known, "BUY", max_total_gross_exposure="42").reason_codes
+    assert "MAX_TOTAL_GROSS_EXPOSURE" not in ask("WORST_CASE", {**known, "asset:b": "0.1"}, "BUY", max_total_gross_exposure="42").reason_codes
+    assert "MAX_SESSION_DRAWDOWN" in ask("WORST_CASE", known, max_session_drawdown="38").reason_codes
+    # Limits that do not name it keep their bytes and their digest.
+    old, new = generous_limits(), replace(generous_limits(), unpriced_holdings="WORST_CASE")
+    assert "unpriced_holdings" not in limits_mapping(old) and limits_mapping(new)["unpriced_holdings"] == "WORST_CASE" and limits_hash(old) != limits_hash(new)
+    from src.paper_trading import simulated_risk as SIM
+    assert all(SIM.profile_record(name)["limits"] == limits_mapping(limits) and "unpriced_holdings" not in SIM.profile_record(name)["limits"] for name, limits in SIM.PROFILES.items())  # a written study keeps its bytes
+    with pytest.raises(PaperTradingError, match="RISK_LIMITS_INVALID"):
+        limits_hash(replace(old, unpriced_holdings="IGNORE"))
